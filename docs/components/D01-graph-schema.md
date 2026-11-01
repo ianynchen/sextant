@@ -392,6 +392,34 @@ needs it.
 | `endpoint_metadata` | One entry an outbound call carries beside its address and payload — a header, and in principle a key or an attribute — with the endpoint it belongs to, the caller, its kind, name and **redacted** value, and its own resolution and evidence; and, on an inbound row, **`requirement`** — what the framework enforces (`required`/`optional`/`absent`), NULL where the code states nothing; `caller` on an inbound row is the handler. Two routing alternatives that collapse to one address keep only the requirements they share — a demand one alternative makes and another does not is not one the framework enforces there |
 | `channel_bindings` (temp) | One edge between an in-process CHANNEL and a method at one of its ends: `channel`, `role` (`fed_by`, `read_by`, `sends_to`), `symbol`, `protocol`, `direction`, `destination`, `catalog_id`, `resolution`. Working state of one resolve — replaced whole beside `endpoints`, never in a bundle — joined into `endpoints` rows by `resolve/passes/channel_bindings.py` and read by `config_join.gaps` |
 
+**"Every method" is the column `method_kind`, never a value of `method`** [ruled 2026-11-01
+by the user, after the `*` alternative was weighed]. A row's method takes exactly one of three
+states, and `method` alone cannot tell two of them apart:
+
+| The code | `method` | `method_kind` |
+|---|---|---|
+| names a verb (`router.get("/x")`) | `GET` | NULL |
+| names no verb, so the framework serves every one (`router.route("/x")`) | NULL | `any` |
+| names a verb nobody read (`router.route(methodFromConfig(), "/x")`) | NULL | NULL |
+
+`method` holds a real HTTP method or NULL and nothing else. A NULL `method` means "not read"
+unless `method_kind` says otherwise, and a row with `method_kind = any` keeps `method` NULL.
+Nothing in the format prevents a contradictory pair (`GET` with `any`); every writer must keep
+the rule. Two alternatives were rejected:
+- **One row per verb** (a fan-out): the method set is open. RFC 9110 §16.1 keeps a registry
+  for new methods (WebDAV's `PROPFIND`, CalDAV's `REPORT`, …), and Vert.x's `HttpMethod.valueOf`
+  takes any token. A list publishes a closed answer for an open set and links none of the
+  methods it leaves out.
+- **A sentinel value** (`method = '*'`): it is the clearer and the more precise of the two
+  designs, because one column answers the question and a contradictory pair cannot occur. The
+  column was chosen for two reasons. A reader that does not know the convention reads a NULL
+  `method` as "unknown" and states less than the truth; with `*` it takes `*` as a verb. And
+  `method_kind` can later say how a real method was obtained (a verb the framework adds by
+  itself, for example) beside the method, which a value in `method` cannot.
+
+`path_kind` is a column for a reason of its own: a pattern row's `path` holds the regular
+expression's text, so no sentinel can take its place.
+
 **`both` is reserved for the linking tier, and no pass here produces it** (F5 §6.1, W27).
 A wire identity a module both exposes and calls stays TWO rows; the shape of a `both` row is
 still defined — `handler` names the server method, `caller` names the client method, and both
