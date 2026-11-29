@@ -2,6 +2,7 @@ from flask import Flask, request
 
 from app.admin import admin_bp
 from app.legacy import legacy_bp
+from app.notes import api as notes_api
 from app.orders import bp as orders_bp
 from app.public import public_bp
 
@@ -34,3 +35,4 @@ app.register_blueprint(admin_bp, url_prefix="/admin/")
 app.register_blueprint(public_bp, url_prefix="/v1")
 app.register_blueprint(public_bp, url_prefix="/v2", name="public_v2")
 app.register_blueprint(legacy_bp, url_prefix="")
+notes_api.init_app(app)

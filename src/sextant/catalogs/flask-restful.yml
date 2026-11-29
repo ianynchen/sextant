@@ -1,0 +1,42 @@
+id: flask-restful
+displayName: Flask-RESTful (resource classes on an Api)
+style: fluent
+protocol: http
+direction: inbound
+
+# The role of a servlet (`jakarta-servlet.yml`) and of a Django class view (`django.yml`): a
+# class handles requests by the names of its methods. `Api.add_resource(Resource, url)`
+# registers the class; `Resource.dispatch_request` runs the method named by the request's
+# method in lower case (`flask_restful/__init__.py`, `Resource.dispatch_request`).
+
+detect:
+  coordinates: [flask-restful]
+
+measured:
+  - { artifact: flask-restful, versions: ["0.3.10"], identity: reported,
+      by: tests/e2e/test_orders_flask.py }
+
+matches:
+  roots:
+    - { owner: flask_restful.Api, method: add_resource,
+        captures: { url: arg1, handler: { arg: 0, keyword: resource } } }
+  terminal: [add_resource]
+
+  # The methods a `MethodView` class serves are the functions it defines with these names
+  # (`flask.views.MethodView.__init_subclass__`). The automatic HEAD and OPTIONS are Flask's
+  # own, as for a function route: not published.
+  supertype: flask_restful.Resource
+  dispatch:
+    - { name: get, method: GET }
+    - { name: post, method: POST }
+    - { name: put, method: PUT }
+    - { name: patch, method: PATCH }
+    - { name: delete, method: DELETE }
+    - { name: head, method: HEAD }
+    - { name: options, method: OPTIONS }
+    - { name: trace, method: TRACE }
+  bypassed_by: []
+
+  # `Api._complete_url` joins the blueprint prefix, the Api's `prefix` and the url as texts.
+  refuses_unrooted_path: false
+  path_join: concatenate
