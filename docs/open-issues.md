@@ -483,7 +483,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-478 | SEXTANT-471 | a Flask REST-in plan: `flask.yml` reads routes, blueprints and request reads, pinned on the fixture, redash and CTFd · **CLOSED 2026-11-19** (OI-208 plan 5) |
 | OI-479 | SEXTANT-472 | Flask `MethodView` / `as_view` class handlers are not read |
 | OI-480 | SEXTANT-473 | Flask-RESTful resources are not read: redash's API surface, 71 of 100 `url_map` rules · **PARTLY DONE 2026-11-29**: `flask-restful.yml` reads a resource class registered with a written url; redash's `add_org_resource` builds the url in a comprehension (ruled not supported 2026-11-23), so its 118 pairs are 4 rows with no path, each naming one class of many |
-| OI-481 | SEXTANT-474 | Flask-RESTX namespaces are not read: CTFd's API surface, 92 of 174 `url_map` rules |
+| OI-481 | SEXTANT-474 | Flask-RESTX namespaces are not read: CTFd's API surface, 92 of 174 `url_map` rules · **CLOSED 2026-11-29**: `flask-restx.yml`; CTFd's 154 Flask-RESTX method pairs all agree with `url_map` on method, path and handler class |
 | OI-482 | SEXTANT-475 | `subdomain=` on routes and blueprints is not read |
 | OI-483 | SEXTANT-476 | `strict_slashes` / `merge_slashes` are a stated boundary: the rule's trailing-slash redirect is not modelled |
 | OI-484 | SEXTANT-477 | request body reads (`request.json`, `get_json`, `form`) are not read: the overlay case |

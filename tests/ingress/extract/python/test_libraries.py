@@ -1736,3 +1736,52 @@ def test_a_nested_library_class_in_a_lookup_order_has_its_method_bodies_read(tmp
         (fact.invoke_kind, fact.target.name) for fact in library if fact.invoke_kind == "special"
     ] == [("special", "dispatch")]
     assert not _sites(tree, "views/base/Outer#own(")
+
+
+def test_a_library_function_with_no_return_type_returns_the_class_it_builds(tmp_path: Path):
+    """`def make(self): thing = Thing(); return thing` states no return type: the class it
+    builds and hands back is the owner of a call on the result (Flask-RESTX's
+    `Api.namespace`). A body that hands back something else on some path says nothing."""
+    site = tmp_path / "site-packages"
+    library = _install(
+        site,
+        "kit",
+        "1.0",
+        {
+            "kit/__init__.py": (
+                "class Thing:\n"
+                "    def use(self):\n"
+                "        return 1\n"
+                "class Maker:\n"
+                "    def make(self, *args):\n"
+                "        thing = Thing(*args)\n"
+                "        self.keep(thing)\n"
+                "        return thing\n"
+                "    def direct(self):\n"
+                "        return Thing()\n"
+                "    def either(self, flag):\n"
+                "        if flag:\n"
+                "            return None\n"
+                "        return Thing()\n"
+                "    def keep(self, thing):\n"
+                "        self.kept = thing\n"
+            )
+        },
+    )
+    _, tree = _scan(
+        tmp_path,
+        {
+            "app/run.py": (
+                "from kit import Maker\n"
+                "def go():\n"
+                "    maker = Maker()\n"
+                "    maker.make('a').use()\n"
+                "    maker.direct().use()\n"
+                "    maker.either(True).use()\n"
+            )
+        },
+        (library,),
+    )
+
+    owners = [site.target.owner for site in _sites(tree, "app/run#go") if site.target.name == "use"]
+    assert owners == ["kit/Thing#", "kit/Thing#", None]

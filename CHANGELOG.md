@@ -17,6 +17,23 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Flask-RESTX resource classes are read** (`flask-restx.yml`, 1.3.0; OI-481 closed).
+  `@ns.route("/all")` on a `Resource` class gives one row for each method function, under
+  the path the namespace is on its Api at, the Api's `prefix=`, and the prefix of the app or
+  blueprint the Api is on. CTFd: 155 new rows; its 154 Flask-RESTX method pairs all agree
+  with Flask's own `url_map` on method, path and handler class (0 before). Three catalog
+  words approved 2026-11-29: **`router_holds[].prefix_default`** (a namespace with no path
+  written is at `"/" + name`), **`mount[].router_arg: result`** (`ns = api.namespace("tags")`
+  makes the namespace and puts it on the Api), and **`router_holds[].served_only_mounted`**
+  (a namespace or an Api that no call read here puts on an app is behind `<prefix>` at
+  `partial`, never at its own path; set for the Flask-RESTful `Api` too). `@ns.doc(...)`,
+  `@ns.param(...)` and the other documentation decorators hand the class back
+  (`value-models/flask-restx.yml`).
+- **A library function that states no return type returns the class it builds** (Python
+  scanner). `def namespace(self, ...): ns = Namespace(...); ...; return ns` gives a call on
+  its result the owner `Namespace`. Only where every `return` hands back one call of the same
+  class, or a local name written once with such a call.
+
 - **Flask-RESTful resource classes are read** (`flask-restful.yml`, 0.3.10; OI-480).
   `api.add_resource(Notes, "/notes")` gives one row for each method function the class
   defines (`get`, `post`, ...), that function the handler, the decorator form
@@ -64,6 +81,11 @@ here would restate those documents rather than add anything.
   optional `having_value`). No row is removed and none is copied per environment.
 
 ### Fixed
+
+- **A mount call on another file's variable is seen.** `from app.notes import api`, then
+  `api.init_app(app)`: the call's facts name no owner, and the mount reader matched on the
+  facts alone. It now uses the owner the receiver binding gave the call, as a chain's root
+  does. The same holds for a held prefix.
 
 - **A helper that registers a route reads the path and the handler on the same call.**
   `def add(view, url): api.add_resource(view, url)` called twice gave each caller's url with

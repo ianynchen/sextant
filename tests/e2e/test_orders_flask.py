@@ -6,7 +6,7 @@ Sextant derives. Flask is right where they differ.
 
 Two exclusions, both Flask's own and not routes the program wrote: the automatic HEAD (werkzeug
 adds it to a GET rule) and OPTIONS (Flask adds it to every rule) methods, and the `static`
-endpoint every app registers. Sextant's declared-method rows are a subset of `url_map` rows
+endpoint every app registers (and the three Flask-RESTX registers for its documentation, `OWN`). Sextant's declared-method rows are a subset of `url_map` rows
 (`scripts/probes/flask_rules.md`), so the comparison drops those methods and that endpoint.
 """
 
@@ -24,6 +24,9 @@ from sextant.storage.duckdb.workspace import DuckDbWorkspace
 ORACLE = Path(__file__).with_name("flask_oracle.py")
 ROOT = FIXTURES / "orders-flask"
 AUTOMATIC = {"HEAD", "OPTIONS"}
+# The endpoints a framework registers itself: Flask's `static`, and Flask-RESTX's Swagger
+# document, its root page and the assets of its documentation page.
+OWN = {"static", "tags_api.specs", "tags_api.root", "restx_doc.static"}
 
 # (method, path) -> handler, written from the fixture's source: `app/main.py` registers the
 # blueprints, `orders.py` has its own prefix, `admin.py` is overridden to `/admin/` and nests
@@ -50,6 +53,11 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/api/notes"): "app.notes.NoteList.post",
     ("GET", "/api/notes/<int:note_id>"): "app.notes.Note.get",
     ("DELETE", "/api/notes/<int:note_id>"): "app.notes.Note.delete",
+    # `tags.py`: Flask-RESTX resource classes on a namespace, on an Api, on a blueprint.
+    ("GET", "/api/v2/tags"): "app.tags.TagList.get",
+    ("POST", "/api/v2/tags"): "app.tags.TagList.post",
+    ("GET", "/api/v2/tags/<int:tag_id>"): "app.tags.Tag.get",
+    ("DELETE", "/api/v2/tags/<int:tag_id>"): "app.tags.Tag.delete",
 }
 
 # (method, path, kind, wire name, requirement): `.get` states none (A3), a subscript is required.
@@ -67,6 +75,7 @@ READS = {
     ("GET", "/orders/export", "header", "X-Trace-Id", None),
     ("GET", "/admin/reports/daily", "query", "day", None),
     ("GET", "/api/notes", "query", "page", None),
+    ("GET", "/api/v2/tags", "query", "q", None),
 }
 
 
@@ -86,7 +95,7 @@ def served(orders_flask_env: Path) -> dict[tuple[str, str], str]:
             else f"{r['handler_module']}.{r['handler']}"
         )
         for r in json.loads(done.stdout)
-        if r["endpoint"] != "static"
+        if r["endpoint"] not in OWN
         for method in r["methods"]
         if method not in AUTOMATIC
     }
@@ -110,7 +119,9 @@ def test_flask_serves_the_fixture_routes(served):
 
 def test_sextant_matches_flask_on_the_fixture(workspace, served):
     rows = [
-        r for r in workspace.query("endpoints") if r["catalog_id"] in ("flask", "flask-restful")
+        r
+        for r in workspace.query("endpoints")
+        if r["catalog_id"] in ("flask", "flask-restful", "flask-restx")
     ]
     assert {r["resolution"] for r in rows} == {"resolved"}
     derived = {

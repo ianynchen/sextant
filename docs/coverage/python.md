@@ -430,8 +430,7 @@ property (`request.args`) is now a call site on the class that defines it.
 Stated boundaries (each an open issue in Plane): MethodView and `as_view` class handlers
 (OI-479); Flask-RESTful resources where the url is built in a comprehension, redash's
 `add_org_resource`, 71 of its 100 rules, which are 4 rows with no path (OI-480; a resource
-class registered with a written url is read, `flask-restful.yml`, 2026-11-29); Flask-RESTX namespaces,
-92 of CTFd's 174 (OI-481); `subdomain=` (OI-482); `strict_slashes` and `merge_slashes`
+class registered with a written url is read, `flask-restful.yml`, 2026-11-29); `subdomain=` (OI-482); `strict_slashes` and `merge_slashes`
 (OI-483); request body reads (OI-484); wrapper decorators that hide the handler (OI-485);
 prefix spellings `url_prefix=None` and a positional `url_prefix` (OI-486); `add_url_rule` on an
 untyped parameter (OI-487). Open: OI-479 to OI-490.

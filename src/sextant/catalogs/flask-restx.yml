@@ -56,15 +56,28 @@ matches:
   router_type: [flask_restx.namespace.Namespace, flask_restx.api.Api, flask.sansio.app.App,
                 flask.sansio.blueprints.Blueprint, flask.app.Flask, flask.blueprints.Blueprint]
   router_holds:
-    - { owner: flask_restx.api.Api, method: <init>, prefix_arg: { keyword: prefix } }
+    # An Api and a namespace serve nothing until they are put on an app, a blueprint or an
+    # Api (`served_only_mounted`): one that no call read here puts there is behind `<prefix>`.
+    - { owner: flask_restx.api.Api, method: <init>, prefix_arg: { keyword: prefix },
+        served_only_mounted: true }
+    # A namespace's own path is `path=`, or `"/" + name` where none is written, less every
+    # trailing `/` (`Namespace.path`: `(self._path or ("/" + self.name)).rstrip("/")`).
     - { owner: flask_restx.namespace.Namespace, method: <init>,
-        prefix_arg: { arg: 2, keyword: path } }
+        prefix_arg: { arg: 2, keyword: path }, prefix_default: ["/", { arg: 0, keyword: name }],
+        strip_trailing: "/", served_only_mounted: true }
+    # `api.namespace(name, ...)` builds a namespace with the same arguments.
+    - { owner: flask_restx.api.Api, method: namespace,
+        prefix_arg: { arg: 2, keyword: path }, prefix_default: ["/", { arg: 0, keyword: name }],
+        strip_trailing: "/", served_only_mounted: true }
     - { owner: [flask.sansio.blueprints.Blueprint, flask.blueprints.Blueprint], method: <init>,
         prefix_arg: { keyword: url_prefix } }
   mount:
     - { owner: flask_restx.api.Api, method: add_namespace,
         router_arg: { arg: 0, keyword: ns }, prefix_arg: { arg: 1, keyword: path },
         prefix_replaces_own: true }
+    # `ns = api.namespace('tags')` makes a namespace and puts it on the Api in one call
+    # (`Api.namespace`: `ns = Namespace(...)`, `self.add_namespace(ns)`, `return ns`).
+    - { owner: flask_restx.api.Api, method: namespace, router_arg: result }
     - { owner: flask_restx.api.Api, method: <init>, parent_arg: { arg: 0, keyword: app } }
     - { owner: flask_restx.api.Api, method: init_app, parent_arg: { arg: 0, keyword: app } }
     - { owner: [flask.sansio.app.App, flask.app.Flask, flask.sansio.blueprints.Blueprint,

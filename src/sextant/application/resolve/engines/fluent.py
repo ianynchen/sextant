@@ -23,6 +23,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
+from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.parameter_markers import (
     parameter_markers,
@@ -2428,11 +2429,16 @@ def _mounts(
     stops = frozenset(
         (owner, rule.method) for rule in rules.mounts if rule.registers for owner in rule.owners
     )
+    # A mount call on another file's variable (`from app.notes import api`, `api.init_app(app)`)
+    # has the owner the binding gave it, as a chain's root has (`bound_call_site_index`).
+    owners = _bound_owners(workspace)
     for site in index.sites.values():
+        bound = owners.get(_site_key(site))
+        owned = site if bound is None else {**site, "owner": bound}
         for rule in rules.mounts:
             if (
                 rule.by_call
-                and rule.matches(site)
+                and rule.matches(owned)
                 and (not rule.registers or mounts_a_router(index, site, rule, stops))
                 # A call that names no parent mounts nothing (`Api()`, `parent_arg`).
                 and (
@@ -2495,8 +2501,20 @@ def _mounts(
         refuses_unrooted,
         catalog,
         None if entry_points is None else entry_points.programs,
+        owners,
     )
     return reader, mounts, ways
+
+
+def _bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
+    """The owner the binding gave each call whose facts name none (`bound_positions`), by the
+    call's site."""
+    sites = effective_call_sites(workspace)
+    return {
+        _site_key(sites[position]): owner
+        for owner, positions in bound_positions(workspace).items()
+        for position in positions
+    }
 
 
 def _unread_router(end: ChainEnd, rules: MountRules, index: ValueIndex) -> bool:
@@ -2540,6 +2558,7 @@ def _router_reader(
     refuses_unrooted: bool,
     catalog: Catalog,
     programs: Mapping[tuple[str, int], str] | None = None,
+    owners: Mapping[tuple[str, int], str] | None = None,
 ) -> MountReader:
     """The reader of which router a route is made on and what serves it, over `mounts`."""
     configuring = configuring_calls(catalog, index.sites.values())
@@ -2555,6 +2574,7 @@ def _router_reader(
         configuring,
         programs,
         dispatch if rules.holds else None,
+        owners,
     )
 
 
