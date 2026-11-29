@@ -204,6 +204,47 @@ def test_a_star_import_gives_a_name_its_source_imports_and_writes_again(tmp_path
     assert ("app.settings", "STATIC_URL") in config
 
 
+def test_a_star_import_under_a_test_is_a_write_under_that_test(tmp_path: Path, libraries):
+    """zulip's `configured_settings`: `from .default_settings import *`, then `if PRODUCTION:
+    from .prod_settings import *` / `else: from .dev_settings import *`. A name the star in
+    an arm gives is written under the arm's test, so a name both stars give has no one
+    value, and a name the arm alone gives exists under the test (measured 2026-11-27: 22
+    keys of `zproject.settings` stated the default where `dev_settings` writes another)."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "defaults.py": "LIMIT = 8\nHOST = 'h'\n",
+            "template.py": "LOGIN = '/template/'\n",
+            "dev.py": "LIMIT = 0\nLOGIN = '/dev/'\n",
+            "configured.py": (
+                "import os\n"
+                "from app.defaults import *\n"
+                "PROD = os.environ.get('PROD')\n"
+                "if PROD:\n"
+                "    from app.prod import *\n"
+                "else:\n"
+                "    from app.template import *\n"
+                "    from app.dev import *\n"
+            ),
+            "settings.py": "from app.configured import *\nROOT_URLCONF = 'app.urls'\n",
+            "manage.py": _START.format("app.settings"),
+            "urls.py": _URLS,
+        },
+    )
+
+    config = _config(workspace)
+    assert config[("app.settings", "HOST")] == ("h", None)
+    # The last star of the arm gives the name: `dev`, never `template`.
+    assert config[("app.settings", "LOGIN")] == ("/dev/", None)
+    assert config[("app.settings", "LIMIT")][0] is None
+    assert _conditions(workspace) == {
+        ("app.settings", "LOGIN"): [
+            ("PROD", False, "unresolved", "a condition this analysis does not evaluate: `PROD`")
+        ]
+    }
+
+
 def _conditions(workspace) -> dict[tuple[str, str], list[tuple[object, ...]]]:
     found: dict[tuple[str, str], list[tuple[object, ...]]] = {}
     for row in workspace.query("config_existence"):

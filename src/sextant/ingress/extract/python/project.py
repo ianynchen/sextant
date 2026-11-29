@@ -43,6 +43,7 @@ from sextant.ingress.extract.python.imports import (
     every_statement,
     star_bases,
     star_exports,
+    tested_star_bases,
 )
 from sextant.ingress.extract.python.typing_rules import ClassShape, TypeScope, type_symbol
 
@@ -80,6 +81,9 @@ class ModuleHeader:
     # `from m import *` (ruled 2026-11-26): what runs last binds the name, so no star the
     # header reads replaces them (`from .base import *`, then `DEBUG = False`).
     settled: frozenset[str] = frozenset()
+    # The modules the `from m import *` statements in each arm of a top-level `if` read
+    # (`tested_star_bases`): what such a star gives is a write under the arm's test.
+    tested_stars: tuple[tuple[str, ...], ...] = ()
 
 
 def header_digest(tree: ast.Module) -> str:
@@ -262,8 +266,20 @@ class ProjectHeaders:
         but a `from m import *` may: Python's rule, the last star that takes the name winning.
         A star takes a name its source lists in `__all__`, else any without a leading `_`. A
         source that is no file of the module (a library) says nothing, so the name stays as
-        written."""
-        for base in reversed(header.stars):
+        written. Where a star in an arm of an `if` gives the name too, the closed list."""
+        plain = self._starred_in(header.stars, module, name, seen)
+        tested = [
+            one
+            for arm in header.tested_stars
+            for one in self._starred_in(arm, module, name, seen) or ()
+        ]
+        return tuple(dict.fromkeys((*(plain or ()), *tested))) if tested else plain
+
+    def _starred_in(
+        self, bases: tuple[str, ...], module: str, name: str, seen: frozenset[tuple[str, str]]
+    ) -> tuple[Target, ...] | None:
+        """`_starred`, for the stars of one run of statements: the last that takes the name."""
+        for base in reversed(bases):
             source = self.header(base)
             if source is None:
                 continue
@@ -273,6 +289,84 @@ class ProjectHeaders:
             if found is not None:
                 return found
         return None
+
+    def plain_starred(self, module: str, name: str) -> tuple[Target, ...] | None:
+        """Where the `name` is defined that `module` takes by a star no test is over."""
+        header = self.header(module)
+        if header is None or name in header.names:
+            return None
+        return self._starred_in(header.stars, module, name, frozenset())
+
+    def star_holder(self, module: str, name: str, seen: frozenset[str] = frozenset()) -> str | None:
+        """The module whose own name holds the `name` that `module` takes by a star alone,
+        where a star under a test gives it: `module` where the star is its own, else the
+        first such module on the chain of stars no test is over. None where no star under
+        a test gives the name."""
+        header = self.header(module)
+        if header is None or module in seen or name in header.names:
+            return None
+        if any(self._starred_in(arm, module, name, frozenset()) for arm in header.tested_stars):
+            return module
+        for base in reversed(header.stars):
+            source = self.header(base)
+            if source is None:
+                continue
+            if name not in source.exports if source.exports is not None else name.startswith("_"):
+                continue
+            if name in source.names or name in self.starred_names(base):
+                return self.star_holder(base, name, seen | {module})
+        return None
+
+    def star_binds(self, module: str, name: str) -> Target | None:
+        """The name a star of `module` that no test is over binds `name` to, where a star
+        under a test gives the source the name (`star_holder`); None where none does."""
+        header = self.header(module)
+        for base in reversed(header.stars if header is not None else ()):
+            source = self.header(base)
+            if source is None:
+                continue
+            if name not in source.exports if source.exports is not None else name.startswith("_"):
+                continue
+            if name in source.names or name in self.starred_names(base):
+                holder = self.star_holder(base, name)
+                return None if holder is None else Target(holder, name)
+        return None
+
+    def star_arms(self, module: str) -> tuple[tuple[str, ...], ...]:
+        """`ModuleHeader.tested_stars` of `module`."""
+        header = self.header(module)
+        return () if header is None else header.tested_stars
+
+    def arm_gives(self, module: str, arm: int) -> dict[str, Target]:
+        """What the stars of one arm (`star_arms`) bind in `module`, by name: each variable
+        the last star of the arm that takes it gives, and no statement of `module` binds, to
+        the name a read of it reads: the source's own name where its statements write it
+        more than once or a star under a test gives it, else where it is defined."""
+        header = self.header(module)
+        if header is None:
+            return {}
+        givers: dict[str, str] = {}
+        for base in header.tested_stars[arm]:
+            source = self.header(base)
+            if source is None:
+                continue
+            for name in {*source.names, *self.starred_names(base)} - set(header.names):
+                if name in source.exports if source.exports is not None else name[:1] != "_":
+                    givers[name] = base
+        found: dict[str, Target] = {}
+        for name, base in sorted(givers.items()):
+            if not self.names_a_variable(base, name):
+                continue
+            holder = self.star_holder(base, name)
+            defined = self.member(base, name) or ()
+            if holder is not None:
+                found[name] = Target(holder, name)
+            elif len(defined) == 1:
+                found[name] = defined[0]
+            else:
+                # The source binds the name on several statements: its own name holds them.
+                found[name] = Target(base, name)
+        return found
 
     def star_giver(self, module: str, name: str) -> str | None:
         """The module whose own statements bind the `name` that `module` takes by a star
@@ -318,7 +412,7 @@ class ProjectHeaders:
         if header is None or module in seen:
             return ()
         found: set[str] = set()
-        for base in header.stars:
+        for base in (*header.stars, *(base for arm in header.tested_stars for base in arm)):
             source = self.header(base)
             if source is None:
                 continue
@@ -391,6 +485,9 @@ class ProjectHeaders:
         by a star import alone and another star import can replace (`replaceable`): a read of
         it is then a read of `module`'s own name, never of the name where it is defined."""
         header = self.header(module)
+        if self.star_holder(module, name) is not None and self.names_a_variable(module, name):
+            # A star under a test gives the name: the module's own name holds each write.
+            return True
         return (
             header is not None
             and name not in header.names
@@ -687,6 +784,7 @@ class ProjectHeaders:
         # Read before the digest: it strips the tree.
         bases = star_bases(tree.body, module, is_package=is_package)
         settled = _settled(tree.body)
+        tested = tested_star_bases(tree.body, module, is_package=is_package)
         exports = star_exports(tree.body)
         written = sum(
             alias.name == "*"
@@ -706,4 +804,5 @@ class ProjectHeaders:
             exports,
             written != len(bases) or any(map(_runs_a_text, _module_statements(tree.body))),
             settled,
+            tested,
         )

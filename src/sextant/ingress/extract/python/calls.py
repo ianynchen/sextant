@@ -106,6 +106,7 @@ from sextant.ingress.extract.python.imports import (
     live_arm,
     makes_a_class,
     resolve,
+    star_base,
 )
 from sextant.ingress.extract.python.typing_rules import (
     ANY,
@@ -401,6 +402,8 @@ class BodyReader:
     _read_once: dict[int, CallArgument]
     # Whether the names the module's star imports bind are written (`_starred_variables`).
     _stars_written: bool
+    # The arms of an `if` whose star imports are written (`ProjectNames.star_arms`).
+    _arms_written: set[int]
     # The type of each module-level name, a class or a callable, by every write to it in
     # this file, as the previous reading of the file found them (`structure.file_facts`).
     # None on a first reading, which answers from the writes read so far and is kept only
@@ -1037,12 +1040,36 @@ class BodyReader:
         its own binds (`ProjectHeaders.starred_names`; the last star that takes a name gives
         it, `member`). Written at the first star no test is over, for every such star."""
         headers = self._context.index.headers
+        here = self._context.here
+        if headers is not None and scope.guards and isinstance(node, ast.ImportFrom):
+            # A star in an arm of an `if` is a write under the arm's test of each variable
+            # it gives (zulip's `configured_settings`), written once for the arm.
+            base = star_base(node, here, is_package=self._context.is_package)
+            arms = headers.star_arms(here)
+            arm = next(
+                (
+                    at
+                    for at, bases in enumerate(arms)
+                    if base in bases and at not in self._arms_written
+                ),
+                None,
+            )
+            if arm is not None:
+                self._arms_written.add(arm)
+                for name, target in headers.arm_gives(here, arm).items():
+                    self._starred_variable(name, target, node, scope)
+            return
         if headers is None or scope.guards or self._stars_written:
             return
         self._stars_written = True
-        here = self._context.here
         for name in headers.starred_names(here):
-            targets = headers.member(here, name) or ()
+            held = headers.star_binds(here, name)
+            if held is not None:
+                # A star under a test gives the source the name: the source's own name.
+                if self._a_variable((held,)):
+                    self._starred_variable(name, held, node, scope)
+                continue
+            targets = headers.plain_starred(here, name) or ()
             if len(targets) > 1 and all(self._a_variable((one,)) for one in targets):
                 # The source binds the name on several statements (an import of it, then
                 # a write under a test): its own name holds every one of them.
@@ -1050,18 +1077,24 @@ class BodyReader:
                 targets = (Target(giver, name),) if giver is not None else targets
             if not self._a_variable(targets):
                 continue
-            descriptor = f"{scope.owner}{name}."
-            if descriptor not in scope.fields:
-                scope.fields.add(descriptor)
-                self._symbol(
-                    descriptor,
-                    ConstructKind.FIELD,
-                    scope.owner,
-                    node.lineno,
-                    node.end_lineno or node.lineno,
-                    modifiers={"static": True},
-                )
-            self._write_field(descriptor, _reference(targets[0]), scope)
+            self._starred_variable(name, targets[0], node, scope)
+
+    def _starred_variable(
+        self, name: str, target: Target, node: ast.ImportFrom | ast.Import, scope: Scope
+    ) -> None:
+        """One name a star import binds: this module's field, written from `target`."""
+        descriptor = f"{scope.owner}{name}."
+        if descriptor not in scope.fields:
+            scope.fields.add(descriptor)
+            self._symbol(
+                descriptor,
+                ConstructKind.FIELD,
+                scope.owner,
+                node.lineno,
+                node.end_lineno or node.lineno,
+                modifiers={"static": True},
+            )
+        self._write_field(descriptor, _reference(target), scope)
 
     def _a_variable(self, targets: tuple[Target, ...] | list[Target]) -> bool:
         """Whether one import target is a variable another file of this module defines."""
