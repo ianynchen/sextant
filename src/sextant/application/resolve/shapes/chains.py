@@ -620,7 +620,7 @@ def _declared_entries(
             # receiver, its own `receiver` null). None for the ordinary step, which joins
             # the chain through its own `receiver`.
             "receiver_arg": _validated_receiver_arg(step, catalog),
-            "captures": _merged_captures(step),
+            "captures": _with_handler_through(_merged_captures(step), catalog, "steps"),
             # Vert.x spec §3g item 1: the captured fields this step ACCUMULATES instead of
             # overwriting (`_fold`). Carried explicitly for the reason `collects` is below.
             "repeats": _validated_repeats(step, catalog),

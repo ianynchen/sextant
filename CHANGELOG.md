@@ -19,7 +19,9 @@ here would restate those documents rather than add anything.
 
 - **Flask-RESTful resource classes are read** (`flask-restful.yml`, 0.3.10; OI-480).
   `api.add_resource(Notes, "/notes")` gives one row for each method function the class
-  defines (`get`, `post`, ...), that function the handler, under the Api's own `prefix=` and
+  defines (`get`, `post`, ...), that function the handler, the decorator form
+  `@api.resource("/notes")` too (a step that captures the handler now reads a class by the
+  catalog's `dispatch`, as a root does), under the Api's own `prefix=` and
   the prefix of the app or blueprint the Api is put on. Checked against Flask's own `url_map`
   on `fixtures/orders-flask` (4 new pairs). A new mount word, **`mount[].parent_arg`**
   (approved 2026-11-29): the argument is the router the call mounts on and the receiver is

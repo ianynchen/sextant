@@ -20,7 +20,12 @@ matches:
   roots:
     - { owner: flask_restful.Api, method: add_resource,
         captures: { url: arg1, handler: { arg: 0, keyword: resource } } }
-  terminal: [add_resource]
+    # The decorator form, `@api.resource('/url') class Notes(Resource)`: the call the
+    # decorator makes on the class registers it (`Api.resource` calls `add_resource`).
+    - { owner: flask_restful.Api, method: resource, captures: { url: arg0 } }
+  steps:
+    - { method: __call__, captures: { handler: arg0 } }
+  terminal: [add_resource, __call__]
 
   # `Resource` is a `MethodView`: the methods it serves are the functions it defines with these
   # names (`flask.views.MethodView.__init_subclass__`).

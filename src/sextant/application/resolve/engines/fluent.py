@@ -351,6 +351,9 @@ UNPUBLISHED_PARTS = frozenset(
         "url_via",
         # The same ladder for the `channel` part.
         "channel_via",
+        # The catalog's `supertype` beside a step's `handler` capture: an instruction for
+        # reading the `handler` part as a class, never a value of its own.
+        HANDLER_THROUGH,
     }
 )
 
@@ -393,7 +396,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     verbless_serves = validated_verbless_serves(matches, catalog.source, "fluent")
     pathless_serves = _pathless_serves(matches, catalog)
     path_prefix = _path_prefix(matches, catalog)
-    class_dispatch = _class_dispatch(matches, catalog, roots)
+    class_dispatch = _class_dispatch(matches, catalog, [*roots, *steps])
     _validate_route_captures([*roots, *bean_roots, *steps], catalog)
     pass_through = pass_through_of(matches, catalog.source)
     mount_rules = mount_rules_of(matches, catalog.source, words=catalog.root_kind is not None)

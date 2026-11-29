@@ -148,3 +148,15 @@ def test_add_resource_on_anything_but_an_api_derives_nothing(tmp_path, libraries
     )
 
     assert _rows(tmp_path, libraries, body) == []
+
+
+def test_the_decorator_form_registers_the_class_it_is_on(tmp_path, libraries):
+    body = (
+        "api = Api(app, prefix='/api')\n"
+        "@api.resource('/deco')\n"
+        "class Deco(Resource):\n"
+        "    def get(self):\n"
+        "        return 1\n"
+    )
+
+    assert _rows(tmp_path, libraries, body) == [("GET", "/api/deco", "resolved")]
