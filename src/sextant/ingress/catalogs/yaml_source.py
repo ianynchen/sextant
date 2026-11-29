@@ -2317,6 +2317,7 @@ _REFERENCE_ARGUMENT_KEYS = frozenset(
         "lambda_arg",
         "address_arg_2",
         "router_arg",
+        "parent_arg",
         "prefix_arg",
         "dependencies_arg",
         "host_arg",

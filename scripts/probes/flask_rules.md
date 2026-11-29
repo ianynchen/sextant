@@ -7,7 +7,8 @@ registration; requests go through Flask's own test client.
 
 **Version scope.** Flask 3.1.3 and werkzeug 3.1.9, pinned in the fixture's `pyproject.toml` and
 `uv.lock`; and, for the second column and the last section, Flask 2.1.3 and werkzeug 2.2.3, the
-lock of the `examples/py-ctfd` clone (task 6b). The running process prints both versions on its first line. Every verdict holds for these
+lock of the `examples/py-ctfd` clone (task 6b). The running process prints both versions on its first line. For the
+section "Flask-RESTful", flask-restful 0.3.10 on Flask 3.1.3, pinned in the same fixture. Every verdict holds for these
 versions and no other.
 
 ## Defining symbols
@@ -302,3 +303,26 @@ RULE: request.values merges query (args) and form: both are readable by one name
 RULE: request.values['x'] on a missing key raises BadRequestKeyError: subscript = required
 RULE: args.get('q', type=int) converts; a non-numeric value ('fromquery') returns None, or the default when one is given (typed read, no requirement)
 ```
+
+## Flask-RESTful 0.3.10 (2026-11-29)
+
+Run in the fixture's environment (`fixtures/orders-flask`, flask-restful 0.3.10, Flask 3.1.3).
+One resource class `Notes(Resource)` with a `get` function, `api.add_resource(Notes, '/notes')`,
+then `app.url_map` read.
+
+- `Resource` is a `flask.views.MethodView`: the methods a rule serves are the functions the class
+  defines with a method's name in lower case. `Api.add_resource(resource, *urls, **kwargs)`
+  registers one rule for each url.
+- `Api(app, prefix='/api')`: `/api/notes`. `Api(prefix='/api')` then `api.init_app(app)`:
+  `/api/notes`. `Api._complete_url` joins the blueprint's registration prefix, the Api's prefix
+  and the url as texts (`''.join`, `url_part_order = 'bae'`).
+- `Api(bp, prefix='/api')`, `bp = Blueprint(..., url_prefix='/own')`:
+  - `app.register_blueprint(bp, url_prefix='/v1')`: `/v1/api/notes`;
+  - `app.register_blueprint(bp)`: `/own/api/notes`;
+  - `bp` nested in `Blueprint('p', ..., url_prefix='/parent/')`: `/parent/own/api/notes` (Flask
+    joins the two blueprint prefixes with one slash).
+- `Api(prefix='/api')` then `api.init_app(bp)`, `bp` registered at `/v1`: `/v1/notes`. The Api's
+  prefix is NOT in the rule: `Api._register_view` hands the bare url to
+  `blueprint_setup.add_url_rule` where the blueprint is set up already. Read with the prefix
+  today (OI-583).
+

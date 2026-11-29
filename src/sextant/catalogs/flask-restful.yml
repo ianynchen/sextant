@@ -1,0 +1,67 @@
+id: flask-restful
+displayName: Flask-RESTful (resource classes on an Api)
+style: fluent
+protocol: http
+direction: inbound
+
+# The role of a servlet (`jakarta-servlet.yml`) and of a Django class view (`django.yml`): a
+# class handles requests by the names of its methods. `Api.add_resource(Resource, url)`
+# registers the class; `Resource.dispatch_request` runs the method named by the request's
+# method in lower case (`flask_restful/__init__.py`, `Resource.dispatch_request`).
+
+detect:
+  coordinates: [flask-restful]
+
+measured:
+  - { artifact: flask-restful, versions: ["0.3.10"], identity: reported,
+      by: scripts/probes/flask_rules.md }
+
+matches:
+  roots:
+    - { owner: flask_restful.Api, method: add_resource,
+        captures: { url: arg1, handler: { arg: 0, keyword: resource } } }
+    # The decorator form, `@api.resource('/url') class Notes(Resource)`: the call the
+    # decorator makes on the class registers it (`Api.resource` calls `add_resource`).
+    - { owner: flask_restful.Api, method: resource, captures: { url: arg0 } }
+  steps:
+    - { method: __call__, captures: { handler: arg0 } }
+  terminal: [add_resource, __call__]
+
+  # `Resource` is a `MethodView`: the methods it serves are the functions it defines with these
+  # names (`flask.views.MethodView.__init_subclass__`).
+  supertype: flask_restful.Resource
+  dispatch:
+    - { name: get, method: GET }
+    - { name: post, method: POST }
+    - { name: put, method: PUT }
+    - { name: patch, method: PATCH }
+    - { name: delete, method: DELETE }
+    - { name: head, method: HEAD }
+    - { name: options, method: OPTIONS }
+    - { name: trace, method: TRACE }
+  bypassed_by: []
+
+  # `Api._complete_url` joins the blueprint prefix, the Api's `prefix` and the url as texts
+  # (`''.join` of the three, `url_part_order = 'bae'`).
+  refuses_unrooted_path: false
+  path_join: concatenate
+
+  # THE API'S PREFIX AND WHERE IT IS SERVED. `Api(app=None, prefix='')` holds its own prefix.
+  # `Api(app)` and `api.init_app(app)` put the Api on an app or on a blueprint: the call's
+  # receiver is the router and its argument is the parent (`parent_arg`). On a blueprint, the
+  # prefix is the one the blueprint is registered under (`Api._deferred_blueprint_init` reads
+  # `setup_state.url_prefix`), so the blueprint's own words are here as they are in
+  # `flask.yml`.
+  router_type: [flask_restful.Api, flask.sansio.app.App, flask.sansio.blueprints.Blueprint,
+                flask.app.Flask, flask.blueprints.Blueprint]
+  router_holds:
+    - { owner: flask_restful.Api, method: <init>, prefix_arg: { arg: 1, keyword: prefix } }
+    - { owner: [flask.sansio.blueprints.Blueprint, flask.blueprints.Blueprint], method: <init>,
+        prefix_arg: { keyword: url_prefix } }
+  mount:
+    - { owner: flask_restful.Api, method: <init>, parent_arg: { arg: 0, keyword: app } }
+    - { owner: flask_restful.Api, method: init_app, parent_arg: { arg: 0, keyword: app } }
+    - { owner: [flask.sansio.app.App, flask.app.Flask, flask.sansio.blueprints.Blueprint,
+                flask.blueprints.Blueprint], method: register_blueprint,
+        router_arg: { arg: 0, keyword: blueprint }, prefix_arg: { keyword: url_prefix },
+        prefix_replaces_own: true }

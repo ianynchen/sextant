@@ -45,6 +45,11 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/catalog"): "app.public.catalog",
     ("GET", "/v2/catalog"): "app.public.catalog",
     ("GET", "/status"): "app.legacy.status",
+    # `notes.py`: Flask-RESTful resource classes on an `Api(prefix="/api")`, a method each.
+    ("GET", "/api/notes"): "app.notes.NoteList.get",
+    ("POST", "/api/notes"): "app.notes.NoteList.post",
+    ("GET", "/api/notes/<int:note_id>"): "app.notes.Note.get",
+    ("DELETE", "/api/notes/<int:note_id>"): "app.notes.Note.delete",
 }
 
 # (method, path, kind, wire name, requirement): `.get` states none (A3), a subscript is required.
@@ -61,6 +66,7 @@ READS = {
     ("PUT", "/orders/<int:order_id>/cancel", "query", "reason", "required"),
     ("GET", "/orders/export", "header", "X-Trace-Id", None),
     ("GET", "/admin/reports/daily", "query", "day", None),
+    ("GET", "/api/notes", "query", "page", None),
 }
 
 
@@ -74,7 +80,11 @@ def served(orders_flask_env: Path) -> dict[tuple[str, str], str]:
     )
     assert done.returncode == 0, done.stderr
     return {
-        (method, r["path"]): f"{r['handler_module']}.{r['handler']}"
+        (method, r["path"]): (
+            f"{r['handler_module']}.{r['view_class']}.{method.lower()}"
+            if r["view_class"]
+            else f"{r['handler_module']}.{r['handler']}"
+        )
         for r in json.loads(done.stdout)
         if r["endpoint"] != "static"
         for method in r["methods"]
@@ -99,7 +109,9 @@ def test_flask_serves_the_fixture_routes(served):
 
 
 def test_sextant_matches_flask_on_the_fixture(workspace, served):
-    rows = [r for r in workspace.query("endpoints") if r["catalog_id"] == "flask"]
+    rows = [
+        r for r in workspace.query("endpoints") if r["catalog_id"] in ("flask", "flask-restful")
+    ]
     assert {r["resolution"] for r in rows} == {"resolved"}
     derived = {
         (r["method"], r["path"]): str(r["handler"])

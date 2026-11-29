@@ -351,6 +351,9 @@ UNPUBLISHED_PARTS = frozenset(
         "url_via",
         # The same ladder for the `channel` part.
         "channel_via",
+        # The catalog's `supertype` beside a step's `handler` capture: an instruction for
+        # reading the `handler` part as a class, never a value of its own.
+        HANDLER_THROUGH,
     }
 )
 
@@ -393,7 +396,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     verbless_serves = validated_verbless_serves(matches, catalog.source, "fluent")
     pathless_serves = _pathless_serves(matches, catalog)
     path_prefix = _path_prefix(matches, catalog)
-    class_dispatch = _class_dispatch(matches, catalog, roots)
+    class_dispatch = _class_dispatch(matches, catalog, [*roots, *steps])
     _validate_route_captures([*roots, *bean_roots, *steps], catalog)
     pass_through = pass_through_of(matches, catalog.source)
     mount_rules = mount_rules_of(matches, catalog.source, words=catalog.root_kind is not None)
@@ -1233,6 +1236,8 @@ class _DeriveContext:
     # ruling 5, spec 2026-10-30): its captures are read on that path alone, so each caller
     # of a shared helper reads its own arguments. None for a chain walked from its root.
     path: Path | None = None
+    # The end is being derived for one caller's values (`_callers_of_url`): not split again.
+    per_caller: bool = False
     # Vert.x spec §3b, for a catalog declaring `passes_on`: each handler argument's outcome
     # (`_judge`), the inbound rows held back until every chain is read so that the routes on
     # one verb and path are ordered (`_settle`), and the `handler_pass_through` questions of
@@ -1320,6 +1325,12 @@ def _derive(end: ChainEnd, context: "_DeriveContext") -> None:
         for path, served in _per_call(prefixes, context.path):
             _derive(end, replace(context, path=path, prefixes=served))
         return
+    if not context.per_caller:
+        callers = _callers_of_url(end.captures, context)
+        if callers:
+            for path in callers:
+                _derive(end, replace(context, path=path, per_caller=True))
+            return
     captures = dict(end.captures)
     if _COMPOSE in captures:
         composed_field, halves, join = captures[_COMPOSE]
@@ -2423,6 +2434,11 @@ def _mounts(
                 rule.by_call
                 and rule.matches(site)
                 and (not rule.registers or mounts_a_router(index, site, rule, stops))
+                # A call that names no parent mounts nothing (`Api()`, `parent_arg`).
+                and (
+                    rule.parent_arg is None
+                    or argument_slot(site["arguments"] or [], rule.parent_arg) is not None
+                )
             ):
                 slot = (
                     None
@@ -2451,7 +2467,15 @@ def _mounts(
                     (
                         rule,
                         site,
-                        [MountPath(site, read_at, unread=slot == UNPACKED_SLOT, host=host_at)],
+                        [
+                            MountPath(
+                                site,
+                                read_at,
+                                unread=slot == UNPACKED_SLOT,
+                                host=host_at,
+                                parent_arg=rule.parent_arg,
+                            )
+                        ],
                     ),
                 )
     # A catalog whose routers hold a prefix of their own (`router_holds`) reads it even where
@@ -4841,6 +4865,39 @@ def _walked_verbs(
     return tuple(dict.fromkeys(verbs)), {
         verb: tuple(dict.fromkeys(writes)) for verb, writes in under.items()
     }
+
+
+def _callers_of_url(captures: Mapping[str, Any], context: "_DeriveContext") -> list[Path]:
+    """The paths a registration in a helper is derived on, one per caller, where its `url` and
+    its `handler` are both read at a position and the url is read through two calls or more
+    (`def add(view, url): api.add_resource(view, url)`): each caller's url is read with that
+    caller's handler, never with another's (M-1, as a prefix is). Each path holds the calls
+    alone. Empty where the url is read on one call, so the end is derived as it stands."""
+    url, handler = captures.get("url"), captures.get("handler")
+    at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
+    if (
+        at is None
+        or not isinstance(handler, dict)
+        or handler.get(_CAPTURED_AT) is None
+        or context.values is None
+        or context.workspace is None
+        or captures.get(_DIRECTION, context.catalog.direction) != "inbound"
+    ):
+        return []
+    site = context.values.sites.get((str(at[0]), int(str(at[1]))))
+    if site is None:
+        return []
+    found: dict[tuple[Any, ...], Path] = {}
+    for read, _ in resolve_positions_on_paths(
+        context.workspace, {"url": (site, at[2])}, context.values, within=context.path
+    ):
+        chosen = tuple(sorted(read.calls_into().items()))
+        path: Path | None = context.path or Path()
+        for callee, (caller, ordinal) in chosen:
+            path = path.entering(callee, caller, ordinal) if path is not None else None
+        if path is not None:
+            found.setdefault(chosen, path)
+    return list(found.values()) if len(found) > 1 else []
 
 
 def _per_call(

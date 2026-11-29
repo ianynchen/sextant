@@ -21,6 +21,10 @@ def routes_of(app: Any) -> list[dict[str, Any]]:
             "endpoint": rule.endpoint,
             "handler": app.view_functions[rule.endpoint].__qualname__,
             "handler_module": app.view_functions[rule.endpoint].__module__,
+            # A class view's function is `View.as_view`'s closure: the class is on it.
+            "view_class": getattr(
+                getattr(app.view_functions[rule.endpoint], "view_class", None), "__qualname__", None
+            ),
         }
         for rule in app.url_map.iter_rules()
     ]

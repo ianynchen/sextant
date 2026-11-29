@@ -126,6 +126,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
 | Helper builds, mounts and returns a router; called twice | each route under its own caller's prefix | `TM:223`; `FP:313`, `:429` |
 | A mount call inside a helper | each caller's route takes that caller's mount path | `TM:439` |
 | A helper's router mounted by one caller only | both ways are served (rule 3) | `TM:389` |
+| A registration in a helper that takes the path and the handler as parameters (`def add(view, url): api.add_resource(view, url)`, two callers) | one row for each caller, the path and the handler read on that caller's call (M-1, as a prefix is; `fluent.py::_callers_of_url`). Before 2026-11-29 each caller's path was paired with every caller's handler: a class view gave a `resolved` row with another caller's class | `tests/application/test_flask_restful.py::test_a_helper_that_registers_reads_the_url_and_the_class_on_the_same_call`; `tests/application/test_flask_routes.py::test_a_helper_that_registers_reads_the_url_and_the_function_on_the_same_call` |
 
 ### Branches
 
@@ -199,6 +200,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
 | Mount with a string prefix | the router's routes serve under it | `TM:290`; `FP:45`; `tests/application/test_flask_prefixes.py:29` |
 | Nested mounts | prefixes compose, outermost first | `TM:315`; `FP:83` |
 | **A mount of a router the module does not build** (a library's router) | **adds nothing: no prefix, no row, no question** | `TM:270`; `FP:266` |
+| A mount where the argument is the parent and the receiver is the router (`Api(blueprint)`, `api.init_app(app)`; the role of `parent.mount(child)` written from the child) | `mount[].parent_arg` (approved 2026-11-29): the receiver, or the object a constructor call makes, serves below the prefixes of the argument's router, with its own held prefix. A call that writes no such argument mounts nothing | `tests/application/test_flask_restful.py::test_an_api_on_a_blueprint_is_under_the_prefix_the_blueprint_is_registered_at`, `::test_an_api_put_on_an_app_later_keeps_its_prefix` |
 | A router that is never mounted | served at its own prefix | `FP:249`; `TM:270` docstring |
 | A router mounted twice | one row per mount | `FP:231` |
 | A router handed in as a parameter and mounted here | one object; served under the mount only | `TM:485` |
@@ -328,6 +330,7 @@ format document; a test named here is a name match unless a table above cites it
 | constant prefix | `path_prefix` | annotation_driven | `src/sextant/catalogs/spring-actuator.yml:89` |
 | prefix by a nesting block | `vocabulary.prefixes[]` (`path_arg`, `body_arg`/`subtree_arg`) | combinator | `src/sextant/catalogs/ktor-routing.yml:250-251` |
 | prefix by mounting a router object | `router_type` + `mount[]` (`router_arg`, `prefix_arg` \| `prefix_from: receiver_path`) | fluent | `src/sextant/catalogs/vertx-web.yml:288-301`, `src/sextant/catalogs/flask.yml:99-105` |
+| mount written from the child: the argument is the parent | `mount[].parent_arg` (no `router_arg`) | fluent | `src/sextant/catalogs/flask-restful.yml` |
 | prefix held by the router's constructor | `router_holds[]` | fluent | `src/sextant/catalogs/fastapi.yml:136-140`, `src/sextant/catalogs/flask.yml:83-85` |
 | mount prefix replaces the held one | `prefix_replaces_own: true` | fluent | `src/sextant/catalogs/flask.yml:102` |
 | how prefix + path join | `path_join: leading_slash \| concatenate \| single_slash`; `path_separator` | fluent/combinator; annotation_driven | `src/sextant/catalogs/fastapi.yml:156`, `src/sextant/catalogs/flask.yml:78`, `src/sextant/catalogs/ktor-routing.yml:186`, `src/sextant/catalogs/spring-mvc.yml:110` |

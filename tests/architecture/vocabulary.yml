@@ -1163,6 +1163,11 @@ approvals:
   approved_by: user
   approved_on: 2026-11-23
   reference: approved by the user 2026-11-22; plan 2026-11-23-python-django-redesign Global Constraints; the part of `router_named` in `django.yml` that names the module's variable (`urlpatterns`)
+- word: parent_arg
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-29
+  reference: approved by the user 2026-11-29 (decision 1 of the REST class libraries); docs/components/D02-catalog-schema.md `mount[].parent_arg`; `flask-restful.yml`
 - word: expression
   where: 'catalog value: url_is'
   approved_by: user

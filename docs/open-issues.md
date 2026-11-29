@@ -482,7 +482,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-474 | SEXTANT-467 | no test pins the general unresolved REASON code on aiohttp/urllib3 rows (tests assert status and peer only) |
 | OI-478 | SEXTANT-471 | a Flask REST-in plan: `flask.yml` reads routes, blueprints and request reads, pinned on the fixture, redash and CTFd · **CLOSED 2026-11-19** (OI-208 plan 5) |
 | OI-479 | SEXTANT-472 | Flask `MethodView` / `as_view` class handlers are not read |
-| OI-480 | SEXTANT-473 | Flask-RESTful resources are not read: redash's API surface, 71 of 100 `url_map` rules |
+| OI-480 | SEXTANT-473 | Flask-RESTful resources are not read: redash's API surface, 71 of 100 `url_map` rules · **PARTLY DONE 2026-11-29**: `flask-restful.yml` reads a resource class registered with a written url; redash's `add_org_resource` builds the url in a comprehension (ruled not supported 2026-11-23), so its 118 pairs are 4 rows with no path, each naming one class of many |
 | OI-481 | SEXTANT-474 | Flask-RESTX namespaces are not read: CTFd's API surface, 92 of 174 `url_map` rules |
 | OI-482 | SEXTANT-475 | `subdomain=` on routes and blueprints is not read |
 | OI-483 | SEXTANT-476 | `strict_slashes` / `merge_slashes` are a stated boundary: the rule's trailing-slash redirect is not modelled |
@@ -583,6 +583,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-580 | [SEXTANT-573](https://app.plane.so/portolan/browse/SEXTANT-573/) | Python: Django test files named `tests.py` are scanned as production code where the project has no pytest settings (zulip `zerver/webhooks/*/tests.py`, about 90 files); effect on rows not measured (low) |
 | OI-581 | [SEXTANT-574](https://app.plane.so/portolan/browse/SEXTANT-574/) | Python: with the star-order rule of OI-565, the `replaceable` mark on weblate's `settings_test.py` moves 8 call edges in code far from it; zero with that file out of the scan; cause not found (low) |
 | OI-582 | [SEXTANT-575](https://app.plane.so/portolan/browse/SEXTANT-575/) | Python: a read inside `env.prefixed(p)` (environs) is published as `${name}`, not `${p + name}`; 0 uses in the four Django projects (low) |
+| OI-583 | [SEXTANT-576](https://app.plane.so/portolan/browse/SEXTANT-576/) | Python: Flask-RESTful limits of `flask-restful.yml`: the urls after the first in one `add_resource` call give no row (redash 2 calls; the shape of the library's own documentation); `Api.init_app(blueprint)` drops the Api's prefix in the library and is read with it; a nested blueprint prefix that ends with `/` is joined with two slashes (low, the last two); `add_resource(R, url, methods=[...])` keeps every method function's row (low); a helper that registers and calls itself loses the inner call's rows (contrived) |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |
