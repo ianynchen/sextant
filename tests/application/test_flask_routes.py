@@ -361,3 +361,23 @@ def test_a_module_wrapper_that_wraps_the_result_of_the_view_names_the_view(
     )
 
     assert _rows(workspace) == [("GET", "/x", _handler("f"), "resolved")]
+
+
+def test_a_helper_that_registers_reads_the_url_and_the_function_on_the_same_call(
+    tmp_path: Path, libraries
+):
+    """Each caller's url with that caller's function: before, each url was paired with every
+    caller's function, `narrowed`."""
+    rows = _flask(
+        tmp_path,
+        libraries,
+        "def a():\n    return ''\n"
+        "def b():\n    return ''\n"
+        "def add(url, f):\n    app.add_url_rule(url, view_func=f)\n"
+        "add('/a', a)\nadd('/b', b)\n",
+    )
+
+    assert rows == [
+        ("GET", "/a", _handler("a"), "resolved"),
+        ("GET", "/b", _handler("b"), "resolved"),
+    ]

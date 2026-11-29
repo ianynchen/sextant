@@ -2566,7 +2566,7 @@ names its first. A malformed entry, or `framework_handlers`/`handler_methods` wi
 `passes_on`, is refused at load, as is an `order` capture that is neither `argN` nor `last`.
 
 **`matches.router_type: [<type>, …]` and `matches.mount: [{owner, method, descriptor?,
-router_arg, prefix_arg | prefix_from: receiver_path, prefix_replaces_own?, wildcard?,
+router_arg | parent_arg, prefix_arg | prefix_from: receiver_path, prefix_replaces_own?, wildcard?,
 strip_trailing?, refuses?, dependencies_arg?, host_arg?, router_named?, url_is?}, …]`** (Vert.x spec
 §3c) declare sub-router mounts: a route registered on a router serves under the prefix of every
 mount that received that same router — the object one producer made, reached along one call
@@ -2593,7 +2593,14 @@ join, measured: exactly one `/` between a prefix and a non-empty path, `prefix.r
 and a path without a leading `/` behind a prefix is not refused, the join supplying the slash).
 A `prefix_arg` the call does
 not write is the empty prefix: the router mounts at the parent's root, as a route with no path
-does. **`prefix_replaces_own: true`** on a mount that names a `prefix_arg` says the framework
+does. **`parent_arg`** (approved 2026-11-29) is a mount
+written the other way round: the argument is the router the call mounts ON, and the router it
+mounts is the call's receiver, or the object a constructor call makes. It takes the place of
+`router_arg`, takes no `prefix_from`, and may name no prefix: the receiver then serves at its
+own held prefix below the parent. A call that writes no such argument mounts nothing.
+Flask-RESTful's `Api(blueprint)` and `api.init_app(app)`, measured: `Api(bp, prefix='/api')`
+with `bp` registered at `/v1` serves `/v1/api/notes`.
+**`prefix_replaces_own: true`** on a mount that names a `prefix_arg` says the framework
 REPLACES the prefix the mounted router holds (`router_holds`) with the one the call writes,
 the empty one included; only a call that writes none keeps the router's own. Flask's
 `register_blueprint(bp, url_prefix=...)`, measured: own `/own` and given `/given` serve

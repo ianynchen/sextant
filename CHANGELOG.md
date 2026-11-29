@@ -17,6 +17,18 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Flask-RESTful resource classes are read** (`flask-restful.yml`, 0.3.10; OI-480).
+  `api.add_resource(Notes, "/notes")` gives one row for each method function the class
+  defines (`get`, `post`, ...), that function the handler, under the Api's own `prefix=` and
+  the prefix of the app or blueprint the Api is put on. Checked against Flask's own `url_map`
+  on `fixtures/orders-flask` (4 new pairs). A new mount word, **`mount[].parent_arg`**
+  (approved 2026-11-29): the argument is the router the call mounts on and the receiver is
+  the router mounted (`Api(blueprint)`, `api.init_app(app)`). Not read: the urls after the
+  first in one `add_resource` call; a registration whose url is built in a comprehension
+  (redash's `add_org_resource`: its 118 pairs stay 4 rows with no path, the ruling of
+  2026-11-23); `Api.init_app(blueprint)` drops the Api's prefix in the library and is read
+  with it (OI-583).
+
 - **A config row says when it is conditional and when it is not exact** (ruled 2026-11-27;
   graph schema 19). `resolved_config` gains `resolution`. A key whose one write runs under a
   test the analysis does not decide keeps its value and gets `config_existence` rows, the
@@ -50,6 +62,12 @@ here would restate those documents rather than add anything.
   optional `having_value`). No row is removed and none is copied per environment.
 
 ### Fixed
+
+- **A helper that registers a route reads the path and the handler on the same call.**
+  `def add(view, url): api.add_resource(view, url)` called twice gave each caller's url with
+  every caller's handler: a class view as a `resolved` row that named another caller's class,
+  a function view as four `narrowed` rows for two routes. The registration is now derived
+  once for each caller (`fluent.py::_callers_of_url`), as a prefix is.
 
 - **A star import in an arm of an `if` is a write under that arm's test.**
   `from .default_settings import *`, then `if PRODUCTION: from .prod_settings import *` /

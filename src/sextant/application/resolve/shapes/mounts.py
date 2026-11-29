@@ -190,6 +190,10 @@ class MountRule:
     # The call is a route root of the catalog too (`path(p, view)` and `path(p, include(x))`):
     # it is a mount only where its router argument reads as a router (`mounts_a_router`).
     registers: bool = False
+    # The argument holding the router the call mounts ON (`parent_arg`, approved 2026-11-29):
+    # the router it mounts is the call's receiver, or what the call constructs. None for a
+    # mount whose receiver is the parent.
+    parent_arg: Any = None
 
     def matches(self, site: Mapping[str, Any]) -> bool:
         return (
@@ -202,7 +206,9 @@ class MountRule:
     def by_call(self) -> bool:
         """A mount made by a call of its own (`prefix_arg` or `host_arg`), found in one pass
         over the sites, not a chain end whose route path is the prefix (`prefix_from`)."""
-        return self.prefix_arg is not None or self.host_arg is not None
+        return (
+            self.prefix_arg is not None or self.host_arg is not None or self.parent_arg is not None
+        )
 
 
 @dataclass(frozen=True)
@@ -261,6 +267,9 @@ class MountPath:
     # The mount's own word where its route reads no argument for one and the catalog's
     # `path_fallback` names it from the handler (design 2026-11-06-reading-decorators §3c).
     named: str | None = None
+    # The argument of `parent` that is the router mounted on (`parent_arg`); None where the
+    # router mounted on is `parent`'s receiver.
+    parent_arg: Any = None
 
 
 @dataclass(frozen=True)
@@ -444,7 +453,18 @@ def _rule(entry: Any, terminals: set[Any], roots: set[Any], source: object) -> M
     if not isinstance(entry, dict) or not isinstance(entry.get("method"), str):
         raise CatalogError(f"{where} must be a mapping naming `owner` and `method`")
     router_arg = entry.get("router_arg")
-    if router_arg != CHAIN_RESULT and argument_reference(router_arg, spelled=False) is None:
+    parent_arg = entry.get("parent_arg")
+    if parent_arg is not None:
+        if argument_reference(parent_arg, spelled=False) is None or {
+            "router_arg",
+            "prefix_from",
+        } & set(entry):
+            raise CatalogError(
+                f"{where} `{entry['method']}` `parent_arg` must be a position, "
+                f"`{{keyword: name}}` or `{{arg: N, keyword: name}}`, with no `router_arg` and "
+                f"no `prefix_from`: the router it mounts is the call's receiver"
+            )
+    elif router_arg != CHAIN_RESULT and argument_reference(router_arg, spelled=False) is None:
         raise CatalogError(
             f"{where} `{entry['method']}` must name its `router_arg`: a position, "
             f"`{{keyword: name}}`, `{{arg: N, keyword: name}}` or `{CHAIN_RESULT}`"
@@ -459,8 +479,10 @@ def _rule(entry: Any, terminals: set[Any], roots: set[Any], source: object) -> M
             f"or `{{arg: N, keyword: name}}`, on a mount made by a call (no `prefix_from`)"
         )
     # A mount with a host may name no prefix: the router serves at its own paths on the host.
+    # So may a mount that names its parent: the receiver serves at its own paths below it.
     if (
-        (prefix_arg is None) == (prefix_from is None) and not (host_arg and prefix_arg is None)
+        (prefix_arg is None) == (prefix_from is None)
+        and not ((host_arg or parent_arg is not None) and prefix_arg is None)
     ) or (prefix_arg is not None and argument_reference(prefix_arg, spelled=False) is None):
         raise CatalogError(
             f"{where} `{entry['method']}` must name exactly one of `prefix_arg: N` and "
@@ -519,6 +541,7 @@ def _rule(entry: Any, terminals: set[Any], roots: set[Any], source: object) -> M
         router_named=_router_named(entry, where),
         expression=_expression(entry, prefix_arg, where),
         registers=entry["method"] in roots,
+        parent_arg=parent_arg,
     )
 
 
@@ -1286,7 +1309,12 @@ class MountReader:
             return [ROOT]
         found: list[Prefix] = []
         ended = False
-        for made, parent_path in self._routers_of(at.parent):
+        parents = (
+            self._routers_of(at.parent)
+            if at.parent_arg is None
+            else tuple((_identity(p), on) for p, on in self._producers_of(at.parent, at.parent_arg))
+        )
+        for made, parent_path in parents:
             joined = path.joined(parent_path)
             if joined is not None:
                 ended = True
@@ -1540,6 +1568,11 @@ class MountReader:
         way; or, for a `chain_result` mount, the call that ends each way's chain, by that way
         alone."""
         ways = tuple(enumerate(mount.paths))
+        if mount.rule.parent_arg is not None:
+            # The router is what the call constructs, or the call's receiver.
+            if mount.site["name"] == "<init>":
+                return ((("call", *mount.key), Path(), ways),)
+            return tuple((made, path, ways) for made, path in self._routers_of(mount.site))
         if mount.rule.router_arg != CHAIN_RESULT:
             return tuple(
                 (_identity(producer), path, ways)

@@ -14,7 +14,7 @@ detect:
 
 measured:
   - { artifact: flask-restful, versions: ["0.3.10"], identity: reported,
-      by: tests/e2e/test_orders_flask.py }
+      by: scripts/probes/flask_rules.md }
 
 matches:
   roots:
@@ -22,9 +22,8 @@ matches:
         captures: { url: arg1, handler: { arg: 0, keyword: resource } } }
   terminal: [add_resource]
 
-  # The methods a `MethodView` class serves are the functions it defines with these names
-  # (`flask.views.MethodView.__init_subclass__`). The automatic HEAD and OPTIONS are Flask's
-  # own, as for a function route: not published.
+  # `Resource` is a `MethodView`: the methods it serves are the functions it defines with these
+  # names (`flask.views.MethodView.__init_subclass__`).
   supertype: flask_restful.Resource
   dispatch:
     - { name: get, method: GET }
@@ -37,6 +36,27 @@ matches:
     - { name: trace, method: TRACE }
   bypassed_by: []
 
-  # `Api._complete_url` joins the blueprint prefix, the Api's `prefix` and the url as texts.
+  # `Api._complete_url` joins the blueprint prefix, the Api's `prefix` and the url as texts
+  # (`''.join` of the three, `url_part_order = 'bae'`).
   refuses_unrooted_path: false
   path_join: concatenate
+
+  # THE API'S PREFIX AND WHERE IT IS SERVED. `Api(app=None, prefix='')` holds its own prefix.
+  # `Api(app)` and `api.init_app(app)` put the Api on an app or on a blueprint: the call's
+  # receiver is the router and its argument is the parent (`parent_arg`). On a blueprint, the
+  # prefix is the one the blueprint is registered under (`Api._deferred_blueprint_init` reads
+  # `setup_state.url_prefix`), so the blueprint's own words are here as they are in
+  # `flask.yml`.
+  router_type: [flask_restful.Api, flask.sansio.app.App, flask.sansio.blueprints.Blueprint,
+                flask.app.Flask, flask.blueprints.Blueprint]
+  router_holds:
+    - { owner: flask_restful.Api, method: <init>, prefix_arg: { arg: 1, keyword: prefix } }
+    - { owner: [flask.sansio.blueprints.Blueprint, flask.blueprints.Blueprint], method: <init>,
+        prefix_arg: { keyword: url_prefix } }
+  mount:
+    - { owner: flask_restful.Api, method: <init>, parent_arg: { arg: 0, keyword: app } }
+    - { owner: flask_restful.Api, method: init_app, parent_arg: { arg: 0, keyword: app } }
+    - { owner: [flask.sansio.app.App, flask.app.Flask, flask.sansio.blueprints.Blueprint,
+                flask.blueprints.Blueprint], method: register_blueprint,
+        router_arg: { arg: 0, keyword: blueprint }, prefix_arg: { keyword: url_prefix },
+        prefix_replaces_own: true }
