@@ -351,6 +351,10 @@ rules of `app.url_map` whose view class is `Tags`.
   `/v1/p/tags/all`. `Api(prefix='/p')` then `api.init_app(app)`: `/p/t/all`.
 - `Namespace.doc(...)` makes a decorator whose `wrapper(documented)` returns `documented`;
   `param`, `response`, `header`, `expect`, `produces`, `vendor` return `self.doc(...)`.
+  `deprecated(func)` and `hide(func)` return `self.doc(...)(func)`: a class under
+  `@ns.route('/all')` and `@ns.deprecated` serves `GET /tags/all` (run).
+- `api.add_namespace(ns, path='')`: `/tags/all`, the empty path is taken as not written
+  (`get_ns_path(ns) or ns.path`). Read as the empty prefix today (OI-584).
 - The Api registers its own rules: `<prefix>/swagger.json` (endpoint `specs`), its root page
   (endpoint `root`) and `/swaggerui/<path:filename>`. They are the framework's own, as
   Flask's `static`: no row.

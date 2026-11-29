@@ -187,3 +187,9 @@ def test_route_on_anything_but_a_namespace_or_an_api_derives_nothing(tmp_path, l
     )
 
     assert _rows(tmp_path, libraries, body) == []
+
+
+def test_a_class_under_deprecated_keeps_its_methods(tmp_path, libraries):
+    body = "api = Api(app)\nns = api.namespace('tags')\n@ns.route('/all')\n@ns.deprecated\n" + _TAGS
+
+    assert _rows(tmp_path, libraries, body) == _at("/tags/all")

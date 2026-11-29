@@ -1763,6 +1763,10 @@ def test_a_library_function_with_no_return_type_returns_the_class_it_builds(tmp_
                 "        if flag:\n"
                 "            return None\n"
                 "        return Thing()\n"
+                "    def given(self, thing=None):\n"
+                "        if thing is None:\n"
+                "            thing = Thing()\n"
+                "        return thing\n"
                 "    def keep(self, thing):\n"
                 "        self.kept = thing\n"
             )
@@ -1778,10 +1782,11 @@ def test_a_library_function_with_no_return_type_returns_the_class_it_builds(tmp_
                 "    maker.make('a').use()\n"
                 "    maker.direct().use()\n"
                 "    maker.either(True).use()\n"
+                "    maker.given().use()\n"
             )
         },
         (library,),
     )
 
     owners = [site.target.owner for site in _sites(tree, "app/run#go") if site.target.name == "use"]
-    assert owners == ["kit/Thing#", "kit/Thing#", None]
+    assert owners == ["kit/Thing#", "kit/Thing#", None, None]

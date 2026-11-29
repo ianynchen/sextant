@@ -5,8 +5,9 @@ displayName: Flask-RESTX's documentation decorators, which hand the class or fun
 # documentation and returns `documented` itself; `param`, `response`, `header`, `expect`,
 # `produces` and `vendor` return `self.doc(...)` (`flask_restx/namespace.py`; probe: section
 # "Flask-RESTX" of `scripts/probes/flask_rules.md`). So a class under `@ns.route(url)` and
-# `@ns.doc(...)` is the class `route` registers. `Api` is a `Namespace` and inherits them; the
-# owners are the receiver's own types (`value-models/flask.yml`, the engine property).
+# `@ns.doc(...)` is the class `route` registers. `Api` has none of its own: `Api.__getattr__`
+# hands the name to its default namespace. The owners are the receiver's own types
+# (`value-models/flask.yml`, the engine property).
 
 returns_argument:
   - { owner: flask_restx.namespace.Namespace, method: doc, result_returns: arg0, by: scripts/probes/flask_rules.md }
@@ -23,3 +24,9 @@ returns_argument:
   - { owner: flask_restx.api.Api, method: expect, result_returns: arg0, by: scripts/probes/flask_rules.md }
   - { owner: flask_restx.api.Api, method: produces, result_returns: arg0, by: scripts/probes/flask_rules.md }
   - { owner: flask_restx.api.Api, method: vendor, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  # `deprecated(func)` and `hide(func)` take the class or function itself and return
+  # `self.doc(...)(func)`, the same object: the form of a decorator applied directly.
+  - { owner: flask_restx.namespace.Namespace, method: deprecated, result_calls: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.namespace.Namespace, method: hide, result_calls: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: deprecated, result_calls: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: hide, result_calls: arg0, by: scripts/probes/flask_rules.md }
