@@ -187,6 +187,23 @@ class ProjectNames(Protocol):
         """The module whose own statements bind the `name` that `module` takes by a star."""
         ...
 
+    def plain_starred(self, module: str, name: str) -> tuple[Target, ...] | None:
+        """Where the `name` is defined that `module` takes by a star no test is over."""
+        ...
+
+    def star_binds(self, module: str, name: str) -> Target | None:
+        """The name a star no test is over binds `name` to, where a star under a test gives
+        the source the name."""
+        ...
+
+    def star_arms(self, module: str) -> tuple[tuple[str, ...], ...]:
+        """The modules the stars in each arm of a top-level `if` of `module` read."""
+        ...
+
+    def arm_gives(self, module: str, arm: int) -> dict[str, Target]:
+        """What the stars of one arm bind in `module`: each variable name to what it reads."""
+        ...
+
     def shape_of(self, symbol: str) -> "ClassShape | None":
         """A class another file of the module defines, by its header."""
         ...
@@ -498,7 +515,7 @@ def member_of(
 
 def star_bases(body: list[ast.stmt], here: str, *, is_package: bool) -> tuple[str, ...]:
     """The modules a file's top-level `from m import *` statements read, in written order.
-    shortcut: a star inside `if` or `try` is not read, when a real package writes one."""
+    A star in an arm of a top-level `if` is `tested_star_bases`'; any other is not read."""
     binder = _Binder(here, is_package, ModuleIndex(frozenset()), None)
     return tuple(
         base
@@ -506,6 +523,27 @@ def star_bases(body: list[ast.stmt], here: str, *, is_package: bool) -> tuple[st
         if isinstance(node, ast.ImportFrom)
         and any(alias.name == "*" for alias in node.names)
         and (base := binder._from_base(node)) is not None
+    )
+
+
+def star_base(node: ast.ImportFrom, here: str, *, is_package: bool) -> str | None:
+    """The module one `from m import *` statement reads."""
+    return _Binder(here, is_package, ModuleIndex(frozenset()), None)._from_base(node)
+
+
+def tested_star_bases(
+    body: list[ast.stmt], here: str, *, is_package: bool
+) -> tuple[tuple[str, ...], ...]:
+    """The modules the `from m import *` statements of each arm of a top-level `if` read, one
+    tuple for each arm that holds one, in written order (zulip's `configured_settings`).
+    shortcut: a star in an `elif`, a nested `if`, a `try` or a `with` is not read, when a
+    real package writes one."""
+    return tuple(
+        bases
+        for node in body
+        if isinstance(node, ast.If)
+        for arm in (node.body, node.orelse)
+        if (bases := star_bases(arm, here, is_package=is_package))
     )
 
 

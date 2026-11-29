@@ -51,6 +51,15 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A star import in an arm of an `if` is a write under that arm's test.**
+  `from .default_settings import *`, then `if PRODUCTION: from .prod_settings import *` /
+  `else: from .dev_settings import *` (zulip's `configured_settings`): the star in an arm was
+  not read, so a key stated the default as its one value where `dev_settings` writes another
+  (`PASSWORD_MIN_LENGTH` 8, the development value is 0), and a key `dev_settings` alone gives
+  had no row. Each variable such a star gives is now a write of the module's name under the
+  arm's test; of two stars in one arm the last wins. Measured on zulip: 16 keys that stated
+  one value now say they have 2, and 6 keys have a row with the condition "`PRODUCTION` is
+  false" (`LOGIN_URL` = `/devlogin/`). Read in the arms of a top-level `if` alone.
 - **A joined address over a name with several writes is one row for each value** (ruled
   2026-11-28, OI-499). `prefix = ''`, `if T: prefix = p`, `path(f'{prefix}admin/', v)` gave
   one row, `/admin/`, with no condition: the other value was dropped. Each value is a row
