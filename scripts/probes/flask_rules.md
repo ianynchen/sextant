@@ -8,7 +8,7 @@ registration; requests go through Flask's own test client.
 **Version scope.** Flask 3.1.3 and werkzeug 3.1.9, pinned in the fixture's `pyproject.toml` and
 `uv.lock`; and, for the second column and the last section, Flask 2.1.3 and werkzeug 2.2.3, the
 lock of the `examples/py-ctfd` clone (task 6b). The running process prints both versions on its first line. For the
-section "Flask-RESTful", flask-restful 0.3.10 on Flask 3.1.3, pinned in the same fixture. Every verdict holds for these
+sections "Flask-RESTful" and "Flask-RESTX", flask-restful 0.3.10 and flask-restx 1.3.0 on Flask 3.1.3, pinned in the same fixture. Every verdict holds for these
 versions and no other.
 
 ## Defining symbols
@@ -325,4 +325,39 @@ then `app.url_map` read.
   prefix is NOT in the rule: `Api._register_view` hands the bare url to
   `blueprint_setup.add_url_rule` where the blueprint is set up already. Read with the prefix
   today (OI-583).
+
+## Flask-RESTX 1.3.0 (2026-11-29)
+
+Run in the fixture's environment (`fixtures/orders-flask`, flask-restx 1.3.0, Flask 3.1.3).
+One resource class `Tags(Resource)` with a `get` function under `ns.route('/all')`, then the
+rules of `app.url_map` whose view class is `Tags`.
+
+- `Resource` is a `flask.views.MethodView`. `Namespace.route(*urls)` and
+  `Namespace.add_resource(resource, *urls)` register the class on the namespace. `Api` has no
+  `route` of its own: `Api.__getattr__` hands the name to its default namespace, whose path is
+  empty, so `Api(app, prefix='/p')`, `@api.route('/all')`: `/p/all`.
+- `Api.ns_urls`: `(self.get_ns_path(ns) or ns.path) + url`. `Namespace.path`:
+  `(self._path or ("/" + self.name)).rstrip("/")`.
+  - `Namespace('tags')`, `api.add_namespace(ns, '/t')`: `/t/all`;
+  - `Namespace('tags')`, `api.add_namespace(ns)`: `/tags/all`;
+  - `Namespace('tags', path='/own')`, `api.add_namespace(ns)`: `/own/all`; `path='/own/'` too;
+  - `Namespace('tags', path='/own')`, `api.add_namespace(ns, '/t')`: `/t/all`;
+  - `ns = api.namespace('tags')` (`Api.namespace`: `ns = Namespace(*args, **kwargs)`,
+    `self.add_namespace(ns)`, `return ns`): `/tags/all`;
+  - a `Namespace` never added to an `Api`: no rule.
+- `Api._complete_url`: `"".join` of the blueprint's registration prefix, the Api's prefix and
+  the url. `Api(bp, prefix='/p')`, `bp` with `url_prefix='/own'` registered at
+  `url_prefix='/v1'`, namespace at `/t`: `/v1/p/t/all`; with `api.namespace('tags')`:
+  `/v1/p/tags/all`. `Api(prefix='/p')` then `api.init_app(app)`: `/p/t/all`.
+- `Namespace.doc(...)` makes a decorator whose `wrapper(documented)` returns `documented`;
+  `param`, `response`, `header`, `expect`, `produces`, `vendor` return `self.doc(...)`.
+  `deprecated(func)` and `hide(func)` return `self.doc(...)(func)`: a class under
+  `@ns.route('/all')` and `@ns.deprecated` serves `GET /tags/all` (run).
+- `api.add_namespace(ns, path='')`: `/tags/all`, the empty path is taken as not written
+  (`get_ns_path(ns) or ns.path`). Read as the empty prefix today (OI-584).
+- The Api registers its own rules: `<prefix>/swagger.json` (endpoint `specs`), its root page
+  (endpoint `root`) and `/swaggerui/<path:filename>`. They are the framework's own, as
+  Flask's `static`: no row.
+- CTFd a6a81dd (flask-restx 1.3.0, Flask 2.1.3): 90 `route` classes, 154 method pairs under
+  `/api/v1`; every pair agrees with Sextant's row on method, path and handler class.
 

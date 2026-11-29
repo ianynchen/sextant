@@ -2634,7 +2634,8 @@ Rows served on one host are never linked by path (M06). A malformed entry, eithe
 the other, a `host_arg` beside `prefix_from`, or a `prefix_from` mount that is not a terminal,
 is refused at load.
 
-**`matches.router_holds: [{owner, method, prefix_arg?, dependencies_arg?, refuses?}, …]`** (plan
+**`matches.router_holds: [{owner, method, prefix_arg?, prefix_default?, strip_trailing?,
+served_only_mounted?, dependencies_arg?, refuses?}, …]`** (plan
 2026-11-08 N7, approved) declares a prefix a router HOLDS from its construction
 (`APIRouter(prefix="/orders")`), which is not a mount: the framework composes it with the
 prefixes the router is served under, where two mounts are two serving places. Where a route's
@@ -2647,6 +2648,20 @@ is no prefix; not read whole, the named hole `<prefix>`, `partial`, with a `moun
 question naming the construction. `refuses` takes `unrooted` and `trailing_slash`, as a mount's
 do: a refused construction raises, so nothing on that router is served, and it is filed as a
 `refused_registration` question under no verb.
+Three words approved 2026-11-29 for Flask-RESTX. **`prefix_default: [<text> | <argument>, …]`**
+beside a `prefix_arg`: where the call does not write the `prefix_arg`, the router holds the
+texts and the arguments' values joined as one text (`["/", {arg: 0, keyword: name}]`:
+`Namespace('tags')` holds `/tags`, measured); an argument that is not written or not read
+whole gives the named hole. **`strip_trailing: "<char>"`**, as a mount's: every trailing copy
+of the character is removed from the held prefix (`Namespace('t', path='/own/')` holds
+`/own`). **`served_only_mounted: true`**: a router of this kind serves nothing until a mount
+puts it on another, so one that no mount read here reaches is behind the named hole
+`<prefix>` at `partial` with a `mount_prefix` question, never at its own prefix (a namespace
+added in a loop, an `Api` whose `init_app` call is not read). An entry may name a call that
+is not a constructor (`Api.namespace`), where a mount's `router_arg: result` makes that
+call's result the router. And on a mount, **`router_arg: result`**: the router the call
+mounts is what the call itself returns, on the call's receiver (`ns = api.namespace('tags')`);
+it takes no `prefix_from` and may name no prefix.
 
 A **subclass** is read by the general rules (task 6 review): a mount's and a hold's owners are
 widened by `Dispatch.heirs`, as a root's are, so `class App(FastAPI)`'s `include_router` and

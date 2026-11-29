@@ -107,12 +107,13 @@ def test_an_api_put_on_an_app_later_keeps_its_prefix(tmp_path, libraries):
     ]
 
 
-def test_an_api_put_on_nothing_is_at_its_own_prefix(tmp_path, libraries):
+def test_an_api_no_read_call_puts_anywhere_is_behind_the_hole(tmp_path, libraries):
+    """An Api serves nothing until it is put on an app (`served_only_mounted`)."""
     body = "api = Api(prefix='/api')\napi.add_resource(Notes, '/notes')\n"
 
     assert _rows(tmp_path, libraries, body) == [
-        ("GET", "/api/notes", "resolved"),
-        ("POST", "/api/notes", "resolved"),
+        ("GET", "<prefix>/api/notes", "partial"),
+        ("POST", "<prefix>/api/notes", "partial"),
     ]
 
 
@@ -160,3 +161,33 @@ def test_the_decorator_form_registers_the_class_it_is_on(tmp_path, libraries):
     )
 
     assert _rows(tmp_path, libraries, body) == [("GET", "/api/deco", "resolved")]
+
+
+def test_an_api_built_in_one_file_and_put_on_the_app_in_another_is_on_that_app(tmp_path, libraries):
+    """`from app.notes import api`, `api.init_app(bp)`: the call's owner is the binding's."""
+    workspace = test_flask_routes._resolved(
+        tmp_path,
+        libraries,
+        {
+            "notes.py": "from flask_restful import Api, Resource\n"
+            "api = Api(prefix='/api')\n"
+            "class N(Resource):\n"
+            "    def get(self):\n"
+            "        return 1\n"
+            "api.add_resource(N, '/n')\n",
+            "main.py": "from flask import Blueprint, Flask\n"
+            "from app.notes import api\n"
+            "app = Flask(__name__)\n"
+            "bp = Blueprint('bp', __name__, url_prefix='/v1')\n"
+            "api.init_app(bp)\n"
+            "app.register_blueprint(bp)\n",
+        },
+        locked=_LOCKED,
+    )
+    rows = sorted(
+        (row["method"], row["path"], row["resolution"])
+        for row in workspace.query("endpoints")
+        if row["catalog_id"] == "flask-restful"
+    )
+
+    assert rows == [("GET", "/v1/api/n", "resolved")]

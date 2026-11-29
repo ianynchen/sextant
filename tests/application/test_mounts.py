@@ -707,6 +707,46 @@ def test_router_producers_are_derived_by_type(tmp_path: Path):
             },
             "parent_arg",
         ),
+        (
+            {
+                "router_type": ["a.Router"],
+                "terminal": ["m"],
+                "mount": [
+                    {
+                        "owner": "a.Router",
+                        "method": "m",
+                        "router_arg": "result",
+                        "prefix_from": "receiver_path",
+                    }
+                ],
+            },
+            "result",
+        ),
+        (
+            {
+                "router_type": ["a.Router"],
+                "mount": [{"owner": "a.Router", "method": "m", "router_arg": 0, "prefix_arg": 1}],
+                "router_holds": [
+                    {"owner": "a.Router", "method": "<init>", "prefix_arg": 0, "prefix_default": []}
+                ],
+            },
+            "prefix_default",
+        ),
+        (
+            {
+                "router_type": ["a.Router"],
+                "mount": [{"owner": "a.Router", "method": "m", "router_arg": 0, "prefix_arg": 1}],
+                "router_holds": [
+                    {
+                        "owner": "a.Router",
+                        "method": "<init>",
+                        "prefix_arg": 0,
+                        "served_only_mounted": "yes",
+                    }
+                ],
+            },
+            "served_only_mounted",
+        ),
     ],
 )
 @pytest.mark.pins("inbound_routes.a-path-join-other-than-leading-slash-is-refused")

@@ -1969,10 +1969,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_FLUENT,
-                find="                rule.by_call\n                and rule.matches(site)\n"
+                find="                rule.by_call\n                and rule.matches(owned)\n"
                 "                and (not rule.registers or mounts_a_router(index, site, rule, stops))\n",
                 replace="                False  # guard disabled by scripts/guard_check.py\n"
-                "                and rule.matches(site)\n"
+                "                and rule.matches(owned)\n"
                 "                and (not rule.registers or mounts_a_router(index, site, rule, stops))\n",
             ),
         ),

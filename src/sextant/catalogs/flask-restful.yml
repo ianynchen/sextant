@@ -55,7 +55,9 @@ matches:
   router_type: [flask_restful.Api, flask.sansio.app.App, flask.sansio.blueprints.Blueprint,
                 flask.app.Flask, flask.blueprints.Blueprint]
   router_holds:
-    - { owner: flask_restful.Api, method: <init>, prefix_arg: { arg: 1, keyword: prefix } }
+    # An Api serves nothing until it is put on an app or a blueprint (`served_only_mounted`).
+    - { owner: flask_restful.Api, method: <init>, prefix_arg: { arg: 1, keyword: prefix },
+        served_only_mounted: true }
     - { owner: [flask.sansio.blueprints.Blueprint, flask.blueprints.Blueprint], method: <init>,
         prefix_arg: { keyword: url_prefix } }
   mount:

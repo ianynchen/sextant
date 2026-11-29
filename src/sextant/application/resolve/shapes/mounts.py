@@ -123,6 +123,9 @@ RECEIVER_PATH = "receiver_path"
 # design 2026-11-06-reading-decorators §4): `@cli.group() def module` makes the `Group`
 # `cli.group()`'s result returns when applied to `module`, and mounts it on `cli`.
 CHAIN_RESULT = "chain_result"
+# A mount whose router is what the mount call itself returns (`router_arg: result`, approved
+# 2026-11-29): `ns = api.namespace('tags')` makes the namespace and puts it on `api`.
+RESULT = "result"
 # The named hole a program's name is where no entry point names the router (design
 # 2026-11-06-reading-decorators §4): the program is named by how it is installed.
 UNREAD_PROGRAM = "<program>"
@@ -207,7 +210,10 @@ class MountRule:
         """A mount made by a call of its own (`prefix_arg` or `host_arg`), found in one pass
         over the sites, not a chain end whose route path is the prefix (`prefix_from`)."""
         return (
-            self.prefix_arg is not None or self.host_arg is not None or self.parent_arg is not None
+            self.prefix_arg is not None
+            or self.host_arg is not None
+            or self.parent_arg is not None
+            or self.router_arg == RESULT
         )
 
 
@@ -221,6 +227,17 @@ class HoldRule:
     prefix_arg: Any
     dependencies_arg: Any
     refuses: frozenset[str]
+    # The prefix the router holds where the call writes no `prefix_arg` (`prefix_default`,
+    # approved 2026-11-29): texts and argument references, joined as one text
+    # (`Namespace('tags')` holds `/tags`). None where the default is the empty prefix.
+    prefix_default: tuple[Any, ...] | None = None
+    # The one character every trailing copy of which the framework strips from the held
+    # prefix (`strip_trailing`, as a mount's); None where it strips none.
+    strip_trailing: str | None = None
+    # A router of this kind serves nothing until a mount puts it on another
+    # (`served_only_mounted`, approved 2026-11-29): one no mount that is read reaches is
+    # behind the named hole, never at its own prefix.
+    only_mounted: bool = False
 
     def matches(self, site: Mapping[str, Any]) -> bool:
         return str(site.get("owner")) in self.owners and site["name"] == self.method
@@ -428,12 +445,41 @@ def _hold(entry: Any, source: object) -> HoldRule:
         raise CatalogError(
             f"{where} `{entry['method']}` `refuses` must list words of {sorted(_HOLD_REFUSES)}"
         )
+    default = entry.get("prefix_default")
+    if default is not None and not (
+        isinstance(default, list)
+        and default
+        and entry.get("prefix_arg") is not None
+        and all(
+            isinstance(part, str) or argument_reference(part, spelled=False) is not None
+            for part in default
+        )
+    ):
+        raise CatalogError(
+            f"{where} `{entry['method']}` `prefix_default` is a non-empty list of texts and "
+            f"argument references, beside a `prefix_arg`"
+        )
+    strip = entry.get("strip_trailing")
+    if strip is not None and (not isinstance(strip, str) or len(strip) != 1):
+        raise CatalogError(
+            f"{where} `{entry['method']}` `strip_trailing` is the one character the framework "
+            f"strips from the end of a held prefix, got {strip!r}"
+        )
+    only_mounted = entry.get("served_only_mounted", False)
+    if not isinstance(only_mounted, bool):
+        raise CatalogError(
+            f"{where} `{entry['method']}` `served_only_mounted` is `true` or `false`, "
+            f"got {only_mounted!r}"
+        )
     return HoldRule(
         owners=catalog_symbols(entry.get("owner"), f"{where} `{entry['method']}` owner"),
         method=entry["method"],
         prefix_arg=entry.get("prefix_arg"),
         dependencies_arg=dependencies,
         refuses=frozenset(refuses),
+        prefix_default=None if default is None else tuple(default),
+        strip_trailing=strip,
+        only_mounted=only_mounted,
     )
 
 
@@ -464,6 +510,12 @@ def _rule(entry: Any, terminals: set[Any], roots: set[Any], source: object) -> M
                 f"`{{keyword: name}}` or `{{arg: N, keyword: name}}`, with no `router_arg` and "
                 f"no `prefix_from`: the router it mounts is the call's receiver"
             )
+    elif router_arg == RESULT:
+        if "prefix_from" in entry:
+            raise CatalogError(
+                f"{where} `{entry['method']}` takes `router_arg: {RESULT}` with no "
+                f"`prefix_from`: the router is what the call itself returns"
+            )
     elif router_arg != CHAIN_RESULT and argument_reference(router_arg, spelled=False) is None:
         raise CatalogError(
             f"{where} `{entry['method']}` must name its `router_arg`: a position, "
@@ -482,7 +534,9 @@ def _rule(entry: Any, terminals: set[Any], roots: set[Any], source: object) -> M
     # So may a mount that names its parent: the receiver serves at its own paths below it.
     if (
         (prefix_arg is None) == (prefix_from is None)
-        and not ((host_arg or parent_arg is not None) and prefix_arg is None)
+        and not (
+            (host_arg or parent_arg is not None or router_arg == RESULT) and prefix_arg is None
+        )
     ) or (prefix_arg is not None and argument_reference(prefix_arg, spelled=False) is None):
         raise CatalogError(
             f"{where} `{entry['method']}` must name exactly one of `prefix_arg: N` and "
@@ -689,8 +743,12 @@ class MountReader:
         configuring: frozenset[tuple[str, str, str]] = frozenset(),
         programs: Mapping[tuple[str, int], str] | None = None,
         dispatch: Dispatch | None = None,
+        owners: Mapping[tuple[str, int], str] | None = None,
     ) -> None:
         self._workspace = workspace
+        # The owner the binding gave a call whose facts name none (a call on another file's
+        # variable), by its site: a hold entry matches it as a mount does.
+        self._owners = owners or {}
         # The module's dispatch, for the `__init__` a subclass construction runs
         # (`_held_at`); None where the catalog declares no `router_holds`.
         self._dispatch = dispatch
@@ -710,7 +768,7 @@ class MountReader:
             for mount in self._mounts
             for at in mount.paths
             if at.made is not None
-        )
+        ) | frozenset(mount.key for mount in self._mounts if mount.rule.router_arg == RESULT)
         self._refuses_unrooted = refuses_unrooted
         self._configuring = configuring
         self._producers: dict[tuple[str, int, int | str], tuple[tuple[Producer, Path], ...]] = {}
@@ -1036,6 +1094,9 @@ class MountReader:
         return None
 
     def _hold_rule(self, site: Mapping[str, Any], holding: str = "prefix_arg") -> HoldRule | None:
+        bound = self._owners.get((str(site["caller"]), int(str(site["ordinal"]))))
+        if bound is not None:
+            site = {**site, "owner": bound}
         return next(
             (
                 rule
@@ -1159,20 +1220,35 @@ class MountReader:
         at = MountPath(site, None if slot is None or slot == UNPACKED_SLOT else (site, slot))
         if slot == UNPACKED_SLOT:
             return [self._hole_at(site, at, "a value the walk captured at no position")]
-        if slot is None:
+        # Where the call writes none, the texts and arguments of `prefix_default`, joined.
+        parts: tuple[Any, ...] = ({},) if slot is not None else (rule.prefix_default or ())
+        if not parts:
             return None
+        slots = [
+            slot if slot is not None else argument_slot(site["arguments"] or [], part)
+            for part in parts
+            if not isinstance(part, str)
+        ]
+        written = [each for each in slots if each is not None and each != UNPACKED_SLOT]
+        if len(written) != len(slots):
+            return [self._hole_at(site, at, "a default prefix made from an argument not written")]
         read = resolve_positions_on_paths(
-            self._workspace, {"prefix": (site, slot)}, self._index, within=path
+            self._workspace,
+            {str(index): (site, each) for index, each in enumerate(written)},
+            self._index,
+            within=path,
         )
         found: dict[Prefix, Prefix] = {}
         for on, answers in read:
-            text = _text_of(answers["prefix"])
+            text = _joined_text(parts, [_text_of(answers[str(i)]) for i in range(len(slots))])
+            if text is not None and rule.strip_trailing is not None:
+                text = (text[0].rstrip(rule.strip_trailing), text[1])
             if text is not None and _prefix_refusal(rule.refuses, *text) is not None:
                 continue
             if text is None or not text[1]:
-                prefix = self._hole_at(site, at, _read_as(answers["prefix"]))
+                prefix = self._hole_at(site, at, _read_as(answers["0"]))
             else:
-                narrowed = answers["prefix"].narrowed
+                narrowed = any(answer.narrowed for answer in answers.values())
                 prefix = Prefix(
                     text[0], str(Resolution.NARROWED if narrowed else Resolution.RESOLVED)
                 )
@@ -1256,7 +1332,18 @@ class MountReader:
                             replaces = mount.rule.prefix_replaces_own and at.prefix is not None
                             (replaced if replaces else found).append(prefix)
         if self._unmounted(path, made[1], reached, frozenset()):
-            found.append(replace(ROOT, places=frozenset({((_router(made, path), None),)})))
+            places = frozenset({((_router(made, path), None),)})
+            maker = self._index.sites.get((made[1], made[2])) if made[0] == "call" else None
+            if maker is not None and any(
+                rule.only_mounted for rule, _, _ in self._held_at(maker, path, frozenset()) or ()
+            ):
+                # A router that serves only where it is mounted, and no mount read reaches it.
+                hole = self._hole_at(
+                    maker, MountPath(maker, None), "a router no mount that is read puts on another"
+                )
+                found.append(replace(hole, places=places))
+            else:
+                found.append(replace(ROOT, places=places))
         held = self._holds(made, path)
         if held is not None:
             found = [
@@ -1568,6 +1655,8 @@ class MountReader:
         way; or, for a `chain_result` mount, the call that ends each way's chain, by that way
         alone."""
         ways = tuple(enumerate(mount.paths))
+        if mount.rule.router_arg == RESULT:
+            return ((("call", *mount.key), Path(), ways),)
         if mount.rule.parent_arg is not None:
             # The router is what the call constructs, or the call's receiver.
             if mount.site["name"] == "<init>":
@@ -1738,6 +1827,27 @@ def _prefix_refusal(refuses: frozenset[str], text: str, whole: bool) -> str | No
     if "trailing_slash" in refuses and text.endswith("/"):
         return TRAILING_SLASH
     return None
+
+
+def _joined_text(
+    parts: Sequence[Any], read: Sequence[tuple[str, bool] | None]
+) -> tuple[str, bool] | None:
+    """The text a held prefix's parts give, joined (`prefix_default`): each text as written,
+    each argument as `read` in its order; whole where every argument was read whole. None
+    where an argument read as nothing."""
+    texts: list[str] = []
+    whole = True
+    arguments = iter(read)
+    for part in parts:
+        if isinstance(part, str):
+            texts.append(part)
+            continue
+        text = next(arguments)
+        if text is None:
+            return None
+        texts.append(text[0])
+        whole = whole and text[1]
+    return "".join(texts), whole
 
 
 def _text_of(answer: Answer) -> tuple[str, bool] | None:

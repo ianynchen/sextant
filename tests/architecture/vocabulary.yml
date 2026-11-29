@@ -906,6 +906,7 @@ baseline:
     - entry_point
     router_arg:
     - chain_result
+    - result
     routing_key: []
     schedule: []
     schema_format:
@@ -1168,6 +1169,16 @@ approvals:
   approved_by: user
   approved_on: 2026-11-29
   reference: approved by the user 2026-11-29 (decision 1 of the REST class libraries); docs/components/D02-catalog-schema.md `mount[].parent_arg`; `flask-restful.yml`
+- word: prefix_default
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-29
+  reference: approved by the user 2026-11-29 (decision 1 of Flask-RESTX, option A); docs/components/D02-catalog-schema.md `router_holds[].prefix_default`; `flask-restx.yml`
+- word: served_only_mounted
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-29
+  reference: approved by the user 2026-11-29 (decision 3 of Flask-RESTX, option B); docs/components/D02-catalog-schema.md `router_holds[].served_only_mounted`; `flask-restx.yml`, `flask-restful.yml`
 - word: expression
   where: 'catalog value: url_is'
   approved_by: user
@@ -1405,6 +1416,7 @@ exemptions:
     status_from: an annotation's or a connector's attribute name
     stereotype_name_attrs: an annotation's or a connector's attribute name
     stereotypes: an annotation, type or class name of the framework or the user's code
+    prefix_default: a separator, placeholder or syntax character
     strip_trailing: a separator, placeholder or syntax character
     subtype: an annotation, type or class name of the framework or the user's code
     superseded_by: a library coordinate, catalog id, version or citation
