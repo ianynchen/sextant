@@ -1,0 +1,25 @@
+id: flask-restx
+displayName: Flask-RESTX's documentation decorators, which hand the class or function back
+
+# `Namespace.doc(...)` makes a decorator whose inner `wrapper(documented)` records the
+# documentation and returns `documented` itself; `param`, `response`, `header`, `expect`,
+# `produces` and `vendor` return `self.doc(...)` (`flask_restx/namespace.py`; probe: section
+# "Flask-RESTX" of `scripts/probes/flask_rules.md`). So a class under `@ns.route(url)` and
+# `@ns.doc(...)` is the class `route` registers. `Api` is a `Namespace` and inherits them; the
+# owners are the receiver's own types (`value-models/flask.yml`, the engine property).
+
+returns_argument:
+  - { owner: flask_restx.namespace.Namespace, method: doc, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.namespace.Namespace, method: param, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.namespace.Namespace, method: response, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.namespace.Namespace, method: header, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.namespace.Namespace, method: expect, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.namespace.Namespace, method: produces, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.namespace.Namespace, method: vendor, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: doc, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: param, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: response, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: header, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: expect, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: produces, result_returns: arg0, by: scripts/probes/flask_rules.md }
+  - { owner: flask_restx.api.Api, method: vendor, result_returns: arg0, by: scripts/probes/flask_rules.md }
