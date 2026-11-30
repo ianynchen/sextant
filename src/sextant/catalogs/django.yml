@@ -163,9 +163,9 @@ matches:
     # WHAT A VIEW READS (probe, "Request reads"): `.get` states no requirement; a subscript on
     # an absent key raises (a 500, not a client error), so the view needs the value. The read
     # is on `HttpRequest` or, as the method read above, on a parameter whose class the facts do
-    # not name (`def view(request)`). Not stated (OI-586): `request.POST` (a form field is
-    # none of the four kinds), `request.META['HTTP_X']`, `getlist`, a read through
-    # `self.request`, and a read in a helper the view hands the request to.
+    # not name (`def view(request)`). Not stated (OI-586): `request.META['HTTP_X']`,
+    # `getlist`, a read through `self.request`, and a read in a helper the view hands the
+    # request to.
     - { via: { owner: django.http.request.HttpRequest, method: GET }, method: get, arity: 1, name_arg: 0, kind: query }
     - { via: { owner: django.http.request.HttpRequest, method: GET }, method: get, arity: 2, name_arg: 0, kind: query }
     - { via: { owner: django.http.request.HttpRequest, method: GET }, method: __getitem__, arity: 1, name_arg: 0, kind: query, requirement: required }
@@ -175,6 +175,10 @@ matches:
     - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: get, arity: 1, name_arg: 0, kind: cookie }
     - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: get, arity: 2, name_arg: 0, kind: cookie }
     - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: __getitem__, arity: 1, name_arg: 0, kind: cookie, requirement: required }
+    # A field of a form body (`request.POST`; kind `form`, approved 2026-11-30).
+    - { via: { owner: django.http.request.HttpRequest, method: POST }, method: get, arity: 1, name_arg: 0, kind: form }
+    - { via: { owner: django.http.request.HttpRequest, method: POST }, method: get, arity: 2, name_arg: 0, kind: form }
+    - { via: { owner: django.http.request.HttpRequest, method: POST }, method: __getitem__, arity: 1, name_arg: 0, kind: form, requirement: required }
   # THE PATH (probe, "Paths"): prefix and child route concatenate with nothing between
   # (`'api/'` + `'/lead'` is `api//lead`), an empty route adds nothing, and the served path is
   # that string with a leading `/`. Nothing is stripped or added between routes (probe,

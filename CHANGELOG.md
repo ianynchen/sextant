@@ -17,6 +17,10 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **A form field a Django view reads** (`django.yml`, `django-rest-framework.yml`): the new
+  `endpoint_metadata` kind `form`, approved 2026-11-30. `request.POST.get("name")` gives
+  `form name`; a subscript is `required`. A read under a test (`if request.method == "POST":`)
+  states no requirement, for every kind and every Python framework. The boundary diff counts it as a request parameter.
 - **Django request reads** (`django.yml`, `django-rest-framework.yml`; no new catalog word).
   A view's `request.GET.get("q")`, `request.GET["q"]`, `request.headers...`,
   `request.COOKIES...` and DRF's `request.query_params...` are `endpoint_metadata` rows of
@@ -25,7 +29,7 @@ here would restate those documents rather than add anything.
   parameter whose class the facts do not name, the rule the read of `request.method` has, on a
   route the entry's own catalog derived;
   the Python scanner now gives a call made on such a read that read as its receiver. Not
-  read (OI-586): `request.POST` (a form field is none of the four kinds), `request.META`,
+  read (OI-586): `request.META`,
   `getlist`, a read through `self.request`, a read in a helper the view calls.
 - **Django REST Framework is read** (`django-rest-framework.yml`, 3.18.3; a part of OI-480).
   `router.register("users", Users)` gives one row for each action the viewset class has

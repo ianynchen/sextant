@@ -488,7 +488,8 @@ these is one row for every method, `resolved` only when nothing doubts it (below
 
 Request reads are read since 2026-11-30 (`request.GET`, `request.headers`, `request.COOKIES`,
 DRF `request.query_params`; `.get` and a subscript): views with a read are healthchecks 19,
-bookwyrm 54, weblate 41, zulip 6. Form and body fields (`request.POST`) are not (OI-586).
+bookwyrm 54, weblate 41, zulip 6 (query, header, cookie). Form fields (`request.POST`) are
+read as kind `form`: views with one are healthchecks 11, bookwyrm 59, weblate 22, zulip 2.
 Not built, stated: HOW a view body limits its methods; Django admin. Open issues: OI-502 to
 OI-551 (`docs/open-issues.md`).
 

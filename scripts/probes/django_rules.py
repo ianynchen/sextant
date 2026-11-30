@@ -783,6 +783,17 @@ assert c.get("/rg").json() == {"v": "dflt"} and c.get("/rg", {"k": "x"}).json() 
 rule(
     "request.GET.get('k', default) never raises: absent -> the default (None without one), status 200"
 )
+posted = RequestFactory().post("/r", {"name": "n"})
+assert posted.POST["name"] == "n" and posted.POST.get("absent") is None and not posted.GET
+try:
+    posted.POST["absent"]
+except MultiValueDictKeyError:
+    pass
+else:
+    raise AssertionError
+rule(
+    "request.POST holds the fields of a form body, never the query string: .get never raises, a subscript on an absent field raises MultiValueDictKeyError as request.GET does"
+)
 c.cookies["ck"] = "cv"
 j = c.get("/ra", headers={"X-Thing": "tv"}).json()
 assert RequestFactory().get("/", headers={"X-Thing": "tv"}).headers.get("x-thing") == "tv"

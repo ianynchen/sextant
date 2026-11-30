@@ -48,7 +48,7 @@ otherwise; and `None` where a changed body has nothing to compare on one side (n
 `{"several": [...]}`) and nothing else said `breaking`. The requirement set (an endpoint's
 `requirements`, a dependency's `headers`) is labelled by the same test, because M06 step 3
 counts `requirement: required` metadata as part of what the server requires: an entry that
-GAINS `required` (a header, query parameter or cookie an old client never sent) is
+GAINS `required` (a header, query parameter, cookie or form field an old client never sent) is
 `breaking`; one lost, added optional or relaxed to optional is `compatible`. A change only
 to `conditions`, `consumes`, `produces`, `format` or `resolution` is not labelled.
 
@@ -618,5 +618,5 @@ def _required(fields: list[dict[str, object]]) -> bool | None:
 # The `endpoint_metadata` kinds that name a request parameter (`request_requirements`): a NULL
 # `requirement` on one is unknown. Any other kind demands nothing of a request.
 _REQUEST_PARAMETER_KINDS = frozenset(
-    {"header", "query", "cookie", "param", "argument", "option", "flag"}
+    {"header", "query", "cookie", "param", "form", "argument", "option", "flag"}
 )
