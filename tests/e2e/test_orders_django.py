@@ -264,5 +264,8 @@ def test_a_pattern_row_behind_a_re_path_prefix_is_djangos_route_text(workspace):
     assert row["path"] == PATTERN_ROUTE
 
 
-def test_no_request_reads_are_published(workspace):
-    assert [r for r in workspace.query("endpoint_metadata")] == []
+def test_the_request_reads_of_the_views_are_published(workspace):
+    """One row for each route of the view that reads the value."""
+    assert {
+        (r["kind"], r["name"], r["requirement"]) for r in workspace.query("endpoint_metadata")
+    } == {("query", "coupon", None), ("query", "msg", None)}

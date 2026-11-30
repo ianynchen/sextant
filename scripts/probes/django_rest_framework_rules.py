@@ -140,4 +140,18 @@ assert sorted(two.cls.http_method_names) == ["get", "options", "put"]
 assert sorted(bare.cls.http_method_names) == ["get", "options"]
 rule("@api_view(methods) serves those methods and OPTIONS; @api_view() serves GET")
 
+from rest_framework.request import Request
+from rest_framework.test import APIRequestFactory
+
+read = Request(APIRequestFactory().get("/x/", {"q": "1"}))
+assert read.query_params is read._request.GET and read.query_params.get("q") == "1"
+assert read.query_params.get("absent") is None
+try:
+    read.query_params["absent"]
+except KeyError:
+    pass
+else:
+    raise AssertionError
+rule("request.query_params is the Django request's GET: .get never raises, a subscript does")
+
 print("OK")

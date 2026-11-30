@@ -397,3 +397,48 @@ def test_a_router_built_in_another_file_is_below_the_mount_of_its_urls(
         ("DELETE", "/api/p/<pk>/", "Plain#destroy", "resolved"),
         ("GET", "/api/p/", "Plain#list", "resolved"),
     ]
+
+
+def test_a_viewset_action_has_the_query_values_it_reads(tmp_path: Path, libraries):
+    """`request.query_params` is Django's `GET` (probe, "Request reads"); the action's
+    `request` parameter has no written class."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "urls.py": _HEAD + "class Plain(viewsets.ViewSet):\n"
+            "    def list(self, request):\n"
+            "        request.query_params.get('q')\n        request.query_params['page']\n"
+            "        return Response()\n"
+            "router = routers.SimpleRouter()\nrouter.register('plain', Plain, basename='plain')\n"
+            + _MOUNTED
+        },
+    )
+
+    assert sorted(
+        (row["kind"], row["name"], row["requirement"])
+        for row in workspace.query("endpoint_metadata")
+        if row["direction"] == "inbound" and row["kind"] == "query"
+    ) == [("query", "page", "required"), ("query", "q", None)]
+
+
+def test_a_viewset_action_has_the_django_reads_too(tmp_path: Path, libraries):
+    """The DRF request hands `GET` and `headers` on to the Django request."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "urls.py": _HEAD + "class Plain(viewsets.ViewSet):\n"
+            "    def list(self, request):\n"
+            "        request.GET.get('q')\n        request.headers['X-A']\n"
+            "        return Response()\n"
+            "router = routers.SimpleRouter()\nrouter.register('plain', Plain, basename='plain')\n"
+            + _MOUNTED
+        },
+    )
+
+    assert sorted(
+        (row["kind"], row["name"], row["requirement"])
+        for row in workspace.query("endpoint_metadata")
+        if row["direction"] == "inbound"
+    ) == [("header", "X-A", "required"), ("query", "q", None)]

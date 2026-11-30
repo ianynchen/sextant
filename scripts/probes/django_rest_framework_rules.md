@@ -39,12 +39,17 @@ states neither (OI-585).
 - `@api_view(['GET', 'PUT'])` makes an `APIView` subclass whose `http_method_names` are those
   and `options`. `@api_view()` serves GET.
 
+## Request reads
+
+- `request.query_params` is the Django request's `GET` (the same object): `.get` never raises,
+  a subscript on an absent key raises a `KeyError`.
+
 ## Observations
 
 | Check | 3.18.3 |
 |---|---|
 | Assertions in `scripts/probes/django_rest_framework_rules.py` | all pass; the run prints `OK` |
-| `RULE:` lines printed | 9 |
+| `RULE:` lines printed | 10 |
 
 The `3.18.3` column is the version the process under test printed on its first line
 (`importlib.metadata.version("djangorestframework")`, run by

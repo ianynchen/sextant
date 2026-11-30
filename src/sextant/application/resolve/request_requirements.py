@@ -1382,6 +1382,8 @@ def _from_reads(
         for read in reads_of[str(handler)]:
             if read.skip_path_variables and read.name in variables:
                 continue
+            if read.only_catalog is not None and read.only_catalog != endpoint.get("catalog_id"):
+                continue
             out.append(
                 _entry(
                     endpoint,
@@ -1404,6 +1406,10 @@ class _Read:
     name: str | None
     requirement: str | None
     skip_path_variables: bool
+    # The catalog of the entry, where the read was matched on a parameter whose class the
+    # facts do not name: such a read is the request's only in a handler of that framework (a
+    # `c.headers.get(...)` on a client object another framework hands its handler is not).
+    only_catalog: str | None = None
 
 
 def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Read]:
@@ -1448,8 +1454,12 @@ def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Re
                 producer = (
                     None if site["receiver"] is None else by_result.get(int(site["receiver"]))
                 )
-                if producer is None or (producer["owner"], producer["name"]) != entry["via"]:
+                if producer is None or not (
+                    (producer["owner"], producer["name"]) == entry["via"]
+                    or _on_an_unnamed_parameter(producer, entry["via"][1])
+                ):
                     continue
+            unnamed = "owner" not in entry and producer is not None and producer["owner"] is None
             requirement = entry.get("requirement")
             then = entry.get("then")
             if (
@@ -1471,9 +1481,23 @@ def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Re
                     name=name,
                     requirement=requirement,
                     skip_path_variables=entry["skip_path_variables"],
+                    only_catalog=entry["catalog"] if unnamed else None,
                 )
             )
     return reads
+
+
+def _on_an_unnamed_parameter(producer: dict[str, Any], name: str) -> bool:
+    """Whether `producer` is the read `name` made, with no argument, on a parameter of the
+    body whose class the facts do not name (`def view(request): request.GET`): the rule a
+    `kind: method` read has (`fluent.py::_request_flow`). Only a language whose parameters
+    may carry no type writes such a call; a JVM call always names its owner."""
+    return (
+        producer["owner"] is None
+        and producer["name"] == name
+        and producer.get("receiver_parameter") is not None
+        and not producer["arguments"]
+    )
 
 
 def method_reads(catalog: Catalog) -> frozenset[tuple[str, str]]:
@@ -1502,7 +1526,7 @@ def _request_reads(catalogs: list[Catalog]) -> list[dict[str, Any]]:
         if not isinstance(declared, list):
             raise CatalogError(f"{where} must be a list of entries, got {declared!r}")
         for entry in declared:
-            entries.append(_request_read(entry, where))
+            entries.append({**_request_read(entry, where), "catalog": catalog.id})
     return entries
 
 

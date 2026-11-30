@@ -555,3 +555,24 @@ def test_one_handlers_parameters_come_from_one_calling_context(tmp_path: Path, l
     assert "app/main/Other#" not in owners | whole
     assert {"app/main/Repo#", "app/main/Other2#"} <= owners
     assert owners == whole
+
+
+def test_a_read_on_an_object_a_recipe_gives_is_no_request_read(tmp_path: Path, libraries):
+    """`c.headers.get(...)` on a client object is not the request's: a read on a parameter
+    whose class the facts do not name is matched by the entries of the catalog that derived
+    the route alone, and another framework's entries name `headers` and `cookies`."""
+    body = (
+        "class ApiClient:\n"
+        "    def __init__(self):\n        self.headers = {'X': 'y'}\n        self.cookies = {}\n"
+        "def client():\n    return ApiClient()\n"
+        "@router.get('/x')\n"
+        "def x(c: ApiClient = Depends(client), d=Depends(client)):\n"
+        "    c.headers.get('X')\n    c.cookies['sid']\n    d.headers.get('Y')\n    return 1\n"
+    )
+    workspace = test_fastapi_routes._resolved(tmp_path, libraries, {"main.py": _HEAD + body})
+
+    assert [
+        row
+        for row in workspace.query("endpoint_metadata")
+        if row["direction"] == "inbound" and row["name"] in ("X", "Y", "sid")
+    ] == []

@@ -50,6 +50,25 @@ matches:
         path_from: { arg: 2, keyword: url_path },
         item_from: { arg: 1, keyword: detail } }
 
+  # WHAT A VIEW READS (probe, "Request reads"): `request.query_params` is Django's `GET`, read
+  # as `django.yml` reads that one, on a parameter with no written class too. A read on such
+  # a parameter is matched by the entries of the catalog that derived the route alone, so
+  # Django's own three reads are stated here again for a viewset's methods (the DRF request
+  # hands `GET`, `headers` and `COOKIES` on to the Django request).
+  request_reads:
+    - { via: { owner: django.http.request.HttpRequest, method: GET }, method: get, arity: 1, name_arg: 0, kind: query }
+    - { via: { owner: django.http.request.HttpRequest, method: GET }, method: get, arity: 2, name_arg: 0, kind: query }
+    - { via: { owner: django.http.request.HttpRequest, method: GET }, method: __getitem__, arity: 1, name_arg: 0, kind: query, requirement: required }
+    - { via: { owner: django.http.request.HttpRequest, method: headers }, method: get, arity: 1, name_arg: 0, kind: header }
+    - { via: { owner: django.http.request.HttpRequest, method: headers }, method: get, arity: 2, name_arg: 0, kind: header }
+    - { via: { owner: django.http.request.HttpRequest, method: headers }, method: __getitem__, arity: 1, name_arg: 0, kind: header, requirement: required }
+    - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: get, arity: 1, name_arg: 0, kind: cookie }
+    - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: get, arity: 2, name_arg: 0, kind: cookie }
+    - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: __getitem__, arity: 1, name_arg: 0, kind: cookie, requirement: required }
+    - { via: { owner: rest_framework.request.Request, method: query_params }, method: get, arity: 1, name_arg: 0, kind: query }
+    - { via: { owner: rest_framework.request.Request, method: query_params }, method: get, arity: 2, name_arg: 0, kind: query }
+    - { via: { owner: rest_framework.request.Request, method: query_params }, method: __getitem__, arity: 1, name_arg: 0, kind: query, requirement: required }
+
   refuses_unrooted_path: false
   path_join: concatenate
   path_prefix: /

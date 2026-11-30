@@ -486,8 +486,10 @@ these is one row for every method, `resolved` only when nothing doubts it (below
 | `narrowed`: the view and a wrapper (OI-532) | | | | 22 |
 | No row, cause not found in this plan | | | | 66 `en-us/` copies (OI-550); 6 `SCIMView` routes (OI-549) |
 
-Not built in this plan, stated: request reads (which query, header or body values a view
-reads); HOW a view body limits its methods; Django admin; DRF. Open issues: OI-502 to
+Request reads are read since 2026-11-30 (`request.GET`, `request.headers`, `request.COOKIES`,
+DRF `request.query_params`; `.get` and a subscript): views with a read are healthchecks 19,
+bookwyrm 54, weblate 41, zulip 6. Form and body fields (`request.POST`) are not (OI-586).
+Not built, stated: HOW a view body limits its methods; Django admin. Open issues: OI-502 to
 OI-551 (`docs/open-issues.md`).
 
 ## Outbound HTTP
