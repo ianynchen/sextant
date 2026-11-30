@@ -850,7 +850,11 @@ class MountReader:
         `(registration site) -> [(prefix, path)]`, read top-down once per reader (module
         docstring). Empty where no root and no mount reaches a list; None where no mount rule
         of the catalog is on a call that also registers routes."""
-        rules = [rule for rule in self._rules.mounts if rule.by_call and rule.registers]
+        rules = [
+            rule
+            for rule in self._rules.mounts
+            if rule.by_call and (rule.registers or rule.router_named is not None)
+        ]
         if not rules:
             return None
         if self._tree is not None:
@@ -858,7 +862,12 @@ class MountReader:
         index, sites = self._index, self._index.sites
         tree: dict[tuple[str, int], list[tuple[Prefix, Path]]] = {}
         self._tree = tree
-        stops = frozenset((owner, rule.method) for rule in rules for owner in rule.owners)
+        # The registrations, and the constructions of a router object (a list may hold one,
+        # `urlpatterns = router.urls`, or a mount may take one, `include(router.urls)`): the
+        # object is placed as a registration is, at its construction.
+        stops = frozenset((owner, rule.method) for rule in rules for owner in rule.owners) | {
+            call for call in self._declared if call[1] == "<init>"
+        }
         mounts = {mount.key: mount for mount in self._mounts}
         variables = frozenset(rule.router_named for rule in rules if rule.router_named is not None)
         seen: set[tuple[Any, ...]] = set()
@@ -1302,6 +1311,9 @@ class MountReader:
         object."""
         if made is None:
             return [replace(ROOT, places=frozenset({ANY_ROUTER}))]
+        tree = self._list_tree() if made[0] == "call" else None
+        if tree is not None:
+            return self._placed(made, path, tree)
         found: list[Prefix] = []
         replaced: list[Prefix] = []
         reached: list[Path] = []
@@ -1353,6 +1365,48 @@ class MountReader:
                 if (holding := self._holding(prefix, own)) is not None
             ]
         return [*found, *replaced]
+
+    def _placed(
+        self,
+        made: tuple[str, str, int],
+        path: Path,
+        tree: Mapping[tuple[str, int], Sequence[tuple[Prefix, Path]]],
+    ) -> list[Prefix]:
+        """The prefixes of a router object where the catalog's mounts are members of lists
+        (`_list_tree`): each place the top-down read reached the object's construction at,
+        through a mount that takes it or as the list itself, on a path agreeing with `path`.
+        An object the read does not reach is behind the named hole, as a list no root reaches
+        is: the framework serves only what the root reaches."""
+        key = (made[1], made[2])
+        found: dict[Prefix, Prefix] = {}
+        for prefix, reached in tree.get(key, ()):
+            joined = path.joined(reached)
+            if joined is None:
+                continue
+            on: Router = (made, joined)
+            places = frozenset(
+                (*place[:-1], (on, None)) for place in prefix.places or (ANY_ROUTER,)
+            )
+            kept = found.get(prefix)
+            found[prefix] = replace(prefix, places=places if kept is None else kept.places | places)
+        if found:
+            return list(found.values())
+        return [
+            Prefix(
+                UNREAD_PREFIX,
+                str(Resolution.PARTIAL),
+                (
+                    UnreadPrefix(
+                        mount=key[0],
+                        mount_ordinal=key[1],
+                        at=key[0],
+                        at_ordinal=key[1],
+                        argument=-1,
+                        read="a router no readable mount and no root reaches",
+                    ),
+                ),
+            )
+        ]
 
     def _unmounted(
         self, path: Path, method: str, reached: list[Path], entered: frozenset[str]
@@ -1676,6 +1730,12 @@ class MountReader:
             for way, at in ways
             if at.made is not None
         )
+
+    def routers_of(
+        self, site: Mapping[str, Any]
+    ) -> tuple[tuple[tuple[str, str, int] | None, Path], ...]:
+        """The routers the call `site` is made on (`_routers_of`), for the route reader."""
+        return self._routers_of(site)
 
     def _routers_of(
         self, site: Mapping[str, Any]

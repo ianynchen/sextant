@@ -1,0 +1,7 @@
+id: django-rest-framework
+displayName: Django REST Framework's view makers, which hand the class or the function on
+
+returns_argument:
+  - { owner: rest_framework.views.APIView, method: as_view, returns_receiver: true, by: scripts/probes/django_rest_framework_rules.md }
+  - { owner: rest_framework.decorators, method: api_view, result_returns: arg0, by: scripts/probes/django_rest_framework_rules.md }
+  - { owner: rest_framework.routers.BaseRouter, method: urls, returns_receiver: true, by: scripts/probes/django_rest_framework_rules.md }

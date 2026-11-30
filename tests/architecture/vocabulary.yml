@@ -1179,6 +1179,21 @@ approvals:
   approved_by: user
   approved_on: 2026-11-29
   reference: approved by the user 2026-11-29 (decision 3 of Flask-RESTX, option B); docs/components/D02-catalog-schema.md `router_holds[].served_only_mounted`; `flask-restx.yml`, `flask-restful.yml`
+- word: item_from
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-29
+  reference: approved by the user 2026-11-29 (decision 2 of the REST class libraries, the `@action` reader); docs/components/D02-catalog-schema.md `member_routes[].item_from`; `django-rest-framework.yml`
+- word: member_routes
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-29
+  reference: approved by the user 2026-11-29 (decision 2 of the REST class libraries, the `@action` reader on a class member, whose entries this key holds); docs/components/D02-catalog-schema.md `member_routes`; `django-rest-framework.yml`
+- word: path_suffix
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: approved by the user 2026-11-30 ("A", the trailing slash of Django REST Framework, option A); docs/components/D02-catalog-schema.md `matches.path_suffix`; `django-rest-framework.yml`
 - word: returns_new
   where: catalog key
   approved_by: user
@@ -1422,6 +1437,7 @@ exemptions:
     stereotype_name_attrs: an annotation's or a connector's attribute name
     stereotypes: an annotation, type or class name of the framework or the user's code
     prefix_default: a separator, placeholder or syntax character
+    path_suffix: a separator, placeholder or syntax character
     returns_new: an annotation, type or class name of the framework or the user's code
     strip_trailing: a separator, placeholder or syntax character
     subtype: an annotation, type or class name of the framework or the user's code

@@ -1,0 +1,68 @@
+id: django-rest-framework
+displayName: Django REST Framework (viewsets on a router)
+style: fluent
+protocol: http
+direction: inbound
+
+detect:
+  coordinates: [djangorestframework]
+
+measured:
+  - { artifact: djangorestframework, versions: ["3.18.3"], identity: reported,
+      by: scripts/probes/django_rest_framework_rules.md }
+
+# `SimpleRouter.get_urls` builds, for each registration, one route for each entry of its rule
+# table that has an action the viewset class defines (probe: section "Routers"). The table is
+# the `dispatch` list: `list` and `create` at the registered path, the other four at the item
+# path. An `@action` method is a route of its own (`member_routes`). The router's `urls` are
+# served where a Django list holds them: the mount rules are Django's own (`django.yml`), so
+# the two catalogs read one mount the same way.
+#
+# Not stated (OI-585): the format-suffix twin `DefaultRouter` adds to each route, its API root
+# view, the OPTIONS answer `APIView.options` gives every class, `trailing_slash=False`, and
+# `@x.mapping.<verb>`. A class that writes `lookup_field`, `lookup_url_kwarg` or
+# `http_method_names` changes the item part or the table: its rows are `partial`.
+matches:
+  roots:
+    - { owner: [rest_framework.routers.SimpleRouter, rest_framework.routers.DefaultRouter],
+        method: register,
+        captures: { url: { arg: 0, keyword: prefix }, handler: { arg: 1, keyword: viewset } } }
+  terminal: [register]
+
+  supertype: [rest_framework.viewsets.ViewSetMixin, rest_framework.generics.GenericAPIView,
+              rest_framework.views.APIView, django.views.generic.base.View]
+  dispatch:
+    - { name: list, method: GET }
+    - { name: create, method: POST }
+    - { name: retrieve, method: GET, item: true }
+    - { name: update, method: PUT, item: true }
+    - { name: partial_update, method: PATCH, item: true }
+    - { name: destroy, method: DELETE, item: true }
+  bypassed_by:
+    - { name: lookup_field }
+    - { name: lookup_url_kwarg }
+    - { name: http_method_names }
+  item_segment: "<pk>"
+  path_suffix: "/"
+  member_routes:
+    - { fqn: rest_framework.decorators.action,
+        method_from: { arg: 0, keyword: methods, absent: GET, case: upper },
+        path_from: { arg: 2, keyword: url_path },
+        item_from: { arg: 1, keyword: detail } }
+
+  refuses_unrooted_path: false
+  path_join: concatenate
+  path_prefix: /
+
+  router_type: [builtins.list, rest_framework.routers.SimpleRouter,
+                rest_framework.routers.DefaultRouter]
+  root_setting: ROOT_URLCONF
+  mount:
+    - { owner: django.urls.conf, method: path,
+        router_arg: { arg: 1, keyword: view },
+        prefix_arg: { arg: 0, keyword: route },
+        router_named: { variable: urlpatterns } }
+    - { owner: django.urls.conf, method: re_path,
+        router_arg: { arg: 1, keyword: view },
+        prefix_arg: { arg: 0, keyword: route }, url_is: expression,
+        router_named: { variable: urlpatterns } }

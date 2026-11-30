@@ -2756,7 +2756,10 @@ def _with_narrowing(captures: dict[str, Any], catalog: Catalog, where: str) -> d
             )
             or (
                 read is not None
-                and not (isinstance(read, Mapping) and _capture_reference(dict(read)) is not None)
+                and not (
+                    isinstance(read, Mapping)
+                    and (_capture_reference(dict(read)) is not None or _valid_verb_list(read))
+                )
             )
         ):
             raise CatalogError(

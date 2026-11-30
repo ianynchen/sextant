@@ -1790,3 +1790,51 @@ def test_a_library_function_with_no_return_type_returns_the_class_it_builds(tmp_
 
     owners = [site.target.owner for site in _sites(tree, "app/run#go") if site.target.name == "use"]
     assert owners == ["kit/Thing#", "kit/Thing#", None, None]
+
+
+def test_a_library_property_with_no_return_type_is_still_a_call(tmp_path: Path):
+    """`router.urls` on a library class whose `urls` is a `@property` that writes no return
+    type: the read is a call of the property on the class that defines it, as a typed one is
+    (a value model may state what it gives). So too on a class of the module that takes the
+    property from the library class, and never for a plain attribute."""
+    site = tmp_path / "site-packages"
+    library = _install(
+        site,
+        "kit",
+        "1.0",
+        {
+            "kit/__init__.py": (
+                "class Base:\n"
+                "    plain = 1\n"
+                "    @property\n"
+                "    def urls(self):\n"
+                "        return []\n"
+                "class Router(Base):\n"
+                "    pass\n"
+            )
+        },
+    )
+    _, tree = _scan(
+        tmp_path,
+        {
+            "app/run.py": (
+                "from kit import Router\n"
+                "class Mine(Router):\n"
+                "    def extra(self):\n"
+                "        return 1\n"
+                "router = Router()\n"
+                "mine = Mine()\n"
+                "first = router.urls\n"
+                "second = mine.urls\n"
+                "third = router.plain\n"
+            )
+        },
+        (library,),
+    )
+
+    reads = [
+        (site.target.owner, site.target.name)
+        for site in _sites(tree, "app/run#<clinit>")
+        if site.target.name in ("urls", "plain")
+    ]
+    assert reads == [("kit/Base#", "urls"), ("kit/Base#", "urls")]
