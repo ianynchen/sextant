@@ -6964,7 +6964,13 @@ arity) or **`via: { owner, method }`** (the call that PRODUCED the read's receiv
 `source` step — Ktor's three containers all end in `StringValues.get(String)`, so only the
 producing getter says which value is read, and the owners are the 3.0.3 class overrides a
 handler body's bytecode names, `RoutingCall`/`RoutingRequest`, never the interfaces), plus
-`method`, `arity`, `name_arg`, `kind`. **`arity` is the whole distinction** between a read
+`method`, `arity`, `name_arg`, `kind`. A `via` read also matches where the producing call has
+no owner, no argument, the entry's `via.method` as its name, and a parameter of the body as its
+receiver: a Python view whose `request` parameter has no written class (`def view(request):
+request.GET.get("q")`), the rule the `kind: method` read has (§2 `fluent`). A JVM call always
+names its owner, so this arm matches Python bodies only. Such a read is published only on a
+route the entry's own catalog derived: `c.headers.get("X")` on a client object a FastAPI
+recipe hands its handler is no read of the request, though `flask.yml` names `headers`. **`arity` is the whole distinction** between a read
 and a set on one name: Javalin's `header(String)` reads and `header(String, String)` sets a
 response header (CP-25 row 14), so an entry matches its arity alone. A bare read writes
 `requirement` NULL (A3): the handler reads the value, the framework decides nothing.

@@ -17,6 +17,16 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Django request reads** (`django.yml`, `django-rest-framework.yml`; no new catalog word).
+  A view's `request.GET.get("q")`, `request.GET["q"]`, `request.headers...`,
+  `request.COOKIES...` and DRF's `request.query_params...` are `endpoint_metadata` rows of
+  the view's routes (`query`, `header`, `cookie`); a subscript is `required`. A view's
+  `request` parameter has no written class as a rule, so a `via` read is matched on a
+  parameter whose class the facts do not name, the rule the read of `request.method` has, on a
+  route the entry's own catalog derived;
+  the Python scanner now gives a call made on such a read that read as its receiver. Not
+  read (OI-586): `request.POST` (a form field is none of the four kinds), `request.META`,
+  `getlist`, a read through `self.request`, a read in a helper the view calls.
 - **Django REST Framework is read** (`django-rest-framework.yml`, 3.18.3; a part of OI-480).
   `router.register("users", Users)` gives one row for each action the viewset class has
   (`list`, `create` at `users/`; `retrieve`, `update`, `partial_update`, `destroy` at

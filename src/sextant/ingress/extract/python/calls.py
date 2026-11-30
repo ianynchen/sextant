@@ -1816,22 +1816,24 @@ class BodyReader:
             scope.body.returned[made.source] = typed
         return made
 
-    def _parameter_read(self, node: ast.Attribute, scope: Scope) -> None:
+    def _parameter_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
         """`request.method` where `request` is a parameter whose class is not known (approved
         2026-11-23, spec 2026-11-23-python-django-redesign §2 item 13): the read
         `_attribute_read` writes for a known class, a call named as the attribute on the value,
         with no owner and no arguments; the resolver names the owner where it can, as it does
         for a method call on such a value. A parameter whose written class neither declares the
         attribute (R23's field) nor has its type written (`_attribute_read`) gets the same
-        call, which the resolver binds to that class. The value read stays one this
-        scanner does not follow."""
+        call, which the resolver binds to that class. The value read is the call's result,
+        of no known type, so a call made on it has that read as its receiver
+        (`request.GET.get('q')`). None where no call is written."""
         if self._rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
-            return
+            return None
         if self._targets(node.value, scope) is not None:
-            return
+            return None
         held = self._local(node.value.id, scope.frame)
         if held is not None and held.kind == "parameter":
-            self._invoke(self._on_value(held, node.attr, scope), [], scope)
+            return self._invoke(self._on_value(held, node.attr, scope), [], scope)
+        return None
 
     def _library_member(self, owner: Target, name: str) -> Target | None:
         """`module.name` for a library module, as the library defines it: a re-export is
@@ -2297,8 +2299,7 @@ class BodyReader:
             held = self._typed(node.value, base, scope) or _hinted(base, scope)
             defining = None if held is None else self._defining_field(held, node.attr)
             if defining is None:
-                self._parameter_read(node, scope)
-                return _UNKNOWN
+                return self._parameter_read(node, scope) or _UNKNOWN
             # A read of the field the class declares (R23), as a JVM GETFIELD names it; its
             # declared type stays the scanner's, for the owner of a call on it.
             field_read = _Part(kind="field", symbol=defining[0])
