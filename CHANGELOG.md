@@ -17,6 +17,11 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **A value model can state the type of the new object a library call returns**
+  (`returns_new: pkg.Type`, approved 2026-11-30, a part of OI-584). `value-models/flask-restx.yml`
+  states `Api.namespace`: in `from app.ext import api`, `ns = api.namespace("tags")`, the name
+  `ns` is a `Namespace`, so `@ns.route("/all")` gives its rows at `/tags/all`. Before, a
+  namespace made on an Api that another file holds gave no row.
 - **Flask-RESTX resource classes are read** (`flask-restx.yml`, 1.3.0; OI-481 closed).
   `@ns.route("/all")` on a `Resource` class gives one row for each method function, under
   the path the namespace is on its Api at, the Api's `prefix=`, and the prefix of the app or

@@ -2188,9 +2188,10 @@ def _hand_off_effect(entry: Any, path: Path) -> dict[str, Any]:
     }
 
 
-# The three things a `returns_argument` entry may say a call does with its argument N
+# What a `returns_argument` entry may say a call does: three forms name its argument N, two
+# (`returns_receiver`, `returns_new`) name none
 # (design 2026-11-06-reading-decorators §3d, §3e).
-_RETURNS_FORMS = ("returns", "result_returns", "result_calls", "returns_receiver")
+_RETURNS_FORMS = ("returns", "result_returns", "result_calls", "returns_receiver", "returns_new")
 # The two forms one entry may state together (ruling R5/A1 of 2026-11-25): a decorator usable
 # bare or with arguments (`login_required(view)`, `login_required(login_url=...)(view)`).
 # Where the call writes argument N, `result_calls`: the result runs it. Where it does not,
@@ -2199,6 +2200,9 @@ _TWO_USES = ("result_returns", "result_calls")
 # The form that names no argument: the call returns its receiver, written `returns_receiver:
 # true` as a `fluent` step writes it (ruling 4, spec 2026-10-30; plan 3 R13).
 _RETURNS_RECEIVER = "returns_receiver"
+# The other form that names no argument: the call returns a new object of the type written,
+# `returns_new: pkg.Type` (ruled 2026-11-30), for a library call whose body is not read.
+_RETURNS_NEW = "returns_new"
 
 
 def _returns_argument(entry: Any, path: Path) -> dict[str, Any]:
@@ -2228,11 +2232,17 @@ def _returns_argument(entry: Any, path: Path) -> dict[str, Any]:
         or not entry.get("by")
     ):
         raise CatalogError(
-            f"{where} is `{{owner, method, <one of {', '.join(_RETURNS_FORMS)}>: argN, by}}`, "
+            f"{where} is `{{owner, method, <one of {', '.join(_RETURNS_FORMS)}>: <value>, by}}`, "
             f"got {entry!r}"
         )
     if forms[0] == _RETURNS_RECEIVER and entry[_RETURNS_RECEIVER] is not True:
         raise CatalogError(f"{where}: `{_RETURNS_RECEIVER}` is written `true`, got {entry!r}")
+    if forms[0] == _RETURNS_NEW and not (
+        isinstance(entry[_RETURNS_NEW], str)
+        and "." in entry[_RETURNS_NEW]
+        and all(part.isidentifier() for part in entry[_RETURNS_NEW].split("."))
+    ):
+        raise CatalogError(f"{where}: `{_RETURNS_NEW}` is a dotted type name, got {entry!r}")
     stated: Any = entry[forms[0]]
     # `{ arg: N, element: M }`: where the argument is a written tuple, its element M.
     element = None
@@ -2250,7 +2260,9 @@ def _returns_argument(entry: Any, path: Path) -> dict[str, Any]:
         "method": str(entry["method"]),
         "form": forms[0],
         # The receiver is no argument: the position is unused for that form.
-        "arg": 0 if forms[0] == _RETURNS_RECEIVER else _arg_index(stated, where),
+        "arg": 0 if forms[0] in (_RETURNS_RECEIVER, _RETURNS_NEW) else _arg_index(stated, where),
+        # `returns_new`: the type of the object the call returns, as a type symbol.
+        "new": type_descriptor(stated) if forms[0] == _RETURNS_NEW else None,
         "element": element,
         # The two-use form: what the entry states of a call that does not write the argument.
         "unwritten": "result_returns" if two_uses else None,

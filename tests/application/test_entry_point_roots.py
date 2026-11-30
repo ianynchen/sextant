@@ -563,6 +563,24 @@ def test_the_loader_refuses_one_call_stated_twice(tmp_path: Path):
         YamlCatalogSource(tmp_path).returns_arguments()
 
 
+def test_the_loader_reads_the_type_of_the_new_object_a_call_returns(tmp_path: Path):
+    models = tmp_path / "value-models"
+    models.mkdir()
+    (models / "a.yml").write_text(
+        "id: a\nreturns_argument:\n  - { owner: a.B, method: f, returns_new: a.c.D, by: p.md }\n",
+        encoding="utf-8",
+    )
+    (read,) = YamlCatalogSource(tmp_path).returns_arguments()
+
+    assert (read["form"], read["new"]) == ("returns_new", "a/c/D#")
+    (models / "a.yml").write_text(
+        "id: a\nreturns_argument:\n  - { owner: a.B, method: f, returns_new: D, by: p.md }\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(CatalogError, match="`returns_new` is a dotted type name"):
+        YamlCatalogSource(tmp_path).returns_arguments()
+
+
 _CLICK_LIKE = (
     "id: x\nstyle: fluent\nroot_kind: entry_point\nrequires: [value_ids]\nmatches:\n"
     "  roots:\n    - { owner: a.Group, method: group, captures: { url: arg0 } }\n"
