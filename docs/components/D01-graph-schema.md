@@ -437,8 +437,9 @@ minted stayed at the address the prefix had just moved the row away from.
 **The same table holds what an inbound endpoint's framework DEMANDS of a request** (spec
 2026-09-19 §5a). An inbound row's entries are the headers, query parameters and cookies the
 framework's binder or routing tree enforces — `direction = inbound`, `caller` the handler
-symbol, `kind ∈ {header, query, cookie, param}` (`param` only for the two APIs that cannot
-tell query from form), and for a program's command `kind ∈ {argument, option, flag}` (a
+symbol, `kind ∈ {header, query, cookie, param, form}` (`param` only for the two APIs that cannot
+tell query from form; `form` a field of a form body where the API names it as one, Django's
+`request.POST`, approved 2026-11-30), and for a program's command `kind ∈ {argument, option, flag}` (a
 positional word, a named value, a named switch: design 2026-11-06-reading-decorators §3d,
 approved), whose entries name no `endpoints` row (`protocol`, `method` and `row_id` NULL,
 `path` the command, [D02](D02-catalog-schema.md) §2k mechanism 4) — and **`requirement`**

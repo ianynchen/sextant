@@ -213,6 +213,8 @@ Optional pieces, alternation and mixed joins (section 7b of the script, plan 6, 
 
 - `request.GET["k"]` with `k` absent raises `MultiValueDictKeyError` (a `KeyError`); the client
   gets **500**. `request.GET.get("k", default)` never raises.
+- `request.POST` holds the fields of a form body, never the query string. `.get` never raises;
+  a subscript on an absent field raises `MultiValueDictKeyError`, as `request.GET` does.
 - `request.COOKIES["ck"]`, `request.headers["X-Thing"]` and `request.META["HTTP_X_THING"]` read
   the same cookie and header; `headers` keys are case-insensitive, `META` keys are `HTTP_` plus
   the upper-cased name with `-` as `_`.
@@ -285,7 +287,7 @@ variable that holds a decorator, not a `def` of that name.
 | Check | 5.2.8 |
 |---|---|
 | Assertions in `scripts/probes/django_rules.py` | all pass; the run prints `OK` |
-| `RULE:` lines printed | 70 |
+| `RULE:` lines printed | 73 |
 
 The `5.2.8` column is the version the process under test printed on its first line
 (`importlib.metadata.version("django")`, run by `scripts/probes/django_rules.py` inside

@@ -23,7 +23,7 @@ def _reads(tmp_path, libraries, body: str) -> list[tuple]:
     return sorted(
         (row["kind"], row["name"], row["requirement"], row["resolution"])
         for row in workspace.query("endpoint_metadata")
-        if row["direction"] == "inbound" and row["kind"] in ("query", "header", "cookie", "param")
+        if row["direction"] == "inbound"
     )
 
 
@@ -84,3 +84,35 @@ def test_a_read_on_a_value_that_is_no_parameter_is_no_request_read(tmp_path, lib
     )
 
     assert _reads(tmp_path, libraries, body) == []
+
+
+def test_a_field_of_a_form_body_is_a_form_read(tmp_path, libraries):
+    """`request.POST` holds the form body's fields, never the query string (probe)."""
+    body = (
+        "def v(request):\n"
+        "    request.POST.get('name')\n    request.POST.get('age', 0)\n    request.POST['token']\n"
+        "    return None\n"
+        "urlpatterns = [path('x/', v)]\n"
+    )
+
+    assert _reads(tmp_path, libraries, body) == [
+        ("form", "age", None, "resolved"),
+        ("form", "name", None, "resolved"),
+        ("form", "token", "required", "resolved"),
+    ]
+
+
+def test_a_subscript_under_a_test_states_no_requirement(tmp_path, libraries):
+    """A GET of the route does not need the field: the read runs for some requests only."""
+    body = (
+        "def v(request):\n"
+        "    if request.method == 'POST':\n        request.POST['name']\n"
+        "    if 'q' in request.GET:\n        request.GET['q']\n"
+        "    return None\n"
+        "urlpatterns = [path('x/', v)]\n"
+    )
+
+    assert _reads(tmp_path, libraries, body) == [
+        ("form", "name", None, "resolved"),
+        ("query", "q", None, "resolved"),
+    ]

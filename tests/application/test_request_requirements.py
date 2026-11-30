@@ -1422,7 +1422,7 @@ def test_every_row_sharing_the_handler_gets_the_reads(tmp_path: Path):
 @pytest.mark.parametrize(
     ("entry", "names"),
     [
-        ({**HEADER_READ, "kind": "form"}, "kind"),
+        ({**HEADER_READ, "kind": "body"}, "kind"),
         ({**HEADER_READ, "requirement": "binder"}, "requirement"),
         ({**HEADER_READ, "requirement": "absent"}, "requirement"),
         ({**HEADER_READ, "method": ["header"]}, "method"),

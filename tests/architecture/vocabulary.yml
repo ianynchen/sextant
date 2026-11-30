@@ -1199,6 +1199,11 @@ approvals:
   approved_by: user
   approved_on: 2026-11-30
   reference: approved by the user 2026-11-30 ("A new value model for 1", the result type of a library call, OI-584); docs/components/D02-catalog-schema.md `returns_new`; `value-models/flask-restx.yml`
+- word: form
+  where: 'catalog value: kind'
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: approved by the user 2026-11-30 ("A", a new kind for a field of a form body, `request.POST`); docs/components/D01-graph-schema.md §3 `endpoint_metadata.kind`, D02 §2k; `django.yml`
 - word: expression
   where: 'catalog value: url_is'
   approved_by: user

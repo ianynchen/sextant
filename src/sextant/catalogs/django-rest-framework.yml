@@ -65,6 +65,10 @@ matches:
     - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: get, arity: 1, name_arg: 0, kind: cookie }
     - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: get, arity: 2, name_arg: 0, kind: cookie }
     - { via: { owner: django.http.request.HttpRequest, method: COOKIES }, method: __getitem__, arity: 1, name_arg: 0, kind: cookie, requirement: required }
+    # A field of a form body (`request.POST`; kind `form`, approved 2026-11-30).
+    - { via: { owner: django.http.request.HttpRequest, method: POST }, method: get, arity: 1, name_arg: 0, kind: form }
+    - { via: { owner: django.http.request.HttpRequest, method: POST }, method: get, arity: 2, name_arg: 0, kind: form }
+    - { via: { owner: django.http.request.HttpRequest, method: POST }, method: __getitem__, arity: 1, name_arg: 0, kind: form, requirement: required }
     - { via: { owner: rest_framework.request.Request, method: query_params }, method: get, arity: 1, name_arg: 0, kind: query }
     - { via: { owner: rest_framework.request.Request, method: query_params }, method: get, arity: 2, name_arg: 0, kind: query }
     - { via: { owner: rest_framework.request.Request, method: query_params }, method: __getitem__, arity: 1, name_arg: 0, kind: query, requirement: required }

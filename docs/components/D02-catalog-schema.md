@@ -6849,7 +6849,9 @@ Spec 2026-09-19 §5 (`inbound-request-requirements`). Every REST outbound row al
 the headers and query parameters the call SENDS (`endpoint_metadata`, W29); these three keys
 are how an inbound catalog records what the endpoint's framework DEMANDS — a header, a query
 parameter, a cookie — one `endpoint_metadata` row per entry, `direction = inbound`, `caller`
-the handler symbol, `kind ∈ {header, query, cookie, param}` (`param` only for the two APIs
+the handler symbol, `kind ∈ {header, query, cookie, param, form}` (`form` a field of a form body, a
+`request_reads` kind for an API that names the form as one, Django's `request.POST`,
+approved 2026-11-30; `param` only for the two APIs
 that cannot tell query from form: Spring's `@RequestParam`/`params=` and the Servlet
 `getParameter`, said on the entry), `value` the framework's OWN spelling of the demanded
 value or NULL — a literal for Ktor's `header(name, value)` and Spring's `params = "view=summary"`,
@@ -6972,7 +6974,9 @@ names its owner, so this arm matches Python bodies only. Such a read is publishe
 route the entry's own catalog derived: `c.headers.get("X")` on a client object a FastAPI
 recipe hands its handler is no read of the request, though `flask.yml` names `headers`. **`arity` is the whole distinction** between a read
 and a set on one name: Javalin's `header(String)` reads and `header(String, String)` sets a
-response header (CP-25 row 14), so an entry matches its arity alone. A bare read writes
+response header (CP-25 row 14), so an entry matches its arity alone. A read under a test the scanner recorded (`guards`; `if request.method == "POST":
+request.POST["name"]`) writes `requirement` NULL whatever the entry declares: it runs for
+some requests only. A bare read writes
 `requirement` NULL (A3): the handler reads the value, the framework decides nothing.
 **`requirement: required`** is declared only where the API itself refuses the request
 (`ParametersKt.getOrFail`); **`then: { method, requirement }`** marks a read whose RESULT is

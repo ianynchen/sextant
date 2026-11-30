@@ -540,6 +540,9 @@ _PATH_VARIABLES = (
 # D01 §3's inbound `kind` set: `param` only for an API that cannot tell query from form
 # (Spring's `@RequestParam`), said on the entry.
 _KINDS = frozenset({"header", "query", "cookie", "param"})
+# A `request_reads` entry may also read a field of a form body, where the API names the form
+# as one (`request.POST`; approved 2026-11-30).
+_READ_KINDS = _KINDS | {"form"}
 # A read of the request's METHOD (`request.method`, approved 2026-11-23, spec
 # 2026-11-23-python-django-redesign §2 item 13): it names no parameter, so it takes no
 # `name_arg` and gives no metadata row. The route engine reads it to know that a handler
@@ -1475,6 +1478,12 @@ def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Re
             thrown = entry.get("required_when_thrown")
             if thrown is not None and name is not None and name in thrown_for.get(thrown, ()):
                 requirement = "required"
+            if site.get("guards"):
+                # A read under a test (`if request.method == 'POST': request.POST['name']`)
+                # runs for some requests only: the handler reads the value, and nothing says
+                # every request needs it. Only a scanner that records the tests around a call
+                # writes `guards`.
+                requirement = None
             reads.append(
                 _Read(
                     kind=entry["kind"],
@@ -1559,8 +1568,10 @@ def _request_read(entry: object, where: str) -> dict[str, Any]:
             raise CatalogError(f"{where} entry lacks `{key}`: {entry!r}")
     if ("owner" in entry) == ("via" in entry):
         raise CatalogError(f"{where} entry names exactly one of `owner`/`via`: {entry!r}")
-    if entry["kind"] not in _KINDS:
-        raise CatalogError(f"{where} `kind` must be one of {sorted(_KINDS)}, got {entry['kind']!r}")
+    if entry["kind"] not in _READ_KINDS:
+        raise CatalogError(
+            f"{where} `kind` must be one of {sorted(_READ_KINDS)}, got {entry['kind']!r}"
+        )
     if not isinstance(entry["method"], str) or not entry["method"]:
         raise CatalogError(f"{where} `method` must be a method name: {entry!r}")
     thrown = entry.get("required_when_thrown")
