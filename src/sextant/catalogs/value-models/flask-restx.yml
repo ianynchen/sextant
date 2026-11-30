@@ -30,3 +30,7 @@ returns_argument:
   - { owner: flask_restx.namespace.Namespace, method: hide, result_calls: arg0, by: scripts/probes/flask_rules.md }
   - { owner: flask_restx.api.Api, method: deprecated, result_calls: arg0, by: scripts/probes/flask_rules.md }
   - { owner: flask_restx.api.Api, method: hide, result_calls: arg0, by: scripts/probes/flask_rules.md }
+  # `Api.namespace(...)` builds a `Namespace`, adds it and returns it (`flask_restx/api.py`:
+  # `ns = Namespace(*args, **kwargs)`, `self.add_namespace(ns)`, `return ns`). Stated so a
+  # call on an `Api` another file holds gives its result a type.
+  - { owner: flask_restx.api.Api, method: namespace, returns_new: flask_restx.namespace.Namespace, by: scripts/probes/flask_rules.md }

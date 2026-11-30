@@ -193,3 +193,29 @@ def test_a_class_under_deprecated_keeps_its_methods(tmp_path, libraries):
     body = "api = Api(app)\nns = api.namespace('tags')\n@ns.route('/all')\n@ns.deprecated\n" + _TAGS
 
     assert _rows(tmp_path, libraries, body) == _at("/tags/all")
+
+
+def test_a_namespace_made_on_an_api_of_another_file_is_on_that_api(tmp_path, libraries):
+    """`from app.ext import api`, `ns = api.namespace('tags')`: the type of `ns` is the one the
+    value model states the call returns (`returns_new`), so `@ns.route` has its owner."""
+    workspace = test_flask_routes._resolved(
+        tmp_path,
+        libraries,
+        {
+            "ext.py": "from flask import Flask\n"
+            "from flask_restx import Api\n"
+            "app = Flask(__name__)\n"
+            "api = Api(app, prefix='/p')\n",
+            "main.py": "from flask_restx import Resource\n"
+            "from app.ext import api\n"
+            "ns = api.namespace('tags')\n" + _ROUTE,
+        },
+        locked=_LOCKED,
+    )
+    rows = sorted(
+        (str(row["method"]), str(row["path"]), row["resolution"])
+        for row in workspace.query("endpoints")
+        if row["catalog_id"] == "flask-restx"
+    )
+
+    assert rows == _at("/p/tags/all")

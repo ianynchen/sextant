@@ -257,6 +257,10 @@ _RETURNS = "returns"
 _RESULT_RETURNS = "result_returns"
 _RESULT_CALLS = "result_calls"
 _RETURNS_RECEIVER = "returns_receiver"
+# The call returns a new object of the type the entry writes (`ValueIndex.stated_new`).
+_RETURNS_NEW = "returns_new"
+# The forms a call on a subclass of the entry's owner is read by (`_stated_on_ancestor`).
+_INHERITED_FORMS = (_RETURNS, _RETURNS_RECEIVER, _RETURNS_NEW)
 # A call that reads a deployment-set key by name (`Catalog.returns_arguments`, form
 # `environment_read`, plan 3 Task 3): its value is the expression `${KEY}`.
 _ENVIRONMENT_READ = "environment_read"
@@ -1029,6 +1033,8 @@ class ValueIndex:
     # one argument, ruling R5/A1 of 2026-11-25): the form of a call that does not write the
     # argument `stated_returns` names (`stated_of`).
     stated_unwritten: Mapping[tuple[str, str], str] = dataclass_field(default_factory=dict)
+    # `returns_new`: the type of the new object the call returns (ruled 2026-11-30).
+    stated_new: Mapping[tuple[str, str], str] = dataclass_field(default_factory=dict)
     # The calls that read a deployment-set key (`environment_reads` in `value-models/`),
     # `(owner, name)` -> `(key reference, default reference or None)`. Read by
     # `_Walk._environment_read`; a literal default renders into the expression.
@@ -1879,10 +1885,13 @@ def value_index(
             if entry["form"] not in (_ENVIRONMENT_READ, KEY_READ, CONFIG_MODEL_FORM)
         },
         stated_names=frozenset(
-            str(entry["method"])
-            for entry in returns_arguments
-            if entry["form"] in (_RETURNS, _RETURNS_RECEIVER)
+            str(entry["method"]) for entry in returns_arguments if entry["form"] in _INHERITED_FORMS
         ),
+        stated_new={
+            (str(entry["owner"]), str(entry["method"])): str(entry["new"])
+            for entry in returns_arguments
+            if entry["form"] == _RETURNS_NEW
+        },
         stated_unwritten={
             (str(entry["owner"]), str(entry["method"])): str(entry["unwritten"])
             for entry in returns_arguments
@@ -6082,6 +6091,10 @@ class _Walk:
             inherited = self._stated_on_ancestor(site, row, trail, frames)
             if inherited is not None:
                 return inherited
+        if own is not None and own[0] == _RETURNS_NEW:
+            # The call returns a new object of the stated type, as a construction of it does.
+            new = self._index.stated_new[(str(row.get("owner")), str(row["name"]))]
+            return _only(trail, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
         if own is not None and own[0] == _RETURNS:
             element = self._index.stated_elements.get((str(row.get("owner")), str(row["name"])))
             return self._stated_slot(site, row, own[1], _passing(trail, site), frames, element)
@@ -6227,8 +6240,8 @@ class _Walk:
         that defines that method, its body read or its header listing it (OI-521), wins over
         the entry (None: the call is followed as any call is). Where the order meets a type not read first, the one stated type among
         the ancestors read beyond it, with no other body of the name there, gives the value,
-        `inexact`: the type not read may define the method (OI-541). `returns` and
-        `returns_receiver` alone; None where no path's receiver reaches a stated type. Python modules only (`lookup` `c3`): the JVM's order is not
+        `inexact`: the type not read may define the method (OI-541). `returns`,
+        `returns_receiver` and `returns_new` alone; None where no path's receiver reaches a stated type. Python modules only (`lookup` `c3`): the JVM's order is not
         searched here."""
         dispatch = self._index.dispatch
         if dispatch is None or dispatch.lookup != "c3":
@@ -6250,7 +6263,7 @@ class _Walk:
             for type_ in order:
                 own = stated.get((type_, name))
                 if own is not None:
-                    return (type_, own, False) if own[0] in (_RETURNS, _RETURNS_RECEIVER) else None
+                    return (type_, own, False) if own[0] in _INHERITED_FORMS else None
                 if defined((type_, name)):
                     return None
             if unread is None:
@@ -6271,7 +6284,7 @@ class _Walk:
                 return None
             (type_,) = found
             own = stated[(type_, name)]
-            return (type_, own, True) if own[0] in (_RETURNS, _RETURNS_RECEIVER) else None
+            return (type_, own, True) if own[0] in _INHERITED_FORMS else None
 
         def stated_slot(
             found: tuple[str, tuple[str, int], bool], path: _Trail
@@ -6287,10 +6300,17 @@ class _Walk:
                 for path, answer in reached
             )
 
+        def made(found: tuple[str, tuple[str, int], bool], path: _Trail) -> tuple[_Reached, ...]:
+            """`returns_new`: a new object of the stated type, on the path the call is on."""
+            new = self._index.stated_new[(found[0], name)]
+            return _only(path, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
+
         if row.get("owner") is not None:
             found = entry_of(str(row["owner"]))
             if found is None:
                 return None
+            if found[1][0] == _RETURNS_NEW:
+                return marked(found, made(found, trail))
             passed = _passing(trail, site)
             if found[1][0] == _RETURNS:
                 return marked(found, stated_slot(found, passed))
@@ -6325,7 +6345,9 @@ class _Walk:
             if found is None:
                 return None
             matched = True
-            if found[1][0] == _RETURNS:
+            if found[1][0] == _RETURNS_NEW:
+                reached.extend(marked(found, made(found, path)))
+            elif found[1][0] == _RETURNS:
                 reached.extend(marked(found, stated_slot(found, _passing(path, site))))
             else:
                 reached.extend(marked(found, ((_passing(path, site), answer),)))

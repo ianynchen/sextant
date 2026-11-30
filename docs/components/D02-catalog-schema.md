@@ -789,6 +789,13 @@ not, that it is genuinely a constructor rather than an ordinary void call.
   `AsyncClient.__aenter__` and requests' `Session.__enter__`, so `with … as c` binds `c` to
   the client its construction built. `value-models/django.yml` states `View.as_view`, so
   `Items.as_view()` is the class `Items`.
+- **`returns_new: pkg.Type`** — the call returns a new object of that type (ruled 2026-11-30,
+  OI-584): for a library call whose body is not read, on a receiver whose type another file
+  decides. `value-models/flask-restx.yml` states `Api.namespace`, so in
+  `from app.ext import api`, `ns = api.namespace('tags')` the name `ns` is a `Namespace` and
+  `@ns.route(...)` has its owner. The answer is the type, as a construction of it answers. The
+  value is a dotted type name; any other value is refused. It applies to a call on a subclass
+  of its owner too, as `returns` does.
 
 `owner` is dotted as every catalog spells a type, a module included (`click.decorators` is the
 facts' `click/decorators#`). `by` is required, as `identified_by`'s is; a call stated in two
