@@ -397,7 +397,7 @@ how hard it is to read.
 | Flask | `@app.route("/items", methods=["GET"])`, or `@app.get(...)` | `annotation` | **No.** Body reached via `request.json[...]`, `request.form[...]` — untyped `dict` access. **Built** (`flask.yml`, Flask 3.1.3 and 2.1.3). Request reads (`request.args`, `request.headers`, ...) are read; body reads are not (OI-484) |
 | Flask blueprints | `bp = Blueprint(...)`; `app.register_blueprint(bp, url_prefix="/api")` | `annotation` + `registration_call` | Prefix is joined at registration, in another module. **Built**, including a blueprint built in one module and imported by another |
 | **Django** | `urlpatterns = [path("items/<int:id>/", views.item)]` in `urls.py`, nested with `include()` | `registration_call` | **The path and the view are in different files**, joined by a list of call results, often nested several levels. No annotation exists on the view at all. **Built, limited** (`django.yml`; "Django (plan 2026-11-23)" below). |
-| **Django REST Framework** | `router.register(r"users", UserViewSet)` | `runtime_dynamic` | **One line produces six or more endpoints** by convention (`list`, `create`, `retrieve`, `update`, `partial_update`, `destroy`), with paths and verbs generated at runtime from the ViewSet's class hierarchy and `@action` decorators. Nothing in the source states them. |
+| **Django REST Framework** | `router.register(r"users", UserViewSet)` | `runtime_dynamic` | **One line produces six or more endpoints** by convention (`list`, `create`, `retrieve`, `update`, `partial_update`, `destroy`), with paths and verbs generated at runtime from the ViewSet's class hierarchy and `@action` decorators. Nothing in the source states them. **Read since 2026-11-30** (`django-rest-framework.yml`): the router's rule table is catalog data (`dispatch[].item`, `item_segment`, `path_suffix`, `member_routes`), the class hierarchy is read from the code and the library's class bodies. |
 | aiohttp | `app.router.add_get("/items", handler)` | `registration_call` | No |
 | Starlette | `Route("/items", endpoint, methods=["GET"])` in a list | `registration_call` | No |
 | Sanic / Tornado / Bottle | decorator or handler-class based | `annotation` / class convention | No |
@@ -476,7 +476,7 @@ these is one row for every method, `resolved` only when nothing doubts it (below
 | Cause | healthchecks | bookwyrm | weblate | zulip |
 |---|---|---|---|---|
 | Django admin (not built yet; OI-507): patterns with no row | 75 | 93 | 252 | 0 |
-| DRF (plan 7): router patterns with no row; `APIView` rows naming no handler | | | 253; 10 | |
+| DRF (plan 7): router patterns with no row; `APIView` rows naming no handler (measured before 2026-11-30; DRF is read now, weblate has 219 router rows) | | | 253; 10 | |
 | A library's URL module (adds nothing, by rule) | | 19 | | 10 |
 | A row for every method, doubted because the view or a wrapper reads `request.method` or hands the request on: `partial`, no question yet (OI-540) | 91 | 2 | 52 | 287 |
 | `**kwargs` keywords and a lookup by key (`rest_path`, ruled not supported; OI-503, OI-504): routes | | | | 295 (829 pairs) |

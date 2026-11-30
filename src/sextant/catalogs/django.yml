@@ -107,10 +107,12 @@ matches:
     - { fqn: django.views.decorators.http.require_safe, method: [GET, HEAD] }
     - { fqn: django.views.decorators.http.require_http_methods,
         method_from: { arg: 0, keyword: request_method_list } }
+    - { fqn: rest_framework.decorators.api_view,
+        method_from: { arg: 0, keyword: http_method_names, absent: GET, case: upper } }
   # THE CLASS VIEW (the servlet catalog's word): a view the value walk reads as a class below
   # `View` (`X.as_view()` is `X`, `returns_receiver` in `value-models/django.yml`) answers by
   # the names of its methods, `dispatch` below.
-  supertype: django.views.generic.base.View
+  supertype: [django.views.generic.base.View, rest_framework.views.APIView]
   # THE VERBS A CLASS VIEW SERVES (probe, "Class views"). "as_view() dispatches only methods
   # the class defines: Items(get, post) answers GET and POST 200, PUT and DELETE 405", looked up
   # by name in `View.http_method_names`, "['get','post','put','patch','delete','head','options',
@@ -179,7 +181,8 @@ matches:
   # §4a); a list no root and no readable mount reaches is behind the named hole. The prefix is
   # the `path` call's own route, kept as written: the join is the concatenation above, so
   # nothing is stripped from it.
-  router_type: [builtins.list]
+  router_type: [builtins.list, rest_framework.routers.SimpleRouter,
+                rest_framework.routers.DefaultRouter]
   # THE ROOT: Django starts at the `urlpatterns` of the module the setting `ROOT_URLCONF`
   # names; two written values are two roots.
   root_setting: ROOT_URLCONF

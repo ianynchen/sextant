@@ -101,6 +101,7 @@ from sextant.application.resolve.shapes.chains import (
     _resolve_captures,
     _resolves_beans,
     _site_key,
+    _valid_verb_list,
     chain_ends,
     configuring_calls,
     respell_verb,
@@ -190,6 +191,7 @@ from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION, paths_of
 from sextant.application.resolve.values import (
     ABSENT,
+    CLASS_BODY,
     EXPRESSION,
     EXTERNAL,
     INT,
@@ -205,6 +207,7 @@ from sextant.application.resolve.values import (
     Producer,
     Tests,
     ValueIndex,
+    argument_reference,
     argument_slot,
     bound_owner,
     cached_value_index,
@@ -344,6 +347,8 @@ PUBLISHED_PARTS = frozenset(
 # The capture names a fluent step may carry that are no part of a row (review 3 re-review 2,
 # m-3: every capture a step sets is in one set or the other, `tests/architecture/
 # test_published_parts_are_complete.py`). Each says why:
+# The capture key of the path parts a class row adds below the registered path.
+PATH_TAIL = "\x00path_tail"
 UNPUBLISHED_PARTS = frozenset(
     {
         # The ladder a `url` capture is read through where its argument is a call
@@ -355,6 +360,9 @@ UNPUBLISHED_PARTS = frozenset(
         # The catalog's `supertype` beside a step's `handler` capture: an instruction for
         # reading the `handler` part as a class, never a value of its own.
         HANDLER_THROUGH,
+        # The path parts a class row adds below the registered path (`_with_tail`): a part of
+        # the row's `url`, never a value of its own.
+        PATH_TAIL,
     }
 )
 
@@ -1754,6 +1762,8 @@ def _derive_captured(
         path, query = (path, ()) if path_kind == PATH_KIND_PATTERN else query_entries(path)
         # The mount's prefix goes in front of the address the route itself named and the
         # framework accepted (spec §3c), at the weaker of the two words.
+        if path is not None and PATH_TAIL in captures:
+            path = _with_tail(path, *captures[PATH_TAIL])
         if context.mounts is not None and path is not None:
             # A route expression's own text behind a prefix drops its leading `^`, as the
             # framework's route text does (probe: `_join_route('a/', '^in$')` is `a/in$`).
@@ -2426,9 +2436,17 @@ def _mounts(
         if way not in paths:
             paths.append(way)
         ways[id(end)] = paths.index(way)
+    # A router argument is a router where it reaches a registration, or the construction of a
+    # router object (`include(router.urls)`).
     stops = frozenset(
         (owner, rule.method) for rule in rules.mounts if rule.registers for owner in rule.owners
-    )
+    ) | {
+        call
+        for call in router_producers(
+            index, rules.router_types, workspace.once(dispatch_of).ancestors
+        )
+        if call[1] == "<init>"
+    }
     # A mount call on another file's variable (`from app.notes import api`, `api.init_app(app)`)
     # has the owner the binding gave it, as a chain's root has (`bound_call_site_index`).
     owners = _bound_owners(workspace)
@@ -2490,7 +2508,9 @@ def _mounts(
     made_on_nothing = entry_points is None and any(
         end.root and end.root.get("invoke_kind") == "static" for end in ends
     )
-    if not found and not rules.holds and not made_on_nothing:
+    # And one whose routers are placed by the lists a root setting names: a router object no
+    # list holds is behind the hole too.
+    if not found and not rules.holds and not made_on_nothing and rules.root_setting is None:
         return None, {}, {}
     mounts = {key: Mount(rule, site, tuple(paths)) for key, (rule, site, paths) in found.items()}
     reader = _router_reader(
@@ -4399,8 +4419,17 @@ class _ClassDispatch:
     """`matches.dispatch` (`{name, method}`, a method of the class and the verb it serves) and
     `matches.bypassed_by` (`{name}`), read for a handler that is a class below `supertype`."""
 
-    verbs: tuple[tuple[str, str], ...]
+    verbs: tuple[tuple[str, str, bool], ...]
     bypassed: tuple[str, ...]
+    # `item_segment`: the path part of one item, put after the registered path for a
+    # `dispatch` entry or a `member_routes` row that serves an item (`item: true`); and
+    # `path_suffix`, the text the framework puts after every path it builds. None where the
+    # catalog declares neither: the registered path is the route's.
+    item_segment: str | None = None
+    path_suffix: str | None = None
+    # `member_routes` (`{fqn, method_from, path_from, item_from}`): a decorator on a method of
+    # the class that makes the method a route of its own below the registered path.
+    members: tuple[Mapping[str, Any], ...] = ()
 
 
 def _class_dispatch(
@@ -4424,8 +4453,9 @@ def _class_dispatch(
         and verbs
         and all(
             isinstance(entry, dict)
-            and set(entry) == {"name", "method"}
-            and all(isinstance(entry[key], str) and entry[key] for key in entry)
+            and {"name", "method"} <= set(entry) <= {"name", "method", "item"}
+            and all(isinstance(entry[key], str) and entry[key] for key in ("name", "method"))
+            and isinstance(entry.get("item", False), bool)
             for entry in verbs
         )
         and isinstance(bypassed, list)
@@ -4439,13 +4469,59 @@ def _class_dispatch(
     ):
         raise CatalogError(
             f"loading catalog {catalog.source}: a catalog that declares `supertype` "
-            f"needs `dispatch`, a non-empty list of `{{name, method}}`, and `bypassed_by`, a "
+            f"needs `dispatch`, a non-empty list of `{{name, method, item?}}`, and `bypassed_by`, a "
             f"list of `{{name}}` (D02 §2's `fluent` style)"
         )
+    item_segment, path_suffix = matches.get("item_segment"), matches.get("path_suffix")
+    members = matches.get("member_routes", [])
+    if not (
+        all(part is None or isinstance(part, str) for part in (item_segment, path_suffix))
+        and (item_segment or not any(entry.get("item") for entry in verbs))
+        and isinstance(members, list)
+        and all(
+            isinstance(entry, dict)
+            and set(entry) == {"fqn", "method_from", "path_from", "item_from"}
+            and isinstance(entry["fqn"], str)
+            and "." in entry["fqn"]
+            and isinstance(entry["method_from"], dict)
+            and _valid_verb_list(entry["method_from"])
+            and all(
+                isinstance(entry[key], dict) and argument_reference(entry[key], spelled=True)
+                for key in ("path_from", "item_from")
+            )
+            for entry in members
+        )
+        and (item_segment or not members)
+    ):
+        raise CatalogError(
+            f"loading catalog {catalog.source}: `item_segment` and `path_suffix` are texts, an "
+            f"`item: true` entry needs `item_segment`, and `member_routes` is a list of "
+            f"`{{fqn, method_from: {{keyword, absent, case}}, path_from: {{keyword}}, "
+            f"item_from: {{keyword}}}}` (D02 §2's `fluent` style)"
+        )
     return _ClassDispatch(
-        tuple((entry["name"], entry["method"]) for entry in verbs),
+        tuple((entry["name"], entry["method"], bool(entry.get("item"))) for entry in verbs),
         tuple(entry["name"] for entry in bypassed),
+        item_segment,
+        path_suffix,
+        tuple(
+            {
+                **entry,
+                "owners": catalog_symbols(entry["fqn"].rpartition(".")[0], str(catalog.source)),
+                "method": entry["fqn"].rpartition(".")[2],
+            }
+            for entry in members
+        ),
     )
+
+
+def _with_tail(path: str, parts: tuple[str | None, ...], suffix: str) -> str:
+    """A registered path with the parts a class row adds below it (`item_segment`, a member
+    route's own part), joined by `/`, and the `path_suffix` after it. An empty path is left
+    out of the join, and an empty join takes no suffix, as the framework builds it (probe:
+    `register('', V)` serves `` and `<pk>/`)."""
+    joined = "/".join(part for part in (path, *parts) if part)
+    return joined + suffix if joined else joined
 
 
 def _class_view(
@@ -4515,6 +4591,7 @@ def _class_view(
     # changes the table: `_class_rows`).
     written = tuple(argument for _, row in stack.calls for argument in row["arguments"] or ())
     rows: list[tuple[dict[str, Any], _Judged | None, bool]] = []
+    changed = _changed_router(site, context) or _configured_router(site, context)
     for owner in dict.fromkeys(owners):
         made = {
             "arguments": written
@@ -4529,9 +4606,50 @@ def _class_view(
             owner, made, captures, rule.owners, context, narrowed
         ):
             # A path of the handler value that names no class, or that allows other methods,
-            # leaves every row unsure.
-            rows.append((filled, handled, inexact or other or unsure))
+            # leaves every row unsure. So does a registration made on an object of a class the
+            # module writes (`_changed_router`).
+            rows.append((filled, handled, inexact or other or unsure or changed))
     return rows
+
+
+def _changed_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
+    """Whether the registration `site` is made on an object of a class the module writes that
+    defines a method of its own, there or in a class of the module it extends (`class
+    R(DefaultRouter)` that overrides `get_lookup_regex`, or changes `self.routes` in its
+    `__init__`): the class may change which routes a registration gives, in a way a catalog
+    cannot state, so no row of it is surer than `partial` (ruled 2026-11-29; the role of
+    `bypassed_by` for the object the routes are registered on)."""
+    assert context.workspace is not None
+    owner = site.get("owner") or context.workspace.once(_bound_owners).get(_site_key(site))
+    dispatch = context.workspace.once(dispatch_of)
+    if owner is None or owner not in dispatch.scanned:
+        return False
+    members, _, fields = context.workspace.once(_class_members)
+    # The class body itself is a method of the facts, and no method of the class. A field the
+    # class body writes changes the object as a method does (`routes = [...]`).
+    written = {type_ for type_, name in members if name != CLASS_BODY.rstrip("(")} | {
+        owner_of(field) for field in fields
+    }
+    order, _ = dispatch.order_through_headers(str(owner))
+    return any(type_ in dispatch.scanned and type_ in written for type_ in order)
+
+
+def _configured_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
+    """Whether the object the registration `site` is made on was built with an argument, for a
+    catalog whose paths take a `path_suffix` the object holds (`SimpleRouter(trailing_slash=
+    False)` serves `users`, not `users/`): the catalog states the default alone, so a
+    construction that writes an argument gives rows no surer than `partial`."""
+    table = context.class_dispatch
+    if table is None or table.path_suffix is None or context.mounts is None:
+        return False
+    index = context.values
+    assert index is not None
+    return any(
+        made is not None
+        and made[0] == "call"
+        and bool((index.sites.get((made[1], made[2])) or {}).get("arguments"))
+        for made, _ in context.mounts.routers_of(site)
+    )
 
 
 def _view_class(held: Answer | None, owners: Sequence[str], dispatch: Dispatch) -> bool:
@@ -4639,17 +4757,164 @@ def _class_rows(
                 continue
             if not delegates:
                 return _narrowed_rows([(base, _Judged(symbol, ANSWERS), inexact)], narrowed)
+    tailed = table.item_segment is not None or table.path_suffix is not None
+
+    def tail(*parts: str | None) -> dict[str, Any]:
+        """The path parts a row adds below the registered path (`_with_tail`)."""
+        return {PATH_TAIL: (tuple(parts), table.path_suffix or "")} if tailed else {}
+
     rows: list[tuple[dict[str, Any], _Judged | None, bool]] = [
-        ({**base, "http_method": verb}, _Judged(symbol, ANSWERS), inexact)
-        for name, verb in table.verbs
+        (
+            {**base, "http_method": verb, **tail(table.item_segment if item else None)},
+            _Judged(symbol, ANSWERS),
+            inexact,
+        )
+        for name, verb, item in table.verbs
         for symbol in [defined(name)]
         if symbol is not None
     ]
+    for symbol, verbs, item_part, own, unsure in _member_routes(order, framework, members, context):
+        rows.extend(
+            (
+                {
+                    **base,
+                    "http_method": verb,
+                    **tail(table.item_segment if item_part else None, own),
+                },
+                _Judged(symbol, ANSWERS),
+                inexact or unsure,
+            )
+            for verb in verbs
+        )
     if not rows and unread is not None and unread not in framework:
         return _narrowed_rows([(base, _Judged(None, ANSWERS), True)], narrowed)
     if not rows and unread_bypass is not None:
         return _narrowed_rows([(base, _Judged(unread_bypass, ANSWERS), True)], narrowed)
     return _narrowed_rows(rows, narrowed)
+
+
+def _member_routes(
+    order: Sequence[str],
+    framework: Sequence[str],
+    members: Mapping[tuple[str, str], str],
+    context: "_DeriveContext",
+) -> list[tuple[str, tuple[str | None, ...], bool, str, bool]]:
+    """The routes the methods of a class are by a `member_routes` decorator (`@action(detail=
+    True, methods=['post'], url_path='set')` on a viewset method): for each name, the first
+    type of the lookup order that defines it, where that method carries the decorator; as its
+    symbol, its methods (`method_from`), whether it serves an item (`item_from`, a written
+    `True` or `False`), its own path part (`path_from`, the method's name where the argument
+    is not written), and whether a part was not read (the row is `partial`: its methods are
+    then none, or its path part the hole)."""
+    table = context.class_dispatch
+    assert table is not None and context.workspace is not None
+    if not table.members:
+        return []
+    decorated = context.workspace.once(_decorated_members)
+    found: list[tuple[str, tuple[str | None, ...], bool, str, bool]] = []
+    seen: set[str] = set()
+    for type_ in order:
+        if type_ in framework:
+            continue
+        for (owner, name), symbol in sorted(members.items()):
+            if owner != type_ or name in seen:
+                continue
+            seen.add(name)
+            for made in decorated.get(bare_descriptor(symbol), ()):
+                entry = next(
+                    (
+                        one
+                        for one in table.members
+                        if one["method"] == made["name"] and made.get("owner") in one["owners"]
+                    ),
+                    None,
+                )
+                if entry is None:
+                    continue
+                listed = _listed_verbs(entry["method_from"], dict(made))
+                verbs = listed if isinstance(listed, tuple) else (listed,)
+                read = tuple(
+                    dict.fromkeys(
+                        _string_value(dict(verb)) if isinstance(verb, Mapping) else verb
+                        for verb in verbs
+                    )
+                )
+                item = _arg_at(made["arguments"], entry["item_from"])
+                path = _arg_at(made["arguments"], entry["path_from"])
+                # An empty `url_path` is the method's name too (the framework's `or`).
+                own = (
+                    name
+                    if path is None
+                    else (_string_value(path) if _string_value(path) != "" else name)
+                )
+                unsure = (
+                    not read
+                    or any(verb is None for verb in read)
+                    or item is None
+                    or item.get("kind") != "boolean"
+                    or own is None
+                )
+                found.append(
+                    (
+                        symbol,
+                        tuple(verb for verb in read if verb is not None) or (None,),
+                        bool(item is not None and item.get("value")),
+                        UNREAD_PREFIX if own is None else own,
+                        unsure,
+                    )
+                )
+    return found
+
+
+def _decorated_function(
+    site: Mapping[str, Any], by_result: Mapping[int, Mapping[str, Any]], depth: int = 0
+) -> str | None:
+    """The function a decorator call is applied to, bare: its first argument, or what the call
+    that made that argument is applied to (a decorator below it), four deep at most."""
+    first = argument_slot(site["arguments"] or [], 0)
+    if first is None or first == UNPACKED_SLOT or depth > 4:
+        return None
+    argument = site["arguments"][first]
+    if argument.get("kind") == "lambda" and argument.get("symbol"):
+        return bare_descriptor(str(argument["symbol"]))
+    below = (
+        by_result.get(int(str(argument["source"]))) if argument.get("source") is not None else None
+    )
+    return None if below is None else _decorated_function(below, by_result, depth + 1)
+
+
+def _decorated_members(workspace: "Workspace") -> dict[str, list[Mapping[str, Any]]]:
+    """Each method a class body decorates, bare, with the calls that made its decorators
+    (`@action(...)` is `action(...)` and a `__call__` of its result on the function, D00 §5):
+    the makers of every `__call__` whose first argument is the function, or is what another
+    call in the same body gives (a decorator below it in the stack, `@atomic` or
+    `@schema(...)`: what it is applied to is its first argument). Read once per workspace."""
+    sites = effective_call_sites(workspace)
+    by_method: dict[str, dict[int, Mapping[str, Any]]] = {}
+    for site in sites:
+        by_method.setdefault(str(site["caller"]), {})[int(str(site["ordinal"]))] = site
+    found: dict[str, list[Mapping[str, Any]]] = {}
+    for method, own in by_method.items():
+        if CLASS_BODY not in method:
+            continue
+        by_result = {
+            int(str(made["result"])): made
+            for made in own.values()
+            if made.get("result") is not None
+        }
+
+        for call in own.values():
+            maker = (
+                by_result.get(int(str(call["receiver"])))
+                if call.get("receiver") is not None
+                else None
+            )
+            if call["name"] != "__call__" or maker is None:
+                continue
+            decorates = _decorated_function(call, by_result)
+            if decorates is not None:
+                found.setdefault(decorates, []).append(maker)
+    return found
 
 
 def _narrowed_rows(

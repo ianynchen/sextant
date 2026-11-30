@@ -1045,6 +1045,16 @@ def _called_function(value: ast.expr, types: TypeScope, through: set[str]) -> Ta
     """The one function or class a call written `f(...)` names, as the file binds `f`, a
     `def` of `through` (decorated by a call-through wrapper) included; None for any other
     value."""
+    if (
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and isinstance(value.func.value, ast.Name)
+    ):
+        # `routers.DefaultRouter()`: a member of a module the file binds by that name.
+        held = types.names.get(value.func.value.id)
+        if held is None or len(held.targets) != 1 or held.targets[0].member is not None:
+            return None
+        return Target(held.targets[0].module, value.func.attr)
     if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Name):
         return None
     binding = types.names.get(value.func.id)

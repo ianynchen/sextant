@@ -396,13 +396,14 @@ class Libraries:
             self._inside = inside
         return typed if names_a_type(typed.symbol) else None
 
-    def attribute_type(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef] | None:
+    def attribute_type(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
         """The class that defines the attribute `name` of a library class `receiver`, by its
         lookup order, and the type that class's file writes for it: a `@property` (or
         `cached_property`) return, a class-body annotation, or a parameter of `__init__` the
         attribute is assigned from. None where no class of the order declares it, the first
         that does declares it another way (a method, a plain assignment), or the type names no
-        class. The read of an attribute is a producer of that type."""
+        class. The read of an attribute is a producer of that type. A property that writes no
+        return type is its class and no type: the read is still a call of the property."""
         order = self.hierarchy.order(receiver.symbol)
         if order is None or self.shape_of(receiver.symbol) is None:
             return None
@@ -416,11 +417,17 @@ class Libraries:
             try:
                 scope = self._scope(table)
                 written = _written_attribute(list(_statements(node.body, table.versions)), name)
-                typed = None if written in (None, _OTHER) else written_type(written, scope)
+                typed = (
+                    None
+                    if written in (None, _OTHER, _UNTYPED_PROPERTY)
+                    else written_type(written, scope)
+                )
             finally:
                 self._inside = inside
             if written is None:
                 continue
+            if written is _UNTYPED_PROPERTY:
+                return symbol, None
             if (
                 typed is None
                 or not names_a_type(typed.symbol)
@@ -2337,6 +2344,8 @@ def _text(annotation: ast.expr | None) -> str:
 
 # What `_written_attribute` answers for a name a class declares in a way that gives it no type.
 _OTHER = ast.Constant(value=None)
+# What it answers for a property that writes no return type (`def urls(self):`).
+_UNTYPED_PROPERTY = ast.Constant(value=None)
 _PROPERTIES = frozenset({"property", "cached_property"})
 
 
@@ -2350,7 +2359,7 @@ def _written_attribute(body: list[ast.stmt], name: str) -> ast.expr | None:
                 (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in _PROPERTIES
                 for d in node.decorator_list
             )
-            return (node.returns or _OTHER) if is_property else _OTHER
+            return (node.returns or _UNTYPED_PROPERTY) if is_property else _OTHER
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             if node.target.id == name:
                 return node.annotation

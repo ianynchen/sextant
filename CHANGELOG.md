@@ -17,6 +17,17 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Django REST Framework is read** (`django-rest-framework.yml`, 3.18.3; a part of OI-480).
+  `router.register("users", Users)` gives one row for each action the viewset class has
+  (`list`, `create` at `users/`; `retrieve`, `update`, `partial_update`, `destroy` at
+  `users/<pk>/`) and for each `@action` method, below the Django prefixes the router's `urls`
+  are mounted at (`include(router.urls)`, `urlpatterns = router.urls`). An `APIView` subclass
+  behind `path()` serves the method functions it has, and an `@api_view([...])` function the
+  methods its decorator lists (`django.yml`). weblate: 219 new rows; 220 of the 223
+  operations in its committed OpenAPI file have a row with the same method and path shape.
+  New catalog words, approved 2026-11-29: `dispatch[].item`, `item_segment`, `member_routes`
+  with `item_from` (approved 2026-11-29), and `path_suffix` (approved 2026-11-30). A registration on a router subclass that defines a
+  method gives `partial` rows (weblate's `WeblateRouter`).
 - **A value model can state the type of the new object a library call returns**
   (`returns_new: pkg.Type`, approved 2026-11-30, a part of OI-584). `value-models/flask-restx.yml`
   states `Api.namespace`: in `from app.ext import api`, `ns = api.namespace("tags")`, the name

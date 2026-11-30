@@ -797,6 +797,11 @@ not, that it is genuinely a constructor rather than an ordinary void call.
   value is a dotted type name; any other value is refused. It applies to a call on a subclass
   of its owner too, as `returns` does.
 
+**An entry on the type a call names is read before that method's body** (2026-11-30). A
+library class a module class extends has its bodies read; `BaseRouter.urls` then has a body
+that builds a list no fact names, and `returns_receiver` on it is the measured statement. A
+call on a SUBCLASS is as before: a nearer body wins (below).
+
 `owner` is dotted as every catalog spells a type, a module included (`click.decorators` is the
 facts' `click/decorators#`). `by` is required, as `identified_by`'s is; a call stated in two
 files, a missing or second form, an unknown key or a form not spelled `argN` is refused naming
@@ -2840,6 +2845,50 @@ django.views.generic.base.View`, `dispatch` the eight names of `View.http_method
 `bypassed_by: [dispatch, http_method_names]` (probe `scripts/probes/django_rules.md`, "Class
 views"). The handler capture takes no other key: the first build's `through` and
 `narrowed_by` on it are removed, and a catalog declaring them does not load.
+
+**Path parts below the registered path: `dispatch[].item: true`, `matches.item_segment`,
+`matches.path_suffix`, `matches.member_routes`** (approved 2026-11-29, decision 2 of the REST
+class libraries; `item` and `item_segment` are `spring-data-rest.yml`'s words, here in the
+`fluent` style). One registration of a class gives routes at more than one path:
+`router.register('users', Users)` serves `list` at `users/` and `retrieve` at `users/<pk>/`.
+- **`item: true`** on a `dispatch` entry: the member serves the item path, the registered path
+  with `item_segment` after it. An entry that says `item: true` needs `item_segment`.
+- **`item_segment: <text>`**: the path part of one item (`<pk>`).
+- **`path_suffix: <text>`** (approved 2026-11-30): the text the framework puts after each path it builds (`/`).
+  The parts are joined by `/`: the registered path where it is not empty, the item segment,
+  a member route's own part. A join that is empty takes no suffix (`register('', V)` serves
+  the mount path itself and `<pk>/`).
+- **`member_routes: [{fqn, method_from, path_from, item_from}]`**: a decorator on a method of
+  the class makes that method a route of its own (`@action(detail=True, methods=['post'],
+  url_path='set-password')`). `method_from` is a verb-list reference (`{keyword, absent,
+  case}`, the `http_method` capture's list form); `path_from` names the argument that holds
+  the route's own path part, the method's name where it is not written; `item_from` names the
+  argument that says whether the route is below the item (a written `True` or `False`). For
+  each name, the first type of the class's lookup order that defines it answers, so an
+  override with no decorator is no route. A decorator written above or below it in the stack
+  leaves it one. A part that is not read gives a `partial` row; a method list not read gives
+  one row naming no method, `unresolved`.
+A catalog that declares none of these gives rows at the registered path, as before.
+`bypassed_by` names that are fields (`lookup_field`, `http_method_names`) make the rows of a
+class that writes them `partial`: the table or the item part is changed in a way not read.
+
+**A registration made on an object of a class the module writes that defines a method**
+(`class R(DefaultRouter)` with `get_lookup_regex`, or an `__init__` that changes `routes`)
+gives rows no surer than `partial` (approved 2026-11-29, decision 3): the class may change
+which routes a registration gives, and a catalog cannot state that. An empty subclass changes
+nothing. This holds for every catalog whose root's handler is a class (`fluent._changed_router`).
+
+**An `annotations` entry's `method_from` takes `absent`** (and `case`), as the `http_method`
+capture's list form does: `{fqn: rest_framework.decorators.api_view, method_from: {arg: 0,
+keyword: http_method_names, absent: GET}}`; `@api_view()` serves GET.
+
+**A router object in a list** (`urlpatterns = router.urls`; `path('api/',
+include(router.urls))`): for a catalog whose mounts are members of lists (`router_named`), a
+router that is an object is placed by the same top-down read as a registration made on
+nothing (`MountReader._placed`): at each place the read reaches the object's construction,
+through a mount that takes it or as the list itself. An object no list that a root reaches
+holds is behind the hole `<prefix>`, `partial`. `django.yml` and `django-rest-framework.yml`
+both name the router types, so the mount is a mount for both and a route for neither.
 
 **A step may declare `receiver_arg: N`** (spec 2026-10-26 §3c): the step joins the chain
 through argument N's value id instead of through its own `receiver`. A Kotlin extension

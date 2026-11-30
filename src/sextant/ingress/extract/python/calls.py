@@ -1784,10 +1784,26 @@ class BodyReader:
         if held is None and _is_dotted(node.value):
             targets = self._targets(node.value, scope)
             if targets is not None and len(targets) == 1 and targets[0].kind in (None, "variable"):
-                held = self._library_variable(targets[0])
+                # A library's variable, or a name another file of the module writes from one
+                # construction (`router = DefaultRouter()`, R23).
+                held = self._library_variable(targets[0]) or self._project_variable(targets[0])
         if held is None or _class_of(held) is None or held.symbol == UNION:
             return None
         found = libraries.attribute_type(held, node.attr)
+        if found is None and self._project_shape(held.symbol) is not None:
+            # A class of the module that takes the attribute from a library base
+            # (`class R(DefaultRouter)`, `R().urls`): the first class of its lookup order that
+            # declares the name answers, where that is a library class.
+            defining_entry = next(
+                (
+                    entry
+                    for entry in self._hierarchy.order(held.symbol) or ()
+                    if node.attr in _members(self._hierarchy.shape_of(entry.symbol))
+                ),
+                None,
+            )
+            if defining_entry is not None and self._project_shape(defining_entry.symbol) is None:
+                found = libraries.attribute_type(defining_entry, node.attr)
         if found is None:
             return None
         defining, typed = found
@@ -1796,7 +1812,7 @@ class BodyReader:
             return _UNKNOWN
         callee = self._on_value(self._value(node.value, scope), node.attr, scope, declared=held)
         made = self._invoke(replace(callee, target=_target(defining, node.attr)), [], scope)
-        if made.source is not None:
+        if made.source is not None and typed is not None:
             scope.body.returned[made.source] = typed
         return made
 

@@ -53,7 +53,7 @@ and each protocol's own per-framework table opens its §5 section.
 | **Go** | none | 2A 1B 1C | 1A | — | 1A | 1B | 1C |
 | **TypeScript** | none | 3A 2B | 1A | — | 2A | 2A 1B | 1B 1C |
 | **JavaScript** | none | 3A 2B | 1A | — | 2A | 2A 1B | 1B 1C |
-| **Python** | ✅ `ast` | ◐ (1 limited, 2A 1C) | ✅ | 1B | 2A | 2A 1B | 2B |
+| **Python** | ✅ `ast` | ◐ (2 limited, 2A) | ✅ | 1B | 2A | 2A 1B | 2B |
 | **Rust** | none | 1A 2B 1C | 1B | — | 1A | 1A 1B | 1B |
 | **Swift** | none | 1A | 1A 1B | — | 1A | 1B | — |
 | **C# / .NET** | none | · | · | · | · | · | · |
@@ -797,7 +797,7 @@ mechanisms Sextant already had (the value walk, mounts, the servlet dispatch rul
 that are `resolved` and correct are healthchecks 82, bookwyrm 791, weblate 236 and zulip 38,
 and no `resolved` row is wrong (two weblate rows the compare flags are true: the library
 answers an error to a request with no login). The §5.1 Django row is `◐`: admin, request reads
-and the method tests in a view body are not read. DRF is its own row and is not read.
+and the method tests in a view body are not read. DRF is its own row: read by `django-rest-framework.yml` since 2026-11-30 (viewsets on a router, `@action`, `APIView`, `@api_view`).
 
 Per-language essays — toolchain detail, payload handling, structural oddities:
 [Go](coverage/go.md) · [Rust](coverage/rust.md) · [Python](coverage/python.md) ·
@@ -846,7 +846,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 
 <!-- BEGIN GENERATED: coverage_versions -->
 
-**128 of 142 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
+**129 of 143 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
 
 | Catalog | Artifact | Versions read |
 |---|---|---|
@@ -871,6 +871,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 |  | `jakarta.enterprise:jakarta.enterprise.cdi-api` | 4.1.0 |
 |  | `javax.enterprise:cdi-api` | 1.0.0, 2.0.0 |
 | `click` | `click` | 8.5.0 |
+| `django-rest-framework` | `djangorestframework` | 3.18.3 |
 | `django` | `django` | 5.2.8 |
 | `fastapi` | `fastapi` | 0.115.12, 0.162.0 |
 |  | `pydantic` | 2.14.3 |
@@ -2647,7 +2648,7 @@ arrive there.
 | Python | Flask | Flask `@app.route(p, methods=["GET"])`, blueprints | prefix joined at `register_blueprint` | `annotation` + `registration_call` | ✅ shipped (`flask.yml`; Flask 3.1.3 and 2.1.3, werkzeug 3.1.9 and 2.2.3; OI-208 plan 5, OI-478). Pinned against Flask's own `url_map` on `fixtures/orders-flask` (16 (method, path) rows) by `tests/e2e/test_orders_flask.py`; request reads are read. Field pins: redash 09740ea reads all 34 core method pairs (37 inbound rows, 24 with an `(unresolved)` path from `org_scoped_rule(...)`), CTFd a6a81dd reads 95 of 98 core pairs. Flask-RESTful resource classes are read (`flask-restful.yml`, 0.3.10, 2026-11-29: one row for each method function of the class, under the Api's prefix and its parent's, `mount[].parent_arg`; 4 pairs on the fixture agree with `url_map`; redash's 118 pairs stay 4 rows with no path, because `add_org_resource` builds the url in a comprehension). Flask-RESTX resource classes are read (`flask-restx.yml`, 1.3.0, 2026-11-29: `@ns.route` and `add_resource` on a `Namespace` or an `Api`, `add_namespace` and `api.namespace(name)`, the namespace's default path from its name; CTFd's 154 Flask-RESTX method pairs all agree with `url_map` on method, path and handler class). **Stated boundaries:** MethodView / `as_view` (OI-479); `subdomain=` (OI-482); `strict_slashes` (OI-483); body reads (OI-484); wrapper decorators that hide the handler (OI-485); prefix spellings (OI-486); `add_url_rule` on an untyped parameter (OI-487). The rest are in [the Python essay](coverage/python.md) |
 | Python | aiohttp, Starlette | aiohttp `app.router.add_get(p, h)`, Starlette `Route(p, ep, methods=[…])` | — | `registration_call` | A |
 | Python | Django | **Django** `urlpatterns = [path("items/<int:id>/", views.item)]` | **path and view in different files**, nested via `include()` | `registration_call` | ◐ shipped, limited (`django.yml`, `value-models/django.yml`; Django 5.2; plan 2026-11-23-python-django-redesign, built on `cov/python-django`, not merged). Read with the existing mechanisms: `path` and `re_path` routes in lists held in names, copied (`list(x)`) and added to (`+=`, `append`, `extend`); `include` mounts and their prefixes, joined from the module `ROOT_URLCONF` names (`root_setting`); `X.as_view()` class views by their method table, a library `dispatch` read through; `require_GET`, `require_POST`, `require_safe`, `require_http_methods` (`annotations`); project and library wrappers that hand the request on. A list no root reaches is published behind the `<prefix>` hole at `partial`. Pinned on `fixtures/orders-django` by `tests/e2e/test_orders_django.py`. Measured against Django's resolver on four real projects (2026-11-24): `resolved` and correct healthchecks 82, bookwyrm 791, weblate 236, zulip 38 rows; no wrong `resolved` row except two weblate rows judged true (a library `dispatch` that answers an error without a login). **Not built, stated:** DRF (the next row); Django admin; request reads; HOW a view body limits its methods (a view that reads `request.method` is one row, method not read, `partial`); a registration in a loop, the keywords of a `**kwargs` parameter and a lookup by key (ruled not supported). The counts and the open issues (OI-502 to OI-551) are in [the Python essay](coverage/python.md) |
-| Python | Django REST Framework | **Django REST Framework** `router.register(r"users", UserViewSet)` | **one line produces six+ endpoints**, generated at runtime | `runtime_dynamic` | **C — read `drf-spectacular` OpenAPI instead** |
+| Python | Django REST Framework | **Django REST Framework** `router.register(r"users", UserViewSet)` | **one line produces six+ endpoints**, generated at runtime | `registration_call` | ◐ shipped, limited (`django-rest-framework.yml`, `value-models/django-rest-framework.yml`; Django REST Framework 3.18.3; 2026-11-30). `router.register(prefix, ViewSet)`: one row for each action the class has, the item actions at `<prefix>/<pk>/`, and one for each `@action` method; below the Django mounts of `router.urls`. `APIView` and `@api_view` behind `path()` (`django.yml`). weblate: 219 rows, 220 of the 223 operations of its committed OpenAPI file matched. Limits: a router subclass that defines a method and a class that sets `lookup_field` or `http_method_names` give `partial` rows; not read: the format-suffix twin of each route, the API root view, automatic `OPTIONS`, `trailing_slash=False`, `@x.mapping.<verb>` (OI-585) |
 | Rust | actix-web, Rocket | `actix-web` / Rocket `#[get("/users/{id}")]` | attribute readable by `syn`, no types needed | `annotation` | A |
 | Rust | Rocket | Rocket `.mount("/api", routes![…])` | **prefix joined at the mount, elsewhere** | `registration_call` | B |
 | Rust | axum | `axum` `Router::new().route("/u", get(h))` | most popular; verb nested in arg 2 | `fluent_chain` | B |

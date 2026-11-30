@@ -5847,6 +5847,17 @@ class _Walk:
             if stopped is not None:
                 return self._along(stopped, trail, frames)
         reached: list[_Reached] = []
+        if producers:
+            # **What a value model states of a call on the stated type itself is read before
+            # that library method's body**: the body is read where a module class extends the
+            # library class, and the entry is the measured statement of what it hands back
+            # (`BaseRouter.urls`, a property whose body builds a list no fact names).
+            made = (method, min(producers))
+            stated_row = self._index.sites.get(made)
+            if stated_row is not None and self._index.stated_of(stated_row) is not None:
+                stated_first = self._stated_value(made, stated_row, trail, frames)
+                if stated_first is not None:
+                    return stated_first
         for ordinal, callee in self._index.returns.get((method, value), ()):
             row = self._index.sites.get((method, ordinal))
             selfish = () if row is None else self._self_answers(row, callee, row.get("owner"))
@@ -6341,6 +6352,12 @@ class _Walk:
         matched = False
         for path, answer in self._resolve((_SLOT, site[0], site[1], RECEIVER), trail, frames):
             owner = bound_owner(answer)
+            if owner is None and answer.kind == _PRODUCED:
+                # The producer reader stopped at the construction that made the receiver
+                # (a declared stop): the class it constructs is the receiver's type.
+                maker = self._index.sites.get((answer.value.caller, answer.value.ordinal))
+                if maker is not None and maker["name"] == _INIT and maker.get("owner"):
+                    owner = str(maker["owner"])
             found = None if owner is None else entry_of(owner)
             if found is None:
                 return None
