@@ -33,6 +33,9 @@ def _line(model: Document | Fact) -> str:
     # must stay byte for byte what the extractor wrote.
     if isinstance(model, CallSiteFact) and dumped["guards"] is None:
         del dumped["guards"]
+    # The same for `compared_with` (fact schema 26).
+    if isinstance(model, CallSiteFact) and dumped["compared_with"] is None:
+        del dumped["compared_with"]
     return json.dumps(dumped, sort_keys=True, separators=(",", ":"))
 
 

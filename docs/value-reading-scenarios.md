@@ -287,8 +287,18 @@ read, when the handler or a wrapper the path ran through reads the request's met
 `request_reads` entry of kind `method`, only `django.yml` declares one), in its own body or in
 module code it hands the request to; when it hands the request to another view; or when its
 body was not read. A request handed only to a library function (`render(request, ...)`) is
-no doubt. Example: `def v(request): if request.method == "POST": ...` gives one row, method
-NULL, `partial`. The row's question `not_read` (ruled 2026-11-25, R4) names the column
+no doubt. A read of the method that is only compared with written texts
+(`request.method == "POST"`, `!=`, `in ("GET", "HEAD")`, `not in`; the scan fact
+`call_site.compared_with`) is no doubt either (ruled 2026-12-01, option A): the test picks
+what the view does, the view runs for every method, and the row says that, as a Spring
+handler of no method that tests `request.getMethod()` has `resolved` rows. A view that
+answers 405 by hand is `resolved` for any method by the same rule. The read stays a doubt
+in a wrapper the path ran through, in its own body or in a helper it hands the request to
+(the test may decide whether the view runs at all), in a body that hands the request to a
+value it calls, and where the method goes anywhere else
+(`HANDLERS[request.method]`, `request.method.lower()`, a comparison with a name). Example:
+`def v(request): return HANDLERS[request.method](request)` gives one row, method NULL,
+`partial`. The row's question `not_read` (ruled 2026-11-25, R4) names the column
 `method`, the reason and the code: `not_readable` at the call that reads the method (or at
 the registration, where the row names no handler), `external` at a library handler whose
 body was not read. One question per wire identity. Tests:
@@ -296,6 +306,8 @@ body was not read. One question per wire identity. Tests:
 `::test_a_helper_that_reads_the_method_is_the_code_the_question_names`,
 `tests/application/test_django_class_views.py::test_an_unread_library_dispatch_files_a_not_read_question`,
 `tests/application/test_django_verbs.py::test_a_view_that_reads_request_method_is_partial`,
+`::test_a_view_that_only_compares_the_method_with_a_text_is_resolved`,
+`::test_a_wrapper_that_compares_the_method_before_it_hands_the_request_on_is_partial`,
 `::test_a_view_that_hands_its_request_to_a_helper_that_reads_the_method_is_partial`,
 `::test_a_view_that_calls_another_view_with_its_request_is_partial`,
 `::test_a_view_that_hands_its_request_only_to_a_library_function_is_resolved`,

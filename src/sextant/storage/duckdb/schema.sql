@@ -1471,7 +1471,10 @@ SELECT document_id,
        (payload ->> 'loop_group')::INTEGER     AS loop_group,
        -- D00 §5 (OI-368): the undecided tests the call runs under within its own body, a
        -- JSON list of `{test, holds, reads}`; NULL where it runs under none and on the JVM.
-       payload ->> 'guards'                    AS guards
+       payload ->> 'guards'                    AS guards,
+       -- D00 §5 (fact schema 26): the texts a read's value is compared with, where that is
+       -- its only use; a JSON list, NULL elsewhere and on the JVM.
+       payload ->> 'compared_with'             AS compared_with
 FROM raw_facts WHERE kind = 'call_site'
   AND document_id IN (SELECT document_id FROM selected_documents);
 

@@ -203,6 +203,12 @@ SEXTANT_VERSION = version("sextant")
 #             it takes (R3, written since c3afab36 with no increment). A fact set of the older
 #             vintage has neither, so a reader would decide a test on a value a deployment's
 #             own file may replace; it is refused and re-extracted.
+#     26      a Python `call_site` gains `compared_with`: on a read of an attribute whose
+#             value is used only as the left side of `==`, `!=`, `in` or `not in` against written
+#             texts (`request.method == "POST"`), those texts (approved by the user
+#             2026-12-01). A fact set of the older vintage has none, so a reader would take
+#             every read of the request's method for one whose use is not known; it is refused
+#             and re-extracted.
 #
 #   graph schema
 #     (pre-2) 1.0.0, then 1.1.0 when the derived set gained `roots` and
@@ -355,6 +361,6 @@ SEXTANT_VERSION = version("sextant")
 #             2026-11-05-one-reason-list §3a, §4; the bump ruled by the user 2026-11-05). A
 #             consumer comparing two bundles would otherwise read a change of wording as a
 #             change of the value.
-FACT_SCHEMA_VERSION = 25
+FACT_SCHEMA_VERSION = 26
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

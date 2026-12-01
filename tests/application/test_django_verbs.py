@@ -585,10 +585,92 @@ def test_a_view_that_reads_request_method_is_partial(tmp_path: Path, libraries):
     rows = _view(
         tmp_path,
         libraries,
-        "def v(request):\n    if request.method == 'POST':\n        return 1\n    return None\n",
+        "HANDLERS = {}\ndef v(request):\n    return HANDLERS[request.method](request)\n",
     )
 
     assert rows == [(None, "any", "/x/", _handler("v"), "partial")]
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
+        "request.method == 'POST'",
+        "request.method != 'POST'",
+        "request.method in ('GET', 'HEAD')",
+        "request.method not in {'GET'}",
+        "request.method == 'POST' and request.body",
+    ],
+)
+def test_a_view_that_only_compares_the_method_with_a_text_is_resolved(
+    tmp_path: Path, libraries, test: str
+):
+    """A comparison of the method with a written text only picks what the view does: the
+    view runs for every method, which is what the row says (approved 2026-12-01, option A)."""
+    rows = _view(
+        tmp_path, libraries, f"def v(request):\n    if {test}:\n        return 1\n    return None\n"
+    )
+
+    assert rows == [(None, "any", "/x/", _handler("v"), "resolved")]
+
+
+@pytest.mark.parametrize(
+    "test",
+    ["request.method == POST", "request.method in ALLOWED", "request.method.lower() == 'post'"],
+)
+def test_a_method_compared_with_what_is_no_written_text_is_partial(
+    tmp_path: Path, libraries, test: str
+):
+    rows = _view(
+        tmp_path,
+        libraries,
+        "POST = 'POST'\nALLOWED = [POST]\n"
+        f"def v(request):\n    if {test}:\n        return 1\n    return None\n",
+    )
+
+    assert rows == [(None, "any", "/x/", _handler("v"), "partial")]
+
+
+def test_a_wrapper_that_compares_the_method_before_it_hands_the_request_on_is_partial(
+    tmp_path: Path, libraries
+):
+    """A wrapper's test may decide whether the view runs at all (`require_post` written by
+    hand): the row is not surer than before."""
+    rows = _view(
+        tmp_path,
+        libraries,
+        "def only_post(f):\n    def inner(request, *a, **k):\n"
+        "        if request.method != 'POST':\n            return None\n"
+        "        return f(request, *a, **k)\n    return inner\n"
+        "@only_post\n" + _DEF,
+    )
+
+    assert rows == [(None, "any", "/x/", _handler("v"), "partial")]
+
+
+def test_a_wrapper_whose_helper_compares_the_method_is_partial(tmp_path: Path, libraries):
+    """The wrapper's test is in a helper it hands the request to: the same doubt."""
+    rows = _view(
+        tmp_path,
+        libraries,
+        "def is_post(r):\n    return r.method == 'POST'\n"
+        "def only_post(f):\n    def inner(request, *a, **k):\n"
+        "        if not is_post(request):\n            return None\n"
+        "        return f(request, *a, **k)\n    return inner\n"
+        "@only_post\n" + _DEF,
+    )
+
+    assert rows == [(None, "any", "/x/", _handler("v"), "partial")]
+
+
+def test_a_view_whose_helper_compares_the_method_is_resolved(tmp_path: Path, libraries):
+    rows = _view(
+        tmp_path,
+        libraries,
+        "def is_post(r):\n    return r.method == 'POST'\n"
+        "def v(request):\n    return is_post(request)\n",
+    )
+
+    assert rows == [(None, "any", "/x/", _handler("v"), "resolved")]
 
 
 def test_a_typed_request_that_reads_its_method_is_partial(tmp_path: Path, libraries):
@@ -608,8 +690,7 @@ def test_a_view_that_hands_its_request_to_a_helper_that_reads_the_method_is_part
     rows = _view(
         tmp_path,
         libraries,
-        "def is_post(r):\n    return r.method == 'POST'\n"
-        "def v(request):\n    return is_post(request)\n",
+        "def is_post(r):\n    return r.method\ndef v(request):\n    return is_post(request)\n",
     )
 
     assert rows == [(None, "any", "/x/", _handler("v"), "partial")]
@@ -619,7 +700,7 @@ def test_the_method_read_two_helpers_down_is_followed(tmp_path: Path, libraries)
     rows = _view(
         tmp_path,
         libraries,
-        "def is_post(r):\n    return r.method == 'POST'\n"
+        "def is_post(r):\n    return r.method\n"
         "def check(req, n):\n    return is_post(req)\n"
         "def v(request):\n    return check(request, 1)\n",
     )
@@ -911,8 +992,7 @@ def test_a_json_wrapper_over_a_view_that_reads_the_method_names_the_view_partial
     rows = _view(
         tmp_path,
         libraries,
-        _JSON + "@ajax\ndef v(request):\n    if request.method != 'POST':\n        return None\n"
-        "    return {}\n",
+        _JSON + "@ajax\ndef v(request):\n    return {'m': request.method}\n",
     )
 
     assert rows == [(None, "any", "/x/", _handler("v"), "partial")]
@@ -1051,11 +1131,7 @@ def _doubted(tmp_path: Path, libraries, body: str) -> list[tuple[object, ...]]:
 def test_a_view_that_reads_request_method_files_a_not_read_question(tmp_path: Path, libraries):
     """The doubted any-method row says why (ruled 2026-11-25, R4, OI-540): column `method`,
     `not_readable`, at the body that reads the method."""
-    found = _doubted(
-        tmp_path,
-        libraries,
-        "def v(request):\n    if request.method == 'POST':\n        return 1\n    return None\n",
-    )
+    found = _doubted(tmp_path, libraries, "def v(request):\n    return request.method\n")
 
     assert found == [
         (None, "/x/", [("method", "not_readable", _handler("v"), "app/urls#<clinit>(sig_")])

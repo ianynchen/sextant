@@ -628,6 +628,10 @@ class CallSiteFact(BaseModel):
     # version test read for a known Python) writes nothing. A body's callers' tests are not
     # here: the resolver follows them over the call graph.
     guards: list[CallGuard] | None = None
+    # Approved by the user 2026-12-01 (the method test in a view body, option A): on a Python
+    # read of an attribute whose value is used only as the left side of `==`, `!=`, `in` or
+    # `not in` against written texts, those texts; absent on every other site and on the JVM.
+    compared_with: list[str] | None = None
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":

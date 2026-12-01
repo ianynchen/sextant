@@ -125,6 +125,13 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A Django view that only compares the method with a written text is `resolved`**
+  (ruled 2026-12-01). `if request.method == "POST": ...` picks what the view does; the view
+  runs for every method, so its any-method row is `resolved` now, where it was `partial`
+  with a `not_read` question. Also `!=`, `in (...)`, `not in`. The row stays `partial` where a
+  wrapper the request runs through tests the method (OI-588 has the forms not seen), and where the method goes
+  anywhere else (`HANDLERS[request.method]`). New scan fact `call_site.compared_with`; the
+  fact schema is 26, so a workspace is extracted again.
 - **An admin class that defines `get_urls` no longer gives `resolved` rows** (`django-admin.yml`,
   OI-587). `get_urls` can add routes to the six or replace them, and Sextant gave the six
   as `resolved` in each case. Where a class of the program defines it, the six rows are
