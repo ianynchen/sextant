@@ -1333,3 +1333,38 @@ def test_a_write_of_a_name_a_star_import_can_replace_says_so(tmp_path: Path):
         "app/reader#A.": (None, "app/local#ROOT."),
         "app/reader#B.": (None, "app/defaults#TIMEOUT."),
     }
+
+
+def test_a_read_only_compared_with_written_texts_says_which(tmp_path: Path):
+    """D00 §5 `call_site.compared_with` (fact schema 26, approved 2026-12-01): a read of an
+    attribute whose value is one side of `==`, `!=`, `in` or `not in` against written texts
+    carries those texts. A read used another way, or compared with a name, carries none."""
+    tree = _scan(
+        tmp_path,
+        {
+            "app/__init__.py": "",
+            "app/views.py": "POST = 'POST'\n"
+            "def v(request):\n"
+            "    a = request.one == 'POST'\n"
+            "    b = request.two != 'GET' and request.body\n"
+            "    c = request.three in ('GET', 'HEAD')\n"
+            "    d = request.four not in {'PUT'}\n"
+            "    e = request.five == POST\n"
+            "    f = request.six.lower() == 'post'\n"
+            "    return request.seven\n",
+        },
+    )
+
+    assert {
+        c.target.name: c.compared_with
+        for c in _facts(tree, CallSiteFact)
+        if c.target.name not in ("lower", "body")
+    } == {
+        "one": ["POST"],
+        "two": ["GET"],
+        "three": ["GET", "HEAD"],
+        "four": ["PUT"],
+        "five": None,
+        "six": None,
+        "seven": None,
+    }

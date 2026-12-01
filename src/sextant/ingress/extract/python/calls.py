@@ -2375,6 +2375,24 @@ class BodyReader:
             return self._comprehension(node, scope)
         if isinstance(node, ast.Subscript):
             return self._subscript(node, scope)
+        if isinstance(node, ast.Compare) and isinstance(node.left, ast.Attribute):
+            texts = _compared_texts(node)
+            written = len(self.facts)
+            left = self._value(node.left, scope)
+            site = self.facts[-1] if len(self.facts) > written else None
+            if (
+                texts is not None
+                and isinstance(site, CallSiteFact)
+                and site.result is not None
+                and site.result == left.source
+                and not site.arguments
+            ):
+                # The read's value goes nowhere but into this comparison (D00 §5
+                # `compared_with`).
+                self.facts[-1] = site.model_copy(update={"compared_with": texts})
+            for comparator in node.comparators:
+                self._value(comparator, scope)
+            return _UNKNOWN
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.expr):
                 self._value(child, scope)
@@ -3397,6 +3415,24 @@ def _reads(test: ast.expr) -> list[str]:
 
     visit(test)
     return list(dict.fromkeys(found))
+
+
+def _compared_texts(node: ast.Compare) -> list[str] | None:
+    """The written texts `node` compares its left side with: `x == "A"`, `x != "A"`,
+    `x in ("A", "B")`, `x not in {"A"}`; None for every other comparison."""
+    if len(node.ops) != 1:
+        return None
+    other = node.comparators[0]
+    if isinstance(node.ops[0], ast.Eq | ast.NotEq):
+        members = [other]
+    elif isinstance(node.ops[0], ast.In | ast.NotIn) and isinstance(
+        other, ast.Tuple | ast.List | ast.Set
+    ):
+        members = other.elts
+    else:
+        return None
+    texts = [m.value for m in members if isinstance(m, ast.Constant) and isinstance(m.value, str)]
+    return texts if texts and len(texts) == len(members) else None
 
 
 def _is_dotted(node: ast.expr) -> bool:

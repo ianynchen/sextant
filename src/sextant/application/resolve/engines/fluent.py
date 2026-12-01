@@ -930,6 +930,9 @@ class _RequestFlow:
     reads: Mapping[tuple[str, int], int]
     hands: Mapping[tuple[str, int], tuple[tuple[str, int], ...]]
     calls: Mapping[tuple[str, int], int]
+    # A read whose value is only compared with written texts (`call_site.compared_with`): a
+    # doubt on a wrapper's side of the path alone (`_any_method_doubted`).
+    compared: Mapping[tuple[str, int], int]
 
 
 def _request_flow(
@@ -948,6 +951,10 @@ def _request_flow(
     dispatch = workspace.once(dispatch_of)
     names = {name for _, name in named}
     reads: dict[tuple[str, int], int] = {}
+    # A read whose value is only compared with written texts (`request.method == "POST"`,
+    # `call_site.compared_with`), and the parameters a body hands to a value it calls.
+    compared: dict[tuple[str, int], int] = {}
+    handed: set[tuple[str, int]] = set()
     calls: dict[tuple[str, int], int] = {}
     hands: dict[tuple[str, int], list[tuple[str, int]]] = {}
     for (method, ordinal), site in sorted(index.sites.items()):
@@ -964,7 +971,15 @@ def _request_flow(
                 )
             )
         ):
-            reads.setdefault((method, int(str(on))), ordinal)
+            (compared if site.get("compared_with") else reads).setdefault(
+                (method, int(str(on))), ordinal
+            )
+        if site["name"] == "__call__":
+            handed.update(
+                (method, int(str(argument["value"])))
+                for argument in site["arguments"] or ()
+                if argument.get("kind") == "parameter" and argument.get("value") is not None
+            )
         given = (site["arguments"] or [None])[0]
         if (
             site["name"] == "__call__"
@@ -987,7 +1002,14 @@ def _request_flow(
                 and entry.get("value") is not None
             ):
                 hands.setdefault((caller, int(str(entry["value"]))), []).append((callee, position))
-    return _RequestFlow(reads, {key: tuple(value) for key, value in hands.items()}, calls)
+    # A comparison of the method with written texts only picks what the body does: the body
+    # runs for every method, so it is no doubt (approved 2026-12-01, option A). In a body
+    # that hands the request to a value it calls (a wrapper: `if request.method != "POST":
+    # return ...; return f(request)`), the test may decide whether the handler runs at all:
+    # there the read is a doubt, as before.
+    for key in sorted(handed & set(compared)):
+        reads.setdefault(key, compared.pop(key))
+    return _RequestFlow(reads, {key: tuple(value) for key, value in hands.items()}, calls, compared)
 
 
 def _any_method_doubted(
@@ -1013,18 +1035,26 @@ def _any_method_doubted(
         return NOT_READABLE, registered[0], registered[1]
     if context.method_symbols.get(bare_descriptor(judged.symbol)) != judged.symbol:
         return EXTERNAL, judged.symbol, None
-    through = [body for _, path in paths for body in path.ran_through()]
-    # The request is each body's parameter 0.
-    pending = [(body, 0) for body in dict.fromkeys([judged.symbol, *through])]
-    seen: set[tuple[str, int]] = set()
-    while pending:
-        at_body = pending.pop()
-        if at_body in seen:
-            continue
-        seen.add(at_body)
-        if at_body in flow.reads or at_body in flow.calls:
-            return NOT_READABLE, at_body[0], flow.reads.get(at_body, flow.calls.get(at_body))
-        pending.extend(flow.hands.get(at_body, ()))
+    through = list(dict.fromkeys(body for _, path in paths for body in path.ran_through()))
+    # The request is each body's parameter 0. A wrapper's test of the method may decide
+    # whether the handler runs at all, in its own body or in a helper it hands the request
+    # to (`if not is_post(request): return ...`), so there a read that is only compared is a
+    # doubt too; in the handler's own code it only picks what the handler does.
+    for roots, kinds in (
+        (through, (flow.reads, flow.calls, flow.compared)),
+        ([judged.symbol], (flow.reads, flow.calls)),
+    ):
+        pending = [(body, 0) for body in roots]
+        seen: set[tuple[str, int]] = set()
+        while pending:
+            at_body = pending.pop()
+            if at_body in seen:
+                continue
+            seen.add(at_body)
+            for kind in kinds:
+                if at_body in kind:
+                    return NOT_READABLE, at_body[0], kind[at_body]
+            pending.extend(flow.hands.get(at_body, ()))
     return None
 
 
