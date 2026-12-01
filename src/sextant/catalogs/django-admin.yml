@@ -55,11 +55,14 @@ matches:
     - { name: delete_view, item: true, path: delete }
     - { name: change_view, item: true, path: change }
     - { item: true }
-  # Not stated (OI-587): a class that defines `get_urls` adds routes of its own or replaces
-  # the table (as a `bypassed_by` name it would stop at `ModelAdmin`'s own `get_urls`, which
-  # every admin class has); the site's own routes (`login/`, `logout/`, the app index); a
-  # registration in a library's `admin.py`.
+  # A class of the program that defines `get_urls` adds routes of its own or replaces the
+  # table: its rows are `partial` (`changed_by`; as a `bypassed_by` name it would stop at
+  # `ModelAdmin`'s own `get_urls`, which every admin class has).
+  # Not stated (OI-587): the routes such a `get_urls` adds; the site's own routes
+  # (`login/`, `logout/`, the app index); a registration in a library's `admin.py`.
   bypassed_by: []
+  changed_by:
+    - { name: get_urls }
   item_segment: "<path:object_id>"
   path_suffix: "/"
   verbless_serves: any

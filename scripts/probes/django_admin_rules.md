@@ -27,8 +27,9 @@ and no other.
 - No admin view tests the request method before it runs: each route serves any method.
 - A registration with no admin class (`site.register(Role)`) uses `ModelAdmin`: the same
   six routes.
-- An admin class that defines `get_urls` builds its own route list. The catalog does not
-  state it (OI-587).
+- An admin class that defines `get_urls` builds its own route list. The catalog names the
+  method (`changed_by`): the six rows of such a class are `partial`. The routes it adds
+  are not read (OI-587).
 
 ## The path of a model
 
