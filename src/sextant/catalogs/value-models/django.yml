@@ -42,6 +42,7 @@ returns_argument:
   - { owner: django.contrib.admin.views.decorators, method: staff_member_required, result_calls: arg0, result_returns: arg0, by: scripts/probes/django_rules.md }
   - { owner: django.urls.conf, method: include, returns: { arg: 0, element: 0 }, by: scripts/probes/django_rules.md }
   - { owner: django.views.generic.base.View, method: as_view, returns_receiver: true, by: scripts/probes/django_rules.md }
+  - { owner: django.contrib.admin.sites.AdminSite, method: urls, returns_receiver: true, by: scripts/probes/django_admin_rules.md }
 
 # A READ OF A SETTING (ruling R3 of 2026-11-25, design note approved 2026-11-25; D02 §1f
 # `key_reads`). `django.conf.settings` is one object, and an attribute read on it,

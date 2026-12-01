@@ -1969,11 +1969,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_FLUENT,
-                find="                rule.by_call\n                and rule.matches(owned)\n"
-                "                and (not rule.registers or mounts_a_router(index, site, rule, stops))\n",
+                find="                rule.by_call\n                and rule.matches(owned)\n",
                 replace="                False  # guard disabled by scripts/guard_check.py\n"
-                "                and rule.matches(owned)\n"
-                "                and (not rule.registers or mounts_a_router(index, site, rule, stops))\n",
+                "                and rule.matches(owned)\n",
             ),
         ),
     ),
@@ -11379,8 +11377,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_CHAINS,
-                find='            if producer.reason != NON_ENUMERABLE and str(terminal["owner"]) not in rootless.types:\n',
-                replace="            if False:  # guard disabled\n",
+                find='            if str(terminal["owner"]) not in rootless.types and (\n',
+                replace="            if False and (  # guard disabled\n",
             ),
         ),
     ),

@@ -8,7 +8,7 @@
   "notes": "Compared row by row with Django's resolver on 2026-11-24: 535 (method, route) pairs Django serves. A (resolved, same method, path and handler): 791 rows (375 Django pairs). B (resolved and wrong): 0. E (resolved at a path Django does not serve): 0. Not resolved at a served route: 15 (8 view objects `RssFeed()`-style instances, handler not named; 7 with a `handler_pass_through` question), 2 any-method rows doubted (`unsafe_embed_list` hands its request to a class view), 19 regex routes compared as text. D (served, no row): 117: 93 Django admin, 19 `oauth2_provider.urls` (a library URL module adds nothing), 5 regex routes whose rows are among the 19 regex rows but whose text holds a part not read (`STATUS_TYPES_STRING`, a `\"|\".join(...)`, shown as a hole; a `.format` operand, shown as `{}`), so the text compare does not match them. Questions: handler_pass_through 7. 9 outbound rows. Cold analyze 9.5 s (scan 4.5 s, resolve 3.8 s), median of three, 2026-11-24.",
   "endpoints": {
     "inbound": {
-      "http": 827
+      "http": 845
     },
     "outbound": {
       "http": 9
@@ -798,6 +798,24 @@
       "POST ^series/(?P<mergeable_object_id>\\d+)(\\.json)/?$ (pattern)",
       "any /@<username>",
       "any /admin/",
+      "any /admin/bookwyrm/connector/",
+      "any /admin/bookwyrm/connector/<path:object_id>/",
+      "any /admin/bookwyrm/connector/<path:object_id>/change/",
+      "any /admin/bookwyrm/connector/<path:object_id>/delete/",
+      "any /admin/bookwyrm/connector/<path:object_id>/history/",
+      "any /admin/bookwyrm/connector/add/",
+      "any /admin/bookwyrm/federatedserver/",
+      "any /admin/bookwyrm/federatedserver/<path:object_id>/",
+      "any /admin/bookwyrm/federatedserver/<path:object_id>/change/",
+      "any /admin/bookwyrm/federatedserver/<path:object_id>/delete/",
+      "any /admin/bookwyrm/federatedserver/<path:object_id>/history/",
+      "any /admin/bookwyrm/federatedserver/add/",
+      "any /admin/bookwyrm/user/",
+      "any /admin/bookwyrm/user/<path:object_id>/",
+      "any /admin/bookwyrm/user/<path:object_id>/change/",
+      "any /admin/bookwyrm/user/<path:object_id>/delete/",
+      "any /admin/bookwyrm/user/<path:object_id>/history/",
+      "any /admin/bookwyrm/user/add/",
       "any /api/updates/notifications",
       "any /api/updates/notifications/",
       "any /api/updates/stream/<stream>",

@@ -475,7 +475,7 @@ these is one row for every method, `resolved` only when nothing doubts it (below
 
 | Cause | healthchecks | bookwyrm | weblate | zulip |
 |---|---|---|---|---|
-| Django admin (not built yet; OI-507): patterns with no row | 75 | 93 | 252 | 0 |
+| Django admin: patterns with no row, measured before 2026-11-30. Model routes are read now (`django-admin.yml`): rows healthchecks 60 (and 60 behind `<prefix>`), bookwyrm 18, weblate 198 (`partial`: its own site object). Not read (OI-587): the site's own routes, registrations in a library's `admin.py`, `get_urls` | 75 | 93 | 252 | 0 |
 | DRF (plan 7): router patterns with no row; `APIView` rows naming no handler (measured before 2026-11-30; DRF is read now, weblate has 219 router rows) | | | 253; 10 | |
 | A library's URL module (adds nothing, by rule) | | 19 | | 10 |
 | A row for every method, doubted because the view or a wrapper reads `request.method` or hands the request on: `partial`, no question yet (OI-540) | 91 | 2 | 52 | 287 |
@@ -490,7 +490,7 @@ Request reads are read since 2026-11-30 (`request.GET`, `request.headers`, `requ
 DRF `request.query_params`; `.get` and a subscript): views with a read are healthchecks 19,
 bookwyrm 54, weblate 41, zulip 6 (query, header, cookie). Form fields (`request.POST`) are
 read as kind `form`: views with one are healthchecks 11, bookwyrm 59, weblate 22, zulip 2.
-Not built, stated: HOW a view body limits its methods; Django admin. Open issues: OI-502 to
+Not built, stated: HOW a view body limits its methods; the admin site's own routes (OI-587). Open issues: OI-502 to
 OI-551 (`docs/open-issues.md`).
 
 ## Outbound HTTP

@@ -70,7 +70,12 @@ from sextant.application.resolve.shapes.arguments import (
     supertypes_of,
     valid_via_arity,
 )
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.class_paths import class_label_rules
+from sextant.application.resolve.shapes.rooting import (
+    _catalog_symbol,
+    catalog_symbols,
+    router_object_of,
+)
 from sextant.application.resolve.values import (
     CYCLE,
     ESCAPES,
@@ -200,6 +205,9 @@ NARROWED_BY = "\x00narrowed_by"
 # (`matches.supertype`, the `jakarta-servlet.yml` word; D02 §2's `fluent` style): the rule
 # (`HandlerClass`) rides with the chain under this key.
 HANDLER_THROUGH = "\x00handler_through"
+# A root whose `url` capture names a class, not a text (`class_path`, approved 2026-11-30):
+# `(template, case)`, the path the class stands for, read by the engine (`fluent._class_path`).
+CLASS_PATH = "\x00class_path"
 _READS_LINK = "\x00reads_link"
 # The handler a `channel_link` was captured AFTER (fix round 1, finding 3) —
 # present exactly when the link sits after a handler step, holding that
@@ -520,7 +528,17 @@ def chain_ends(
         owner in site_index.positions_by_owner for root in roots for owner in root["owners"]
     )
     ends_a_chain = terminal_names | set(via_argument_names)
+    # A call on the catalog's `router_object` whose facts name no owner is a call on the type
+    # the catalog states for that name.
+    held = router_object_of(matches, catalog.source)
     for caller, sites in by_caller.items():
+        if held is not None:
+            sites = [
+                {**site, "owner": held[2]}
+                if site.get("owner") is None and site.get("receiver_field") == held[0]
+                else site
+                for site in sites
+            ]
         # Built at the first root or rootless terminal the caller has: most callers have
         # neither, and building one per caller per catalog was the walk's largest fixed cost
         # (spec 2026-10-30, "As built").
@@ -740,7 +758,11 @@ def _root_entry(root: dict[str, Any], catalog: Catalog, where: str) -> dict[str,
         # for each; None for the root that matches by owner and name alone.
         "descriptor": _validated_descriptor(root, catalog, where),
         "captures": _with_handler_through(
-            _with_narrowing(_merged_captures(root), catalog, where), catalog, where
+            _with_narrowing(
+                _with_class_path(_merged_captures(root), catalog, where), catalog, where
+            ),
+            catalog,
+            where,
         ),
         # Carried forward (never a root's own field, D02 §2's `fluent`
         # style) purely so `_validate_captures` can see and refuse it,
@@ -1166,7 +1188,14 @@ def _walk_back(
             # chain of the catalog is built on (`_RootlessWalk.types`; item 2 review, M1): a
             # catalog naming its terminal by name alone (`build`) does not reach another
             # builder's `build()`.
-            if producer.reason != NON_ENUMERABLE and str(terminal["owner"]) not in rootless.types:
+            # Past the path cap (`non_enumerable`) the terminal is the catalog's also where it
+            # is called on the owner of a root or a step the module calls: a call of a function
+            # parameter (`logger(...)`, a `Callable`) is no decorator root's `__call__`
+            # (weblate, 3 false rows).
+            if str(terminal["owner"]) not in rootless.types and (
+                producer.reason != NON_ENUMERABLE
+                or all(str(terminal["owner"]) != owner for owner, _ in rootless.declared)
+            ):
                 continue
             # A terminal called on a value of no type the facts name (a function value's
             # `__call__`) is not known to be this catalog's terminal at all: every call of
@@ -2777,23 +2806,71 @@ def _with_narrowing(captures: dict[str, Any], catalog: Catalog, where: str) -> d
     return {**captures, NARROWED_BY: tuple(narrowing)}
 
 
+def _with_class_path(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
+    """`captures` of a root whose `url` capture reads a class (`{arg, keyword, class_path,
+    case}`): the reference stays the `url` capture, and the template and the case go under
+    `CLASS_PATH`. The template holds `{name}`, the class's name, and may hold `{label}`, read
+    by the catalog's `class_label`; `case: lower` respells the name. Unchanged for every other
+    capture."""
+    url = captures.get("url")
+    if not isinstance(url, Mapping) or "class_path" not in url:
+        return captures
+    template, case = url["class_path"], url.get("case")
+    if (
+        not isinstance(template, str)
+        or "{name}" not in template
+        or case not in (None, "lower")
+        or ("{label}" in template) != ("class_label" in catalog.matches)
+    ):
+        raise CatalogError(
+            f"loading catalog {catalog.source}: {where} `class_path` is a text that holds "
+            f"`{{name}}`, beside `case: lower` or none, and holds `{{label}}` exactly where "
+            f"the catalog declares `class_label` (D02 §2's `fluent` style)"
+        )
+    class_label_rules(catalog.matches, catalog.source)
+    reference = {key: value for key, value in url.items() if key not in ("class_path", "case")}
+    # A position with no keyword (`*models`) is the spelled form, `argN`.
+    return {
+        **captures,
+        "url": reference if "keyword" in reference else f"arg{reference.get('arg', 0)}",
+        CLASS_PATH: (template, case),
+    }
+
+
 @dataclass(frozen=True)
 class HandlerClass:
     """`matches.supertype` of a catalog that declares `dispatch` (the servlet catalog's word):
     the framework class whose subclasses answer by the names of their methods."""
 
     owners: tuple[str, ...]
+    # The class the framework uses where the handler argument is not written (the handler
+    # capture's `absent`), None where the catalog states none.
+    absent: str | None = None
 
 
 def _with_handler_through(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
     """`captures` of a root that captures a handler, with the catalog's `supertype` under
     `HANDLER_THROUGH`: a handler value that is a class below it is read by the catalog's
-    `dispatch` table. Unchanged where the catalog declares none."""
+    `dispatch` table. A handler capture `{arg, keyword, absent: <class>}` names the class
+    the framework uses where the argument is not written; the reference stays the capture.
+    Unchanged where the catalog declares none."""
     declared = catalog.matches.get("supertype")
     if declared is None or "handler" not in captures:
         return captures
     owners = catalog_symbols(declared, f"{catalog.source}: supertype")
-    return {**captures, HANDLER_THROUGH: HandlerClass(tuple(owners))}
+    handler, absent = captures["handler"], None
+    if isinstance(handler, Mapping) and "absent" in handler:
+        if not isinstance(handler["absent"], str):
+            raise CatalogError(
+                f"loading catalog {catalog.source}: {where} `handler.absent` is one class name"
+            )
+        (absent,) = catalog_symbols(handler["absent"], f"{catalog.source}: {where} handler.absent")
+        handler = {key: value for key, value in handler.items() if key != "absent"}
+    return {
+        **captures,
+        "handler": handler,
+        HANDLER_THROUGH: HandlerClass(tuple(owners), absent),
+    }
 
 
 def _validate_channel_via_entries(entries: list[dict[str, Any]], catalog: Catalog) -> None:

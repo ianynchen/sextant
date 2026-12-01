@@ -796,8 +796,7 @@ mechanisms Sextant already had (the value walk, mounts, the servlet dispatch rul
 `request_reads` kind `method`. Against Django's own resolver on four real projects, the rows
 that are `resolved` and correct are healthchecks 82, bookwyrm 791, weblate 236 and zulip 38,
 and no `resolved` row is wrong (two weblate rows the compare flags are true: the library
-answers an error to a request with no login). The §5.1 Django row is `◐`: admin
-and the method tests in a view body are not read. Query, header, cookie and form-field reads of a view are read since 2026-11-30. DRF is its own row: read by `django-rest-framework.yml` since 2026-11-30 (viewsets on a router, `@action`, `APIView`, `@api_view`).
+answers an error to a request with no login). The §5.1 Django row is `◐`: the method tests in a view body are not read. Admin model routes are read since 2026-11-30 (`django-admin.yml`: six routes for each registered model; the site's own routes and a library's registrations are not, OI-587). Query, header, cookie and form-field reads of a view are read since 2026-11-30. DRF is its own row: read by `django-rest-framework.yml` since 2026-11-30 (viewsets on a router, `@action`, `APIView`, `@api_view`).
 
 Per-language essays — toolchain detail, payload handling, structural oddities:
 [Go](coverage/go.md) · [Rust](coverage/rust.md) · [Python](coverage/python.md) ·
@@ -846,7 +845,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 
 <!-- BEGIN GENERATED: coverage_versions -->
 
-**129 of 143 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
+**130 of 144 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
 
 | Catalog | Artifact | Versions read |
 |---|---|---|
@@ -871,6 +870,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 |  | `jakarta.enterprise:jakarta.enterprise.cdi-api` | 4.1.0 |
 |  | `javax.enterprise:cdi-api` | 1.0.0, 2.0.0 |
 | `click` | `click` | 8.5.0 |
+| `django-admin` | `django` | 5.2.8 |
 | `django-rest-framework` | `djangorestframework` | 3.18.3 |
 | `django` | `django` | 5.2.8 |
 | `fastapi` | `fastapi` | 0.115.12, 0.162.0 |

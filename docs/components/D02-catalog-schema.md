@@ -2872,6 +2872,58 @@ A catalog that declares none of these gives rows at the registered path, as befo
 `bypassed_by` names that are fields (`lookup_field`, `http_method_names`) make the rows of a
 class that writes them `partial`: the table or the item part is changed in a way not read.
 
+**A path read from a class: `captures.url.class_path`, `case`, `matches.class_label`**
+(approved 2026-11-30, decisions 1 and "A1" of Django admin). A registration names a class
+where another names a path text: `admin.site.register(Check, ChecksAdmin)` serves the model
+below `api/check/`.
+- **`url: {arg, keyword, class_path: <template>, case: lower}`** on a root: the argument is
+  read as a class, and the `url` is the template with `{name}` the class's name and
+  `{label}` the text `class_label` reads. `case: lower` writes the name in lower case. The
+  template holds `{name}`; it holds `{label}` exactly where the catalog declares
+  `class_label`. A name imported from a module that was not read is the class of that name
+  in that module.
+- **`class_label: [...]`**: the ways to read the label of a class, the first that answers:
+  - `{nested_class: <Name>, field: <field>}`: a text the class's nested class writes
+    (`class Meta: app_label = 'auth'`).
+  - `{supertype: <type>, package_field: <field>, field: <field>}`: of the program's classes
+    below `supertype`, the one whose `package_field` text is the longest start of the
+    class's module; the label is its `field` text, or the last part of the `package_field`
+    text where `field` is not written (`AppConfig`: `name = 'weblate.auth'`,
+    `label = 'weblate_auth'`).
+  - `{package_before: <module name>}`: the last part of the package that holds the module
+    of that name in the class's module path (`hc/api/models.py` gives `api`).
+  A class no entry answers has the label `<label>`, and its rows are `partial`.
+One reading for each class the value walk gives; a path of the value that names no class
+leaves the rows `partial`. A registration made on no object that writes a keyword may name
+the object it is made on (`register(Model, site=other)`): its rows are `partial`.
+
+**A `dispatch` entry with a fixed path part, no method, or no name** (approved 2026-11-30,
+decision 2 of Django admin). `{name: add_view, path: add}`: the row's path has `add` after
+the registered path, behind the item part where the entry says `item: true`. An entry with
+no `method` gives a row that serves what `verbless_serves` says. An entry with no `name`
+(`{item: true}`) is a route the framework answers with its own code: one row, no handler.
+An entry is `{name?, method?, item?, path?}`, for every catalog that declares `supertype`;
+one with `item` needs `item_segment`, one with `path` needs `item_segment` or `path_suffix`.
+
+**The class a handler that is not written stands for: `captures.handler.absent`** (approved
+2026-11-30, decision 4 of Django admin; `absent` is `method_from`'s word, here on the
+handler capture of a catalog that declares `supertype`). `handler: {arg: 1, keyword:
+admin_class, absent: django.contrib.admin.options.ModelAdmin}`: where the call does not
+write the argument, the rows are the `dispatch` table of the stated class, every entry a
+row, the handler named where the class's methods were read (they are read where a class of
+the program extends it). Where the argument is written and no path of it is read as a class
+below the `supertype` (a class whose library ancestors were not read), the rows are the
+same, each `partial`.
+
+**One object of the library that holds the routes: `matches.router_object`** (approved
+2026-11-30, decision 3 of Django admin). `router_object: {name:
+django.contrib.admin.sites.site, type: django.contrib.admin.sites.AdminSite}`: the library
+name `name` holds one object of `type`. A call on the name is a call on the type
+(`admin.site.register(...)`); a root on no object is a registration on it
+(`@admin.register(Model)`); a mount argument that reads the name or a member of it mounts
+it (`path('admin/', admin.site.urls)`). Where the program writes the name
+(`sites.site = OwnSite()`), every row registered on it is `partial`.
+
 **A registration made on an object of a class the module writes that defines a method**
 (`class R(DefaultRouter)` with `get_lookup_regex`, or an `__init__` that changes `routes`)
 gives rows no surer than `partial` (approved 2026-11-29, decision 3): the class may change

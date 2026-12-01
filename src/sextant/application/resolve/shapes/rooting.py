@@ -5,9 +5,6 @@ sits inside them, is framework knowledge, so it arrives as catalog data
 interpreter: it never names a framework, only follows what the catalog
 declares."""
 
-from dataclasses import dataclass
-from typing import Any
-
 # Two forms exist for the same type on purpose: D02's catalogs write a dotted
 # name (`reactor.core.publisher.Mono`) because that is how the spec and every
 # catalog author spells a fully qualified type; the scanner emits SCIP symbols
@@ -19,10 +16,48 @@ from typing import Any
 # implicit-reexport rule only recognises the same-name `import X as X` form,
 # and this module's own importers (unchanged by this task) reach the name
 # through `rooting`, not through `domain.symbols`.
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
 from sextant.application.ports.catalogs import CatalogError
 from sextant.domain.symbols import type_descriptor
 
 _catalog_symbol = type_descriptor
+
+
+def router_object_of(matches: Mapping[str, Any], source: object) -> tuple[str, str, str] | None:
+    """`matches.router_object` (`{name, type}`, approved 2026-11-30): a name of a library
+    module that holds one router of the stated type, as the field the facts give the name,
+    the start of the symbols they give its members, and the type. A call on the name is a
+    call on the type, a registration made on no object is made on it, and a mount argument
+    that reads the name or a member of it mounts it. None for a catalog declaring none."""
+    declared = matches.get("router_object")
+    if declared is None:
+        return None
+    if not (
+        isinstance(declared, dict)
+        and set(declared) == {"name", "type"}
+        and all(isinstance(value, str) and "." in value for value in declared.values())
+    ):
+        raise CatalogError(
+            f"loading catalog {source}: `router_object` is `{{name, type}}`, each a dotted name"
+        )
+    module, _, variable = declared["name"].rpartition(".")
+    (type_,) = catalog_symbols(declared["type"], f"{source}: router_object.type")
+    return (
+        f"{module.replace('.', '/')}#{variable}.",
+        f"{declared['name'].replace('.', '/')}#",
+        type_,
+    )
+
+
+def names_router_object(held: tuple[str, str, str] | None, argument: object) -> bool:
+    """Whether a written argument reads the router object `held` names, or a member of it."""
+    if held is None or not isinstance(argument, Mapping) or argument.get("kind") != "field":
+        return False
+    symbol = str(argument.get("symbol"))
+    return symbol == held[0] or symbol.startswith(held[1])
 
 
 def catalog_symbols(declared: object, where: str = "a catalog site") -> tuple[str, ...]:
