@@ -548,6 +548,10 @@ def _first_diagram_parses(html_text: str) -> bool:
     if match is None:
         return "<h2>Structure</h2>\n<p>None derived.</p>" in html_text
     source = html.unescape(match.group(1))
+    # The text of a sequence message is read to the end of its line, no identifier: a `$`
+    # there parses (`egress/render/diagrams.py::_emit`, verified in a browser). A nested
+    # Python function's name (`outer$inner`) is such a text.
+    source = re.sub(r"(->>\S+): .*", r"\1", source)
     without_quoted_spans = _BACKTICK_SPAN.sub("", source)
     return "$" not in without_quoted_spans
 

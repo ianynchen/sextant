@@ -383,6 +383,7 @@ _ASKS_PER_CATALOG = {
     "cdi-events": (2, 2),
     "click": (3, 3),
     "django": (16, 16),
+    "django-admin": (5, 5),
     "fastapi": (19, 19),
     "flask": (19, 19),
     "flask-restful": (7, 7),
@@ -528,7 +529,7 @@ def test_the_ask_reader_still_sees_every_position_the_shipped_catalogs_spell():
     # **+3 on 2026-11-22** (plan 6 Task 3): the `django` mount's router, prefix and `through`.
     # **+3 on 2026-11-22** (plan 6 Task 6): the `re_path` mount's, the same three.
     # **-2 on 2026-11-23** (plan 2026-11-23 Task 6): the two mounts' `through.read` positions.
-    assert sum(asks for asks, _ in counted.values()) == 1623
+    assert sum(asks for asks, _ in counted.values()) == 1628
 
 
 # A tiny compiled Maven fixture — two classes, thirteen endpoints, 0.6s through the whole

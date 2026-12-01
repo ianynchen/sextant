@@ -91,7 +91,11 @@ from sextant.application.resolve.shapes.inbound_routes import (
     join_prefix,
     validated_path_join,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.rooting import (
+    catalog_symbols,
+    names_router_object,
+    router_object_of,
+)
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION, paths_of
 from sextant.application.resolve.values import (
     EXPRESSION,
@@ -146,6 +150,8 @@ _UNREAD_END = re.compile(r"\{[^{}]*\}$")
 # The `open_questions` kind that says why a row's path holds it (`resolve/open_questions.py`
 # owns the closed set).
 MOUNT_PREFIX = "mount_prefix"
+# Where the catalog's `router_object` is served, in the list tree (`MountReader._list_tree`).
+_OBJECT_KEY = ("\x00router_object", -1)
 
 _STRENGTH = (
     str(Resolution.RESOLVED),
@@ -255,6 +261,8 @@ class MountRules:
     # (`root_setting`, approved 2026-11-23: Django's `ROOT_URLCONF`); the router there is the
     # variable `router_named` names. None for a catalog whose routes are made on routers.
     root_setting: str | None = None
+    # `router_object` (`rooting.router_object_of`): the library name that holds one router.
+    router_object: tuple[str, str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -404,6 +412,7 @@ def mount_rules_of(
         path_join,
         tuple(_hold(entry, source) for entry in holds),
         root_setting,
+        router_object_of(matches, source),
     )
 
 
@@ -629,7 +638,11 @@ def _router_named(entry: Mapping[str, Any], where: str) -> str | None:
 
 
 def mounts_a_router(
-    index: ValueIndex, site: Mapping[str, Any], rule: MountRule, stops: frozenset[tuple[str, str]]
+    index: ValueIndex,
+    site: Mapping[str, Any],
+    rule: MountRule,
+    stops: frozenset[tuple[str, str]],
+    router_object: tuple[str, str, str] | None = None,
 ) -> bool:
     """Whether a call that is both a route root and a mount (`MountRule.registers`) mounts a
     router here: its router argument, read as a value, reaches a registration (a member of a
@@ -638,6 +651,8 @@ def mounts_a_router(
     slot = argument_slot(site["arguments"] or [], rule.router_arg)
     if slot is None or slot == UNPACKED_SLOT:
         return False
+    if names_router_object(router_object, (site["arguments"] or [])[slot]):
+        return True
     variables = frozenset({rule.router_named} if rule.router_named is not None else ())
     for producer, _ in producer_paths(index, site, slot, stops, which_object=True):
         if producer.caller is not None and producer.identity in stops:
@@ -788,12 +803,19 @@ class MountReader:
         reached several ways is one, holding every way's `places`."""
         # A registration made on nothing is placed by the lists that hold it, read top-down
         # from each root and each mount (design 2026-11-23 §4a).
-        if root.get("invoke_kind") == "static" and root.get("receiver") is None:
+        unbound = root.get("invoke_kind") == "static" and root.get("receiver") is None
+        # A registration on the catalog's `router_object`, by a call on that name or by a call
+        # on no object, is served where the object is mounted.
+        held_object = self._rules.router_object
+        on_object = held_object is not None and (
+            unbound or root.get("receiver_field") == held_object[0]
+        )
+        if unbound or on_object:
             tree = self._list_tree()
             if tree is not None:
                 key = (str(root["caller"]), int(str(root["ordinal"])))
                 held: dict[Prefix, Prefix] = {}
-                for prefix, path in tree.get(key, ()):
+                for prefix, path in tree.get(_OBJECT_KEY if on_object else key, ()):
                     if within is not None and path.joined(within) is None:
                         continue
                     # The place is the registration on the path the read reached it by, so
@@ -890,6 +912,11 @@ class MountReader:
             # `open_`: the calls and modules the read is inside on this path. One met again is
             # not entered again (the walk's `cycle`): a name whose write hands it to a call
             # reads that write too, and a module may include itself.
+            if isinstance(slot, int) and names_router_object(
+                self._rules.router_object, (source.get("arguments") or [None])[slot]
+            ):
+                tree.setdefault(_OBJECT_KEY, []).append((parent, within or Path()))
+                return
             for producer, path in producer_paths(index, source, slot, stops, which_object=True):
                 joined = path if within is None else within.joined(path)
                 if joined is None:

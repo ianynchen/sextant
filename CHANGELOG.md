@@ -17,6 +17,19 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Django admin model routes are read** (`django-admin.yml`, Django 5.2.8; a part of
+  OI-507). `admin.site.register(Check, ChecksAdmin)` and `@admin.register(Check)` give the
+  six routes Django builds for a model (`api/check/`, `add/`, `<path:object_id>/`,
+  `.../change/`, `.../delete/`, `.../history/`), below the prefix `admin.site.urls` is
+  mounted at. Each serves any method; a view method the admin class defines is the handler.
+  The app label is read as Django reads it, from `Meta.app_label`, the `AppConfig` class,
+  or the package of the `models` module. A registration with no admin class gives the rows
+  of `ModelAdmin`. healthchecks: 120 new rows; weblate: 198, each `partial` because weblate
+  puts its own site object in place of the library's. New catalog words, approved
+  2026-11-30: `class_path` with `case`, `class_label` (`nested_class`, `package_field`,
+  `package_before`), `router_object`, a `dispatch` entry's `path`, and `absent` on a
+  handler capture. Not read (OI-587): an admin class that defines `get_urls`, the site's
+  own routes, a registration in a library's `admin.py`.
 - **A form field a Django view reads** (`django.yml`, `django-rest-framework.yml`): the new
   `endpoint_metadata` kind `form`, approved 2026-11-30. `request.POST.get("name")` gives
   `form name`; a subscript is `required`. A read under a test (`if request.method == "POST":`)

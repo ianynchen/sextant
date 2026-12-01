@@ -1234,6 +1234,41 @@ approvals:
   approved_by: user
   approved_on: 2026-11-26
   reference: the concept — .superpowers/fixes/rulings-2026-11-25.md R3, "DESIGN NOTE APPROVED" 2026-11-25, new thing 2 (a value-model entry on `django.conf.settings`; the read gives the expression `${X}`; D02 §1f); the name was chosen by the build and approved by the user on 2026-11-26
+- word: class_path
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: 'approved by the user 2026-11-30 (decision 1 and "A1" of Django admin: a path read from the class a registration names); docs/components/D02-catalog-schema.md `captures.url.class_path`; `django-admin.yml`'
+- word: class_label
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: 'approved by the user 2026-11-30 ("A1" of Django admin: the ways to read the label of a class); docs/components/D02-catalog-schema.md `matches.class_label`; `django-admin.yml`'
+- word: nested_class
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: 'approved by the user 2026-11-30 ("A1" of Django admin: a `class_label` entry, a text the class''s nested class writes); docs/components/D02-catalog-schema.md `matches.class_label`; `django-admin.yml`'
+- word: package_field
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: 'approved by the user 2026-11-30 ("A1" of Django admin: a `class_label` entry, the field that names the package of a class below `supertype`); docs/components/D02-catalog-schema.md `matches.class_label`; `django-admin.yml`'
+- word: package_before
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: 'approved by the user 2026-11-30 ("A1" of Django admin: a `class_label` entry, the package that holds the named module); docs/components/D02-catalog-schema.md `matches.class_label`; `django-admin.yml`'
+- word: router_object
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: 'approved by the user 2026-11-30 (decision 3 of Django admin, option A: a library name that holds the one object the routes are registered on); docs/components/D02-catalog-schema.md `matches.router_object`; `django-admin.yml`'
+- word: lower
+  where: 'catalog value: case'
+  approved_by: user
+  approved_on: 2026-11-30
+  reference: 'approved by the user 2026-11-30 ("A1" of Django admin: `case: lower` on a `class_path` capture); docs/components/D02-catalog-schema.md `captures.url.class_path`; `django-admin.yml`'
 exemptions:
   data_keyed_mappings:
     client_base.default_ports: 'D02 client model: `{scheme: port}`'
@@ -1444,6 +1479,10 @@ exemptions:
     prefix_default: a separator, placeholder or syntax character
     path_suffix: a separator, placeholder or syntax character
     returns_new: an annotation, type or class name of the framework or the user's code
+    class_path: a path template of the framework (`{label}/{name}`)
+    nested_class: an annotation, type or class name of the framework or the user's code
+    package_field: a field name of the framework's class
+    package_before: a module name of the framework (`models`)
     strip_trailing: a separator, placeholder or syntax character
     subtype: an annotation, type or class name of the framework or the user's code
     superseded_by: a library coordinate, catalog id, version or citation
