@@ -16,8 +16,11 @@ from test_django_routes import _resolved
 from fixture_python import FIXTURES
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.detector import LibraryRoot
+from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.shapes.class_paths import class_label_rules
 from sextant.application.resolve.shapes.rooting import router_object_of
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
+from sextant.resources import catalogs_dir
 
 orders_django_env = test_django_routes.orders_django_env
 
@@ -317,12 +320,27 @@ def _own_urls(body: str) -> str:
     )
 
 
-def test_a_get_urls_that_calls_its_parent_keeps_the_six_routes(tmp_path: Path, libraries):
-    """`get_urls` that adds to `super().get_urls()`: the table stands. The routes it adds
-    are not read (OI-587)."""
-    admin = _own_urls("return [path('dash/', self.dash)] + super().get_urls()")
-    rows = _rows(tmp_path, libraries, {"api/models.py": _MODELS, "api/admin.py": admin})
+@pytest.mark.parametrize(
+    "body",
+    ["return [path('dash/', self.dash)] + super().get_urls()", "return [path('dash/', self.dash)]"],
+    ids=["adds to its parent's", "replaces them"],
+)
+def test_an_admin_class_that_defines_get_urls_gives_partial_rows(
+    tmp_path: Path, libraries, body: str
+):
+    """`get_urls` on a class of the program builds the routes itself: it can add to the six
+    or replace them, so no row of the table is surer than `partial` (`changed_by`). The
+    routes it adds are not read (OI-587)."""
+    rows = _rows(tmp_path, libraries, {"api/models.py": _MODELS, "api/admin.py": _own_urls(body)})
 
     # The Django catalog reads the `path()` call in `get_urls` as a route of its own.
     added = ("/<prefix>dash/", "any", "ChecksAdmin#dash", "partial")
-    assert rows == sorted([_MOUNT, added, *_six("/admin/api/check")])
+    assert rows == sorted([_MOUNT, added, *_six("/admin/api/check", "partial")])
+
+
+def test_a_changed_by_that_is_not_well_formed_is_refused():
+    source = YamlCatalogSource(catalogs_dir())
+    (catalog,) = (c for c in source.load() if c.id == "django-admin")
+    matches = {**catalog.matches, "changed_by": ["get_urls"]}
+    with pytest.raises(CatalogError, match="changed_by"):
+        fluent._class_dispatch(matches, catalog, [{"captures": {fluent.HANDLER_THROUGH: 1}}])

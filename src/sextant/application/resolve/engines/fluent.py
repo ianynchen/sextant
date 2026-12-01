@@ -4463,6 +4463,10 @@ class _ClassDispatch:
     # `member_routes` (`{fqn, method_from, path_from, item_from}`): a decorator on a method of
     # the class that makes the method a route of its own below the registered path.
     members: tuple[Mapping[str, Any], ...] = ()
+    # `changed_by` (`{name}`): a method that builds the routes of the class. Where a class of
+    # the module defines one, the table is changed in a way not read: no row is surer than
+    # `partial` (approved 2026-12-01).
+    changed: tuple[str, ...] = ()
 
 
 def _class_dispatch(
@@ -4512,6 +4516,21 @@ def _class_dispatch(
         )
     item_segment, path_suffix = matches.get("item_segment"), matches.get("path_suffix")
     members = matches.get("member_routes", [])
+    changed = matches.get("changed_by", [])
+    if not (
+        isinstance(changed, list)
+        and all(
+            isinstance(entry, dict)
+            and set(entry) == {"name"}
+            and isinstance(entry["name"], str)
+            and entry["name"]
+            for entry in changed
+        )
+    ):
+        raise CatalogError(
+            f"loading catalog {catalog.source}: `changed_by` is a list of `{{name}}` "
+            f"(D02 §2's `fluent` style)"
+        )
     if not (
         all(part is None or isinstance(part, str) for part in (item_segment, path_suffix))
         and (item_segment or not any(entry.get("item") for entry in verbs))
@@ -4554,6 +4573,7 @@ def _class_dispatch(
             }
             for entry in members
         ),
+        tuple(entry["name"] for entry in changed),
     )
 
 
@@ -4853,8 +4873,9 @@ def _class_rows(
     row is `partial` where the order meets a type whose methods were not read (it may define
     more), where a bypass is a library's whose body was not read, or where the class writes a
     `bypassed_by` member as a value or the call passes one as a keyword (the table is changed
-    in a way not read here). A class read of no row past such a type is one row naming no
-    method. A class of no method row whose bypass was not read is that bypass's any-method row,
+    in a way not read here), or where a class of the module on the chain defines a
+    `changed_by` method (it builds the routes itself). A class read of no row past such a type
+    is one row naming no method. A class of no method row whose bypass was not read is that bypass's any-method row,
     `partial`. `stated`: `owner` is the class the catalog names for a handler that is not
     written (the capture's `absent`), so the table is its own: every entry is a row, the
     handler named where the class's methods were read, and the class not read leaves no row
@@ -4871,10 +4892,18 @@ def _class_rows(
         # Past a type not read the order is not known: the read types' own order stands for
         # it, every row `partial`, since that type may define the members itself (OI-541).
         order = [type_ for type_ in dispatch.order_past_unread(owner) if type_ in read]
-    inexact = (unread is not None and unread not in framework and not stated) or any(
-        name in {argument.get("keyword") for argument in row["arguments"] or ()}
-        or any(f"{type_}{name}." in fields for type_ in order if type_ not in framework)
-        for name in table.bypassed
+    inexact = (
+        (unread is not None and unread not in framework and not stated)
+        or any(
+            name in {argument.get("keyword") for argument in row["arguments"] or ()}
+            or any(f"{type_}{name}." in fields for type_ in order if type_ not in framework)
+            for name in table.bypassed
+        )
+        or any(
+            type_ in dispatch.scanned and (type_, name) in members
+            for type_ in order
+            for name in table.changed
+        )
     )
 
     def defined(name: str) -> str | None:

@@ -28,7 +28,7 @@ here would restate those documents rather than add anything.
   puts its own site object in place of the library's. New catalog words, approved
   2026-11-30: `class_path` with `case`, `class_label` (`nested_class`, `package_field`,
   `package_before`), `router_object`, a `dispatch` entry's `path`, and `absent` on a
-  handler capture. Not read (OI-587): an admin class that defines `get_urls`, the site's
+  handler capture. Not read (OI-587): the routes an admin class's `get_urls` adds, the site's
   own routes, a registration in a library's `admin.py`.
 - **A form field a Django view reads** (`django.yml`, `django-rest-framework.yml`): the new
   `endpoint_metadata` kind `form`, approved 2026-11-30. `request.POST.get("name")` gives
@@ -125,6 +125,11 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **An admin class that defines `get_urls` no longer gives `resolved` rows** (`django-admin.yml`,
+  OI-587). `get_urls` can add routes to the six or replace them, and Sextant gave the six
+  as `resolved` in each case. Where a class of the program defines it, the six rows are
+  `partial` now. New catalog word, approved 2026-12-01: `changed_by`. The routes `get_urls`
+  adds are not read.
 - **A mount call on another file's variable is seen.** `from app.notes import api`, then
   `api.init_app(app)`: the call's facts name no owner, and the mount reader matched on the
   facts alone. It now uses the owner the receiver binding gave the call, as a chain's root

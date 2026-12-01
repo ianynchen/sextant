@@ -2915,6 +2915,18 @@ the program extends it). Where the argument is written and no path of it is read
 below the `supertype` (a class whose library ancestors were not read), the rows are the
 same, each `partial`.
 
+**A method that builds the routes of the class: `matches.changed_by: [{name}]`** (approved
+2026-12-01, decision 5 of Django admin; the rule of 2026-11-29 for a router class that
+defines a method, here for the handler class). `changed_by: [{name: get_urls}]`: where a
+class of the program on the handler class's chain defines the method, it can add routes to
+the `dispatch` table or replace it, in a way the catalog cannot state, so every row of the
+table is `partial`. Whether the method calls its parent is not read. The library's own
+method (`ModelAdmin.get_urls`) is the table and changes nothing; a library subclass's
+method (`UserAdmin.get_urls`, which adds a route to its parent's) changes nothing too, and
+the route it adds is not read. A method written as a class attribute (`get_urls = f`) is
+not seen. It is not `bypassed_by`:
+that word reads the chain down to the `supertype`, where the library's own method stands.
+
 **One object of the library that holds the routes: `matches.router_object`** (approved
 2026-11-30, decision 3 of Django admin). `router_object: {name:
 django.contrib.admin.sites.site, type: django.contrib.admin.sites.AdminSite}`: the library
