@@ -325,3 +325,42 @@ def test_a_test_of_one_value_states_the_value_and_when_it_is_true(tmp_path: Path
     assert stated["d"] == [("not_null", ("parameter", 1))]
     assert stated["e"] == [("true", ("field", None))]
     assert stated["g"] == stated["h"] == stated["k"] == [(None, None)]
+
+
+def test_a_test_that_compares_a_read_with_texts_names_the_read(tmp_path: Path):
+    """D00 §5 `guards[].compares` and `member` (fact schema 27, approved 2026-12-01): a test
+    that is one comparison of a read with written texts, or its negation, names the read's
+    call site and says whether the test is true where the value is one of the texts. The
+    statements after an arm that always returns carry it with `holds` false. A test of two
+    parts and a comparison with a name carry neither."""
+    facts = _scan(
+        tmp_path,
+        "P = 'POST'\n"
+        "def f(r):\n"
+        "    if r.one == 'POST':\n"
+        "        a()\n"
+        "    if not r.two == 'POST':\n"
+        "        b()\n"
+        "    if r.three not in ('GET', 'HEAD'):\n"
+        "        return c()\n"
+        "    if r.four != 'POST' and r.body:\n"
+        "        d()\n"
+        "    if r.five == P:\n"
+        "        e()\n"
+        "    g()\n",
+    )
+    sites = _sites(facts)
+    reads = {site.ordinal: name for name, site in sites.items()}
+
+    assert {
+        name: [(reads.get(guard.compares), guard.member, guard.holds) for guard in site.guards]
+        for name, site in sites.items()
+        if name in "abcdeg" and site.guards
+    } == {
+        "a": [("one", True, True)],
+        "b": [("two", False, True)],
+        "c": [("three", False, True)],
+        "d": [("three", False, False), (None, None, True)],
+        "e": [("three", False, False), (None, None, True)],
+        "g": [("three", False, False)],
+    }

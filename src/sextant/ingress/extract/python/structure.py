@@ -259,6 +259,7 @@ class _Writer(BodyReader):
         # and the fields only such a statement declared, to the index of their fact.
         self._never_runs: set[int] = set()
         self._tests = {}
+        self._compared = {}
         self._dead_fields: dict[str, int] = {}
         self._own_returns = {}
         self._own_fields = {}

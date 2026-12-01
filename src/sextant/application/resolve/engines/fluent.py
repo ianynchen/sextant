@@ -933,6 +933,9 @@ class _RequestFlow:
     # A read whose value is only compared with written texts (`call_site.compared_with`): a
     # doubt on a wrapper's side of the path alone (`_any_method_doubted`).
     compared: Mapping[tuple[str, int], int]
+    # Every compared read of the method, by its body and ordinal, with the parameter it is
+    # made on and the texts it is compared with (`_wrapper_methods`).
+    texts: Mapping[tuple[str, int], tuple[int, tuple[str, ...]]]
 
 
 def _request_flow(
@@ -955,6 +958,7 @@ def _request_flow(
     # `call_site.compared_with`), and the parameters a body hands to a value it calls.
     compared: dict[tuple[str, int], int] = {}
     handed: set[tuple[str, int]] = set()
+    texts: dict[tuple[str, int], tuple[int, tuple[str, ...]]] = {}
     calls: dict[tuple[str, int], int] = {}
     hands: dict[tuple[str, int], list[tuple[str, int]]] = {}
     for (method, ordinal), site in sorted(index.sites.items()):
@@ -974,6 +978,12 @@ def _request_flow(
             (compared if site.get("compared_with") else reads).setdefault(
                 (method, int(str(on))), ordinal
             )
+            if site.get("compared_with"):
+                written = site["compared_with"]
+                texts[(method, ordinal)] = (
+                    int(str(on)),
+                    tuple(json.loads(written) if isinstance(written, str) else written),
+                )
         if site["name"] == "__call__":
             handed.update(
                 (method, int(str(argument["value"])))
@@ -1009,7 +1019,78 @@ def _request_flow(
     # there the read is a doubt, as before.
     for key in sorted(handed & set(compared)):
         reads.setdefault(key, compared.pop(key))
-    return _RequestFlow(reads, {key: tuple(value) for key, value in hands.items()}, calls, compared)
+    return _RequestFlow(
+        reads, {key: tuple(value) for key, value in hands.items()}, calls, compared, texts
+    )
+
+
+def _wrapper_methods(
+    captures: Mapping[str, Any], context: "_DeriveContext"
+) -> tuple[str, tuple[str, ...]] | None:
+    """The module wrapper a request to this route runs through that hands it to the handler
+    for some methods only, and those methods (approved 2026-12-01, decision 2 of the method
+    test, option A): every call in the wrapper's body that hands its request on (a call of a
+    value with the request as an argument) runs under a test of the request's method against
+    written texts (`guards[].compares`), `if request.method != "POST": return ...; return
+    f(request)`. A test that holds where the method is one of its texts allows those; one
+    that holds where it is not removes them. None where no wrapper on the path has such a
+    test, where two have or another wrapper on the path reads the method, where the handler
+    value's paths differ, or where the tests allow no method that is written (a test that
+    only removes one: `if request.method == "OPTIONS": return ...`)."""
+    flow, index = context.request_flow, context.values
+    if flow is None or index is None or not flow.texts:
+        return None
+    found: set[tuple[str, tuple[str, ...]] | None] = set()
+    for _, path in _handler_paths(captures.get("handler"), context):
+        if context.path is not None and path.joined(context.path) is None:
+            continue
+        through = list(dict.fromkeys(path.ran_through()))
+        narrowing = [
+            (body, allowed)
+            for body in through
+            if (allowed := _let_through(body, flow, index)) is not None
+        ]
+        # Another wrapper on the path that reads the method may refuse one of them.
+        others = [
+            body
+            for body in through
+            if not (narrowing and body == narrowing[0][0])
+            and any((body, 0) in kind for kind in (flow.reads, flow.calls, flow.compared))
+        ]
+        found.add(narrowing[0] if len(narrowing) == 1 and not others else None)
+    return next(iter(found)) if len(found) == 1 else None
+
+
+def _let_through(body: str, flow: _RequestFlow, index: ValueIndex) -> tuple[str, ...] | None:
+    """`_wrapper_methods` for one body: the methods under which it hands its request
+    (parameter 0) on, the same for every call that does; None where it is not so."""
+    if not any(method == body and read[0] == 0 for (method, _), read in flow.texts.items()):
+        return None
+    allowed: set[tuple[str, ...]] = set()
+    for (method, _), site in index.sites.items():
+        if method != body or site["name"] != "__call__":
+            continue
+        if not any(
+            argument.get("kind") == "parameter" and argument.get("value") == 0
+            for argument in site["arguments"] or ()
+        ):
+            continue
+        written = site.get("guards")
+        guards = json.loads(written) if isinstance(written, str) else written or ()
+        positive: list[str] | None = None
+        removed: set[str] = set()
+        for guard in guards:
+            read = flow.texts.get((body, int(guard["compares"]))) if "compares" in guard else None
+            if read is None or read[0] != 0:
+                continue
+            if guard["holds"] == guard["member"]:
+                positive = [
+                    text for text in (read[1] if positive is None else positive) if text in read[1]
+                ]
+            else:
+                removed.update(read[1])
+        allowed.add(tuple(text for text in positive or () if text not in removed))
+    return next(iter(allowed)) if len(allowed) == 1 and () not in allowed else None
 
 
 def _any_method_doubted(
@@ -1435,6 +1516,35 @@ def _derive_captured(
             _derive_captured(
                 replace(end, inexact=True) if inexact else end, filled, context, handled
             )
+        return
+    # A module wrapper that hands the request to the handler for some methods only: one row
+    # for each of those methods, the handler's; and one any-method row naming the wrapper,
+    # which answers the other methods itself, in a way not read (`_wrapper_methods`).
+    wrapped = (
+        _wrapper_methods(captures, context)
+        if answered is None
+        and view is None
+        and direction == "inbound"
+        and "http_method" not in captures
+        and context.verbless_serves is not None
+        and not (
+            NARROWED_BY in captures
+            and _narrowed_verbs(
+                captures.get("handler"),
+                captures[NARROWED_BY],
+                context,
+                _handler_paths(captures.get("handler"), context),
+            )[0]
+            is not None
+        )
+        else None
+    )
+    if wrapped is not None:
+        for method in wrapped[1]:
+            _derive_captured(end, {**captures, "http_method": method}, context)
+        _derive_captured(
+            replace(end, inexact=True), captures, context, _Judged(wrapped[0], ANSWERS)
+        )
         return
     # The consumer the chain captured, whatever the direction (read on the row
     # for an inbound one alone, below); and — fix round 1, finding 4 — a
