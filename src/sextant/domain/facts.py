@@ -560,6 +560,13 @@ class CallGuard(BaseModel):
     # other form, and where the scanner names no value.
     value: CallArgument | None = Field(default=None, exclude_if=lambda held: held is None)
     when: GuardWhen | None = Field(default=None, exclude_if=lambda held: held is None)
+    # Approved by the user 2026-12-01 (decision 2 of the method test; fact schema 27): where
+    # the test is one comparison of a read with written texts (`compared_with`), or its
+    # negation, the `ordinal` of that read's call site in this body, and whether the test is
+    # true where the read's value IS one of the texts (`==`, `in`) or where it is not (`!=`,
+    # `not in`; a `not` in front turns it round). Both absent on every other form.
+    compares: int | None = Field(default=None, exclude_if=lambda held: held is None)
+    member: bool | None = Field(default=None, exclude_if=lambda held: held is None)
 
 
 class CallSiteFact(BaseModel):

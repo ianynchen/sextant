@@ -432,6 +432,8 @@ class BodyReader:
     _rereading: bool = False
     # What each test read (`_tested`), by the id of its node.
     _tests: dict[int, tuple[CallArgument | None, GuardWhen | None]]
+    # Each comparison whose read carries `compared_with`, to that read's ordinal.
+    _compared: dict[int, int]
 
     def _body(self, caller: str) -> Body:
         return self._bodies.setdefault(caller, Body(caller))
@@ -725,6 +727,12 @@ class BodyReader:
             )
         reads = _reads(test)
         value, when = self._tested(test, scope)
+        operand, member = test, True
+        while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
+            operand, member = operand.operand, not member
+        compares = self._compared.get(id(operand))
+        if compares is not None and isinstance(operand, ast.Compare):
+            member = member == isinstance(operand.ops[0], ast.Eq | ast.In)
         return CallGuard(
             test=ast.unparse(test),
             holds=holds,
@@ -732,6 +740,8 @@ class BodyReader:
             fields=self._fields(reads, scope),
             value=value,
             when=when,
+            compares=compares,
+            member=None if compares is None else member,
         )
 
     def _tested(self, test: ast.expr, scope: Scope) -> tuple[CallArgument | None, GuardWhen | None]:
@@ -2390,6 +2400,7 @@ class BodyReader:
                 # The read's value goes nowhere but into this comparison (D00 §5
                 # `compared_with`).
                 self.facts[-1] = site.model_copy(update={"compared_with": texts})
+                self._compared[id(node)] = site.ordinal
             for comparator in node.comparators:
                 self._value(comparator, scope)
             return _UNKNOWN

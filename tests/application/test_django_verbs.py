@@ -478,7 +478,7 @@ def test_require_http_methods_publishes_its_list_as_written(tmp_path: Path, libr
     assert rows == [("get", None, "/x/", _handler("v"), "resolved")]
 
 
-_KEYWORD_ONLY = [
+_KEYWORD_GUARDED = [
     "@login_required(login_url='/l')\n",
     "@login_required()\n",
     (
@@ -488,7 +488,7 @@ _KEYWORD_ONLY = [
 ]
 
 
-@pytest.mark.parametrize("decorator", _KEYWORD_ONLY)
+@pytest.mark.parametrize("decorator", _KEYWORD_GUARDED)
 def test_a_stated_decorator_called_without_the_view_hands_the_view_on(
     tmp_path: Path, libraries, decorator: str
 ):
@@ -507,7 +507,7 @@ def test_a_stated_decorator_called_without_the_view_hands_the_view_on(
     assert _questions(workspace) == []
 
 
-@pytest.mark.parametrize("decorator", _KEYWORD_ONLY)
+@pytest.mark.parametrize("decorator", _KEYWORD_GUARDED)
 def test_a_stated_decorator_called_without_the_view_still_lets_require_post_narrow(
     tmp_path: Path, libraries, decorator: str
 ):
@@ -630,21 +630,88 @@ def test_a_method_compared_with_what_is_no_written_text_is_partial(
     assert rows == [(None, "any", "/x/", _handler("v"), "partial")]
 
 
-def test_a_wrapper_that_compares_the_method_before_it_hands_the_request_on_is_partial(
+_GUARDED = (
+    "def only(f):\n    def inner(request, *a, **k):\n"
+    "        if {test}:\n            return None\n"
+    "        return f(request, *a, **k)\n    return inner\n"
+    "@only\n" + _DEF
+)
+
+
+@pytest.mark.parametrize(
+    ("test", "methods"),
+    [
+        ("request.method != 'POST'", ["POST"]),
+        ("not request.method == 'POST'", ["POST"]),
+        ("request.method not in ('GET', 'HEAD')", ["GET", "HEAD"]),
+    ],
+)
+def test_a_wrapper_that_hands_the_request_on_for_some_methods_gives_a_row_for_each(
+    tmp_path: Path, libraries, test: str, methods: list[str]
+):
+    """`require_post` written by hand (approved 2026-12-01, decision 2, option A): the view
+    runs for the methods the wrapper's test lets through, one `resolved` row each. The
+    wrapper answers the other methods itself, in a way not read: one any-method row naming
+    the wrapper, `partial`."""
+    rows = _view(tmp_path, libraries, _GUARDED.format(test=test))
+
+    assert sorted(rows, key=str) == sorted(
+        [
+            (None, "any", "/x/", _handler("only$inner"), "partial"),
+            *((method, None, "/x/", _handler("v"), "resolved") for method in methods),
+        ],
+        key=str,
+    )
+
+
+def test_a_wrapper_that_hands_on_in_the_arm_of_its_test_gives_a_row_for_each_method(
     tmp_path: Path, libraries
 ):
-    """A wrapper's test may decide whether the view runs at all (`require_post` written by
-    hand): the row is not surer than before."""
     rows = _view(
         tmp_path,
         libraries,
-        "def only_post(f):\n    def inner(request, *a, **k):\n"
-        "        if request.method != 'POST':\n            return None\n"
-        "        return f(request, *a, **k)\n    return inner\n"
-        "@only_post\n" + _DEF,
+        "def only(f):\n    def inner(request, *a, **k):\n"
+        "        if request.method == 'OPTIONS':\n            return None\n"
+        "        elif request.method in ('GET', 'POST'):\n            return f(request, *a, **k)\n"
+        "        return None\n    return inner\n"
+        "@only\n" + _DEF,
     )
 
-    assert rows == [(None, "any", "/x/", _handler("v"), "partial")]
+    assert sorted(rows, key=str) == sorted(
+        [
+            (None, "any", "/x/", _handler("only$inner"), "partial"),
+            ("GET", None, "/x/", _handler("v"), "resolved"),
+            ("POST", None, "/x/", _handler("v"), "resolved"),
+        ],
+        key=str,
+    )
+
+
+@pytest.mark.parametrize(
+    "test",
+    ["request.method == 'OPTIONS'", "request.method != 'POST' and request.body", "request.user"],
+)
+def test_a_wrapper_whose_test_names_no_method_it_lets_through_is_one_partial_row(
+    tmp_path: Path, libraries, test: str
+):
+    """A test that only removes a method (`== 'OPTIONS'`: every other method goes on), a test
+    of two parts, and a test of something else name no method the view serves."""
+    rows = _view(tmp_path, libraries, _GUARDED.format(test=test))
+
+    assert [(row[0], row[1], row[3]) for row in rows] == [(None, "any", _handler("v"))]
+    assert rows[0][4] == ("resolved" if test == "request.user" else "partial")
+
+
+def test_a_second_wrapper_that_reads_the_method_stops_the_narrowing(tmp_path: Path, libraries):
+    rows = _view(
+        tmp_path,
+        libraries,
+        "def log(f):\n    def inner(request, *a, **k):\n"
+        "        print(request.method)\n        return f(request, *a, **k)\n    return inner\n"
+        + _GUARDED.format(test="request.method != 'POST'").replace("@only\n", "@only\n@log\n"),
+    )
+
+    assert [(row[0], row[1], row[4]) for row in rows] == [(None, "any", "partial")]
 
 
 def test_a_wrapper_whose_helper_compares_the_method_is_partial(tmp_path: Path, libraries):

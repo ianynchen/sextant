@@ -1561,6 +1561,15 @@ above:
   and on the JVM. The texts are not tied to the operator: a reader learns that the value
   goes nowhere but into a comparison with them. A fact set of an older vintage has none and
   is refused and re-extracted.
+- **`guards[].compares` and `member`** (fact schema 27, approved by the user 2026-12-01): where
+  a test is ONE comparison of a read with written texts (a read that carries
+  `compared_with`), or its negation by `not`, `compares` is the `ordinal` of that read's call
+  site in the same body, and `member` is whether the test is true where the read's value IS
+  one of the texts (`==`, `in`: true; `!=`, `not in`: false; a `not` in front turns it
+  round). With `holds`, a reader learns the texts a call runs under: `holds == member`
+  allows them, the other case removes them. Both absent on every other test (two parts
+  joined by `and` or `or`, a comparison with a name), and on the JVM. A fact set of an
+  older vintage has neither and is refused and re-extracted.
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

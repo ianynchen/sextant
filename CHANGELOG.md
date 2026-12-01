@@ -125,6 +125,13 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A project wrapper that runs the view only for some methods gives a row for each**
+  (ruled 2026-12-01, decision 2 of the method test). `if request.method != "POST": return
+  ...; return func(request)` in a decorator's wrapper: the route was one any-method row,
+  `partial`. It is now one `resolved` row for each method the test lets through, the
+  handler the view, and one any-method row naming the wrapper, `partial` (the wrapper
+  answers the other methods itself). New scan facts `guards[].compares` and `member`; the
+  fact schema is 27. A test against a list held in a name (`in methods`) is not read yet.
 - **A Django view that only compares the method with a written text is `resolved`**
   (ruled 2026-12-01). `if request.method == "POST": ...` picks what the view does; the view
   runs for every method, so its any-method row is `resolved` now, where it was `partial`

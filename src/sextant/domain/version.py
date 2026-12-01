@@ -209,6 +209,12 @@ SEXTANT_VERSION = version("sextant")
 #             2026-12-01). A fact set of the older vintage has none, so a reader would take
 #             every read of the request's method for one whose use is not known; it is refused
 #             and re-extracted.
+#     27      a guard gains `compares` and `member`: where its test is one comparison of a
+#             read with written texts (`compared_with`) or its negation, the read's call site
+#             and whether the test is true where the value is one of the texts (approved by
+#             the user 2026-12-01). A fact set of the older vintage has neither, so a reader
+#             could not tell which methods a wrapper's test lets through; it is refused and
+#             re-extracted.
 #
 #   graph schema
 #     (pre-2) 1.0.0, then 1.1.0 when the derived set gained `roots` and
@@ -361,6 +367,6 @@ SEXTANT_VERSION = version("sextant")
 #             2026-11-05-one-reason-list §3a, §4; the bump ruled by the user 2026-11-05). A
 #             consumer comparing two bundles would otherwise read a change of wording as a
 #             change of the value.
-FACT_SCHEMA_VERSION = 26
+FACT_SCHEMA_VERSION = 27
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5
