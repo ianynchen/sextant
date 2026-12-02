@@ -1,0 +1,148 @@
+id: aiohttp-server
+displayName: aiohttp (routes on an application)
+style: fluent
+protocol: http
+direction: inbound
+
+# Every rule below is aiohttp's own, measured in `scripts/probes/aiohttp_server_rules.md`
+# (DR-6) against aiohttp 3.14.5. The outbound calls of the same library are `aiohttp.yml`.
+#
+# A route is registered in one of three ways, and each is the call it is:
+# - on the application's router: `app.router.add_get('/x', h)`, `add_route('POST', '/x', h)`;
+# - as a route definition handed to `add_routes`: `app.add_routes([web.get('/x', h)])`;
+# - by a decorator of a route table: `@routes.get('/x')`, the table handed to `add_routes`.
+
+detect:
+  coordinates: [aiohttp]
+
+measured:
+  - { artifact: aiohttp, versions: ["3.14.5"], identity: reported,
+      by: scripts/probes/aiohttp_server_rules.md }
+
+matches:
+  # THE REGISTRATIONS (probe "Defining symbols"). `add_get` and the other verb calls are
+  # defined on `UrlDispatcher`, the route definitions are functions of `aiohttp.web_routedef`,
+  # the decorators are methods of `RouteTableDef`. `add_route` and `route` take the method as
+  # their first argument, upper-cased by aiohttp (probe: "add_route('post', ...) -> POST").
+  #
+  # THE AUTOMATIC ROW IS A STATED BOUNDARY, never published: `add_get`, `web.get` and
+  # `@routes.get` also register HEAD (`allow_head=True`; probe "GET also gives HEAD"), the
+  # framework's own answer, as Flask's is.
+  #
+  # Not read: `add_static` (a directory of files), `add_resource(path).add_route(...)`, and
+  # `add_domain`.
+  roots:
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_get,
+        captures: { http_method: GET, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_post,
+        captures: { http_method: POST, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_put,
+        captures: { http_method: PUT, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_patch,
+        captures: { http_method: PATCH, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_delete,
+        captures: { http_method: DELETE, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_head,
+        captures: { http_method: HEAD, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_options,
+        captures: { http_method: OPTIONS, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_view,
+        captures: { url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_urldispatcher.UrlDispatcher, method: add_route,
+        captures: { http_method: { arg: 0, keyword: method, case: upper },
+                    url: { arg: 1, keyword: path }, handler: { arg: 2, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: get,
+        captures: { http_method: GET, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: post,
+        captures: { http_method: POST, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: put,
+        captures: { http_method: PUT, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: patch,
+        captures: { http_method: PATCH, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: delete,
+        captures: { http_method: DELETE, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: head,
+        captures: { http_method: HEAD, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: options,
+        captures: { http_method: OPTIONS, url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: view,
+        captures: { url: { arg: 0, keyword: path }, handler: { arg: 1, keyword: handler } } }
+    - { owner: aiohttp.web_routedef, method: route,
+        captures: { http_method: { arg: 0, keyword: method, case: upper },
+                    url: { arg: 1, keyword: path }, handler: { arg: 2, keyword: handler } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: get,
+        captures: { http_method: GET, url: { arg: 0, keyword: path } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: post,
+        captures: { http_method: POST, url: { arg: 0, keyword: path } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: put,
+        captures: { http_method: PUT, url: { arg: 0, keyword: path } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: patch,
+        captures: { http_method: PATCH, url: { arg: 0, keyword: path } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: delete,
+        captures: { http_method: DELETE, url: { arg: 0, keyword: path } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: head,
+        captures: { http_method: HEAD, url: { arg: 0, keyword: path } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: options,
+        captures: { http_method: OPTIONS, url: { arg: 0, keyword: path } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: view, captures: { url: { arg: 0, keyword: path } } }
+    - { owner: aiohttp.web_routedef.RouteTableDef, method: route,
+        captures: { http_method: { arg: 0, keyword: method, case: upper }, url: { arg: 1, keyword: path } } }
+  # The decorator a route table's method returns, called with the function or the class.
+  steps:
+    - { method: __call__, captures: { handler: arg0 } }
+  terminal: [add_get, add_post, add_put, add_patch, add_delete, add_head, add_options, add_view, add_route, get, post, put, patch, delete, head, options, view, route, __call__]
+  # A CLASS VIEW (probe "Class views"): `View._iter` runs the method function named by the
+  # request's method in lower case, for the nine methods of `hdrs.METH_ALL`, and answers 405
+  # where the class has none. A class that defines `_iter` or `__await__` replaces that.
+  supertype: aiohttp.web_urldispatcher.View
+  dispatch:
+    - { name: get, method: GET }
+    - { name: post, method: POST }
+    - { name: put, method: PUT }
+    - { name: patch, method: PATCH }
+    - { name: delete, method: DELETE }
+    - { name: head, method: HEAD }
+    - { name: options, method: OPTIONS }
+    - { name: connect, method: CONNECT }
+    - { name: trace, method: TRACE }
+  bypassed_by:
+    - { name: _iter }
+    - { name: __await__ }
+  verbless_serves: any
+  # The empty path is accepted and serves the application's own prefix (probe: "the empty
+  # path"). A path that is not empty and has no leading `/` raises ValueError at registration,
+  # so the program does not start; such a row is published as written (`refuses_unrooted_path`
+  # refuses the empty path too, so it is not used).
+  refuses_unrooted_path: false
+  # A SUB-APPLICATION (probe "Sub-applications"): `add_subapp('/sub/', sub)` serves `/in` of
+  # `sub` at `/sub/in`: the prefix loses its trailing `/`. A prefix with no leading `/` raises.
+  # `add_routes` takes a route table or route definitions and serves them on the application
+  # at their own paths. `app.router` gives the application's router, on the application at
+  # no prefix (`router_arg: result`, as a Flask-RESTX namespace the api makes): a route
+  # added on it is a route of the application, in a function that takes the application as
+  # a parameter too.
+  path_join: single_slash
+  router_type: [aiohttp.web_app.Application, aiohttp.web_urldispatcher.UrlDispatcher,
+                aiohttp.web_routedef.RouteTableDef, aiohttp.web_routedef.RouteDef]
+  mount:
+    - { owner: aiohttp.web_app.Application, method: router, router_arg: result }
+    - { owner: aiohttp.web_app.Application, method: add_subapp,
+        prefix_arg: { arg: 0, keyword: prefix }, router_arg: { arg: 1, keyword: subapp },
+        refuses: [unrooted] }
+    - { owner: [aiohttp.web_app.Application, aiohttp.web_urldispatcher.UrlDispatcher], method: add_routes,
+        router_arg: { arg: 0, keyword: routes } }
+
+  # REQUEST READS (probe "Request reads"): `request.query`, `request.headers` and
+  # `request.cookies` are properties of `BaseRequest`; `.get` of a missing key gives the
+  # default, a subscript raises KeyError.
+  request_reads:
+    - { owner: aiohttp.web_request.BaseRequest, method: method, arity: 0, kind: method }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: query }, method: get, arity: 1, name_arg: 0, kind: query }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: query }, method: get, arity: 2, name_arg: 0, kind: query }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: query }, method: __getitem__, arity: 1, name_arg: 0, kind: query, requirement: required }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: headers }, method: get, arity: 1, name_arg: 0, kind: header }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: headers }, method: get, arity: 2, name_arg: 0, kind: header }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: headers }, method: __getitem__, arity: 1, name_arg: 0, kind: header, requirement: required }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: cookies }, method: get, arity: 1, name_arg: 0, kind: cookie }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: cookies }, method: get, arity: 2, name_arg: 0, kind: cookie }
+    - { via: { owner: aiohttp.web_request.BaseRequest, method: cookies }, method: __getitem__, arity: 1, name_arg: 0, kind: cookie, requirement: required }

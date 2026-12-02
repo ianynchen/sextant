@@ -1605,6 +1605,17 @@ def _derive_captured(
         else None
     )
     if isinstance(view, list):
+        # A registration that names one method of the class's table (`add_get('/x', View)`)
+        # serves that method's row alone. A method text the table has no row for narrows
+        # nothing (aiohttp's `*`, every method).
+        written = captures.get("http_method")
+        named = (
+            _verb_of(written, context)
+            if written is not None and not isinstance(written, tuple)
+            else None
+        )
+        if named is not None and any(f.get("http_method") == named.upper() for f, _, _ in view):
+            view = [each for each in view if each[0].get("http_method") == named.upper()]
         for filled, handled, inexact in view:
             _derive_captured(
                 replace(end, inexact=True) if inexact else end, filled, context, handled

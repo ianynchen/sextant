@@ -2583,8 +2583,14 @@ strip_trailing?, refuses?, dependencies_arg?, host_arg?, router_named?, url_is?}
 §3c) declare sub-router mounts: a route registered on a router serves under the prefix of every
 mount that received that same router — the object one producer made, reached along one call
 path. The producers are derived from the facts by type: every call returning a `router_type`
-whose body the module does not read, and every constructor of a class the hierarchy shows
-implementing one; a module method returning a router is walked into, never a stop. A route's
+whose body the module does not read, every constructor of a class the hierarchy shows
+implementing one, and every call a value model states returns a new object of one
+(`returns_new`; aiohttp's `web.get(path, handler)` returns a `RouteDef`, 2026-12-02); a module
+method returning a router is walked into, never a stop. A registration made on no object
+whose own call is such a producer (that `web.get(...)`) is served where the object it
+returns is mounted: `app.add_routes([web.get('/x', h)])` below `add_subapp('/api', app)` is
+`/api/x`. A mount by a call may name a `router_arg` and no prefix (`add_routes`,
+2026-12-02): the router serves at its own paths on the call's receiver. A route's
 root receiver and a mount's `router_arg` are each followed to that producer with the producer
 reader (calls made on the router do not open `escapes`), and where the two paths agree the
 mount's path is read WITHIN the joined path, so a helper that builds and mounts a router per

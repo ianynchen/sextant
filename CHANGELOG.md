@@ -17,6 +17,17 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **aiohttp server routes are read** (`aiohttp-server.yml`, aiohttp 3.14.5). The three ways
+  a route is registered each give a row: `app.router.add_get('/x', h)` and `add_route`, a
+  route definition handed to `add_routes` (`web.get('/x', h)`), and a route table decorator
+  (`@routes.get('/x')`). A class view (`web.View`) gives one row for each method function.
+  A route of a sub-application is below the prefix of `add_subapp`. Request reads
+  (`request.query`, `headers`, `cookies`) are parameters of the route. The automatic HEAD
+  of a GET route is not published, as for Flask. Not read: `add_static`,
+  `add_resource(path).add_route(...)`, `add_domain`. Catalog format: a `mount` entry may
+  name a `router_arg` and no prefix; a call a value model states `returns_new` of a
+  `router_type` makes a router. No new catalog word.
+
 - **Django admin model routes are read** (`django-admin.yml`, Django 5.2.8; a part of
   OI-507). `admin.site.register(Check, ChecksAdmin)` and `@admin.register(Check)` give the
   six routes Django builds for a model (`api/check/`, `add/`, `<path:object_id>/`,

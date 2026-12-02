@@ -1,0 +1,28 @@
+id: aiohttp-server
+displayName: aiohttp's router property, route decorators and route definitions
+
+# `app.router` gives the application's `UrlDispatcher` (the catalog mounts it on the
+# application at no prefix).
+# A route table's decorator hands back the function or the class it is given (probe:
+# "decorated returns the same object"). `web.get(...)` and the other route definitions
+# return a new `RouteDef`, the object `add_routes` takes.
+returns_argument:
+  - { owner: aiohttp.web_app.Application, method: router, returns_new: aiohttp.web_urldispatcher.UrlDispatcher, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: get, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: post, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: put, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: patch, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: delete, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: head, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: options, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: view, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef.RouteTableDef, method: route, result_returns: arg0, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: get, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: post, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: put, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: patch, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: delete, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: head, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: options, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: view, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }
+  - { owner: aiohttp.web_routedef, method: route, returns_new: aiohttp.web_routedef.RouteDef, by: scripts/probes/aiohttp_server_rules.md }

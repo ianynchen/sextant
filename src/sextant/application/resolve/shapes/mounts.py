@@ -203,6 +203,9 @@ class MountRule:
     # the router it mounts is the call's receiver, or what the call constructs. None for a
     # mount whose receiver is the parent.
     parent_arg: Any = None
+    # A mount by a call that names its router argument and no prefix (`app.add_routes(table)`):
+    # the router serves at its own paths on the receiver.
+    unprefixed: bool = False
 
     def matches(self, site: Mapping[str, Any]) -> bool:
         return (
@@ -220,6 +223,7 @@ class MountRule:
             or self.host_arg is not None
             or self.parent_arg is not None
             or self.router_arg == RESULT
+            or self.unprefixed
         )
 
 
@@ -541,15 +545,18 @@ def _rule(entry: Any, terminals: set[Any], roots: set[Any], source: object) -> M
         )
     # A mount with a host may name no prefix: the router serves at its own paths on the host.
     # So may a mount that names its parent: the receiver serves at its own paths below it.
+    # So may a mount that names its router argument: it serves at its own paths on the receiver.
     if (
         (prefix_arg is None) == (prefix_from is None)
         and not (
-            (host_arg or parent_arg is not None or router_arg == RESULT) and prefix_arg is None
+            (host_arg or parent_arg is not None or router_arg != CHAIN_RESULT)
+            and prefix_arg is None
+            and prefix_from is None
         )
     ) or (prefix_arg is not None and argument_reference(prefix_arg, spelled=False) is None):
         raise CatalogError(
-            f"{where} `{entry['method']}` must name exactly one of `prefix_arg: N` and "
-            f"`prefix_from: {RECEIVER_PATH}`, or only a `host_arg`"
+            f"{where} `{entry['method']}` names at most one of `prefix_arg: N` and "
+            f"`prefix_from: {RECEIVER_PATH}`; a `{CHAIN_RESULT}` mount names one"
         )
     if router_arg == CHAIN_RESULT and (
         prefix_from != RECEIVER_PATH or entry["method"] not in roots
@@ -605,6 +612,11 @@ def _rule(entry: Any, terminals: set[Any], roots: set[Any], source: object) -> M
         expression=_expression(entry, prefix_arg, where),
         registers=entry["method"] in roots,
         parent_arg=parent_arg,
+        unprefixed=prefix_arg is None
+        and prefix_from is None
+        and host_arg is None
+        and parent_arg is None
+        and router_arg not in (RESULT, CHAIN_RESULT),
     )
 
 
@@ -716,7 +728,12 @@ def router_producers(
         descriptor = site.get("descriptor")
         if call in found or not descriptor or (*call, str(descriptor)) in configuring:
             continue
-        if site["name"] == "<init>":
+        stated = index.stated_new.get(call)
+        if stated is not None:
+            # A call a value model states returns a new object (`returns_new`).
+            if _is_a(stated, router_types, ancestors):
+                found.add(call)
+        elif site["name"] == "<init>":
             if _is_a(call[0], router_types, ancestors):
                 found.add(call)
         elif call in index.unscanned:
@@ -854,6 +871,12 @@ class MountReader:
                 )
         found: dict[Prefix, Prefix] = {}
         ended = False
+        if unbound and (str(root.get("owner")), str(root["name"])) in self._declared:
+            # A registration made on nothing whose result is itself an object the catalog's
+            # mounts take (a route definition handed to `add_routes`): it is served where
+            # that object is mounted.
+            made_ = ("call", str(root["caller"]), int(str(root["ordinal"])))
+            return tuple(self._served(made_, within or Path(), frozenset()))
         for made, path in self._routers_of(root):
             joined = path if within is None else path.joined(within)
             if joined is not None:

@@ -1533,12 +1533,12 @@ def test_a_malformed_method_read_entry_is_refused(tmp_path: Path, entry: dict[st
     workspace.close()
 
 
-def test_only_django_declares_a_method_read():
+def test_only_django_and_aiohttp_declare_a_method_read():
     """The any-method doubt (design 2026-11-23 §4d) is read only where a catalog declares a
-    `kind: method` read: FastAPI, Flask, Vert.x and every other shipped catalog declare none,
-    so nothing doubts their rows."""
+    `kind: method` read: Django's `request.method` and aiohttp's. FastAPI, Flask, Vert.x and
+    every other shipped catalog declare none, so nothing doubts their rows."""
     declaring = sorted(
         catalog.id for catalog in YamlCatalogSource(catalogs_dir()).load() if method_reads(catalog)
     )
 
-    assert declaring == ["django"]
+    assert declaring == ["aiohttp-server", "django"]

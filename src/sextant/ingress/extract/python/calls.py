@@ -1798,6 +1798,16 @@ class BodyReader:
         if libraries is None or not isinstance(node.value, ast.Name | ast.Attribute):
             return None
         held = self._declared(node.value, scope)
+        if (
+            held is None
+            and isinstance(node.value, ast.Name)
+            and scope.frame is not None
+            and node.value.id in scope.frame.local_names
+        ):
+            # A local name with no written type holds the class of what this body made for it
+            # (`sub = web.Application()`), as a call made on the name has that owner.
+            made = scope.frame.values.get(node.value.id)
+            held = None if made is None else _known_type(made, scope)
         if held is None and _is_dotted(node.value):
             targets = self._targets(node.value, scope)
             if targets is not None and len(targets) == 1 and targets[0].kind in (None, "variable"):

@@ -609,7 +609,7 @@ def test_router_producers_are_derived_by_type(tmp_path: Path):
                     }
                 ],
             },
-            "exactly one",
+            "at most one",
         ),
         (
             {
