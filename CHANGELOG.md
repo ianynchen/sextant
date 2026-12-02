@@ -27,6 +27,12 @@ here would restate those documents rather than add anything.
   `add_resource(path).add_route(...)`, `add_domain`. Catalog format: a `mount` entry may
   name a `router_arg` and no prefix; a call a value model states `returns_new` of a
   `router_type` makes a router. No new catalog word.
+- **Home Assistant's view classes are read** (`homeassistant-views.yml`).
+  `hass.http.register_view(V)` gives one row for each method function of `V` at the path of
+  its `url` field and of each member of `extra_urls`. py-home-assistant: 0 inbound rows
+  before. With no new word: `class_path` takes `{field:<name>}` and a list of templates; an
+  object of a view class answers as its class, in every catalog with a `supertype`
+  (Flask-RESTful's `add_resource(Notes(), ..., endpoint=...)` gave one any-method row).
 
 - **Django admin model routes are read** (`django-admin.yml`, Django 5.2.8; a part of
   OI-507). `admin.site.register(Check, ChecksAdmin)` and `@admin.register(Check)` give the
@@ -136,6 +142,13 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- A registration on a class the module writes is `partial` only where a class of the module
+  is BELOW the class the catalog declares the registration on (`class R(DefaultRouter)`),
+  not where the module writes that declared class itself (Home Assistant's
+  `HomeAssistantHTTP`).
+- `Generic[...]` and `Protocol[...]` are no written parent of a Python class, as `object` is
+  not: they add no methods, and as a class that was not read they made every row of a
+  class view below them `partial`.
 - **A star parameter is read, and a wrapper's test against it** (ruled 2026-12-01, decision 3
   of the method test). `def cors(*methods)` called `cors("GET", "POST")`: `methods` is the
   tuple of the positional arguments left over, one path for each, for every reader of a

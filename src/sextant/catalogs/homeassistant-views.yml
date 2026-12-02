@@ -1,0 +1,52 @@
+id: homeassistant-views
+displayName: Home Assistant (view classes on its HTTP server)
+style: fluent
+protocol: http
+direction: inbound
+
+# Home Assistant serves HTTP through aiohttp (`aiohttp-server.yml`), but a view is registered
+# through its own class, not a route call: `hass.http.register_view(V)` with
+#
+#     class APIStatusView(HomeAssistantView):
+#         url = "/api/"
+#         name = "api:status"
+#         def get(self, request): ...
+#
+# Every rule below is asserted on Home Assistant's own source at commit cf84a2b2 (2026.12.0.dev0,
+# the `py-home-assistant` pin) by `scripts/probes/homeassistant_views_rules.py`. Home Assistant is the module there, or a library an
+# integration reads, so the bodies are read the way any project code is.
+
+detect:
+  coordinates: [homeassistant]
+
+measured:
+  - { artifact: homeassistant, versions: ["2026.12.0.dev0"], identity: reported,
+      by: scripts/probes/homeassistant_views_rules.md }
+
+matches:
+  # THE REGISTRATION. `HomeAssistantHTTP.register_view(view)` takes the class or an object of
+  # it (`if isinstance(view, type): view = view()`), then `view.register(hass, app, app.router)`.
+  # `HomeAssistantView.register` adds one aiohttp route for each url of
+  # `[self.url, *self.extra_urls]` and each method function the view has, of the seven names
+  # it lists. So the path is the class's field `url`, and each member of `extra_urls` is one
+  # more path: the second template reads it, one row per member.
+  roots:
+    - { owner: homeassistant.components.http.server.HomeAssistantHTTP, method: register_view,
+        captures: { url: { arg: 0, keyword: view, class_path: ["{field:url}", "{field:extra_urls}"] },
+                    handler: { arg: 0, keyword: view } } }
+  terminal: [register_view]
+  # THE METHODS. `register` reads `getattr(self, method)` for
+  # `("get", "post", "delete", "put", "patch", "head", "options")`, each by its own name.
+  supertype: homeassistant.helpers.http.HomeAssistantView
+  dispatch:
+    - { name: get, method: GET }
+    - { name: post, method: POST }
+    - { name: delete, method: DELETE }
+    - { name: put, method: PUT }
+    - { name: patch, method: PATCH }
+    - { name: head, method: HEAD }
+    - { name: options, method: OPTIONS }
+  # No view at the pinned commit overrides `register`, the method that reads the table.
+  bypassed_by: []
+  refuses_unrooted_path: false
+  path_join: concatenate

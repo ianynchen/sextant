@@ -4,13 +4,13 @@
   "commit": "0e5a3f1370f51f80f8a17955fff7eb1d23e4c987",
   "module": "server",
   "build": "uv",
-  "oracle": "tests/e2e/fastapi_oracle.py polar.app:app, 2026-11-17 (POLAR_EMAIL_RENDERER_BINARY_PATH set to an empty file): 625 routes, 671 (method, path) pairs; Sextant finds 668. The 3 missing are GET /2026-04/openapi.json, /2026-10/openapi.json, /2027-01/openapi.json, which Sextant gives as one partial row /{}/openapi.json. 193 rows come only through app.host(...).",
+  "oracle": "tests/e2e/fastapi_oracle.py polar.app:app, 2026-11-17 (POLAR_EMAIL_RENDERER_BINARY_PATH set to an empty file): 625 routes, 671 (method, path) pairs; Sextant finds 668. The 3 missing are GET /2026-04/openapi.json, /2026-10/openapi.json, /2027-01/openapi.json, which Sextant gives as one partial row /{}/openapi.json. 193 rows come only through app.host(...). 2026-12-02: `Generic[...]` and `Protocol[...]` are no written parent of a class (they add no methods): `NumeralTaxService(TaxServiceProtocol)` no longer has a class not read in its order, so its six `httpx` calls on `self.client` (`base_url=\"https://api.numeralhq.com\"`) are read: 33 to 39 outbound rows.",
   "endpoints": {
     "inbound": {
       "http": 881
     },
     "outbound": {
-      "http": 33
+      "http": 39
     }
   },
   "routes": {
@@ -915,6 +915,8 @@
       "GET /api/v10/guilds/{id}",
       "GET /api/v10/users/@me",
       "GET /contacts/{}",
+      "GET /tax/transactions",
+      "GET /tax/transactions/{transaction_id}",
       "GET <host>/tokens",
       "PATCH ${POLAR_RESEND_API_BASE_URL}/contacts/{contact_id}",
       "POST ${POLAR_RESEND_API_BASE_URL}/contacts",
@@ -928,6 +930,10 @@
       "POST /contacts/{contact_id}/segments/${POLAR_RESEND_ACTIVE_USERS_SEGMENT_ID}",
       "POST /events/ingest",
       "POST /graphql",
+      "POST /tax/calculations",
+      "POST /tax/manual_line_items",
+      "POST /tax/refunds",
+      "POST /tax/transactions",
       "POST /turnstile/v0/siteverify",
       "PUT /api/v10/guilds/{guild_id}/members/{discord_user_id}",
       "PUT /api/v10/guilds/{guild_id}/members/{discord_user_id}/roles/{role_id}"

@@ -45,10 +45,11 @@ def _resolved(
     files: dict[str, str],
     catalogs: Path | None = None,
     locked: dict[str, str] = _LOCKED,
+    package: str = "app",
 ) -> DuckDbWorkspace:
     source = tmp_path / "src"
     for name, text in files.items():
-        path = source / "app" / name
+        path = source / package / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
     facts = tmp_path / "facts"

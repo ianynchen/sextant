@@ -163,6 +163,9 @@ variables, not functions). `as_view` is a `classonlymethod`, so the scanner must
 - `View.as_view` is a `classonlymethod` of `django.utils.decorators`, whose base class is
   `classmethod`. `django.views.generic.View` is the same class as
   `django.views.generic.base.View`.
+- An object of a view class (measured 2026-12-02): `V().as_view()` raises `AttributeError: This
+  method is available only on the class, not on instances.`, and `callable(V())` is False, so
+  `path('x', V())` fails at the first request. No program that runs registers one.
 
 ## `re_path`
 

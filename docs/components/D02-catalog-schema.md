@@ -2885,9 +2885,15 @@ below `api/check/`.
 - **`url: {arg, keyword, class_path: <template>, case: lower}`** on a root: the argument is
   read as a class, and the `url` is the template with `{name}` the class's name and
   `{label}` the text `class_label` reads. `case: lower` writes the name in lower case. The
-  template holds `{name}`; it holds `{label}` exactly where the catalog declares
-  `class_label`. A name imported from a module that was not read is the class of that name
-  in that module.
+  template holds `{name}`, or one `{field:<name>}`: the value of that field of the class,
+  read by the value walk on the first class in the lookup order that writes it (a text, a
+  name that holds one, an f-string with its hole, `partial`; a list gives one path per
+  member; an absent value, `[]` or `None`, gives no path; 2026-12-02, Home Assistant's
+  `url = "/api/"`). The template may be a list: one reading per template
+  (`["{field:url}", "{field:extra_urls}"]`). It holds `{label}` exactly where the catalog
+  declares `class_label`. A name imported from a module that was not read is the class of
+  that name in that module. An object of a class stands for the class, here and as a
+  handler below a `supertype` (an object whose class defines `__call__` is called instead).
 - **`class_label: [...]`**: the ways to read the label of a class, the first that answers:
   - `{nested_class: <Name>, field: <field>}`: a text the class's nested class writes
     (`class Meta: app_label = 'auth'`).

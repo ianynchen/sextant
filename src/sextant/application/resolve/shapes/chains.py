@@ -2806,25 +2806,38 @@ def _with_narrowing(captures: dict[str, Any], catalog: Catalog, where: str) -> d
     return {**captures, NARROWED_BY: tuple(narrowing)}
 
 
+def class_field(template: str) -> str | None:
+    """The field a `class_path` template's one `{field:<name>}` names; None where it names
+    none, or more than one."""
+    found = re.findall(r"\{field:([A-Za-z_][A-Za-z0-9_]*)\}", template)
+    return found[0] if len(found) == 1 else None
+
+
 def _with_class_path(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
     """`captures` of a root whose `url` capture reads a class (`{arg, keyword, class_path,
     case}`): the reference stays the `url` capture, and the template and the case go under
-    `CLASS_PATH`. The template holds `{name}`, the class's name, and may hold `{label}`, read
-    by the catalog's `class_label`; `case: lower` respells the name. Unchanged for every other
-    capture."""
+    `CLASS_PATH`. The template holds `{name}`, the class's name, or `{field:<name>}`, the value
+    of that field of the class (`url = "/api/"`, read by the value walk, 2026-12-02), and may
+    hold `{label}`, read by the catalog's `class_label`; `case: lower` respells the name. A
+    list of such templates is one reading per template (Home Assistant's `url` and each member
+    of `extra_urls`). Unchanged for every other capture."""
     url = captures.get("url")
     if not isinstance(url, Mapping) or "class_path" not in url:
         return captures
     template, case = url["class_path"], url.get("case")
+    templates = template if isinstance(template, list) else [template]
     if (
-        not isinstance(template, str)
-        or "{name}" not in template
+        not templates
+        or not all(isinstance(each, str) for each in templates)
+        or any("{name}" not in each and class_field(each) is None for each in templates)
         or case not in (None, "lower")
-        or ("{label}" in template) != ("class_label" in catalog.matches)
+        or any(("{label}" in each) != ("class_label" in catalog.matches) for each in templates)
     ):
         raise CatalogError(
-            f"loading catalog {catalog.source}: {where} `class_path` is a text that holds "
-            f"`{{name}}`, beside `case: lower` or none, and holds `{{label}}` exactly where "
+            f"loading catalog {catalog.source}: {where} `class_path` is a text, or a list of "
+            f"texts, that holds "
+            f"`{{name}}` or one `{{field:<name>}}`, beside `case: lower` or none, and holds "
+            f"`{{label}}` exactly where "
             f"the catalog declares `class_label` (D02 §2's `fluent` style)"
         )
     class_label_rules(catalog.matches, catalog.source)
@@ -2833,7 +2846,7 @@ def _with_class_path(captures: dict[str, Any], catalog: Catalog, where: str) -> 
     return {
         **captures,
         "url": reference if "keyword" in reference else f"arg{reference.get('arg', 0)}",
-        CLASS_PATH: (template, case),
+        CLASS_PATH: (tuple(templates), case),
     }
 
 

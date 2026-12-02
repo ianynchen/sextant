@@ -325,6 +325,10 @@ then `app.url_map` read.
   prefix is NOT in the rule: `Api._register_view` hands the bare url to
   `blueprint_setup.add_url_rule` where the blueprint is set up already. Read with the prefix
   today (OI-583).
+- An object of a resource class (measured 2026-12-02): `api.add_resource(Notes(), '/notes',
+  endpoint='notes')` serves GET and POST, the functions of `Notes`, and PUT answers 405:
+  `as_view` is a `classmethod`, so it runs on the object's class. With no `endpoint`, the call
+  raises `AttributeError: 'Notes' object has no attribute '__name__'` at registration.
 
 ## Flask-RESTX 1.3.0 (2026-11-29)
 
