@@ -271,3 +271,28 @@ def test_add_get_on_anything_but_a_router_derives_nothing(tmp_path, libraries):
     )
 
     assert _rows(tmp_path, libraries, body) == []
+
+
+def test_a_typed_callback_called_past_the_path_cap_is_no_route(tmp_path, libraries):
+    """`async_add_entities(...)` in Home Assistant: a call of a parameter typed by a `Protocol`
+    with `__call__` (no class extends it, so no body runs), handed more values than the walk
+    enumerates. `__call__` is the route table
+    decorator's step, but a step that names no owner says nothing about the callback's class:
+    no row (2026-12-02, 3 false rows in py-home-assistant)."""
+    from sextant.application.resolve.values import PATH_CAP
+
+    callers = "".join(
+        f"def c{n}(callback: Callback):\n    add(callback)\n" for n in range(PATH_CAP + 2)
+    )
+    assert _rows(
+        tmp_path,
+        libraries,
+        "app = web.Application()\n"
+        "app.router.add_get('/g', h)\n"
+        "from typing import Protocol\n"
+        "class Callback(Protocol):\n"
+        "    def __call__(self, entities) -> None:\n"
+        '        """Add the entities."""\n'
+        "def add(callback: Callback):\n"
+        "    callback([1])\n" + callers,
+    ) == [("GET", "/g", _H, "resolved")]

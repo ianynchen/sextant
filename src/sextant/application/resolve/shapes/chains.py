@@ -1074,6 +1074,10 @@ class _RootlessWalk:
     # each call matching a step that names its owners (item 2 review, M1; re-review, N1). A terminal called on another type is not this
     # catalog's chain, whatever its name.
     types: frozenset[str] = frozenset()
+    # The owners of the module's calls that match an entry NAMING its owners (every root, a
+    # step that names them): a step that names none (`__call__`) matches a call on any owner,
+    # so its owner says nothing about the catalog (`_walk_back`, past the path cap).
+    named_owners: frozenset[str] = frozenset()
 
 
 def _rootless_walk(
@@ -1101,6 +1105,7 @@ def _rootless_walk(
     for step in steps:
         step_owners.setdefault(str(step["method"]), []).append(step["owners"])
     declared: set[tuple[str, str]] = set()
+    named_owners: set[str] = set()
     in_module: set[tuple[str, str]] = set()
     root_names = {str(root["method"]) for root in roots}
     rooted = False
@@ -1124,6 +1129,8 @@ def _rootless_walk(
             continue
         if any(owner in owners for owners in step_owners.get(name, ()) if owners is not None):
             types.add(owner)
+        if any(owners is not None and owner in owners for owners in named):
+            named_owners.add(owner)
         declared.add((owner, name))
         if _site_key(site) in index.reached:
             in_module.add((owner, name))
@@ -1133,6 +1140,7 @@ def _rootless_walk(
         frozenset(declared - in_module),
         configuring_calls(catalog, index.sites.values()),
         frozenset(types),
+        frozenset(named_owners),
     )
 
 
@@ -1191,10 +1199,12 @@ def _walk_back(
             # Past the path cap (`non_enumerable`) the terminal is the catalog's also where it
             # is called on the owner of a root or a step the module calls: a call of a function
             # parameter (`logger(...)`, a `Callable`) is no decorator root's `__call__`
-            # (weblate, 3 false rows).
+            # (weblate, 3 false rows), nor is a call of a typed callback whose class only a
+            # step that names no owner matched (Home Assistant's `AddEntitiesCallback`, 3 false
+            # rows on 2026-12-02).
             if str(terminal["owner"]) not in rootless.types and (
                 producer.reason != NON_ENUMERABLE
-                or all(str(terminal["owner"]) != owner for owner, _ in rootless.declared)
+                or str(terminal["owner"]) not in rootless.named_owners
             ):
                 continue
             # A terminal called on a value of no type the facts name (a function value's
