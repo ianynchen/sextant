@@ -14,6 +14,7 @@ resolved here off a captured step argument rather than a `methods` row's
 positional slot.
 """
 
+import itertools
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -105,6 +106,7 @@ from sextant.application.resolve.shapes.chains import (
     _site_key,
     _valid_verb_list,
     chain_ends,
+    class_field,
     configuring_calls,
     respell_verb,
 )
@@ -1605,6 +1607,17 @@ def _derive_captured(
         else None
     )
     if isinstance(view, list):
+        # A registration that names one method of the class's table (`add_get('/x', View)`)
+        # serves that method's row alone. A method text the table has no row for narrows
+        # nothing (aiohttp's `*`, every method).
+        written = captures.get("http_method")
+        named = (
+            _verb_of(written, context)
+            if written is not None and not isinstance(written, tuple)
+            else None
+        )
+        if named is not None and any(f.get("http_method") == named.upper() for f, _, _ in view):
+            view = [each for each in view if each[0].get("http_method") == named.upper()]
         for filled, handled, inexact in view:
             _derive_captured(
                 replace(end, inexact=True) if inexact else end, filled, context, handled
@@ -4842,6 +4855,7 @@ def _class_view(
     if site is None:
         return None
     dispatch = context.workspace.once(dispatch_of)
+    members = context.workspace.once(_class_members)[0]
     # The handler value, read as a call of it is (Django calls the view): a class below the
     # catalog's `supertype` (`X.as_view()` is `X`, a value model's `returns_receiver`) answers
     # by its methods.
@@ -4857,7 +4871,7 @@ def _class_view(
         if context.path is not None and path.joined(context.path) is None:
             continue
         held = producer.ended_at
-        if held is not None and _view_class(held, rule.owners, dispatch):
+        if held is not None and _view_class(held, rule.owners, dispatch, members):
             owners.append(str(held.value))
             # A class read `inexact` (a type not read may define `as_view`, OI-541) leaves
             # every row unsure, as a path that names no class does.
@@ -4886,7 +4900,7 @@ def _class_view(
             slot is None
             or slot == UNPACKED_SLOT
             or not any(
-                _view_class(producer.ended_at, rule.owners, dispatch)
+                _view_class(producer.ended_at, rule.owners, dispatch, members)
                 for producer, _ in producer_paths(index, row, slot, frozenset(), functions=True)
             )
         ):
@@ -4950,7 +4964,7 @@ def _class_paths(
     (`class_paths.class_path`); and whether that reading is exact: not where the label was not
     read (the path holds the hole) or another path of the value names no class. One reading
     with the `url` not read where no path names a class."""
-    template, case = captures[CLASS_PATH]
+    templates, case = captures[CLASS_PATH]
     base = {key: value for key, value in captures.items() if key != CLASS_PATH}
     argument = captures.get("url")
     at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
@@ -4974,7 +4988,8 @@ def _class_paths(
         held = producer.ended_at
         if (
             held is not None
-            and held.class_object
+            # An object stands for its class, as for a handler (`_view_class`).
+            and (held.class_object or not held.declared)
             and held.kind == LITERAL
             and held.literal_kind == SYMBOL
             and names_a_type(str(held.value))
@@ -4992,8 +5007,32 @@ def _class_paths(
     if not types:
         return [({**base, "url": _UNRESOLVED_ARGUMENT}, True)]
     read = []
-    for type_, inexact in types.items():
+    for template, type_, inexact in (
+        (template, type_, inexact) for template in templates for type_, inexact in types.items()
+    ):
+        field = class_field(template)
         text, labelled = class_path(type_, template, case, rules, index.constants, below)
+        labelled = labelled or "{label}" not in template
+        if field is not None:
+            # The path is a field of the class (`url = "/api/"`): one reading per value the
+            # walk reads for it.
+            for value, exact in _class_field_values(type_, field, site, context):
+                read.append(
+                    (
+                        {
+                            **base,
+                            "url": _UNRESOLVED_ARGUMENT
+                            if value is None
+                            else {
+                                "kind": "string",
+                                "value": text.replace(f"{{field:{field}}}", value),
+                                _CAPTURED_AT: at,
+                            },
+                        },
+                        exact and labelled and not other and not inexact,
+                    )
+                )
+            continue
         read.append(
             (
                 # The place stays on the reading: a handler that is not written is read at
@@ -5003,6 +5042,61 @@ def _class_paths(
             )
         )
     return read
+
+
+def _class_field_values(
+    type_: str, field: str, site: Mapping[str, Any], context: "_DeriveContext"
+) -> list[tuple[str | None, bool]]:
+    """The values of the field `field` of the class `type_`, each a text or None where it is
+    not read, and whether it is exact. The first class in the lookup order that writes the
+    field answers, by the writes of its own class body alone: a subclass's or a parent's write
+    is another class's value. Each written value is resolved where it was written (a name
+    that holds a text, `url = URL_API`, is followed). A write in a method (`self.url = ...` in
+    `__init__`, a value per object) is not read here: one value not read. No value where every class was read and none writes the field, or the value is
+    absent (`extra_urls = []`); one not read where a class not read may write it; every value
+    no surer than `partial` where the order meets a type not read first."""
+    assert context.workspace is not None and context.values is not None
+    index = context.values
+    order, unread = context.workspace.once(dispatch_of).order_through_headers(type_)
+    for owner in order:
+        symbol = f"{owner}{field}."
+        # A value in the fact, or a call's result resolved in the frame that wrote it.
+        written = (*index.constants.get(symbol, ()), *index.produced.get(symbol, ()))
+        if not written and symbol not in index.writers:
+            continue
+        body = f"{owner}{CLASS_BODY}"
+        if symbol in index.writers or any(
+            writer is None or body not in str(writer) for writer, _ in written
+        ):
+            return [(None, False)]
+        found: dict[str | None, bool] = {}
+        for writer, entry in written:
+            read = {"caller": str(writer), "ordinal": -1, "arguments": [dict(entry)]}
+            for _, answers in resolve_positions_on_paths(
+                context.workspace, {"value": (read, 0)}, index
+            ):
+                answer = answers["value"]
+                if answer.kind == ABSENT or answer.null:
+                    # No value (`extra_urls = []`, `url = None`): no path from this field.
+                    continue
+                # A text is exact; a text with a hole (an f-string) is kept with its hole.
+                text = (
+                    str(answer.value)
+                    if answer.kind == EXPRESSION
+                    or (answer.kind == LITERAL and answer.literal_kind == STRING)
+                    else None
+                )
+                exact = (
+                    answer.kind == LITERAL
+                    and text is not None
+                    and not answer.inexact
+                    and unread is None
+                )
+                found[text] = found.get(text, True) and exact
+        return list(found.items())
+    # Every class read and none writes the field: the view has no path from it. A class not
+    # read may write it.
+    return [] if unread is None else [(None, False)]
 
 
 def _changed_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
@@ -5036,7 +5130,16 @@ def _changed_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
         owner_of(field) for field in fields
     }
     order, _ = dispatch.order_through_headers(str(owner))
-    return any(type_ in dispatch.scanned and type_ in written for type_ in order)
+    # Only the classes below the one the catalog declares the registration on: where the module
+    # writes that class itself (Home Assistant's `HomeAssistantHTTP`), its methods are the
+    # framework's own.
+    declared = {
+        symbol
+        for root in context.catalog.matches.get("roots", ())
+        for symbol in catalog_symbols(root.get("owner"), f"{context.catalog.source}: roots")
+    }
+    below = itertools.takewhile(lambda type_: type_ not in declared, order)
+    return any(type_ in dispatch.scanned and type_ in written for type_ in below)
 
 
 def _configured_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
@@ -5057,16 +5160,32 @@ def _configured_router(site: Mapping[str, Any], context: "_DeriveContext") -> bo
     )
 
 
-def _view_class(held: Answer | None, owners: Sequence[str], dispatch: Dispatch) -> bool:
-    """Whether a value is a class (not an object of it) below one of `owners`."""
-    return (
-        held is not None
-        and held.class_object
-        and held.kind == LITERAL
-        and held.literal_kind == SYMBOL
-        and names_a_type(str(held.value))
-        and _below(str(held.value), owners, dispatch)
-    )
+def _view_class(
+    held: Answer | None,
+    owners: Sequence[str],
+    dispatch: Dispatch,
+    members: Mapping[tuple[str, str], str],
+) -> bool:
+    """Whether a value is a class below one of `owners`, or an object of such a class that
+    defines no `__call__` in its lookup order (one that does is called, row "A handler that is
+    an object"). Such an object answers as its class: a framework that makes the object itself
+    (Home Assistant's `register_view`) or calls a class method on it (Flask-RESTful's
+    `as_view`) serves the class's methods, and one that calls the object fails, so no program
+    that runs registers one there (measured 2026-12-02: `scripts/probes/django_rules.md` "Class views",
+    `scripts/probes/flask_rules.md` "Flask-RESTful", `scripts/probes/aiohttp_server_rules.md`)."""
+    if (
+        held is None
+        or held.declared
+        or held.kind != LITERAL
+        or held.literal_kind != SYMBOL
+        or not names_a_type(str(held.value))
+        or not _below(str(held.value), owners, dispatch)
+    ):
+        return False
+    if held.class_object:
+        return True
+    order, unread = dispatch.order_through_headers(str(held.value))
+    return unread is None and not any((type_, "__call__") in members for type_ in order)
 
 
 def _below(owner: str, owners: Sequence[str], dispatch: Dispatch) -> bool:

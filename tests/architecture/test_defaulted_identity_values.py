@@ -202,6 +202,11 @@ def literal_identity_captures() -> list[dict[str, str]]:
                 for field in _IDENTITY_CAPTURES:
                     if field not in captures or _READS_THE_CALL_SITE.match(str(captures[field])):
                         continue
+                    # `{arg: N, case: upper}` with no `absent` reads the call site too: it
+                    # names no value of its own.
+                    written = captures[field]
+                    if isinstance(written, dict) and "arg" in written and "absent" not in written:
+                        continue
                     found.append(
                         {
                             "catalog": str(path.stem),
@@ -242,7 +247,8 @@ def _names_its_own_value(row: dict[str, str]) -> bool:
     if row["method"] == "<init>":
         simple = row["owner"].rsplit(".", 1)[-1].rsplit("$", 1)[-1]
         return simple.endswith(value.capitalize())
-    return row["method"].lower().startswith(value)
+    # `add_get` names its verb after `add_`, as `getJson` names it first.
+    return row["method"].lower().startswith(value) or row["method"].lower().endswith("_" + value)
 
 
 def test_no_fluent_entry_seeds_an_identity_value_its_own_call_does_not_name():

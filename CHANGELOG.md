@@ -17,6 +17,24 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **aiohttp server routes are read** (`aiohttp-server.yml`, aiohttp 3.14.5). The three ways
+  a route is registered each give a row: `app.router.add_get('/x', h)` and `add_route`, a
+  route definition handed to `add_routes` (`web.get('/x', h)`), and a route table decorator
+  (`@routes.get('/x')`). A class view (`web.View`) gives one row for each method function.
+  A route of a sub-application is below the prefix of `add_subapp`. Request reads
+  (`request.query`, `headers`, `cookies`) are parameters of the route. The automatic HEAD
+  of a GET route is not published, as for Flask. Not read: `add_static`,
+  `add_resource(path).add_route(...)`, `add_domain`. Catalog format: a `mount` entry may
+  name a `router_arg` and no prefix; a call a value model states `returns_new` of a
+  `router_type` makes a router. No new catalog word.
+- **Home Assistant's view classes are read** (`homeassistant-views.yml`).
+  `hass.http.register_view(V)` gives one row for each method function of `V` at the path of
+  its `url` field and of each member of `extra_urls`: the field its own class body writes, or
+  its nearest parent's. A `url` written per object in `__init__` is not read.
+  py-home-assistant: 0 inbound rows before, 184 now, 167 `resolved`. With no new word: `class_path` takes `{field:<name>}` and a list of templates; an
+  object of a view class answers as its class, in every catalog with a `supertype`
+  (Flask-RESTful's `add_resource(Notes(), ..., endpoint=...)` gave one any-method row).
+
 - **Django admin model routes are read** (`django-admin.yml`, Django 5.2.8; a part of
   OI-507). `admin.site.register(Check, ChecksAdmin)` and `@admin.register(Check)` give the
   six routes Django builds for a model (`api/check/`, `add/`, `<path:object_id>/`,
@@ -125,6 +143,13 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- A registration on a class the module writes is `partial` only where a class of the module
+  is BELOW the class the catalog declares the registration on (`class R(DefaultRouter)`),
+  not where the module writes that declared class itself (Home Assistant's
+  `HomeAssistantHTTP`).
+- `Generic[...]` and `Protocol[...]` are no written parent of a Python class, as `object` is
+  not: they add no methods, and as a class that was not read they made every row of a
+  class view below them `partial`.
 - **A star parameter is read, and a wrapper's test against it** (ruled 2026-12-01, decision 3
   of the method test). `def cors(*methods)` called `cors("GET", "POST")`: `methods` is the
   tuple of the positional arguments left over, one path for each, for every reader of a

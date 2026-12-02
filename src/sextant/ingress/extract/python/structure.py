@@ -339,14 +339,19 @@ class _Writer(BodyReader):
         # Each written parent with its type arguments, where it has any (`RepositoryBase
         # [Product]`), as the JVM's generic supertype and interfaces (D00 §5a): what a class
         # of another file's type parameters are, read through this one.
-        generic_bases: list[TypeRef | None] = []
-        for written_base, parent in zip(node.bases, written, strict=False):
-            typed = (
-                type_ref(written_base, generic) if isinstance(written_base, ast.Subscript) else None
-            )
-            generic_bases.append(
-                typed if typed is not None and typed.arguments and typed.symbol == parent else None
-            )
+        # Each parent is paired with the base that names it: `object`, `Generic[...]` and
+        # `Protocol[...]` are written in the class statement but are no parent.
+        subscripted = [
+            typed
+            for written_base in node.bases
+            if isinstance(written_base, ast.Subscript)
+            and (typed := type_ref(written_base, generic)) is not None
+            and typed.arguments
+        ]
+        generic_bases: list[TypeRef | None] = [
+            next((typed for typed in subscripted if typed.symbol == parent), None)
+            for parent in written
+        ]
         callees = self._decorators(node, scope)
         # The bases and the class keywords are read where the class is defined.
         for written_base in node.bases:
@@ -1205,7 +1210,9 @@ def _parents(
     value, a call or two different bindings; `external` for a name no statement of
     the file binds, as a star import leaves it), and the document says the class's
     parents were not all read: the third value is its line. `object` is the root every
-    class has, and is not written, as the JVM's root is not (D00 §5 `superclass`)."""
+    class has, and is not written, as the JVM's root is not (D00 §5 `superclass`).
+    `Generic[...]` and `Protocol[...]` add no methods (the typing rule `class_shape` reads them
+    for type parameters alone) and are not written either."""
     written: list[str] = []
     for position, base in enumerate(node.bases, 1):
         targets = types.lookup(_unsubscripted(base))
@@ -1232,7 +1239,9 @@ def _parents(
                 ParentsUnread(reason=reason, detail=f"{detail}; parents from here on are not read"),
                 line,
             )
-        if targets[0] != Target(BUILTINS, "object"):
+        if targets[0] != Target(BUILTINS, "object") and not any(
+            is_typing(targets[0], form) for form in ("Generic", "Protocol")
+        ):
             written.append(type_symbol(targets[0]))
     return written, None, None
 

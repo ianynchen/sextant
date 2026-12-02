@@ -65,6 +65,18 @@ def test_a_resource_class_is_one_row_for_each_method_function(tmp_path, librarie
     ]
 
 
+def test_a_resource_object_is_one_row_for_each_method_function_of_its_class(tmp_path, libraries):
+    """`add_resource(Notes(), ..., endpoint=...)`: Flask-RESTful calls `as_view` on what it is
+    given, a `classmethod`, so an object serves the methods of its class (measured 2026-12-02,
+    `scripts/probes/flask_rules.md`). Before, the object gave one any-method row."""
+    body = "api = Api(app)\napi.add_resource(Notes(), '/notes', endpoint='notes')\n"
+
+    assert _rows(tmp_path, libraries, body) == [
+        ("GET", "/notes", "resolved"),
+        ("POST", "/notes", "resolved"),
+    ]
+
+
 def test_the_apis_own_prefix_goes_before_the_url(tmp_path, libraries):
     body = "api = Api(app, prefix='/api')\napi.add_resource(Notes, '/notes')\n"
 
