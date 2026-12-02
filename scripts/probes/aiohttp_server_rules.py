@@ -117,6 +117,13 @@ rule(
     "nine methods of hdrs.METH_ALL, and answers 405 where the class has none"
 )
 
+try:
+    web.Application().router.add_view("/o", V())  # type: ignore[call-arg]
+    raise AssertionError("accepted")
+except TypeError as error:
+    assert "request" in str(error)
+rule("an object of a view class cannot be made without a request: add_view(V()) raises TypeError")
+
 # --- Paths ----------------------------------------------------------------------------------
 app = web.Application()
 app.router.add_get("", h, allow_head=False)

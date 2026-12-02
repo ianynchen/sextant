@@ -19,6 +19,7 @@ RULE: add_route('post', ...) -> POST: the method text is upper-cased
 RULE: a route table's decorator returns the same object it is given (function or class)
 RULE: add_routes serves route definitions and a route table at their own paths
 RULE: Class views: add_view registers the class for every method; View._iter (run by __await__) calls the function named by the request's method in lower case, for the nine methods of hdrs.METH_ALL, and answers 405 where the class has none
+RULE: an object of a view class cannot be made without a request: add_view(V()) raises TypeError
 RULE: the empty path is accepted; "bad" raises "path should be started with / or be empty"
 RULE: Sub-applications: add_subapp('/sub/', sub) serves /in at /sub/in (one '/'), '' at /sub
 RULE: a sub-application prefix with no leading '/' is refused
@@ -46,7 +47,7 @@ OK
 | Check | 3.14.5 |
 |---|---|
 | Assertions in `scripts/probes/aiohttp_server_rules.py` | all pass; the run prints `OK` |
-| `RULE:` lines printed | 11 |
+| `RULE:` lines printed | 12 |
 
 The `3.14.5` column is the version the process under test printed on its first line
 (`aiohttp.__version__`, run by `scripts/probes/aiohttp_server_rules.py` inside

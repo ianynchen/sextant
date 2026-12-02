@@ -195,3 +195,48 @@ def test_register_view_on_another_class_derives_nothing(tmp_path, libraries):
         )
         == []
     )
+
+
+def test_a_view_has_its_own_url_not_a_subclass_or_a_parents(tmp_path, libraries):
+    """Review of 2026-12-02 (Critical): the url of a class is the one its own class body
+    writes, or the nearest parent's; never a subclass's, and a subclass's never its parent's."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        "class Upload(HomeAssistantView):\n"
+        "    url = '/api/backup/upload'\n"
+        "    async def post(self, request):\n"
+        "        return 1\n"
+        "class OnboardingUpload(Upload):\n"
+        "    url = '/api/onboarding/backup/upload'\n"
+        "http.register_view(Upload)\n"
+        "http.register_view(OnboardingUpload())\n",
+    ) == [
+        ("POST", "/api/backup/upload", "homeassistant/views/Upload#post(sig_", "resolved"),
+        (
+            "POST",
+            "/api/onboarding/backup/upload",
+            "homeassistant/views/Upload#post(sig_",
+            "resolved",
+        ),
+    ]
+
+
+def test_a_url_written_per_object_is_not_read(tmp_path, libraries):
+    """Review of 2026-12-02 (Major): `self.url = ...` in `__init__` is a value per object; it
+    is not read here, so no other registration's value is given."""
+    rows = _rows(
+        tmp_path,
+        libraries,
+        "class Edit(HomeAssistantView):\n"
+        "    url = '/api/default'\n"
+        "    def __init__(self, component):\n"
+        "        self.url = f'/api/config/{component}'\n"
+        "    async def get(self, request):\n"
+        "        return 1\n"
+        "http.register_view(Edit('a'))\n"
+        "http.register_view(Edit('b'))\n",
+    )
+    assert {(method, path, resolution) for method, path, _, resolution in rows} == {
+        ("GET", None, "unresolved")
+    }

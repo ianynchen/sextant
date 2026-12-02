@@ -29,8 +29,9 @@ here would restate those documents rather than add anything.
   `router_type` makes a router. No new catalog word.
 - **Home Assistant's view classes are read** (`homeassistant-views.yml`).
   `hass.http.register_view(V)` gives one row for each method function of `V` at the path of
-  its `url` field and of each member of `extra_urls`. py-home-assistant: 0 inbound rows
-  before. With no new word: `class_path` takes `{field:<name>}` and a list of templates; an
+  its `url` field and of each member of `extra_urls`: the field its own class body writes, or
+  its nearest parent's. A `url` written per object in `__init__` is not read.
+  py-home-assistant: 0 inbound rows before, 184 now, 167 `resolved`. With no new word: `class_path` takes `{field:<name>}` and a list of templates; an
   object of a view class answers as its class, in every catalog with a `supertype`
   (Flask-RESTful's `add_resource(Notes(), ..., endpoint=...)` gave one any-method row).
 
