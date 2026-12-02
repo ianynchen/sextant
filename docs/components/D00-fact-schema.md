@@ -1561,6 +1561,11 @@ above:
   and on the JVM. The texts are not tied to the operator: a reader learns that the value
   goes nowhere but into a comparison with them. A fact set of an older vintage has none and
   is refused and re-extracted.
+- **`compared_to`** (fact schema 28, approved by the user 2026-12-01): on such a read whose
+  one use is a comparison (`==`, `!=`, `in`, `not in`) with ONE value that is a name or a
+  dotted name (`request.method in methods`), that value in the argument grammar, as an
+  argument at that place would name it (a parameter, a captured value, a field). Absent
+  where `compared_with` is written, where the scanner names no value, and on the JVM.
 - **`guards[].compares` and `member`** (fact schema 27, approved by the user 2026-12-01): where
   a test is ONE comparison of a read with written texts (a read that carries
   `compared_with`), or its negation by `not`, `compares` is the `ordinal` of that read's call
@@ -1568,8 +1573,12 @@ above:
   one of the texts (`==`, `in`: true; `!=`, `not in`: false; a `not` in front turns it
   round). With `holds`, a reader learns the texts a call runs under: `holds == member`
   allows them, the other case removes them. Both absent on every other test (two parts
-  joined by `and` or `or`, a comparison with a name), and on the JVM. A fact set of an
-  older vintage has neither and is refused and re-extracted.
+  joined by `and` or `or`), and on the JVM. Fact schema 28: a read that carries
+  `compared_to` is named the same way; and a test that holds such a comparison as one part
+  of several (`request.method == "POST" and request.body`) carries `compares`, the first
+  such read the scanner meets (another part may compare another read), with NO `member`: the test reads it in a way not decided, and a reader must
+  not take the call for one that runs for every value. A fact set of an older vintage is
+  refused and re-extracted.
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

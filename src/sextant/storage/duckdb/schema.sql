@@ -1474,7 +1474,10 @@ SELECT document_id,
        payload ->> 'guards'                    AS guards,
        -- D00 §5 (fact schema 26): the texts a read's value is compared with, where that is
        -- its only use; a JSON list, NULL elsewhere and on the JVM.
-       payload ->> 'compared_with'             AS compared_with
+       payload ->> 'compared_with'             AS compared_with,
+       -- Fact schema 28: the one value a read is compared with that is no written text, in
+       -- the argument grammar; NULL elsewhere and on the JVM.
+       payload ->  'compared_to'               AS compared_to
 FROM raw_facts WHERE kind = 'call_site'
   AND document_id IN (SELECT document_id FROM selected_documents);
 

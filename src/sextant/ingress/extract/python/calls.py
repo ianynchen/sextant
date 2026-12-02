@@ -731,8 +731,15 @@ class BodyReader:
         while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
             operand, member = operand.operand, not member
         compares = self._compared.get(id(operand))
+        decided = compares is not None
         if compares is not None and isinstance(operand, ast.Compare):
             member = member == isinstance(operand.ops[0], ast.Eq | ast.In)
+        else:
+            # A comparison that is one part of the test: the test reads it, not decided.
+            compares = next(
+                (self._compared[id(part)] for part in ast.walk(test) if id(part) in self._compared),
+                None,
+            )
         return CallGuard(
             test=ast.unparse(test),
             holds=holds,
@@ -741,7 +748,7 @@ class BodyReader:
             value=value,
             when=when,
             compares=compares,
-            member=None if compares is None else member,
+            member=member if decided else None,
         )
 
     def _tested(self, test: ast.expr, scope: Scope) -> tuple[CallArgument | None, GuardWhen | None]:
@@ -2389,20 +2396,31 @@ class BodyReader:
             texts = _compared_texts(node)
             written = len(self.facts)
             left = self._value(node.left, scope)
-            site = self.facts[-1] if len(self.facts) > written else None
+            at = len(self.facts) - 1 if len(self.facts) > written else None
+            site = None if at is None else self.facts[at]
+            others = [self._value(comparator, scope) for comparator in node.comparators]
             if (
-                texts is not None
+                at is not None
                 and isinstance(site, CallSiteFact)
                 and site.result is not None
                 and site.result == left.source
                 and not site.arguments
             ):
                 # The read's value goes nowhere but into this comparison (D00 §5
-                # `compared_with`).
-                self.facts[-1] = site.model_copy(update={"compared_with": texts})
-                self._compared[id(node)] = site.ordinal
-            for comparator in node.comparators:
-                self._value(comparator, scope)
+                # `compared_with`, `compared_to`).
+                if texts is not None:
+                    self.facts[at] = site.model_copy(update={"compared_with": texts})
+                    self._compared[id(node)] = site.ordinal
+                elif (
+                    len(node.ops) == 1
+                    and isinstance(node.ops[0], ast.Eq | ast.NotEq | ast.In | ast.NotIn)
+                    and _is_dotted(node.comparators[0])
+                    and others[0].kind != _UNKNOWN.kind
+                ):
+                    self.facts[at] = site.model_copy(
+                        update={"compared_to": CallArgument(**others[0].model_dump())}
+                    )
+                    self._compared[id(node)] = site.ordinal
             return _UNKNOWN
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.expr):

@@ -564,7 +564,10 @@ class CallGuard(BaseModel):
     # the test is one comparison of a read with written texts (`compared_with`), or its
     # negation, the `ordinal` of that read's call site in this body, and whether the test is
     # true where the read's value IS one of the texts (`==`, `in`) or where it is not (`!=`,
-    # `not in`; a `not` in front turns it round). Both absent on every other form.
+    # `not in`; a `not` in front turns it round). Both absent on every other form. Fact
+    # schema 28: the read may carry `compared_to` in place of `compared_with`; and a test
+    # that holds such a comparison as one part of several (`and`, `or`) names the first such
+    # read in `compares` with no `member`: the test reads it in a way not decided.
     compares: int | None = Field(default=None, exclude_if=lambda held: held is None)
     member: bool | None = Field(default=None, exclude_if=lambda held: held is None)
 
@@ -639,6 +642,11 @@ class CallSiteFact(BaseModel):
     # read of an attribute whose value is used only as the left side of `==`, `!=`, `in` or
     # `not in` against written texts, those texts; absent on every other site and on the JVM.
     compared_with: list[str] | None = None
+    # Approved by the user 2026-12-01 (decision 3 of the method test, option A; fact schema
+    # 28): on such a read compared with ONE value that is no written text (`request.method in
+    # methods`), that value, as an argument at that place would name it. Absent where
+    # `compared_with` is written, where the scanner names no value, and on the JVM.
+    compared_to: CallArgument | None = None
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":
