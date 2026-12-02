@@ -7233,6 +7233,112 @@ def test_a_request_past_the_path_cap_keeps_one_row(tmp_path: Path):
     assert found[0]["resolution"] != "resolved"
 
 
+def test_a_chain_past_the_path_cap_through_a_helper_keeps_its_row(tmp_path: Path):
+    """`base(){ return client.get().uri("http://orders/api/x"); }` and `send(){ b = base();
+    if (x1) b.header("h", "1"); … if (x9) b.header("h", "9"); b.retrieve(); }`: past the path
+    cap, `retrieve` is called on `RequestHeadersSpec`, a type no root returns and no step names,
+    where only a step that names no owner (`header`) is called. That other call of the catalog
+    on the terminal's owner makes it the catalog's: one row, never `resolved`, never dropped
+    (rule 4; review of 2026-12-02)."""
+    spec = "org/springframework/web/reactive/function/client/WebClient$RequestHeadersSpec#"
+    spec_jvm = "L" + spec.removesuffix("#") + ";"
+    base = _sqs_method("base", "()" + spec_jvm)
+    send = _sqs_method("send")
+    retrieve = 10
+
+    def call(caller: str, owner: str, name: str, jvm: str, ordinal: int, **fields) -> CallSiteFact:
+        return CallSiteFact(
+            document_id="doc_1",
+            caller=caller,
+            target=CallTarget(owner=owner, name=name, descriptor=jvm),
+            invoke_kind="virtual",
+            ordinal=ordinal,
+            **fields,
+        )
+
+    facts: list = [
+        SymbolFact(document_id="doc_1", symbol=_MODULE + _SQS_PRODUCER, construct_kind="class"),
+        _declared_method(_SQS_PRODUCER, "base", "()" + spec_jvm),
+        _declared_method(_SQS_PRODUCER, "send", "()V"),
+        call(
+            base,
+            _WEBCLIENT_FQN,
+            "get",
+            "()L" + _WEBCLIENT_SPEC.removesuffix("#") + ";",
+            0,
+            receiver=90,
+            result=1,
+        ),
+        call(
+            base,
+            _WEBCLIENT_SPEC,
+            "uri",
+            "(Ljava/lang/String;[Ljava/lang/Object;)" + spec_jvm,
+            1,
+            receiver=1,
+            result=2,
+            arguments=[CallArgument(kind="string", value="http://orders/api/x")],
+        ),
+        MethodReturnFact(
+            document_id="doc_1",
+            method=base,
+            ordinal=2,
+            value=CallArgument(kind="unresolved", source=2),
+        ),
+        call(
+            send,
+            _SQS_PRODUCER,
+            "base",
+            "()" + spec_jvm,
+            0,
+            receiver=None,
+            result=5,
+            dominator=None,
+            on_every_exit=True,
+            post_dominator=retrieve,
+            reaches_return=True,
+        ),
+        *[
+            call(
+                send,
+                spec,
+                "header",
+                "(Ljava/lang/String;[Ljava/lang/String;)" + spec_jvm,
+                at,
+                receiver=5,
+                result=10 + at,
+                arguments=[
+                    CallArgument(kind="string", value="h"),
+                    CallArgument(kind="string", value=str(at)),
+                ],
+                dominator=0,
+                on_every_exit=False,
+                post_dominator=retrieve,
+                reaches_return=True,
+            )
+            for at in range(1, retrieve)
+        ],
+        call(
+            send,
+            spec,
+            "retrieve",
+            "()Lorg/springframework/web/reactive/function/client/WebClient$ResponseSpec;",
+            retrieve,
+            receiver=5,
+            result=7,
+            dominator=0,
+            on_every_exit=True,
+            reaches_return=True,
+        ),
+        MethodReturnFact(document_id="doc_1", method=send, ordinal=retrieve + 1, value=None),
+    ]
+    workspace = _resolve_fluent_walked(tmp_path, straight_line(facts), _shipped("spring-webclient"))
+    found = workspace.query("endpoints")
+    workspace.close()
+    assert len(found) == 1
+    assert found[0]["resolution"] != "resolved"
+
+
 _OKHTTP_BUILDER = "okhttp3/Request$Builder#"
 _OKHTTP_HELPER = "com/acme/http/Helper#"
 _REQ_JVM = "(Ljava/lang/String;)Lokhttp3/Request$Builder;"

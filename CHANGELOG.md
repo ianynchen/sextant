@@ -143,6 +143,14 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A terminal past the path cap no longer proves itself the catalog's** (every language).
+  The walk back from a terminal counts a call reached past the path cap as the catalog's
+  where another call of the catalog is made on its owner; its own call does not count. A step
+  that names no owner (`__call__`) matched every class, so Home Assistant's
+  `async_add_entities(...)` (a `Protocol` callback) gave 3 inbound rows with no method and no
+  path. A WebClient request built through a helper (`b.header(...)` before `b.retrieve()`)
+  keeps its row. The py-home-assistant pin now installs its pinned core dependencies (a lock beside its
+  expectation): 186 inbound and 118 outbound rows; a cold run takes 1470 s and 6.7 GB.
 - A registration on a class the module writes is `partial` only where a class of the module
   is BELOW the class the catalog declares the registration on (`class R(DefaultRouter)`),
   not where the module writes that declared class itself (Home Assistant's

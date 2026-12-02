@@ -1191,10 +1191,17 @@ def _walk_back(
             # Past the path cap (`non_enumerable`) the terminal is the catalog's also where it
             # is called on the owner of a root or a step the module calls: a call of a function
             # parameter (`logger(...)`, a `Callable`) is no decorator root's `__call__`
-            # (weblate, 3 false rows).
+            # (weblate, 3 false rows). The terminal's own call does not count: a step that
+            # names no owner (`__call__`) matches it on any class, so a typed callback
+            # (Home Assistant's `AddEntitiesCallback`, 3 false rows on 2026-12-02) would prove
+            # itself; another call of the catalog on that owner does (`b.header(...)` before
+            # `b.retrieve()`).
             if str(terminal["owner"]) not in rootless.types and (
                 producer.reason != NON_ENUMERABLE
-                or all(str(terminal["owner"]) != owner for owner, _ in rootless.declared)
+                or all(
+                    str(terminal["owner"]) != owner or name == terminal["name"]
+                    for owner, name in rootless.declared
+                )
             ):
                 continue
             # A terminal called on a value of no type the facts name (a function value's
