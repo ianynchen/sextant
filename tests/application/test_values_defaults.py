@@ -199,3 +199,66 @@ def test_a_nested_def_and_a_lambda_default_are_read_in_the_enclosing_function(tm
         (LITERAL, "init", None)
     ]
     workspace.close()
+
+
+_REST = (
+    "import requests\ndef send(url, *verbs, timeout=1):\n    return requests.request(verbs, url)\n"
+)
+
+
+def test_a_star_parameter_is_the_positional_arguments_no_parameter_takes(tmp_path: Path):
+    """`def send(url, *verbs)` (ruled 2026-12-01; the role of a JVM varargs array):
+    `send('/a', 'GET', 'POST')` gives `verbs` the tuple of the two left over, one path for
+    each; a call that leaves none over gives the empty tuple, `absent`. A keyword is not one
+    of them."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "http.py": _REST,
+            "b.py": "from app.http import send\n"
+            "def f():\n    send('/a', 'GET', 'POST', timeout=2)\n"
+            "def g():\n    send('/b')\n",
+        },
+    )
+    send = "app/http#send(sig_dd69782a)."
+
+    assert sorted(_slot(workspace, send, "request", 0), key=str) == sorted(
+        [(LITERAL, "GET", None), (LITERAL, "POST", None), ("absent", None, None)], key=str
+    )
+    workspace.close()
+
+
+def test_a_star_parameter_a_star_argument_may_fill_is_not_read(tmp_path: Path):
+    workspace = _resolved(
+        tmp_path,
+        {
+            "http.py": _REST,
+            "b.py": "from app.http import send\ndef f(more):\n    send('/a', 'GET', *more)\n",
+        },
+    )
+
+    assert _slot(workspace, "app/http#send(sig_dd69782a).", "request", 0) == [
+        (UNRESOLVED, None, NOT_READABLE)
+    ]
+    workspace.close()
+
+
+def test_a_star_parameter_of_a_method_called_through_its_class_leaves_out_the_object(
+    tmp_path: Path,
+):
+    """`C.send(c, '/a', 'GET')`: the first positional argument is the object, no member."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "http.py": "import requests\nclass C:\n    def send(self, url, *verbs):\n"
+            "        return requests.request(verbs, url)\n",
+            "b.py": "from app.http import C\ndef f():\n    c = C()\n    C.send(c, '/a', 'GET')\n"
+            "def g():\n    C().send('/b', 'PUT')\n",
+        },
+    )
+
+    assert sorted(_slot(workspace, "app/http/C#send(sig_dd69782a).", "request", 0)) == [
+        (LITERAL, "GET", None),
+        (LITERAL, "PUT", None),
+    ]
+    workspace.close()

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from test_flow import _scan, _sites
 
-from sextant.domain.facts import CallSiteFact, FieldWriteFact, MethodReturnFact
+from sextant.domain.facts import CallArgument, CallSiteFact, FieldWriteFact, MethodReturnFact
 
 
 def _guards(sites) -> dict[str, list[tuple[str, bool, list[str]]] | None]:
@@ -332,7 +332,8 @@ def test_a_test_that_compares_a_read_with_texts_names_the_read(tmp_path: Path):
     that is one comparison of a read with written texts, or its negation, names the read's
     call site and says whether the test is true where the value is one of the texts. The
     statements after an arm that always returns carry it with `holds` false. A test of two
-    parts and a comparison with a name carry neither."""
+    parts names the read with no `member`. A comparison with a name is named too, and its
+    read carries the value (`compared_to`, fact schema 28)."""
     facts = _scan(
         tmp_path,
         "P = 'POST'\n"
@@ -360,7 +361,10 @@ def test_a_test_that_compares_a_read_with_texts_names_the_read(tmp_path: Path):
         "a": [("one", True, True)],
         "b": [("two", False, True)],
         "c": [("three", False, True)],
-        "d": [("three", False, False), (None, None, True)],
-        "e": [("three", False, False), (None, None, True)],
+        # One part of two: the test reads it, not decided (fact schema 28).
+        "d": [("three", False, False), ("four", None, True)],
+        # A comparison with a name: the read carries `compared_to`.
+        "e": [("three", False, False), ("five", True, True)],
         "g": [("three", False, False)],
     }
+    assert sites["five"].compared_to == CallArgument(kind="field", symbol="app/m#P.")

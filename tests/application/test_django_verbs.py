@@ -702,6 +702,106 @@ def test_a_wrapper_whose_test_names_no_method_it_lets_through_is_one_partial_row
     assert rows[0][4] == ("resolved" if test == "request.user" else "partial")
 
 
+_CORS = (
+    "import functools\n"
+    "def cors(*methods):\n"
+    "    def decorator(f):\n"
+    "        @functools.wraps(f)\n"
+    "        def wrapper(request, *args, **kwds):\n"
+    "            if request.method == 'OPTIONS':\n"
+    "                response = None\n"
+    "            elif request.method in methods:\n"
+    "                response = f(request, *args, **kwds)\n"
+    "            else:\n"
+    "                response = None\n"
+    "            return response\n"
+    "        return wrapper\n"
+    "    return decorator\n"
+)
+
+
+def test_a_wrapper_that_compares_the_method_with_its_decorators_arguments(
+    tmp_path: Path, libraries
+):
+    """healthchecks' `cors("GET", "POST")` (approved 2026-12-01, decision 3, option A): the
+    wrapper's test is `request.method in methods`, and `methods` is the star parameter of the
+    decorator call, read on the path to each view: each view gets its own call's methods. The
+    wrapper's any-method row is there once for each route."""
+    rows = _rows(
+        _resolved(
+            tmp_path,
+            libraries,
+            {
+                "urls.py": _HTTP
+                + _CORS
+                + "@cors('GET', 'POST')\ndef v(request):\n    return None\n"
+                "@cors('DELETE')\ndef w(request):\n    return None\n"
+                "urlpatterns = [path('x/', v), path('y/', w)]\n"
+            },
+        )
+    )
+
+    wrapper = _handler("cors$decorator$wrapper")
+    assert sorted(rows, key=str) == sorted(
+        [
+            ("GET", None, "/x/", _handler("v"), "resolved"),
+            ("POST", None, "/x/", _handler("v"), "resolved"),
+            (None, "any", "/x/", wrapper, "partial"),
+            ("DELETE", None, "/y/", _handler("w"), "resolved"),
+            (None, "any", "/y/", wrapper, "partial"),
+        ],
+        key=str,
+    )
+
+
+def test_a_wrapper_under_one_that_refuses_no_method_still_narrows(tmp_path: Path, libraries):
+    """healthchecks' `@cors("GET") @authorize`: the second wrapper compares the method only to
+    pick what it does (`if request.method == "POST" and request.body:`) and hands the request
+    on under no test of it, so it refuses no method."""
+    rows = _view(
+        tmp_path,
+        libraries,
+        _CORS + "def authorize(f):\n    def inner(request, *a, **k):\n"
+        "        if request.method == 'POST' and request.body:\n            request.json = 1\n"
+        "        return f(request, *a, **k)\n    return inner\n"
+        "@cors('GET')\n@authorize\n" + _DEF,
+    )
+
+    assert sorted(((row[0], row[1], row[4]) for row in rows), key=str) == sorted(
+        [("GET", None, "resolved"), (None, "any", "partial")], key=str
+    )
+
+
+def test_a_second_wrapper_with_a_test_of_two_parts_on_its_hand_over_stops_the_narrowing(
+    tmp_path: Path, libraries
+):
+    """The second wrapper refuses GET in a test of two parts, the method the second part."""
+    rows = _view(
+        tmp_path,
+        libraries,
+        _CORS + "def json_post(f):\n    def inner(request, *a, **k):\n"
+        "        if request.content_type != 'application/json' or request.method != 'POST':\n"
+        "            return None\n"
+        "        return f(request, *a, **k)\n    return inner\n"
+        "@cors('GET', 'POST')\n@json_post\n" + _DEF,
+    )
+
+    assert [(row[0], row[1], row[4]) for row in rows] == [(None, "any", "partial")]
+
+
+def test_a_wrapper_that_compares_with_a_value_not_read_is_one_partial_row(
+    tmp_path: Path, libraries
+):
+    rows = _view(
+        tmp_path,
+        libraries,
+        "import os\nALLOWED = os.environ['M'].split(',')\n"
+        + _GUARDED.format(test="request.method not in ALLOWED"),
+    )
+
+    assert [(row[0], row[1], row[4]) for row in rows] == [(None, "any", "partial")]
+
+
 def test_a_second_wrapper_that_reads_the_method_stops_the_narrowing(tmp_path: Path, libraries):
     rows = _view(
         tmp_path,

@@ -221,6 +221,7 @@ from sextant.application.resolve.values import (
     cached_value_index,
     called_function,
     decorators_passed,
+    held_at_end,
     producer_paths,
     recipe_bodies,
     resolve_positions,
@@ -936,6 +937,11 @@ class _RequestFlow:
     # Every compared read of the method, by its body and ordinal, with the parameter it is
     # made on and the texts it is compared with (`_wrapper_methods`).
     texts: Mapping[tuple[str, int], tuple[int, tuple[str, ...]]]
+    # The same for a read compared with one value that is no written text
+    # (`call_site.compared_to`), with that value; and the parameters the method is read off in
+    # any other way.
+    named: Mapping[tuple[str, int], tuple[int, Mapping[str, Any]]]
+    plain: frozenset[tuple[str, int]]
 
 
 def _request_flow(
@@ -959,6 +965,8 @@ def _request_flow(
     compared: dict[tuple[str, int], int] = {}
     handed: set[tuple[str, int]] = set()
     texts: dict[tuple[str, int], tuple[int, tuple[str, ...]]] = {}
+    valued: dict[tuple[str, int], tuple[int, Mapping[str, Any]]] = {}
+    plain: set[tuple[str, int]] = set()
     calls: dict[tuple[str, int], int] = {}
     hands: dict[tuple[str, int], list[tuple[str, int]]] = {}
     for (method, ordinal), site in sorted(index.sites.items()):
@@ -978,12 +986,20 @@ def _request_flow(
             (compared if site.get("compared_with") else reads).setdefault(
                 (method, int(str(on))), ordinal
             )
-            if site.get("compared_with"):
-                written = site["compared_with"]
+            written = site.get("compared_with")
+            other = site.get("compared_to")
+            if written:
                 texts[(method, ordinal)] = (
                     int(str(on)),
                     tuple(json.loads(written) if isinstance(written, str) else written),
                 )
+            elif other:
+                valued[(method, ordinal)] = (
+                    int(str(on)),
+                    json.loads(other) if isinstance(other, str) else other,
+                )
+            else:
+                plain.add((method, int(str(on))))
         if site["name"] == "__call__":
             handed.update(
                 (method, int(str(argument["value"])))
@@ -1020,7 +1036,13 @@ def _request_flow(
     for key in sorted(handed & set(compared)):
         reads.setdefault(key, compared.pop(key))
     return _RequestFlow(
-        reads, {key: tuple(value) for key, value in hands.items()}, calls, compared, texts
+        reads,
+        {key: tuple(value) for key, value in hands.items()},
+        calls,
+        compared,
+        texts,
+        valued,
+        frozenset(plain),
     )
 
 
@@ -1028,45 +1050,80 @@ def _wrapper_methods(
     captures: Mapping[str, Any], context: "_DeriveContext"
 ) -> tuple[str, tuple[str, ...]] | None:
     """The module wrapper a request to this route runs through that hands it to the handler
-    for some methods only, and those methods (approved 2026-12-01, decision 2 of the method
-    test, option A): every call in the wrapper's body that hands its request on (a call of a
-    value with the request as an argument) runs under a test of the request's method against
-    written texts (`guards[].compares`), `if request.method != "POST": return ...; return
-    f(request)`. A test that holds where the method is one of its texts allows those; one
-    that holds where it is not removes them. None where no wrapper on the path has such a
-    test, where two have or another wrapper on the path reads the method, where the handler
-    value's paths differ, or where the tests allow no method that is written (a test that
-    only removes one: `if request.method == "OPTIONS": return ...`)."""
+    for some methods only, and those methods (approved 2026-12-01, decisions 2 and 3 of the
+    method test, option A): every call in the wrapper's body that hands its request on (a call
+    of a value with the request as an argument) runs under a test of the request's method
+    against written texts (`guards[].compares`, `compared_with`), `if request.method !=
+    "POST": return ...; return f(request)`, or against a value the walk reads as written texts
+    on the handler's path (`compared_to`: `request.method in methods`, each decorator call's
+    own list). A test that holds where the method is one of its texts allows those; one that
+    holds where it is not removes them. None where no wrapper on the path has such a test,
+    where two have, where another wrapper on the path may refuse a method in a way not read
+    (`_let_through`), where the handler value's paths differ, or where the tests allow no
+    method that is written (a test that only removes one: `if request.method == "OPTIONS":
+    return ...`)."""
     flow, index = context.request_flow, context.values
-    if flow is None or index is None or not flow.texts:
+    if flow is None or index is None or not (flow.texts or flow.named):
         return None
     found: set[tuple[str, tuple[str, ...]] | None] = set()
     for _, path in _handler_paths(captures.get("handler"), context):
         if context.path is not None and path.joined(context.path) is None:
             continue
-        through = list(dict.fromkeys(path.ran_through()))
-        narrowing = [
-            (body, allowed)
-            for body in through
-            if (allowed := _let_through(body, flow, index)) is not None
-        ]
-        # Another wrapper on the path that reads the method may refuse one of them.
-        others = [
-            body
-            for body in through
-            if not (narrowing and body == narrowing[0][0])
-            and any((body, 0) in kind for kind in (flow.reads, flow.calls, flow.compared))
-        ]
-        found.add(narrowing[0] if len(narrowing) == 1 and not others else None)
+        let = {
+            body: _let_through(body, flow, context, path)
+            for body in dict.fromkeys(path.ran_through())
+        }
+        narrowing = [(body, allowed) for body, allowed in let.items() if isinstance(allowed, tuple)]
+        found.add(narrowing[0] if len(narrowing) == 1 and None not in let.values() else None)
     return next(iter(found)) if len(found) == 1 else None
 
 
-def _let_through(body: str, flow: _RequestFlow, index: ValueIndex) -> tuple[str, ...] | None:
-    """`_wrapper_methods` for one body: the methods under which it hands its request
-    (parameter 0) on, the same for every call that does; None where it is not so."""
-    if not any(method == body and read[0] == 0 for (method, _), read in flow.texts.items()):
-        return None
-    allowed: set[tuple[str, ...]] = set()
+# `_let_through`: the body hands its request on for every method.
+_EVERY_METHOD = "every method"
+
+
+def _reads_below(body: str, flow: _RequestFlow) -> bool:
+    """Whether module code `body` hands its request (parameter 0) to reads the method."""
+    pending = list(flow.hands.get((body, 0), ()))
+    seen: set[tuple[str, int]] = set()
+    while pending:
+        at = pending.pop()
+        if at in seen:
+            continue
+        seen.add(at)
+        if (
+            at in flow.reads
+            or at in flow.calls
+            or at in flow.compared
+            or any(method == at[0] and read[0] == at[1] for (method, _), read in flow.texts.items())
+        ):
+            return True
+        pending.extend(flow.hands.get(at, ()))
+    return False
+
+
+def _let_through(
+    body: str, flow: _RequestFlow, context: "_DeriveContext", path: Path
+) -> tuple[str, ...] | str | None:
+    """`_wrapper_methods` for one wrapper body: the methods under which it hands its request
+    (parameter 0) on, the same for every call that does; `_EVERY_METHOD` where no test of the
+    method is on any of them (the wrapper refuses none); None where that is not read: no such
+    call is seen, a test of two parts reads the method, a compared value is not read as
+    written texts, a test only removes methods, or no test names a method and the body reads
+    the method in another way (stored, passed, in a helper)."""
+    index = context.values
+    assert index is not None
+    # A read of the method that no test on a hand-over names (stored, passed, made in a
+    # helper) may decide a refusal not read here: the wrapper then refuses "no method" for
+    # certain no more. Beside a test that names the methods let through, it is what the
+    # refusing arm does with the method (zulip's `err_method = request.method`).
+    unsure = (body, 0) in flow.plain or (body, 0) in flow.calls or _reads_below(body, flow)
+    tested = any(
+        method == body and read[0] == 0
+        for held in (flow.texts, flow.named)
+        for (method, _), read in held.items()
+    )
+    allowed: set[tuple[str, ...] | str] = set()
     for (method, _), site in index.sites.items():
         if method != body or site["name"] != "__call__":
             continue
@@ -1080,17 +1137,53 @@ def _let_through(body: str, flow: _RequestFlow, index: ValueIndex) -> tuple[str,
         positive: list[str] | None = None
         removed: set[str] = set()
         for guard in guards:
-            read = flow.texts.get((body, int(guard["compares"]))) if "compares" in guard else None
-            if read is None or read[0] != 0:
+            key = (body, int(guard["compares"])) if "compares" in guard else None
+            read = flow.texts.get(key) if key is not None else None
+            value = flow.named.get(key) if key is not None else None
+            if key is not None and guard.get("member") is None and tested:
+                # A test of several parts on this hand-over, in a body that compares the
+                # method: the scanner names one of the parts, so the method may be another.
+                return None
+            if (read or value or (1,))[0] != 0:
                 continue
+            texts = read[1] if read is not None else _compared_texts(body, value, context, path)
+            if texts is None:
+                return None
             if guard["holds"] == guard["member"]:
                 positive = [
-                    text for text in (read[1] if positive is None else positive) if text in read[1]
+                    text for text in (texts if positive is None else positive) if text in texts
                 ]
             else:
-                removed.update(read[1])
-        allowed.add(tuple(text for text in positive or () if text not in removed))
+                removed.update(texts)
+        if positive is None:
+            if removed or unsure:
+                return None
+            allowed.add(_EVERY_METHOD)
+        else:
+            allowed.add(tuple(text for text in positive if text not in removed))
     return next(iter(allowed)) if len(allowed) == 1 and () not in allowed else None
+
+
+def _compared_texts(
+    body: str, value: tuple[int, Mapping[str, Any]] | None, context: "_DeriveContext", path: Path
+) -> tuple[str, ...] | None:
+    """The written texts the value a read in `body` is compared with holds
+    (`call_site.compared_to`), read by the value walk on `path`, the path the walk took to the
+    handler: each decorator call's own list. None where any of it is not read as a text."""
+    if value is None or context.workspace is None or context.values is None:
+        return None
+    texts: list[str] = []
+    for _, answers in resolve_positions_on_paths(
+        context.workspace,
+        {"value": (held_at_end(body, value[1]), 0)},
+        context.values,
+        within=path,
+    ):
+        answer = answers["value"]
+        if answer.kind != LITERAL or answer.literal_kind != STRING or answer.inexact:
+            return None
+        texts.append(str(answer.value))
+    return tuple(dict.fromkeys(texts)) or None
 
 
 def _any_method_doubted(

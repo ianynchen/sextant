@@ -36,6 +36,8 @@ def _line(model: Document | Fact) -> str:
     # The same for `compared_with` (fact schema 26).
     if isinstance(model, CallSiteFact) and dumped["compared_with"] is None:
         del dumped["compared_with"]
+    if isinstance(model, CallSiteFact) and dumped["compared_to"] is None:
+        del dumped["compared_to"]
     return json.dumps(dumped, sort_keys=True, separators=(",", ":"))
 
 

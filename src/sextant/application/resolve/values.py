@@ -7034,6 +7034,9 @@ class _Walk:
         if frame is not None:
             slot = self._index.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:
+                rest = self._rest(method, index, frame, trail, frames)
+                if rest is not None:
+                    return rest
                 return self._default(method, index, frame, trail, frames)
             return self._resolve((_SLOT, frame[0], frame[1], slot), trail, frames)
         if method in self._stop_at_parameters_of:
@@ -7084,7 +7087,12 @@ class _Walk:
                 # this caller is not on it. Another slot's path holds that caller.
                 continue
             if argument == UNFILLED:
-                reached.extend(self._default(method, index, (caller, ordinal), merged, frames))
+                rest = self._rest(method, index, (caller, ordinal), merged, frames)
+                reached.extend(
+                    rest
+                    if rest is not None
+                    else self._default(method, index, (caller, ordinal), merged, frames)
+                )
                 continue
             reached.extend(self._resolve((_SLOT, caller, ordinal, argument), merged, frames))
         reached.extend(recipe)
@@ -7093,6 +7101,35 @@ class _Walk:
                 method, index, trail, _only(trail, _unresolved(NON_ENUMERABLE))
             )
         return self._open_filled(method, index, trail, tuple(reached))
+
+    def _rest(
+        self, method: str, index: int, call: tuple[str, int], trail: _Trail, frames: "_Frames"
+    ) -> tuple[_Reached, ...] | None:
+        """A `var_positional` parameter (`*methods`) at the call `call` (ruled 2026-12-01,
+        decision 3 of the method test; the role of a JVM varargs array): the tuple of the
+        positional arguments no parameter takes, in written order, read as a written tuple
+        is, one path for each; no argument left over is the empty tuple. None for every other
+        parameter, and where the call writes a `*` argument (its members are at no known
+        place): the parameter is then not read, as before."""
+        declared = self._index.call_parameters.get(method, ())
+        site = self._index.sites.get(call)
+        if index >= len(declared) or declared[index][1] != "var_positional" or site is None:
+            return None
+        arguments = site.get("arguments") or []
+        if any(entry.get("keyword") == _UNPACKED_SEQUENCE for entry in arguments):
+            return None
+        taken = set(self._index.argument_slots(call[0], call[1], method))
+        left = [
+            slot
+            for slot, entry in enumerate(arguments)
+            if entry.get("keyword") is None and slot not in taken
+        ]
+        if call in self._index.class_receivers and method in self._index.instance_methods:
+            # `C.send(obj, ...)`: the first positional argument is the object (`call_slots`).
+            left = left[1:]
+        held = {"kind": "array", "symbol": _TUPLE, "elements": [arguments[slot] for slot in left]}
+        origin = (_SLOT, call[0], call[1], left[0] if left else len(arguments))
+        return self._entry(held, call[0], origin, trail, frames)
 
     def _default(
         self, method: str, index: int, call: tuple[str, int], trail: _Trail, frames: "_Frames"

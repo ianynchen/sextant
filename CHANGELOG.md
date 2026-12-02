@@ -125,6 +125,14 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A star parameter is read, and a wrapper's test against it** (ruled 2026-12-01, decision 3
+  of the method test). `def cors(*methods)` called `cors("GET", "POST")`: `methods` is the
+  tuple of the positional arguments left over, one path for each, for every reader of a
+  value. A wrapper that tests `request.method in methods` gives a row for each of those
+  methods, each view by its own decorator call. healthchecks: 90 new method rows. A second
+  wrapper that hands the request on under no test of the method stops nothing. New scan
+  fact `call_site.compared_to`; a test of two parts that reads the method is marked
+  (`guards[].compares` with no `member`); the fact schema is 28.
 - **A project wrapper that runs the view only for some methods gives a row for each**
   (ruled 2026-12-01, decision 2 of the method test). `if request.method != "POST": return
   ...; return func(request)` in a decorator's wrapper: the route was one any-method row,
