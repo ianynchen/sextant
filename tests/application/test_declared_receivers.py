@@ -471,17 +471,22 @@ def test_a_library_methods_written_return_is_the_type_past_the_body_that_called_
     workspace.close()
 
 
-def test_a_library_function_whose_overloads_return_different_types_gives_none(tmp_path: Path):
-    """`open()`'s overloads return a text file or a binary one, chosen by the mode: which one
-    runs is not read here, so no written return is taken."""
+def test_a_library_method_whose_overloads_return_different_types_gives_none(tmp_path: Path):
+    """`Connection.cursor()`'s overloads return a `Cursor`, or the `factory` argument's class:
+    which one runs is not read here, so no written return is taken (never the first one's
+    `Cursor`, which a `cursor(Mine)` call does not return)."""
     workspace = _resolved(
         tmp_path,
         {
-            "a.py": "def get(mode):\n    return open('f', mode)\n",
-            "b.py": "from app.a import get\ndef f():\n    get('r').read()\n",
+            "a.py": "import sqlite3\n"
+            "class Mine(sqlite3.Cursor):\n"
+            "    pass\n"
+            "def get(conn: sqlite3.Connection):\n"
+            "    return conn.cursor(Mine)\n",
+            "b.py": "from app.a import get\ndef f(conn):\n    get(conn).fetchone()\n",
         },
     )
-    assert [owner for owner, _, _ in _rows(workspace, _site(workspace, _F, "read"))] == [None]
+    assert [owner for owner, _, _ in _rows(workspace, _site(workspace, _F, "fetchone"))] == [None]
     workspace.close()
 
 
