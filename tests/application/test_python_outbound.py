@@ -780,3 +780,64 @@ def test_a_field_read_in_a_constructor_is_read_on_every_subclass_that_calls_it(t
         ("base.example", "resolved"),
         ("sub.example", "resolved"),
     ]
+
+
+_CLASS_URL = (
+    "import requests\n"
+    "class Base:\n"
+    "    url = 'https://base.example/x'\n"
+    "    def go(self) -> None:\n"
+    "        requests.get(self.url)\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("program", "expected"),
+    [
+        pytest.param("", [("base.example", "app/main/Base#go")], id="base-only"),
+        pytest.param(
+            "class B(Base):\n"
+            "    url = 'https://b.example/x'\n"
+            "    def go(self) -> None:\n"
+            "        requests.get(self.url)\n",
+            [("b.example", "app/main/B#go"), ("base.example", "app/main/Base#go")],
+            id="subclass-overrides-the-attribute-and-the-method",
+        ),
+        pytest.param(
+            "class B(Base):\n    url = 'https://b.example/x'\n",
+            [("b.example", "app/main/Base#go"), ("base.example", "app/main/Base#go")],
+            id="subclass-overrides-the-attribute-only",
+        ),
+        pytest.param(
+            "class B(Base):\n"
+            "    url = 'https://b.example/x'\n"
+            "    def go(self) -> None:\n"
+            "        requests.get(self.url)\n"
+            "class C(B):\n    pass\n"
+            "class D(Base):\n    pass\n",
+            [("b.example", "app/main/B#go"), ("base.example", "app/main/Base#go")],
+            id="subclasses-that-inherit-the-value",
+        ),
+        pytest.param(
+            "    def __init__(self, url: str) -> None:\n"
+            "        self.url = url\n"
+            "def make() -> Base:\n"
+            "    return Base('https://own.example/x')\n",
+            [("own.example", "app/main/Base#go")],
+            id="an-instance-write-in-init-shadows-it",
+        ),
+    ],
+)
+def test_a_class_attribute_read_on_self_is_the_one_its_objects_class_looks_up(
+    tmp_path, libraries, program: str, expected: list[tuple[str, str]]
+):
+    """`self.url` where class bodies write `url` (ruled 2026-12-03): an object reads the first
+    class in its own class's lookup order that writes it, so a method gives one row per class
+    that runs it, each with that class's value, never another class's: `Base#go` on a `Base`
+    or a `D` is `base.example`, `B#go` on a `B` or a `C` is `b.example`. A constructor that
+    writes `self.url` under no test shadows every class attribute. Before, every method took
+    every class's value."""
+    rows = _outbound(tmp_path, libraries, _CLASS_URL + program)
+
+    assert [(peer, caller) for _, peer, _, caller, resolution, _ in rows] == expected
+    assert {resolution for *_, resolution, _ in rows} == {"resolved"}

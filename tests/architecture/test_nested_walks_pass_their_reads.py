@@ -71,6 +71,7 @@ _READS_NOTHING_A_ROUND_CHANGES = frozenset(
         "namespaces",
         "own_objects",
         "types_below",
+        "class_values",
         "_chains",
     }
 )

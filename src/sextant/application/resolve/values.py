@@ -898,6 +898,9 @@ class ValueIndex:
     # constructor): an override that calls its parent's method runs that method on its own
     # objects too (`_Walk._own_object`).
     super_called: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
+    # A class -> the class its constructor's `super().__init__(...)` names, where that call is
+    # made under no test of the constructor's body (`_Walk._class_values`).
+    init_supers: dict[str, str] = dataclass_field(init=False, compare=False, repr=False)
     # Each type's direct superclass, as bare symbols (the `superclasses` query).
     superclasses: Mapping[str, str] = dataclass_field(default_factory=dict)
     # Every type -> the types in `constructed` that extend it, at any depth: a receiver of
@@ -934,6 +937,10 @@ class ValueIndex:
     # can change it.
     stored: frozenset[tuple[str, int]] = frozenset()
     stored_parameters: frozenset[tuple[str, int]] = frozenset()
+    # (field, the class whose constructor writes it) for each write a constructor makes under
+    # no test of its own body: an object that constructor runs on holds its own value, which
+    # a class attribute of the same name never answers (`_Walk._class_values`).
+    init_writes: frozenset[tuple[str, str | None]] = frozenset()
     # (method, value id) and (method, parameter index) -> the ordinals of calls the value
     # reaches BELOW the top level of an argument — an array element, a merge candidate (fix
     # round 1, M3). Such a call cannot be followed per element, so it ends the path.
@@ -1169,6 +1176,10 @@ class ValueIndex:
     own_objects: dict[str, frozenset[str] | None] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
+    # `_Walk._class_values`'s answers, per attribute name and classes, for as long as this lives.
+    class_values: dict[tuple[str, frozenset[str]], frozenset[str]] = dataclass_field(
+        default_factory=dict, compare=False, repr=False
+    )
     # `_Walk._type_and_below`'s answers, per type, for as long as this lives.
     types_below: dict[str, frozenset[str]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
@@ -1238,6 +1249,20 @@ class ValueIndex:
                 for row in self.sites.values()
                 if row.get("invoke_kind") == "special" and row["name"] != _INIT
             ),
+        )
+        object.__setattr__(
+            self,
+            "init_supers",
+            {
+                str(owner_of(bare_descriptor(str(row["caller"])))): str(row["owner"])
+                for row in self.sites.values()
+                if row["name"] == _INIT
+                and row.get("invoke_kind") == "special"
+                and row.get("owner") is not None
+                and object_of(row) is None
+                and row.get(_GUARDS) is None
+                and method_name(bare_descriptor(str(row["caller"]))) == _INIT
+            },
         )
         below: dict[str, set[str]] = {}
         for built in constructed:
@@ -1761,8 +1786,19 @@ def value_index(
         bare_descriptor(str(row["symbol"])) for row in field_rows if not row["static"]
     )
     replaceable: set[str] = set()
+    init_writes: set[tuple[str, str | None]] = set()
     for row in workspace.query("field_writes"):
         _record_store(row, stored, stored_parameters)
+        writer = row.get("written_by")
+        if (
+            writer is not None
+            and row["field"] is not None
+            and row.get(_GUARDS) is None
+            and method_name(bare_descriptor(str(writer))) == _INIT
+        ):
+            init_writes.add(
+                (bare_descriptor(str(row["field"])), owner_of(bare_descriptor(str(writer))))
+            )
         if row.get("replaceable") and row["field"] is not None:
             replaceable.add(str(row["field"]))
         written = row.get("value")
@@ -1877,6 +1913,7 @@ def value_index(
         never_return=frozenset(bare_descriptor(method) for method, _ in sites) - returning,
         stored=frozenset(stored),
         stored_parameters=frozenset(stored_parameters),
+        init_writes=frozenset(init_writes),
         nested={key: tuple(value) for key, value in shapes.nested.items()},
         nested_parameters={key: tuple(value) for key, value in shapes.nested_parameters.items()},
         value_types=shapes.value_types,
@@ -7765,28 +7802,80 @@ class _Walk:
         own object (`_own_object`; rule 6, "a field is read per object"): a write in a method
         of a class none of whose objects is one of them is another object's, and so is a
         constructor parameter's value at a construction of another class. Where the walk
-        cannot tell (a write no method makes, a call on another object), the write stays."""
+        cannot tell (a write no method makes, a call on another object), the write stays. A
+        class attribute (a class body's write) is one of these objects' only where it is the
+        first in that object's class's lookup order and no constructor of it writes the name
+        over it (`_class_values`)."""
+        owner = owner_of(bare_descriptor(symbol))
+        looked_up = self._class_values(bare_descriptor(symbol)[len(owner or "") :], own)
+
+        def on_own(by: str | None) -> bool:
+            if by is not None and CLASS_BODY in by:
+                return owner_of(bare_descriptor(by)) in looked_up
+            return self._writes_on(by, own) is not None
+
         return self._binding_writes(
             tuple(
                 (by, index)
                 for by, index in self._index.writers.get(symbol, ())
                 if self._writes_on(by, own) is not None
             ),
-            tuple(
-                (by, entry)
-                for by, entry in self._index.constants.get(symbol, ())
-                if self._writes_on(by, own) is not None
-            ),
-            tuple(
-                (by, entry)
-                for by, entry in self._index.produced.get(symbol, ())
-                if self._writes_on(by, own) is not None
-            ),
+            tuple((by, entry) for by, entry in self._index.constants.get(symbol, ()) if on_own(by)),
+            tuple((by, entry) for by, entry in self._index.produced.get(symbol, ()) if on_own(by)),
             symbol,
             trail,
             frames,
             own,
         )
+
+    def _class_values(self, name: str, own: frozenset[str]) -> frozenset[str]:
+        """The classes whose class attribute `name` an object of one of `own` reads (Python's
+        rule): for each class, the first in its lookup order whose body writes `name`, unless a
+        constructor that runs on its objects writes `name` on the object under no test, which
+        then shadows every class attribute."""
+        key = (name, own)
+        found = self._index.class_values.get(key)
+        if found is not None:
+            return found
+        dispatch = self._index.dispatch
+        looked_up: set[str] = set()
+        for type_ in own:
+            if dispatch is None or self._shadowed(type_, name):
+                continue
+            for each in dispatch.lookup_order(type_):
+                written = (
+                    *self._index.constants.get(each + name, ()),
+                    *self._index.produced.get(each + name, ()),
+                )
+                if any(by is not None and CLASS_BODY in by for by, _ in written):
+                    looked_up.add(each)
+                    break
+        found = self._index.class_values[key] = frozenset(looked_up)
+        return found
+
+    def _shadowed(self, type_: str, name: str) -> bool:
+        """Whether every object of `type_` holds `name` itself: the constructor its lookup
+        order runs, or one that constructor's `super().__init__(...)` runs (each under no test),
+        writes it."""
+        seen: set[str] = set()
+        current: str | None = self._constructor_of(type_)
+        while current is not None and current not in seen:
+            seen.add(current)
+            if (current + name, current) in self._index.init_writes:
+                return True
+            parent = self._index.init_supers.get(current)
+            current = None if parent is None else self._constructor_of(parent)
+        return False
+
+    def _constructor_of(self, type_: str) -> str | None:
+        """The first class in `type_`'s lookup order that declares a constructor."""
+        dispatch = self._index.dispatch
+        if dispatch is None:
+            return None
+        for each in dispatch.lookup_order(type_):
+            if _INIT in dispatch.declared_names.get(each, ()):
+                return each
+        return None
 
     def _writes_on(self, writer: str | None, own: frozenset[str]) -> frozenset[str] | None:
         """The classes of `own` an object `writer` runs on can be: all of `own` where the
@@ -7813,12 +7902,14 @@ class _Walk:
 
     def _built_as(self, path: _Trail, writer: str, classes: frozenset[str]) -> bool:
         """Whether the object the parameter write of `writer` was made on, followed up the
-        calls `path` crossed out through, can be of one of `classes`. Each call made on the
-        caller's own object (`super().__init__(...)`, `self.set(...)`: no receiver in the
-        facts) is the same object, which is then also of the caller's class or below; a
-        construction is an object of the class it names (a class object called, `cls()`, of
-        that class or below). Anything else (a call on another object, no crossing) is not
-        told apart: True."""
+        calls `path` crossed out through, can be of one of `classes`. A `special` call with no
+        receiver in the facts (`super().__init__(...)`, a JVM `super(...)` or private call on
+        `this`) is made on the caller's own object, which is then also of the caller's class or
+        below; a construction is an object of the class it names (a class object called,
+        `cls()`, of that class or below). Anything else is not told apart: True. A `virtual`
+        call with no receiver is not proven to be on `this`: the JVM writes none for a receiver
+        with two producers (`r = c != null ? c : new Row(); r.set(...)`), and a call on another
+        object, or no crossing, is the same."""
         chosen = Path(path).calls_into()
         method = writer
         while True:
@@ -7837,7 +7928,7 @@ class _Walk:
                 )
                 return bool(classes & built)
             if (
-                row.get("invoke_kind") in ("special", "virtual")
+                row.get("invoke_kind") == "special"
                 and row.get("receiver") is None
                 and row.get("receiver_parameter") is None
                 and row.get("receiver_field") is None
@@ -8356,9 +8447,13 @@ class _Walk:
         else:
             found = self._own_classes(reader)
             self._index.own_objects[reader] = found
+        dispatch = self._index.dispatch
         if (
             found is None
-            or symbol in self._index.static_fields
+            or (
+                symbol in self._index.static_fields
+                and (dispatch is None or dispatch.lookup != "c3")
+            )
             or owner_of(bare_descriptor(symbol)) != owner_of(bare_descriptor(reader))
         ):
             return None
