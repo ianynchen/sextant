@@ -173,6 +173,106 @@ def test_a_session_captured_by_a_nested_function_called_where_it_is_made_is_read
     ]
 
 
+# Home Assistant's discord notify (`async_get_clientsession(self.hass)`, the hub reached through
+# `notify/legacy.py`'s `@callback async_setup_legacy` and its nested `async_setup_platform`).
+_HUB = (
+    "from requests import Session\n"
+    "class Hub:\n"
+    "    def __init__(self):\n"
+    "        self.session = Session()\n"
+    "def make(hub: Hub) -> Session:\n"
+    "    return hub.session\n"
+    "class Svc:\n"
+    "    def __init__(self, hub: Hub):\n"
+    "        self.hub = hub\n"
+    "    def fetch(self):\n"
+    "        make(self.hub).get('https://a.example/f')\n"
+)
+_LEGACY = (
+    "def {decorator}(func):\n"
+    "    {body}\n"
+    "    return func\n"
+    "@{decorator}\n"
+    "def setup_legacy(hub: Hub):\n"
+    "    def setup_platform():\n"
+    "        Svc(hub).fetch()\n"
+    "    setup_platform()\n"
+)
+_FETCHED = [("GET", "a.example", "/f", "app/main/Svc#fetch", "resolved", None)]
+# Home Assistant's `core.callback` marks the function with `setattr`, which a value model
+# states changes nothing of it and hands it nowhere (`value-models/python-builtins.yml`).
+_MARK = "setattr(func, '_hass_callback', True)"
+
+
+def test_a_function_a_module_decorator_hands_back_to_its_own_name_is_read(tmp_path, libraries):
+    """`@callback` (Home Assistant's `core.callback`: `setattr(func, ...)`, then `return func`):
+    the decorated name still holds the function, so the hand-on to `callback` is read, and the
+    hub crossing out of `setup_legacy` to its one caller is not `escapes`."""
+    assert (
+        _outbound(
+            tmp_path,
+            libraries,
+            _HUB
+            + _LEGACY.format(decorator="callback", body=_MARK)
+            + "def setup():\n    setup_legacy(Hub())\n",
+        )
+        == _FETCHED
+    )
+
+
+def test_a_function_imported_by_another_module_and_called_there_is_read(tmp_path, libraries):
+    """`from app.main import setup_legacy` in another file binds a name to the function: a
+    name, not code that runs it, so the hand-on is still read (`notify/__init__.py`)."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _HUB + _LEGACY.format(decorator="callback", body=_MARK),
+            "models.py": _MODELS,
+            "setup.py": "from app.main import Hub, setup_legacy\n"
+            "def setup():\n    setup_legacy(Hub())\n",
+        },
+        locked=_CLIENTS,
+    )
+    assert [
+        (row["method"], row["peer"], row["path"], row["resolution"])
+        for row in workspace.query("endpoints")
+        if row["direction"] == "outbound"
+    ] == [("GET", "a.example", "/f", "resolved")]
+
+
+def test_a_function_a_decorator_sets_on_another_object_escapes(tmp_path, libraries):
+    """`setattr(REG, 'cb', func)`: the function is the value SET, which the object keeps, and a
+    library (`Thread`) later runs `REG.cb` with what the module does not show: not read."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import threading\n"
+        + _HUB
+        + "class Registry:\n    pass\n"
+        + "REG = Registry()\n"
+        + _LEGACY.format(decorator="register", body="setattr(REG, 'cb', func)")
+        + "def setup(other):\n"
+        + "    setup_legacy(Hub())\n"
+        + "    threading.Thread(target=REG.cb, args=(other,)).start()\n",
+    )
+    assert _FETCHED[0] not in rows
+
+
+def test_a_function_a_decorator_also_hands_to_a_library_escapes(tmp_path, libraries):
+    """A decorator that also registers the function with a library (`atexit.register`): the
+    library runs it with what the module does not show, so the row is not resolved."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import atexit\n"
+        + _HUB
+        + _LEGACY.format(decorator="register", body="atexit.register(func)")
+        + "def setup():\n    setup_legacy(Hub())\n",
+    )
+    assert _FETCHED[0] not in rows
+
+
 # --- Review Focus 3: a relative address and the client's base ----------------------------------
 
 

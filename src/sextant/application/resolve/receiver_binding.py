@@ -169,7 +169,7 @@ def bind_until_settled(
     index = value_index(
         workspace, returns_arguments=_returns_arguments(catalogs), **_beans(catalogs)
     )
-    context = _context(workspace, index)
+    context = _context(workspace, index, catalogs)
     walked: dict[tuple[str, int], _Walked] = {}
     changed: frozenset[Any] | None = None
     counts: list[int] = []
@@ -211,7 +211,7 @@ def _every_round_whole(workspace: Workspace, catalogs: Sequence[Catalog]) -> tup
         index = value_index(
             workspace, returns_arguments=_returns_arguments(catalogs), **_beans(catalogs)
         )
-        walked = _walk(index, _context(workspace, index), None, {})
+        walked = _walk(index, _context(workspace, index, catalogs), None, {})
         newly = sum(1 for key, one in walked.items() if one.reached - before.get(key, frozenset()))
         counts.append(newly)
         _write(workspace, index, walked, capped=round_number == ROUNDS and newly > 0)
@@ -271,10 +271,10 @@ class _Context:
     never_return: frozenset[str] = frozenset()
 
 
-def _context(workspace: Workspace, index: ValueIndex) -> _Context:
+def _context(workspace: Workspace, index: ValueIndex, catalogs: Sequence[Catalog] = ()) -> _Context:
     open_types = {ANY_TYPE} | ({index.dispatch.root} if index.dispatch is not None else set())
     return _Context(
-        frozenset(_handed_on_as_values(index, _unread_sites(workspace))),
+        frozenset(_handed_on_as_values(index, _unread_sites(workspace), _stated(catalogs))),
         _declared_unions(workspace, frozenset(open_types)),
         frozenset(
             method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
@@ -797,19 +797,29 @@ def _function(method: str) -> tuple[str, str]:
 
 
 def _handed_on_as_values(
-    index: ValueIndex, unread: frozenset[tuple[str, int]]
+    index: ValueIndex,
+    unread: frozenset[tuple[str, int]],
+    stated: frozenset[tuple[str, str, str, int]] = frozenset(),
 ) -> set[tuple[str, str]]:
     """Every function the module hands on as a VALUE to code the walk does not read, as
     `(owner, name)`: a `lambda` entry's body, and a binding nothing writes and declares as no
     field whose name its owner declares a method of — a function a file imports from another
     and uses as a value, read as a field because the file cannot see that it is a function
-    (spec 2026-11-06 §3b). An entry in a field write, a return, or inside a list or a merge
-    counts; an argument counts unless every receiver of it is module code the walk reads
-    (`_followed`): `escapes` is a value handed to code that was not read."""
+    (spec 2026-11-06 §3b). `escapes` is a value handed to code that was not read, so: an
+    argument counts unless every receiver of it is module code the walk reads (`_Uses`); a
+    module-level or class-level name bound to the function as it is (an import, `b = a`)
+    counts only where some read of that name as a value counts; a return, a list, a merge or
+    any other field write counts."""
     dispatch = index.dispatch
     found: set[tuple[str, str]] = set()
-    uses = _Uses(index, unread)
-    for method, entry, at in _entries(index):
+    uses = _Uses(index, unread, stated)
+    entries = list(_entries(index))
+    # Where each name is read as a value (a `field` entry), by its field symbol.
+    reads: dict[str, list[tuple[str, tuple[int, int] | None]]] = {}
+    for method, entry, at, _ in entries:
+        if entry.get("kind") == "field" and entry.get("symbol") is not None:
+            reads.setdefault(bare_descriptor(str(entry["symbol"])), []).append((method, at))
+    for method, entry, at, field in entries:
         kind = entry.get("kind")
         symbol = entry.get("symbol")
         if symbol is None:
@@ -826,9 +836,45 @@ def _handed_on_as_values(
                 and member_name(bare) in dispatch.declared_names.get(owner, ())
             ):
                 function = (owner, member_name(bare))
-        if function is not None and (at is None or not uses.followed(method, *at, set())):
-            found.add(function)
+        if function is None:
+            continue
+        if at is not None and uses.followed(method, *at, set(), function):
+            continue
+        if (
+            at is None
+            and field is not None
+            and _binds_a_name(method, field, entry)
+            and all(
+                where is not None and uses.followed(reader, *where, set(), function)
+                for reader, where in reads.get(field, ())
+            )
+        ):
+            continue
+        found.add(function)
     return found
+
+
+def _binds_a_name(writer: str, field: str, entry: Mapping[str, Any]) -> bool:
+    """Whether a write is a module's or a class's body binding one of its own names to a
+    function as it is (`from .a import f`, `b = a`)."""
+    bare = bare_descriptor(writer)
+    return (
+        method_name(bare) == "<clinit>"
+        and owner_of(bare) == owner_of(field)
+        and entry.get("kind") in ("field", "lambda")
+        and not entry.get("captures")
+    )
+
+
+def _stated(catalogs: Sequence[Catalog]) -> frozenset[tuple[str, str, str, int]]:
+    """The calls a value model states change nothing of the value at one argument and hand
+    it nowhere (`hand_off_effects` with no `binds`, `refuses` or `hands_to`, D02 §1f), in a
+    site's own spelling: `setattr(f, name, v)` at `f`. The same on every catalog."""
+    return frozenset(
+        (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))
+        for e in (catalogs[0].hand_off_effects if catalogs else ())
+        if not e.get("binds") and not e.get("refuses") and not e.get("hands_to")
+    )
 
 
 def _unread_sites(workspace: Workspace) -> frozenset[tuple[str, int]]:
@@ -841,17 +887,30 @@ def _unread_sites(workspace: Workspace) -> frozenset[tuple[str, int]]:
     )
 
 
+# What `_Uses._kept` answers for a parameter its body hands back as it is.
+_RETURNED = "returned"
+
+
 class _Uses:
     """Whether a value handed to a call is read where it goes: every body the call reaches
     is module code, and there the parameter that receives it is only called, or handed on
-    the same way (a nested function's capture of it included). A field write of it (as it is,
-    or in a list or a tuple written there), a return, a list or a merge holding it, or any call
-    to code not read, is not followed. Known limit: a dict written in place (`{'k': fn}`) is
-    not seen, since the scanner keeps only the dict's type."""
+    the same way (a nested function's capture of it included), or handed back as it is to a
+    caller that writes it to the function's own name (a decorator: `@callback def f`), or
+    handed to a call a value model states hands it nowhere (`setattr(f, name, v)` at `f`). A
+    field write of it (as it is, or in a list or a tuple written there), any other use of a
+    returned value, a list or a merge holding it, or any call to code not read, is not
+    followed. Known limit: a dict written in place (`{'k': fn}`) is not seen, since the
+    scanner keeps only the dict's type."""
 
-    def __init__(self, index: ValueIndex, unread: frozenset[tuple[str, int]]) -> None:
+    def __init__(
+        self,
+        index: ValueIndex,
+        unread: frozenset[tuple[str, int]],
+        stated: frozenset[tuple[str, str, str, int]] = frozenset(),
+    ) -> None:
         self._index = index
         self._unread = unread
+        self._stated = stated
         self._sites: dict[str, list[tuple[int, Mapping[str, Any]]]] = {}
         for (method, ordinal), site in index.sites.items():
             self._sites.setdefault(method, []).append((ordinal, site))
@@ -860,46 +919,99 @@ class _Uses:
             for entries in index.writers.values()
             for method, parameter in entries
         }
-        # Each method's field writes of a written value (`self.items = [fn]`).
-        self._written: dict[str, list[Mapping[str, Any]]] = {}
-        for writes in (*index.constants.values(), *index.produced.values()):
-            for writer, entry in writes:
-                if writer:
-                    self._written.setdefault(writer, []).append(entry)
+        # Each method's field writes of a written value (`self.items = [fn]`), with the field.
+        self._written: dict[str, list[tuple[str, Mapping[str, Any]]]] = {}
+        for held in (index.constants, index.produced):
+            for field, writes in held.items():
+                for writer, entry in writes:
+                    if writer:
+                        self._written.setdefault(writer, []).append((field, entry))
 
-    def followed(self, method: str, ordinal: int, slot: int, seen: set[tuple[str, int]]) -> bool:
+    def followed(
+        self,
+        method: str,
+        ordinal: int,
+        slot: int,
+        seen: set[tuple[str, int]],
+        function: tuple[str, str],
+    ) -> bool:
         captured = self._index.captured_as.get((method, ordinal, slot))
         if captured is not None:
-            return self._kept(*captured, seen)
+            return self._kept(*captured, seen, function) is True
+        site = self._index.sites.get((method, ordinal)) or {}
+        if (str(site.get("owner")), str(site.get("name")), str(site.get("descriptor")), slot) in (
+            self._stated
+        ):
+            # A call a value model states changes nothing of the value and hands it nowhere.
+            return True
         callees = self._index.callees.get((method, ordinal))
         if not callees or (method, ordinal) in self._unread:
             return False
         for callee in callees:
             parameter = self._index.parameter_of(method, ordinal, callee, slot)
-            if parameter is None or not self._kept(callee, parameter, seen):
+            kept = False if parameter is None else self._kept(callee, parameter, seen, function)
+            if kept == _RETURNED:
+                if not self._names_itself(method, ordinal, function):
+                    return False
+            elif kept is not True:
                 return False
         return True
 
-    def _kept(self, body: str, parameter: int, seen: set[tuple[str, int]]) -> bool:
+    def _kept(
+        self, body: str, parameter: int, seen: set[tuple[str, int]], function: tuple[str, str]
+    ) -> bool | str:
+        """True where `body` only calls its `parameter` or hands it on followed; `_RETURNED`
+        where it also hands it back as it is; False otherwise."""
         if (body, parameter) in seen:
             return True
         seen.add((body, parameter))
         if (body, parameter) in self._stored or any(
-            _holds(entry, parameter)
-            for entry in (
-                *(entry for _, entry in self._index.returned_values.get(body, ())),
-                *self._written.get(body, ()),
-            )
+            _holds(entry, parameter) for _, entry in self._written.get(body, ())
+        ):
+            return False
+        returned = [entry for _, entry in self._index.returned_values.get(body, ())]
+        if any(
+            _holds(entry, parameter) and not _is_parameter(entry, parameter) for entry in returned
         ):
             return False
         for ordinal, site in self._sites.get(body, ()):
             for slot, argument in enumerate(site.get("arguments") or []):
                 if _is_parameter(argument, parameter):
-                    if not self.followed(body, ordinal, slot, seen):
+                    if not self.followed(body, ordinal, slot, seen, function):
                         return False
                 elif _holds(argument, parameter):
                     return False
-        return True
+        return _RETURNED if any(_is_parameter(entry, parameter) for entry in returned) else True
+
+    def _names_itself(self, method: str, ordinal: int, function: tuple[str, str]) -> bool:
+        """Whether the result of the call at `(method, ordinal)` goes only to the function's
+        own name (`f = dec(f)`, what `@dec` makes), so the name still holds the function."""
+        site = self._index.sites.get((method, ordinal)) or {}
+        result = site.get("result")
+        if result is None:
+            return False
+        own = f"{function[0]}{function[1]}."
+        if any(
+            _holds_value(argument, result)
+            for _, other in self._sites.get(method, ())
+            for argument in other.get("arguments") or []
+        ) or any(
+            _holds_value(entry, result) for _, entry in self._index.returned_values.get(method, ())
+        ):
+            return False
+        named = [
+            field for field, entry in self._written.get(method, ()) if _holds_value(entry, result)
+        ]
+        return bool(named) and all(bare_descriptor(field) == own for field in named)
+
+
+def _holds_value(entry: Mapping[str, Any], value: int) -> bool:
+    """Whether `entry` is the value `value` of its method, or holds it in a list or a merge."""
+    return (entry.get("kind") != "parameter" and entry.get("source") == value) or any(
+        isinstance(inner, Mapping) and _holds_value(inner, value)
+        for key in ("elements", "candidates")
+        for inner in entry.get(key) or []
+    )
 
 
 def _is_parameter(entry: Mapping[str, Any], parameter: int) -> bool:
@@ -917,23 +1029,23 @@ def _holds(entry: Mapping[str, Any], parameter: int) -> bool:
 
 def _entries(
     index: ValueIndex,
-) -> Iterator[tuple[str, Mapping[str, Any], tuple[int, int] | None]]:
+) -> Iterator[tuple[str, Mapping[str, Any], tuple[int, int] | None, str | None]]:
     """Every argument-grammar entry the index holds, nested ones too, with the method it is
-    read in (a field write naming no method is read in none, `""`) and, for an argument at
-    the top level, its site's ordinal and its slot."""
+    read in (a field write naming no method is read in none, `""`); for an argument at the
+    top level, its site's ordinal and its slot; for a field write's own value, the field."""
     for (method, ordinal), site in index.sites.items():
         for slot, argument in enumerate(site.get("arguments") or []):
-            yield method, argument, (ordinal, slot)
+            yield method, argument, (ordinal, slot), None
             for _, inner in list(_nested(method, argument))[1:]:
-                yield method, inner, None
+                yield method, inner, None, None
     for method, returns in index.returned_values.items():
         for _, entry in returns:
             for _, inner in _nested(method, entry):
-                yield method, inner, None
-    for writes in index.constants.values():
+                yield method, inner, None, None
+    for field, writes in index.constants.items():
         for writer, entry in writes:
-            for _, inner in _nested(writer or "", entry):
-                yield writer or "", inner, None
+            for at, (_, inner) in enumerate(_nested(writer or "", entry)):
+                yield writer or "", inner, None, (field if at == 0 else None)
 
 
 def _nested(method: str, entry: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, Any]]]:

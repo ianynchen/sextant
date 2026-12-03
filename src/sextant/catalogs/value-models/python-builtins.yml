@@ -1,0 +1,19 @@
+id: python-builtins
+displayName: What Python's builtin functions do to a value handed to them
+
+# WHAT THIS FILE IS (D02 §1f, `hand_off_effects`). A value handed to a call whose body is not
+# read is unknown (rule 2) unless an entry here states what the call does to it, measured in
+# `scripts/probes/python_builtins_setattr_rules.md`.
+#
+# `setattr(obj, name, value)` at its FIRST argument: it does not call the object, returns
+# None, and hands the object nowhere; a function marked this way (`@callback` in Home
+# Assistant: `setattr(func, "_hass_callback", True)`) is the same function after it. No
+# entry for the third argument: the value set there IS kept on the object, and a later read
+# of the attribute may run it, so it stays unknown.
+
+hand_off_effects:
+  - owner: builtins
+    method: setattr
+    descriptor: "(*)"
+    arg: arg0
+    by: scripts/probes/python_builtins_setattr_rules.md
