@@ -30,7 +30,9 @@ the repository root (`mall-admin.json` is the first to need any of them):
   Maven build, and `maven`/`jdk` are unused. `--frozen` never re-resolves, so the environment
   is the lock's. **`lock`**, with it, names a sidecar lock under `field-expectations/` for an
   upstream that commits none (`py-dispatch.uv.lock`): it is copied into the module as an
-  untracked `uv.lock`, which `_checkout`'s `--untracked-files=no` ignores. **`python`**
+  untracked `uv.lock`, which `_checkout`'s `--untracked-files=no` ignores; where the upstream
+  tracks a `uv.lock` the pin tool cannot use (`py-socorro`: locked for Linux x86-64 alone), the
+  sidecar replaces it for the sync and the tracked file is put back after. **`python`**
   is the interpreter series handed to `uv sync --python` where the machine default has no wheel
   for a locked package (`py-dispatch`: `thinc` has none for 3.13 and its source build fails).
   `"none"` is a Python upstream read with no installed environment (`py-home-assistant`:
@@ -253,9 +255,22 @@ def _ensure_environment(module: Path, lock: str | None, python: str | None = Non
     sidecar `lock` (an upstream with none of its own) IS the resolution and is copied in first.
     `--no-install-project`: the upstream's own package is the thing Sextant reads, not
     something to build. Idempotent and quick when current, so no skip logic. Offline first,
-    online once — this is the one step allowed to reach the network."""
+    online once — this is the one step allowed to reach the network.
+
+    A sidecar that replaces a lock the upstream TRACKS (Mozilla's, locked for Linux x86-64
+    alone, which `uv sync` refuses on any other machine) is put back after the sync, so the
+    next run's `_checkout` finds a clean tree."""
+    tracked = lock is not None and bool(_run(["git", "ls-files", "uv.lock"], cwd=module).stdout)
     if lock is not None:
         shutil.copyfile(EXPECTATIONS_DIR / lock, module / "uv.lock")
+    try:
+        _sync(module, python)
+    finally:
+        if tracked:
+            _run(["git", "checkout", "--", "uv.lock"], cwd=module)
+
+
+def _sync(module: Path, python: str | None) -> None:
     sync = ["uv", "sync", "--frozen", "--no-install-project"]
     if python is not None:
         sync += ["--python", python]

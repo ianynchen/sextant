@@ -345,4 +345,42 @@ def test_ensure_environment_copies_the_sidecar_lock_and_syncs_frozen(
     field_check._ensure_environment(module, "x.uv.lock")
 
     assert (module / "uv.lock").read_text(encoding="utf-8") == "locked\n"
-    assert calls == [["uv", "sync", "--frozen", "--no-install-project", "--offline"]]
+    assert calls == [
+        ["git", "ls-files", "uv.lock"],
+        ["uv", "sync", "--frozen", "--no-install-project", "--offline"],
+    ]
+
+
+def test_a_sidecar_that_replaces_a_tracked_lock_is_used_for_the_sync_and_put_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """An upstream whose tracked lock `uv sync` refuses here syncs from the sidecar, and the
+    tree is clean afterwards, so the next run's `_checkout` does not refuse it."""
+    expectations = tmp_path / "expectations"
+    expectations.mkdir()
+    (expectations / "x.uv.lock").write_text("sidecar\n", encoding="utf-8")
+    module = tmp_path / "module"
+    module.mkdir()
+    _git(["init", "-q"], module)
+    _git(["config", "user.email", "test@example.com"], module)
+    _git(["config", "user.name", "test"], module)
+    (module / "uv.lock").write_text("upstream\n", encoding="utf-8")
+    _git(["add", "uv.lock"], module)
+    _git(["commit", "-q", "-m", "lock"], module)
+    synced_with: list[str] = []
+    real_run = field_check._run
+
+    def fake_run(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        if argv[0] == "uv":
+            synced_with.append((cwd / "uv.lock").read_text(encoding="utf-8"))
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return real_run(argv, cwd)
+
+    monkeypatch.setattr(field_check, "EXPECTATIONS_DIR", expectations)
+    monkeypatch.setattr(field_check, "_run", fake_run)
+
+    field_check._ensure_environment(module, "x.uv.lock")
+
+    assert synced_with == ["sidecar\n"]
+    assert (module / "uv.lock").read_text(encoding="utf-8") == "upstream\n"
+    assert _git(["status", "--porcelain"], module) == ""

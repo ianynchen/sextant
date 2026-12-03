@@ -1,0 +1,30 @@
+{
+  "repo": "py-rag-playground",
+  "remote": "https://github.com/google/rag-playground",
+  "commit": "0980dcc9075de8b45016aeea6d6cd49b9c3a3bae",
+  "module": "backend",
+  "build": "uv",
+  "python": "3.11",
+  "lock": "py-rag-playground.uv.lock",
+  "uv": "py-rag-playground.uv.lock was generated once with uv 0.13.12 on 2026-12-02 from a throwaway pyproject.toml whose dependencies are backend/requirements.txt verbatim (172 pins, 176 packages; Python 3.11 as backend/Dockerfile): the upstream commits no pyproject.toml and no lock in backend/.",
+  "notes": "Pinned 2026-12-02 for Python Pub/Sub (the client). Hand-written from the code before the run: one outbound pubsub row, utils/pubsub_index_utils.py publish_message, `publisher.publish(topic_path, ...)` on a module-level PublisherClient() with `topic_path = publisher.topic_path(PROJECT_ID, TOPIC_ID)`, TOPIC_ID from a configuration dict (`pubsub_config.get(\"topic_id\")`, a lookup by key, not supported), so not read. Sextant gives that row, `unresolved`. The Beam pipeline in backend/data_processing_pipeline_beam/ is its own module (since 2026-12-02 its requirements.txt marks it) with its own environment, which this pin does not install; radio-transcription pins the Beam forms. backend/pubsub_trigger_service is a Cloud Function (no row, spec non-goal). The 4 inbound http rows are the FastAPI routes, Sextant own output, spot-checked against backend/routers.",
+  "endpoints": {
+    "inbound": {
+      "http": 4
+    },
+    "outbound": {
+      "pubsub": 1
+    }
+  },
+  "routes": {
+    "inbound": [
+      "GET /retrieval/index-names",
+      "POST /index/get-index-request",
+      "POST /index/trigger-indexing-job",
+      "POST /retrieval/compare-retrieval-results"
+    ],
+    "outbound": [
+      "pubsub (unresolved)"
+    ]
+  }
+}

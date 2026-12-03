@@ -1,0 +1,64 @@
+{
+  "repo": "py-radio-transcription",
+  "remote": "https://github.com/watch-duty/radio-transcription",
+  "commit": "cc8b2875d1b3da220e74af485295f39f9b5ee97c",
+  "build": "uv",
+  "python": "3.13",
+  "notes": "Pinned 2026-12-02 for Python Pub/Sub (google-cloud-pubsub client and Apache Beam). The root module is analysed: its setuptools `packages.find include = [\"backend*\"]` makes the workspace members part of it, and the project imports its own files by the full package path (`backend.pipeline...`), which resolves from the root and not from a member module (known gap, a member module whose code imports its own files by the full package path). The upstream commits its uv.lock; `uv sync --frozen` installs the whole workspace (apache-beam 2.75.0, google-cloud-pubsub 2.37.0). Hand-written from the code before the run, compared row by row: 1 inbound and 8 outbound pubsub rows, every one `unresolved` (names from pipeline options, environment variables handed through constructors, `output_topic.split(\"/\")[-1]`, a function handed on as a value): segmentation/orchestration.py get_pipeline, ReadFromPubSub(subscription=options.input_subscription) inbound and WriteToPubSub(topic=...) twice outbound; common/gcp_helper.py publish_audio_chunk_sync (a parameter typed PublisherClient) and publish_audio_chunk (pubsub_client.get_publisher(), the class imported under TYPE_CHECKING); normalization/processor.py _publish_downstream and _publish_dlq (the field written `publisher or pubsub_v1.PublisherClient()`); transcription/processor.py _publish_egress (a field from a typed parameter); evaluation/processor.py process_event (self.publisher.get_publisher().publish). Sextant gives the same 9 rows; no `resolved` Pub/Sub row. The 32 outbound http rows are Sextant's own output, not reviewed row by row.",
+  "endpoints": {
+    "inbound": {
+      "pubsub": 1
+    },
+    "outbound": {
+      "http": 32,
+      "pubsub": 8
+    }
+  },
+  "routes": {
+    "inbound": [
+      "pubsub (unresolved)"
+    ],
+    "outbound": [
+      "DELETE <host>/api/v1/feeds/{feed_id}",
+      "DELETE <host>/api/v1/feeds/{feed_id}",
+      "DELETE <host>/api/v1/rules/{rule_id}",
+      "GET (unresolved)",
+      "GET (unresolved)",
+      "GET (unresolved)",
+      "GET (unresolved)",
+      "GET (unresolved)",
+      "GET /feeds/v1/feeds/",
+      "GET <host>/api/v1/feeds",
+      "GET <host>/api/v1/feeds",
+      "GET <host>/api/v1/rules",
+      "GET <host>/v1/audio_segments",
+      "POST ${NOTIFICATION_ENDPOINT:-}",
+      "POST (unresolved)",
+      "POST (unresolved)",
+      "POST (unresolved)",
+      "POST /common/v1/auth",
+      "POST /v1/feeds/{}/deactivate",
+      "POST <host>/api/v1/feeds",
+      "POST <host>/api/v1/feeds",
+      "POST <host>/api/v1/feeds",
+      "POST <host>/api/v1/feeds/{feed_id}/deactivate",
+      "POST <host>/api/v1/feeds/{feed_id}/deactivate",
+      "POST <host>/api/v1/feeds/{feed_id}/reset",
+      "POST <host>/api/v1/rules",
+      "POST <host>/v1/audio_segments",
+      "POST <host>/v1/audio_segments",
+      "POST <host>/v1/audio_segments/{audio_segment_id}/annotations",
+      "POST <host>/v1/audio_segments/{audio_segment_id}/annotations",
+      "POST http://${FEEDS_API_HOST:-localhost:8089}/v1/feeds",
+      "POST http://${PUBSUB_EMULATOR_HOST}/v1/${TRANSCRIPTION_TOPIC}:publish",
+      "pubsub (unresolved)",
+      "pubsub (unresolved)",
+      "pubsub (unresolved)",
+      "pubsub (unresolved)",
+      "pubsub (unresolved)",
+      "pubsub (unresolved)",
+      "pubsub (unresolved)",
+      "pubsub (unresolved)"
+    ]
+  }
+}
