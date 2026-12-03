@@ -22,8 +22,9 @@ def libraries(orders_pubsub_env) -> tuple[LibraryRoot, ...]:
     return tuple(LibraryRoot(name, version, site) for name, version in _LOCKED_PUBSUB.items())
 
 
-def _rows(tmp_path, libraries, body: str, catalog_id: str = "google-cloud-pubsub"):
-    workspace = _resolved(tmp_path, libraries, {"main.py": body}, locked=_LOCKED_PUBSUB)
+def _rows(tmp_path, libraries, body: str | dict[str, str], catalog_id: str = "google-cloud-pubsub"):
+    files = {"main.py": body} if isinstance(body, str) else body
+    workspace = _resolved(tmp_path, libraries, files, locked=_LOCKED_PUBSUB)
     return sorted(
         (
             row["direction"],
@@ -136,6 +137,121 @@ def test_a_subscription_built_in_a_with_block_is_read(tmp_path, libraries):
         + "def receive():\n    with pubsub_v1.SubscriberClient() as s:\n"
         + "        s.pull(subscription=s.subscription_path('p', 'sub'))\n",
     ) == [("inbound", "sub", "app/main#receive", "resolved")]
+
+
+# ---- a client held in a field the code types (radio-transcription's forms; ruled 2026-12-02) ----
+
+_PROCESSOR_INIT = (
+    "class Processor:\n"
+    "    def __init__(self, *, output_topic: str, publisher: {annotation}):\n"
+    "        self.output_topic = output_topic\n"
+    "        self.publisher = {value}\n"
+)
+
+
+def test_a_field_written_from_a_typed_parameter_holds_the_written_type(tmp_path, libraries):
+    """`transcription/processor.py`: nothing in the module constructs the class; the
+    parameter's written type is the field's type, as for a direct read of the parameter."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + _PROCESSOR_INIT.format(annotation="pubsub_v1.PublisherClient", value="publisher")
+        + "    def send(self, data):\n        self.publisher.publish(self.output_topic, data)\n",
+    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
+
+
+def test_a_field_written_from_a_typed_parameter_or_a_construction_holds_both(tmp_path, libraries):
+    """`normalization/processor.py`: `publisher or PublisherClient()`; the caller leaves the
+    parameter at `None`, which `or` never hands on."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + _PROCESSOR_INIT.format(
+            annotation="pubsub_v1.PublisherClient | None = None",
+            value="publisher or pubsub_v1.PublisherClient()",
+        )
+        + "    def send(self, data):\n        self.publisher.publish(self.output_topic, data)\n"
+        + "Processor(output_topic=os.environ['TOPIC']).send(b'x')\n",
+    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
+
+
+_PUBSUB_CLIENT = (
+    "class PubSubClient:\n"
+    "    def __init__(self) -> None:\n"
+    "        self._publisher: pubsub_v1.PublisherClient | None = None\n"
+    "    def get_publisher(self) -> pubsub_v1.PublisherClient:\n"
+    "        if self._publisher is None:\n"
+    "            self._publisher = pubsub_v1.PublisherClient()\n"
+    "        return self._publisher\n"
+)
+
+
+def test_a_project_getter_on_a_typed_field_gives_its_written_return(tmp_path, libraries):
+    """`evaluation/processor.py`: `self.publisher.get_publisher().publish(...)`, the field
+    from a parameter typed with a project class whose lazy getter declares its return."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + _PUBSUB_CLIENT
+        + _PROCESSOR_INIT.format(annotation="PubSubClient", value="publisher")
+        + "    def send(self, data):\n"
+        + "        self.publisher.get_publisher().publish(self.output_topic, data)\n",
+    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
+
+
+def test_a_getter_on_a_parameter_typed_under_type_checking_gives_its_written_return(
+    tmp_path, libraries
+):
+    """`common/gcp_helper.py`: the parameter's class imported under `if TYPE_CHECKING:` from
+    another file, its lazy getter read on an object nothing in the module constructs."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        {
+            "clients/__init__.py": "",
+            "clients/pubsub_client.py": "from google.cloud import pubsub_v1\n" + _PUBSUB_CLIENT,
+            "main.py": "from __future__ import annotations\n"
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from app.clients.pubsub_client import PubSubClient\n"
+            "def publish_chunk(pubsub_client: PubSubClient, topic_path: str, data: bytes):\n"
+            "    publisher = pubsub_client.get_publisher()\n"
+            "    publisher.publish(topic_path, data)\n",
+        },
+    ) == [("outbound", None, "app/main#publish_chunk", "unresolved")]
+
+
+def test_a_getter_wrapped_by_a_decorator_that_keeps_its_type_gives_its_written_return(
+    tmp_path, libraries
+):
+    """`transcription/main.py`: the container's lazy getter is `@fork_checked`, written
+    `(func: F) -> F`, so the call still returns what the getter declares."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "from typing import Any, Callable, cast\n"
+        + "def fork_checked[F: Callable[..., Any]](func: F) -> F:\n"
+        + "    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:\n"
+        + "        return func(self, *args, **kwargs)\n"
+        + "    return cast('F', wrapper)\n"
+        + "class Container:\n"
+        + "    def __init__(self):\n        self._publisher = None\n"
+        + "    @fork_checked\n"
+        + "    def get_publisher(self) -> pubsub_v1.PublisherClient:\n"
+        + "        if self._publisher is None:\n"
+        + "            self._publisher = pubsub_v1.PublisherClient()\n"
+        + "        return self._publisher\n"
+        + "    @fork_checked\n"
+        + "    def get_processor(self):\n"
+        + "        return Processor(output_topic=os.environ['TOPIC'], publisher=self.get_publisher())\n"
+        + _PROCESSOR_INIT.format(annotation="pubsub_v1.PublisherClient", value="publisher")
+        + "    def send(self, data):\n        self.publisher.publish(self.output_topic, data)\n"
+        + "Container().get_processor().send(b'x')\n",
+    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
 
 
 @pytest.mark.declines("google-cloud-pubsub")

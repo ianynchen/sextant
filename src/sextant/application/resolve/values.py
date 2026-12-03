@@ -4800,6 +4800,8 @@ class _Walk:
         if not isinstance(candidates, list) or not candidates:
             return _only(trail, _unresolved(NON_ENUMERABLE))
         root = self._root_of(candidates, method)
+        if root is None and self._declared_types:
+            return self._typed_candidates(candidates, method, origin, trail, frames)
         if root is None:
             passed = self._passed_through(candidates, method, trail, frames)
             if passed is not None:
@@ -4812,6 +4814,26 @@ class _Walk:
             )
             for crossed, answer in self._entry(root, method, origin, trail, frames)
         )
+
+    def _typed_candidates(
+        self,
+        candidates: "list[Mapping[str, Any]]",
+        method: str,
+        origin: _Position,
+        trail: _Trail,
+        frames: "_Frames",
+    ) -> tuple[_Reached, ...]:
+        """For the type reader, a merge with no root holds what each candidate holds, each on
+        its own path (ruled 2026-12-02: `publisher or PublisherClient()` holds the parameter's
+        type and the class built). A candidate that is `None` is not the value where another
+        candidate gives one: `a or b` never hands on a `None` `a`."""
+        reached = [
+            one
+            for candidate in candidates
+            for one in self._entry(candidate, method, origin, trail, frames)
+        ]
+        valued = [one for one in reached if not (one[1].kind == ABSENT and one[1].null)]
+        return tuple(dict.fromkeys(valued or reached))
 
     def _branched(
         self,
@@ -6585,8 +6607,9 @@ class _Walk:
         owner: str | None = None,
     ) -> tuple[_Reached, ...]:
         """For the type reader, each return path of `callee` the body answers with no type
-        answered instead with the type the method declares (`_declared_answers`): the body's
-        own answer stays wherever it names a type, a function or `None`. Every other reader
+        answered instead with the type the method declares (`_declared_answers`), an
+        `external` path too (ruled 2026-12-02: a written return is the result's type): the
+        body's own answer stays wherever it names a type, a function or `None`. Every other reader
         gets `reached` as it is. Only a call that names the method takes its declaration: a
         `__call__` that reaches a function's body through a value (a wrapper a decorator made,
         ruling R29) gives what the wrapper returns, which the function does not declare."""
@@ -6604,11 +6627,11 @@ class _Walk:
             declared = self._declared_answers(
                 row, None if named is None else str(named), bare_descriptor(callee)
             )
+            # A written return is the result's type for the owner of a call (ruled
+            # 2026-12-02): it replaces the open path, `external` included.
             if declared:
                 found.extend((path, one) for one in declared)
-            if not declared or answer.reason == EXTERNAL:
-                # A path the body answers from code not scanned (`return Mock()`) is an answer
-                # of its own: it stays beside the declaration, which may not hold for it.
+            else:
                 found.append((path, answer))
         return tuple(found)
 
@@ -6637,7 +6660,8 @@ class _Walk:
                 written = self._mapped(written, owner, declaring)
         if written is None or body is None:
             return ()
-        if f"{owner_of(body)}{name}." in self._index.static_fields:
+        decorated = f"{owner_of(body)}{name}."
+        if decorated in self._index.static_fields and not self._keeps_type(decorated):
             # A decorated name holds what its decorators made (`f = dec(f)`, design
             # 2026-11-06-reading-decorators §3e): its call is that value's, which the
             # function's own declaration does not describe.
@@ -6645,6 +6669,44 @@ class _Walk:
         return tuple(
             Answer(kind=LITERAL, value=member, literal_kind=SYMBOL, declared=True)
             for member in declared_classes_of(self._index, written)
+        )
+
+    def _keeps_type(self, decorated: str) -> bool:
+        """Whether every write of the decorated name `decorated` is a decorator call whose
+        decorator is written to return the type of what it takes (`def d[F](f: F) -> F`,
+        ruled 2026-12-02), applied to the function or to another such call: the function's
+        own declaration still describes the name's call."""
+        if self._index.writers.get(decorated) or self._index.constants.get(decorated):
+            return False
+        produced = self._index.produced.get(decorated, ())
+        return bool(produced) and all(
+            self._keeping_call(writer, entry) for writer, entry in produced
+        )
+
+    def _keeping_call(self, method: str, entry: Mapping[str, Any]) -> bool:
+        source = entry.get("source")
+        ordinals = () if source is None else self._index.producers.get((method, int(source)), ())
+        site = None if not ordinals else self._index.sites.get((method, min(ordinals)))
+        if site is not None:
+            self._depends((READ_CALLEES, (method, min(ordinals))))
+        callees = () if site is None else self._index.callees.get((method, min(ordinals)), ())
+        arguments = [] if site is None else site.get("arguments") or []
+        if not callees or len(arguments) != 1:
+            return False
+        for callee in callees:
+            written = self._index.declared_returns.get(bare_descriptor(callee))
+            taken = self._index.declared_parameters.get((callee, 0))
+            variable = None if written is None else written.get("symbol")
+            if (
+                not isinstance(variable, str)
+                or is_type_descriptor(variable)
+                or taken is None
+                or taken.get("symbol") != variable
+            ):
+                return False
+        (argument,) = arguments
+        return argument.get("kind") == "lambda" or (
+            argument.get("kind") == UNRESOLVED and self._keeping_call(method, argument)
         )
 
     def _through_receiver(
@@ -7450,10 +7512,11 @@ class _Walk:
     ) -> tuple[_Reached, ...]:
         """For the type reader, each path the callers of parameter `index` of `method` leave
         with no value — none calls it, or the path ends `external`, `not_readable`,
-        `non_enumerable`, `cycle` or any other reason but `escapes` — keeps its row and gains
-        the classes the parameter is written to hold beside it, `declared` (ruling R40, OI-324
-        part 2 round 3): the written type is the code's own statement, and replaces nothing;
-        the callers' values come first, path by path (`repo: Base` given a `Sub()` is a `Sub`).
+        `non_enumerable`, `cycle` or any other reason but `escapes` — is answered instead by
+        the classes the parameter is written to hold, `declared` (ruling R40, OI-324 part 2
+        round 3; for the owner of a call the written type is the type, ruled 2026-12-02, as
+        the scanner reads a parameter it names); the callers' values come first, path by path
+        (`repo: Base` given a `Sub()` is a `Sub`).
         An `escapes` path has a value, changed after it was made, and gains nothing. A written
         type naming no class the workspace knows adds nothing. The written type holds on every
         path into the parameter, so it is one row per class on the parameter's own path, not one
@@ -7471,7 +7534,14 @@ class _Walk:
         )
         if not declared:
             return reached
-        return (*reached, *((trail, one) for one in declared))
+        # For the owner of a call the written type IS the type (ruled 2026-12-02), as the
+        # scanner reads a parameter it names: it replaces each open path.
+        kept = tuple(
+            (path, answer)
+            for path, answer in reached
+            if answer.kind != UNRESOLVED or answer.reason == ESCAPES
+        )
+        return (*kept, *((trail, one) for one in declared))
 
     def _through_descriptors(
         self, written_ones: list[str], reached: list[_Reached]
@@ -7993,6 +8063,10 @@ class _Walk:
                 # other name's alternative writes are alternatives here too (OI-517).
                 members += sum(1 for path, _ in held if _through_element(path, here))
                 reached.extend(held)
+            elif entry.get("kind") == "merge" and writer is not None and self._declared_types:
+                # The type reader reads a merge written to the binding as it reads one passed
+                # on (`_typed_candidates`, ruled 2026-12-02).
+                reached.extend(self._entry(entry, writer, (_BINDING, symbol, writer), here, frames))
             elif entry.get("kind") == "array" and writer is not None:
                 if symbol in self._index.changed_lists:
                     reached.append((here, _unresolved(ESCAPES)))

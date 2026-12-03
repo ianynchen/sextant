@@ -248,8 +248,8 @@ not read from one: a call syntax makes (`__call__`, `__getitem__`, `__iter__`, `
 class and an instance differ there (ruling R37) — `not_readable`, with a detail; the call of a
 decorated name, which is its decorators' result; and a function reached through a `__call__`
 on a value, whose result is the wrapper's. A path whose body answers from code not scanned
-(`return Mock()`, `external`) keeps that answer beside the declared rows, so the site is
-`partial`: the declaration may not hold on it. **A return written `Self`** is the class the call
+(`return Mock()`, `external`) is answered by the declared rows (until 2026-12-02 it stood beside
+them, `partial`). **A return written `Self`** is the class the call
 was made through, on each path: the owner the walk bound for the receiver (`Order.from_session
 (s)` is an `Order`, though `Order` is another file's class bound by the resolver), or, for a
 call on the method's own receiver (`self.m()`, `cls.m()`), that class and each subclass, one
@@ -258,11 +258,19 @@ answer first**, path by path (round 2; round 1's "a written parameter type is th
 wrong `resolved` where a caller passes a subclass, a structural implementation or a mock, and is
 withdrawn): where any caller path ends with no value — no caller, `external`,
 `not_readable`, `non_enumerable`, `cycle`, any reason but `escapes` (ruling R40, round 3) — that
-path keeps its row and the classes the parameter is written to hold stand beside it, `declared`,
-so the site is `partial`. The written type is the code's own statement and replaces nothing; it
-holds on every path into the parameter, so it is one row per class on the parameter's own path,
+path is answered by the classes the parameter is written to hold, `declared` (until 2026-12-02
+the path kept its row beside them, `partial`). The written type holds on every path into the
+parameter, so it is one row per class on the parameter's own path,
 not one per open path (the path cap counts them). An `escapes` path has a value, changed after
-it was made, and gains nothing. An attribute's declaration answers only where its
+it was made, and gains nothing. **For the owner of a call, a type the code writes is the type
+(ruled 2026-12-02, "the assignment is there, the parameter matches the self property, so the
+type is known")**: the written parameter type replaces each open caller path instead of standing
+beside it, so a field written from a typed parameter is typed with no caller, as the scanner
+types a direct read of the parameter; a written return replaces every path the body leaves with
+no type, `external` (OI-222's object from outside) included, and holds through a decorator
+written to return what it takes (`def d[F](f: F) -> F`); and a `merge` with no root (`a or b`,
+also written to a field) holds what each candidate holds, a `None` candidate left out where
+another gives a value. An attribute's declaration answers only where its
 class is one of the module whose lookup order is read and defines no `__get__` (a descriptor's
 read runs `__get__`, and a library class's methods are not read here). **A class attribute's
 written value is read the same way** (task 9c re-review N1, `_Walk._through_descriptors`): an
