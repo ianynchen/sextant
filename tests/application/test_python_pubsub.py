@@ -87,6 +87,57 @@ def test_a_topic_read_from_the_environment_is_never_resolved(tmp_path, libraries
     assert rows == [("outbound", None, "app/main#send", "unresolved")]
 
 
+def test_a_topic_built_by_topic_path_is_its_second_argument(tmp_path, libraries):
+    """`topic_path` is declared on the library's base class and called through the subclass
+    `PublisherClient`: the walk finds the producer by the call match's rule (spec §4a)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "def send():\n    publisher = pubsub_v1.PublisherClient()\n"
+        + "    publisher.publish(publisher.topic_path('p', 'orders'), b'x')\n",
+    ) == [("outbound", "orders", "app/main#send", "resolved")]
+
+
+def test_a_topic_built_on_a_client_held_in_a_field_is_read(tmp_path, libraries):
+    """Antenna's form: the facts write no owner for `self.publisher.topic_path`; the receiver
+    binding gives it."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class Crash:\n"
+        + "    def __init__(self, project, name):\n"
+        + "        self.publisher = pubsub_v1.PublisherClient()\n"
+        + "        self.topic_path = self.publisher.topic_path(project, name)\n"
+        + "    def send(self, data):\n"
+        + "        self.publisher.publish(self.topic_path, data)\n"
+        + "Crash('p', 'crashes').send(b'x')\n",
+    ) == [("outbound", "crashes", "app/main/Crash#send", "resolved")]
+
+
+def test_a_topic_built_by_a_call_on_the_class_is_read(tmp_path, libraries):
+    """Zentral's form: `topic_path` called on the class, not on a client."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "def send():\n    pubsub_v1.PublisherClient().publish(\n"
+        + "        pubsub_v1.PublisherClient.topic_path('p', 'static'), b'x')\n",
+    ) == [("outbound", "static", "app/main#send", "resolved")]
+
+
+def test_a_subscription_built_in_a_with_block_is_read(tmp_path, libraries):
+    """Tecken's form: the client is the `with` block's target."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "def receive():\n    with pubsub_v1.SubscriberClient() as s:\n"
+        + "        s.pull(subscription=s.subscription_path('p', 'sub'))\n",
+    ) == [("inbound", "sub", "app/main#receive", "resolved")]
+
+
 @pytest.mark.declines("google-cloud-pubsub")
 @pytest.mark.pins("fluent.root-owner-is-the-declared-type")
 def test_publish_and_pull_on_anything_but_the_clients_derive_nothing(tmp_path, libraries):

@@ -148,7 +148,7 @@ from sextant.application.resolve.beans import (
     recipe_calls,
 )
 from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
 from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import (
@@ -1108,6 +1108,14 @@ class ValueIndex:
     markers_kept: Kept[tuple[str, int], tuple[Any, ...]] = dataclass_field(
         default_factory=Kept, compare=False, repr=False
     )
+    # The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
+    # `_Walk._identity_matches`: the owner the receiver binding gives each call whose facts name
+    # none (`bound_positions`), by `(caller, ordinal)`, and the types a call through which runs
+    # an owner's method (`Dispatch.heirs`), by `(owner, name)`.
+    bound_owners: Mapping[tuple[str, int], str] = dataclass_field(default_factory=dict)
+    heirs: Callable[[str, str], Sequence[str]] = dataclass_field(
+        default=lambda owner, name: (), compare=False, repr=False
+    )
     # What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), by method, in
     # `returned_values`' form: read only where a framework hands a parameter what a recipe
     # yields (`_Walk._recipe_runs`). Empty for a JVM module.
@@ -1505,7 +1513,8 @@ def value_index(
     # measurement and the invariant.
     shapes = _Shapes(not_hand_offs=frozenset(not_hand_offs))
     parameter_receivers: dict[tuple[str, int], list[int]] = {}
-    for row in effective_call_sites(workspace):
+    calls = effective_call_sites(workspace)
+    for row in calls:
         method, ordinal = str(row["caller"]), int(str(row["ordinal"]))
         sites[(method, ordinal)] = row
         if row["receiver"] is not None:
@@ -1875,6 +1884,12 @@ def value_index(
             else injected_parameters(workspace, bean_models, value_annotations)
         ),
         dispatch=dispatch,
+        bound_owners={
+            (str(calls[position]["caller"]), int(str(calls[position]["ordinal"]))): owner
+            for owner, positions in bound_positions(workspace).items()
+            for position in positions
+        },
+        heirs=lru_cache(maxsize=None)(dispatch.heirs),
         by_name=by_name,
         call_parameters=call_parameters,
         instance_methods=frozenset(instance_methods),
@@ -6859,7 +6874,14 @@ class _Walk:
                 continue
             if entry.get("method") != row["name"]:
                 continue
-            if owner is not None and row["owner"] != owner:
+            # The call match's rule (spec 2026-12-02 §4a): the owner the facts write, else the
+            # one the binding gives, is the entry's owner or a type that inherits its method.
+            called = row["owner"] or self._index.bound_owners.get(site)
+            if (
+                owner is not None
+                and called != owner
+                and called not in self._index.heirs(owner, row["name"])
+            ):
                 continue
             if arity is not None and len(arguments) != arity:
                 continue

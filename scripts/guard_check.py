@@ -5362,8 +5362,11 @@ GUARDS: dict[str, Guard] = {
                 # `java.net.URI` now is `_identity_matches`' own owner check, so the
                 # guard follows the enforcement.
                 path=_VALUES,
-                find='            if owner is not None and row["owner"] != owner:\n',
-                replace="            if False:  # guard disabled by scripts/guard_check.py\n",
+                # Spec 2026-12-02 §4a widened the check to the call match's rule (the
+                # binding's owner, `Dispatch.heirs`); the mutation still turns it off whole.
+                find="                owner is not None\n                and called != owner\n",
+                replace="                False  # guard disabled by scripts/guard_check.py\n"
+                "                and called != owner\n",
             ),
         ),
     ),
@@ -12252,8 +12255,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_VALUES,
-                find="    for row in effective_call_sites(workspace):\n",
-                replace='    for row in workspace.query("call_sites"):  # guard disabled by '
+                find="    calls = effective_call_sites(workspace)\n",
+                replace='    calls = workspace.query("call_sites")  # guard disabled by '
                 "scripts/guard_check.py\n",
             ),
         ),

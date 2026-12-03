@@ -464,3 +464,10 @@ def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
                 found.setdefault(owner, []).append(position)
     _BOUND[workspace] = (sites, found)
     return found
+
+
+def forget_bound_positions(workspace: Workspace) -> None:
+    """Drops `bound_positions`' answer for `workspace`: `bound_receivers` was rewritten. The
+    value index asks for it while the binding runs (`ValueIndex.bound_owners`), when the
+    table is not yet settled."""
+    _BOUND.pop(workspace, None)

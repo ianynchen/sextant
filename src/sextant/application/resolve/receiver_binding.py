@@ -49,6 +49,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.call_edges import FunctionCalls, record_call_edges
+from sextant.application.resolve.effective_calls import forget_bound_positions
 from sextant.application.resolve.values import (
     ABSENT,
     ESCAPES,
@@ -478,6 +479,7 @@ def _write(
     workspace.derive("bound_receivers_reset")
     if rows:
         workspace.derive("bound_receivers_insert", rows=rows)
+    forget_bound_positions(workspace)
 
 
 def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Walked:
