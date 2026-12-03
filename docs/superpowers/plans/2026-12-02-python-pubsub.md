@@ -269,3 +269,16 @@ Akka catalogs split by owner.
 - [ ] **Step 5:** Independent review of the branch (per-item loop); fix Critical and Major;
   record the rest in Plane (next OI-590 = SEXTANT-583) and in `docs/open-issues.md`.
 - [ ] **Step 6:** Commit; push; open the PR (body ends with the Claude Code line); link it.
+
+## Principles check
+
+Reference: `docs/value-reading-scenarios.md`, and the spec's own Principles check
+(`docs/superpowers/specs/2026-12-02-python-pubsub-design.md`), which maps each code shape to its
+row and its existing mechanism. This plan adds no shape the spec does not list.
+
+| Rule | How the plan follows it |
+|---|---|
+| No new concept without the user | Global Constraints: stop on any new word; only spec §5 (approved) |
+| Follow the call, tell the truth | Task 4 tests the callback as the handler; Review Focus 1-2 forbid a guessed `resolved` |
+| Measured first | Task 1 probes before any catalog |
+| Field pins catch what the suite cannot | Task 3 and Task 6 run the pins |

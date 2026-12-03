@@ -224,6 +224,9 @@ row has no name (rag-playground's form).
 
 ## Principles check
 
+Reference: `docs/value-reading-scenarios.md` ("Find it by role" and the value rows), and the
+Java catalogs named below.
+
 | Shape | Row of the reference | Mechanism |
 |---|---|---|
 | A call that sends to a destination | `spring-pubsub.yml` publish; scenarios "value behind a producer call" | `single_call`, `channel_arg`, `channel_via` |
