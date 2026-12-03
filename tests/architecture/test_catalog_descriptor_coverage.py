@@ -86,7 +86,14 @@ _NO_DESCRIPTOR_KEY_IN_THIS_ENGINE = frozenset(
 # (the Python scanner writes `(*)`). The defect above — two overloads sharing a count — cannot
 # arise; listed by catalog so a JVM catalog can never borrow the exemption.
 _NO_OVERLOADS_IN_THIS_LANGUAGE = frozenset(
-    {"requests", "httpx", "aiohttp", "urllib3", "google-cloud-pubsub"}
+    {
+        "requests",
+        "httpx",
+        "aiohttp",
+        "urllib3",
+        "google-cloud-pubsub",
+        "google-cloud-pubsub-subscribe",
+    }
 )
 
 

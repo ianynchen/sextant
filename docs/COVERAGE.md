@@ -845,7 +845,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 
 <!-- BEGIN GENERATED: coverage_versions -->
 
-**133 of 147 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
+**134 of 148 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
 
 | Catalog | Artifact | Versions read |
 |---|---|---|
@@ -880,6 +880,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 | `flask-restx` | `flask-restx` | 1.3.0 |
 | `flask` | `flask` | 2.1.3, 3.1.3 |
 |  | `werkzeug` | 2.2.3, 3.1.9 |
+| `google-cloud-pubsub-subscribe` | `google-cloud-pubsub` | 2.44.0 |
 | `google-cloud-pubsub` | `google-cloud-pubsub` | 2.44.0 |
 | `google-pubsub-client` | `com.google.cloud:google-cloud-pubsub` | 1.129.3 |
 | `google-pubsub-subscriber` | `com.google.cloud:google-cloud-pubsub` | 1.127.3 |

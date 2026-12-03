@@ -153,3 +153,86 @@ def test_publish_and_pull_on_anything_but_the_clients_derive_nothing(tmp_path, l
         )
         == []
     )
+
+
+# ---- subscribe: the callback is the handler (`catalogs/google-cloud-pubsub-subscribe.yml`) ----
+
+_SUBSCRIBE = "google-cloud-pubsub-subscribe"
+
+
+def _sub_rows(tmp_path, libraries, body: str):
+    return _rows(tmp_path, libraries, _IMPORT + body, _SUBSCRIBE)
+
+
+def test_the_callback_is_the_handler_of_a_subscribe_row(tmp_path, libraries):
+    assert _sub_rows(
+        tmp_path,
+        libraries,
+        "def handle(m): ...\n"
+        "def main():\n    s = pubsub_v1.SubscriberClient()\n"
+        "    s.subscribe(s.subscription_path('p', 'orders-sub'), callback=handle)\n",
+    ) == [("inbound", "orders-sub", "app/main#handle", "resolved")]
+
+
+def test_a_positional_callback_is_the_handler(tmp_path, libraries):
+    assert _sub_rows(
+        tmp_path,
+        libraries,
+        "def handle(m): ...\n"
+        f"def main():\n    s = pubsub_v1.SubscriberClient()\n    s.subscribe('{_SUB}', handle)\n",
+    ) == [("inbound", _SUB, "app/main#handle", "resolved")]
+
+
+def test_a_bound_method_callback_is_the_handler(tmp_path, libraries):
+    assert _sub_rows(
+        tmp_path,
+        libraries,
+        "class Consumer:\n"
+        "    def __init__(self):\n"
+        "        self.client = pubsub_v1.SubscriberClient()\n"
+        f"        self.path = '{_SUB}'\n"
+        "    def callback(self, m): ...\n"
+        "    def run(self):\n"
+        "        self.client.subscribe(self.path, self.callback)\n",
+    ) == [("inbound", _SUB, "app/main/Consumer#callback", "resolved")]
+
+
+def test_a_nested_callback_is_the_handler(tmp_path, libraries):
+    rows = _sub_rows(
+        tmp_path,
+        libraries,
+        "def main():\n    s = pubsub_v1.SubscriberClient()\n"
+        "    def callback(m): ...\n"
+        f"    s.subscribe('{_SUB}', callback=callback)\n",
+    )
+    assert [r[:2] for r in rows] == [("inbound", _SUB)]
+    assert rows[0][2] == "app/main#main$callback"  # the nested function's own symbol
+
+
+def test_a_lambda_callback_is_never_the_calling_method(tmp_path, libraries):
+    rows = _sub_rows(
+        tmp_path,
+        libraries,
+        "def handle(m): ...\n"
+        f"def main():\n    s = pubsub_v1.SubscriberClient()\n    s.subscribe('{_SUB}', callback=lambda m: handle(m))\n",
+    )
+    assert len(rows) == 1
+    assert rows[0][2] != "app/main#main"
+    # The engine names the lambda by its own symbol, the code that runs per message.
+    assert rows[0][2] == "app/main#lambda$main$0"
+
+
+@pytest.mark.declines("google-cloud-pubsub-subscribe")
+@pytest.mark.pins("fluent.root-owner-is-the-declared-type")
+def test_subscribe_on_anything_but_the_subscriber_client_derives_nothing(tmp_path, libraries):
+    """`subscribe` on the module's own class is a call on no Pub/Sub type."""
+    assert (
+        _sub_rows(
+            tmp_path,
+            libraries,
+            "class Bus:\n    def subscribe(self, subscription, callback): ...\n"
+            "def handle(m): ...\n"
+            f"def main():\n    Bus().subscribe('{_SUB}', handle)\n",
+        )
+        == []
+    )
