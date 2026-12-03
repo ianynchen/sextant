@@ -135,3 +135,11 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     slow = [i for i in items if str(Path(i.path).relative_to(root)) in _PIPELINE_FILES]
     fast = [i for i in items if str(Path(i.path).relative_to(root)) not in _PIPELINE_FILES]
     items[:] = slow + fast
+
+
+@pytest.fixture(scope="session")
+def orders_pubsub_env() -> Path:
+    """`fixtures/orders-pubsub`'s own interpreter, from its locked environment (as above)."""
+    root = FIXTURES / "orders-pubsub"
+    fixture_python.synced(root, offline=True)
+    return fixture_python.interpreter(root)

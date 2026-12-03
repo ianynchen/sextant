@@ -273,7 +273,7 @@ def _lambda_arguments(
         if site["receiver"] is not None and site["receiver"] not in reachable:
             continue
         if "channel_arg" in step:
-            url_argument = _arg_at(site["arguments"], step["channel_arg"])
+            url_argument = _first_written(site["arguments"], step["channel_arg"])
         if "body_arg" in step:
             body_argument = _arg_at(site["arguments"], step["body_arg"])
     return url_argument, body_argument, caller
@@ -551,7 +551,9 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             # identity (D02 §2) — `_validate_methods` already refused a row
             # declaring both, so at most one of the two is ever present
             # here.
-            url_argument = _arg_at(arguments, method.get("url_arg", method.get("channel_arg")))
+            url_argument = _first_written(
+                arguments, method.get("url_arg", method.get("channel_arg"))
+            )
             body_argument, body_declared = _body_of(arguments, method.get("body_arg"))
             if _LAMBDA_ARG in method:
                 # THE DESTINATION IS INSIDE THE ARGUMENT (`OI-74`, W57).
@@ -1424,6 +1426,17 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     for. No shipped catalog declares the pair; this refuses the file rather
     than letting the contradiction pick a reader at derive time."""
     for row in rows:
+        if (
+            isinstance(row.get("channel_arg"), list)
+            and {"channel_via", _ADDRESS_ARG_2, _ADDRESS_PARTS} & row.keys()
+        ):
+            raise CatalogError(
+                f"loading catalog {catalog.source}: `{row['name']}` declares a LIST "
+                f"`channel_arg` beside `channel_via`, `{_ADDRESS_ARG_2}` or `{_ADDRESS_PARTS}` "
+                f"— the list reads one destination from the first slot the call writes, and "
+                f"the other three read it from a linked call, pair a second one, or read the "
+                f"text at one position (D02 §2, ruled 2026-12-02)"
+            )
         if "url_arg" in row and "channel_arg" in row:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{row['name']}` declares both "
@@ -2088,7 +2101,11 @@ def _written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
     be it."""
     if reference is None:
         return None
-    slot = argument_slot(site["arguments"] or [], reference)
+    arguments = site["arguments"] or []
+    written = _first_written_reference(arguments, reference, argument_slot)
+    if written is None:
+        return None
+    slot = argument_slot(arguments, written)
     return None if slot is None or slot == UNPACKED_SLOT else slot
 
 
@@ -2343,6 +2360,20 @@ def _verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | N
     return member_name(str(arg["symbol"]))
 
 
+def _first_written_reference(arguments: list[dict[str, Any]], slots: Any, read: Any) -> Any:
+    """The first reference of a LIST of slots the call writes, in the library's own precedence
+    (plan 3 ruling R11; `channel_arg` takes the same list, ruled 2026-12-02), or a single
+    reference as it stands. `read` says what written means (`_arg_at`, `argument_slot`)."""
+    if not isinstance(slots, list):
+        return slots
+    return next((slot for slot in slots if read(arguments, slot) is not None), None)
+
+
+def _first_written(arguments: list[dict[str, Any]], slots: Any) -> dict[str, Any] | None:
+    """The argument the first written slot names, or None where the call writes none."""
+    return _arg_at(arguments, _first_written_reference(arguments, slots, _arg_at))
+
+
 def _body_of(arguments: list[dict[str, Any]], declared: Any) -> tuple[dict[str, Any] | None, bool]:
     """The body a row's `body_arg` reads, and whether the call declares one (ruling I1's
     `declared`).
@@ -2355,11 +2386,8 @@ def _body_of(arguments: list[dict[str, Any]], declared: Any) -> tuple[dict[str, 
     if declared is None:
         return None, False
     if isinstance(declared, list):
-        for slot in declared:
-            found = _arg_at(arguments, slot)
-            if found is not None:
-                return found, True
-        return None, False
+        found = _first_written(arguments, declared)
+        return found, found is not None
     found = _arg_at(arguments, declared)
     if isinstance(declared, dict) and found is None:
         return None, False

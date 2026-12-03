@@ -1,0 +1,32 @@
+id: google-cloud-pubsub-subscribe
+displayName: google-cloud-pubsub (subscribe, the callback is the handler)
+style: fluent
+protocol: pubsub
+direction: inbound
+
+# Every rule below is the library's own, measured by
+# `scripts/probes/google_cloud_pubsub_python_rules.md` against google-cloud-pubsub 2.44.0
+# as the running process reported it.
+
+detect:
+  coordinates: [google-cloud-pubsub]
+
+measured:
+  - { artifact: google-cloud-pubsub, versions: ["2.44.0"], identity: reported,
+      by: scripts/probes/google_cloud_pubsub_python_rules.md }
+
+matches:
+  # RULE: Defining symbols: publish on google.cloud.pubsub_v1.publisher.client.Client; subscribe on google.cloud.pubsub_v1.subscriber.client.Client; pull and subscription_path on google.pubsub_v1.services.subscriber.client.SubscriberClient; topic_path on google.pubsub_v1.services.publisher.client.PublisherClient; pubsub_v1.PublisherClient and pubsub_v1.SubscriberClient are subclasses of publisher.Client and subscriber.Client, so the three calls are inherited methods
+  # RULE: Parameters: subscribe(self, subscription, callback, flow_control, scheduler, use_legacy_flow_control, await_callbacks_on_shutdown)
+  # RULE: subscribe(path, callback) alone starts the stream: a message published afterwards reaches the callback with no further start call (the returned future is only for cancel)
+  # So the call is the whole registration, and the handler is the callback, never the method
+  # that calls `subscribe` (design 2026-12-02 §4b).
+  # RULE: Parameters: subscription_path(project, subscription)
+  # RULE: topic_path("p", "t") == "projects/p/topics/t"; subscription_path("p", "s") == "projects/p/subscriptions/s"; both are static methods (callable on the class)
+  roots:
+    - { owner: google.cloud.pubsub_v1.subscriber.client.Client, method: subscribe,
+        captures: { channel: { arg: 0, keyword: subscription },
+                    handler: { arg: 1, keyword: callback } },
+        channel_via: [{ owner: google.pubsub_v1.services.subscriber.client.SubscriberClient,
+                        method: subscription_path, arg: 1 }] }
+  terminal: [subscribe]

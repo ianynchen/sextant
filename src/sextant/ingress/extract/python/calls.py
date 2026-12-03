@@ -303,6 +303,8 @@ class Callee:
     # `typed` is what a function of this file declares it returns (`Body.declared`), not
     # the receiver's own written type: it gives the call no owner.
     hinted: bool = False
+    # The body a `dynamic` site makes (D00 §5 `implementation`): a function with captures.
+    implementation: str | None = None
 
 
 @dataclass
@@ -608,7 +610,9 @@ class BodyReader:
             )
             held.append(_UNKNOWN if late else self._local(name, scope.frame) or _UNKNOWN)
         self._closures[id(node)] = names
-        produced = self._invoke(Callee(_target(_FUNCTION, INIT), "dynamic"), held, scope)
+        produced = self._invoke(
+            Callee(_target(_FUNCTION, INIT), "dynamic", implementation=descriptor), held, scope
+        )
         return CallArgument(
             kind="lambda", symbol=descriptor, captures=len(names), source=produced.source
         )
@@ -1632,6 +1636,7 @@ class BodyReader:
                 result=result,
                 arguments=arguments,
                 guards=list(scope.guards) or None,
+                implementation=callee.implementation,
             )
         )
         scope.body.ordinal += 1

@@ -152,6 +152,171 @@ def test_a_verb_written_as_text_is_sent_upper_cased(tmp_path, libraries):
     ]
 
 
+def test_a_session_captured_by_a_nested_function_called_where_it_is_made_is_read(
+    tmp_path, libraries
+):
+    """Weblate's `.devcontainer/application_qa.py`: `run$request` reads the captured
+    `session = Session()` and `run` calls it directly, once per path."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        "from requests import Session\n"
+        "def run() -> None:\n"
+        "    session = Session()\n"
+        "    def request(method, path):\n"
+        "        return session.request(method, f'http://127.0.0.1:8080{path}')\n"
+        "    request('GET', '/api/')\n"
+        "    request('POST', '/api/projects/')\n",
+    ) == [
+        ("GET", "127.0.0.1:8080", "/api/", "app/main#run$request", "resolved", None),
+        ("POST", "127.0.0.1:8080", "/api/projects/", "app/main#run$request", "resolved", None),
+    ]
+
+
+# Home Assistant's discord notify (`async_get_clientsession(self.hass)`, the hub reached through
+# `notify/legacy.py`'s `@callback async_setup_legacy` and its nested `async_setup_platform`).
+_HUB = (
+    "from requests import Session\n"
+    "class Hub:\n"
+    "    def __init__(self):\n"
+    "        self.session = Session()\n"
+    "def make(hub: Hub) -> Session:\n"
+    "    return hub.session\n"
+    "class Svc:\n"
+    "    def __init__(self, hub: Hub):\n"
+    "        self.hub = hub\n"
+    "    def fetch(self):\n"
+    "        make(self.hub).get('https://a.example/f')\n"
+)
+_LEGACY = (
+    "def {decorator}(func):\n"
+    "    {body}\n"
+    "    return func\n"
+    "@{decorator}\n"
+    "def setup_legacy(hub: Hub):\n"
+    "    def setup_platform():\n"
+    "        Svc(hub).fetch()\n"
+    "    setup_platform()\n"
+)
+_FETCHED = [("GET", "a.example", "/f", "app/main/Svc#fetch", "resolved", None)]
+# Home Assistant's `core.callback` marks the function with `setattr`, which a value model
+# states changes nothing of it and hands it nowhere (`value-models/python-builtins.yml`).
+_MARK = "setattr(func, '_hass_callback', True)"
+
+
+def test_a_function_a_module_decorator_hands_back_to_its_own_name_is_read(tmp_path, libraries):
+    """`@callback` (Home Assistant's `core.callback`: `setattr(func, ...)`, then `return func`):
+    the decorated name still holds the function, so the hand-on to `callback` is read, and the
+    hub crossing out of `setup_legacy` to its one caller is not `escapes`."""
+    assert (
+        _outbound(
+            tmp_path,
+            libraries,
+            _HUB
+            + _LEGACY.format(decorator="callback", body=_MARK)
+            + "def setup():\n    setup_legacy(Hub())\n",
+        )
+        == _FETCHED
+    )
+
+
+def test_a_function_imported_by_another_module_and_called_there_is_read(tmp_path, libraries):
+    """`from app.main import setup_legacy` in another file binds a name to the function: a
+    name, not code that runs it, so the hand-on is still read (`notify/__init__.py`)."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _HUB + _LEGACY.format(decorator="callback", body=_MARK),
+            "models.py": _MODELS,
+            "setup.py": "from app.main import Hub, setup_legacy\n"
+            "def setup():\n    setup_legacy(Hub())\n",
+        },
+        locked=_CLIENTS,
+    )
+    assert [
+        (row["method"], row["peer"], row["path"], row["resolution"])
+        for row in workspace.query("endpoints")
+        if row["direction"] == "outbound"
+    ] == [("GET", "a.example", "/f", "resolved")]
+
+
+@pytest.mark.parametrize(
+    "handed",
+    [
+        "atexit.register(setup_legacy, None)",
+        "asyncio.get_event_loop().call_soon(setup_legacy, None)",
+    ],
+)
+def test_a_decorated_function_later_handed_to_a_library_escapes(tmp_path, libraries, handed):
+    """`@callback def setup_legacy`, then the name handed to a library that runs it with a
+    value the module does not show: the decorated name's reads are not all followed."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import asyncio\nimport atexit\n"
+        + _HUB
+        + _LEGACY.format(decorator="callback", body=_MARK)
+        + f"def setup():\n    setup_legacy(Hub())\n    {handed}\n",
+    )
+    assert _FETCHED[0] not in rows
+
+
+@pytest.mark.parametrize(
+    "handed",
+    [
+        "atexit.register(Sub.handler, None)",
+        "r = Base()\n    atexit.register(r.handler, None)",
+    ],
+)
+def test_a_class_attribute_alias_read_through_another_spelling_escapes(tmp_path, libraries, handed):
+    """`class Base: handler = setup_legacy`, read through a subclass or an object: those reads
+    are spelled otherwise, so not all reads of the alias can be found, and it is not read."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import atexit\n"
+        + _HUB
+        + _LEGACY.format(decorator="callback", body=_MARK)
+        + "class Base:\n    handler = setup_legacy\n"
+        + "class Sub(Base):\n    pass\n"
+        + f"def setup():\n    setup_legacy(Hub())\n    {handed}\n",
+    )
+    assert _FETCHED[0] not in rows
+
+
+def test_a_function_a_decorator_sets_on_another_object_escapes(tmp_path, libraries):
+    """`setattr(REG, 'cb', func)`: the function is the value SET, which the object keeps, and a
+    library (`Thread`) later runs `REG.cb` with what the module does not show: not read."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import threading\n"
+        + _HUB
+        + "class Registry:\n    pass\n"
+        + "REG = Registry()\n"
+        + _LEGACY.format(decorator="register", body="setattr(REG, 'cb', func)")
+        + "def setup(other):\n"
+        + "    setup_legacy(Hub())\n"
+        + "    threading.Thread(target=REG.cb, args=(other,)).start()\n",
+    )
+    assert _FETCHED[0] not in rows
+
+
+def test_a_function_a_decorator_also_hands_to_a_library_escapes(tmp_path, libraries):
+    """A decorator that also registers the function with a library (`atexit.register`): the
+    library runs it with what the module does not show, so the row is not resolved."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import atexit\n"
+        + _HUB
+        + _LEGACY.format(decorator="register", body="atexit.register(func)")
+        + "def setup():\n    setup_legacy(Hub())\n",
+    )
+    assert _FETCHED[0] not in rows
+
+
 # --- Review Focus 3: a relative address and the client's base ----------------------------------
 
 
@@ -624,6 +789,18 @@ _HEAD = (
             + "  methods:\n    - { name: post, http_method: POST, url_arg: 0, body_arg: [] }\n",
             "a list of argument references",
         ),
+        (
+            _HEAD + "  methods:\n    - { name: send, channel_arg: [{ keyword: 'not id' }] }\n",
+            "a list of argument references",
+        ),
+        (
+            _HEAD + "  methods:\n    - { name: send, channel_arg: [] }\n",
+            "a list of argument references",
+        ),
+        (
+            _HEAD + "  methods:\n    - { name: send, url_arg: [0, { keyword: u }] }\n",
+            "`url_arg` is one argument",
+        ),
     ],
 )
 def test_a_broken_word_is_refused_naming_the_file(tmp_path, text, refusal):
@@ -700,3 +877,296 @@ def test_an_opted_in_librarys_outbound_call_is_published(tmp_path, libraries, op
     )
 
     assert rows == ([("GET", "a.example", "/w", _STUB_FETCH, "resolved", None)] if opted_in else [])
+
+
+def test_a_field_read_on_self_takes_only_the_writes_made_on_that_object(tmp_path, libraries):
+    """Rule 6, "a field is read per object": `self.token_url` in a method is what was written
+    on an object that runs that method. An override (`Own`, `Fixed`) runs only on its own
+    class's objects, so it takes the value each of them was built with, through any number of
+    `super().__init__(...)` calls; the base method runs on the classes that do not override
+    it. Before, each of the three methods took all four URLs (Home Assistant's `lyric` and
+    `toon` `_token_request`: 8 wrong `resolved` rows each, from other integrations)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    def __init__(self, token_url: str) -> None:\n"
+        "        self.token_url = token_url\n"
+        "    def token_request(self) -> None:\n"
+        "        requests.post(self.token_url)\n"
+        "class Middle(Base):\n"
+        "    def __init__(self, url: str) -> None:\n"
+        "        super().__init__(url)\n"
+        "class Own(Middle):\n"
+        "    def token_request(self) -> None:\n"
+        "        requests.post(self.token_url)\n"
+        "class Fixed(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        super().__init__(token_url='https://fixed.example/token')\n"
+        "    def token_request(self) -> None:\n"
+        "        requests.post(self.token_url)\n"
+        "def build() -> list[Base]:\n"
+        "    return [\n"
+        "        Own('https://own.example/token'),\n"
+        "        Middle('https://middle.example/token'),\n"
+        "        Base('https://base.example/token'),\n"
+        "        Fixed(),\n"
+        "    ]\n",
+    )
+
+    assert rows == [
+        ("POST", "base.example", "/token", "app/main/Base#token_request", "resolved", None),
+        ("POST", "fixed.example", "/token", "app/main/Fixed#token_request", "resolved", None),
+        ("POST", "middle.example", "/token", "app/main/Base#token_request", "resolved", None),
+        ("POST", "own.example", "/token", "app/main/Own#token_request", "resolved", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("write", "nested", "path"),
+    [
+        pytest.param("f'{token_url}'", False, "/token", id="a-template-of-the-parameter"),
+        pytest.param("token_url + '/x'", False, "/token/x", id="a-concat-of-the-parameter"),
+        pytest.param("token_url", True, "/token", id="read-in-a-nested-function"),
+    ],
+)
+def test_a_field_read_on_self_takes_only_its_objects_writes_whatever_the_write_and_reader(
+    tmp_path, libraries, write: str, nested: bool, path: str
+):
+    """The same rule where the constructor writes a value BUILT from its parameter (a template,
+    a concat: the write is the expression, not the parameter) and where the read is in a
+    function nested in the method (its `self` is the method's own object, closed over). Before,
+    `A`'s reader took `B`'s URL too, `resolved`."""
+    reader = (
+        "        def inner() -> None:\n            requests.post(self.token_url)\n        inner()\n"
+        if nested
+        else "        requests.post(self.token_url)\n"
+    )
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    def __init__(self, token_url: str) -> None:\n"
+        f"        self.token_url = {write}\n"
+        "class A(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        super().__init__('https://a.example/token')\n"
+        "    def token_request(self) -> None:\n" + reader + "class B(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        super().__init__('https://b.example/token')\n"
+        "    def token_request(self) -> None:\n"
+        "        requests.post(self.token_url)\n"
+        "def build() -> list[Base]:\n"
+        "    return [A(), B()]\n",
+    )
+
+    a_reader = "app/main/A#token_request" + ("$inner" if nested else "")
+    assert [
+        (peer, row_path, caller, resolution) for _, peer, row_path, caller, resolution, _ in rows
+    ] == [
+        ("a.example", path, a_reader, "resolved"),
+        ("b.example", path, "app/main/B#token_request", "resolved"),
+    ]
+
+
+def test_a_field_read_in_a_constructor_is_read_on_every_subclass_that_calls_it(tmp_path, libraries):
+    """A constructor runs on each subclass's objects through `super().__init__(...)`, even
+    where the subclass writes its own `__init__`: its read of `self.url` takes both values."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    def __init__(self, url: str) -> None:\n"
+        "        self.url = url\n"
+        "        requests.get(self.url)\n"
+        "class Sub(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        super().__init__('https://sub.example/x')\n"
+        "def build() -> list[Base]:\n"
+        "    return [Base('https://base.example/x'), Sub()]\n",
+    )
+
+    assert [(peer, resolution) for _, peer, _, _, resolution, _ in rows] == [
+        ("base.example", "resolved"),
+        ("sub.example", "resolved"),
+    ]
+
+
+_CLASS_URL = (
+    "import requests\n"
+    "class Base:\n"
+    "    url = 'https://base.example/x'\n"
+    "    def go(self) -> None:\n"
+    "        requests.get(self.url)\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("program", "expected"),
+    [
+        pytest.param("", [("base.example", "app/main/Base#go")], id="base-only"),
+        pytest.param(
+            "class B(Base):\n"
+            "    url = 'https://b.example/x'\n"
+            "    def go(self) -> None:\n"
+            "        requests.get(self.url)\n",
+            [("b.example", "app/main/B#go"), ("base.example", "app/main/Base#go")],
+            id="subclass-overrides-the-attribute-and-the-method",
+        ),
+        pytest.param(
+            "class B(Base):\n    url = 'https://b.example/x'\n",
+            [("b.example", "app/main/Base#go"), ("base.example", "app/main/Base#go")],
+            id="subclass-overrides-the-attribute-only",
+        ),
+        pytest.param(
+            "class B(Base):\n"
+            "    url = 'https://b.example/x'\n"
+            "    def go(self) -> None:\n"
+            "        requests.get(self.url)\n"
+            "class C(B):\n    pass\n"
+            "class D(Base):\n    pass\n",
+            [("b.example", "app/main/B#go"), ("base.example", "app/main/Base#go")],
+            id="subclasses-that-inherit-the-value",
+        ),
+        pytest.param(
+            "    def __init__(self, url: str) -> None:\n"
+            "        self.url = url\n"
+            "def make() -> Base:\n"
+            "    return Base('https://own.example/x')\n",
+            [("own.example", "app/main/Base#go")],
+            id="an-instance-write-in-init-shadows-it",
+        ),
+    ],
+)
+def test_a_class_attribute_read_on_self_is_the_one_its_objects_class_looks_up(
+    tmp_path, libraries, program: str, expected: list[tuple[str, str]]
+):
+    """`self.url` where class bodies write `url` (ruled 2026-12-03): an object reads the first
+    class in its own class's lookup order that writes it, so a method gives one row per class
+    that runs it, each with that class's value, never another class's: `Base#go` on a `Base`
+    or a `D` is `base.example`, `B#go` on a `B` or a `C` is `b.example`. A constructor that
+    writes `self.url` under no test shadows every class attribute. Before, every method took
+    every class's value."""
+    rows = _outbound(tmp_path, libraries, _CLASS_URL + program)
+
+    assert [(peer, caller) for _, peer, _, caller, resolution, _ in rows] == expected
+    assert {resolution for *_, resolution, _ in rows} == {"resolved"}
+
+
+@pytest.mark.parametrize(
+    ("program", "expected"),
+    [
+        pytest.param(
+            "",
+            [
+                ("GET", "a.example", "/p", "app/main/Base#go"),
+                ("POST", "b.example", "/q", "app/main/Base#go"),
+            ],
+            id="two-classes",
+        ),
+        pytest.param(
+            "class C(B):\n    verb = 'PUT'\nclass D(Base):\n    url = 'https://d.example/r'\n",
+            [
+                ("GET", "a.example", "/p", "app/main/Base#go"),
+                ("GET", "d.example", "/r", "app/main/Base#go"),
+                ("POST", "b.example", "/q", "app/main/Base#go"),
+                ("PUT", "b.example", "/q", "app/main/Base#go"),
+            ],
+            id="four-classes-each-with-its-own-pair",
+        ),
+    ],
+)
+def test_two_class_attributes_read_in_one_call_are_read_on_one_object(
+    tmp_path, libraries, program: str, expected: list[tuple[str, str, str, str]]
+):
+    """Rule 1, "the unit is the path, never the cross product" (ruled 2026-12-03): `self.verb`
+    and `self.url` in one call are read on ONE object, so each row takes both values from the
+    class that object is: `GET a/p` on a `Base`, `POST b/q` on a `B`. Before, the two reads
+    were narrowed apart and paired across classes: `GET b/q` and `POST a/p`, both `resolved`,
+    were calls no object makes."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    verb = 'GET'\n"
+        "    url = 'https://a.example/p'\n"
+        "    def go(self) -> None:\n"
+        "        requests.request(self.verb, self.url)\n"
+        "class B(Base):\n"
+        "    verb = 'POST'\n"
+        "    url = 'https://b.example/q'\n" + program,
+    )
+
+    assert [(method, peer, path, caller) for method, peer, path, caller, _, _ in rows] == expected
+    assert {resolution for *_, resolution, _ in rows} == {"resolved"}
+
+
+def test_a_field_of_an_object_no_read_call_builds_is_from_outside_and_keeps_the_row(
+    tmp_path, libraries
+):
+    """redash's Tinybird runner: `self.configuration` is written by the base constructor, whose
+    only callers the walk reads are OTHER runners' `super().__init__(...)`; a Tinybird is built
+    by a class held in a registry and called. None of those writes is this object's, so the
+    read is `external` (OI-222's answer), never nothing: `timeout=self.configuration.get(...)`
+    answering nothing dropped the whole call, and the true `<host>/v0/sql` row with it."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class BaseQueryRunner:\n"
+        "    def __init__(self, configuration):\n"
+        "        self.configuration = configuration\n"
+        "class Other(BaseQueryRunner):\n"
+        "    def __init__(self, configuration):\n"
+        "        super().__init__(configuration)\n"
+        "class Tinybird(BaseQueryRunner):\n"
+        "    SQL_ENDPOINT = '/v0/sql'\n"
+        "    def _send_query(self, data):\n"
+        "        return self._get(self.SQL_ENDPOINT, params={'q': data})\n"
+        "    def _get(self, endpoint, params=None):\n"
+        "        url = f\"{self.configuration.get('url', 'https://api.tinybird.co')}{endpoint}\"\n"
+        "        return requests.get(\n"
+        "            url, timeout=self.configuration.get('timeout', 30), params=params\n"
+        "        )\n"
+        "runners = {}\n"
+        "def register(cls):\n"
+        "    runners[cls.__name__] = cls\n"
+        "register(Tinybird)\n"
+        "def get_query_runner(kind, configuration):\n"
+        "    return runners[kind](configuration)\n",
+    )
+
+    assert rows == [("GET", None, "<host>/v0/sql", "app/main/Tinybird#_get", "partial", None)]
+
+
+def test_a_field_only_another_class_writes_has_no_writer_on_this_object(tmp_path, libraries):
+    """`Base#fetch` runs on a `Base` and an `A`, never on a `B` (which overrides it), and only
+    `B.__init__` writes `timeout`. On `Base#fetch`'s objects nothing writes it: `no_writer`,
+    never `B`'s value and never nothing, which dropped the call's address read through
+    `endpoint` with it."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    def go(self) -> None:\n"
+        "        self.fetch('/x')\n"
+        "    def fetch(self, endpoint: str) -> None:\n"
+        "        requests.get(f'https://base.example{endpoint}', timeout=self.timeout)\n"
+        "class A(Base):\n"
+        "    pass\n"
+        "class B(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        self.timeout = 5\n"
+        "    def fetch(self, endpoint: str) -> None:\n"
+        "        requests.get(f'https://b.example{endpoint}', timeout=self.timeout)\n",
+    )
+
+    assert [(peer, path, caller) for _, peer, path, caller, _, _ in rows] == [
+        ("b.example", "/x", "app/main/B#fetch"),
+        ("base.example", "/x", "app/main/Base#fetch"),
+    ]

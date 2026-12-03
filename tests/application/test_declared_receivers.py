@@ -27,11 +27,11 @@ def _rows(workspace, site):
     return [(row["owner"], row["evidence"], row["reason"]) for row in _bound(workspace, site)]
 
 
-def test_a_declared_return_answers_beside_a_library_value_the_body_returns(tmp_path: Path):
+def test_a_declared_return_answers_for_a_library_value_the_body_returns(tmp_path: Path):
     """`load() -> User` returns what an unread library call gives (`json.loads`, or a
     `Mock()`): the declared `User` answers, `declared`, with edges to `User.save` and its
-    override, and the body's own answer, `external`, stays beside it as its own path: the
-    declaration may not hold for it (round 1, item 6)."""
+    override. The written return is the result's type for the owner of a call (ruled
+    2026-12-02), so the body's `external` no longer stands beside it (round 1, item 6)."""
     workspace = _resolved(
         tmp_path,
         {
@@ -40,11 +40,8 @@ def test_a_declared_return_answers_beside_a_library_value_the_body_returns(tmp_p
         },
     )
     site = _site(workspace, _F, "save")
-    assert sorted(_rows(workspace, site), key=str) == [
-        (_USER, "declared", None),
-        (None, "syntax", "external"),
-    ]
-    assert {row["resolution"] for row in _bound(workspace, site)} == {"partial", "unresolved"}
+    assert sorted(_rows(workspace, site), key=str) == [(_USER, "declared", None)]
+    assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
     assert sorted(str(row["callee"]) for row in _edges(workspace, site) if row["callee"]) == [
         _PREFIX + "app/a/Admin#save(sig_dd69782a).",
         _PREFIX + "app/a/User#save(sig_dd69782a).",
@@ -162,10 +159,7 @@ def test_a_call_in_the_callees_own_file_takes_its_declaration_too(tmp_path: Path
     )
     assert sorted(
         _rows(workspace, _site(workspace, "app/a#f(sig_dd69782a).", "save")), key=str
-    ) == [
-        (_USER, "declared", None),
-        (None, "syntax", "external"),
-    ]
+    ) == [(_USER, "declared", None)]
     workspace.close()
 
 
@@ -372,12 +366,12 @@ def test_a_class_a_package_re_exports_is_named_by_where_it_is_defined(tmp_path: 
     workspace.close()
 
 
-def test_a_written_parameter_type_fills_only_the_paths_its_callers_leave_open(
+def test_a_written_parameter_type_fills_the_paths_its_callers_leave_open(
     tmp_path: Path,
 ):
     """`self.session` written from `__init__`'s `session: Session`, called with a value that
     comes from outside (`f(s)`, nothing calls `f`): the callers' path ends `external`, and the
-    written type answers beside it, `declared`; the site is `partial` (round 2, item 2)."""
+    written type answers in its place, `declared` (round 2, item 2; ruled 2026-12-02)."""
     workspace = _resolved(
         tmp_path,
         {
@@ -389,10 +383,7 @@ def test_a_written_parameter_type_fills_only_the_paths_its_callers_leave_open(
         },
     )
     site = _site(workspace, "app/a/Repo#go(sig_dd69782a).", "run")
-    assert sorted(_rows(workspace, site), key=str) == [
-        ("app/a/Session#", "declared", None),
-        (None, "syntax", "external"),
-    ]
+    assert sorted(_rows(workspace, site), key=str) == [("app/a/Session#", "declared", None)]
     workspace.close()
 
 
@@ -435,11 +426,14 @@ def test_the_callers_value_answers_before_the_written_parameter_type(tmp_path: P
     workspace.close()
 
 
-def test_a_library_value_passed_for_a_written_parameter_type_is_partial(tmp_path: Path):
+def test_a_library_value_passed_for_a_written_parameter_type_is_the_written_type(
+    tmp_path: Path,
+):
     """`Svc(json.loads(a), json.loads(b))`: the callers' value comes from a library call that
-    returns `Any` (`external`), and the written type answers beside it: never `resolved` on
-    the declaration alone. A library class's construction (`Mock()`) is no such value: the
-    code fixes its class (ruling R17)."""
+    returns `Any` (`external`), and the written type answers in its place: for the owner of
+    a call the written type is the type (ruled 2026-12-02, reversing round 2's `partial`). A
+    library class's construction (`Mock()`) is no such value: the code fixes its class
+    (ruling R17)."""
     workspace = _resolved(
         tmp_path,
         {
@@ -455,8 +449,44 @@ def test_a_library_value_passed_for_a_written_parameter_type_is_partial(tmp_path
         if row["caller"] == _PREFIX + run and row["name"] == "get"
     ]:
         rows = _bound(workspace, site)
-        assert {row["resolution"] for row in rows if row["owner"]} == {"partial"}
-        assert any(row["owner"] is None for row in rows)
+        assert {row["resolution"] for row in rows} == {"resolved"}
+        assert all(row["evidence"] == "declared" for row in rows)
+    workspace.close()
+
+
+def test_a_library_methods_written_return_is_the_type_past_the_body_that_called_it(
+    tmp_path: Path,
+):
+    """`get()` returns `Logger.getChild()`, written `-> Self` in the library's type file: the
+    written return is the result's type (ruled 2026-12-02) where the value leaves the body
+    that made the call, as it is inside it; `Self` is the class the call was made on."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "import logging\ndef get():\n    return logging.Logger('a').getChild('b')\n",
+            "b.py": "from app.a import get\ndef f():\n    get().info('x')\n",
+        },
+    )
+    assert _rows(workspace, _site(workspace, _F, "info")) == [("logging/Logger#", "declared", None)]
+    workspace.close()
+
+
+def test_a_library_method_whose_overloads_return_different_types_gives_none(tmp_path: Path):
+    """`Connection.cursor()`'s overloads return a `Cursor`, or the `factory` argument's class:
+    which one runs is not read here, so no written return is taken (never the first one's
+    `Cursor`, which a `cursor(Mine)` call does not return)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "import sqlite3\n"
+            "class Mine(sqlite3.Cursor):\n"
+            "    pass\n"
+            "def get(conn: sqlite3.Connection):\n"
+            "    return conn.cursor(Mine)\n",
+            "b.py": "from app.a import get\ndef f(conn):\n    get(conn).fetchone()\n",
+        },
+    )
+    assert [owner for owner, _, _ in _rows(workspace, _site(workspace, _F, "fetchone"))] == [None]
     workspace.close()
 
 
@@ -540,9 +570,9 @@ def _rows_at(workspace, site) -> set[tuple]:
     return {(row["owner"], row["evidence"], row["reason"]) for row in _bound(workspace, site)}
 
 
-def test_the_written_type_sits_beside_a_path_the_walk_could_not_read(tmp_path: Path):
-    """A caller passes a value the walk cannot read (`not_readable`, a dict literal): the path
-    keeps that row and the written `dict` stands beside it, `declared`, so `partial`."""
+def test_the_written_type_replaces_a_path_the_walk_could_not_read(tmp_path: Path):
+    """A caller passes a value the walk cannot read (`not_readable`, a dict literal): the
+    written `dict` answers in its place, `declared` (ruled 2026-12-02)."""
     workspace = _resolved(
         tmp_path,
         {
@@ -553,18 +583,19 @@ def test_the_written_type_sits_beside_a_path_the_walk_could_not_read(tmp_path: P
     )
     rows = _rows_at(workspace, _site(workspace, "app/a/Box#go(sig_dd69782a).", "get"))
     assert ("builtins/dict#", "declared", None) in rows
-    assert (None, "syntax", "not_readable") in rows
+    assert (None, "syntax", "not_readable") not in rows
     workspace.close()
 
 
-def test_the_written_type_sits_beside_a_cycle_and_a_capped_set(tmp_path: Path):
+def test_the_written_type_replaces_a_cycle_and_a_capped_set(tmp_path: Path):
     """A `Holder` built only from inside a recursion ends in `cycle`; a `Node` handed down a
-    2 x 10 lattice ends `non_enumerable` past the cap. Each keeps its row, `Node` beside."""
+    2 x 10 lattice ends `non_enumerable` past the cap. The written `Node` answers in place of
+    each (ruled 2026-12-02)."""
     walk = "def walk(n):\n    Holder(n).go()\n    walk(n)\n"
     workspace = _resolved(tmp_path, {"a.py": _NODE + walk})
     rows = _rows_at(workspace, _site(workspace, _GO, "visit"))
     assert ("app/a/Node#", "declared", None) in rows
-    assert (None, "syntax", "cycle") in rows
+    assert (None, "syntax", "cycle") not in rows
     workspace.close()
 
     files = _lattice(2, 10)
@@ -577,7 +608,7 @@ def test_the_written_type_sits_beside_a_cycle_and_a_capped_set(tmp_path: Path):
     workspace = _resolved(tmp_path / "lattice", files)
     rows = _rows_at(workspace, _site(workspace, _GET, "visit"))
     assert ("app/repo/Node#", "declared", None) in rows
-    assert (None, "syntax", "non_enumerable") in rows
+    assert (None, "syntax", "non_enumerable") not in rows
     workspace.close()
 
 

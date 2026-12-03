@@ -457,6 +457,10 @@ _ASKS_PER_CATALOG = {
     "requests": (16, 16),
     "aiohttp": (10, 10),
     "aiohttp-server": (13, 13),
+    "google-cloud-pubsub": (3, 3),
+    "google-cloud-pubsub-subscribe": (1, 1),
+    "apache-beam-pubsub-read": (2, 2),
+    "apache-beam-pubsub-write": (1, 1),
     "urllib3": (4, 4),
     "httpx": (11, 11),
     "vertx-eventbus": (12, 20),
@@ -531,7 +535,12 @@ def test_the_ask_reader_still_sees_every_position_the_shipped_catalogs_spell():
     # **+3 on 2026-11-22** (plan 6 Task 6): the `re_path` mount's, the same three.
     # **-2 on 2026-11-23** (plan 2026-11-23 Task 6): the two mounts' `through.read` positions.
     # **+13 on 2026-12-02**: the new `aiohttp-server` catalog's request reads and mounts.
-    assert sum(asks for asks, _ in counted.values()) == 1641
+    # **+3 on 2026-12-02**: the new `google-cloud-pubsub` catalog's two channel names and the
+    # `pull` `channel_via` position.
+    # **+1 on 2026-12-02**: `google-cloud-pubsub-subscribe`'s `channel_via` position.
+    # **+3 on 2026-12-02**: the two `apache-beam-pubsub-*` catalogs' channel positions (a list
+    # counts each slot).
+    assert sum(asks for asks, _ in counted.values()) == 1648
 
 
 # A tiny compiled Maven fixture — two classes, thirteen endpoints, 0.6s through the whole

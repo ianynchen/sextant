@@ -2341,9 +2341,10 @@ _REFERENCE_ARGUMENT_KEYS = frozenset(
         "base_arg",
     }
 )
-# The one `*_arg` key that may hold a LIST of argument references (plan 3 ruling R11): a
-# `single_call` row's `body_arg`, the body keywords a library takes in its own precedence.
-_LIST_ARGUMENT_KEYS = frozenset({"body_arg"})
+# The `*_arg` keys that may hold a LIST of argument references: a `single_call` row's
+# `body_arg` (plan 3 ruling R11, the body keywords a library takes in its own precedence) and
+# `channel_arg` (ruled 2026-12-02, option A). `url_arg` takes none: that form was not approved.
+_LIST_ARGUMENT_KEYS = frozenset({"body_arg", "channel_arg"})
 # `annotation_arg` names an annotation attribute's condition (`protocol_hint`, `wrappers`), a
 # mapping by design and no argument of a call.
 _NOT_AN_ARGUMENT = frozenset({"annotation_arg"})
@@ -2391,6 +2392,11 @@ def _check_argument_references(node: Any, style: Any, path: Path, dispatch: bool
     if not isinstance(node, dict):
         return
     for key, value in node.items():
+        if key == "url_arg" and isinstance(value, list):
+            raise CatalogError(
+                f"loading catalog {path}: `url_arg: {value!r}` — `url_arg` is one argument "
+                f"reference; only `body_arg` and `channel_arg` take a list"
+            )
         if key in _LIST_ARGUMENT_KEYS and isinstance(value, list):
             if (
                 style != "single_call"

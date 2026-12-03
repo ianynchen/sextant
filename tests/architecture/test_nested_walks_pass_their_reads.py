@@ -55,6 +55,10 @@ _NOT_A_CACHE = {
     "_open": "the pending positions a result below answered `cycle` about",
     "_entered": "the positions each compute in progress entered: a stack, like `_deps`",
     "_reads": "what an object walk read of its asker's frames, kept with its answer",
+    "_own_reads": (
+        "the own-object reads a walk made, a record the resolve's next walk is built from "
+        "(`values._read_together`)"
+    ),
     "markers": (
         "`parameter_markers`' whole answer, for readers outside a walk; a walk takes a "
         "parameter's markers from `markers_kept` (`_Walk._recipe_paths`)"
@@ -64,7 +68,17 @@ _NOT_A_CACHE = {
 # Caches whose computing reads nothing a binding round changes: their answers rest on no read,
 # so they need no `Kept`. Checked by `test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes`.
 _READS_NOTHING_A_ROUND_CHANGES = frozenset(
-    {"slots_memo", "declared_memo", "mappings", "namespaces", "_chains"}
+    {
+        "slots_memo",
+        "declared_memo",
+        "mappings",
+        "namespaces",
+        "own_objects",
+        "types_below",
+        "class_values",
+        "_groups",
+        "_chains",
+    }
 )
 
 # What a binding round changes, as the index names it, and the walk's way of recording a read.

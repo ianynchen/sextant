@@ -17,6 +17,21 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Python Google Cloud Pub/Sub is read** (`google-cloud-pubsub.yml`, `google-cloud-pubsub-subscribe.yml`; google-cloud-pubsub 2.44.0). `publish(topic, data)` gives an
+  outbound row, `pull(subscription=...)` an inbound row whose handler is the method that pulls, and
+  `subscribe(path, callback)` an inbound row whose handler is the callback (a function, a bound
+  method, a nested function; never the calling method). The name is argument 1 of
+  `topic_path(p, t)` or `subscription_path(p, s)`, or the text the call writes. A name from
+  configuration, an argument or the database is `unresolved` or its key. Not read: a name inside
+  `request={...}`, the generated client's own `publish(request=...)`, the async clients, Cloud
+  Functions. Field pins: py-radio-transcription, py-rag-playground, py-tecken.
+- **Apache Beam's Pub/Sub read and write are read** (`apache-beam-pubsub-read.yml`,
+  `apache-beam-pubsub-write.yml`; apache-beam 2.78.0). `ReadFromPubSub(...)` is an inbound row
+  handled by the method that builds the pipeline, `WriteToPubSub(topic)` an outbound row.
+  Catalog format (approved 2026-12-02): `channel_arg` takes a list of `{arg, keyword}` slots, the
+  first the call writes, as `body_arg`'s list is read (`topic=` or `subscription=`).
+- `field_check.py`: a sidecar lock may replace an upstream's tracked `uv.lock` that `uv sync`
+  refuses here (locked for Linux x86-64 alone); the tracked file is put back after the sync.
 - **aiohttp server routes are read** (`aiohttp-server.yml`, aiohttp 3.14.5). The three ways
   a route is registered each give a row: `app.router.add_get('/x', h)` and `add_route`, a
   route definition handed to `add_routes` (`web.get('/x', h)`), and a route table decorator
@@ -143,6 +158,30 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **The value walk finds a producer call by the call match's rule** (every language). A
+  `channel_via`, `url_via` or `identified_by` producer is matched on a subclass that inherits the
+  method and on the owner the receiver binding gives (a client held in a field, a call on the
+  class), not only on the exact owner the facts write.
+- **For the owner of a call, a type the code writes is the type** (Python, ruled 2026-12-02): a
+  field from a typed parameter, `a or b` of known types, a method's written return (also under a
+  decorator written `(f: F) -> F`, and a lazy getter on an object from outside), and a library
+  method's written return where no body of it is read (`PublisherClient.from_service_account_json`).
+  py-home-assistant: 118 to 163 outbound rows, aiohttp sessions from `async_get_clientsession`.
+- **A field read on the method's own object takes only that object's writes, and a class
+  attribute is read through the object's class** (rule 6). Home Assistant's Lyric and Toon
+  token requests had each 8 `resolved` token URLs of other integrations. This holds for a value
+  built from a constructor parameter (`f'{url}'`, `url + '/x'`) and for a read in a function
+  nested in the method. Two or more such reads in one call are read on one object, one path per
+  class, so one class's value never pairs with another's (rule 1). Where no write is on the
+  object, the answer is a reason (`external`, `no_writer`), never an empty one.
+- **A captured name is filled where its function is made**, also for a function called where it
+  is made; and a function handed on as a value `escapes` only where it reaches code the walk
+  does not read (a module decorator that hands it back to its name, an import, and
+  `setattr(obj, name, f)`, value model `python-builtins.yml`, are followed where every read of
+  the name is). Home Assistant's `google_pubsub` publish gives its row in the unit tests (the pin
+  does not install the library).
+- **A folder whose `setup.py` is dropped is tested for its `requirements*.txt`** (Python
+  detector): rag-playground's Beam pipeline folder (`setup.py` beside `__init__.py`) is a module.
 - **A terminal past the path cap no longer proves itself the catalog's** (every language).
   The walk back from a terminal counts a call reached past the path cap as the catalog's
   where another call of the catalog is made on its owner; its own call does not count. A step

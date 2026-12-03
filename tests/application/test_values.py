@@ -7634,3 +7634,90 @@ def test_a_captured_function_whose_result_is_not_used_is_no_hand_over(tmp_path: 
         "register(hooked(page))\n"
     )
     assert _registered(tmp_path, source) == [["audited$w"], ["hooked$x"]]
+
+
+def _merged_receiver_facts() -> list[Fact]:
+    """`Row.use() { one(this.cron); }` and `Defaults.build()` (both instance methods),
+    `build() { Row a = new Row(); a.setCron("A"); Row r = c != null ? c : new Row();
+    r.setCron("MERGED"); }`: the second receiver has two producers, so the scanner writes the
+    setter site with no receiver id, as it writes a call on `this`."""
+    init = _symbol(_ROW, "<init>", "()V")
+    use = _symbol(_ROW, "use", "()V")
+    build = _symbol(_DEFAULTS, "build", "()V")
+    return [
+        _type(_ROW),
+        _type(_DEFAULTS),
+        _type(_REGISTRY),
+        SymbolFact(
+            document_id="doc_values",
+            symbol=init,
+            construct_kind=ConstructKind.CONSTRUCTOR,
+            enclosing=_MODULE + _ROW,
+            signature=Signature(parameters=[], returns=TypeRef(symbol="void#")),
+            visibility="public",
+            modifiers={"static": False},
+        ),
+        _void(_ROW, "<init>", "()V"),
+        *_setter("setCron", "cron"),
+        SymbolFact(
+            document_id="doc_values",
+            symbol=use,
+            construct_kind=ConstructKind.METHOD,
+            enclosing=_MODULE + _ROW,
+            signature=Signature(parameters=[], returns=TypeRef(symbol="void#")),
+            visibility="public",
+            modifiers={"static": False},
+        ),
+        _void(_ROW, "use", "()V"),
+        _site(
+            use,
+            0,
+            _ONE_TARGET,
+            kind="virtual",
+            arguments=[CallArgument(kind="field", symbol=_ROW + "cron.")],
+        ),
+        SymbolFact(
+            document_id="doc_values",
+            symbol=build,
+            construct_kind=ConstructKind.METHOD,
+            enclosing=_MODULE + _DEFAULTS,
+            signature=Signature(parameters=[], returns=TypeRef(symbol="void#")),
+            visibility="public",
+            modifiers={"static": False},
+        ),
+        _void(_DEFAULTS, "build", "()V"),
+        _site(build, 0, (_ROW, "<init>", "()V"), kind="special", receiver=1),
+        _site(
+            build,
+            1,
+            (_ROW, "setCron", _TAKES_STRING),
+            kind="virtual",
+            receiver=1,
+            arguments=[CallArgument(kind="string", value="A")],
+        ),
+        _site(
+            build,
+            2,
+            (_ROW, "setCron", _TAKES_STRING),
+            kind="virtual",
+            arguments=[CallArgument(kind="string", value="MERGED")],
+        ),
+    ]
+
+
+def test_a_setter_call_on_a_receiver_with_no_id_is_not_taken_as_a_call_on_this(tmp_path):
+    """A JVM receiver with two producers has no value id, so its site reads like a call on
+    `this`. It is not proven to be one: `use`'s read of its own `cron` keeps the value set
+    through it (`MERGED`) beside `A`, never dropping it as another object's write."""
+    facts = tmp_path / "facts"
+    write_fact_file(facts / "merged.jsonl", _document(), straight_line(_merged_receiver_facts()))
+    write_fixture_module_fact(facts)
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    workspace.load_facts(facts)
+    record_return_flows(workspace)
+    record_call_edges(workspace)
+
+    assert _values_and_reasons(workspace, _symbol(_ROW, "use", "()V"), 0) == [
+        ("A", "None"),
+        ("MERGED", "None"),
+    ]

@@ -28,7 +28,8 @@ noted, not analysed. The given root is always read.
   own (a lint or test list at the root) marks nothing and is a note. A module above it
   does not matter: each service under a project is its own module.
 - A `setup.py` marks a module only when no folder above it is already a module and it
-  is not inside a package (no `__init__.py` beside it or above it).
+  is not inside a package (no `__init__.py` beside it or above it). A `setup.py` that
+  is dropped so leaves its folder to the next rule: the `requirements*.txt` beside it, if any.
 - A folder of Python files that is in no module is a note, not a module.
 - A build file that cannot be read (not TOML, not UTF-8, a template with `{{ }}` in it)
   is a note, and its folder is not a module. Only the build file of the folder that was
@@ -562,6 +563,17 @@ class PythonDetector:
         # The strong kinds first, wherever they are; a workspace root keeps its place
         # only with Python files of its own.
         modules = {folder for folder, kind in kinds.items() if kind in ("pyproject", "setup_cfg")}
+        # A `setup.py` that is dropped (below a module, inside a package) leaves the folder's
+        # own requirements list, which is tested like any other list.
+        for folder, kind in kinds.items():
+            if (
+                kind == "setup_py"
+                and (
+                    self._nearest(folder, modules) or self._inside_a_package(path, folder, listing)
+                )
+                and any(n == _PIPFILE or _REQUIREMENTS.fullmatch(n) for n in listing[folder])
+            ):
+                kinds[folder] = "requirements"
         for root in workspaces:
             if root in modules and not self._owns_code(root, modules, has_python):
                 modules.discard(root)

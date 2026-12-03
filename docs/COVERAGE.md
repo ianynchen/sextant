@@ -66,7 +66,7 @@ and each protocol's own per-framework table opens its §5 section.
 | **Go** | 1A | 2A | 1A | 1A | 1B | 2A |
 | **TypeScript** | 2B | 1A | 1A | 1A | 1B | 1A |
 | **JavaScript** | 2B | 1A | 1A | 1A | 1B | 1A |
-| **Python** | 1A | 2A | 1A | 1C | 1B | 2A |
+| **Python** | 1A | 2A | 1A | 1C | ✅ | 2A |
 | **Rust** | 1A | 1A | 1A | 1B | 1B | 2A 1B |
 | **Swift** | 1A | 1A | — | 1B | — | 1B |
 | **C# / .NET** | · | · | · | · | · | · |
@@ -651,8 +651,8 @@ for everyone else.
 **`registration_call` is to the non-JVM languages what `fluent_chain` is to the JVM** — one
 capability unlocking most cells at once. It is the baseline for four of the seven rows.
 
-**Pub/Sub is B in every language.** Only Micronaut ships a first-party annotation; everywhere
-else it is a builder chain over a client library.
+**Pub/Sub is B in every language not yet built.** Only Micronaut ships a first-party annotation;
+everywhere else it is a builder chain over a client library. Java and Python are built.
 
 
 ### Why the tiers are consistent
@@ -845,7 +845,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 
 <!-- BEGIN GENERATED: coverage_versions -->
 
-**132 of 146 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
+**136 of 150 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
 
 | Catalog | Artifact | Versions read |
 |---|---|---|
@@ -862,6 +862,8 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 | `akka-pubsub-send` | `com.typesafe.akka:akka-cluster-tools_2.13` | 2.6.21 |
 | `akka-pubsub-subscribe` | `com.typesafe.akka:akka-cluster-tools_2.13` | 2.6.21 |
 | `akka-receptionist` | `com.typesafe.akka:akka-actor-typed_2.13` | 2.6.21 |
+| `apache-beam-pubsub-read` | `apache-beam` | 2.78.0 |
+| `apache-beam-pubsub-write` | `apache-beam` | 2.78.0 |
 | `apache-httpclient` | `org.apache.httpcomponents.client5:httpclient5` | 5.2.3 |
 |  | `org.apache.httpcomponents.core5:httpcore5` | 5.2.4 |
 | `cdi-async-events` | `io.quarkus.arc:arc` | 3.17.5 |
@@ -880,6 +882,8 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 | `flask-restx` | `flask-restx` | 1.3.0 |
 | `flask` | `flask` | 2.1.3, 3.1.3 |
 |  | `werkzeug` | 2.2.3, 3.1.9 |
+| `google-cloud-pubsub-subscribe` | `google-cloud-pubsub` | 2.44.0 |
+| `google-cloud-pubsub` | `google-cloud-pubsub` | 2.44.0 |
 | `google-pubsub-client` | `com.google.cloud:google-cloud-pubsub` | 1.129.3 |
 | `google-pubsub-subscriber` | `com.google.cloud:google-cloud-pubsub` | 1.127.3 |
 | `grpc-java` | `io.grpc:protoc-gen-grpc-java` | 1.62.2, 1.81.0 |
@@ -3991,7 +3995,8 @@ ten consuming methods alike, read directly with no annotation at all.
 | Java | Spring Cloud GCP Pub/Sub (Spring Integration) | **`PubSubInboundChannelAdapter(ops, "sub")` + `setOutputChannelName("ch")`/`setOutputChannel(channelBean)` feeding a `@ServiceActivator(inputChannel = "ch")`; `PubSubMessageHandler(ops, "topic")` (+ `setTopic`) built under a `@Bean` method's own `@ServiceActivator(inputChannel = …)`** | the subscription and the topic are CONSTRUCTOR arguments (CP-28 rows 1, 3 — spring-cloud-gcp-pubsub 5.1.2), read through the field ladder (a `@Value("${probe.subscription}")` parameter derives its `${…}` expression); the channel by name or by bean — a channel parameter resolves by `@Qualifier` else its NAME, never by type, because Spring auto-registers `errorChannel`/`nullChannel` (`bean-models/spring.yml`); the inherited `MessageProducerSupport` setters reached on the adapter's own owner (CP-27 row 5) | `fluent_chain` | ✅ **shipped** (2026-09-21, `pubsub-channel-adapter`; spec `docs/superpowers/specs/2026-09-21-spring-integration-adapters-and-flows-design.md` §4; `spring-integration-pubsub.yml`). An adapter that named its channel writes the channel edge (`channel_bindings` `fed_by`) and the join pass mints one inbound row per `@ServiceActivator` reading it — `path` the subscription, `handler` the annotated method, `caller` the adapter's `@Bean` method; the handler bean derives its outbound row (`path` the topic) and no `channel_destination` question is asked for either channel. The probe fixture derives `orders-sub` and `${probe.subscription}` → `handlePubSubOrder`, the outbound `orders-topic`, and the ambiguous-bean adapter (two channel beans, a parameter naming neither) as a row with `handler` NULL — pinned by `tests/e2e/test_async_delivered.py::test_pubsub_shape_four_rows`. **Stated boundaries** (on the catalog): `IntegrationFlow.from(<adapter bean>)` is NOT declared — `from(MessageProducerSupport)` is the one `from` overload every broker's adapter satisfies (CP-28 row 2), so a root here could not tell an AMQP adapter from this one and would publish a wrong `pubsub` row (`OI-112`); `setTopicExpression(…)`/`setTopicExpressionString(…)` make the topic unreadable for the rest of the chain, even before a later `setTopic("t")` (`OI-120`); `PubSubMessageSource` (the polled source); a registration built outside a `@Bean` method or linked in another method (`@PostConstruct`); `setOutputChannel(new DirectChannel())` (the row derives, no edge); XML. *This row named `PubSubTemplate.subscribe(…)` once, and stopped being true at W18, which derives it directly three rows above.* |
 | Go | cloud.google.com/go/pubsub | `client.Topic("n").Publish(ctx, m)`, `client.Subscription("s").Receive(ctx, fn)` | — | `fluent_chain` | B |
 | TS | @google-cloud/pubsub | `pubsub.topic("n").publishMessage(…)`, `subscription.on("message", cb)` | — | `fluent_chain` | B |
-| Python | google-cloud-pubsub (Python) | `publisher.publish(topic_path, data)`, path built by `publisher.topic_path(proj, t)` | topic assembled from a helper call | `fluent_chain` | B |
+| Python | google-cloud-pubsub (Python) | `publisher.publish(topic_path, data)` outbound; `subscriber.subscribe(path, callback)` and `subscriber.pull(subscription=path)` inbound; the name built by `publisher.topic_path(p, t)` or `subscriber.subscription_path(p, s)` | the name is argument 1 of the path call (`channel_via`, as the JVM's `TopicName.of`), read on a client built in place, held in a field, typed by a parameter or a written return, captured by a nested function, or on the class; the callback is the handler of a `subscribe` row, the calling method of a `pull` row | `single_call` + `registration_call` | ✅ **shipped** (`google-cloud-pubsub.yml`, `google-cloud-pubsub-subscribe.yml`; google-cloud-pubsub 2.44.0; `scripts/probes/google_cloud_pubsub_python_rules.md`; spec `docs/superpowers/specs/2026-12-02-python-pubsub-design.md`). A name a configuration, an argument or the database gives is `unresolved` or the configuration key, never a guessed text. Pinned: py-radio-transcription (6 client publishes on fields, typed parameters and getters), py-rag-playground (1, a module-level publisher), py-tecken (1 `subscribe` in a `with` block), every row hand-written from the code first; `tests/application/test_python_pubsub.py`. **Stated boundaries** (gaps, counted 2026-12-02 in the ten projects read for the spec): a name inside `request={...}` (`pull(request={"subscription": s})`, a lookup by key, ruled not supported): 1 (Zentral), the row has no name; the generated client's own `publish(request=..., topic=..., messages=...)`: 0; the async clients (`PublisherAsyncClient`, `SubscriberAsyncClient`): 0 outside tests; `streaming_pull`: 0; a Cloud Function a topic triggers (`@functions_framework.cloud_event`, the trigger set by `gcloud --trigger-topic` or Terraform, 5,920 and 1,138 files on GitHub): 5 on the pinned projects (radio-transcription 4, rag-playground 1), no row; kombu and Celery on Pub/Sub (`gcpubsub://`, 309 files on GitHub): the Celery item. No field pin has a `pull` row: Socorro's `testpaths = socorro/` makes its whole package test code (ruled for the next branch) and Zentral does not install through `field_check.py`; `pull` is pinned by unit tests only |
+| Python | Apache Beam | `ReadFromPubSub(topic=...)` or `ReadFromPubSub(subscription=...)` inbound, `WriteToPubSub(topic)` outbound, in a pipeline (`p \| ReadFromPubSub(...) \| ...`) | the read takes its name from whichever of two arguments the call writes (`channel_arg` list, approved 2026-12-02); the handler is the method that builds the pipeline, as for a Kafka Streams topology | `single_call` | ✅ **shipped** (`apache-beam-pubsub-read.yml`, `apache-beam-pubsub-write.yml`; apache-beam 2.78.0; `scripts/probes/apache_beam_pubsub_rules.md`). Names come from pipeline options in the pinned projects: `unresolved`. Pinned: py-radio-transcription (`ReadFromPubSub(subscription=...)` and two `WriteToPubSub`), hand-written first; `tests/application/test_python_pubsub.py`. **Stated boundaries:** a Beam name and a client name of one topic do not link (`projects/p/topics/t` against `t`: the client row publishes `topic_path`'s argument 1, spec §4d) |
 | Rust | google-cloud-pubsub (Rust) | `google-cloud-pubsub` (official `googleapis/google-cloud-rust`) | **publish only — receiving messages is not implemented**, and the crate is pre-GA with breaking changes expected. So Rust Pub/Sub has no inbound side to detect at all | `fluent_chain` | B |
 | Swift | — | — | **no first-party or mature community Swift client** | — | — |
 
