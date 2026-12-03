@@ -845,7 +845,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 
 <!-- BEGIN GENERATED: coverage_versions -->
 
-**134 of 148 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
+**136 of 150 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
 
 | Catalog | Artifact | Versions read |
 |---|---|---|
@@ -862,6 +862,8 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 | `akka-pubsub-send` | `com.typesafe.akka:akka-cluster-tools_2.13` | 2.6.21 |
 | `akka-pubsub-subscribe` | `com.typesafe.akka:akka-cluster-tools_2.13` | 2.6.21 |
 | `akka-receptionist` | `com.typesafe.akka:akka-actor-typed_2.13` | 2.6.21 |
+| `apache-beam-pubsub-read` | `apache-beam` | 2.78.0 |
+| `apache-beam-pubsub-write` | `apache-beam` | 2.78.0 |
 | `apache-httpclient` | `org.apache.httpcomponents.client5:httpclient5` | 5.2.3 |
 |  | `org.apache.httpcomponents.core5:httpcore5` | 5.2.4 |
 | `cdi-async-events` | `io.quarkus.arc:arc` | 3.17.5 |

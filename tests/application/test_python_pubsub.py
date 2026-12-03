@@ -12,7 +12,7 @@ from test_fastapi_routes import _bare, _resolved
 from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot
 
-_LOCKED_PUBSUB = {"google-cloud-pubsub": "2.44.0"}
+_LOCKED_PUBSUB = {"google-cloud-pubsub": "2.44.0", "apache-beam": "2.78.0"}
 _TOPIC, _SUB = "projects/p/topics/t", "projects/p/subscriptions/s"
 
 
@@ -236,3 +236,72 @@ def test_subscribe_on_anything_but_the_subscriber_client_derives_nothing(tmp_pat
         )
         == []
     )
+
+
+_BEAM = "import apache_beam as beam\n"
+_BEAM_READ, _BEAM_WRITE = "apache-beam-pubsub-read", "apache-beam-pubsub-write"
+
+
+def _beam(tmp_path, libraries, body: str, catalog_id: str):
+    return _rows(tmp_path, libraries, _BEAM + body, catalog_id)
+
+
+def test_a_beam_write_is_one_outbound_row(tmp_path, libraries):
+    assert _beam(
+        tmp_path,
+        libraries,
+        f"def run(p):\n    p | beam.io.WriteToPubSub('{_TOPIC}')\n",
+        _BEAM_WRITE,
+    ) == [("outbound", _TOPIC, "app/main#run", "resolved")]
+
+
+def test_a_beam_read_of_a_topic_is_one_inbound_row(tmp_path, libraries):
+    assert _beam(
+        tmp_path,
+        libraries,
+        f"def run(p):\n    p | beam.io.ReadFromPubSub('{_TOPIC}')\n",
+        _BEAM_READ,
+    ) == [("inbound", _TOPIC, "app/main#run", "resolved")]
+
+
+def test_a_beam_read_of_a_subscription_is_one_inbound_row(tmp_path, libraries):
+    assert _beam(
+        tmp_path,
+        libraries,
+        f"def run(p):\n    p | beam.io.ReadFromPubSub(subscription='{_SUB}')\n",
+        _BEAM_READ,
+    ) == [("inbound", _SUB, "app/main#run", "resolved")]
+
+
+def test_a_beam_step_inside_the_pipeline_operators_is_read(tmp_path, libraries):
+    assert _beam(
+        tmp_path,
+        libraries,
+        f"def run(p):\n    p | 'Read' >> beam.io.ReadFromPubSub(subscription='{_SUB}')\n",
+        _BEAM_READ,
+    ) == [("inbound", _SUB, "app/main#run", "resolved")]
+
+
+def test_a_beam_read_from_an_argument_is_one_unresolved_row(tmp_path, libraries):
+    assert _beam(
+        tmp_path,
+        libraries,
+        "import argparse\n"
+        "def run(p):\n    args = argparse.ArgumentParser().parse_args()\n"
+        "    p | beam.io.ReadFromPubSub(topic=args.t)\n",
+        _BEAM_READ,
+    ) == [("inbound", None, "app/main#run", "unresolved")]
+
+
+@pytest.mark.declines("apache-beam-pubsub-read")
+@pytest.mark.declines("apache-beam-pubsub-write")
+@pytest.mark.pins("single_call.call-site-owner")
+def test_a_constructor_of_the_modules_own_class_derives_nothing(tmp_path, libraries):
+    """A module's own `ReadFromPubSub` / `WriteToPubSub` is not Beam's."""
+    body = (
+        "class ReadFromPubSub:\n    def __init__(self, topic): ...\n"
+        "class WriteToPubSub:\n    def __init__(self, topic): ...\n"
+        f"def run():\n    ReadFromPubSub('{_TOPIC}')\n    WriteToPubSub('{_TOPIC}')\n"
+    )
+    for catalog in (_BEAM_READ, _BEAM_WRITE):
+        assert _beam(tmp_path, libraries, body, catalog) == []

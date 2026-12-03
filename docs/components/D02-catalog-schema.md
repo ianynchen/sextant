@@ -2061,6 +2061,11 @@ upper-cases the string before it sends it (`prepare_method`, httpx's `Request.__
 in the library's own precedence (probe "Several body keywords"): the first slot the call writes
 is the body. A call writing none of them has no body and the row stays resolvable, as one with
 no `body_arg` is; a slot written as `None` still counts as written (OI-426).
+**`channel_arg` may be a LIST of slots too** (ruled 2026-12-02, option A), read with the same
+rule: `[{arg: 0, keyword: topic}, {arg: 1, keyword: subscription}]` takes the first slot the call
+writes, as Beam's `ReadFromPubSub` takes a topic or a subscription. A call writing none has no
+argument and the row is `unresolved`, not dropped. A list beside `channel_via` or `address_arg_2`
+on one row is refused at load.
 `body_arg` and
 `response_arg` are optional: `getForObject` has no request body, and a `void`-returning
 call has no response to root.

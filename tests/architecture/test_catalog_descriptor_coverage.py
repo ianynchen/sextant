@@ -93,6 +93,8 @@ _NO_OVERLOADS_IN_THIS_LANGUAGE = frozenset(
         "urllib3",
         "google-cloud-pubsub",
         "google-cloud-pubsub-subscribe",
+        "apache-beam-pubsub-read",
+        "apache-beam-pubsub-write",
     }
 )
 

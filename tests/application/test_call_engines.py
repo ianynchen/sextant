@@ -1781,6 +1781,18 @@ def test_a_descriptor_that_is_not_a_jvm_descriptor_is_refused_at_load(
         _resolve(tmp_path, [], _single_call_catalog(matches, "invented-bad-descriptor"))
 
 
+def test_a_channel_arg_list_beside_channel_via_is_refused(tmp_path: Path):
+    """A list reads one destination from the first slot the call writes; `channel_via` reads
+    it from a linked call. Two readers for one destination is a broken catalog."""
+    via = [{"owner": "com.acme.Q", "method": "queue", "arg": 0}]
+    matches = {
+        "owner": "com.acme.messaging.Producer",
+        "methods": [{"name": "send", "channel_arg": [0, {"keyword": "q"}], "channel_via": via}],
+    }
+    with pytest.raises(CatalogError):
+        _resolve(tmp_path, [], _single_call_catalog(matches, "invented-list-via"))
+
+
 def test_channel_arg_fills_path_exactly_as_url_arg_would(tmp_path: Path):
     """D02 §2: `channel_arg` is an alias of `url_arg` for protocols whose
     identity is a destination rather than a URL — a topic name behaves
