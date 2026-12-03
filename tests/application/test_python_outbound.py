@@ -241,6 +241,50 @@ def test_a_function_imported_by_another_module_and_called_there_is_read(tmp_path
     ] == [("GET", "a.example", "/f", "resolved")]
 
 
+@pytest.mark.parametrize(
+    "handed",
+    [
+        "atexit.register(setup_legacy, None)",
+        "asyncio.get_event_loop().call_soon(setup_legacy, None)",
+    ],
+)
+def test_a_decorated_function_later_handed_to_a_library_escapes(tmp_path, libraries, handed):
+    """`@callback def setup_legacy`, then the name handed to a library that runs it with a
+    value the module does not show: the decorated name's reads are not all followed."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import asyncio\nimport atexit\n"
+        + _HUB
+        + _LEGACY.format(decorator="callback", body=_MARK)
+        + f"def setup():\n    setup_legacy(Hub())\n    {handed}\n",
+    )
+    assert _FETCHED[0] not in rows
+
+
+@pytest.mark.parametrize(
+    "handed",
+    [
+        "atexit.register(Sub.handler, None)",
+        "r = Base()\n    atexit.register(r.handler, None)",
+    ],
+)
+def test_a_class_attribute_alias_read_through_another_spelling_escapes(tmp_path, libraries, handed):
+    """`class Base: handler = setup_legacy`, read through a subclass or an object: those reads
+    are spelled otherwise, so not all reads of the alias can be found, and it is not read."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import atexit\n"
+        + _HUB
+        + _LEGACY.format(decorator="callback", body=_MARK)
+        + "class Base:\n    handler = setup_legacy\n"
+        + "class Sub(Base):\n    pass\n"
+        + f"def setup():\n    setup_legacy(Hub())\n    {handed}\n",
+    )
+    assert _FETCHED[0] not in rows
+
+
 def test_a_function_a_decorator_sets_on_another_object_escapes(tmp_path, libraries):
     """`setattr(REG, 'cb', func)`: the function is the value SET, which the object keeps, and a
     library (`Thread`) later runs `REG.cb` with what the module does not show: not read."""

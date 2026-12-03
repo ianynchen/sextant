@@ -807,18 +807,20 @@ def _handed_on_as_values(
     and uses as a value, read as a field because the file cannot see that it is a function
     (spec 2026-11-06 §3b). `escapes` is a value handed to code that was not read, so: an
     argument counts unless every receiver of it is module code the walk reads (`_Uses`); a
-    module-level or class-level name bound to the function as it is (an import, `b = a`)
-    counts only where some read of that name as a value counts; a return, a list, a merge or
-    any other field write counts."""
+    module-level name bound to the function as it is (an import, `b = a`) counts only where
+    some read of that name as a value counts (`_Uses.name_read`); a class-level one, whose
+    reads cannot all be found, a return, a list, a merge or any other field write counts."""
     dispatch = index.dispatch
     found: set[tuple[str, str]] = set()
-    uses = _Uses(index, unread, stated)
     entries = list(_entries(index))
     # Where each name is read as a value (a `field` entry), by its field symbol.
-    reads: dict[str, list[tuple[str, tuple[int, int] | None]]] = {}
-    for method, entry, at, _ in entries:
+    reads: dict[str, list[_Read]] = {}
+    for method, entry, at, field in entries:
         if entry.get("kind") == "field" and entry.get("symbol") is not None:
-            reads.setdefault(bare_descriptor(str(entry["symbol"])), []).append((method, at))
+            reads.setdefault(bare_descriptor(str(entry["symbol"])), []).append(
+                (method, at, field, entry)
+            )
+    uses = _Uses(index, unread, stated, reads)
     for method, entry, at, field in entries:
         kind = entry.get("kind")
         symbol = entry.get("symbol")
@@ -840,15 +842,7 @@ def _handed_on_as_values(
             continue
         if at is not None and uses.followed(method, *at, set(), function):
             continue
-        if (
-            at is None
-            and field is not None
-            and _binds_a_name(method, field, entry)
-            and all(
-                where is not None and uses.followed(reader, *where, set(), function)
-                for reader, where in reads.get(field, ())
-            )
-        ):
+        if at is None and uses.binds_a_name_read(method, field, entry, function, set()):
             continue
         found.add(function)
     return found
@@ -889,6 +883,9 @@ def _unread_sites(workspace: Workspace) -> frozenset[tuple[str, int]]:
 
 # What `_Uses._kept` answers for a parameter its body hands back as it is.
 _RETURNED = "returned"
+# One read of a name as a value: the method, the site and slot of a top-level argument, the
+# field a field write's own value is written to, and the entry.
+_Read = tuple[str, tuple[int, int] | None, str | None, Mapping[str, Any]]
 
 
 class _Uses:
@@ -907,10 +904,13 @@ class _Uses:
         index: ValueIndex,
         unread: frozenset[tuple[str, int]],
         stated: frozenset[tuple[str, str, str, int]] = frozenset(),
+        reads: Mapping[str, list[_Read]] | None = None,
     ) -> None:
         self._index = index
         self._unread = unread
         self._stated = stated
+        self._reads = reads or {}
+        self._reading: set[str] = set()
         self._sites: dict[str, list[tuple[int, Mapping[str, Any]]]] = {}
         for (method, ordinal), site in index.sites.items():
             self._sites.setdefault(method, []).append((ordinal, site))
@@ -983,9 +983,48 @@ class _Uses:
                     return False
         return _RETURNED if any(_is_parameter(entry, parameter) for entry in returned) else True
 
+    def name_read(self, field: str, function: tuple[str, str], names: set[str]) -> bool:
+        """Whether every read of the module-level name `field` as a value is followed: an
+        argument followed to its end, or another module-level name bound to it (an import)
+        whose own reads are. A name of a class is never: its reads through a subclass or an
+        object are spelled otherwise or not written at all (`r.handler` on a local object is
+        an `unresolved` entry with no source), so they cannot all be found."""
+        if owner_of(field) not in self._index.module_types:
+            return False
+        # A name already being read on this question (`f = dec(f)` read again through `f`).
+        if field in names or field in self._reading:
+            return True
+        names.add(field)
+        self._reading.add(field)
+        try:
+            return all(
+                (at is not None and self.followed(reader, *at, set(), function))
+                or (at is None and self.binds_a_name_read(reader, bound, entry, function, names))
+                for reader, at, bound, entry in self._reads.get(field, ())
+            )
+        finally:
+            self._reading.discard(field)
+
+    def binds_a_name_read(
+        self,
+        writer: str,
+        field: str | None,
+        entry: Mapping[str, Any],
+        function: tuple[str, str],
+        names: set[str],
+    ) -> bool:
+        """Whether a write binds a module-level name to the function as it is (an import,
+        `b = a`) and every read of that name is followed."""
+        return (
+            field is not None
+            and _binds_a_name(writer, field, entry)
+            and self.name_read(bare_descriptor(field), function, names)
+        )
+
     def _names_itself(self, method: str, ordinal: int, function: tuple[str, str]) -> bool:
         """Whether the result of the call at `(method, ordinal)` goes only to the function's
-        own name (`f = dec(f)`, what `@dec` makes), so the name still holds the function."""
+        own name (`f = dec(f)`, what `@dec` makes), so the name still holds the function, and
+        every read of that name as a value is followed (`name_read`)."""
         site = self._index.sites.get((method, ordinal)) or {}
         result = site.get("result")
         if result is None:
@@ -1002,7 +1041,11 @@ class _Uses:
         named = [
             field for field, entry in self._written.get(method, ()) if _holds_value(entry, result)
         ]
-        return bool(named) and all(bare_descriptor(field) == own for field in named)
+        return (
+            bool(named)
+            and all(bare_descriptor(field) == own for field in named)
+            and self.name_read(own, function, set())
+        )
 
 
 def _holds_value(entry: Mapping[str, Any], value: int) -> bool:
