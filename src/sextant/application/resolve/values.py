@@ -7567,6 +7567,9 @@ class _Walk:
         reached: list[_Reached] = []
         for one in written_ones:
             reached.extend(self._attribute(one, trail, frames, unseen, read_on, own))
+        if own is not None and not reached:
+            # Every write is made on another class's objects: none on this one.
+            reached.append((trail, _unresolved(NO_WRITER)))
         if beyond:
             reached.append((trail, _unresolved(EXTERNAL)))
         if (
@@ -8376,14 +8379,17 @@ class _Walk:
                 return _only(trail, _unresolved(NON_ENUMERABLE))
             found = self._resolve((_PARAMETER, method, index), trail, frames)
             classes = None if own_classes is None else self._writes_on(method, own_classes)
+            if classes is None:
+                reached.extend(found)
+                continue
+            own_paths = [
+                (path, answer) for path, answer in found if self._built_as(path, method, classes)
+            ]
+            # Every call the walk read builds another object: this one was built by a call it
+            # did not read (a class held in a value and called), so the value is from outside
+            # (OI-222's answer), never nothing.
             reached.extend(
-                found
-                if classes is None
-                else [
-                    (path, answer)
-                    for path, answer in found
-                    if self._built_as(path, method, classes)
-                ]
+                own_paths if own_paths or not found else [(trail, _unresolved(EXTERNAL))]
             )
         for method, entry in produced:
             # The origin names the write and has no ordinal, so `_through`'s `escapes` window

@@ -862,3 +862,70 @@ def test_a_class_attribute_read_on_self_is_the_one_its_objects_class_looks_up(
 
     assert [(peer, caller) for _, peer, _, caller, resolution, _ in rows] == expected
     assert {resolution for *_, resolution, _ in rows} == {"resolved"}
+
+
+def test_a_field_of_an_object_no_read_call_builds_is_from_outside_and_keeps_the_row(
+    tmp_path, libraries
+):
+    """redash's Tinybird runner: `self.configuration` is written by the base constructor, whose
+    only callers the walk reads are OTHER runners' `super().__init__(...)`; a Tinybird is built
+    by a class held in a registry and called. None of those writes is this object's, so the
+    read is `external` (OI-222's answer), never nothing: `timeout=self.configuration.get(...)`
+    answering nothing dropped the whole call, and the true `<host>/v0/sql` row with it."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class BaseQueryRunner:\n"
+        "    def __init__(self, configuration):\n"
+        "        self.configuration = configuration\n"
+        "class Other(BaseQueryRunner):\n"
+        "    def __init__(self, configuration):\n"
+        "        super().__init__(configuration)\n"
+        "class Tinybird(BaseQueryRunner):\n"
+        "    SQL_ENDPOINT = '/v0/sql'\n"
+        "    def _send_query(self, data):\n"
+        "        return self._get(self.SQL_ENDPOINT, params={'q': data})\n"
+        "    def _get(self, endpoint, params=None):\n"
+        "        url = f\"{self.configuration.get('url', 'https://api.tinybird.co')}{endpoint}\"\n"
+        "        return requests.get(\n"
+        "            url, timeout=self.configuration.get('timeout', 30), params=params\n"
+        "        )\n"
+        "runners = {}\n"
+        "def register(cls):\n"
+        "    runners[cls.__name__] = cls\n"
+        "register(Tinybird)\n"
+        "def get_query_runner(kind, configuration):\n"
+        "    return runners[kind](configuration)\n",
+    )
+
+    assert rows == [("GET", None, "<host>/v0/sql", "app/main/Tinybird#_get", "partial", None)]
+
+
+def test_a_field_only_another_class_writes_has_no_writer_on_this_object(tmp_path, libraries):
+    """`Base#fetch` runs on a `Base` and an `A`, never on a `B` (which overrides it), and only
+    `B.__init__` writes `timeout`. On `Base#fetch`'s objects nothing writes it: `no_writer`,
+    never `B`'s value and never nothing, which dropped the call's address read through
+    `endpoint` with it."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    def go(self) -> None:\n"
+        "        self.fetch('/x')\n"
+        "    def fetch(self, endpoint: str) -> None:\n"
+        "        requests.get(f'https://base.example{endpoint}', timeout=self.timeout)\n"
+        "class A(Base):\n"
+        "    pass\n"
+        "class B(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        self.timeout = 5\n"
+        "    def fetch(self, endpoint: str) -> None:\n"
+        "        requests.get(f'https://b.example{endpoint}', timeout=self.timeout)\n",
+    )
+
+    assert [(peer, path, caller) for _, peer, path, caller, _, _ in rows] == [
+        ("b.example", "/x", "app/main/B#fetch"),
+        ("base.example", "/x", "app/main/Base#fetch"),
+    ]
