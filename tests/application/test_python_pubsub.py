@@ -332,6 +332,33 @@ def test_a_function_also_handed_to_a_library_call_escapes(tmp_path, libraries):
     )
 
 
+@pytest.mark.parametrize("held", ["[fn]", "(fn,)"])
+def test_a_function_a_module_method_writes_into_a_field_escapes(tmp_path, libraries, held):
+    """`self.items = [fn]`: the registry keeps the function, and a library (`Thread`) runs it
+    with a value the module does not show, so the hand-on to `add` is not read to its end."""
+    assert (
+        _rows(
+            tmp_path,
+            libraries,
+            "import threading\n"
+            + _IMPORT
+            + "def send(publisher):\n"
+            + f"    publisher.publish('{_TOPIC}', b'x')\n"
+            + "class Reg:\n"
+            + f"    def add(self, fn):\n        self.items = {held}\n"
+            + "    def fire(self, other):\n"
+            + "        for f in self.items:\n"
+            + "            threading.Thread(target=f, args=(other,)).start()\n"
+            + "REG = Reg()\n"
+            + "def main(other):\n"
+            + "    REG.add(send)\n"
+            + "    REG.fire(other)\n"
+            + "    send(pubsub_v1.PublisherClient())\n",
+        )
+        == []
+    )
+
+
 def test_a_client_from_the_librarys_factory_alias_gives_its_row(tmp_path, libraries):
     """`from_service_account_json = from_service_account_file`, a class-attribute alias of a
     `classmethod` written `-> "Client"`: the written return is the result's type."""

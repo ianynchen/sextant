@@ -844,8 +844,10 @@ def _unread_sites(workspace: Workspace) -> frozenset[tuple[str, int]]:
 class _Uses:
     """Whether a value handed to a call is read where it goes: every body the call reaches
     is module code, and there the parameter that receives it is only called, or handed on
-    the same way (a nested function's capture of it included). A field write, a return, a
-    list or a merge holding it, or any call to code not read, is not followed."""
+    the same way (a nested function's capture of it included). A field write of it (as it is,
+    or in a list or a tuple written there), a return, a list or a merge holding it, or any call
+    to code not read, is not followed. Known limit: a dict written in place (`{'k': fn}`) is
+    not seen, since the scanner keeps only the dict's type."""
 
     def __init__(self, index: ValueIndex, unread: frozenset[tuple[str, int]]) -> None:
         self._index = index
@@ -858,6 +860,12 @@ class _Uses:
             for entries in index.writers.values()
             for method, parameter in entries
         }
+        # Each method's field writes of a written value (`self.items = [fn]`).
+        self._written: dict[str, list[Mapping[str, Any]]] = {}
+        for writes in (*index.constants.values(), *index.produced.values()):
+            for writer, entry in writes:
+                if writer:
+                    self._written.setdefault(writer, []).append(entry)
 
     def followed(self, method: str, ordinal: int, slot: int, seen: set[tuple[str, int]]) -> bool:
         captured = self._index.captured_as.get((method, ordinal, slot))
@@ -877,7 +885,11 @@ class _Uses:
             return True
         seen.add((body, parameter))
         if (body, parameter) in self._stored or any(
-            _holds(entry, parameter) for _, entry in self._index.returned_values.get(body, ())
+            _holds(entry, parameter)
+            for entry in (
+                *(entry for _, entry in self._index.returned_values.get(body, ())),
+                *self._written.get(body, ()),
+            )
         ):
             return False
         for ordinal, site in self._sites.get(body, ()):
