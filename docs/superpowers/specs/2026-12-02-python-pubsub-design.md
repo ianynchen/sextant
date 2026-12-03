@@ -1,6 +1,6 @@
 # Python Google Cloud Pub/Sub: the client library and Apache Beam
 
-Date: 2026-12-02. State: draft, for the user's approval.
+Date: 2026-12-02. State: approved by the user, 2026-12-02, with §5 option A.
 
 ## 1. Why
 
@@ -184,7 +184,7 @@ any case: which subscription reads which topic is decided outside these calls
 - The Beam handler is the method that builds the pipeline, as `kafka-streams.yml`'s handler is
   the method that builds the topology (an inbound `single_call` on a dataflow source).
 
-## 5. The one point that needs the user
+## 5. The one point that needs the user (ruled 2026-12-02: A, the list form)
 
 `ReadFromPubSub` takes `topic` OR `subscription`. A `single_call` row reads one
 `channel_arg` position (`shapes/arguments.py:519`). The engine already reads a LIST of
