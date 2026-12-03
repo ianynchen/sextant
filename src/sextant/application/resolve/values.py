@@ -8275,10 +8275,24 @@ class _Walk:
     ) -> tuple[_Reached, ...]:
         """The answers `_binding`'s writes give: each constant as its literal, each parameter
         write through the writer's callers, each call-result write in the writer's frame. With
-        `own_classes` (`_own_writes`), a parameter write's paths are only those whose object
-        can be of one of those classes (`_built_as`)."""
+        `own_classes` (`_own_writes`), every write whose value crosses out of the writer (a
+        parameter, or a value built from one: a template, a concat, a list) keeps only the
+        paths whose object can be of one of those classes (`_built_as`)."""
         reached: list[_Reached] = []
         members = 0
+
+        def on_own(found: "Sequence[_Reached]", writer: str) -> "list[_Reached]":
+            classes = None if own_classes is None else self._writes_on(writer, own_classes)
+            if classes is None:
+                return list(found)
+            own_paths = [
+                (path, answer) for path, answer in found if self._built_as(path, writer, classes)
+            ]
+            # Every call the walk read builds another object: this one was built by a call it
+            # did not read (a class held in a value and called), so the value is from outside
+            # (OI-222's answer), never nothing.
+            return own_paths if own_paths or not found else [(trail, _unresolved(EXTERNAL))]
+
         for writer, entry, ran in (
             (by, held, ran)
             for by, held in constants
@@ -8342,7 +8356,9 @@ class _Walk:
                 ):
                     reached.append((here, _unresolved(ESCAPES)))
                     continue
-                held = self._entry(entry, writer, (_BINDING, symbol, writer), here, frames)
+                held = on_own(
+                    self._entry(entry, writer, (_BINDING, symbol, writer), here, frames), writer
+                )
                 # Only the members of a list it names are exempt from the path cap: the
                 # other name's alternative writes are alternatives here too (OI-517).
                 members += sum(1 for path, _ in held if _through_element(path, here))
@@ -8350,7 +8366,12 @@ class _Walk:
             elif entry.get("kind") == "merge" and writer is not None and self._declared_types:
                 # The type reader reads a merge written to the binding as it reads one passed
                 # on (`_typed_candidates`, ruled 2026-12-02).
-                reached.extend(self._entry(entry, writer, (_BINDING, symbol, writer), here, frames))
+                reached.extend(
+                    on_own(
+                        self._entry(entry, writer, (_BINDING, symbol, writer), here, frames),
+                        writer,
+                    )
+                )
             elif entry.get("kind") == "array" and writer is not None:
                 if symbol in self._index.changed_lists:
                     reached.append((here, _unresolved(ESCAPES)))
@@ -8367,7 +8388,9 @@ class _Walk:
                         )
                     ],
                 }
-                held = self._entry(own, writer, (_BINDING, symbol, writer), here, frames)
+                held = on_own(
+                    self._entry(own, writer, (_BINDING, symbol, writer), here, frames), writer
+                )
                 # The members of one written list are one value, not alternatives: they do
                 # not count against the path cap (ruled 2026-11-23).
                 members += len(held)
@@ -8377,19 +8400,8 @@ class _Walk:
         for method, index in written:
             if len(reached) - members > PATH_CAP:
                 return _only(trail, _unresolved(NON_ENUMERABLE))
-            found = self._resolve((_PARAMETER, method, index), trail, frames)
-            classes = None if own_classes is None else self._writes_on(method, own_classes)
-            if classes is None:
-                reached.extend(found)
-                continue
-            own_paths = [
-                (path, answer) for path, answer in found if self._built_as(path, method, classes)
-            ]
-            # Every call the walk read builds another object: this one was built by a call it
-            # did not read (a class held in a value and called), so the value is from outside
-            # (OI-222's answer), never nothing.
             reached.extend(
-                own_paths if own_paths or not found else [(trail, _unresolved(EXTERNAL))]
+                on_own(self._resolve((_PARAMETER, method, index), trail, frames), method)
             )
         for method, entry in produced:
             # The origin names the write and has no ordinal, so `_through`'s `escapes` window
@@ -8407,7 +8419,12 @@ class _Walk:
                 )
                 if kept is None:
                     continue  # replaced in both arms of one test: read on no path
-                reached.extend(self._entry(entry, method, (_BINDING, symbol, method), kept, frames))
+                reached.extend(
+                    on_own(
+                        self._entry(entry, method, (_BINDING, symbol, method), kept, frames),
+                        method,
+                    )
+                )
         if len(reached) - members > PATH_CAP:
             return _only(trail, _unresolved(NON_ENUMERABLE))
         if not reached and (constants or produced):
@@ -8535,10 +8552,20 @@ class _Walk:
         return found
 
     def _own_classes(self, reader: str) -> frozenset[str] | None:
-        """`_own_object`'s classes for any field of `reader`'s own class."""
+        """`_own_object`'s classes for any field of `reader`'s own class. A Python function
+        nested in a method (or a lambda in it) closes over that method's `self`: its own
+        object is that method's."""
         dispatch = self._index.dispatch
         bare = bare_descriptor(reader)
         owner, name = owner_of(bare), method_name(bare)
+        if (
+            dispatch is not None
+            and dispatch.lookup == "c3"
+            and "$" in name
+            and reader not in self._index.instance_methods
+        ):
+            outer = defining_body(reader, self._index.parameters.keys())
+            return None if outer is None else self._own_classes(outer)
         if (
             dispatch is None
             or owner is None

@@ -923,6 +923,54 @@ def test_a_field_read_on_self_takes_only_the_writes_made_on_that_object(tmp_path
     ]
 
 
+@pytest.mark.parametrize(
+    ("write", "nested", "path"),
+    [
+        pytest.param("f'{token_url}'", False, "/token", id="a-template-of-the-parameter"),
+        pytest.param("token_url + '/x'", False, "/token/x", id="a-concat-of-the-parameter"),
+        pytest.param("token_url", True, "/token", id="read-in-a-nested-function"),
+    ],
+)
+def test_a_field_read_on_self_takes_only_its_objects_writes_whatever_the_write_and_reader(
+    tmp_path, libraries, write: str, nested: bool, path: str
+):
+    """The same rule where the constructor writes a value BUILT from its parameter (a template,
+    a concat: the write is the expression, not the parameter) and where the read is in a
+    function nested in the method (its `self` is the method's own object, closed over). Before,
+    `A`'s reader took `B`'s URL too, `resolved`."""
+    reader = (
+        "        def inner() -> None:\n            requests.post(self.token_url)\n        inner()\n"
+        if nested
+        else "        requests.post(self.token_url)\n"
+    )
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    def __init__(self, token_url: str) -> None:\n"
+        f"        self.token_url = {write}\n"
+        "class A(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        super().__init__('https://a.example/token')\n"
+        "    def token_request(self) -> None:\n" + reader + "class B(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        super().__init__('https://b.example/token')\n"
+        "    def token_request(self) -> None:\n"
+        "        requests.post(self.token_url)\n"
+        "def build() -> list[Base]:\n"
+        "    return [A(), B()]\n",
+    )
+
+    a_reader = "app/main/A#token_request" + ("$inner" if nested else "")
+    assert [
+        (peer, row_path, caller, resolution) for _, peer, row_path, caller, resolution, _ in rows
+    ] == [
+        ("a.example", path, a_reader, "resolved"),
+        ("b.example", path, "app/main/B#token_request", "resolved"),
+    ]
+
+
 def test_a_field_read_in_a_constructor_is_read_on_every_subclass_that_calls_it(tmp_path, libraries):
     """A constructor runs on each subclass's objects through `super().__init__(...)`, even
     where the subclass writes its own `__init__`: its read of `self.url` takes both values."""
