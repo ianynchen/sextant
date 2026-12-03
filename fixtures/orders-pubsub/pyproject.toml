@@ -1,0 +1,12 @@
+[project]
+name = "orders-pubsub"
+version = "0.1.0"
+description = "Sextant's own Pub/Sub test project. Every row of the Python reader's Pub/Sub catalogs is written here as real code."
+requires-python = ">=3.12"
+dependencies = [
+    "google-cloud-pubsub==2.44.0",
+    "apache-beam",
+]
+
+[tool.uv]
+package = false
