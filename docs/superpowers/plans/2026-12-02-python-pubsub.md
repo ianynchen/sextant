@@ -282,3 +282,59 @@ row and its existing mechanism. This plan adds no shape the spec does not list.
 | Follow the call, tell the truth | Task 4 tests the callback as the handler; Review Focus 1-2 forbid a guessed `resolved` |
 | Measured first | Task 1 probes before any catalog |
 | Field pins catch what the suite cannot | Task 3 and Task 6 run the pins |
+
+---
+
+## Added 2026-12-02 by the controller (Task 6 Step 1 findings; run before Task 6 resumes)
+
+Ruling: both findings are faults of existing code against approved rules, Major, and no new
+concept; per "never descope Critical or Major" they are fixed in this branch before the pins.
+
+### Task 7: A field typed from a constructor parameter or a fallback (receiver typing)
+
+Real shapes (radio-transcription, `backend/pipeline/`), each a `publish` that gives no row today:
+`self.publisher = publisher` with `publisher: pubsub_v1.PublisherClient`;
+`self.publisher = publisher or pubsub_v1.PublisherClient()`;
+`self.publisher.get_publisher().publish(...)` with `publisher: PubSubClient` (a project class whose
+`get_publisher` returns `pubsub_v1.PublisherClient`); and `common/gcp_helper.py:470`, where the
+parameter's class is imported under `if TYPE_CHECKING:` with `from __future__ import annotations`
+(cause not isolated; the same shape with a plain import gives its row).
+
+**Files:** find the cause first (superpowers:systematic-debugging): the Python scanner
+(`src/sextant/ingress/extract/python/`, field writes and annotations) or the receiver binding
+(`src/sextant/application/resolve/receiver_binding.py`). Test: `tests/application/test_python_pubsub.py`
+for the four rows; a scanner or binding test beside the existing ones for the general rule.
+
+- [ ] **Step 1: Failing tests**, one per shape, each asserting the exact outbound row
+  (`("outbound", None, "app/main/<Class>#<method>", "unresolved")` where the name is a constructor
+  argument the test does not pass as a literal; a literal where it does).
+- [ ] **Step 2:** Run; expected FAIL (no row).
+- [ ] **Step 3:** Find each cause and fix it with the rule the scanner or binding already uses for a
+  field built in place (`self.publisher = pubsub_v1.PublisherClient()` gives its row today): a
+  parameter's written annotation is the type of the value it holds; `a or b` holds either; a project
+  method's written return annotation is its result's type; an import under `TYPE_CHECKING` names the
+  same class for annotations. If any of these needs a new rule the reader does not have (a new
+  concept), STOP and report.
+- [ ] **Step 4:** Run the file and the full suite; PASS. Record whether the aiohttp "route added on
+  a field" shape (`self.app.router.add_get(...)`, about 46 sites in 9 projects) now gives rows (a
+  count only; it is not a requirement of this task).
+- [ ] **Step 5:** Lint, commit.
+
+### Task 8: A folder whose `setup.py` is dropped is tested for its `requirements*.txt`
+
+`src/sextant/ingress/detect/python.py` `kind()` returns only the strongest build file; when the
+`setup.py` is dropped ("inside a package", design 2026-11-06 §3e), the folder's
+`requirements*.txt` is never tested, although §3e says such a list marks a module when its folder
+holds Python code of its own. Real shape: rag-playground `backend/data_processing_pipeline_beam/`
+(`setup.py`, `__init__.py`, `requirements.txt`, Beam code).
+
+**Files:** `src/sextant/ingress/detect/python.py`; test in the detector's test file
+(`tests/ingress/test_python_detector.py` or the file that tests `kind()`).
+
+- [ ] **Step 1: Failing test:** a tree with a package folder holding `__init__.py`, `setup.py`,
+  `requirements.txt` and a `.py` file is a module (by its `requirements.txt`); the same folder
+  without `requirements.txt` is not (the §3e `setup.py` rule stands).
+- [ ] **Step 2:** Run; FAIL.
+- [ ] **Step 3:** When the `setup.py` kind is dropped, the folder is tested for the next kind
+  (`requirements`), by the existing rules. No other rule changes.
+- [ ] **Step 4:** Run the detector tests and the full suite; PASS. Lint, commit.
