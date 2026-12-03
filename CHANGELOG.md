@@ -169,8 +169,11 @@ here would restate those documents rather than add anything.
   py-home-assistant: 118 to 163 outbound rows, aiohttp sessions from `async_get_clientsession`.
 - **A field read on the method's own object takes only that object's writes, and a class
   attribute is read through the object's class** (rule 6). Home Assistant's Lyric and Toon
-  token requests had each 8 `resolved` token URLs of other integrations. Where no write is on
-  the object, the answer is a reason (`external`, `no_writer`), never an empty one.
+  token requests had each 8 `resolved` token URLs of other integrations. This holds for a value
+  built from a constructor parameter (`f'{url}'`, `url + '/x'`) and for a read in a function
+  nested in the method. Two or more such reads in one call are read on one object, one path per
+  class, so one class's value never pairs with another's (rule 1). Where no write is on the
+  object, the answer is a reason (`external`, `no_writer`), never an empty one.
 - **A captured name is filled where its function is made**, also for a function called where it
   is made; and a function handed on as a value `escapes` only where it reaches code the walk
   does not read (a module decorator that hands it back to its name, an import, and

@@ -2619,18 +2619,36 @@ def resolve_site(
     is not a row here.
     """
     fold = index if index is not None else value_index(workspace)
-    walk = _Walk(fold, identities, branches=branches, deps=[])
     site = fold.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
-    combined: list[tuple[_Trail, dict[int | str, Answer]]] = [((), {})]
-    for slot in _slots_of(site):
-        reached = walk.at(site, slot)
-        combined = [
-            (merged, {**slots, slot: answer})
-            for trail, slots in combined
-            for path, answer in reached
-            if (merged := _combine(trail, path)) is not None
-        ]
+
+    def read(walk: _Walk) -> list[tuple[_Trail, dict[int | str, Answer]]]:
+        combined: list[tuple[_Trail, dict[int | str, Answer]]] = [((), {})]
+        for slot in _slots_of(site):
+            reached = walk.at(site, slot)
+            combined = [
+                (merged, {**slots, slot: answer})
+                for trail, slots in combined
+                for path, answer in reached
+                if (merged := _combine(trail, path)) is not None
+            ]
+        return combined
+
+    combined = _read_together(fold, read, identities, branches)
     return [Binding(path=_path(trail), slots=slots) for trail, slots in combined]
+
+
+def _read_together[T](
+    fold: ValueIndex, read: "Callable[[_Walk], T]", identities: "Identities", branches: bool
+) -> T:
+    """`read` on a walk, and again on a walk that reads per class of the object the fields
+    one execution of a method read two or more of on its own object, where the first walk
+    found such (`_Walk._own_read`)."""
+    walk = _Walk(fold, identities, branches=branches, deps=[])
+    found = read(walk)
+    together = walk.read_together()
+    if not together:
+        return found
+    return read(_Walk(fold, identities, branches=branches, together=together, deps=[]))
 
 
 def resolve_positions(
@@ -2703,28 +2721,32 @@ def resolve_positions_on_paths(
     call's value for both entries. It answers `not_readable`, for every reader (OI-558 is the
     exact answer, each entry with its own call)."""
     fold = index if index is not None else value_index(workspace)
-    walk = _Walk(fold, identities, branches=branches, deps=[])
-    combined: list[tuple[_Trail, dict[str, Answer]]] = [
-        (within.trail if within is not None else (), {})
-    ]
     twice = within.entered_twice() if within is not None else frozenset()
-    for label, (named, slot) in positions.items():
-        # Projected for the reason `resolve_site` states: a caller that hands in a raw
-        # `call_sites` row for a bridge call is otherwise answered with the bridge's own
-        # arguments.
-        site = fold.sites.get((str(named["caller"]), int(str(named["ordinal"]))), named)
-        reached = walk.at(site, slot)
-        if twice:
-            reached = tuple(
-                (path, _unresolved(NOT_READABLE) if _crosses_out_of(path, twice) else answer)
-                for path, answer in reached
-            )
-        combined = [
-            (merged, {**answers, label: answer})
-            for trail, answers in combined
-            for path, answer in reached
-            if (merged := _combine(trail, path)) is not None
+
+    def read(walk: _Walk) -> list[tuple[_Trail, dict[str, Answer]]]:
+        combined: list[tuple[_Trail, dict[str, Answer]]] = [
+            (within.trail if within is not None else (), {})
         ]
+        for label, (named, slot) in positions.items():
+            # Projected for the reason `resolve_site` states: a caller that hands in a raw
+            # `call_sites` row for a bridge call is otherwise answered with the bridge's own
+            # arguments.
+            site = fold.sites.get((str(named["caller"]), int(str(named["ordinal"]))), named)
+            reached = walk.at(site, slot)
+            if twice:
+                reached = tuple(
+                    (path, _unresolved(NOT_READABLE) if _crosses_out_of(path, twice) else answer)
+                    for path, answer in reached
+                )
+            combined = [
+                (merged, {**answers, label: answer})
+                for trail, answers in combined
+                for path, answer in reached
+                if (merged := _combine(trail, path)) is not None
+            ]
+        return combined
+
+    combined = _read_together(fold, read, identities, branches)
     entered = within.entered if within is not None else frozenset()
     return [(Path(trail, entered), answers) for trail, answers in combined]
 
@@ -4312,10 +4334,19 @@ class _Walk:
         declared_sites: AbstractSet[tuple[str, int]] = frozenset(),
         declared_types: bool = False,
         shared: Any = None,
+        together: Mapping[tuple[str, Any], frozenset[str]] | None = None,
         *,
         deps: list[set[Any]],
     ) -> None:
         self._index = index
+        # The own-object reads by execution of their method (`_own_read`): those this walk
+        # made, and those an earlier walk of the same resolve found read together, which this
+        # one reads per class of the object.
+        self._own_reads: dict[tuple[str, Any], set[str]] = {}
+        self._together: Mapping[tuple[str, Any], frozenset[str]] = together or {}
+        self._groups: dict[
+            tuple[frozenset[str], frozenset[str]], tuple[tuple[str, frozenset[str]], ...]
+        ] = {}
         # The reader's key in the index's shared upward paths (`ValueIndex.suffixes`, R39):
         # every walk of one reader over one index shares them. None, they are this walk's own.
         self._shared = shared
@@ -4596,7 +4627,7 @@ class _Walk:
             # read's own value id names nothing any other fact joins to.
             field = site.get("receiver_field")
             if field is not None:
-                return self._resolve(self._plain_read(str(field), method), trail, frames)
+                return self._own_read(str(field), method, trail, frames)
             # A receiver that is the method's parameter is that parameter, whether or not the
             # facts also name a value id for it: a call left for the resolver to bind must name
             # a receiver (D00 §5), so a call on an untyped parameter carries both, and the id
@@ -4748,7 +4779,7 @@ class _Walk:
             read_on = self._object_site(str(symbol), frames, method)
             if read_on is not None:
                 return self._resolve((_BINDING, str(symbol), read_on), trail, frames)
-            return self._resolve(self._plain_read(str(symbol), method), trail, frames)
+            return self._own_read(str(symbol), method, trail, frames)
         if kind == "parameter":
             index = argument.get("value")
             if index is None:
@@ -7878,6 +7909,27 @@ class _Walk:
         class attribute (a class body's write) is one of these objects' only where it is the
         first in that object's class's lookup order and no constructor of it writes the name
         over it (`_class_values`)."""
+        written, constants, produced = (
+            self._index.writers.get(symbol, ()),
+            self._index.constants.get(symbol, ()),
+            self._index.produced.get(symbol, ()),
+        )
+        kept_written, kept_constants, kept_produced = self._own_kept(symbol, own)
+        return self._binding_writes(
+            tuple(written[at] for at in kept_written),
+            tuple(constants[at] for at in kept_constants),
+            tuple(produced[at] for at in kept_produced),
+            symbol,
+            trail,
+            frames,
+            own,
+        )
+
+    def _own_kept(
+        self, symbol: str, own: frozenset[str]
+    ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+        """`_own_writes`' writes of `symbol`, as their places in the index's parameter
+        writes, constants and call-result writes of it."""
         owner = owner_of(bare_descriptor(symbol))
         looked_up = self._class_values(bare_descriptor(symbol)[len(owner or "") :], own)
 
@@ -7886,18 +7938,18 @@ class _Walk:
                 return owner_of(bare_descriptor(by)) in looked_up
             return self._writes_on(by, own) is not None
 
-        return self._binding_writes(
+        return (
             tuple(
-                (by, index)
-                for by, index in self._index.writers.get(symbol, ())
+                at
+                for at, (by, _) in enumerate(self._index.writers.get(symbol, ()))
                 if self._writes_on(by, own) is not None
             ),
-            tuple((by, entry) for by, entry in self._index.constants.get(symbol, ()) if on_own(by)),
-            tuple((by, entry) for by, entry in self._index.produced.get(symbol, ()) if on_own(by)),
-            symbol,
-            trail,
-            frames,
-            own,
+            tuple(
+                at for at, (by, _) in enumerate(self._index.constants.get(symbol, ())) if on_own(by)
+            ),
+            tuple(
+                at for at, (by, _) in enumerate(self._index.produced.get(symbol, ())) if on_own(by)
+            ),
         )
 
     def _class_values(self, name: str, own: frozenset[str]) -> frozenset[str]:
@@ -8524,6 +8576,65 @@ class _Walk:
         (`_own_object`), where it is one."""
         own = self._own_object(symbol, reader)
         return (_BINDING, symbol) if own is None else (_BINDING, symbol, own)
+
+    def _own_read(
+        self, symbol: str, reader: str, trail: _Trail, frames: "_Frames"
+    ) -> tuple[_Reached, ...]:
+        """A read of `symbol` in `reader` not placed on an object (`_plain_read`).
+
+        **Two reads on the method's own object are read on one object** (rule 1, "the unit is
+        the path, never the cross product"; ruled 2026-12-03). `requests.request(self.verb,
+        self.url)` in `Base.go`, run on a `Base` and on a `B` that writes both again, is
+        `GET a/p` and `POST b/q`, never `GET b/q`. Each own-object read is recorded per
+        execution of its method (`reader` and the call that entered it, `_read_together`);
+        where one resolve read two or more fields of one such object, it is read again with
+        those reads taken per class of the object (`_object_groups`): one path each, on a step
+        naming the class, so one class's value never pairs with another's. One read alone
+        needs no such step. More classes than the path cap is `non_enumerable`."""
+        position = self._plain_read(symbol, reader)
+        if len(position) == 2:
+            return self._resolve(position, trail, frames)
+        key = (reader, _frame_of(frames, reader))
+        self._own_reads.setdefault(key, set()).add(symbol)
+        together = self._together.get(key)
+        if together is None:
+            return self._resolve(position, trail, frames)
+        groups = self._object_groups(position[2], together | {symbol})
+        if len(groups) == 1:
+            return self._resolve(position, trail, frames)
+        if len(groups) > PATH_CAP:
+            return _only(trail, _unresolved(NON_ENUMERABLE))
+        reached: list[_Reached] = []
+        for named, classes in groups:
+            on_object = _combine(trail, (_Step((_OBJECT_OF, *key, ("self",)), named),))
+            if on_object is not None:
+                reached.extend(self._resolve((_BINDING, symbol, classes), on_object, frames))
+        return tuple(reached)
+
+    def _object_groups(
+        self, own: frozenset[str], symbols: AbstractSet[str]
+    ) -> tuple[tuple[str, frozenset[str]], ...]:
+        """The classes of `own`, those whose objects keep the same writes of every one of
+        `symbols` as one (they read the same values on every path), each named after its
+        first class."""
+        key = (own, frozenset(symbols))
+        found = self._groups.get(key)
+        if found is not None:
+            return found
+        names = [one for symbol in sorted(symbols) for one in self._namespace(symbol)[0]]
+        by_kept: dict[tuple[Any, ...], set[str]] = {}
+        for type_ in own:
+            kept = tuple(self._own_kept(one, frozenset((type_,))) for one in names)
+            by_kept.setdefault(kept, set()).add(type_)
+        found = self._groups[key] = tuple(
+            sorted((min(classes), frozenset(classes)) for classes in by_kept.values())
+        )
+        return found
+
+    def read_together(self) -> dict[tuple[str, Any], frozenset[str]]:
+        """The executions of a method this walk read two or more own-object fields in
+        (`_own_read`), with those fields."""
+        return {key: frozenset(read) for key, read in self._own_reads.items() if len(read) > 1}
 
     def _own_object(self, symbol: str, reader: str) -> frozenset[str] | None:
         """The classes the object a read of `symbol` in the method `reader` is made on can

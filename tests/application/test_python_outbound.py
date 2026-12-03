@@ -1056,6 +1056,55 @@ def test_a_class_attribute_read_on_self_is_the_one_its_objects_class_looks_up(
     assert {resolution for *_, resolution, _ in rows} == {"resolved"}
 
 
+@pytest.mark.parametrize(
+    ("program", "expected"),
+    [
+        pytest.param(
+            "",
+            [
+                ("GET", "a.example", "/p", "app/main/Base#go"),
+                ("POST", "b.example", "/q", "app/main/Base#go"),
+            ],
+            id="two-classes",
+        ),
+        pytest.param(
+            "class C(B):\n    verb = 'PUT'\nclass D(Base):\n    url = 'https://d.example/r'\n",
+            [
+                ("GET", "a.example", "/p", "app/main/Base#go"),
+                ("GET", "d.example", "/r", "app/main/Base#go"),
+                ("POST", "b.example", "/q", "app/main/Base#go"),
+                ("PUT", "b.example", "/q", "app/main/Base#go"),
+            ],
+            id="four-classes-each-with-its-own-pair",
+        ),
+    ],
+)
+def test_two_class_attributes_read_in_one_call_are_read_on_one_object(
+    tmp_path, libraries, program: str, expected: list[tuple[str, str, str, str]]
+):
+    """Rule 1, "the unit is the path, never the cross product" (ruled 2026-12-03): `self.verb`
+    and `self.url` in one call are read on ONE object, so each row takes both values from the
+    class that object is: `GET a/p` on a `Base`, `POST b/q` on a `B`. Before, the two reads
+    were narrowed apart and paired across classes: `GET b/q` and `POST a/p`, both `resolved`,
+    were calls no object makes."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    verb = 'GET'\n"
+        "    url = 'https://a.example/p'\n"
+        "    def go(self) -> None:\n"
+        "        requests.request(self.verb, self.url)\n"
+        "class B(Base):\n"
+        "    verb = 'POST'\n"
+        "    url = 'https://b.example/q'\n" + program,
+    )
+
+    assert [(method, peer, path, caller) for method, peer, path, caller, _, _ in rows] == expected
+    assert {resolution for *_, resolution, _ in rows} == {"resolved"}
+
+
 def test_a_field_of_an_object_no_read_call_builds_is_from_outside_and_keeps_the_row(
     tmp_path, libraries
 ):
