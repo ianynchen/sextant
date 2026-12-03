@@ -8505,8 +8505,9 @@ def test_every_shipped_alternate_owner_is_a_distinct_resolvable_symbol():
     # more than one spelling of ONE owner, never a wrapper around a single name. A test
     # that silently found none would pass forever once the key was renamed. `requests.yml`
     # and `httpx.yml` (plan 3 Task 2) and `aiohttp.yml` and `urllib3.yml` make thirteen: each names one library's module functions
-    # and its client classes, the same functions under two (three) owners.
-    assert listed == 13, f"expected thirteen catalogs with an owner list, found {listed}"
+    # and its client classes, the same functions under two (three) owners. `google-cloud-pubsub.yml`
+    # (2026-12-02) makes fourteen: the publisher and subscriber clients.
+    assert listed == 14, f"expected fourteen catalogs with an owner list, found {listed}"
 
 
 def test_a_malformed_owner_is_refused_before_the_endpoints_table_is_emptied(tmp_path):
