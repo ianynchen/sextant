@@ -670,3 +670,24 @@ def test_a_pyproject_with_only_tool_settings_marks_no_module(tmp_path: Path):
     _write(tmp_path / "app" / "main.py")
 
     assert not _has_any_module(tmp_path)
+
+
+def _pipeline_beside_a_module(tmp_path: Path, with_requirements: bool) -> int:
+    _write(tmp_path / "app" / "pyproject.toml", '[project]\nname = "app"\nversion = "1"\n')
+    pipeline = tmp_path / "backend" / "pipeline"
+    _write(pipeline / "__init__.py")
+    _write(pipeline / "setup.py", "from setuptools import setup\nsetup()\n")
+    _write(pipeline / "main.py", "import apache_beam\n")
+    if with_requirements:
+        _write(pipeline / "requirements.txt", "apache-beam\n")
+    return len(PythonDetector().detect(tmp_path).modules)
+
+
+def test_dropped_setup_py_leaves_the_folders_requirements_list_to_mark_the_module(tmp_path: Path):
+    """rag-playground's `data_processing_pipeline_beam`: `setup.py` and `__init__.py`
+    drop the `setup.py`, and the list beside it, with code of its own, marks a module."""
+    assert _pipeline_beside_a_module(tmp_path, with_requirements=True) == 2
+
+
+def test_dropped_setup_py_without_a_requirements_list_is_not_a_module(tmp_path: Path):
+    assert _pipeline_beside_a_module(tmp_path, with_requirements=False) == 1
