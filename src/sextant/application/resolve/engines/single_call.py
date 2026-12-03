@@ -2101,7 +2101,10 @@ def _written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
     if reference is None:
         return None
     arguments = site["arguments"] or []
-    slot = argument_slot(arguments, _first_written_reference(arguments, reference, argument_slot))
+    written = _first_written_reference(arguments, reference, argument_slot)
+    if written is None:
+        return None
+    slot = argument_slot(arguments, written)
     return None if slot is None or slot == UNPACKED_SLOT else slot
 
 

@@ -314,3 +314,23 @@ def test_a_beam_read_of_a_subscription_held_in_a_variable_is_read(tmp_path, libr
         f"def run(p):\n    sub = '{_SUB}'\n    p | beam.io.ReadFromPubSub(subscription=sub)\n",
         _BEAM_READ,
     ) == [("inbound", _SUB, "app/main#run", "resolved")]
+
+
+def test_a_beam_read_writing_neither_topic_nor_subscription_is_one_unresolved_row(
+    tmp_path, libraries
+):
+    assert _beam(
+        tmp_path,
+        libraries,
+        "def run(p):\n    p | beam.io.ReadFromPubSub(with_attributes=True)\n",
+        _BEAM_READ,
+    ) == [("inbound", None, "app/main#run", "unresolved")]
+
+
+def test_a_list_reference_with_no_written_slot_has_no_slot():
+    from sextant.application.resolve.engines.single_call import _written_slot
+
+    site = {"arguments": [{"keyword": "x"}]}
+    assert (
+        _written_slot(site, [{"keyword": "topic"}, {"arg": 1, "keyword": "subscription"}]) is None
+    )
