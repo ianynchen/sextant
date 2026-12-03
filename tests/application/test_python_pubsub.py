@@ -280,6 +280,58 @@ def test_a_topic_captured_by_a_nested_function_is_read_from_the_caller(tmp_path,
     ]
 
 
+def test_a_client_captured_by_a_nested_function_called_where_it_is_made_gives_its_row(
+    tmp_path, libraries
+):
+    """`send(None)` in the body that defines `send`: the function is neither handed on nor
+    returned, and what it captured is still its enclosing function's binding."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "def setup():\n"
+        + "    publisher = pubsub_v1.PublisherClient()\n"
+        + "    def send(event):\n"
+        + f"        publisher.publish('{_TOPIC}', b'x')\n"
+        + "    send(None)\n",
+    ) == [("outbound", _TOPIC, "app/main#setup$send", "resolved")]
+
+
+_HANDED = (
+    "def run(fn, client):\n"
+    "    return fn(client)\n"
+    "def send(publisher):\n"
+    f"    publisher.publish('{_TOPIC}', b'x')\n"
+)
+
+
+def test_a_function_handed_only_to_module_code_the_walk_reads_does_not_escape(tmp_path, libraries):
+    """`run(send, client)`: every receiver of the hand-on is read (`run` calls `fn`), so the
+    client reaches `send`'s parameter from `main` alone (radio-transcription's
+    `publish_audio_chunk`, handed to `retry_with_lease_check`)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT + _HANDED + "def main():\n    run(send, pubsub_v1.PublisherClient())\n",
+    ) == [("outbound", _TOPIC, "app/main#send", "resolved")]
+
+
+def test_a_function_also_handed_to_a_library_call_escapes(tmp_path, libraries):
+    """`atexit.register(send)` too: the library calls `send` with what the module does not
+    show, so its parameter may hold anything, and no owner is bound."""
+    assert (
+        _rows(
+            tmp_path,
+            libraries,
+            "import atexit\n"
+            + _IMPORT
+            + _HANDED
+            + "def main():\n    run(send, pubsub_v1.PublisherClient())\n    atexit.register(send)\n",
+        )
+        == []
+    )
+
+
 def test_a_client_from_the_librarys_factory_alias_gives_its_row(tmp_path, libraries):
     """`from_service_account_json = from_service_account_file`, a class-attribute alias of a
     `classmethod` written `-> "Client"`: the written return is the result's type."""

@@ -152,6 +152,27 @@ def test_a_verb_written_as_text_is_sent_upper_cased(tmp_path, libraries):
     ]
 
 
+def test_a_session_captured_by_a_nested_function_called_where_it_is_made_is_read(
+    tmp_path, libraries
+):
+    """Weblate's `.devcontainer/application_qa.py`: `run$request` reads the captured
+    `session = Session()` and `run` calls it directly, once per path."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        "from requests import Session\n"
+        "def run() -> None:\n"
+        "    session = Session()\n"
+        "    def request(method, path):\n"
+        "        return session.request(method, f'http://127.0.0.1:8080{path}')\n"
+        "    request('GET', '/api/')\n"
+        "    request('POST', '/api/projects/')\n",
+    ) == [
+        ("GET", "127.0.0.1:8080", "/api/", "app/main#run$request", "resolved", None),
+        ("POST", "127.0.0.1:8080", "/api/projects/", "app/main#run$request", "resolved", None),
+    ]
+
+
 # --- Review Focus 3: a relative address and the client's base ----------------------------------
 
 

@@ -294,6 +294,10 @@ _UNSEEN = "unseen"
 # read the same value, they read the same return of the same callee. Different contexts
 # are independent, and combining them is not a fabrication but the code's own product.
 _CALLER_OF = "caller-of"
+# The third part of a `_CALLER_OF` context for a crossing out of a function to the place
+# that made it, for what it captured: that place fills the captured value whichever call
+# runs the body, so it is a choice of its own beside the call's.
+_CAPTURED = "captured"
 _RETURN_OF = "return-of"
 _TUPLE = "builtins/tuple#"
 # A function value stood for the function its body hands the request on to
@@ -1723,9 +1727,30 @@ def value_index(
     # is the receiver.
     # A function made and returned (`def w(...): ...; return w`) is captured where it is made,
     # as one handed to a call is.
+    # A Python function only called where it is made (`def w(...): ...; w(x)`) is in neither:
+    # the site that makes it names it (`implementation`, as a JVM lambda's does), and it
+    # captured every argument of that site.
     made_in = [
         *((method, site["arguments"]) for (method, _), site in sites.items()),
         *((method, [entry for _, entry in entries]) for method, entries in returned_values.items()),
+        *(
+            (
+                method,
+                [
+                    {
+                        "kind": "lambda",
+                        "symbol": site["implementation"],
+                        "captures": len(site.get("arguments") or []),
+                        "source": site["result"],
+                    }
+                ],
+            )
+            for (method, _), site in sites.items()
+            if by_name
+            and site.get("invoke_kind") == DYNAMIC
+            and site.get("implementation")
+            and site.get("result") is not None
+        ),
     ]
     for method, arguments in made_in:
         for captured in _captures(arguments):
@@ -2897,13 +2922,15 @@ class Path:
     def calls_into(self) -> dict[str, tuple[str, int]]:
         """The call this path chose for each method it crossed into or out of, `{method:
         (caller, ordinal)}`: the calling context it was read in (task 10b review, Major 1). A
-        method it chose no call of is absent, as is a call the framework makes."""
+        method it chose no call of is absent, as is a call the framework makes. Where the path
+        reached a method both through a call and through the place that made it (a captured
+        value, `_CAPTURED`), the call is the one."""
         chosen: dict[str, tuple[str, int]] = {}
         for step in self.trail:
             if step.context[0] != _CALLER_OF or "@" not in step.label:
                 continue
             caller, _, ordinal = step.label.rpartition("@")
-            if ordinal.isdigit():
+            if ordinal.isdigit() and (len(step.context) == 2 or step.context[1] not in chosen):
                 chosen[str(step.context[1])] = (caller, int(ordinal))
         return chosen
 
@@ -2983,7 +3010,9 @@ class Path:
         entering: dict[str, tuple[str, int]] = {}
         returned: dict[str, list[tuple[str, int]]] = {}
         for step in self.trail:
-            if step.context[0] == _CALLER_OF:
+            if step.context[0] == _CALLER_OF and (
+                len(step.context) == 2 or step.context[1] not in entering
+            ):
                 by, at = step.label.rsplit("@", 1)
                 entering[str(step.context[1])] = (by, int(at))
             elif step.context[0] == _RETURN_OF:
@@ -3016,13 +3045,16 @@ class Path:
     def crossed_out_of(self) -> tuple[str, ...]:
         """The methods this path crossed out of to one of their callers (`_Walk._parameter`),
         nearest first — never a helper it descended into, whose call is written as one
-        (`entered`). A reader asking whether a calling context the module does not show could
-        have run a method reads them (`resolve/receiver_binding.py`)."""
+        (`entered`), and never the place that made a function, for what it captured: only that
+        place fills it, whoever calls the function. A reader asking whether a calling context
+        the module does not show could have run a method reads them
+        (`resolve/receiver_binding.py`)."""
         return tuple(
             dict.fromkeys(
                 str(step.context[1])
                 for step in self.trail
                 if step.context[0] == _CALLER_OF
+                and len(step.context) == 2
                 and step not in self.entered
                 and step.label != _FRAMEWORK_CALL
             )
@@ -7258,7 +7290,9 @@ class _Walk:
                 return self._open_filled(
                     method, index, trail, _only(trail, _unresolved(NON_ENUMERABLE))
                 )
-            step = _Step((_CALLER_OF, method), f"{caller}@{ordinal}")
+            captured = self._index.captured_as.get((caller, ordinal, argument)) == (method, index)
+            context = (_CALLER_OF, method, _CAPTURED) if captured else (_CALLER_OF, method)
+            step = _Step(context, f"{caller}@{ordinal}")
             merged = _combine(trail, (step,))
             if merged is None:
                 # This path already crossed out of `method` through a different call, so
