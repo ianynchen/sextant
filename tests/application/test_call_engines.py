@@ -1793,6 +1793,17 @@ def test_a_channel_arg_list_beside_channel_via_is_refused(tmp_path: Path):
         _resolve(tmp_path, [], _single_call_catalog(matches, "invented-list-via"))
 
 
+def test_a_channel_arg_list_beside_address_parts_is_refused(tmp_path: Path):
+    """`address_parts` reads the path from the text at the row's one `channel_arg` position;
+    a list names no one position, so the row would fail where it runs. Refused at load."""
+    matches = {
+        "owner": "com.acme.messaging.Producer",
+        "methods": [{"name": "send", "channel_arg": [0, {"keyword": "q"}], "address_parts": [1]}],
+    }
+    with pytest.raises(CatalogError, match="address_parts"):
+        _resolve(tmp_path, [], _single_call_catalog(matches, "invented-list-parts"))
+
+
 def test_channel_arg_fills_path_exactly_as_url_arg_would(tmp_path: Path):
     """D02 §2: `channel_arg` is an alias of `url_arg` for protocols whose
     identity is a destination rather than a URL — a topic name behaves

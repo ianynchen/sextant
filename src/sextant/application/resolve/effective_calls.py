@@ -433,10 +433,13 @@ def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
     read names one and the same owner, at `resolved`. Paths that disagree, or a path naming
     none, leave the site unowned: that is the true answer.
 
-    Read only after the binding has settled (`pipeline`: `bind_until_settled` runs before
-    the engines), which is why it is not one of `effective_call_sites`' projections: that
-    list is folded from facts alone (`Workspace.once`). A JVM module's facts name every
-    owner, so its table, and this map, are empty."""
+    Read by the engines after the binding has settled (`pipeline`: `bind_until_settled` runs
+    before them), and also inside the binding, by `value_index` (`ValueIndex.bound_owners`)
+    while `bound_receivers` is still being written: each binding round rewrites the table and
+    drops this answer (`forget_bound_positions`). That is why it is not one of
+    `effective_call_sites`' projections: that list is folded from facts alone
+    (`Workspace.once`). A JVM module's facts name every owner, so its table, and this map,
+    are empty."""
     sites = effective_call_sites(workspace)
     held = _BOUND.get(workspace)
     if held is not None and held[0] is sites:

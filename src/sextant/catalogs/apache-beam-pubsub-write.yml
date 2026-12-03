@@ -15,11 +15,11 @@ measured:
       by: scripts/probes/apache_beam_pubsub_rules.md }
 
 matches:
-  # RULE: Defining symbols: ReadFromPubSub and WriteToPubSub are classes of apache_beam.io.gcp.pubsub;
-  # beam.io.ReadFromPubSub and beam.io.WriteToPubSub are the same objects
+  # RULE: Defining symbols: ReadFromPubSub and WriteToPubSub are classes of apache_beam.io.gcp.pubsub; beam.io.ReadFromPubSub and beam.io.WriteToPubSub are the same objects
   owner: apache_beam.io.gcp.pubsub.WriteToPubSub
   methods:
     # RULE: Parameters: WriteToPubSub(self, topic, with_attributes, id_label, timestamp_attribute, publish_with_ordering_key)
-    # RULE: a short name raises ValueError at construction; the full form is accepted.
+    # RULE: a short name raises ValueError at construction: PubSub topic must be in the form "projects/<project>/topics/<topic>" (got 't').
+    # RULE: the full form projects/<p>/topics/<t> and projects/<p>/subscriptions/<s> is accepted
     # The handler is the method that builds the pipeline (the shape of kafka-streams.yml).
     - { name: "<init>", channel_arg: { arg: 0, keyword: topic } }

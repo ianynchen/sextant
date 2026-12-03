@@ -31,7 +31,7 @@ the repository root (`mall-admin.json` is the first to need any of them):
   is the lock's. **`lock`**, with it, names a sidecar lock under `field-expectations/` for an
   upstream that commits none (`py-dispatch.uv.lock`): it is copied into the module as an
   untracked `uv.lock`, which `_checkout`'s `--untracked-files=no` ignores; where the upstream
-  tracks a `uv.lock` the pin tool cannot use (`py-socorro`: locked for Linux x86-64 alone), the
+  tracks a `uv.lock` the pin tool cannot use (`py-tecken`: locked for Linux x86-64 alone), the
   sidecar replaces it for the sync and the tracked file is put back after. **`python`**
   is the interpreter series handed to `uv sync --python` where the machine default has no wheel
   for a locked package (`py-dispatch`: `thinc` has none for 3.13 and its source build fails).

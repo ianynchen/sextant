@@ -1428,13 +1428,14 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     for row in rows:
         if (
             isinstance(row.get("channel_arg"), list)
-            and {"channel_via", _ADDRESS_ARG_2} & row.keys()
+            and {"channel_via", _ADDRESS_ARG_2, _ADDRESS_PARTS} & row.keys()
         ):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{row['name']}` declares a LIST "
-                f"`channel_arg` beside `channel_via` or `{_ADDRESS_ARG_2}` — the list reads "
-                f"one destination from the first slot the call writes, and the other two "
-                f"read it from a linked call or pair a second one (D02 §2, ruled 2026-12-02)"
+                f"`channel_arg` beside `channel_via`, `{_ADDRESS_ARG_2}` or `{_ADDRESS_PARTS}` "
+                f"— the list reads one destination from the first slot the call writes, and "
+                f"the other three read it from a linked call, pair a second one, or read the "
+                f"text at one position (D02 §2, ruled 2026-12-02)"
             )
         if "url_arg" in row and "channel_arg" in row:
             raise CatalogError(

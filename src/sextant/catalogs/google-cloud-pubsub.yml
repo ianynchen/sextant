@@ -16,27 +16,25 @@ measured:
       by: scripts/probes/google_cloud_pubsub_python_rules.md }
 
 matches:
-  # RULE: Defining symbols: publish on google.cloud.pubsub_v1.publisher.client.Client; pull
-  # and subscription_path on google.pubsub_v1.services.subscriber.client.SubscriberClient;
-  # topic_path on google.pubsub_v1.services.publisher.client.PublisherClient;
-  # pubsub_v1.PublisherClient and pubsub_v1.SubscriberClient are subclasses, so the calls
-  # are inherited methods.
+  # RULE: Defining symbols: publish on google.cloud.pubsub_v1.publisher.client.Client; subscribe on google.cloud.pubsub_v1.subscriber.client.Client; pull and subscription_path on google.pubsub_v1.services.subscriber.client.SubscriberClient; topic_path on google.pubsub_v1.services.publisher.client.PublisherClient; pubsub_v1.PublisherClient and pubsub_v1.SubscriberClient are subclasses of publisher.Client and subscriber.Client, so the three calls are inherited methods
   owner: [google.cloud.pubsub_v1.publisher.client.Client,
           google.pubsub_v1.services.subscriber.client.SubscriberClient]
   methods:
-    # RULE: Parameters: publish(self, topic, data, ordering_key, retry, timeout, attrs).
-    # The topic is a path string, or the result of `topic_path` (RULE: topic_path("p", "t")
-    # == "projects/p/topics/t"; Parameters: topic_path(project, topic)).
+    # RULE: Parameters: publish(self, topic, data, ordering_key, retry, timeout, attrs)
+    # RULE: Parameters: topic_path(project, topic)
+    # RULE: topic_path("p", "t") == "projects/p/topics/t"; subscription_path("p", "s") == "projects/p/subscriptions/s"; both are static methods (callable on the class)
+    # The topic is a path string, or the result of `topic_path`.
     - { name: publish, channel_arg: { arg: 0, keyword: topic },
         channel_via: [{ owner: google.pubsub_v1.services.publisher.client.PublisherClient,
                         method: topic_path, arg: 1 }] }
-    # RULE: Parameters: pull(self, request, subscription, return_immediately, max_messages,
-    # retry, timeout, metadata); pull: request is positional (0); subscription and
-    # everything after it are keyword-only. A call that gives `request=` carries its
-    # subscription inside a mapping, which is not read: the row has no name.
-    # RULE: subscription_path("p", "s") == "projects/p/subscriptions/s".
-    # RULE: pull(subscription=path, max_messages=n) returns the published message, so the
-    # call is the consumption.
+    # RULE: Parameters: pull(self, request, subscription, return_immediately, max_messages, retry, timeout, metadata)
+    # RULE: pull: request is positional (0); subscription and everything after it are keyword-only
+    # A call that gives `request=` carries its subscription inside a mapping, which is not
+    # read: the row has no name.
+    # RULE: Parameters: subscription_path(project, subscription)
+    # RULE: topic_path("p", "t") == "projects/p/topics/t"; subscription_path("p", "s") == "projects/p/subscriptions/s"; both are static methods (callable on the class)
+    # RULE: pull(subscription=path, max_messages=n) returns the published message
+    # So the call is the consumption.
     - { name: pull, direction: inbound, channel_arg: { keyword: subscription },
         channel_via: [{ owner: google.pubsub_v1.services.subscriber.client.SubscriberClient,
                         method: subscription_path, arg: 1 }] }
