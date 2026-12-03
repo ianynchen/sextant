@@ -269,6 +269,8 @@ class _Context:
     # reach it.
     named: frozenset[str] = frozenset()
     never_return: frozenset[str] = frozenset()
+    # Each capture site, `(capturing method, ordinal, body)` (`ValueIndex.captured_as`).
+    captures: frozenset[tuple[str, int, str]] = frozenset()
 
 
 def _context(workspace: Workspace, index: ValueIndex) -> _Context:
@@ -282,6 +284,7 @@ def _context(workspace: Workspace, index: ValueIndex) -> _Context:
             if site.get("owner") is not None and site.get("name") is not None
         ),
         index.never_return,
+        frozenset((method, at, body) for (method, at, _), (body, _) in index.captured_as.items()),
     )
 
 
@@ -594,8 +597,15 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
             )
         # A path through a function handed on as a value has callers besides the ones it
         # crossed through or the call that left a parameter unfilled: that function's own,
-        # which the module does not show. (One that ended at no caller says so itself.)
-        through = list(crossed)
+        # which the module does not show. (One that ended at no caller says so itself.) A
+        # crossing through a capture is not one: only the place that made the function fills
+        # what it captured, never a call of the function.
+        chosen = path.calls_into()
+        through = [
+            method
+            for method in crossed
+            if (*chosen.get(method, ("", -1)), method) not in context.captures
+        ]
         if producer.parameter is not None and producer.reason != EXTERNAL:
             through.append(producer.parameter[0])
         for method in through:

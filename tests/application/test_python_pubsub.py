@@ -254,6 +254,62 @@ def test_a_getter_wrapped_by_a_decorator_that_keeps_its_type_gives_its_written_r
     ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
 
 
+# ---- Home Assistant's google_pubsub: a captured client, a library factory ----
+
+_SETUP = (
+    "def setup(project_id, topic_name):\n"
+    "    publisher = pubsub_v1.PublisherClient()\n"
+    "    topic_path = publisher.topic_path(project_id, topic_name)\n"
+    "    def send(event):\n"
+    "        publisher.publish(topic_path, data=b'x')\n"
+    "    return send\n"
+)
+
+
+def test_a_client_captured_by_a_nested_function_gives_its_row(tmp_path, libraries):
+    """The nested function's `publisher` is its enclosing function's binding; the topic's
+    parts are parameters no caller passes, so the name is not read."""
+    assert _rows(tmp_path, libraries, _IMPORT + _SETUP) == [
+        ("outbound", None, "app/main#setup$send", "unresolved")
+    ]
+
+
+def test_a_topic_captured_by_a_nested_function_is_read_from_the_caller(tmp_path, libraries):
+    assert _rows(tmp_path, libraries, _IMPORT + _SETUP + "setup('p', 'states')(None)\n") == [
+        ("outbound", "states", "app/main#setup$send", "resolved")
+    ]
+
+
+def test_a_client_from_the_librarys_factory_alias_gives_its_row(tmp_path, libraries):
+    """`from_service_account_json = from_service_account_file`, a class-attribute alias of a
+    `classmethod` written `-> "Client"`: the written return is the result's type."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        "from google.cloud.pubsub_v1 import PublisherClient\n"
+        "def send():\n"
+        "    publisher = PublisherClient.from_service_account_json('k.json')\n"
+        f"    publisher.publish('{_TOPIC}', b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main#send", "resolved")]
+
+
+def test_home_assistants_google_pubsub_gives_its_row(tmp_path, libraries):
+    """Both forms in one function, as `components/google_pubsub/__init__.py` writes them."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        "from google.cloud.pubsub_v1 import PublisherClient\n"
+        "def setup(hass, yaml_config):\n"
+        "    config = yaml_config['google_pubsub']\n"
+        "    publisher = PublisherClient.from_service_account_json(config['credentials_json'])\n"
+        "    topic_path = publisher.topic_path(config['project_id'], config['topic_name'])\n"
+        "    def send_to_pubsub(event):\n"
+        "        publisher.publish(topic_path, data=b'x')\n"
+        "    hass.bus.listen('state_changed', send_to_pubsub)\n"
+        "    return True\n",
+    ) == [("outbound", None, "app/main#setup$send_to_pubsub", "unresolved")]
+
+
 @pytest.mark.declines("google-cloud-pubsub")
 @pytest.mark.pins("fluent.root-owner-is-the-declared-type")
 def test_publish_and_pull_on_anything_but_the_clients_derive_nothing(tmp_path, libraries):

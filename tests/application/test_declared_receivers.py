@@ -454,6 +454,37 @@ def test_a_library_value_passed_for_a_written_parameter_type_is_the_written_type
     workspace.close()
 
 
+def test_a_library_methods_written_return_is_the_type_past_the_body_that_called_it(
+    tmp_path: Path,
+):
+    """`get()` returns `Logger.getChild()`, written `-> Self` in the library's type file: the
+    written return is the result's type (ruled 2026-12-02) where the value leaves the body
+    that made the call, as it is inside it; `Self` is the class the call was made on."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "import logging\ndef get():\n    return logging.Logger('a').getChild('b')\n",
+            "b.py": "from app.a import get\ndef f():\n    get().info('x')\n",
+        },
+    )
+    assert _rows(workspace, _site(workspace, _F, "info")) == [("logging/Logger#", "declared", None)]
+    workspace.close()
+
+
+def test_a_library_function_whose_overloads_return_different_types_gives_none(tmp_path: Path):
+    """`open()`'s overloads return a text file or a binary one, chosen by the mode: which one
+    runs is not read here, so no written return is taken."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "def get(mode):\n    return open('f', mode)\n",
+            "b.py": "from app.a import get\ndef f():\n    get('r').read()\n",
+        },
+    )
+    assert [owner for owner, _, _ in _rows(workspace, _site(workspace, _F, "read"))] == [None]
+    workspace.close()
+
+
 # -- the walk over a lattice of callers (round 2, ruling R39) ------------------------------
 
 

@@ -2025,12 +2025,16 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
     gets: dict[str, Mapping[str, Any] | None] = {}
     conflicting: set[str] = set()
     callables: set[str] = set()
-    returns: dict[tuple[str, str], Mapping[str, Any]] = {}
+    returns: dict[tuple[str, str], Mapping[str, Any] | None] = {}
 
     def method(owner: str, name: str, written: Any, parameters: list[Any]) -> None:
         written = json.loads(written) if isinstance(written, str) else written
-        if isinstance(written, dict) and (owner, name) not in returns:
-            returns[(owner, name)] = written
+        # Written more than once with different returns (overloads): which one runs is not
+        # read here, so none is taken.
+        stated = written if isinstance(written, dict) else None
+        returns[(owner, name)] = (
+            None if (owner, name) in returns and returns[(owner, name)] != stated else stated
+        )
         if name == _GET:
             # Declared more than once with different returns (overloads that differ by
             # access, review R2-1): which one a read runs is not read here, so none is taken.
@@ -2090,7 +2094,7 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         "module_types": frozenset(
             bare_descriptor(str(row["symbol"])) for row in workspace.query("module_types")
         ),
-        "function_returns": returns,
+        "function_returns": {key: written for key, written in returns.items() if written},
         "header_methods": frozenset(header_methods),
     }
 
@@ -6703,7 +6707,7 @@ class _Walk:
         written union; none where the type names no class: `Any`, the root type, `None`, a
         type variable left unfilled, a type the file did not name."""
         dispatch = self._index.dispatch
-        if not self._declared_types or dispatch is None or not self._index.declared_returns:
+        if not self._declared_types or dispatch is None:
             return ()
         name = str(row["name"])
         written = None if body is None else self._index.declared_returns.get(body)
@@ -6711,10 +6715,19 @@ class _Walk:
             written = self._mapped(written, owner, owner_of(body))
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
-            if declaring is None:
-                return ()
+            if declaring is not None:
+                written = self._index.declared_returns.get(
+                    method_descriptor(declaring, name, str(row["descriptor"]))
+                )
+            else:
+                # No body read: the return a library's type header writes (ruled 2026-12-02,
+                # a written return is the result's type).
+                listed = self._listed(owner, name)
+                if listed is None:
+                    return ()
+                declaring, name = listed
+                written = self._index.function_returns.get(listed)
             body = method_descriptor(declaring, name, str(row["descriptor"]))
-            written = self._index.declared_returns.get(body)
             if written is not None:
                 written = self._mapped(written, owner, declaring)
         if written is None or body is None:
@@ -6729,6 +6742,28 @@ class _Walk:
             Answer(kind=LITERAL, value=member, literal_kind=SYMBOL, declared=True)
             for member in declared_classes_of(self._index, written)
         )
+
+    def _listed(self, owner: str, name: str) -> tuple[str, str] | None:
+        """The function a call of `name` on `owner` runs where no body of it is read: the
+        first type in `owner`'s lookup order whose header lists `name`, or whose class
+        attribute `name` holds one function (`b = a`: the attribute is that function). None
+        where no type read in the order has it, or the attribute holds anything else."""
+        assert self._index.dispatch is not None
+        order, _ = self._index.dispatch.order_through_headers(owner)
+        for type_ in order:
+            if (type_, name) in self._index.header_methods:
+                return type_, name
+            attribute = f"{type_}{name}."
+            if self._index.writers.get(attribute) or self._index.produced.get(attribute):
+                return None
+            held = self._index.constants.get(attribute, ())
+            if not held:
+                continue
+            functions = {str(entry.get("symbol")) for _, entry in held}
+            if len(functions) != 1 or any(entry.get("kind") != "lambda" for _, entry in held):
+                return None
+            return _named(bare_descriptor(functions.pop()))
+        return None
 
     def _keeps_type(self, decorated: str) -> bool:
         """Whether every write of the decorated name `decorated` is a decorator call whose
