@@ -894,6 +894,10 @@ class ValueIndex:
     # read of a field whose type nothing here builds is not walked for its objects at all:
     # every end of that walk would be no construction.
     constructed: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
+    # The names of the methods some `super().m()` here calls (a `special` site that is no
+    # constructor): an override that calls its parent's method runs that method on its own
+    # objects too (`_Walk._own_object`).
+    super_called: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
     # Each type's direct superclass, as bare symbols (the `superclasses` query).
     superclasses: Mapping[str, str] = dataclass_field(default_factory=dict)
     # Every type -> the types in `constructed` that extend it, at any depth: a receiver of
@@ -1161,6 +1165,14 @@ class ValueIndex:
     namespaces: dict[str, tuple[tuple[str, ...], bool]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
+    # `_Walk._own_object`'s answers, per reading method, for as long as this lives.
+    own_objects: dict[str, frozenset[str] | None] = dataclass_field(
+        default_factory=dict, compare=False, repr=False
+    )
+    # `_Walk._type_and_below`'s answers, per type, for as long as this lives.
+    types_below: dict[str, frozenset[str]] = dataclass_field(
+        default_factory=dict, compare=False, repr=False
+    )
 
     def stated_of(self, row: Mapping[str, Any]) -> tuple[str, int] | None:
         """What a value model states the call `row` does with one of its arguments
@@ -1218,6 +1230,15 @@ class ValueIndex:
             str(row.get("owner")) for row in self.sites.values() if row["name"] == "<init>"
         )
         object.__setattr__(self, "constructed", constructed)
+        object.__setattr__(
+            self,
+            "super_called",
+            frozenset(
+                str(row["name"])
+                for row in self.sites.values()
+                if row.get("invoke_kind") == "special" and row["name"] != _INIT
+            ),
+        )
         below: dict[str, set[str]] = {}
         for built in constructed:
             seen = {built}
@@ -4430,7 +4451,7 @@ class _Walk:
         if self._base is not None:
             return False
         return position[0] in (_PARAMETER, _RECIPE_RUN, _RECIPE_PATHS) or (
-            position[0] == _BINDING and len(position) == 2
+            position[0] == _BINDING and (len(position) == 2 or isinstance(position[2], frozenset))
         )
 
     def _joined_upward(
@@ -4489,6 +4510,7 @@ class _Walk:
             frames,
             unseen=mark == _UNSEEN,
             read_on=mark if isinstance(mark, tuple) else None,
+            own=mark if isinstance(mark, frozenset) else None,
         )
 
     def _of_site(
@@ -4501,7 +4523,7 @@ class _Walk:
             # read's own value id names nothing any other fact joins to.
             field = site.get("receiver_field")
             if field is not None:
-                return self._resolve((_BINDING, str(field)), trail, frames)
+                return self._resolve(self._plain_read(str(field), method), trail, frames)
             # A receiver that is the method's parameter is that parameter, whether or not the
             # facts also name a value id for it: a call left for the resolver to bind must name
             # a receiver (D00 §5), so a call on an untyped parameter carries both, and the id
@@ -4653,7 +4675,7 @@ class _Walk:
             read_on = self._object_site(str(symbol), frames, method)
             if read_on is not None:
                 return self._resolve((_BINDING, str(symbol), read_on), trail, frames)
-            return self._resolve((_BINDING, str(symbol)), trail, frames)
+            return self._resolve(self._plain_read(str(symbol), method), trail, frames)
         if kind == "parameter":
             index = argument.get("value")
             if index is None:
@@ -7350,6 +7372,7 @@ class _Walk:
         frames: "_Frames",
         unseen: bool = False,
         read_on: tuple[str, int] | None = None,
+        own: frozenset[str] | None = None,
     ) -> tuple[_Reached, ...]:
         """A value read out of a named mutable location (§5a: a binding, never a field —
         it is a field in one language, a module-level variable in another, a package var
@@ -7437,7 +7460,7 @@ class _Walk:
             return _only(trail, _unresolved(NO_WRITER))
         reached: list[_Reached] = []
         for one in written_ones:
-            reached.extend(self._attribute(one, trail, frames, unseen, read_on))
+            reached.extend(self._attribute(one, trail, frames, unseen, read_on, own))
         if beyond:
             reached.append((trail, _unresolved(EXTERNAL)))
         if (
@@ -7715,6 +7738,7 @@ class _Walk:
         frames: "_Frames",
         unseen: bool,
         read_on: tuple[str, int] | None,
+        own: frozenset[str] | None = None,
     ) -> tuple[_Reached, ...]:
         """The answers one written binding of `_binding`'s read gives."""
         if unseen:
@@ -7723,6 +7747,8 @@ class _Walk:
             scoped = self._object_writes(symbol, read_on, trail, frames)
             if scoped is not None:
                 return scoped
+        if own is not None:
+            return self._own_writes(symbol, own, trail, frames)
         return self._binding_writes(
             self._index.writers.get(symbol, ()),
             self._index.constants.get(symbol, ()),
@@ -7731,6 +7757,98 @@ class _Walk:
             trail,
             frames,
         )
+
+    def _own_writes(
+        self, symbol: str, own: frozenset[str], trail: _Trail, frames: "_Frames"
+    ) -> tuple[_Reached, ...]:
+        """The writes of `symbol` made on an object of one of the classes `own`, the read's
+        own object (`_own_object`; rule 6, "a field is read per object"): a write in a method
+        of a class none of whose objects is one of them is another object's, and so is a
+        constructor parameter's value at a construction of another class. Where the walk
+        cannot tell (a write no method makes, a call on another object), the write stays."""
+        return self._binding_writes(
+            tuple(
+                (by, index)
+                for by, index in self._index.writers.get(symbol, ())
+                if self._writes_on(by, own) is not None
+            ),
+            tuple(
+                (by, entry)
+                for by, entry in self._index.constants.get(symbol, ())
+                if self._writes_on(by, own) is not None
+            ),
+            tuple(
+                (by, entry)
+                for by, entry in self._index.produced.get(symbol, ())
+                if self._writes_on(by, own) is not None
+            ),
+            symbol,
+            trail,
+            frames,
+            own,
+        )
+
+    def _writes_on(self, writer: str | None, own: frozenset[str]) -> frozenset[str] | None:
+        """The classes of `own` an object `writer` runs on can be: all of `own` where the
+        writer is no method of an object (a class body, a module), and None where it is a
+        method of a class none of whose objects is one of `own`."""
+        if writer is None or writer not in self._index.instance_methods:
+            return own
+        classes = own & self._class_and_below(writer)
+        return classes or None
+
+    def _class_and_below(self, method: str) -> frozenset[str]:
+        """The class declaring `method` and each of its subtypes: the classes an object a
+        method runs on can be, whatever overrides it (`super().m()` runs it below them too)."""
+        owner = owner_of(bare_descriptor(method))
+        return frozenset() if owner is None else self._type_and_below(owner)
+
+    def _type_and_below(self, type_: str) -> frozenset[str]:
+        found = self._index.types_below.get(type_)
+        if found is None:
+            dispatch = self._index.dispatch
+            below = () if dispatch is None else dispatch.subtypes.get(type_, ())
+            found = self._index.types_below[type_] = frozenset((type_, *below))
+        return found
+
+    def _built_as(self, path: _Trail, writer: str, classes: frozenset[str]) -> bool:
+        """Whether the object the parameter write of `writer` was made on, followed up the
+        calls `path` crossed out through, can be of one of `classes`. Each call made on the
+        caller's own object (`super().__init__(...)`, `self.set(...)`: no receiver in the
+        facts) is the same object, which is then also of the caller's class or below; a
+        construction is an object of the class it names (a class object called, `cls()`, of
+        that class or below). Anything else (a call on another object, no crossing) is not
+        told apart: True."""
+        chosen = Path(path).calls_into()
+        method = writer
+        while True:
+            call = chosen.get(method)
+            row = None if call is None else self._index.sites.get(call)
+            if call is None or row is None:
+                return True
+            if row["name"] == _INIT and object_of(row) is not None:
+                owner = row.get("owner")
+                if owner is None:
+                    return True
+                built = (
+                    frozenset((str(owner),))
+                    if row.get("invoke_kind") == "special"
+                    else self._type_and_below(str(owner))
+                )
+                return bool(classes & built)
+            if (
+                row.get("invoke_kind") in ("special", "virtual")
+                and row.get("receiver") is None
+                and row.get("receiver_parameter") is None
+                and row.get("receiver_field") is None
+                and call[0] in self._index.instance_methods
+            ):
+                classes = classes & self._class_and_below(call[0])
+                if not classes:
+                    return False
+                method = call[0]
+                continue
+            return True
 
     def _namespace(self, symbol: str) -> tuple[tuple[str, ...], bool]:
         """The bindings a read of `symbol` takes the writes of, and whether code nothing
@@ -7990,9 +8108,12 @@ class _Walk:
         symbol: str,
         trail: _Trail,
         frames: "_Frames",
+        own_classes: frozenset[str] | None = None,
     ) -> tuple[_Reached, ...]:
         """The answers `_binding`'s writes give: each constant as its literal, each parameter
-        write through the writer's callers, each call-result write in the writer's frame."""
+        write through the writer's callers, each call-result write in the writer's frame. With
+        `own_classes` (`_own_writes`), a parameter write's paths are only those whose object
+        can be of one of those classes (`_built_as`)."""
         reached: list[_Reached] = []
         members = 0
         for writer, entry, ran in (
@@ -8093,7 +8214,17 @@ class _Walk:
         for method, index in written:
             if len(reached) - members > PATH_CAP:
                 return _only(trail, _unresolved(NON_ENUMERABLE))
-            reached.extend(self._resolve((_PARAMETER, method, index), trail, frames))
+            found = self._resolve((_PARAMETER, method, index), trail, frames)
+            classes = None if own_classes is None else self._writes_on(method, own_classes)
+            reached.extend(
+                found
+                if classes is None
+                else [
+                    (path, answer)
+                    for path, answer in found
+                    if self._built_as(path, method, classes)
+                ]
+            )
         for method, entry in produced:
             # The origin names the write and has no ordinal, so `_through`'s `escapes` window
             # is the whole of the writing method after the call: a call made on the stored
@@ -8203,6 +8334,68 @@ class _Walk:
         if site is None or site.get("invoke_kind") == "static":
             return None
         return (caller, ordinal)
+
+    def _plain_read(self, symbol: str, reader: str) -> _Position:
+        """The position of a read of `symbol` in `reader` that is not placed on an object:
+        on the reading method's own object, its writes narrowed to that object's classes
+        (`_own_object`), where it is one."""
+        own = self._own_object(symbol, reader)
+        return (_BINDING, symbol) if own is None else (_BINDING, symbol, own)
+
+    def _own_object(self, symbol: str, reader: str) -> frozenset[str] | None:
+        """The classes the object a read of `symbol` in the method `reader` is made on can
+        be, where the read is of the reading method's own object (`self.f`, `this.f`: a field
+        of an instance of the reading method's own class): that class and each subtype that
+        runs `reader` (`Dispatch.heirs`), never one whose override replaces it (rule 6, "a
+        field is read per object"; follow-the-object ruling 1). Every subtype where some
+        `super().m()` calls a method of `reader`'s name. None where the read is not on an
+        object of that class: a static field, a method with no `self`, a field of another
+        class."""
+        if reader in self._index.own_objects:
+            found = self._index.own_objects[reader]
+        else:
+            found = self._own_classes(reader)
+            self._index.own_objects[reader] = found
+        if (
+            found is None
+            or symbol in self._index.static_fields
+            or owner_of(bare_descriptor(symbol)) != owner_of(bare_descriptor(reader))
+        ):
+            return None
+        return found
+
+    def _own_classes(self, reader: str) -> frozenset[str] | None:
+        """`_own_object`'s classes for any field of `reader`'s own class."""
+        dispatch = self._index.dispatch
+        bare = bare_descriptor(reader)
+        owner, name = owner_of(bare), method_name(bare)
+        if (
+            dispatch is None
+            or owner is None
+            or reader not in self._index.instance_methods
+            or name not in dispatch.declared_names.get(owner, ())
+        ):
+            return None
+        below = self._type_and_below(owner)
+        # A constructor runs below its class through every `super().__init__(...)`, and an
+        # override that calls its parent's method runs that method too.
+        if name == _INIT or name in self._index.super_called:
+            return below
+        member = bare[len(owner) :]
+        return frozenset(type_ for type_ in below if self._runs(type_, owner, member))
+
+    def _runs(self, type_: str, owner: str, member: str) -> bool:
+        """Whether an object of `type_` runs `owner`'s `member`: no type before `owner` in
+        `type_`'s lookup order declares it. True where the order leaves the workspace first
+        (a type not read may override it or not)."""
+        dispatch = self._index.dispatch
+        assert dispatch is not None
+        for each in dispatch.lookup_order(type_):
+            if each == owner:
+                return True
+            if each + member in dispatch.declared:
+                return False
+        return True
 
     def _unseen_object(self, symbol: str, frames: "_Frames", reader: str | None) -> bool:
         """Whether the instance field `symbol` is read on an object that arrives from no code

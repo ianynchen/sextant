@@ -712,3 +712,71 @@ def test_an_opted_in_librarys_outbound_call_is_published(tmp_path, libraries, op
     )
 
     assert rows == ([("GET", "a.example", "/w", _STUB_FETCH, "resolved", None)] if opted_in else [])
+
+
+def test_a_field_read_on_self_takes_only_the_writes_made_on_that_object(tmp_path, libraries):
+    """Rule 6, "a field is read per object": `self.token_url` in a method is what was written
+    on an object that runs that method. An override (`Own`, `Fixed`) runs only on its own
+    class's objects, so it takes the value each of them was built with, through any number of
+    `super().__init__(...)` calls; the base method runs on the classes that do not override
+    it. Before, each of the three methods took all four URLs (Home Assistant's `lyric` and
+    `toon` `_token_request`: 8 wrong `resolved` rows each, from other integrations)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    def __init__(self, token_url: str) -> None:\n"
+        "        self.token_url = token_url\n"
+        "    def token_request(self) -> None:\n"
+        "        requests.post(self.token_url)\n"
+        "class Middle(Base):\n"
+        "    def __init__(self, url: str) -> None:\n"
+        "        super().__init__(url)\n"
+        "class Own(Middle):\n"
+        "    def token_request(self) -> None:\n"
+        "        requests.post(self.token_url)\n"
+        "class Fixed(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        super().__init__(token_url='https://fixed.example/token')\n"
+        "    def token_request(self) -> None:\n"
+        "        requests.post(self.token_url)\n"
+        "def build() -> list[Base]:\n"
+        "    return [\n"
+        "        Own('https://own.example/token'),\n"
+        "        Middle('https://middle.example/token'),\n"
+        "        Base('https://base.example/token'),\n"
+        "        Fixed(),\n"
+        "    ]\n",
+    )
+
+    assert rows == [
+        ("POST", "base.example", "/token", "app/main/Base#token_request", "resolved", None),
+        ("POST", "fixed.example", "/token", "app/main/Fixed#token_request", "resolved", None),
+        ("POST", "middle.example", "/token", "app/main/Base#token_request", "resolved", None),
+        ("POST", "own.example", "/token", "app/main/Own#token_request", "resolved", None),
+    ]
+
+
+def test_a_field_read_in_a_constructor_is_read_on_every_subclass_that_calls_it(tmp_path, libraries):
+    """A constructor runs on each subclass's objects through `super().__init__(...)`, even
+    where the subclass writes its own `__init__`: its read of `self.url` takes both values."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class Base:\n"
+        "    def __init__(self, url: str) -> None:\n"
+        "        self.url = url\n"
+        "        requests.get(self.url)\n"
+        "class Sub(Base):\n"
+        "    def __init__(self) -> None:\n"
+        "        super().__init__('https://sub.example/x')\n"
+        "def build() -> list[Base]:\n"
+        "    return [Base('https://base.example/x'), Sub()]\n",
+    )
+
+    assert [(peer, resolution) for _, peer, _, _, resolution, _ in rows] == [
+        ("base.example", "resolved"),
+        ("sub.example", "resolved"),
+    ]

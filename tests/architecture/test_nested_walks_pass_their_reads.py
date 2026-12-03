@@ -64,7 +64,15 @@ _NOT_A_CACHE = {
 # Caches whose computing reads nothing a binding round changes: their answers rest on no read,
 # so they need no `Kept`. Checked by `test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes`.
 _READS_NOTHING_A_ROUND_CHANGES = frozenset(
-    {"slots_memo", "declared_memo", "mappings", "namespaces", "_chains"}
+    {
+        "slots_memo",
+        "declared_memo",
+        "mappings",
+        "namespaces",
+        "own_objects",
+        "types_below",
+        "_chains",
+    }
 )
 
 # What a binding round changes, as the index names it, and the walk's way of recording a read.
