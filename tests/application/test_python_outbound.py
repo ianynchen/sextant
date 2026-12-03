@@ -624,6 +624,18 @@ _HEAD = (
             + "  methods:\n    - { name: post, http_method: POST, url_arg: 0, body_arg: [] }\n",
             "a list of argument references",
         ),
+        (
+            _HEAD + "  methods:\n    - { name: send, channel_arg: [{ keyword: 'not id' }] }\n",
+            "a list of argument references",
+        ),
+        (
+            _HEAD + "  methods:\n    - { name: send, channel_arg: [] }\n",
+            "a list of argument references",
+        ),
+        (
+            _HEAD + "  methods:\n    - { name: send, url_arg: [0, { keyword: u }] }\n",
+            "`url_arg` is one argument",
+        ),
     ],
 )
 def test_a_broken_word_is_refused_naming_the_file(tmp_path, text, refusal):

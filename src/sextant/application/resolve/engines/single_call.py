@@ -2100,12 +2100,9 @@ def _written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
     be it."""
     if reference is None:
         return None
-    # A LIST reference reads as `_first_written` does: the first slot the call writes.
-    for one in reference if isinstance(reference, list) else [reference]:
-        slot = argument_slot(site["arguments"] or [], one)
-        if slot is not None:
-            return None if slot == UNPACKED_SLOT else slot
-    return None
+    arguments = site["arguments"] or []
+    slot = argument_slot(arguments, _first_written_reference(arguments, reference, argument_slot))
+    return None if slot is None or slot == UNPACKED_SLOT else slot
 
 
 def _producer_conforms(
@@ -2359,13 +2356,18 @@ def _verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | N
     return member_name(str(arg["symbol"]))
 
 
-def _first_written(arguments: list[dict[str, Any]], slots: Any) -> dict[str, Any] | None:
-    """The argument of a LIST of slots in the library's own precedence: the first the call
-    writes (plan 3 ruling R11; `channel_arg` takes the same list, ruled 2026-12-02). A
-    single slot reads as `_arg_at` does."""
+def _first_written_reference(arguments: list[dict[str, Any]], slots: Any, read: Any) -> Any:
+    """The first reference of a LIST of slots the call writes, in the library's own precedence
+    (plan 3 ruling R11; `channel_arg` takes the same list, ruled 2026-12-02), or a single
+    reference as it stands. `read` says what written means (`_arg_at`, `argument_slot`)."""
     if not isinstance(slots, list):
-        return _arg_at(arguments, slots)
-    return next((a for slot in slots if (a := _arg_at(arguments, slot)) is not None), None)
+        return slots
+    return next((slot for slot in slots if read(arguments, slot) is not None), None)
+
+
+def _first_written(arguments: list[dict[str, Any]], slots: Any) -> dict[str, Any] | None:
+    """The argument the first written slot names, or None where the call writes none."""
+    return _arg_at(arguments, _first_written_reference(arguments, slots, _arg_at))
 
 
 def _body_of(arguments: list[dict[str, Any]], declared: Any) -> tuple[dict[str, Any] | None, bool]:

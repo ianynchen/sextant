@@ -305,3 +305,12 @@ def test_a_constructor_of_the_modules_own_class_derives_nothing(tmp_path, librar
     )
     for catalog in (_BEAM_READ, _BEAM_WRITE):
         assert _beam(tmp_path, libraries, body, catalog) == []
+
+
+def test_a_beam_read_of_a_subscription_held_in_a_variable_is_read(tmp_path, libraries):
+    assert _beam(
+        tmp_path,
+        libraries,
+        f"def run(p):\n    sub = '{_SUB}'\n    p | beam.io.ReadFromPubSub(subscription=sub)\n",
+        _BEAM_READ,
+    ) == [("inbound", _SUB, "app/main#run", "resolved")]
