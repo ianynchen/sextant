@@ -111,6 +111,7 @@ from sextant.domain.symbols import (
     member_name,
     method_descriptor,
     owner_of,
+    read_class_object,
     returned_type,
     slot_of_type,
     type_descriptor,
@@ -625,7 +626,11 @@ class _Reading:
             self._field_types = {}
             for row in self._workspace.query("fields"):
                 returns = row["returns"]
-                declared = None if returns is None else json.loads(str(returns)).get("symbol")
+                declared = (
+                    None
+                    if returns is None
+                    else read_class_object(json.loads(str(returns))).get("symbol")
+                )
                 self._field_types[bare_descriptor(str(row["symbol"]))] = (
                     None if declared is None else str(declared),
                     bool(row["static"]),

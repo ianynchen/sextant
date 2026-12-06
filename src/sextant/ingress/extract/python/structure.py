@@ -38,7 +38,7 @@ from sextant.domain.facts import (
     TypeParameter,
     TypeRef,
 )
-from sextant.domain.symbols import PY_SIGNATURE, method_descriptor, names_a_type
+from sextant.domain.symbols import PY_SIGNATURE, TYPE_OF_TYPE, method_descriptor, names_a_type
 from sextant.ingress.extract.python.calls import (
     CLINIT,
     INIT,
@@ -641,11 +641,17 @@ class _Writer(BodyReader):
             unnamed = (
                 argument.annotation is not None and type_ref(argument.annotation, types) is None
             )
+            # A class object erases to the class it holds, as it did before the fact kept `type[X]`.
+            erased = (
+                found.arguments[0].symbol
+                if found.symbol == TYPE_OF_TYPE and len(found.arguments) == 1
+                else found.symbol
+            )
             parameters.append(
                 Parameter(
                     name=argument.arg,
                     type=found,
-                    erased_symbol=found.symbol if names_a_type(found.symbol) or unnamed else ANY,
+                    erased_symbol=erased if names_a_type(erased) or unnamed else ANY,
                     kind=kind,
                     declares_default=argument.arg in defaults,
                     default=defaults.get(argument.arg),

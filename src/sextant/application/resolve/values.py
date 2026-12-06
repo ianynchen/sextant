@@ -160,6 +160,7 @@ from sextant.domain.symbols import (
     method_descriptor,
     method_name,
     owner_of,
+    read_class_object,
     returned_slot,
     returned_type,
     slot_of_type,
@@ -1647,7 +1648,7 @@ def value_index(
             for position, entry in enumerate(parsed.get("parameters") or []):
                 held = entry.get("type") if isinstance(entry, dict) else None
                 if isinstance(held, dict):
-                    declared_parameters[(str(row["symbol"]), position)] = held
+                    declared_parameters[(str(row["symbol"]), position)] = read_class_object(held)
         if isinstance(parsed, dict):
             for position, entry in enumerate(parsed.get("parameters") or []):
                 if not isinstance(entry, dict):
@@ -1678,7 +1679,7 @@ def value_index(
         if by_name:
             bare = bare_descriptor(str(row["symbol"]))
             written = parsed.get("returns")
-            written = written if isinstance(written, dict) else None
+            written = read_class_object(written) if isinstance(written, dict) else None
             if bare in declared_returns and declared_returns[bare] != written:
                 written = None
             declared_returns[bare] = written
@@ -1923,7 +1924,7 @@ def value_index(
     for row in field_rows if by_name else ():
         written = row.get("returns")
         written = json.loads(str(written)) if isinstance(written, str) else written
-        written = written if isinstance(written, dict) else None
+        written = read_class_object(written) if isinstance(written, dict) else None
         bare = bare_descriptor(str(row["symbol"]))
         if bare in declared_fields and declared_fields[bare] != written:
             written = None
@@ -2086,7 +2087,7 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         written = json.loads(written) if isinstance(written, str) else written
         # Written more than once with different returns (overloads): which one runs is not
         # read here, so none is taken.
-        stated = written if isinstance(written, dict) else None
+        stated = read_class_object(written) if isinstance(written, dict) else None
         returns[(owner, name)] = (
             None if (owner, name) in returns and returns[(owner, name)] != stated else stated
         )

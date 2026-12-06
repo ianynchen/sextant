@@ -2239,12 +2239,13 @@ class BodyReader:
                     TypeRef(symbol=scope.owner), member_name(str(value.symbol))
                 )
             hinted = declared is not None
-        if protocol and declared is not None and declared.symbol == TYPE_OF:
+        held = _class_object_held(declared)
+        if protocol and held is not None:
             declared = None
-        if name == CALL and declared is not None and declared.symbol == TYPE_OF:
+        elif name == CALL and held is not None:
             # Calling a class object constructs it (R37): `X` or a subclass, as `cls()` is.
             name = INIT
-            declared = declared.arguments[0] if len(declared.arguments) == 1 else None
+            declared = held
             hinted = False
         owner = None if hinted else _class_of(declared)
         if value.kind == "parameter" and isinstance(value.value, int):
@@ -3212,6 +3213,20 @@ def _type_of(value: CallArgument, scope: Scope) -> "ModuleType | None":
     return None
 
 
+def _class_object_held(typed: TypeRef | None) -> TypeRef | None:
+    """What a class object (`type[X]`) holds: `X`; for a union of class objects
+    (`type[A] | type[B]`), the union of what each holds. None for any other type."""
+    if typed is None:
+        return None
+    if typed.symbol == TYPE_OF and len(typed.arguments) == 1:
+        return typed.arguments[0]
+    if typed.symbol == UNION and typed.arguments:
+        held = [_class_object_held(member) for member in typed.arguments]
+        if all(one is not None for one in held):
+            return typed.model_copy(update={"arguments": held})
+    return None
+
+
 def _class_object(typed: TypeRef | None) -> TypeRef | None:
     """`type[X]` for one class `X`, as a module-level name holding the class object is
     typed; None for anything else."""
@@ -3448,7 +3463,7 @@ def _declared_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
 def own_return_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     """The type a function of this file declares it returns, as the scanner reads it off a
     call's result: the written type, type variables kept for the receiver's type arguments to
-    fill, and `type[X]` the class object (`_declared_type`). None where the file does not
+    fill, and `type[X]` the class object (`typing_rules`). None where the file does not
     name it, or it is `Any`."""
     found = type_ref(annotation, types)
     if found is None or found.symbol == ANY:

@@ -1661,3 +1661,75 @@ def test_a_value_from_a_cached_function_is_read_once_a_round_reaches_its_body(tm
         (None, "not_readable")
     ]
     workspace.close()
+
+
+_CLASS_OBJECT_MODELS = (
+    "class Model:\n"
+    "    @classmethod\n    def create(cls):\n        return cls()\n"
+    "class Other:\n"
+    "    @classmethod\n    def create(cls):\n        return cls()\n"
+)
+
+
+def _answers(workspace: DuckDbWorkspace, caller: str, name: str) -> list[tuple[object, ...]]:
+    site = _site(workspace, caller, name)
+    return sorted(
+        (str(row["owner"]).replace(_PREFIX, ""), row["evidence"], row["reason"])
+        for row in _bound(workspace, site)
+    )
+
+
+def test_a_class_object_declaration_binds_the_class_it_holds(tmp_path: Path):
+    """`type[Model]` written on a constructor parameter, a return the walk cannot read, an
+    `Optional[...] = None` parameter and a class-body field is read as `Model` (R15), as it
+    was read before the facts kept the form."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _CLASS_OBJECT_MODELS + "import json\n"
+            "def pick() -> type[Model]:\n    return json.loads('x')\n",
+            "b.py": (
+                "from typing import Optional\n"
+                "from app.a import Model, pick\n"
+                "class Holder:\n"
+                "    kind: type[Model]\n"
+                "    def __init__(self, model: type[Model], c: Optional[type[Model]] = None):\n"
+                "        self.model = model\n"
+                "        self.c = c\n"
+                "    def by_param(self):\n        self.model.create()\n"
+                "    def by_optional(self):\n        self.c.create()\n"
+                "    def by_field(self):\n        self.kind.create()\n"
+                "def by_return():\n    pick().create()\n"
+            ),
+        },
+    )
+    model = "app/a/Model#"
+    for caller in ("by_param", "by_optional", "by_field"):
+        rows = _answers(workspace, f"app/b/Holder#{caller}(sig_dd69782a).", "create")
+        assert [(owner, ev) for owner, ev, _ in rows] == [(model, "declared")], caller
+    rows = _answers(workspace, "app/b#by_return(sig_dd69782a).", "create")
+    assert [owner for owner, _, _ in rows] == [model]
+    workspace.close()
+
+
+def test_a_union_of_class_objects_binds_each_class_and_its_call_constructs(tmp_path: Path):
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _CLASS_OBJECT_MODELS,
+            "b.py": (
+                "from app.a import Model, Other\n"
+                "class Holder:\n"
+                "    def __init__(self, c: type[Model] | type[Other]):\n        self.c = c\n"
+                "    def go(self):\n        self.c.create()\n"
+                "def f(c: type[Model] | type[Other]):\n    c.create()\n    c()\n"
+            ),
+        },
+    )
+    owners = {"app/a/Model#", "app/a/Other#"}
+    for caller in ("app/b/Holder#go(sig_dd69782a).", "app/b#f(sig_dd69782a)."):
+        rows = _answers(workspace, caller, "create")
+        assert {owner for owner, _, _ in rows} == owners, caller
+    site = _site(workspace, "app/b#f(sig_dd69782a).", "<init>")
+    assert {row["owner"].replace(_PREFIX, "") for row in _bound(workspace, site)} == owners
+    workspace.close()

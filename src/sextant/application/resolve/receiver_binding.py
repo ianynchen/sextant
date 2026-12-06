@@ -80,6 +80,7 @@ from sextant.domain.symbols import (
     method_descriptor,
     method_name,
     owner_of,
+    read_class_object,
 )
 
 _log = logging.getLogger(__name__)
@@ -531,9 +532,10 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
                     )
                 )
         elif owner is not None and ended is not None and ended.declared and name in _SYNTAX:
-            # A declared type does not say whether the value is the class or an instance of
-            # it (the facts write `type[X]` as `X`), and a call syntax makes differs between
-            # the two (ruling R37): not followed on a declaration alone.
+            # A declared type read as a class (`type[X]` is read as `X` until the syntax calls
+            # on a class object are told apart, R15) does not say whether the value is the
+            # class or an instance of it, and a call syntax makes differs between the two
+            # (ruling R37): not followed on a declaration alone.
             found.append(
                 (
                     path_id,
@@ -628,6 +630,8 @@ def _declared_unions(
             continue
         for position, declared in enumerate(signature.get("parameters") or []):
             written = declared.get("type") if isinstance(declared, Mapping) else None
+            if isinstance(written, Mapping):
+                written = read_class_object(written)
             if not isinstance(written, Mapping) or written.get("symbol") != UNION_TYPE:
                 continue
             members = tuple(str(member.get("symbol")) for member in written.get("arguments") or [])

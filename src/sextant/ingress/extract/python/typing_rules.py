@@ -389,9 +389,7 @@ def _subscript(
             )
         if is_typing(target, "Union"):
             return _union([_read(part, scope, depth - 1, reading) for part in written])
-        if is_typing(target, "Annotated") or any(
-            is_typing(target, w) for w in _WRAPPERS - {"Type"}
-        ):
+        if is_typing(target, "Annotated") or any(is_typing(target, w) for w in _QUALIFIERS):
             return _read(written[0], scope, depth - 1, reading)
         if (target.module == BUILTINS and target.member == "type") or is_typing(target, "Type"):
             # The class object stays `type[X]` (A11), the form the scanner holds elsewhere.
