@@ -3354,21 +3354,44 @@ def _arms(
     ]
 
 
+def _opposed(one: CallArgument, other: CallArgument) -> list[CallGuard] | None:
+    """The tests two candidates of one value share where they differ only by the opposite
+    `holds` of one test (`x if c else x`), else None: no test chose between them."""
+    first, second = one.guards or [], other.guards or []
+    if not first or len(first) != len(second):
+        return None
+    apart = [at for at, (a, b) in enumerate(zip(first, second, strict=True)) if a != b]
+    if (
+        len(apart) != 1
+        or first[apart[0]].model_copy(update={"holds": not first[apart[0]].holds})
+        != second[apart[0]]
+    ):
+        return None
+    return [guard for at, guard in enumerate(first) if at != apart[0]]
+
+
 def _merge(candidates: list[CallArgument]) -> CallArgument:
     """One of several values, identical ones folded (D00 §5 `merge`). A tuple part is an
-    `unresolved` value in the facts, and folds as one where the parts differ. Where one value
-    is two candidates under different tests it folds to one under none (shortcut: the tests of
-    a folded value are dropped, not or-ed; upgrade when a reader needs them)."""
+    `unresolved` value in the facts, and folds as one where the parts differ. One value under
+    both arms of one test folds to one under the tests the arms share; one value under any
+    other tests stays a candidate under each."""
     if any(_unguarded(candidate) != _unguarded(candidates[0]) for candidate in candidates):
         candidates = [_UNKNOWN if _is_part(c) else c for c in candidates]
     folded: list[CallArgument] = []
     for candidate in candidates:
-        bare = _unguarded(candidate)
-        at = next((i for i, held in enumerate(folded) if _unguarded(held) == bare), None)
-        if at is None:
-            folded.append(candidate)
+        for at, held in enumerate(folded):
+            if held == candidate:
+                break
+            shared = (
+                _opposed(held, candidate) if _unguarded(held) == _unguarded(candidate) else None
+            )
+            if shared is not None:
+                folded[at] = (
+                    _unguarded(held) if not shared else held.model_copy(update={"guards": shared})
+                )
+                break
         else:
-            folded[at] = bare
+            folded.append(candidate)
     return folded[0] if len(folded) == 1 else CallArgument(kind="merge", candidates=folded)
 
 

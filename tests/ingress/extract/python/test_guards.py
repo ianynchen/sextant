@@ -474,3 +474,18 @@ def test_fact_schema_is_29():
     from sextant.domain.version import FACT_SCHEMA_VERSION
 
     assert FACT_SCHEMA_VERSION == 29
+
+
+def test_one_value_under_both_arms_of_one_test_is_one_value(tmp_path: Path):
+    """`x if c else x` is `x`, no test chose; `x if c else y if d else x` keeps both `x`."""
+    facts = _scan(
+        tmp_path,
+        "def f(c, d, x, y):\n    use(x if c else x)\n    make(x if c else y if d else x)\n",
+    )
+
+    sites = _sites(facts)
+    assert sites["use"].arguments[0] == CallArgument(kind="parameter", value=2)
+    assert [(kind, value, guards) for kind, value, guards in _arms(sites["make"].arguments[0])] == [
+        ("parameter", 2, [("c", True)]),
+        ("merge", None, [("c", False)]),
+    ]

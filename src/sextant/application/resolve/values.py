@@ -926,6 +926,11 @@ class ValueIndex:
     )
     # (method, parameter index) -> the ordinals of calls made ON that parameter
     # (`receiver_parameter`): the calls a body the value was handed to makes on it.
+    # (binding, writing method, parameter) -> the tests that parameter write runs under
+    # (`field_writes.guards`), for a write every one of whose rows carries the same: a write
+    # under none, or under tests that differ between its rows, is absent and read as one
+    # under none.
+    writers_under: Mapping[tuple[str, str, int], str] = dataclass_field(default_factory=dict)
     parameter_receivers: Mapping[tuple[str, int], tuple[int, ...]] = dataclass_field(
         default_factory=dict
     )
@@ -1812,8 +1817,18 @@ def value_index(
     )
     replaceable: set[str] = set()
     init_writes: set[tuple[str, str | None]] = set()
+    parameter_tests: dict[tuple[str, str, int], set[str | None]] = {}
     for row in workspace.query("field_writes"):
         _record_store(row, stored, stored_parameters)
+        if (
+            row.get("from_parameter") is not None
+            and row.get("written_by") is not None
+            and row["field"] is not None
+        ):
+            under = row.get(_GUARDS)
+            parameter_tests.setdefault(
+                (str(row["field"]), str(row["written_by"]), int(str(row["from_parameter"]))), set()
+            ).add(None if under is None else str(under))
         writer = row.get("written_by")
         if (
             writer is not None
@@ -1922,6 +1937,11 @@ def value_index(
         constants={key: tuple(value) for key, value in constants.items()},
         produced={key: tuple(value) for key, value in produced.items()},
         writers={key: tuple(value) for key, value in writers.items()},
+        writers_under={
+            key: str(next(iter(tests)))
+            for key, tests in parameter_tests.items()
+            if len(tests) == 1 and None not in tests
+        },
         returned_values=returned_values,
         reached=reached,
         static_fields=static_fields,
@@ -8452,9 +8472,17 @@ class _Walk:
         for method, index in written:
             if len(reached) - members > PATH_CAP:
                 return _only(trail, _unresolved(NON_ENUMERABLE))
-            reached.extend(
-                on_own(self._resolve((_PARAMETER, method, index), trail, frames), method)
-            )
+            # A parameter written under a test of its own body is read where the test goes
+            # that way: a test decided the other way gives nothing on its path, one not
+            # decided is named on it, as a write of a value is (`_ran`, `_under`).
+            under = self._index.writers_under.get((symbol, method, index))
+            for ran in (
+                [trail] if under is None else self._ran({_GUARDS: under}, method, trail, frames)
+            ):
+                here = ran if under is None else _under(ran, symbol, method, {_GUARDS: under})
+                reached.extend(
+                    on_own(self._resolve((_PARAMETER, method, index), here, frames), method)
+                )
         for method, entry in produced:
             # The origin names the write and has no ordinal, so `_through`'s `escapes` window
             # is the whole of the writing method after the call: a call made on the stored
