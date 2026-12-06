@@ -59,6 +59,11 @@ Each part names its existing mechanism; "new" marks the two approved fact keys.
    - inlined into a call ARGUMENT (a local): the `merge` argument's candidates each carry
      `guards` (**new key on a merge candidate**, the same `CallGuard` list and rules as
      `field_write.guards`; D1).
+   - a `return` of such an expression: one `method_return` per arm, each with its `guards` (the
+     existing `MethodReturnFact.guards`), as for a field;
+   - a merge anywhere else in the argument grammar (an element of a concat or f-string, an array
+     element, a receiver): the same `guards` key on its candidates, since it is the same `merge`
+     entry of the same grammar (controller's call, §8).
    Table of arms: `a or b` → `a` under `{test: a, holds: true}`, `b` under `{test: a, holds:
    false}`; `a and b` → `a` under `a` false, `b` under `a` true; `x if c else y` → `x` under `c`
    true, `y` under `c` false; chains nest. A merge with no test (`try`/`except`, a loop join, all
@@ -77,9 +82,15 @@ Each part names its existing mechanism; "new" marks the two approved fact keys.
    only its own files. Short-name and full-path imports together: today's root, and a note.
 5. **OI-595 test files.** A file is test code when pytest collects it (`conftest.py`, a
    `python_files` match or the default `test_*.py`/`*_test.py`), or when it is in a folder named
-   `tests`/`test` and no non-test file imports it. Being below `testpaths` alone does not make a
-   file test code (it only tells pytest where to look). Measured: Socorro 69 files, polar 12,
-   weblate 2 move to production (each imported by non-test code); 0 move the other way.
+   `tests`/`test`, unless a non-test file imports it: a file non-test code imports is read,
+   whatever its name or folder (the user's 2026-11-26 words carry no name limit). Being below
+   `testpaths` alone does not make a file test code (it only tells pytest where to look).
+   "Non-test code" is every file this rule does not make test code, `scripts/` and
+   `.devcontainer/` included, as today (they are read now). Measured: Socorro 69 files, polar
+   12, weblate 2 move to production; 0 move the other way; the name-matched files imported by
+   non-test code are counted again in the build. Rows from polar's `tests/fixtures/*` (imported
+   by `scripts/seeds_load.py`) are calls of code the repository runs, and are judged true if the
+   code makes them.
 6. The fact schema version is bumped once for 1-3, so per-file reuse re-scans everything.
    `docs/components/D00-fact-schema.md` states the two new keys.
 
@@ -104,7 +115,9 @@ does not change (the owner is part of what each row matched).
    - A3 (a): a library decorator factory (`lru_cache(...)`, tenacity `retry(...)`): the
      scanner's `_solve`/`_match` fill a `Callable[...]` parameter from a function argument's
      written signature. A3 (b) and A5: the scanner's function type-variable solver extended to
-     module functions (one rule, shared; the resolver calls it, not a copy).
+     module functions (one rule, shared; the resolver calls it, not a copy). The import contract
+     forbids `application` to import `ingress`, so the shared rule moves to `domain` (on facts,
+     not AST nodes).
    - A4: `_typed_returns` on the branch that reaches a function body through a value; not where
      a `result_calls` value model (`contextmanager`) stands for the function.
    - A6: the scanner's rule for a library class-body annotation (no `__get__` in the declared
@@ -121,8 +134,9 @@ does not change (the owner is part of what each row matched).
    - A14: `assert isinstance(v, C)` is read as `if not isinstance(v, C): raise`. On `self.x`,
      narrowing inside the body holds until the method writes `self.x` or calls a method on
      `self` (controller's call).
-   - A16: an overloaded `__get__` is chosen by its written overloads (the scanner's overload
-     choice); measured count 0.
+   - A16 (an overloaded `__get__`): NOT built. Measured count 0 (the one project class is set
+     at run time with `setattr`); by "issues real input cannot trigger get logged, not fixed"
+     it is logged (OI-598), not built (controller's call, §8).
 3. **OI-594 reading.** `_Uses.name_read` counts as reads of a class-level `C#m.` every `field`
    read `X#m.` with X in C's hierarchy (above or below), every `attribute: m` entry, and a
    literal `getattr(obj, "m")`. A name is "read only where followed" when each such read is
@@ -132,6 +146,32 @@ does not change (the owner is part of what each row matched).
 5. **OI-591.** `_built_as` follows a setter call's receiver to its constructions, the role of
    the JVM getter walk's `_object_writes`; a receiver it cannot place gives `inexact`, as on the
    JVM.
+
+## 4d. Cost (GUIDELINES §8.7)
+
+The largest corpus is py-home-assistant (resolve 1,070-1,490 s on recent runs). Each new pass
+and how often it runs:
+- A9 per arm: 1,294 merge field writes (917 in HA) become two or more guarded writes each;
+  read by the existing chain, so the cost is the extra paths.
+- OI-591: one object walk per setter call the walk crosses.
+- OI-594: per `escapes` check, the reads of one class-level name across its hierarchy (about
+  2,094 `@callback` names in HA), read once into an index, not per use.
+- OI-595: promotion rounds until no file is added (bounded by the file count; one import graph).
+- A15: the scanner reads a member's import lines before it names files; the prefix enters each
+  file's reuse key (`scanner.py` `_inputs`).
+**Budget (controller's call):** on py-home-assistant, the resolve time and the peak memory each
+rise by at most 15% over `main` d27a9021; each engine task measures it, and a task over budget
+stops and reports.
+
+## 4e. How the call graph is checked
+
+`field_check.py` compares rows, not edges. Per the standing rule "independent code baseline
+against the render": after the build, an independent reader takes a sample of the new owners
+and edges on three pins (home-assistant, weblate, radio-transcription), reads the code, and
+judges each true or false; a false edge is a finding. Socorro becomes a pin if it installs with
+`uv` within 30 minutes (it has a tracked lock; the `field_check.py` sidecar may replace it);
+otherwise its test-file change is covered by a detector test on its real tree layout
+(controller's calls).
 
 ## 5. Order (dependencies)
 
@@ -150,7 +190,7 @@ does not change (the owner is part of what each row matched).
   radio-transcription's 161 member imports resolve.
 - Goal: no new concept beyond D1 and D2's fact keys and D3's rule.
 - Not in this branch: C1-C3 (OI-497, OI-558, OI-559); C4a-c (the user's "not supported");
-  OI-592, OI-593; OI-597 (a member's import of a SIBLING member, logged 2026-12-03); A10's lazy
+  OI-592, OI-593; OI-598 (A16, count 0); OI-597 (a member's import of a SIBLING member, logged 2026-12-03); A10's lazy
   init across two methods (`__init__` writes `self.p = p`, `send` writes `self.p = P()` under
   `if self.p is None`), which needs a flow fact: logged as a gap with its count in the build.
 - Anti-goal: any row that turns `resolved` on a value the code does not fix, to gain a row.
@@ -164,6 +204,22 @@ does not change (the owner is part of what each row matched).
   `None`-drop replaced), `docs/value-reading-scenarios.md` rows for each part, COVERAGE,
   CHANGELOG; OI-590, OI-591, OI-594, OI-595, OI-596 closed in Plane and `open-issues.md`.
 - Per-task reviews, the final review, and its fix wave.
+
+## 8. Calls the controller made (for the user to check)
+
+1. B1: a known owner beside an open path gives the row at `partial` (the row exists; its owner
+   is not proven on every path). Several known owners and no open path: one row each.
+2. A11: `type[X]` kept as `TYPE_OF[X]`, so a syntax call on a declared value reads `X`; this
+   removes R37's premise for call owners, under "trust the written type".
+3. A14: narrowing on `self.x` inside an `isinstance` body holds until the method writes `self.x`
+   or calls a method on `self`.
+4. A16: logged as OI-598, not built (count 0).
+5. A9: the `guards` key of D1 applies to every `merge` of the argument grammar, and `return`s
+   use the existing `method_return.guards`.
+6. OI-595: a file non-test code imports is read whatever its name; `scripts/` and
+   `.devcontainer/` stay non-test code, as today.
+7. Cost budget 15% on py-home-assistant (§4d); the edge check by an independent reader (§4e);
+   Socorro pinned if it installs.
 
 ## Principles check
 
