@@ -1,6 +1,6 @@
 # Python: follow what the code writes (written types, tests, objects, facts)
 
-Date: 2026-12-03. State: draft, for the user's approval. Branch `fix/python-written-types`, one
+Date: 2026-12-03. State: approved by the user, 2026-12-06. Branch `fix/python-written-types`, one
 PR right after PR #139 (user, 2026-12-02).
 
 ## 1. Why
