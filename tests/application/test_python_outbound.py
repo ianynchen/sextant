@@ -1288,3 +1288,83 @@ def test_an_inherited_method_handed_to_a_library_escapes(tmp_path, libraries, ha
         + handed,
     )
     assert _FETCHED[0] not in rows
+
+
+# --- A test in `a or b`, `x if c else y` (design 2026-12-03 §4c.1, A9) ------------------------
+
+_SEND_OR = "import os\nimport requests\ndef send(o=None) -> None:\n    requests.get(o or 'https://d.example/p')\n"
+
+
+def test_or_with_a_none_caller_gives_the_default(tmp_path, libraries):
+    """`o or D` with `send()` leaving `o` at `None`: `None` is false (the language's truth,
+    ruling R2), so on that caller's path the value is the default, exactly."""
+    rows = _outbound(tmp_path, libraries, _SEND_OR + "def main() -> None:\n    send()\n")
+    assert [row[:5] for row in rows] == [("GET", "d.example", "/p", "app/main#send", "resolved")]
+
+
+def test_or_with_a_literal_caller_gives_the_literal(tmp_path, libraries):
+    """A caller passing a written address makes `o` true on its path: the address is `o`'s,
+    and the default is not read on that path."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        _SEND_OR + "def main() -> None:\n    send('https://x.example/q')\n",
+    )
+    assert [row[:5] for row in rows] == [("GET", "x.example", "/q", "app/main#send", "resolved")]
+
+
+def test_an_undecided_or_keeps_both_arms(tmp_path, libraries):
+    """Review Focus 1: `o` is what an environment read gives, a test no rule decides. Both arms
+    stay, each on its own path: the default `resolved` where `o` is false, the read as the walk
+    answers it where `o` is true. Never one dropped."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        _SEND_OR + "def main() -> None:\n    send(os.environ.get('U'))\n",
+    )
+    assert [row[:5] for row in rows] == [
+        ("GET", "d.example", "/p", "app/main#send", "resolved"),
+        ("GET", None, "${U}", "app/main#send", "resolved"),
+    ]
+
+
+def test_ifexp_literal_arms_under_an_undecided_test_give_one_row_each(tmp_path, libraries):
+    """`A if c else B` with `c` a parameter no caller fixes: each arm is its own path, and
+    a value read twice in one call takes one arm on both reads (rule 1)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "def send(c) -> None:\n"
+        "    url = 'https://a.example/p' if c else 'https://b.example/q'\n"
+        "    requests.get(url)\n"
+        "def main(c) -> None:\n    send(c)\n",
+    )
+    assert [row[:5] for row in rows] == [
+        ("GET", "a.example", "/p", "app/main#send", "resolved"),
+        ("GET", "b.example", "/q", "app/main#send", "resolved"),
+    ]
+
+
+def test_a_field_or_reads_per_arm(tmp_path, libraries):
+    """`self.url = u or D` in the constructor, read in another method: `C()` leaves `u` at
+    `None`, so that object's value is the default; `C('https://e.example/q')` gives its own
+    address and not the default."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "D = 'https://d.example/p'\n"
+        "class C:\n"
+        "    def __init__(self, u=None) -> None:\n"
+        "        self.url = u or D\n"
+        "    def go(self) -> None:\n"
+        "        requests.get(self.url)\n"
+        "def main() -> None:\n"
+        "    C().go()\n"
+        "    C('https://e.example/q').go()\n",
+    )
+    assert [row[:5] for row in rows] == [
+        ("GET", "d.example", "/p", "app/main/C#go", "resolved"),
+        ("GET", "e.example", "/q", "app/main/C#go", "resolved"),
+    ]

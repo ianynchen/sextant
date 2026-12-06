@@ -258,6 +258,9 @@ _CONCAT = "concat"
 # D00 §5's kind for a value the method was HANDED: by a caller, or by the site that created
 # the lambda whose captured value it is. Read in `_url_arguments` by the same no-identity walk.
 _PARAMETER = "parameter"
+# D00 §5's kind for a value with several producers; one whose candidates carry the Python tests
+# they are chosen under (`candidates[].guards`) is read by the same walk, per candidate.
+_MERGE = "merge"
 
 # The `read_by` end of the channel edge (spec 2026-09-21 §3b). The names the channel
 # index already holds under it are read for the bean fold's name rung by
@@ -4068,7 +4071,18 @@ def _url_arguments(
     # and can only reach what the code states. Before this, `get(path)` in a helper, or on
     # a path local a lambda captured, published `path` NULL beside a handler that resolved
     # the same way. A parameter the walk does not read falls on to the `url_via` ladder.
-    if isinstance(argument, dict) and argument.get("kind") in (_CONCAT, _PARAMETER):
+    if isinstance(argument, dict) and (
+        argument.get("kind") in (_CONCAT, _PARAMETER)
+        # **A merge a test chose between** (design 2026-12-03 §4c.1), as `single_call` reads
+        # one: each candidate is a value of its own path, read where its test holds.
+        or (
+            argument.get("kind") == _MERGE
+            and any(
+                candidate.get("guards") is not None
+                for candidate in argument.get("candidates") or ()
+            )
+        )
+    ):
         # **Read with the URL reader, which is the whole of `OI-144`.** This arm asked
         # `channel_of_answer` until 2026-10-19, and that reader refuses a template ON
         # PURPOSE: a broker resolves a destination it is GIVEN, and half of one is not a

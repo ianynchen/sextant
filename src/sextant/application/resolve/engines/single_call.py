@@ -112,6 +112,9 @@ _CONCAT = "concat"
 # is reached by the sixth edge.
 _FIELD = "field"
 _UNRESOLVED = "unresolved"
+# D00 §5's argument kind for a value with several producers; one whose candidates carry the
+# Python tests they are chosen under (`candidates[].guards`) is read by the walk per candidate.
+_MERGE = "merge"
 
 _DIRECTIONS = sorted(member.value for member in Direction)
 
@@ -875,6 +878,15 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 and isinstance(url_argument, dict)
                 and (
                     url_argument.get("kind") in assembled_kinds
+                    # **A merge a test chose between** (design 2026-12-03 §4c.1): the walk
+                    # reads each candidate on its own path, where its test holds.
+                    or (
+                        url_argument.get("kind") == _MERGE
+                        and any(
+                            candidate.get("guards") is not None
+                            for candidate in url_argument.get("candidates") or ()
+                        )
+                    )
                     # **A call's result is a value the walk can state** (R17): the argument
                     # names the call that made it (`source`), as a `concat` names its pieces.
                     or (

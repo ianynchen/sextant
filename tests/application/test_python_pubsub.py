@@ -657,3 +657,68 @@ def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_
         + "    def send(self, data):\n        self.publisher.publish('t', data)\n"
         + "Processor(1, 2).send(b'x')\n",
     ) == [("outbound", "t", "app/main/Processor#send", "partial")]
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        pytest.param(
+            "def go(x, data):\n"
+            f"    x.publish('{_TOPIC}', data)\n"
+            "def send(c, data):\n"
+            "    go(pubsub_v1.PublisherClient() if c else None, data)\n"
+            "send(os.environ.get('C'), b'x')\n",
+            id="handed-on",
+        ),
+        pytest.param(
+            "class S:\n"
+            "    def __init__(self, c):\n"
+            "        self.x = pubsub_v1.PublisherClient() if c else None\n"
+            f"    def go(self, data):\n        self.x.publish('{_TOPIC}', data)\n"
+            "S(os.environ.get('C')).go(b'x')\n",
+            id="field",
+        ),
+    ],
+)
+def test_ifexp_none_arm_stays_a_path(tmp_path, libraries, held):
+    """A10: `PublisherClient() if c else None` with `c` a test no rule decides: where `c` is
+    false the receiver is `None`, a path that names no owner, so the client's row stays,
+    `partial`; the `None` arm is never dropped as if `c` were known true."""
+    caller = "app/main#go" if held.startswith("def") else "app/main/S#go"
+    assert _rows(tmp_path, libraries, _IMPORT + held) == [("outbound", _TOPIC, caller, "partial")]
+
+
+def test_a_write_under_one_test_beside_a_class_attribute_none_is_partial(tmp_path, libraries):
+    """Ruling R7: `publisher = None` in the class body and `if a: self.publisher = Client()`
+    in the constructor. The object built with `a` true publishes; where `a` is false the class
+    attribute is what the object holds (`None`, a path naming no owner): `partial`."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class Processor:\n"
+        + "    publisher = None\n"
+        + "    def __init__(self, a):\n"
+        + "        if a:\n"
+        + "            self.publisher = pubsub_v1.PublisherClient()\n"
+        + f"    def send(self, data):\n        self.publisher.publish('{_TOPIC}', data)\n"
+        + "Processor(os.environ.get('A')).send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/Processor#send", "partial")]
+
+
+def test_a_none_handed_into_or_from_further_away_is_not_the_value(tmp_path, libraries):
+    """`self.publisher = publisher or PublisherClient()`, the `None` handed in two calls away
+    (`make(None)`): the test on `publisher` is decided on the value the walk gives it on that
+    path (`None` is false), so the field holds the client built, and the row is `resolved`
+    (before, the `None` arm stayed a path naming no owner: `partial`)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class Processor:\n"
+        + "    def __init__(self, publisher=None):\n"
+        + "        self.publisher = publisher or pubsub_v1.PublisherClient()\n"
+        + f"    def send(self, data):\n        self.publisher.publish('{_TOPIC}', data)\n"
+        + "def make(x):\n    return Processor(x)\n"
+        + "make(None).send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/Processor#send", "resolved")]

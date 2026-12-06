@@ -268,9 +268,22 @@ type is known")**: the written parameter type replaces each open caller path ins
 beside it, so a field written from a typed parameter is typed with no caller, as the scanner
 types a direct read of the parameter; a written return replaces every path the body leaves with
 no type, `external` (OI-222's object from outside) included, and holds through a decorator
-written to return what it takes (`def d[F](f: F) -> F`); and a `merge` with no root (`a or b`,
-also written to a field) holds what each candidate holds, a `None` candidate left out where
-another gives a value. An attribute's declaration answers only where its
+written to return what it takes (`def d[F](f: F) -> F`); and a `merge` with no root holds what
+each candidate holds. **A merge a Python test chose between** (`a or b`, `a and b`, `x if c else
+y`, a name set in both arms of an `if`; D00 §5 `candidates[].guards`, design 2026-12-03 §4c.1,
+`_Walk._chosen_under_tests`) is read per candidate for every reader, values and owners alike:
+each candidate on its own path where its tests hold (ruling R2 per caller path, `_tested`), a
+test on the candidate's own value (`a` of `a or b`) decided on the answer the walk gives that
+value on the path (`_truth`: `None`, `False`, `0`, `""` and an empty written list are false),
+and a test not decided named on the path (`Path.written_under`, so an inbound row states it).
+The same rule decides a write of one arm to a field (`self.url = u or D`, the write of `u`,
+`_binding_writes`) on any path. This replaced the shortcut of 2026-12-02 that left a `None`
+candidate out where another gave a value: `PublisherClient() if c else None` with `c` not
+decided keeps its `None` path (the row is `partial`), and `publisher or PublisherClient()` drops
+the `None` side only where the walk gives `publisher` `None` on that path. A merge no test chose
+between (a `try`/`except` or loop join, every JVM merge) is read as before (`_branched`, and
+for the type reader `_typed_candidates`, which still leaves out a `None` candidate where another
+gives a value). An attribute's declaration answers only where its
 class is one of the module whose lookup order is read and defines no `__get__` (a descriptor's
 read runs `__get__`, and a library class's methods are not read here). **A class attribute's
 written value is read the same way** (task 9c re-review N1, `_Walk._through_descriptors`): an

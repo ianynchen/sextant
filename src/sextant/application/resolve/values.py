@@ -3799,6 +3799,48 @@ def _through_element(path: _Trail, trail: _Trail) -> bool:
     return any(step.context[0] == _ELEMENT_OF and step not in known for step in path)
 
 
+def _on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) -> list[bool]:
+    """For each test of `guards`, whether it tests `value` itself (`a` of `a or b`, `a and
+    b`: D00 §5 `guards[].value`), the facts' None keys aside."""
+
+    def written(entry: Mapping[str, Any]) -> dict[str, Any]:
+        return {key: held for key, held in entry.items() if held is not None and key != _GUARDS}
+
+    return [
+        isinstance(guard.get("value"), dict) and written(guard["value"]) == written(value)
+        for guard in guards
+    ]
+
+
+def _decided_on_itself(
+    guards: "Sequence[Mapping[str, Any]]",
+    value: Mapping[str, Any],
+    path: _Trail,
+    trail: _Trail,
+    answer: Answer,
+) -> bool | None:
+    """Whether the tests among `guards` on `value` itself hold where the walk gave `value`
+    the one answer `answer` on `path` (read on from `trail`), by the rule of every decided
+    test (`_truth`, ruling R2): False where one is decided against, True where every one is
+    decided for, None where one is not decided. A member of a list is not the list, and an
+    empty list a parameter holds can be filled (`_Walk._decided` states both)."""
+    tests = [guard for guard, on in zip(guards, _on_itself(guards, value)) if on]
+    truth = (
+        None
+        if _through_element(path, trail)
+        or (value.get("kind") == "parameter" and answer.kind == ABSENT and not answer.null)
+        else _truth(answer)
+    )
+    found: bool | None = True
+    for guard in tests:
+        when = _WHEN.get(str(guard.get("when")))
+        if truth is None or when is None:
+            found = None
+        elif when(*truth) != bool(guard.get("holds")):
+            return False
+    return found
+
+
 def _only(trail: _Trail, answer: Answer) -> tuple[_Reached, ...]:
     return ((trail, answer),)
 
@@ -4968,6 +5010,8 @@ class _Walk:
         candidates = argument.get("candidates")
         if not isinstance(candidates, list) or not candidates:
             return _only(trail, _unresolved(NON_ENUMERABLE))
+        if any(candidate.get(_GUARDS) is not None for candidate in candidates):
+            return self._chosen_under_tests(candidates, method, origin, trail, frames)
         root = self._root_of(candidates, method)
         if root is None and self._declared_types:
             return self._typed_candidates(candidates, method, origin, trail, frames)
@@ -4984,6 +5028,62 @@ class _Walk:
             for crossed, answer in self._entry(root, method, origin, trail, frames)
         )
 
+    def _chosen_under_tests(
+        self,
+        candidates: "list[Mapping[str, Any]]",
+        method: str,
+        origin: _Position,
+        trail: _Trail,
+        frames: "_Frames",
+    ) -> tuple[_Reached, ...]:
+        """A merge a Python test chose between (D00 §5 `candidates[].guards`; `a or b`,
+        `a and b`, `x if c else y`, a name set in both arms of an `if`): each candidate on
+        its own path, read where its tests hold (ruling R2 per caller path, `_tested`). A
+        test on the candidate's own value (`a` of `a or b`) is decided on the answer the walk
+        gives that value on the path (`_truth`: `None`, `False`, `0`, `""`, an empty written
+        list are false). A test not decided is named on the path, as a write under a test is
+        (`Path.written_under`), and the candidate stays: never dropped, never plain.
+
+        For the value readers each candidate is a choice on the path (`_BRANCH_OF`, as
+        `_branched`), so two reads of one merge take one candidate. The type reader makes no
+        such choice: two owners of one path stay one path (ruling R16)."""
+        branch = (_BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
+        found: list[_Reached] = []
+        for index, candidate in enumerate(candidates):
+            guards = list(candidate.get(_GUARDS) or ())
+            arm = {key: value for key, value in candidate.items() if key != _GUARDS}
+            on_itself = _on_itself(guards, arm)
+            own = [guard for guard, on in zip(guards, on_itself) if on]
+            others = [guard for guard, on in zip(guards, on_itself) if not on]
+            start = (
+                trail
+                if self._declared_types
+                else _combine(trail, (_Step(branch, f"branch {index}"),))
+            )
+            if start is None:
+                continue
+            for path, kept in (
+                self._tested(json.dumps(others, sort_keys=True), method, start, frames)
+                if others
+                else [(start, ())]
+            ):
+                for crossed, answer in self._entry(arm, method, origin, path, frames):
+                    decided = _decided_on_itself(own, arm, crossed, path, answer)
+                    if decided is False:
+                        continue
+                    still = [others[position] for position in kept]
+                    if decided is None:
+                        still.extend(own)
+                    if still:
+                        step = _Step(
+                            (_WRITTEN_UNDER, method, json.dumps(still, sort_keys=True)),
+                            f"{method} chose a value under a test",
+                        )
+                        if step not in crossed:
+                            crossed = (*crossed, step)
+                    found.append((crossed, answer))
+        return tuple(dict.fromkeys(found))
+
     def _typed_candidates(
         self,
         candidates: "list[Mapping[str, Any]]",
@@ -4992,10 +5092,10 @@ class _Walk:
         trail: _Trail,
         frames: "_Frames",
     ) -> tuple[_Reached, ...]:
-        """For the type reader, a merge with no root holds what each candidate holds, each on
-        its own path (ruled 2026-12-02: `publisher or PublisherClient()` holds the parameter's
-        type and the class built). A candidate that is `None` is not the value where another
-        candidate gives one: `a or b` never hands on a `None` `a`."""
+        """For the type reader, a merge with no root and no test (a `try`/`except` or loop
+        join; one a test chose between is `_chosen_under_tests`') holds what each candidate
+        holds, each on its own path (ruled 2026-12-02). A candidate that is `None` is not the
+        value where another candidate gives one."""
         reached = [
             one
             for candidate in candidates
@@ -8421,6 +8521,22 @@ class _Walk:
             # (OI-222's answer), never nothing.
             return own_paths if own_paths or not found else [(trail, _unresolved(EXTERNAL))]
 
+        def taken(
+            found: "Sequence[_Reached]", guards: str | None, value: Mapping[str, Any], at: _Trail
+        ) -> "list[_Reached]":
+            # A test on the written value itself (`self.url = u or D`, the write of `u`) is
+            # decided on the answer the walk gives that value on each path (design 2026-12-03
+            # §4c.1, ruling R2): no second walk, so on any path. Decided false, the write
+            # gives nothing there.
+            if guards is None:
+                return list(found)
+            tests = _guards(guards)
+            return [
+                (path, answer)
+                for path, answer in found
+                if _decided_on_itself(tests, value, path, at, answer) is not False
+            ]
+
         for writer, entry, ran in (
             (by, held, ran)
             for by, held in constants
@@ -8484,8 +8600,14 @@ class _Walk:
                 ):
                     reached.append((here, _unresolved(ESCAPES)))
                     continue
-                held = on_own(
-                    self._entry(entry, writer, (_BINDING, symbol, writer), here, frames), writer
+                held = taken(
+                    on_own(
+                        self._entry(entry, writer, (_BINDING, symbol, writer), here, frames),
+                        writer,
+                    ),
+                    entry.get(_GUARDS),
+                    entry,
+                    here,
                 )
                 # Only the members of a list it names are exempt from the path cap: the
                 # other name's alternative writes are alternatives here too (OI-517).
@@ -8537,7 +8659,12 @@ class _Walk:
             ):
                 here = ran if under is None else _under(ran, symbol, method, {_GUARDS: under})
                 reached.extend(
-                    on_own(self._resolve((_PARAMETER, method, index), here, frames), method)
+                    taken(
+                        on_own(self._resolve((_PARAMETER, method, index), here, frames), method),
+                        under,
+                        {"kind": "parameter", "value": index},
+                        here,
+                    )
                 )
         for method, entry in produced:
             # The origin names the write and has no ordinal, so `_through`'s `escapes` window

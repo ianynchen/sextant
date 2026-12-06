@@ -838,3 +838,37 @@ def test_a_plain_read_of_a_value_a_star_import_can_replace_is_not_changed(
     )
     assert [(row[0], row[1], row[3]) for row in _rows(taken)] == [("PUT", "/v", "resolved")]
     assert _existence(taken) == {}
+
+
+def test_a_path_chosen_by_a_test_is_one_row_per_arm(tmp_path: Path, libraries):
+    """A9 (design 2026-12-03 §4c.1): `'/a' if c else '/b'` and `p or '/x'` give one row per
+    arm, each on its own path. A test each caller decides is decided per caller (`reg()` leaves
+    `p` at `None`, so the row is `/x`; `reg('/y')` is `/y`). A test no rule decides (an
+    environment read) keeps both arms, and each row names its arm of the test."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": "import os\n"
+            + _APP
+            + "def h() -> str:\n    return ''\n"
+            + "def reg(p=None):\n    app.add_api_route(p or '/x', h)\n"
+            + "reg()\nreg('/y')\n"
+            + "def two(c):\n    app.add_api_route('/a' if c else '/b', h)\n"
+            + "two(os.environ.get('C'))\n"
+            + "if os.environ.get('D'):\n    app.add_api_route('/debug', h)\n"
+        },
+    )
+
+    assert [(row[0], row[1], row[3]) for row in _rows(workspace)] == [
+        ("GET", "/a", "resolved"),
+        ("GET", "/b", "resolved"),
+        ("GET", "/debug", "resolved"),
+        ("GET", "/x", "resolved"),
+        ("GET", "/y", "resolved"),
+    ]
+    assert _existence(workspace) == {
+        ("GET", "/a"): [_open(0, "c")],
+        ("GET", "/b"): [_open(0, "c", holds=False)],
+        ("GET", "/debug"): [_open(0, "os.environ.get('D')")],
+    }

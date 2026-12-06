@@ -4448,8 +4448,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_FLUENT,
-                find='    if isinstance(argument, dict) and argument.get("kind") in (_CONCAT, _PARAMETER):\n',
-                replace='    if isinstance(argument, dict) and argument.get("kind") in (_CONCAT,):'
+                find='        argument.get("kind") in (_CONCAT, _PARAMETER)\n',
+                replace='        argument.get("kind") in (_CONCAT,)'
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
