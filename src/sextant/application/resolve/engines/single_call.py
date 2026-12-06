@@ -23,6 +23,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.effective_calls import (
     bound_positions,
+    branched_positions,
     effective_call_sites,
     open_positions,
 )
@@ -488,8 +489,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited}))):
         for position in bound.get(owner, ()):
             bound_owner.setdefault(position, owner)
-    # A site one of whose paths names no owner: the row is not known on every path (B1).
+    # A site one of whose paths names no owner: the row is not known on every path (B1). One
+    # path that names several owners runs one of them, not known which (ruling R16).
     unowned_paths = open_positions(workspace) if bound_owner else frozenset()
+    branched_paths = branched_positions(workspace) if bound_owner else frozenset()
     positions = sorted(
         chain(
             chain.from_iterable(
@@ -1085,6 +1088,8 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             )
             if position in unowned_paths:
                 resolution = weaker(resolution, str(Resolution.PARTIAL))
+            elif position in branched_paths:
+                resolution = weaker(resolution, str(Resolution.NARROWED))
             # Only a *whole* resolved wire identity dedups, so an unreadable
             # verb keeps each row its own for the same reason an unreadable
             # url does: `NULL = NULL` is unknown in the table this batch is

@@ -419,10 +419,11 @@ def _through_bridge(site: dict[str, Any], bridge: _Bridge) -> dict[str, Any] | N
     return row
 
 
-# The owners a settled receiver binding gives each call the facts left unowned, and the calls
-# one of whose paths names none, per workspace for one load: keyed weakly on the workspace and
-# tied to the load's call-site list, so a reload builds it again.
-_Bound = tuple[dict[str, list[int]], frozenset[int], dict[int, str]]
+# The owners a settled receiver binding gives each call the facts left unowned, the calls one
+# of whose paths names none, the calls one of whose paths names several, and the calls settled
+# on one owner, per workspace for one load: keyed weakly on the workspace and tied to the
+# load's call-site list, so a reload builds it again.
+_Bound = tuple[dict[str, list[int]], frozenset[int], dict[int, str], frozenset[int]]
 _BOUND: "WeakKeyDictionary[Workspace, tuple[object, _Bound]]" = WeakKeyDictionary()
 _RESOLVED = "resolved"
 
@@ -451,6 +452,14 @@ def open_positions(workspace: Workspace) -> frozenset[int]:
     return _bound(workspace)[1]
 
 
+def branched_positions(workspace: Workspace) -> frozenset[int]:
+    """The positions of `bound_positions`' calls one of whose binding paths names two or more
+    owners: a branch the walk does not split (`if flag: self.s = A()` / `else: self.s = B()`),
+    so ONE path may run either (ruling R16). Owners on different caller paths are not this:
+    each caller is its own path (rule 1)."""
+    return _bound(workspace)[3]
+
+
 def settled_owners(workspace: Workspace) -> dict[int, str]:
     """The one owner of each of `bound_positions`' positions whose every binding path names
     that owner, at `resolved`: the reading of a call as made on ONE type, for a reader that
@@ -466,16 +475,20 @@ def _bound(workspace: Workspace) -> _Bound:
     owners: dict[tuple[str, int], set[str]] = {}
     unnamed: set[tuple[str, int]] = set()
     loose: set[tuple[str, int]] = set()
+    on_path: dict[tuple[str, int, str], set[str]] = {}
     for row in workspace.query("bound_receivers"):
         key = (str(row["caller"]), int(str(row["ordinal"])))
         if row["owner"] is None:
             unnamed.add(key)
         else:
             owners.setdefault(key, set()).add(str(row["owner"]))
+            on_path.setdefault((*key, str(row["path_id"])), set()).add(str(row["owner"]))
         if row["resolution"] != _RESOLVED:
             loose.add(key)
+    split = {(caller, ordinal) for (caller, ordinal, _), named in on_path.items() if len(named) > 1}
     found: dict[str, list[int]] = {}
     opened: set[int] = set()
+    branched: set[int] = set()
     settled: dict[int, str] = {}
     if owners:
         for position, site in enumerate(sites):
@@ -487,9 +500,11 @@ def _bound(workspace: Workspace) -> _Bound:
                 found.setdefault(owner, []).append(position)
             if named and key in unnamed:
                 opened.add(position)
+            if key in split:
+                branched.add(position)
             if len(named) == 1 and key not in loose:
                 settled[position] = named[0]
-    answer = (found, frozenset(opened), settled)
+    answer = (found, frozenset(opened), settled, frozenset(branched))
     _BOUND[workspace] = (sites, answer)
     return answer
 

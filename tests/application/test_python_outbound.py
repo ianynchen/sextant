@@ -731,10 +731,20 @@ def test_an_unowned_call_is_read_on_its_bound_owner(tmp_path, libraries):
 _SEND = "def send(s) -> None:\n    s.get('https://a.example/x')\n"
 
 
-def test_two_known_owners_give_one_row_each(tmp_path, libraries):
+def test_two_known_owners_give_one_row_each(tmp_path, libraries, monkeypatch):
     """B1 (design 2026-12-03 §4b): two callers hand `send` two known clients, a closed set, so
-    each catalog reads the call on its own owner ("enumerable is exact"). The two rows have
-    one wire identity (protocol, verb, path, caller, peer), so the table keeps one."""
+    each catalog reads the call on its own owner ("enumerable is exact"; ruling R16: each
+    caller is its own path, so `resolved`). The two rows have one wire identity (protocol,
+    verb, path, caller, peer), so the table keeps one: both catalogs are seen minting theirs."""
+    minted: list[tuple[str, str]] = []
+    derive = DuckDbWorkspace.derive
+
+    def recording(self, name, **kwargs):
+        if name == "call_endpoints":
+            minted.extend((row["catalog_id"], row["resolution"]) for row in kwargs["rows"])
+        return derive(self, name, **kwargs)
+
+    monkeypatch.setattr(DuckDbWorkspace, "derive", recording)
     assert _outbound(
         tmp_path,
         libraries,
@@ -743,6 +753,7 @@ def test_two_known_owners_give_one_row_each(tmp_path, libraries):
         + "def a() -> None:\n    send(requests.Session())\n"
         + "def b() -> None:\n    send(httpx.Client())\n",
     ) == [("GET", "a.example", "/x", "app/main#send", "resolved", None)]
+    assert sorted(minted) == [("httpx", "resolved"), ("requests", "resolved")]
 
 
 def test_a_known_owner_beside_an_open_path_is_partial(tmp_path, libraries):
@@ -759,7 +770,7 @@ def test_a_known_owner_beside_an_open_path_is_partial(tmp_path, libraries):
     ) == [("GET", "a.example", "/x", "app/main#send", "partial", None)]
 
 
-def test_two_owners_one_catalog_gives_one_partial_row(tmp_path, libraries):
+def test_two_owners_one_catalog_give_one_row_partial_only_where_a_path_is_open(tmp_path, libraries):
     """Review Focus 5: owners `requests.Session` and a module class with a `get` method. One
     `requests` row and no row for the module class; `partial` only where a path is open."""
     api = "class Api:\n    def get(self, url: str) -> None: ...\n"
@@ -772,6 +783,40 @@ def test_two_owners_one_catalog_gives_one_partial_row(tmp_path, libraries):
         libraries,
         "import requests\n" + api + _SEND + callers + "def c(x) -> None:\n    send(x)\n",
     ) == [("GET", "a.example", "/x", "app/main#send", "partial", None)]
+
+
+_API_AND_SESSION = "import requests\nclass Api:\n    def get(self, url: str) -> None: ...\n"
+_GO = "    def go(self) -> None:\n        self.s.get('https://a.example/x')\n"
+
+
+def test_two_owners_on_one_path_through_a_branch_give_a_narrowed_row(tmp_path, libraries):
+    """Ruling R16: `self.s` is a `requests.Session` or an `Api`, chosen by a flag on ONE path
+    the walk does not split. The call runs one of them, not known which: the row is
+    `narrowed`, never `resolved` (where `flag` is false no request is sent)."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        _API_AND_SESSION
+        + "class C:\n    def __init__(self, flag: bool) -> None:\n"
+        + "        if flag:\n            self.s = requests.Session()\n"
+        + "        else:\n            self.s = Api()\n"
+        + _GO
+        + "def main(flag: bool) -> None:\n    C(flag).go()\n",
+    ) == [("GET", "a.example", "/x", "app/main/C#go", "narrowed", None)]
+
+
+def test_two_owners_written_by_two_methods_of_one_object_give_a_narrowed_row(tmp_path, libraries):
+    """Ruling R16: `__init__` writes a `requests.Session`, `reset` an `Api`; one object's read
+    may see either write, on one path: `narrowed`."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        _API_AND_SESSION
+        + "class C:\n    def __init__(self) -> None:\n        self.s = requests.Session()\n"
+        + "    def reset(self) -> None:\n        self.s = Api()\n"
+        + _GO
+        + "def main() -> None:\n    c = C()\n    c.reset()\n    c.go()\n",
+    ) == [("GET", "a.example", "/x", "app/main/C#go", "narrowed", None)]
 
 
 # --- The catalog words ------------------------------------------------------------------------

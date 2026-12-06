@@ -27,6 +27,7 @@ import pytest
 
 from sextant.application.resolve.effective_calls import (
     bound_positions,
+    branched_positions,
     effective_call_sites,
     open_positions,
 )
@@ -1020,8 +1021,9 @@ def _bound(path_id: int, owner: str | None, resolution: str, ordinal: int) -> di
 def test_a_site_is_listed_under_each_known_owner_and_open_where_a_path_names_none(
     tmp_path: Path,
 ):
-    """B1 (design 2026-12-03 §4b): call 0's paths name two owners, call 1's one owner and
-    one path that names none. Each known owner lists the site; call 1 is open."""
+    """B1 (design 2026-12-03 §4b): call 0's two paths name two owners, call 1's one owner and
+    one path that names none, call 2's one path names two owners. Each known owner lists the
+    site; call 1 is open; call 2 is branched (ruling R16), call 0 is not (two paths)."""
     unowned = [
         CallSiteFact(
             document_id="doc_1",
@@ -1031,7 +1033,7 @@ def test_a_site_is_listed_under_each_known_owner_and_open_where_a_path_names_non
             ordinal=ordinal,
             receiver=7,
         )
-        for ordinal in (0, 1)
+        for ordinal in (0, 1, 2)
     ]
     workspace = _workspace(tmp_path, [_method_symbol(CALLER), *unowned])
     workspace.derive(
@@ -1041,8 +1043,11 @@ def test_a_site_is_listed_under_each_known_owner_and_open_where_a_path_names_non
             _bound(1, "x/B#", "narrowed", 0),
             _bound(0, "x/A#", "partial", 1),
             _bound(1, None, "unresolved", 1),
+            _bound(0, "x/A#", "narrowed", 2),
+            _bound(0, "x/B#", "narrowed", 2),
         ],
     )
 
-    assert bound_positions(workspace) == {"x/A#": [0, 1], "x/B#": [0]}
+    assert bound_positions(workspace) == {"x/A#": [0, 1, 2], "x/B#": [0, 2]}
     assert open_positions(workspace) == frozenset({1})
+    assert branched_positions(workspace) == frozenset({2})
