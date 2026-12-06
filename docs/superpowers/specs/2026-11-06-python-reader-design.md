@@ -213,7 +213,20 @@ opposite and was wrong.
 
 **Import roots** (the folders a name like `app.api` is found from):
 - the build system's package settings (setuptools, hatch, poetry `packages`, a `src/` layout);
-- otherwise the module folder.
+- otherwise the module folder, or the root its own imports derive (approved by the user
+  2026-12-03, D3; A15 / OI-596). For a module folder F at `p1/.../pn` below the repository
+  root, the ancestor A_k (k folders up) is the import root where an absolute import in a
+  non-test file of F reads `p(n-k+1). ... .pn.X`, with the first k parts EXACTLY F's path from
+  A_k and `X` a file or package of F; no file of F imports a file of F by its short name
+  (`import X`); and the build files name no root (the rules above come first). F's names then
+  take the prefix (`backend/pipeline/transcription/processor`), as the Dockerfile's
+  `PYTHONPATH=/app` runs them, but F keeps only its own files: the folders above F are not
+  the module's, so a sibling (`backend.pipeline.common`) is looked up as another module's
+  name, as before. Both spellings, or two ancestors, mean the module is run in two ways: the
+  module folder stays the root, and a note names one import of each. The scanner decides the
+  prefix before it names the files (the detector reads no `.py`), and the prefix is part of
+  every document's reuse key. Java's role: the source root, which a file's `package` line
+  derives.
 
 A `sys.path` change in code is not followed (zulip, 15 files). Names it would make visible are
 `external`, with the detail naming the change.

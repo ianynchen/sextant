@@ -412,6 +412,17 @@ class _BuildFiles:
         """The folders a name like `app.api` is found from (§3e): the package settings
         of setuptools, hatch or Poetry, else a `src/` layout, else the module folder.
         `has_python` is every folder that holds a `.py` file."""
+        existing = self.named_roots()
+        if existing:
+            return existing
+        src = self.folder / "src"
+        if any(src == path or src in path.parents for path in has_python):
+            return (src,)
+        return (self.folder,)
+
+    def named_roots(self) -> tuple[Path, ...]:
+        """The existing import roots the package settings of setuptools, hatch or Poetry
+        name (§3e)."""
         folder = self.folder
         named: list[str] = []
         setuptools = _table(self.pyproject, "tool", "setuptools")
@@ -434,13 +445,14 @@ class _BuildFiles:
             where = self.setup_cfg.get("options.packages.find", "where", fallback="")
             named.extend(line.strip() for line in _cfg_lines(where))
         roots = sorted({Path(os.path.normpath(folder / name)) for name in named})
-        existing = tuple(root for root in roots if root.is_dir())
-        if existing:
-            return existing
-        src = folder / "src"
-        if any(src == path or src in path.parents for path in has_python):
-            return (src,)
-        return (folder,)
+        return tuple(root for root in roots if root.is_dir())
+
+
+def names_no_import_root(folder: Path) -> bool:
+    """Whether `folder` is a module folder that is its own import root only because its build
+    files name none (§3e): the root a derived import root may move (D3)."""
+    files = _BuildFiles(folder, sorted(entry.name for entry in folder.iterdir() if entry.is_file()))
+    return files.kind() is not None and not files.named_roots()
 
 
 def _version_or_none(version: object) -> str | None:

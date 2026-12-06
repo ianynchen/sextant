@@ -20,9 +20,9 @@ from sextant.domain.facts import Document, Fact, SymbolFact
 from sextant.domain.ignorefile import IgnoreRules
 from sextant.domain.symbols import NOT_APPLICABLE, PYTHON_SCHEME, bare_descriptor
 from sextant.domain.version import FACT_SCHEMA_VERSION, SEXTANT_VERSION
-from sextant.ingress.detect.python import is_skipped_folder
+from sextant.ingress.detect.python import is_skipped_folder, names_no_import_root
 from sextant.ingress.extract.python.calls import FileContext
-from sextant.ingress.extract.python.imports import ModuleIndex, module_path
+from sextant.ingress.extract.python.imports import ModuleIndex, import_prefix, module_path
 from sextant.ingress.extract.python.libraries import (
     Libraries,
     called_types,
@@ -91,7 +91,23 @@ class PythonScanner:
             if request.origin is None
             else None
         )
-        modules = frozenset(_module_paths(relative for _, relative in files))
+        uncovered: list[str] = []
+        # The derived import root (§3e, D3): only where the build files name none, and only
+        # for the module's own scan.
+        dotted = (
+            import_prefix(
+                Path(os.path.abspath(request.classes_dir)),
+                Path(os.path.abspath(request.ignore.repo_root)),
+                [Path(os.path.abspath(root / relative)) for root, relative in files],
+                uncovered,
+            )
+            if request.origin is None
+            and request.ignore is not None
+            and names_no_import_root(request.classes_dir)
+            else None
+        )
+        package = dotted.replace(".", "/") if dotted else ""
+        modules = frozenset(_module_paths((relative for _, relative in files), package))
         previous = {record.target: record for record in request.previous}
         # The header document's record is not a source file's (`_kept_headers`).
         previous_headers = previous.pop(_HEADER_FILE, None)
@@ -99,21 +115,20 @@ class PythonScanner:
         # user choice A): one parse each per scan, against an index that reads no headers.
         project = (
             ProjectHeaders(
-                _module_files(files),
-                _previous_headers(previous.values()),
-                ModuleIndex(modules, libraries),
+                _module_files(files, package),
+                _previous_headers(previous.values(), package),
+                ModuleIndex(modules, libraries, prefix=package),
                 header_types,
             )
             if request.origin is None
             else None
         )
-        index = ModuleIndex(modules, libraries, asked=set(), headers=project)
+        index = ModuleIndex(modules, libraries, asked=set(), headers=project, prefix=package)
         if project is not None:
             project.asked = index.asked
         manager = NOT_APPLICABLE if request.coordinates == NOT_APPLICABLE else _PACKAGE_MANAGER
         prefix = f"{PYTHON_SCHEME} {manager} {request.coordinates} {request.version} "
         documents = facts = reused = 0
-        uncovered: list[str] = []
         # The library notes, each file's in file order: one line per note however many
         # files lead to it, in the order a scan of every file first meets it.
         library_notes: list[str] = []
@@ -129,10 +144,10 @@ class PythonScanner:
         extended: set[str] = set()
         # Only the module's own scan keeps documents (OI-325): an opted-in library's is read
         # whole into a subtree the stage discards before every run (D04 §2a).
-        inputs = _inputs(request, prefix, libraries) if request.origin is None else None
+        inputs = _inputs(request, prefix, libraries, package) if request.origin is None else None
         records: list[ReuseRecord] = []
         for root, relative in files:
-            here, is_package = module_path(relative)
+            here, is_package = module_path(relative, package)
             if not here:
                 uncovered.append(f"{relative}: a package file at an import root has no name")
                 continue
@@ -363,11 +378,12 @@ def _kept_headers(
     return kept
 
 
-def _inputs(request: ScanRequest, prefix: str, libraries: Libraries | None) -> str:
+def _inputs(request: ScanRequest, prefix: str, libraries: Libraries | None, package: str) -> str:
     """What every document of the module's own scan is read from beyond its own file: this
-    reader's code and stamps, the Python that parses, the module's identity, and the
-    libraries (OI-325). `.sextantignore` and the other files reach a document only through
-    the module index, whose answers each document's key holds."""
+    reader's code and stamps, the Python that parses, the module's identity, the libraries
+    (OI-325), and the derived import root's prefix (D3), which names every file.
+    `.sextantignore` and the other files reach a document only through the module index,
+    whose answers each document's key holds."""
     return json.dumps(
         [
             _SCANNER_ID,
@@ -378,6 +394,7 @@ def _inputs(request: ScanRequest, prefix: str, libraries: Libraries | None) -> s
             request.module_id,
             prefix,
             libraries.fingerprint if libraries is not None else None,
+            package,
         ]
     )
 
@@ -430,24 +447,25 @@ def _kept(
     return kept
 
 
-def _module_files(files: list[tuple[Path, str]]) -> dict[str, tuple[Path, bool]]:
+def _module_files(files: list[tuple[Path, str]], package: str) -> dict[str, tuple[Path, bool]]:
     """Each file of the module by its module path, with whether it is a package; the first
     root's where two import roots hold one path, as the module index has it."""
     found: dict[str, tuple[Path, bool]] = {}
     for root, relative in files:
-        here, is_package = module_path(relative)
+        here, is_package = module_path(relative, package)
         if here and here not in found:
             found[here] = (root / relative, is_package)
     return found
 
 
-def _previous_headers(records: Iterable[ReuseRecord]) -> dict[str, tuple[str, str]]:
-    """Each file's content hash and header digest as the previous scan recorded them."""
+def _previous_headers(records: Iterable[ReuseRecord], package: str) -> dict[str, tuple[str, str]]:
+    """Each file's content hash and header digest as the previous scan recorded them, by the
+    file's module path in this scan."""
     found: dict[str, tuple[str, str]] = {}
     for record in records:
         try:
             detail = json.loads(record.detail)
-            found[module_path(record.target.removesuffix(".jsonl"))[0]] = (
+            found[module_path(record.target.removesuffix(".jsonl"), package)[0]] = (
                 str(detail["content_hash"]),
                 str(detail["header"]),
             )
@@ -539,15 +557,15 @@ def _ignored(path: Path, root: Path, ignore: IgnoreRules | None) -> bool:
     return ignore.matches(path.relative_to(root))
 
 
-def _module_paths(relatives: Iterable[str]) -> set[str]:
+def _module_paths(relatives: Iterable[str], package: str) -> set[str]:
     """Every module path the files make importable: each file's own, and each folder
-    above it, as a package or a namespace package."""
+    above it up to the derived import root's prefix, as a package or a namespace package."""
     paths: set[str] = set()
     for relative in relatives:
-        here, _ = module_path(relative)
+        here, _ = module_path(relative, package)
         while here:
             paths.add(here)
-            here = here.rpartition("/")[0]
+            here = "" if here == package else here.rpartition("/")[0]
     return paths
 
 
