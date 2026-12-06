@@ -381,6 +381,71 @@ def test_a_plain_write_a_write_under_a_test_replaces_takes_the_opposite_test(tmp
     ]
 
 
+def _tests_of(workspace):
+    return sorted(
+        (
+            row["path"],
+            json.loads(str(row["expression"]))["test"],
+            json.loads(str(row["expression"]))["holds"],
+        )
+        for row in workspace.query("endpoint_existence")
+        if row["kind"] == "test"
+    )
+
+
+def test_a_write_of_an_or_under_a_test_still_gives_the_plain_write_the_opposite_test(
+    tmp_path, libraries
+):
+    """`prefix = ''`, then `if P: prefix = Q or 'x/'`: the second write is two writes (one per
+    arm of `Q`) under `P`, which cover both arms of `Q`, so it replaces the plain write where
+    `P` holds: `/a/` is served only where `P` is false, and the write's own arms are the
+    prefix row's conditions."""
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "sub_urls.py": "urlpatterns = [path('a/', v)]\n",
+            "settings.py": "ROOT_URLCONF = 'app.urls'\n",
+            "urls.py": "import os\n"
+            "prefix = ''\n"
+            "if os.environ.get('P'):\n"
+            "    prefix = os.environ.get('Q') or 'x/'\n"
+            "urlpatterns = [path(prefix, include('app.sub_urls'))]\n",
+        },
+    )
+
+    assert _tests_of(workspace) == [
+        ("/<prefix>a/", "os.environ.get('P')", True),
+        ("/<prefix>a/", "os.environ.get('Q')", True),
+        ("/a/", "os.environ.get('P')", False),
+        ("/x/a/", "os.environ.get('P')", True),
+        ("/x/a/", "os.environ.get('Q')", False),
+    ]
+
+
+def test_both_arms_of_a_test_each_an_or_leave_no_plain_write(tmp_path, libraries):
+    """`prefix = ''`, then `if P: prefix = 'x/'` `else: prefix = Q or 'y/'`: both arms of `P`
+    write the name again, so `''` is read on no path: no row `/a/` and no condition on it."""
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "sub_urls.py": "urlpatterns = [path('a/', v)]\n",
+            "settings.py": "ROOT_URLCONF = 'app.urls'\n",
+            "urls.py": "import os\n"
+            "prefix = ''\n"
+            "if os.environ.get('P'):\n"
+            "    prefix = 'x/'\n"
+            "else:\n"
+            "    prefix = os.environ.get('Q') or 'y/'\n"
+            "urlpatterns = [path(prefix, include('app.sub_urls'))]\n",
+        },
+    )
+
+    assert [row[2] for row in _rows(workspace)] == ["/<prefix>a/", "/x/a/", "/y/a/"]
+    assert ("/y/a/", "os.environ.get('P')", False) in _tests_of(workspace)
+
+
 # -- design 2026-11-23 §4a: the roots --------------------------------------------------------------
 
 
@@ -1252,3 +1317,33 @@ def test_a_route_text_joined_from_a_name_with_two_writes_is_one_row_for_each(tmp
         if row["kind"] == "test"
     )
     assert found == [("/<prefix>x/", True), ("/<prefix>y/", True), ("/x/", False), ("/y/", False)]
+
+
+def test_a_name_written_or_under_a_test_in_a_function_keeps_the_plain_writes_opposite_test(
+    tmp_path, libraries
+):
+    """The same rule for a name a function writes (`global prefix`): `prefix = ''`, then
+    `if P: prefix = Q or 'x/'`, both in `setup`, which the module calls."""
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "sub_urls.py": "urlpatterns = [path('a/', v)]\n",
+            "settings.py": "ROOT_URLCONF = 'app.urls'\n",
+            "urls.py": "import os\n"
+            "prefix = None\n"
+            "def setup():\n"
+            "    global prefix\n"
+            "    prefix = ''\n"
+            "    if os.environ.get('P'):\n"
+            "        prefix = os.environ.get('Q') or 'x/'\n"
+            "setup()\n"
+            "urlpatterns = [path(prefix, include('app.sub_urls'))]\n",
+        },
+    )
+    assert [row[2] for row in _rows(workspace)] == ["/<prefix>a/", "/a/", "/x/a/"]
+    assert _tests_of(workspace) == [
+        ("/a/", "os.environ.get('P')", False),
+        ("/x/a/", "os.environ.get('P')", True),
+        ("/x/a/", "os.environ.get('Q')", False),
+    ]

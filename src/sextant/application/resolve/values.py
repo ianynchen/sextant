@@ -7994,8 +7994,8 @@ class _Walk:
     def _class_values(self, name: str, own: frozenset[str]) -> frozenset[str]:
         """The classes whose class attribute `name` an object of one of `own` reads (Python's
         rule): for each class, the first in its lookup order whose body writes `name`, unless a
-        constructor that runs on its objects writes `name` on the object under no test, which
-        then shadows every class attribute."""
+        constructor that runs on its objects writes `name` on the object on every path (under no
+        test, or in both arms of one, `_covers`), which then shadows every class attribute."""
         key = (name, own)
         found = self._index.class_values.get(key)
         if found is not None:
@@ -8018,8 +8018,7 @@ class _Walk:
 
     def _shadowed(self, type_: str, name: str) -> bool:
         """Whether every object of `type_` holds `name` itself: the constructor its lookup
-        order runs, or one that constructor's `super().__init__(...)` runs (each under no test),
-        writes it."""
+        order runs, or one that constructor's `super().__init__(...)` runs (each on every path: under no test or in both arms of one), writes it."""
         seen: set[str] = set()
         current: str | None = self._constructor_of(type_)
         while current is not None and current not in seen:
@@ -8552,20 +8551,35 @@ class _Walk:
         The facts give a method's writes no order: the plain write is taken to come first
         (the other order is a write that never has an effect). A write under a test that
         reads the name itself (`x += [...]`) replaces nothing, a test decided false replaces
-        nothing (`_ran`), and a write under two tests gives no condition (not "A and B" is
-        no list of tests)."""
+        nothing (`_ran`), and the writes under one outer test replace the plain write only
+        where the tests inside it cover both arms of one (`x = a or b`); a write under two
+        tests not so covered gives no condition (not "A and B" is no list of tests)."""
         if writer is None or entry.get(_GUARDS) is not None:
             return trail
         flipped: dict[str, set[bool]] = {}
         found = trail
+        # The writes of one outer test and arm, with the tests inside it (`a or b` is two
+        # writes, each under the outer test and one test of its own): the arm writes the name
+        # where those inner tests cover both of theirs (`_covers`).
+        outer: dict[
+            tuple[str, bool], tuple[Mapping[str, Any], list[tuple[tuple[str, bool], ...]]]
+        ] = {}
         for by, held in (*constants, *produced):
             guards = held.get(_GUARDS)
             if by != writer or guards is None or symbol in json.dumps(held, default=str):
                 continue
             tests = _guards(str(guards))
-            if len(tests) != 1 or not self._ran(held, by, trail, frames):
+            if not self._ran(held, by, trail, frames):
                 continue
-            other = {**tests[0], "holds": not tests[0]["holds"]}
+            first = tests[0]
+            inner = tuple((str(g["test"]), bool(g["holds"])) for g in tests[1:])
+            outer.setdefault((str(first.get("test")), bool(first["holds"])), (first, []))[1].append(
+                inner
+            )
+        for first, inside in outer.values():
+            if not _covers(inside):
+                continue
+            other = {**first, "holds": not first["holds"]}
             flipped.setdefault(str(other.get("test")), set()).add(bool(other["holds"]))
             step = _Step(
                 (_WRITTEN_UNDER, writer, json.dumps([other], sort_keys=True)),

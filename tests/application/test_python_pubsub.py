@@ -641,3 +641,25 @@ def test_a_parameter_written_under_a_test_keeps_each_callers_path(tmp_path, libr
         if row["catalog_id"] == "google-cloud-pubsub"
     )
     assert rows == [("", "unresolved"), (_TOPIC, "resolved")]
+
+
+def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_path, libraries):
+    """`if a: ... ` and `if not b: ...` are not the two arms of one test: an object can hold
+    neither write, so the class attribute stays what it holds there."""
+    assert (
+        _rows(
+            tmp_path,
+            libraries,
+            _IMPORT
+            + "class Processor:\n"
+            + "    publisher = None\n"
+            + "    def __init__(self, a, b):\n"
+            + "        if a:\n"
+            + "            self.publisher = pubsub_v1.PublisherClient()\n"
+            + "        if not b:\n"
+            + "            self.publisher = pubsub_v1.PublisherClient()\n"
+            + "    def send(self, data):\n        self.publisher.publish('t', data)\n"
+            + "Processor(1, 2).send(b'x')\n",
+        )
+        == []
+    )
