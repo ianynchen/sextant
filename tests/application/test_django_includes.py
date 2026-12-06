@@ -423,6 +423,31 @@ def test_a_write_of_an_or_under_a_test_still_gives_the_plain_write_the_opposite_
     ]
 
 
+def test_an_inner_test_the_language_decides_does_not_hide_the_plain_writes_condition(
+    tmp_path, libraries
+):
+    """`BASE = ''`, `prefix = ''`, then `if P: prefix = BASE or 'x/'`: `BASE` is written
+    false, so only the second arm runs, and it writes the name wherever `P` holds: `/a/` is
+    served only where `P` is false."""
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "sub_urls.py": "urlpatterns = [path('a/', v)]\n",
+            "settings.py": "ROOT_URLCONF = 'app.urls'\n",
+            "urls.py": "import os\n"
+            "BASE = ''\n"
+            "prefix = ''\n"
+            "if os.environ.get('P'):\n"
+            "    prefix = BASE or 'x/'\n"
+            "urlpatterns = [path(prefix, include('app.sub_urls'))]\n",
+        },
+    )
+
+    assert ("/a/", "os.environ.get('P')", False) in _tests_of(workspace)
+    assert ("/x/a/", "os.environ.get('P')", True) in _tests_of(workspace)
+
+
 def test_both_arms_of_a_test_each_an_or_leave_no_plain_write(tmp_path, libraries):
     """`prefix = ''`, then `if P: prefix = 'x/'` `else: prefix = Q or 'y/'`: both arms of `P`
     write the name again, so `''` is read on no path: no row `/a/` and no condition on it."""

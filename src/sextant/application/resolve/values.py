@@ -8321,23 +8321,9 @@ class _Walk:
         guards = entry.get(_GUARDS)
         if guards is None or method is None:
             return [trail]
-        # Cost (GUIDELINES §8.7, measured on weblate: resolve 21 s to 35 s without this): a
-        # WRITE is decided only where its name is read on the shared upward path (the empty
-        # path, `_joined_upward`: a module name, a static field). A field read on an object
-        # is read per path, and its test would be joined onto each: there the test stays not
-        # decided, as before (OI-563). The test of a write is read in no frame unless the
-        # walk descended into the writing method itself: a name is read under many frame
-        # stacks, and the callers' paths are worked out once (`_suffixes`) and joined to the
-        # reader's by the coherence rule.
-        if not returned and trail:
-            return [trail]
-        if not returned and self._frame_in(frames, method) is None:
-            if not self._may_decide(str(guards), method):
-                return [trail]
-            frames = ()
-        ran = self._tested(str(guards), method, trail, frames)
         if not returned:
-            return [path for path, _ in ran]
+            return [path for path, _ in self._ran_kept(entry, method, trail, frames)]
+        ran = self._tested(str(guards), method, trail, frames)
         # A value read through a `return` under tests not decided is read only where they
         # hold: the path names the return's method and those tests, as a write under a test
         # is named (`Path.written_under`), for the reader to give its row the condition.
@@ -8352,6 +8338,31 @@ class _Walk:
             step = _Step((_WRITTEN_UNDER, method, still), f"{method} returned under a test")
             found.append(path if not kept or step in path else (*path, step))
         return found
+
+    def _ran_kept(
+        self, entry: Mapping[str, Any], method: str | None, trail: _Trail, frames: "_Frames"
+    ) -> list[tuple[_Trail, tuple[int, ...]]]:
+        """`_ran` of a write, each path with the positions of the write's tests not decided on
+        it (`_tested`): every position where nothing is decided."""
+        guards = entry.get(_GUARDS)
+        if guards is None or method is None:
+            return [(trail, ())]
+        every = tuple(range(len(_guards(str(guards)))))
+        # Cost (GUIDELINES §8.7, measured on weblate: resolve 21 s to 35 s without this): a
+        # WRITE is decided only where its name is read on the shared upward path (the empty
+        # path, `_joined_upward`: a module name, a static field). A field read on an object
+        # is read per path, and its test would be joined onto each: there the test stays not
+        # decided, as before (OI-563). The test of a write is read in no frame unless the
+        # walk descended into the writing method itself: a name is read under many frame
+        # stacks, and the callers' paths are worked out once (`_suffixes`) and joined to the
+        # reader's by the coherence rule.
+        if trail:
+            return [(trail, every)]
+        if self._frame_in(frames, method) is None:
+            if not self._may_decide(str(guards), method):
+                return [(trail, every)]
+            frames = ()
+        return self._tested(str(guards), method, trail, frames)
 
     def _binding_writes(
         self,
@@ -8569,13 +8580,18 @@ class _Walk:
             if by != writer or guards is None or symbol in json.dumps(held, default=str):
                 continue
             tests = _guards(str(guards))
-            if not self._ran(held, by, trail, frames):
-                continue
             first = tests[0]
-            inner = tuple((str(g["test"]), bool(g["holds"])) for g in tests[1:])
-            outer.setdefault((str(first.get("test")), bool(first["holds"])), (first, []))[1].append(
-                inner
-            )
+            # The tests inside the outer one that this path does not decide: one decided true
+            # drops out (the arm always runs), one decided false is a write that does not run.
+            for _, kept in self._ran_kept(held, by, trail, frames):
+                inner = tuple(
+                    (str(g["test"]), bool(g["holds"]))
+                    for position, g in enumerate(tests)
+                    if position > 0 and position in kept
+                )
+                outer.setdefault((str(first.get("test")), bool(first["holds"])), (first, []))[
+                    1
+                ].append(inner)
         for first, inside in outer.values():
             if not _covers(inside):
                 continue
