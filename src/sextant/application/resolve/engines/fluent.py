@@ -1875,6 +1875,7 @@ def _derive_captured(
     response_shape = _response_descriptor(
         response_argument, captures.get("response_is"), context.facts, context.carrier_rules
     )
+    from_handler = False
     # Checkpoint ruling I1: a declared response capture that was not read drops the row.
     response = _Response(
         response_shape,
@@ -1889,6 +1890,7 @@ def _derive_captured(
     ):
         response = _handler_response(answering, context.response_fallback, context)
         response_shape = response.shape
+        from_handler = True
     # Spec 2026-09-21 §3c: the consumer, on an inbound row alone — an outbound
     # registration hands its messages to nobody in this module. Where the
     # chain's link sits AFTER a handler (finding 3), the row's handler is
@@ -2420,6 +2422,12 @@ def _derive_captured(
                 if variant.outcome == UNREADABLE and variant_resolution == str(Resolution.RESOLVED):
                     variant_resolution = str(Resolution.PARTIAL)
                 variant_row = {**row, "handler": variant.symbol, "resolution": variant_resolution}
+                if from_handler and context.response_fallback is not None:
+                    # A response read from the handler is each body's own.
+                    own = _handler_response(variant, context.response_fallback, context)
+                    variant_row["response_shape"] = own.shape
+                    if not own.whole and variant_resolution == str(Resolution.RESOLVED):
+                        variant_row["resolution"] = str(Resolution.PARTIAL)
             variant_unread = variant.unread if variant.outcome == UNREADABLE else None
             _registered(context, [variant_row], alternatives)
             if ranked and context.candidates is not None:

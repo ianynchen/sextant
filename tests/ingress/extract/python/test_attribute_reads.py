@@ -538,3 +538,47 @@ def test_a_property_read_keeps_its_fact(tmp_path: Path):
     for caller in ("app/main#f", "app/main#h"):
         argument = _argument(tree, caller, "g")
         assert argument == CallArgument(kind="unresolved")
+
+
+def test_a_class_body_write_member_is_a_field(tmp_path: Path):
+    tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "def g(x): ...\nclass C:\n    url = 'a'\ndef f():\n    c = C()\n    g(c.url)\n"
+        },
+    )
+    argument = _argument(tree, "app/main#f", "g")
+    assert (argument.kind, argument.symbol) == ("field", "app/main/C#url.")
+
+
+def test_a_member_of_a_class_in_another_file_is_a_field(tmp_path: Path):
+    tree = _scan(
+        tmp_path,
+        {
+            "app/models.py": "class B:\n    def m(self): ...\n",
+            "app/main.py": "from app.models import B\n"
+            "def g(x): ...\n"
+            "def f():\n    r = B()\n    g(r.m)\n",
+        },
+    )
+    argument = _argument(tree, "app/main#f", "g")
+    assert (argument.kind, argument.symbol) == ("field", "app/models/B#m.")
+
+
+def test_a_decorated_def_that_is_no_property_is_a_field(tmp_path: Path):
+    tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "import functools\n"
+            "def g(x): ...\n"
+            "class B:\n"
+            "    @staticmethod\n"
+            "    def s(): ...\n"
+            "    @functools.cache\n"
+            "    def c(self): ...\n"
+            "def f():\n    r = B()\n    g(r.s)\n"
+            "def h():\n    r = B()\n    g(r.c)\n"
+        },
+    )
+    assert _argument(tree, "app/main#f", "g").symbol == "app/main/B#s."
+    assert _argument(tree, "app/main#h", "g").symbol == "app/main/B#c."

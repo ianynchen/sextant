@@ -110,7 +110,6 @@ from sextant.ingress.extract.python.typing_rules import (
     ANY,
     BUILTINS,
     NONE,
-    PROPERTIES,
     SELF,
     UNION,
     ClassShape,
@@ -118,6 +117,7 @@ from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
     class_shape,
     is_class_object,
+    is_property,
     parameter_mapping,
     substitute,
     type_ref,
@@ -2355,11 +2355,7 @@ def _written_attribute(body: list[ast.stmt], name: str) -> ast.expr | None:
     None where the body does not declare it; `_OTHER` where it declares it without one."""
     for node in body:
         if isinstance(node, ast.FunctionDef) and node.name == name:
-            is_property = any(
-                (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in PROPERTIES
-                for d in node.decorator_list
-            )
-            return (node.returns or _UNTYPED_PROPERTY) if is_property else _OTHER
+            return (node.returns or _UNTYPED_PROPERTY) if is_property(node) else _OTHER
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             if node.target.id == name:
                 return node.annotation

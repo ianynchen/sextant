@@ -817,3 +817,57 @@ def test_a_module_wrapper_that_wraps_the_result_of_the_function_names_the_functi
     )
 
     assert _rows(workspace) == [("GET", "/x", "app/main#f(sig_", "resolved", "string")]
+
+
+def test_a_method_read_through_a_base_parameter_is_each_override(tmp_path: Path, libraries):
+    """`r.h` with `r: Base` where `Sub(Base)` overrides `h`: the object may be a `Sub`, so FastAPI
+    runs `Base.h` or `Sub.h`, as a Java reference on a declared type does (R10): one `narrowed`
+    row each."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _ROUTER
+            + "class Base:\n    def h(self) -> str:\n        return ''\n"
+            + "class Sub(Base):\n    def h(self) -> int:\n        return 1\n"
+            + "def wire(r: Base):\n    router.add_api_route('/x', r.h)\n"
+            + "wire(Sub())\n"
+        },
+    )
+    assert _rows(workspace) == [
+        ("GET", "/x", "app/main/Base#h(sig_", "narrowed", "string"),
+        ("GET", "/x", "app/main/Sub#h(sig_", "narrowed", "integer"),
+    ]
+
+
+def test_a_method_read_on_self_in_a_base_is_each_override(tmp_path: Path, libraries):
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _ROUTER
+            + "class Base:\n"
+            + "    def __init__(self):\n        router.add_api_route('/y', self.h)\n"
+            + "    def h(self) -> str:\n        return ''\n"
+            + "class Sub(Base):\n    def h(self) -> int:\n        return 1\n"
+            + "Sub()\n"
+        },
+    )
+    assert _rows(workspace) == [
+        ("GET", "/y", "app/main/Base#h(sig_", "narrowed", "string"),
+        ("GET", "/y", "app/main/Sub#h(sig_", "narrowed", "integer"),
+    ]
+
+
+def test_a_method_nothing_overrides_stays_one_resolved_row(tmp_path: Path, libraries):
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _ROUTER
+            + "class Base:\n    def h(self) -> str:\n        return ''\n"
+            + "def wire(r: Base):\n    router.add_api_route('/x', r.h)\n"
+            + "wire(Base())\n"
+        },
+    )
+    assert _rows(workspace) == [("GET", "/x", "app/main/Base#h(sig_", "resolved", "string")]

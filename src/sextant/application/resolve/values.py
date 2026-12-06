@@ -7617,11 +7617,7 @@ class _Walk:
             # file importing it reads it as a field, which nothing writes because the `def` is
             # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
             # function of the name, as a `lambda` entry names its body.
-            named_functions = (
-                self._index.named_functions.get(_named(bare_descriptor(symbol)), ())
-                if self._functions
-                else ()
-            )
+            named_functions = self._bound_functions(symbol) if self._functions else ()
             if named_functions:
                 return tuple(
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
@@ -8139,6 +8135,29 @@ class _Walk:
             found = (tuple(type_ + name for type_ in types), beyond)
         self._index.namespaces[symbol] = found
         return found
+
+    def _bound_functions(self, symbol: str) -> tuple[str, ...]:
+        """The functions a read of `symbol` that nothing writes names: the `def` the name binds
+        on its class and, on each subtype, the first class of its lookup order that defines it
+        (an object read as the class may be any subtype, so a handler runs the override, as a
+        method reference on a declared type does). The name alone where no class is read."""
+        bare = bare_descriptor(symbol)
+        found = self._index.named_functions
+        dispatch = self._index.dispatch
+        owner, name = _named(bare)
+        if (
+            dispatch is None
+            or dispatch.lookup != "c3"
+            or not (owner in dispatch.ancestors or owner in dispatch.subtypes)
+        ):
+            return found.get((owner, name), ())
+        methods: dict[str, None] = {}
+        for type_ in (owner, *dispatch.subtypes.get(owner, ())):
+            for each in dispatch.lookup_order(type_):
+                if (each, name) in found:
+                    methods.update(dict.fromkeys(found[(each, name)]))
+                    break
+        return tuple(methods)
 
     def _named_type(self, symbol: str) -> str | None:
         """The type a binding nothing writes IS, where it is one (spec 2026-11-06 §3b): a

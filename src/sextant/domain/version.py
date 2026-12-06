@@ -227,7 +227,8 @@ SEXTANT_VERSION = version("sextant")
 #             D1, a candidate of a Python `merge` gains `guards`, the tests the candidate is
 #             the value under (`a or b`, `a and b`, `x if c else y`, a name set in both arms of
 #             an `if`), and a field write or a return of such a value is one fact per arm;
-#             D2, an `unresolved` argument gains `attribute`; A11, a `TYPE_OF[X]` type is kept
+#             D2, an `unresolved` argument gains `attribute`, and a read `r.m` of a member of a module
+#             class (a `def`, a class-body write) is a `field` entry of the defining class; A11, a `TYPE_OF[X]` type is kept
 #             where it was dropped; D3, the reuse key gains the import prefix of the module.
 #             A fact set of the older vintage has none, so a reader would take a value that
 #             one test chose among several for one nothing chose between; it is refused and

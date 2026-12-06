@@ -462,6 +462,14 @@ class ClassShape:
 PROPERTIES = frozenset({"property", "cached_property"})
 
 
+def is_property(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether a `def` is decorated as a property, by the name the decorator writes."""
+    return any(
+        (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in PROPERTIES
+        for d in node.decorator_list
+    )
+
+
 def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> ClassShape:
     """A class's shape, by the typing specification: the PEP 695 parameters; else those
     `Generic[...]` or `Protocol[...]` lists; else every type variable of its written bases,
@@ -494,11 +502,7 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
     properties = frozenset(
         n.name
         for n in body
-        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
-        and any(
-            (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in PROPERTIES
-            for d in n.decorator_list
-        )
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and is_property(n)
     )
     held = None if bases is None else tuple(bases)
     metaclass = next(

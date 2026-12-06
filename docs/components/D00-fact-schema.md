@@ -1396,7 +1396,9 @@ name `m` (`{"kind": "unresolved", "attribute": "m"}`). A reader that counts the 
 class-level name `C#m.` counts such an entry as a read of any `m`. Where the class of `x` is
 known and a module class has `m` as a member (a `def` or a class-body write), the entry is the
 `field` `D#m.` of the first class D of its lookup order that has it, as a JVM `GETFIELD` names
-it. Absent on every other entry and on every JVM argument.
+it. A member that is a `@property` or `cached_property` is read by running its getter, so its read
+keeps the fact it had before (no `field`, no `attribute` where the class is known). Absent on every
+other entry and on every JVM argument.
 
 **`keyword` is the parameter NAME a Python keyword argument gives** (`prefix="/items"`),
 on an entry of `arguments` only, written exactly as the call writes it, whatever the scanner
