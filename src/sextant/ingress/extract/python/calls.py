@@ -669,7 +669,7 @@ class BodyReader:
         self._methods[descriptor] = (owner, name)
 
     def _return(self, value: CallArgument, scope: Scope, yielded: bool = False) -> None:
-        for arm, guards in _arms(value, scope.guards):
+        for arm, guards in arms(value, scope.guards):
             self.facts.append(
                 MethodReturnFact(
                     document_id=self._context.document_id,
@@ -1449,7 +1449,7 @@ class BodyReader:
         return None
 
     def _write_field(self, written: str, value: CallArgument, scope: Scope) -> None:
-        for arm, guards in _arms(value, scope.guards):
+        for arm, guards in arms(value, scope.guards):
             arm = self._in_order(written, arm, scope)
             parameter = arm.value if arm.kind == "parameter" else None
             self.facts.append(
@@ -3339,7 +3339,7 @@ def _under(value: CallArgument, *guards: CallGuard | None) -> CallArgument:
     return value.model_copy(update={"guards": [*held, *(value.guards or [])]})
 
 
-def _arms(
+def arms(
     value: CallArgument, outside: tuple[CallGuard, ...]
 ) -> list[tuple[CallArgument, tuple[CallGuard, ...]]]:
     """What a write or a return of `value` is: one entry per candidate of a merge a test
@@ -3350,7 +3350,7 @@ def _arms(
     return [
         arm
         for candidate in value.candidates or []
-        for arm in _arms(_unguarded(candidate), (*outside, *(candidate.guards or [])))
+        for arm in arms(_unguarded(candidate), (*outside, *(candidate.guards or [])))
     ]
 
 

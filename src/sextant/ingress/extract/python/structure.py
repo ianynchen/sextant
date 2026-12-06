@@ -47,6 +47,7 @@ from sextant.ingress.extract.python.calls import (
     ModuleType,
     ParameterValues,
     Scope,
+    arms,
     dict_construction,
     is_stub_body,
     own_return_type,
@@ -495,22 +496,21 @@ class _Writer(BodyReader):
                     self._module_write(
                         name, value if named is not None else CallArgument(kind="unresolved"), scope
                     )
-                self.facts.append(
-                    FieldWriteFact(
-                        document_id=self._context.document_id,
-                        field=descriptor,
-                        # One name takes the value; a name inside an unpacking takes a
-                        # part of it this scanner does not split.
-                        value=self._in_order(
-                            descriptor,
-                            value if named is not None else CallArgument(kind="unresolved"),
-                            scope,
-                        ),
-                        written_by=scope.body.caller,
-                        guards=list(scope.guards) or None,
-                        replaceable=self._replaceable(descriptor),
+                for arm, guards in arms(
+                    value if named is not None else CallArgument(kind="unresolved"), scope.guards
+                ):
+                    self.facts.append(
+                        FieldWriteFact(
+                            document_id=self._context.document_id,
+                            field=descriptor,
+                            # One name takes the value; a name inside an unpacking takes a
+                            # part of it this scanner does not split.
+                            value=self._in_order(descriptor, arm, scope),
+                            written_by=scope.body.caller,
+                            guards=list(guards) or None,
+                            replaceable=self._replaceable(descriptor),
+                        )
                     )
-                )
 
     # -- functions -----------------------------------------------------------------------
 

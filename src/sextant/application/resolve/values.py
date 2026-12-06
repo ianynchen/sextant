@@ -1817,6 +1817,7 @@ def value_index(
     )
     replaceable: set[str] = set()
     init_writes: set[tuple[str, str | None]] = set()
+    init_tests: dict[tuple[str, str | None], list[tuple[tuple[str, bool], ...]]] = {}
     parameter_tests: dict[tuple[str, str, int], set[str | None]] = {}
     for row in workspace.query("field_writes"):
         _record_store(row, stored, stored_parameters)
@@ -1833,12 +1834,15 @@ def value_index(
         if (
             writer is not None
             and row["field"] is not None
-            and row.get(_GUARDS) is None
             and method_name(bare_descriptor(str(writer))) == _INIT
         ):
-            init_writes.add(
-                (bare_descriptor(str(row["field"])), owner_of(bare_descriptor(str(writer))))
-            )
+            key = (bare_descriptor(str(row["field"])), owner_of(bare_descriptor(str(writer))))
+            if row.get(_GUARDS) is None:
+                init_writes.add(key)
+            else:
+                init_tests.setdefault(key, []).append(
+                    tuple((str(g["test"]), bool(g["holds"])) for g in _guards(str(row[_GUARDS])))
+                )
         if row.get("replaceable") and row["field"] is not None:
             replaceable.add(str(row["field"]))
         written = row.get("value")
@@ -1927,6 +1931,8 @@ def value_index(
     )
     # The module's config model, as `config.with_config_model` hands it over (plan 3 Task 5).
     model = next((entry for entry in returns_arguments if entry["form"] == CONFIG_MODEL_FORM), None)
+    # A constructor that writes a name in both arms of one test writes it on every object.
+    init_writes.update(key for key, tests in init_tests.items() if _covers(tests))
     return ValueIndex(
         sites=sites,
         receivers={key: tuple(value) for key, value in receivers.items()},
@@ -3660,6 +3666,19 @@ def write_path(
         trail = (_Step((_WRITTEN_UNDER, writer, stated), f"{symbol} read as a condition"),)
     trail = _under(trail, symbol, writer, entry)
     return Path(trail) if trail else None
+
+
+def _covers(rows: "list[tuple[tuple[str, bool], ...]]") -> bool:
+    """Whether writes under these tests (each the tests outermost first) run on every path:
+    one under none, or the rows under the first test of some pair split by it hold, per arm,
+    writes that cover (`_replaced` states the same rule for one method's writes)."""
+    if any(not row for row in rows):
+        return True
+    for test in dict.fromkeys(row[0][0] for row in rows):
+        arms = [[row[1:] for row in rows if row[0] == (test, holds)] for holds in (True, False)]
+        if all(arm and _covers(arm) for arm in arms):
+            return True
+    return False
 
 
 @lru_cache(maxsize=4096)

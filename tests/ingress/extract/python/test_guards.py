@@ -440,9 +440,11 @@ def test_a_return_of_or_is_one_return_per_arm(tmp_path: Path):
     )
 
     returns = [f for f in facts if isinstance(f, MethodReturnFact) and "/C#g(" in f.method]
-    assert [(r.ordinal, [(g.test, g.holds) for g in r.guards]) for r in returns] == [
-        (0, [("self._u", True)]),
-        (1, [("self._u", False)]),
+    assert [
+        (r.ordinal, r.value.symbol, [(g.test, g.holds) for g in r.guards]) for r in returns
+    ] == [
+        (0, "app/m/C#_u.", [("self._u", True)]),
+        (1, "app/m#DEFAULT.", [("self._u", False)]),
     ]
 
 
@@ -488,4 +490,56 @@ def test_one_value_under_both_arms_of_one_test_is_one_value(tmp_path: Path):
     assert [(kind, value, guards) for kind, value, guards in _arms(sites["make"].arguments[0])] == [
         ("parameter", 2, [("c", True)]),
         ("merge", None, [("c", False)]),
+    ]
+
+
+def test_a_module_name_and_a_class_body_name_are_one_write_per_arm(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "import os\n"
+        "URL = os.environ.get('U') or 'https://d.example'\n"
+        "class K:\n"
+        "    T = os.environ.get('T') or 'x'\n",
+    )
+
+    writes = [
+        (
+            f.field.rsplit("#", 1)[1],
+            f.value.kind,
+            [(g.test.split("'")[1], g.holds) for g in f.guards],
+        )
+        for f in facts
+        if isinstance(f, FieldWriteFact) and f.field.startswith("app/m")
+    ]
+    assert writes == [
+        ("URL.", "unresolved", [("U", True)]),
+        ("URL.", "string", [("U", False)]),
+        ("T.", "unresolved", [("T", True)]),
+        ("T.", "string", [("T", False)]),
+    ]
+
+
+def test_a_write_inside_an_if_has_its_tests_then_the_arms(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "class C:\n"
+        "    def __init__(self, flag, u):\n"
+        "        if flag:\n"
+        "            self.url = u or 'd'\n",
+    )
+
+    writes = [f for f in facts if isinstance(f, FieldWriteFact) and f.field.endswith("/C#url.")]
+    assert [[(g.test, g.holds) for g in w.guards] for w in writes] == [
+        [("flag", True), ("u", True)],
+        [("flag", True), ("u", False)],
+    ]
+
+
+def test_an_f_string_element_is_a_guarded_merge(tmp_path: Path):
+    facts = _scan(tmp_path, "def f(o):\n    use(f\"{o or 'a'}/x\")\n")
+
+    sites = [s for s in facts if isinstance(s, CallSiteFact) and s.target.name == "format"]
+    assert _arms(sites[0].arguments[0]) == [
+        ("parameter", 0, [("o", True)]),
+        ("string", "a", [("o", False)]),
     ]

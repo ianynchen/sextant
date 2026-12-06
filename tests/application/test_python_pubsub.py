@@ -585,3 +585,59 @@ def test_a_list_reference_with_no_written_slot_has_no_slot():
     assert (
         _written_slot(site, [{"keyword": "topic"}, {"arg": 1, "keyword": "subscription"}]) is None
     )
+
+
+def test_a_class_attribute_is_not_read_where_both_arms_write_the_field(tmp_path, libraries):
+    """`publisher = None` in the class body, then `self.publisher = publisher or Client()`
+    in the constructor: both arms of the test write the field on every object, so the class
+    attribute is never what an object holds, and the field is read from the constructor."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class Processor:\n"
+        + "    publisher = None\n"
+        + "    def __init__(self, *, output_topic: str, publisher: "
+        + "pubsub_v1.PublisherClient | None = None):\n"
+        + "        self.output_topic = output_topic\n"
+        + "        self.publisher = publisher or pubsub_v1.PublisherClient()\n"
+        + "    def send(self, data):\n        self.publisher.publish(self.output_topic, data)\n"
+        + "Processor(output_topic=os.environ['TOPIC']).send(b'x')\n",
+    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
+
+
+_UNDER_A_TEST = (
+    "class Sender:\n"
+    "    def __init__(self, topic=None):\n"
+    "        self.client = pubsub_v1.PublisherClient()\n"
+    "        if topic is not None:\n"
+    "            self.topic = topic\n"
+    "    def send(self, data):\n"
+    "        self.client.publish(self.topic, data)\n"
+)
+
+
+def test_a_parameter_written_under_a_test_a_caller_passes_a_value_for_is_read(tmp_path, libraries):
+    """`if topic is not None: self.topic = topic`, called with a written topic: the test is
+    decided true for that caller, so the parameter's value is the topic."""
+    assert _rows(
+        tmp_path, libraries, _IMPORT + _UNDER_A_TEST + f"Sender('{_TOPIC}').send(b'x')\n"
+    ) == [("outbound", _TOPIC, "app/main/Sender#send", "resolved")]
+
+
+def test_a_parameter_written_under_a_test_keeps_each_callers_path(tmp_path, libraries):
+    """One caller passes a written topic (the test is decided true), one passes a value the
+    code does not write (not decided): both rows stay, each on its own path."""
+    body = (
+        _IMPORT
+        + _UNDER_A_TEST
+        + f"Sender('{_TOPIC}').send(b'x')\n"
+        + "Sender(os.environ['T']).send(b'y')\n"
+    )
+    workspace = _resolved(tmp_path, libraries, {"main.py": body}, locked=_LOCKED_PUBSUB)
+    rows = sorted(
+        (row["path"] or "", row["resolution"])
+        for row in workspace.query("endpoints")
+        if row["catalog_id"] == "google-cloud-pubsub"
+    )
+    assert rows == [("", "unresolved"), (_TOPIC, "resolved")]

@@ -1386,7 +1386,7 @@ under, outermost first, in the format of `call_site.guards`. `a or b` is `a` und
 under that arm's test; chains nest, the later operands under the earlier ones' tests. Absent on
 a merge no test chose between (a `try`/`except` or loop join) and on every JVM argument. A
 `field_write` or `method_return` of such a value is one fact per arm, its `guards` the write's own
-tests then the arm's. Two candidates of one value fold to one with no `guards`. Fact schema 29
+tests then the arm's. One value under both arms of one test (`x if c else x`) folds to one candidate under the tests the two share; one value under any other tests stays a candidate under each. A candidate can itself be a `merge` with `guards` (`x if c else y if d else z`; `a or b or c` is flat): a reader recurses, each candidate's tests then its own candidates'. A write of a module or class-body name splits per arm too. A constructor that writes a field in both arms of one test writes it on every object. Fact schema 29
 holds this key and the other keys of the written-types plan; the version history in
 `domain/version.py` names them.
 
