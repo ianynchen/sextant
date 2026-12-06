@@ -807,7 +807,7 @@ at all.
 **A Python type reference is the type the code writes** (spec 2026-11-06 §3a, rule 1). Its
 name is bound through the file's own imports, by path: the other file is not read.
 `Optional[X]` and `X | None` are `X` with `nullable: true`. A union is the arguments of
-`typing/Union#`. `type[X]` is `X`. `Annotated[X, …]` is `X`, and a module-level type alias is
+`typing/Union#`. `type[X]` (and `Type[X]`) is `builtins/type#` with the argument `X`: the class object, not an instance. `Annotated[X, …]` is `X`, and a module-level type alias is
 the type it is written to be (above). A type variable is its bare name,
 as on the JVM, and a PEP 695 type parameter (`def f[S]`, `class C[T]`) is also written in
 the declaration's `type_parameters`. An annotation the file writes and does not bind keeps

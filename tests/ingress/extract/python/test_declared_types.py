@@ -10,6 +10,8 @@ from pathlib import Path
 
 from test_generics import _owner_of, _scan, _sites
 
+from sextant.domain.facts import SymbolFact
+
 USER = "app/models/User#"
 CLIENT = "app/models/Client#"
 LIST = "builtins/list#"
@@ -567,3 +569,18 @@ def test_a_newtype_of_a_newtype_is_still_the_class_it_wraps(tmp_path: Path):
         },
     )
     assert _owner_of(tree, "app/b#f", "send") == ["app/a/Client#"]
+
+
+def test_a_type_of_x_value_keeps_its_form(tmp_path: Path):
+    """`c: type[Client]` declares `c` as the class object, the scanner's `builtins/type#`
+    holding `Client` (A11), not as an instance of `Client`."""
+    tree = _scan(tmp_path, _MODELS + "def f(c: type[Client]):\n    c()\n")
+    declared = [
+        fact.signature.parameters[0].type
+        for _, _, facts in tree
+        for fact in facts
+        if isinstance(fact, SymbolFact) and "app/run#f(" in fact.symbol
+    ]
+    assert [(t.symbol, [a.symbol for a in t.arguments]) for t in declared] == [
+        ("builtins/type#", [CLIENT])
+    ]

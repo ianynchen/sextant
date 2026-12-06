@@ -117,7 +117,6 @@ from sextant.ingress.extract.python.typing_rules import (
     ClassShape,
     Hierarchy,
     TypeScope,
-    is_class_object,
     parameter_mapping,
     substitute,
     type_ref,
@@ -3443,8 +3442,6 @@ def _declared_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     found = type_ref(annotation, types)
     if found is None or not names_a_type(found.symbol) or found.symbol == ANY:
         return None
-    if is_class_object(annotation, types):
-        return TypeRef(symbol=TYPE_OF, arguments=[found], nullable=found.nullable)
     return found
 
 
@@ -3456,8 +3453,6 @@ def own_return_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     found = type_ref(annotation, types)
     if found is None or found.symbol == ANY:
         return None
-    if is_class_object(annotation, types):
-        return TypeRef(symbol=TYPE_OF, arguments=[found], nullable=found.nullable)
     return found
 
 

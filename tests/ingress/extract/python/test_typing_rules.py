@@ -40,11 +40,12 @@ def test_union_is_type_arguments():
     assert [argument.symbol for argument in found.arguments] == ["builtins/int#", "builtins/str#"]
 
 
-def test_type_of_x_return_means_x():
+def test_type_of_x_is_the_class_object_of_x():
     found = _type("type[_APIRouter]", "from fastapi import APIRouter as _APIRouter\n")
 
     assert found is not None
-    assert found.symbol == "fastapi/APIRouter#"
+    assert found.symbol == "builtins/type#"
+    assert [argument.symbol for argument in found.arguments] == ["fastapi/APIRouter#"]
 
 
 def test_generic_keeps_its_arguments():

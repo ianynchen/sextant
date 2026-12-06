@@ -794,9 +794,6 @@ class Libraries:
             if stated is None:
                 return None
             returned = _callable(stated, scope) or written_type(stated, scope)
-            if isinstance(returned, TypeRef) and is_class_object(stated, scope):
-                # `-> type[X]`: the class object, not an `X` (ruling R37).
-                returned = TypeRef(symbol=_TYPE_OF, arguments=[returned])
             if isinstance(returned, TypeRef):
                 returned = self._unimported(returned)
                 given = {**self._solve(bound, argument_types, scope), **mapping}

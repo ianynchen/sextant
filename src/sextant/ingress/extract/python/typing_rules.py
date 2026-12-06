@@ -288,6 +288,15 @@ def _known(symbol: str, *, nullable: bool = False) -> TypeRef:
     return TypeRef(symbol=symbol, nullable=nullable, nullable_resolution=_RESOLVED)
 
 
+def _class_object_of(held: TypeRef) -> TypeRef:
+    return TypeRef(
+        symbol=f"{BUILTINS}/type#",
+        arguments=[held],
+        nullable=held.nullable,
+        nullable_resolution=_RESOLVED,
+    )
+
+
 def _read(
     node: ast.expr, scope: TypeScope, depth: int, reading: frozenset[Target] = frozenset()
 ) -> TypeRef | None:
@@ -380,10 +389,14 @@ def _subscript(
             )
         if is_typing(target, "Union"):
             return _union([_read(part, scope, depth - 1, reading) for part in written])
-        if is_typing(target, "Annotated") or any(is_typing(target, w) for w in _WRAPPERS):
+        if is_typing(target, "Annotated") or any(
+            is_typing(target, w) for w in _WRAPPERS - {"Type"}
+        ):
             return _read(written[0], scope, depth - 1, reading)
-        if target.module == BUILTINS and target.member == "type":
-            return _read(written[0], scope, depth - 1, reading)
+        if (target.module == BUILTINS and target.member == "type") or is_typing(target, "Type"):
+            # The class object stays `type[X]` (A11), the form the scanner holds elsewhere.
+            held = _read(written[0], scope, depth - 1, reading)
+            return None if held is None else _class_object_of(held)
         if is_typing(target, "Literal"):
             return _known(type_symbol(target))
     base = _read(node.value, scope, depth - 1, reading)
