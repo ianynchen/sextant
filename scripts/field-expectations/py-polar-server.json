@@ -4,13 +4,13 @@
   "commit": "0e5a3f1370f51f80f8a17955fff7eb1d23e4c987",
   "module": "server",
   "build": "uv",
-  "oracle": "tests/e2e/fastapi_oracle.py polar.app:app, 2026-11-17 (POLAR_EMAIL_RENDERER_BINARY_PATH set to an empty file): 625 routes, 671 (method, path) pairs; Sextant finds 668. The 3 missing are GET /2026-04/openapi.json, /2026-10/openapi.json, /2027-01/openapi.json, which Sextant gives as one partial row /{}/openapi.json. 193 rows come only through app.host(...). 2026-12-02: `Generic[...]` and `Protocol[...]` are no written parent of a class (they add no methods): `NumeralTaxService(TaxServiceProtocol)` no longer has a class not read in its order, so its six `httpx` calls on `self.client` (`base_url=\"https://api.numeralhq.com\"`) are read: 33 to 39 outbound rows. 2026-12-06 (OI-595): a test file non-test code imports is read; `scripts/seeds_load.py` imports `tests/fixtures/*`, so 13 more files are read (`load_tests/common/test_data.py` too, which `load_tests/common/__init__.py` imports): 39 to 42 outbound rows, each a call the code makes. `tinybird_clickhouse_token` `httpx.post(f\"{settings.TINYBIRD_API_URL}/v0/tokens\")`; `TestFile.put_upload` `AsyncClient().put(upload_url)` (a parameter: unresolved); `IsolatedSessionTestClient.request` `super().request(*args)` (unresolved); and `delete_workspace(host, ...)` in `scripts/tinybird_test_workspace.py`, whose only caller is now read (`tinybird_workspace` passes `settings.TINYBIRD_API_URL`): `<host>` becomes `${POLAR_TINYBIRD_API_URL}`.",
+  "oracle": "tests/e2e/fastapi_oracle.py polar.app:app, 2026-11-17 (POLAR_EMAIL_RENDERER_BINARY_PATH set to an empty file): 625 routes, 671 (method, path) pairs; Sextant finds 668. The 3 missing are GET /2026-04/openapi.json, /2026-10/openapi.json, /2027-01/openapi.json, which Sextant gives as one partial row /{}/openapi.json. 193 rows come only through app.host(...). 2026-12-02: `Generic[...]` and `Protocol[...]` are no written parent of a class (they add no methods): `NumeralTaxService(TaxServiceProtocol)` no longer has a class not read in its order, so its six `httpx` calls on `self.client` (`base_url=\"https://api.numeralhq.com\"`) are read: 33 to 39 outbound rows. 2026-12-06 (OI-595): a test file non-test code imports is read; `scripts/seeds_load.py` imports `tests/fixtures/*`, so 13 more files are read (`load_tests/common/test_data.py` too, which `load_tests/common/__init__.py` imports): 39 to 42 outbound rows, each a call the code makes. `tinybird_clickhouse_token` `httpx.post(f\"{settings.TINYBIRD_API_URL}/v0/tokens\")`; `TestFile.put_upload` `AsyncClient().put(upload_url)` (a parameter: unresolved); `IsolatedSessionTestClient.request` `super().request(*args)` (unresolved); and `delete_workspace(host, ...)` in `scripts/tinybird_test_workspace.py`, whose only caller is now read (`tinybird_workspace` passes `settings.TINYBIRD_API_URL`): `<host>` becomes `${POLAR_TINYBIRD_API_URL}`. 2026-12-06 (Python written-types branch, Task 6, B1: a known owner beside an open path gives the row at `partial`): outbound 42 -> 43, `POST /emails` (`unresolved`) in `polar/email/sender.py` `ResendEmailSender.send`, `self.client.post(\"/emails\", ...)` on `self.client = httpx.AsyncClient(base_url=settings.RESEND_API_BASE_URL, ...)`; the receiver binding also has an `external` path, so the row is not `resolved`. Read against the code: a true call.",
   "endpoints": {
     "inbound": {
       "http": 881
     },
     "outbound": {
-      "http": 42
+      "http": 43
     }
   },
   "routes": {
@@ -930,6 +930,7 @@
       "POST (unresolved)",
       "POST /api/oauth.v2.access",
       "POST /contacts/{contact_id}/segments/${POLAR_RESEND_ACTIVE_USERS_SEGMENT_ID}",
+      "POST /emails",
       "POST /events/ingest",
       "POST /graphql",
       "POST /tax/calculations",
