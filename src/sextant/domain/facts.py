@@ -503,6 +503,11 @@ class CallArgument(BaseModel):
     # binds the callee. `**` marks keyword arguments unpacked from a mapping. Absent on
     # every positional argument and on every argument the scanner bound.
     keyword: str | None = None
+    # Fact schema 29 (spec 2026-12-03-python-written-types §4a, D1): on a candidate of a
+    # `merge` a Python test chose between, the tests that candidate is the value under,
+    # outermost first, in the format of `CallSiteFact.guards`. Absent on a candidate no test
+    # chose and on every JVM argument.
+    guards: list["CallGuard"] | None = Field(default=None, exclude_if=lambda held: held is None)
 
 
 class CallTarget(BaseModel):
@@ -570,6 +575,9 @@ class CallGuard(BaseModel):
     # read in `compares` with no `member`: the test reads it in a way not decided.
     compares: int | None = Field(default=None, exclude_if=lambda held: held is None)
     member: bool | None = Field(default=None, exclude_if=lambda held: held is None)
+
+
+CallArgument.model_rebuild()
 
 
 class CallSiteFact(BaseModel):

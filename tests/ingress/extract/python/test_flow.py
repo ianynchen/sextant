@@ -391,14 +391,13 @@ def test_a_value_set_on_two_branches_is_a_merge(tmp_path: Path):
     )
 
     sites = _sites(facts)
-    assert sites["use"].arguments == [
-        CallArgument(
-            kind="merge",
-            candidates=[
-                CallArgument(kind="unresolved", source=sites["a"].result),
-                CallArgument(kind="unresolved", source=sites["b"].result),
-            ],
-        )
+    # Each candidate is the value under its arm's test (fact schema 29, D1).
+    [merged] = sites["use"].arguments
+    assert [
+        (c.kind, c.source, [(g.test, g.holds) for g in c.guards]) for c in merged.candidates
+    ] == [
+        ("unresolved", sites["a"].result, [("c", True)]),
+        ("unresolved", sites["b"].result, [("c", False)]),
     ]
 
 

@@ -1378,6 +1378,18 @@ call on `x` — and then only INEXACTLY, because the call's effect on the value 
 Strictly additive: an engine that does not consult `merge` treats it exactly as it always
 treated `unresolved`.
 
+**`candidates[].guards`** (fact schema 29, spec `2026-12-03-python-written-types` §4a D1): on a
+candidate of a `merge` that a Python test chose between, the tests the candidate is the value
+under, outermost first, in the format of `call_site.guards`. `a or b` is `a` under `a` true and
+`b` under `a` false; `a and b` is `a` under `a` false and `b` under `a` true; `x if c else y` is
+`x` under `c` true and `y` under `c` false; a name set in both arms of an `if` is each arm's value
+under that arm's test; chains nest, the later operands under the earlier ones' tests. Absent on
+a merge no test chose between (a `try`/`except` or loop join) and on every JVM argument. A
+`field_write` or `method_return` of such a value is one fact per arm, its `guards` the write's own
+tests then the arm's. Two candidates of one value fold to one with no `guards`. Fact schema 29
+holds this key and the other keys of the written-types plan; the version history in
+`domain/version.py` names them.
+
 **`keyword` is the parameter NAME a Python keyword argument gives** (`prefix="/items"`),
 on an entry of `arguments` only, written exactly as the call writes it, whatever the scanner
 knows of the callee (ruling R27, 2026-11-06, which amends R2): argument positions are the
