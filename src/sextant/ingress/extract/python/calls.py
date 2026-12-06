@@ -2123,9 +2123,11 @@ class BodyReader:
         written = self._project_field(field)
         if written is None:
             # A `def` or a class-body write is a member with no declared type: still a read of
-            # that field (D2), its type unknown. A property is read by running its getter: the
-            # read keeps the fact it had.
-            return None if name in defining_shape.properties else (field, None)
+            # that member (D2), its type unknown, named by the receiver's own class (the
+            # qualifying type of a JVM member read; the resolver finds it in that class's lookup
+            # order, so a sibling's override is never reached). A property is read by running
+            # its getter: the read keeps the fact it had.
+            return None if name in defining_shape.properties else (f"{owner}{name}.", None)
         instance = substitute(defining, parameter_mapping(receiver, shape)) or defining
         mapping = parameter_mapping(instance, defining_shape)
         return field, self._read_through(_a_class(substitute(written, mapping)), receiver)

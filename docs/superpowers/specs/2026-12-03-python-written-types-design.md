@@ -69,8 +69,10 @@ Each part names its existing mechanism; "new" marks the two approved fact keys.
    true, `y` under `c` false; chains nest. A merge with no test (`try`/`except`, a loop join, all
    JVM merges) stays unguarded and ruling 7 applies to it unchanged.
 2. **OI-594 reads (D2).** `r.m` where `r`'s class is known and a module class defines `m` (a
-   `def` or a class-body write): the existing `field` entry for the DEFINING class (extend
-   `_defining_field` from declared fields to class-body members, as a JVM `GETFIELD` names it).
+   `def` or a class-body write): the existing `field` entry for the receiver's STATIC class `C#m.` (the JVM qualifying type; the
+   resolver finds `m` in C's lookup order and fans over the subtypes of C that override it;
+   corrected 2026-12-06, controller ruling R12; a declared PEP 526 field keeps the defining
+   class) (extend `_defining_field` from declared fields to class-body members).
    `x.m` on a value of unknown class: `{"kind": "unresolved", "attribute": "m"}` (**new key**;
    D2).
 3. **A11.** A value of written type `type[X]` keeps the scanner's own `TYPE_OF[X]` form, so a

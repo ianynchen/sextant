@@ -1181,6 +1181,10 @@ class ValueIndex:
     namespaces: dict[str, tuple[tuple[str, ...], bool]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
+    # `_Walk._bound_functions`'s answers, per field symbol, for as long as this lives.
+    bound_functions: dict[str, tuple[str, ...]] = dataclass_field(
+        default_factory=dict, compare=False, repr=False
+    )
     # `_Walk._own_object`'s answers, per reading method, for as long as this lives.
     own_objects: dict[str, frozenset[str] | None] = dataclass_field(
         default_factory=dict, compare=False, repr=False

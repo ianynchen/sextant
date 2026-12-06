@@ -576,3 +576,29 @@ def test_a_read_on_an_object_a_recipe_gives_is_no_request_read(tmp_path: Path, l
         for row in workspace.query("endpoint_metadata")
         if row["direction"] == "inbound" and row["name"] in ("X", "Y", "sid")
     ] == []
+
+
+def test_a_dependency_method_a_sibling_overrides_is_not_read_on_a_local(tmp_path: Path, libraries):
+    """`p = Left()`, `Depends(p.get)`: the recipe is `Base.get`, which returns a `Repo`;
+    `Right`, a sibling, overrides it to return an `Other` for other objects (R12)."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _HEAD + "class Base:\n"
+            "    def get(self):\n"
+            "        return Repo()\n"
+            "class Left(Base):\n"
+            "    pass\n"
+            "class Right(Base):\n"
+            "    def get(self):\n"
+            "        return Other()\n"
+            "p = Left()\n"
+            "@router.get('/x')\n"
+            "def handler(repo=Depends(p.get)) -> str:\n"
+            "    repo.find()\n"
+            "    return ''\n"
+        },
+    )
+
+    assert _owners(workspace, "app/main#handler", "find") == [("app/main/Repo#", None)]

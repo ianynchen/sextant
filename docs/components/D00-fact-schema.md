@@ -1395,8 +1395,9 @@ holds this key and the other keys of the written-types plan; the version history
 name `m` (`{"kind": "unresolved", "attribute": "m"}`). A reader that counts the reads of a
 class-level name `C#m.` counts such an entry as a read of any `m`. Where the class of `x` is
 known and a module class has `m` as a member (a `def` or a class-body write), the entry is the
-`field` `D#m.` of the first class D of its lookup order that has it, as a JVM `GETFIELD` names
-it. A member that is a `@property` or `cached_property` is read by running its getter, so its read
+`field` `C#m.` of the receiver's static class C (the JVM qualifying type; a declared PEP 526
+field keeps the class that declares it), and the reader finds `m` in C's lookup order and every
+override below C. A member that is a `@property` or `cached_property` is read by running its getter, so its read
 keeps the fact it had before (no `field`, no `attribute` where the class is known). Absent on every
 other entry and on every JVM argument.
 

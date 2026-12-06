@@ -481,9 +481,9 @@ def test_a_member_read_on_a_typed_local_is_a_field(tmp_path: Path):
     assert (argument.kind, argument.symbol) == ("field", "app/main/B#m.")
 
 
-def test_a_member_read_names_the_defining_class(tmp_path: Path):
-    """A typed parameter's member is the first class of the written type's lookup order
-    that defines it (the JVM GETFIELD rule), never the subclass that overrides it."""
+def test_a_member_read_names_the_receivers_class(tmp_path: Path):
+    """A member read names the receiver's static class (the JVM qualifying type, R12): `r: Base`
+    is `Base#m.` and `r = Sub()` is `Sub#m.`; a class that only inherits `m` is named itself."""
     files = {
         "app/main.py": "def g(x): ...\n"
         "class Base:\n"
@@ -499,6 +499,16 @@ def test_a_member_read_names_the_defining_class(tmp_path: Path):
     tree = _scan(tmp_path, files)
     assert _argument(tree, "app/main#f", "g").symbol == "app/main/Base#m."
     assert _argument(tree, "app/main#h", "g").symbol == "app/main/Sub#m."
+    tree = _scan(
+        tmp_path / "inherited",
+        {
+            "app/main.py": "def g(x): ...\n"
+            "class Base:\n    def m(self): ...\n"
+            "class Left(Base): ...\n"
+            "def f():\n    l = Left()\n    g(l.m)\n"
+        },
+    )
+    assert _argument(tree, "app/main#f", "g").symbol == "app/main/Left#m."
 
 
 def test_a_member_read_on_an_unknown_value_names_the_attribute(tmp_path: Path):

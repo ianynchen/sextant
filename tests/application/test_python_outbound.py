@@ -1170,3 +1170,19 @@ def test_a_field_only_another_class_writes_has_no_writer_on_this_object(tmp_path
         ("b.example", "/x", "app/main/B#fetch"),
         ("base.example", "/x", "app/main/Base#fetch"),
     ]
+
+
+def test_a_class_body_value_is_read_on_an_inheriting_class(tmp_path, libraries):
+    """`c = C()` with `class C(B)`, `url` written in `B`'s body: `c.url` is `C#url.` (the
+    receiver's class, R12), and its value is the one `B`'s body writes."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class B:\n    url = 'https://b.example/q'\n"
+        "class C(B):\n    pass\n"
+        "def go() -> None:\n    c = C()\n    requests.get(c.url)\n",
+    )
+    assert [(peer, resolution) for _, peer, _, _, resolution, _ in rows] == [
+        ("b.example", "resolved")
+    ]
