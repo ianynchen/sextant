@@ -1186,3 +1186,28 @@ def test_a_class_body_value_is_read_on_an_inheriting_class(tmp_path, libraries):
     assert [(peer, resolution) for _, peer, _, _, resolution, _ in rows] == [
         ("b.example", "resolved")
     ]
+
+
+@pytest.mark.parametrize(
+    "handed",
+    [
+        "def setup():\n    Base().go(Hub())\n    l = Left()\n    atexit.register(l.go, None)\n",
+        "def setup(l: Left):\n    Base().go(Hub())\n    atexit.register(l.go, None)\n",
+        "l = Left()\natexit.register(l.go, None)\ndef setup():\n    Base().go(Hub())\n",
+    ],
+    ids=["local", "parameter", "module-name"],
+)
+def test_an_inherited_method_handed_to_a_library_escapes(tmp_path, libraries, handed):
+    """`l.go` with `l` a `Left` that only inherits `go` from `Base` is `Base.go` handed to a
+    library, which runs it with a value the module does not show (R12): the member is found in
+    `Left`'s lookup order, so `Base.go`'s receiver is not read."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import atexit\n"
+        + _HUB
+        + "class Base:\n    def go(self, hub: Hub):\n        Svc(hub).fetch()\n"
+        + "class Left(Base):\n    pass\n"
+        + handed,
+    )
+    assert _FETCHED[0] not in rows

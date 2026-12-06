@@ -8145,6 +8145,9 @@ class _Walk:
         on its class and, on each subtype, the first class of its lookup order that defines it
         (an object read as the class may be any subtype, so a handler runs the override, as a
         method reference on a declared type does). The name alone where no class is read."""
+        cached = self._index.bound_functions.get(symbol)
+        if cached is not None:
+            return cached
         bare = bare_descriptor(symbol)
         found = self._index.named_functions
         dispatch = self._index.dispatch
@@ -8161,7 +8164,8 @@ class _Walk:
                 if (each, name) in found:
                     methods.update(dict.fromkeys(found[(each, name)]))
                     break
-        return tuple(methods)
+        self._index.bound_functions[symbol] = answer = tuple(methods)
+        return answer
 
     def _named_type(self, symbol: str) -> str | None:
         """The type a binding nothing writes IS, where it is one (spec 2026-11-06 §3b): a

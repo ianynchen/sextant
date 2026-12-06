@@ -832,20 +832,48 @@ def _handed_on_as_values(
         elif kind == "field" and dispatch is not None:
             bare = bare_descriptor(str(symbol))
             owner = owner_of(bare)
-            if (
-                owner is not None
-                and bare not in dispatch.scanned
-                and member_name(bare) in dispatch.declared_names.get(owner, ())
-            ):
-                function = (owner, member_name(bare))
+            if owner is not None and bare not in dispatch.scanned:
+                # The member a read names is found in the named class's lookup order and, the
+                # object being any subtype, in each subtype's (the body that runs).
+                functions = [
+                    (declaring, member_name(bare))
+                    for declaring in dict.fromkeys(
+                        next(
+                            (
+                                each
+                                for each in dispatch.lookup_order(type_)
+                                if member_name(bare) in dispatch.declared_names.get(each, ())
+                            ),
+                            None,
+                        )
+                        for type_ in (owner, *dispatch.subtypes.get(owner, ()))
+                    )
+                    if declaring is not None
+                ]
+                for function in functions:
+                    _hand_on(uses, found, method, entry, at, field, function)
+                continue
         if function is None:
             continue
-        if at is not None and uses.followed(method, *at, set(), function):
-            continue
-        if at is None and uses.binds_a_name_read(method, field, entry, function, set()):
-            continue
-        found.add(function)
+        _hand_on(uses, found, method, entry, at, field, function)
     return found
+
+
+def _hand_on(
+    uses: "_Uses",
+    found: set[tuple[str, str]],
+    method: str,
+    entry: Mapping[str, Any],
+    at: tuple[int, int] | None,
+    field: str | None,
+    function: tuple[str, str],
+) -> None:
+    """Add `function` to `found` unless every use of the value is followed."""
+    if at is not None and uses.followed(method, *at, set(), function):
+        return
+    if at is None and uses.binds_a_name_read(method, field, entry, function, set()):
+        return
+    found.add(function)
 
 
 def _binds_a_name(writer: str, field: str, entry: Mapping[str, Any]) -> bool:

@@ -73,6 +73,7 @@ _READS_NOTHING_A_ROUND_CHANGES = frozenset(
         "declared_memo",
         "mappings",
         "namespaces",
+        "bound_functions",
         "own_objects",
         "types_below",
         "class_values",
