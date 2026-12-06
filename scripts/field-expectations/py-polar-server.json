@@ -4,13 +4,13 @@
   "commit": "0e5a3f1370f51f80f8a17955fff7eb1d23e4c987",
   "module": "server",
   "build": "uv",
-  "oracle": "tests/e2e/fastapi_oracle.py polar.app:app, 2026-11-17 (POLAR_EMAIL_RENDERER_BINARY_PATH set to an empty file): 625 routes, 671 (method, path) pairs; Sextant finds 668. The 3 missing are GET /2026-04/openapi.json, /2026-10/openapi.json, /2027-01/openapi.json, which Sextant gives as one partial row /{}/openapi.json. 193 rows come only through app.host(...). 2026-12-02: `Generic[...]` and `Protocol[...]` are no written parent of a class (they add no methods): `NumeralTaxService(TaxServiceProtocol)` no longer has a class not read in its order, so its six `httpx` calls on `self.client` (`base_url=\"https://api.numeralhq.com\"`) are read: 33 to 39 outbound rows.",
+  "oracle": "tests/e2e/fastapi_oracle.py polar.app:app, 2026-11-17 (POLAR_EMAIL_RENDERER_BINARY_PATH set to an empty file): 625 routes, 671 (method, path) pairs; Sextant finds 668. The 3 missing are GET /2026-04/openapi.json, /2026-10/openapi.json, /2027-01/openapi.json, which Sextant gives as one partial row /{}/openapi.json. 193 rows come only through app.host(...). 2026-12-02: `Generic[...]` and `Protocol[...]` are no written parent of a class (they add no methods): `NumeralTaxService(TaxServiceProtocol)` no longer has a class not read in its order, so its six `httpx` calls on `self.client` (`base_url=\"https://api.numeralhq.com\"`) are read: 33 to 39 outbound rows. 2026-12-06 (OI-595): a test file non-test code imports is read; `scripts/seeds_load.py` imports `tests/fixtures/*`, so 13 more files are read (`load_tests/common/test_data.py` too, which `load_tests/common/__init__.py` imports): 39 to 42 outbound rows, each a call the code makes. `tinybird_clickhouse_token` `httpx.post(f\"{settings.TINYBIRD_API_URL}/v0/tokens\")`; `TestFile.put_upload` `AsyncClient().put(upload_url)` (a parameter: unresolved); `IsolatedSessionTestClient.request` `super().request(*args)` (unresolved); and `delete_workspace(host, ...)` in `scripts/tinybird_test_workspace.py`, whose only caller is now read (`tinybird_workspace` passes `settings.TINYBIRD_API_URL`): `<host>` becomes `${POLAR_TINYBIRD_API_URL}`.",
   "endpoints": {
     "inbound": {
       "http": 881
     },
     "outbound": {
-      "http": 39
+      "http": 42
     }
   },
   "routes": {
@@ -900,11 +900,12 @@
     "outbound": [
       "(unresolved) (unresolved)",
       "(unresolved) (unresolved)",
+      "(unresolved) (unresolved)",
       "DELETE ${POLAR_RESEND_API_BASE_URL}/contacts/{contact_id}",
+      "DELETE ${POLAR_TINYBIRD_API_URL}/v1/workspaces/{workspace_id}",
       "DELETE /api/v10/guilds/{guild_id}/members/{discord_user_id}",
       "DELETE /api/v10/guilds/{guild_id}/members/{discord_user_id}/roles/{role_id}",
       "DELETE /contacts/{contact_id}/segments/${POLAR_RESEND_ACTIVE_USERS_SEGMENT_ID}",
-      "DELETE <host>/v1/workspaces/{workspace_id}",
       "GET (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
@@ -923,6 +924,7 @@
       "POST ${POLAR_GRAFANA_CLOUD_PROMETHEUS_QUERY_URL}/api/v1/query_range",
       "POST ${POLAR_RESEND_API_BASE_URL}/contacts",
       "POST ${POLAR_TINYBIRD_API_URL}/v0/events",
+      "POST ${POLAR_TINYBIRD_API_URL}/v0/tokens",
       "POST (unresolved)",
       "POST (unresolved)",
       "POST (unresolved)",
@@ -935,6 +937,7 @@
       "POST /tax/refunds",
       "POST /tax/transactions",
       "POST /turnstile/v0/siteverify",
+      "PUT (unresolved)",
       "PUT /api/v10/guilds/{guild_id}/members/{discord_user_id}",
       "PUT /api/v10/guilds/{guild_id}/members/{discord_user_id}/roles/{role_id}"
     ]

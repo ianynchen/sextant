@@ -624,6 +624,29 @@ def star_base(node: ast.ImportFrom, here: str, *, is_package: bool) -> str | Non
     return _Binder(here, is_package, ModuleIndex(frozenset()), None)._from_base(node)
 
 
+def imported_modules(tree: ast.Module, here: str, is_package: bool) -> set[str]:
+    """Every module path the `import` statements of a file anywhere in it may run: the module
+    each names, each name a `from` statement imports (a submodule where one exists), and every
+    package above them, which Python runs first."""
+    binder = _Binder(here, is_package, ModuleIndex(frozenset()), None)
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            named = [alias.name.replace(".", "/") for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and (base := binder._from_base(node)) is not None:
+            named = [
+                base,
+                *("/".join(filter(None, (base, alias.name))) for alias in node.names),
+            ]
+        else:
+            continue
+        for path in named:
+            while path:
+                found.add(path)
+                path = path.rpartition("/")[0]
+    return found
+
+
 def tested_star_bases(
     body: list[ast.stmt], here: str, *, is_package: bool
 ) -> tuple[tuple[str, ...], ...]:

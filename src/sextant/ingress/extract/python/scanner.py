@@ -30,7 +30,7 @@ from sextant.ingress.extract.python.libraries import (
     referenced_types,
 )
 from sextant.ingress.extract.python.project import ProjectHeaders, header_digest
-from sextant.ingress.extract.python.pytest_collection import PytestCollection
+from sextant.ingress.extract.python.pytest_collection import PytestCollection, imported_tests
 from sextant.ingress.extract.python.structure import file_facts, header_types
 from sextant.resources import code_identity, typeshed_dir
 
@@ -66,12 +66,13 @@ class PythonScanner:
 
     def scan(self, request: ScanRequest) -> ScanReport:
         roots = [request.classes_dir, *request.more_classes_dirs]
+        tests: list[tuple[Path, str]] = []
         if request.origin is None:
-            files = [
-                (root, relative)
-                for root in roots
-                for relative in _python_files(root, request.ignore)
-            ]
+            files: list[tuple[Path, str]] = []
+            for root in roots:
+                production, test = _python_files(root, request.ignore)
+                files.extend((root, relative) for relative in production)
+                tests.extend((root, relative) for relative in test)
         else:
             # An opted-in library (D04 §2a) is handed its environment's `site-packages`:
             # its files are exactly the ones its `RECORD` lists, never a folder walk, so a
@@ -107,6 +108,11 @@ class PythonScanner:
             else None
         )
         package = dotted.replace(".", "/") if dotted else ""
+        # A test file non-test code imports is read (OI-595). The import root is derived from
+        # the files read before: an absolute import is resolved against it.
+        promoted = imported_tests(files, tests, package)
+        if promoted:
+            files = sorted([*files, *promoted], key=lambda file: (roots.index(file[0]), file[1]))
         modules = frozenset(_module_paths((relative for _, relative in files), package))
         previous = {record.target: record for record in request.previous}
         # The header document's record is not a source file's (`_kept_headers`).
@@ -514,35 +520,32 @@ def _header_document(
     )
 
 
-def _python_files(root: Path, ignore: IgnoreRules | None) -> list[str]:
-    """Every `.py` file under `root` that `ignore` does not exclude and that is not test
-    code, relative and `/`-separated, in sorted order. Folders are skipped by the
-    detector's own rule. A git-ignored file is read: generated code (`*_pb2.py`) is often
-    git-ignored and is part of the module. Test code is told apart by pytest's own
-    collection rules (`pytest_collection.py`): it runs only in a test process, never where
-    the module is deployed."""
+def _python_files(root: Path, ignore: IgnoreRules | None) -> tuple[list[str], list[str]]:
+    """Every `.py` file under `root` that `ignore` does not exclude, relative and
+    `/`-separated, in sorted order: those that are not test code, and those that are unless
+    non-test code imports them. Folders are skipped by the detector's own rule. A git-ignored
+    file is read: generated code (`*_pb2.py`) is often git-ignored and is part of the module.
+    Test code is told apart by pytest's own collection rules (`pytest_collection.py`): it runs
+    only in a test process, never where the module is deployed."""
     tests = PytestCollection.of(
         Path(os.path.abspath(root)),
         Path(os.path.abspath(ignore.repo_root if ignore is not None else root)),
     )
-    found: list[str] = []
+    read: list[str] = []
+    test: list[str] = []
     for current, folders, files in os.walk(root):
         folders[:] = sorted(
             folder
             for folder in folders
             if not is_skipped_folder(current, folder)
             and not _ignored(Path(current) / folder, root, ignore)
-            and not tests.holds_folder(tests.root / Path(current).relative_to(root) / folder)
         )
         base = Path(current).relative_to(root)
-        found.extend(
-            (base / name).as_posix()
-            for name in sorted(files)
-            if name.endswith(_SUFFIX)
-            and not _ignored(Path(current) / name, root, ignore)
-            and not tests.holds(tests.root / base / name)
-        )
-    return sorted(found)
+        for name in sorted(files):
+            if name.endswith(_SUFFIX) and not _ignored(Path(current) / name, root, ignore):
+                held = tests.holds(tests.root / base / name)
+                (test if held else read).append((base / name).as_posix())
+    return sorted(read), sorted(test)
 
 
 def _ignored(path: Path, root: Path, ignore: IgnoreRules | None) -> bool:

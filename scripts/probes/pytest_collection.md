@@ -1,7 +1,8 @@
 # Which files pytest takes as test code (plan 2, final review M1)
 
 Backs `ingress/extract/python/pytest_collection.py`: the Python scanner does not read test code
-(the user's ruling of 2026-11-09, "We only care about code that eventually goes to prod").
+(the user's rule of 2026-11-09, "We only care about code that eventually goes to prod"). Which
+files are test code is our derivation, below.
 `scripts/probes/pytest_collection.py` produced every result below.
 
 **Version scope.** pytest **9.2.0** on Python **3.14.10**, as the running process reported them
@@ -54,14 +55,18 @@ Every `conftest.py` under a folder pytest collected from was loaded.
   table is passed over and the search goes on up. pytest goes up to the file system's root;
   Sextant stops at the analysed root, where `.sextantignore` is also read.
 - **`testpaths`** are globs, read from the settings file's folder (pytest globs them from the
-  folder it runs in, which is that folder when it runs with no arguments). Each value of the
-  `args` kind is a list as written, or a string split as a shell splits it.
+  folder it runs in, which is that folder when it runs with no arguments). pytest only looks
+  there: it collects the name-matching files below them, so Sextant does not take a file as
+  test code for being below one (OI-595). Each value of the `args` kind is a list as written,
+  or a string split as a shell splits it.
 - **`python_files`** replaces the default `test_*.py` and `*_test.py`. A pattern with no `/` is
   matched against the file's name, one with a `/` against the whole path, preceded by `*/`.
-- **The user's ruling adds to what pytest collects.** Every file below a `testpaths` entry or
-  a folder named `tests` or `test`, and every `conftest.py`, is test code, so a helper module
-  beside the tests is not scanned either. Where `testpaths` is set, the name patterns still
-  apply outside it (`app/test_inline.py` above is test code by its name).
+- **Our derivation adds to what pytest collects** (not a user ruling: the user's rule is only
+  "do not parse test code"). Every file in a folder named `tests` or `test`, and every
+  `conftest.py`, is test code, so a helper module beside the tests is not scanned either. The
+  name patterns apply everywhere (`app/test_inline.py` above is test code by its name). A file
+  that non-test code imports is read whatever its name or folder, and so is what it imports in
+  turn (OI-595): it runs wherever its importer runs.
 
 ## On the corpora (2026-11-09)
 

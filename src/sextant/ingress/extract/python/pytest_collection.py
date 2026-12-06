@@ -1,17 +1,22 @@
-"""Which of a module's files are test code, by pytest's own collection rules (plan 2, final
-review M1; the user's ruling of 2026-11-09: "We only care about code that eventually goes to
-prod"). Python has no source sets, so the scanner does not read these files, as the JVM
-scanner does not read `src/test` (it is not in the compiled output).
+"""Which of a module's files are test code (plan 2, final review M1; OI-595). The user's rule
+is "do not parse test code" (2026-11-09: "We only care about code that eventually goes to
+prod"); which files are test code is our derivation, from pytest's own collection rules. Python
+has no source sets, so the scanner does not read these files, as the JVM scanner does not read
+`src/test` (it is not in the compiled output).
 
 A file is test code when any of these holds (`scripts/probes/pytest_collection.md`, pytest
 9.2.0):
-- it is at or below a path the settings' `testpaths` names. Each entry is a glob, read from
-  the folder the settings file is in, as pytest reads it when it runs from there;
 - its name matches a `python_files` pattern: the settings' list, else pytest's default
   `test_*.py` and `*_test.py`. A pattern with no `/` is matched against the file's name, and
   one with a `/` against its whole path, as pytest's `fnmatch_ex` matches;
 - it is a `conftest.py`;
-- it is in a folder named `tests` or `test` below the scanned root.
+- it is in a folder named `tests` or `test` below the scanned root;
+
+except a file that non-test code imports (`imported_tests`): it runs wherever its importer
+runs, so it is read whatever its name or folder (the role of the JVM's compile rule: a class
+main code uses is main code). Being below `testpaths` alone does not make a file test code:
+`testpaths` only tells pytest where to look, and there it collects only the files the rules
+above name.
 
 **The settings file** is the one pytest itself chooses: from the scanned root up to the
 analysed root, the first folder with one of `pytest.toml`, `.pytest.toml`, `pytest.ini`,
@@ -24,16 +29,19 @@ the file system's root; Sextant stops at the analysed root, which is also where
 would not run with it.
 """
 
+import ast
 import configparser
 import fnmatch
-import glob
 import os
+import re
 import shlex
 import tomllib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from sextant.domain.resource_files import TEST_TOOL_SETTINGS
+from sextant.ingress.extract.python.imports import imported_modules, module_path
 
 _DEFAULT_FILES = ("test_*.py", "*_test.py")
 _CONFTEST = "conftest.py"
@@ -50,11 +58,10 @@ assert _ORDER == (*_TOML_FILES, *_INI_FILES, _PYPROJECT, _TOX, _SETUP_CFG)
 
 @dataclass(frozen=True)
 class PytestCollection:
-    """The test code of one scanned root: `root` is that folder, `testpaths` the paths the
-    settings name (each found path, absolute), `patterns` the `python_files` patterns."""
+    """The test code of one scanned root: `root` is that folder, `patterns` the `python_files`
+    patterns."""
 
     root: Path
-    testpaths: tuple[Path, ...] = ()
     patterns: tuple[str, ...] = _DEFAULT_FILES
 
     @classmethod
@@ -69,32 +76,66 @@ class PytestCollection:
                 settings = pytest_settings(path)
                 if settings is None:
                     continue
-                return cls(
-                    root,
-                    tuple(
-                        folder / found
-                        for entry in _args(settings.get("testpaths"))
-                        for found in sorted(glob.glob(entry, root_dir=folder, recursive=True))
-                    ),
-                    tuple(_args(settings.get("python_files"))) or _DEFAULT_FILES,
-                )
+                return cls(root, tuple(_args(settings.get("python_files"))) or _DEFAULT_FILES)
         return cls(root)
 
-    def holds_folder(self, folder: Path) -> bool:
-        """Whether every file at or below `folder`, a folder below `root`, is test code."""
-        return folder.name in _TEST_FOLDERS or any(
-            folder.is_relative_to(path) for path in self.testpaths
-        )
-
     def holds(self, path: Path) -> bool:
-        """Whether the file at `path`, below `root`, is test code."""
+        """Whether the file at `path`, below `root`, is test code unless non-test code imports
+        it."""
         folders = path.parent.relative_to(self.root).parts
         return (
             path.name == _CONFTEST
             or any(folder in _TEST_FOLDERS for folder in folders)
-            or any(path.is_relative_to(found) for found in self.testpaths)
             or any(_matches(pattern, path) for pattern in self.patterns)
         )
+
+
+def imported_tests(
+    read: Sequence[tuple[Path, str]], tests: Sequence[tuple[Path, str]], prefix: str
+) -> list[tuple[Path, str]]:
+    """The `tests` files (each a root and a path below it) that non-test code imports: each one
+    an import of a `read` file runs, by the scanner's module names (`prefix` is the derived
+    import root's, D3), the packages above it included, then each one those import, until none
+    is added."""
+    waiting: dict[str, tuple[Path, str]] = {}
+    for root, relative in tests:
+        here, _ = module_path(relative, prefix)
+        if here:
+            waiting.setdefault(here, (root, relative))
+    if not waiting:
+        return []
+    # An import from outside test code spells the test file's first test folder, else its own
+    # name: only a file whose text holds one of those is parsed (GUIDELINES §8.7).
+    spells = re.compile(
+        rb"\b(?:%b)\b"
+        % b"|".join(re.escape(_spelled(relative).encode()) for _, relative in waiting.values())
+    ).search
+    found: list[tuple[Path, str]] = []
+    importers, first = list(read), True
+    while importers and waiting:
+        imported: set[str] = set()
+        for root, relative in importers:
+            try:
+                content = (root / relative).read_bytes()
+                spelled = not first or spells(content)
+                tree = ast.parse(content, filename=relative) if spelled else None
+            except (OSError, SyntaxError, ValueError, RecursionError):
+                # The scan says why the file is not read.
+                continue
+            if tree is not None:
+                imported |= imported_modules(tree, *module_path(relative, prefix))
+        importers = [waiting.pop(module) for module in sorted(imported & waiting.keys())]
+        found.extend(importers)
+        # An added file's own imports need not spell a test name (`from .helpers import x`).
+        first = False
+    return found
+
+
+def _spelled(relative: str) -> str:
+    """The name an import from outside test code spells to reach the test file at
+    `relative`."""
+    parts = relative.removesuffix(".py").split("/")
+    return next((part for part in parts if part in _TEST_FOLDERS), parts[-1])
 
 
 def _upward(root: Path, top: Path) -> list[Path]:
