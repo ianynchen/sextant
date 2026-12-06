@@ -106,9 +106,9 @@ def imported_tests(
         return []
     # An import from outside test code spells the test file's first test folder, else its own
     # name: only a file whose text holds one of those is parsed (GUIDELINES §8.7).
+    names = sorted({_spelled(relative) for _, relative in waiting.values()})
     spells = re.compile(
-        rb"\b(?:%b)\b"
-        % b"|".join(re.escape(_spelled(relative).encode()) for _, relative in waiting.values())
+        rb"\b(?:%b)\b" % b"|".join(re.escape(name.encode()) for name in names)
     ).search
     found: list[tuple[Path, str]] = []
     importers, first = list(read), True
