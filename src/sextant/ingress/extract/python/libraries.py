@@ -110,6 +110,7 @@ from sextant.ingress.extract.python.typing_rules import (
     ANY,
     BUILTINS,
     NONE,
+    PROPERTIES,
     SELF,
     UNION,
     ClassShape,
@@ -2346,7 +2347,6 @@ def _text(annotation: ast.expr | None) -> str:
 _OTHER = ast.Constant(value=None)
 # What it answers for a property that writes no return type (`def urls(self):`).
 _UNTYPED_PROPERTY = ast.Constant(value=None)
-_PROPERTIES = frozenset({"property", "cached_property"})
 
 
 def _written_attribute(body: list[ast.stmt], name: str) -> ast.expr | None:
@@ -2356,7 +2356,7 @@ def _written_attribute(body: list[ast.stmt], name: str) -> ast.expr | None:
     for node in body:
         if isinstance(node, ast.FunctionDef) and node.name == name:
             is_property = any(
-                (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in _PROPERTIES
+                (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in PROPERTIES
                 for d in node.decorator_list
             )
             return (node.returns or _UNTYPED_PROPERTY) if is_property else _OTHER

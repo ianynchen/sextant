@@ -483,8 +483,8 @@ def test_a_returned_response_subclass_is_no_response(tmp_path: Path, libraries):
 
 def test_a_bound_method_is_read_through_its_class(tmp_path: Path, libraries):
     """`self.endpoint` names the method on the instance's class (a bound method): FastAPI calls
-    that method. `s.h` on a local object is a value the facts state no source for, so the
-    handler is not read: `partial`, with a `not_readable` question."""
+    that method. `s.h` on a local built as `S` is `S`'s `h` (a member read, D2): the handler is
+    `S.h`."""
     workspace = _resolved(
         tmp_path,
         libraries,
@@ -501,12 +501,10 @@ def test_a_bound_method_is_read_through_its_class(tmp_path: Path, libraries):
     )
 
     assert _rows(workspace) == [
-        ("GET", "/cm", None, "partial", None),
+        ("GET", "/cm", "app/main/S#h(sig_", "resolved", "string"),
         ("GET", "/e", "app/main/Api#endpoint(sig_", "resolved", "integer"),
     ]
-    (question,) = _questions(workspace, "handler_pass_through")
-    ((unread,),) = [json.loads(question["candidates"])[0]["unread"]]
-    assert unread["reason"] == "not_readable"
+    assert _questions(workspace, "handler_pass_through") == []
 
 
 def test_a_verb_list_element_that_is_a_parameter_is_traced_to_its_arguments(

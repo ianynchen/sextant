@@ -453,6 +453,13 @@ class ClassShape:
     # The metaclass the class statement writes (`class Enum(metaclass=EnumMeta)`), by its
     # symbol; None where none is written. A base's is the class's too (`metaclass_of`).
     metaclass: str | None = None
+    # The members read by running a getter (`@property`, `cached_property`): the read of one
+    # is what the getter returns, never the function.
+    properties: frozenset[str] = frozenset()
+
+
+# The decorator names of a property (by the name written, as `libraries._written_attribute`).
+PROPERTIES = frozenset({"property", "cached_property"})
 
 
 def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> ClassShape:
@@ -484,6 +491,15 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
     methods = frozenset(
         n.name for n in body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
     )
+    properties = frozenset(
+        n.name
+        for n in body
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+        and any(
+            (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in PROPERTIES
+            for d in n.decorator_list
+        )
+    )
     held = None if bases is None else tuple(bases)
     metaclass = next(
         (
@@ -495,7 +511,7 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
         ),
         None,
     )
-    return ClassShape(tuple(listed), held, class_members(body), methods, metaclass)
+    return ClassShape(tuple(listed), held, class_members(body), methods, metaclass, properties)
 
 
 def is_class_object(annotation: ast.expr, types: TypeScope, depth: int = 8) -> bool:

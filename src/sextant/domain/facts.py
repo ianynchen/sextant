@@ -508,6 +508,10 @@ class CallArgument(BaseModel):
     # outermost first, in the format of `CallSiteFact.guards`. Absent on a candidate no test
     # chose and on every JVM argument.
     guards: list["CallGuard"] | None = Field(default=None, exclude_if=lambda held: held is None)
+    # Fact schema 29 (D2, OI-594): on an `unresolved` argument that is the read `x.m` of a
+    # value of no known class, the attribute name `m`. Absent on every other entry and on every
+    # JVM argument.
+    attribute: str | None = Field(default=None, exclude_if=lambda held: held is None)
 
 
 class CallTarget(BaseModel):

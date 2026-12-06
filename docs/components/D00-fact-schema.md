@@ -1390,6 +1390,14 @@ tests then the arm's. One value under both arms of one test (`x if c else x`) fo
 holds this key and the other keys of the written-types plan; the version history in
 `domain/version.py` names them.
 
+**`attribute`** (fact schema 29, spec `2026-12-03-python-written-types` §4a D2, OI-594): on an
+`unresolved` argument that is the read `x.m` of a value whose class is not known, the attribute
+name `m` (`{"kind": "unresolved", "attribute": "m"}`). A reader that counts the reads of a
+class-level name `C#m.` counts such an entry as a read of any `m`. Where the class of `x` is
+known and a module class has `m` as a member (a `def` or a class-body write), the entry is the
+`field` `D#m.` of the first class D of its lookup order that has it, as a JVM `GETFIELD` names
+it. Absent on every other entry and on every JVM argument.
+
 **`keyword` is the parameter NAME a Python keyword argument gives** (`prefix="/items"`),
 on an entry of `arguments` only, written exactly as the call writes it, whatever the scanner
 knows of the callee (ruling R27, 2026-11-06, which amends R2): argument positions are the

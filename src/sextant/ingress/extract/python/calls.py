@@ -2102,10 +2102,11 @@ class BodyReader:
         return None if found is None else found[1]
 
     def _defining_field(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
-        """The field a class of the module declares (PEP 526) for the attribute `name` of a
-        `receiver`, the first class of its lookup order that does, with what
-        `_declared_field_on` answers for its type; None where no class of the module declares
-        it (R23: such a read is a read of that field)."""
+        """The field a class of the module has as a member (a PEP 526 declaration, a `def` or a
+        class-body write) for the attribute `name` of a `receiver`, the first class of its
+        lookup order that does, with what `_declared_field_on` answers for its type (None where
+        none is declared); None where no class of the module has it (R23: such a read is a
+        read of that field)."""
         owner = receiver.symbol
         shape = self._project_shape(owner)
         if shape is None:
@@ -2121,7 +2122,10 @@ class BodyReader:
         field = f"{defining.symbol}{name}."
         written = self._project_field(field)
         if written is None:
-            return None
+            # A `def` or a class-body write is a member with no declared type: still a read of
+            # that field (D2), its type unknown. A property is read by running its getter: the
+            # read keeps the fact it had.
+            return None if name in defining_shape.properties else (field, None)
         instance = substitute(defining, parameter_mapping(receiver, shape)) or defining
         mapping = parameter_mapping(instance, defining_shape)
         return field, self._read_through(_a_class(substitute(written, mapping)), receiver)
@@ -2335,7 +2339,13 @@ class BodyReader:
             held = self._typed(node.value, base, scope) or _hinted(base, scope)
             defining = None if held is None else self._defining_field(held, node.attr)
             if defining is None:
-                return self._parameter_read(node, scope) or _UNKNOWN
+                opened = self._parameter_read(node, scope) or _UNKNOWN
+                # The name read on a value of no known class, for a reader that counts reads (D2).
+                return (
+                    opened.model_copy(update={"attribute": node.attr})
+                    if held is None and opened.kind == "unresolved"
+                    else opened
+                )
             # A read of the field the class declares (R23), as a JVM GETFIELD names it; its
             # declared type stays the scanner's, for the owner of a call on it.
             field_read = _Part(kind="field", symbol=defining[0])

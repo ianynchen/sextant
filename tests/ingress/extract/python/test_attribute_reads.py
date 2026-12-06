@@ -14,6 +14,7 @@ from test_generics import _owner_of, _sites, _write
 
 from sextant.application.ports.scanner import ScanRequest
 from sextant.domain.factfile import read_fact_tree
+from sextant.domain.facts import CallArgument
 from sextant.ingress.extract.python.scanner import PythonScanner
 
 
@@ -462,3 +463,78 @@ def test_a_read_of_a_field_the_class_declares_writes_no_call(tmp_path: Path):
         for site in _sites(tree, "app/run#f(")
         if site.target.name in ("name", "extra")
     ] == [(None, "extra")]
+
+
+def test_a_member_read_on_a_typed_local_is_a_field(tmp_path: Path):
+    tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "def g(x): ...\n"
+            "class B:\n"
+            "    def m(self): ...\n"
+            "def f():\n"
+            "    r = B()\n"
+            "    g(r.m)\n"
+        },
+    )
+    argument = _argument(tree, "app/main#f", "g")
+    assert (argument.kind, argument.symbol) == ("field", "app/main/B#m.")
+
+
+def test_a_member_read_names_the_defining_class(tmp_path: Path):
+    """A typed parameter's member is the first class of the written type's lookup order
+    that defines it (the JVM GETFIELD rule), never the subclass that overrides it."""
+    files = {
+        "app/main.py": "def g(x): ...\n"
+        "class Base:\n"
+        "    def m(self): ...\n"
+        "class Sub(Base):\n"
+        "    def m(self): ...\n"
+        "def f(r: Base):\n"
+        "    g(r.m)\n"
+        "def h():\n"
+        "    r = Sub()\n"
+        "    g(r.m)\n"
+    }
+    tree = _scan(tmp_path, files)
+    assert _argument(tree, "app/main#f", "g").symbol == "app/main/Base#m."
+    assert _argument(tree, "app/main#h", "g").symbol == "app/main/Sub#m."
+
+
+def test_a_member_read_on_an_unknown_value_names_the_attribute(tmp_path: Path):
+    tree = _scan(tmp_path, {"app/main.py": "def g(x): ...\ndef f(x):\n    g(x.handler)\n"})
+    argument = _argument(tree, "app/main#f", "g")
+    assert (argument.kind, argument.attribute) == ("unresolved", "handler")
+
+
+def test_an_unresolved_entry_has_no_attribute_by_default(tmp_path: Path):
+    tree = _scan(tmp_path, {"app/main.py": "def g(x): ...\ndef f(x):\n    g(x())\n"})
+    argument = _argument(tree, "app/main#f", "g")
+    assert argument.attribute is None
+    assert "attribute" not in argument.model_dump(exclude_none=True)
+
+
+def test_a_property_read_keeps_its_fact(tmp_path: Path):
+    """A `@property` or `cached_property` is read by running its getter, so the read is not
+    the member's field (the fact it had before D2: no value)."""
+    tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "from functools import cached_property\n"
+            "def g(x): ...\n"
+            "class F:\n"
+            "    @property\n"
+            "    def urls(self): ...\n"
+            "    @cached_property\n"
+            "    def lazy(self): ...\n"
+            "def f():\n"
+            "    r = F()\n"
+            "    g(r.urls)\n"
+            "def h():\n"
+            "    r = F()\n"
+            "    g(r.lazy)\n"
+        },
+    )
+    for caller in ("app/main#f", "app/main#h"):
+        argument = _argument(tree, caller, "g")
+        assert argument == CallArgument(kind="unresolved")
