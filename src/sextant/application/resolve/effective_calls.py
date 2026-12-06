@@ -419,19 +419,21 @@ def _through_bridge(site: dict[str, Any], bridge: _Bridge) -> dict[str, Any] | N
     return row
 
 
-# The owner a settled receiver binding gives each call the facts left unowned, per workspace
-# for one load: keyed weakly on the workspace and tied to the load's call-site list, so a
-# reload builds it again.
-_BOUND: "WeakKeyDictionary[Workspace, tuple[object, dict[str, list[int]]]]" = WeakKeyDictionary()
+# The owners a settled receiver binding gives each call the facts left unowned, and the calls
+# one of whose paths names none, per workspace for one load: keyed weakly on the workspace and
+# tied to the load's call-site list, so a reload builds it again.
+_Bound = tuple[dict[str, list[int]], frozenset[int], dict[int, str]]
+_BOUND: "WeakKeyDictionary[Workspace, tuple[object, _Bound]]" = WeakKeyDictionary()
 _RESOLVED = "resolved"
 
 
 def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
     """The positions in `effective_call_sites` of the calls whose facts name no owner
     (`self.session.post(…)` on a field the scanner wrote no type for), by the owner
-    `bound_receivers` binds them to (plan 3 ruling R9) — only where EVERY path the binding
-    read names one and the same owner, at `resolved`. Paths that disagree, or a path naming
-    none, leave the site unowned: that is the true answer.
+    `bound_receivers` binds them to (plan 3 ruling R9): a site is listed under EACH owner a
+    path names (B1, design 2026-12-03 §4b), at any tier. Several known owners are a closed
+    set, each true on its own path ("enumerable is exact"); a site one of whose paths names
+    none is in `open_positions`, and a row read from it is `partial`.
 
     Read by the engines after the binding has settled (`pipeline`: `bind_until_settled` runs
     before them), and also inside the binding, by `value_index` (`ValueIndex.bound_owners`)
@@ -440,33 +442,56 @@ def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
     `effective_call_sites`' projections: that list is folded from facts alone
     (`Workspace.once`). A JVM module's facts name every owner, so its table, and this map,
     are empty."""
+    return _bound(workspace)[0]
+
+
+def open_positions(workspace: Workspace) -> frozenset[int]:
+    """The positions of `bound_positions`' calls one of whose binding paths names no owner (an
+    `external`, `escapes` or `not_readable` path): the owner is not known on every path."""
+    return _bound(workspace)[1]
+
+
+def settled_owners(workspace: Workspace) -> dict[int, str]:
+    """The one owner of each of `bound_positions`' positions whose every binding path names
+    that owner, at `resolved`: the reading of a call as made on ONE type, for a reader that
+    holds one owner per site (plan 3 ruling R9)."""
+    return _bound(workspace)[2]
+
+
+def _bound(workspace: Workspace) -> _Bound:
     sites = effective_call_sites(workspace)
     held = _BOUND.get(workspace)
     if held is not None and held[0] is sites:
         return held[1]
     owners: dict[tuple[str, int], set[str]] = {}
-    refused: set[tuple[str, int]] = set()
+    unnamed: set[tuple[str, int]] = set()
+    loose: set[tuple[str, int]] = set()
     for row in workspace.query("bound_receivers"):
         key = (str(row["caller"]), int(str(row["ordinal"])))
-        if row["owner"] is None or row["resolution"] != _RESOLVED:
-            refused.add(key)
+        if row["owner"] is None:
+            unnamed.add(key)
         else:
             owners.setdefault(key, set()).add(str(row["owner"]))
-    agreed = {
-        key: next(iter(named))
-        for key, named in owners.items()
-        if key not in refused and len(named) == 1
-    }
+        if row["resolution"] != _RESOLVED:
+            loose.add(key)
     found: dict[str, list[int]] = {}
-    if agreed:
+    opened: set[int] = set()
+    settled: dict[int, str] = {}
+    if owners:
         for position, site in enumerate(sites):
             if site["owner"] is not None:
                 continue
-            owner = agreed.get((str(site["caller"]), int(site["ordinal"])))
-            if owner is not None:
+            key = (str(site["caller"]), int(site["ordinal"]))
+            named = sorted(owners.get(key, ()))
+            for owner in named:
                 found.setdefault(owner, []).append(position)
-    _BOUND[workspace] = (sites, found)
-    return found
+            if named and key in unnamed:
+                opened.add(position)
+            if len(named) == 1 and key not in loose:
+                settled[position] = named[0]
+    answer = (found, frozenset(opened), settled)
+    _BOUND[workspace] = (sites, answer)
+    return answer
 
 
 def forget_bound_positions(workspace: Workspace) -> None:

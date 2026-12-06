@@ -25,7 +25,11 @@ from pathlib import Path
 
 import pytest
 
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.effective_calls import (
+    bound_positions,
+    effective_call_sites,
+    open_positions,
+)
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -995,3 +999,50 @@ def test_the_raw_call_sites_are_not_changed_by_the_boxing_projection(tmp_path: P
 
     (raw,) = [r for r in workspace.query("call_sites") if r["name"] == "f"]
     assert _bare(raw["arguments"]) == [{"kind": "unresolved", "source": 1}]
+
+
+# --- The owners a binding gives (B1) ---------------------------------------------------------
+
+
+def _bound(path_id: int, owner: str | None, resolution: str, ordinal: int) -> dict:
+    return {
+        "caller": CALLER,
+        "ordinal": ordinal,
+        "path_id": path_id,
+        "owner": owner,
+        "evidence": "syntax",
+        "resolution": resolution,
+        "reason": None if owner is not None else "external",
+        "detail": None,
+    }
+
+
+def test_a_site_is_listed_under_each_known_owner_and_open_where_a_path_names_none(
+    tmp_path: Path,
+):
+    """B1 (design 2026-12-03 §4b): call 0's paths name two owners, call 1's one owner and
+    one path that names none. Each known owner lists the site; call 1 is open."""
+    unowned = [
+        CallSiteFact(
+            document_id="doc_1",
+            caller=CALLER,
+            target=CallTarget(name="get", descriptor="(...)V"),
+            invoke_kind="virtual",
+            ordinal=ordinal,
+            receiver=7,
+        )
+        for ordinal in (0, 1)
+    ]
+    workspace = _workspace(tmp_path, [_method_symbol(CALLER), *unowned])
+    workspace.derive(
+        "bound_receivers_insert",
+        rows=[
+            _bound(0, "x/A#", "narrowed", 0),
+            _bound(1, "x/B#", "narrowed", 0),
+            _bound(0, "x/A#", "partial", 1),
+            _bound(1, None, "unresolved", 1),
+        ],
+    )
+
+    assert bound_positions(workspace) == {"x/A#": [0, 1], "x/B#": [0]}
+    assert open_positions(workspace) == frozenset({1})

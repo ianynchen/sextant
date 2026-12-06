@@ -24,7 +24,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
+from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.parameter_markers import (
     parameter_markers,
@@ -2811,13 +2811,11 @@ def _mounts(
 
 
 def _bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
-    """The owner the binding gave each call whose facts name none (`bound_positions`), by the
-    call's site."""
+    """The one owner the binding gave each call whose facts name none (`settled_owners`), by
+    the call's site."""
     sites = effective_call_sites(workspace)
     return {
-        _site_key(sites[position]): owner
-        for owner, positions in bound_positions(workspace).items()
-        for position in positions
+        _site_key(sites[position]): owner for position, owner in settled_owners(workspace).items()
     }
 
 

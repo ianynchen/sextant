@@ -714,24 +714,10 @@ def test_urllib3_body_with_json_publishes_no_body(tmp_path, libraries):
 # --- The owner a binding gives ----------------------------------------------------------------
 
 
-def test_an_unowned_call_is_read_on_its_bound_owner_only_where_every_path_agrees(
-    tmp_path, libraries
-):
+def test_an_unowned_call_is_read_on_its_bound_owner(tmp_path, libraries):
     """Ruling R9: `fetch`'s `client` has no annotation, so its call names no owner; the binding
-    reads one per caller. Two callers handing two clients leave it unowned (no row); callers
-    agreeing on one make it a call on that client."""
+    reads one per caller. Callers agreeing on one make it a call on that client."""
     fetch = "def fetch(client) -> None:\n    client.get('https://a.example/x')\n"
-    assert (
-        _outbound(
-            tmp_path / "two",
-            libraries,
-            "import httpx\nimport requests\n"
-            + fetch
-            + "def a() -> None:\n    fetch(requests.Session())\n"
-            + "def b() -> None:\n    fetch(httpx.Client())\n",
-        )
-        == []
-    )
     assert _outbound(
         tmp_path / "one",
         libraries,
@@ -740,6 +726,52 @@ def test_an_unowned_call_is_read_on_its_bound_owner_only_where_every_path_agrees
         + "def b() -> None:\n    fetch(httpx.Client())\n"
         + "def c() -> None:\n    fetch(httpx.Client(timeout=3))\n",
     ) == [("GET", "a.example", "/x", "app/main#fetch", "resolved", None)]
+
+
+_SEND = "def send(s) -> None:\n    s.get('https://a.example/x')\n"
+
+
+def test_two_known_owners_give_one_row_each(tmp_path, libraries):
+    """B1 (design 2026-12-03 §4b): two callers hand `send` two known clients, a closed set, so
+    each catalog reads the call on its own owner ("enumerable is exact"). The two rows have
+    one wire identity (protocol, verb, path, caller, peer), so the table keeps one."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        "import httpx\nimport requests\n"
+        + _SEND
+        + "def a() -> None:\n    send(requests.Session())\n"
+        + "def b() -> None:\n    send(httpx.Client())\n",
+    ) == [("GET", "a.example", "/x", "app/main#send", "resolved", None)]
+
+
+def test_a_known_owner_beside_an_open_path_is_partial(tmp_path, libraries):
+    """B1: a third caller hands on a parameter no code fills (`c` has no caller), so one path
+    names no owner: the rows of the known owners stay, `partial`."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        "import httpx\nimport requests\n"
+        + _SEND
+        + "def a() -> None:\n    send(requests.Session())\n"
+        + "def b() -> None:\n    send(httpx.Client())\n"
+        + "def c(x) -> None:\n    send(x)\n",
+    ) == [("GET", "a.example", "/x", "app/main#send", "partial", None)]
+
+
+def test_two_owners_one_catalog_gives_one_partial_row(tmp_path, libraries):
+    """Review Focus 5: owners `requests.Session` and a module class with a `get` method. One
+    `requests` row and no row for the module class; `partial` only where a path is open."""
+    api = "class Api:\n    def get(self, url: str) -> None: ...\n"
+    callers = "def a() -> None:\n    send(requests.Session())\ndef b() -> None:\n    send(Api())\n"
+    assert _outbound(
+        tmp_path / "closed", libraries, "import requests\n" + api + _SEND + callers
+    ) == [("GET", "a.example", "/x", "app/main#send", "resolved", None)]
+    assert _outbound(
+        tmp_path / "open",
+        libraries,
+        "import requests\n" + api + _SEND + callers + "def c(x) -> None:\n    send(x)\n",
+    ) == [("GET", "a.example", "/x", "app/main#send", "partial", None)]
 
 
 # --- The catalog words ------------------------------------------------------------------------

@@ -21,7 +21,11 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
+from sextant.application.resolve.effective_calls import (
+    bound_positions,
+    effective_call_sites,
+    open_positions,
+)
 from sextant.application.resolve.shapes.arguments import (
     QUERY_KIND,
     CallFacts,
@@ -475,15 +479,17 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         for name in dict.fromkeys(str(method["name"]) for method in methods)
         for heir in dispatch.heirs(owner, name)
     }
-    # A call whose facts name no owner and whose receiver binding settled on one (plan 3
-    # ruling R9, `bound_positions`) is read as a call on that owner: `self.session.post(…)`
-    # on a field the scanner wrote no type for.
+    # A call whose facts name no owner and whose receiver binding names one of this catalog's
+    # (plan 3 ruling R9, `bound_positions`) is read as a call on that owner:
+    # `self.session.post(…)` on a field the scanner wrote no type for. Each catalog reads the
+    # site on its own owner (B1); two of one catalog's owners read it once, on the first.
     bound = bound_positions(workspace)
-    bound_owner = {
-        position: owner
-        for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited})))
-        for position in bound.get(owner, ())
-    }
+    bound_owner: dict[int, str] = {}
+    for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited}))):
+        for position in bound.get(owner, ()):
+            bound_owner.setdefault(position, owner)
+    # A site one of whose paths names no owner: the row is not known on every path (B1).
+    unowned_paths = open_positions(workspace) if bound_owner else frozenset()
     positions = sorted(
         chain(
             chain.from_iterable(
@@ -1077,6 +1083,8 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 if captures_read and url_resolution != str(Resolution.UNRESOLVED)
                 else str(Resolution.UNRESOLVED)
             )
+            if position in unowned_paths:
+                resolution = weaker(resolution, str(Resolution.PARTIAL))
             # Only a *whole* resolved wire identity dedups, so an unreadable
             # verb keeps each row its own for the same reason an unreadable
             # url does: `NULL = NULL` is unknown in the table this batch is

@@ -25,7 +25,7 @@ from weakref import WeakKeyDictionary
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
+from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.expansion import _Rules
@@ -1496,7 +1496,7 @@ def call_site_index(workspace: Workspace) -> CallSiteIndex:
 
 
 # The post-binding index, per workspace for one load: tied to the call-site list and to the
-# bound owners it was built from (`bound_positions` returns one object per load), as that map
+# bound owners it was built from (`settled_owners` returns one object per load), as that map
 # is. Not a `Workspace.once` fold: it reads `bound_receivers`, which a fold may not.
 _BOUND_INDEX: "WeakKeyDictionary[Workspace, tuple[object, object, CallSiteIndex]]" = (
     WeakKeyDictionary()
@@ -1505,12 +1505,12 @@ _BOUND_INDEX: "WeakKeyDictionary[Workspace, tuple[object, object, CallSiteIndex]
 
 def bound_call_site_index(workspace: Workspace) -> CallSiteIndex:
     """`call_site_index` read AFTER receiver binding: a call whose facts name no owner and
-    whose binding settled on one (`effective_calls.bound_positions`) is indexed as a call on
+    whose binding settled on one (`effective_calls.settled_owners`) is indexed as a call on
     that owner. A chain's root is such a call where its receiver is another file's variable
     (`@bp.route(...)` over `from app.base import bp`): the owner is the resolver's (spec
     2026-11-06 §3b), so a reader of roots asks here, never before the binding has settled."""
     sites = effective_call_sites(workspace)
-    bound = bound_positions(workspace)
+    bound = settled_owners(workspace)
     if not bound:
         # Nothing bound (every JVM load): the shared build-once fold, which the pipeline test
         # counts, is the answer.
@@ -1519,9 +1519,8 @@ def bound_call_site_index(workspace: Workspace) -> CallSiteIndex:
     if held is not None and held[0] is sites and held[1] is bound:
         return held[2]
     owned = list(sites)
-    for owner, positions in bound.items():
-        for position in positions:
-            owned[position] = {**sites[position], "owner": owner}
+    for position, owner in bound.items():
+        owned[position] = {**sites[position], "owner": owner}
     index = _indexed(owned)
     _BOUND_INDEX[workspace] = (sites, bound, index)
     return index

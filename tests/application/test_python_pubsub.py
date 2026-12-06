@@ -318,45 +318,41 @@ def test_a_function_handed_only_to_module_code_the_walk_reads_does_not_escape(tm
 
 def test_a_function_also_handed_to_a_library_call_escapes(tmp_path, libraries):
     """`atexit.register(send)` too: the library calls `send` with what the module does not
-    show, so its parameter may hold anything, and no owner is bound."""
-    assert (
-        _rows(
-            tmp_path,
-            libraries,
-            "import atexit\n"
-            + _IMPORT
-            + _HANDED
-            + "def main():\n    run(send, pubsub_v1.PublisherClient())\n    atexit.register(send)\n",
-        )
-        == []
-    )
+    show, so its parameter may hold anything. The client `main` hands on is still one path:
+    the row stays, `partial` (B1, a known owner beside an open path)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        "import atexit\n"
+        + _IMPORT
+        + _HANDED
+        + "def main():\n    run(send, pubsub_v1.PublisherClient())\n    atexit.register(send)\n",
+    ) == [("outbound", _TOPIC, "app/main#send", "partial")]
 
 
 @pytest.mark.parametrize("held", ["[fn]", "(fn,)"])
 def test_a_function_a_module_method_writes_into_a_field_escapes(tmp_path, libraries, held):
     """`self.items = [fn]`: the registry keeps the function, and a library (`Thread`) runs it
-    with a value the module does not show, so the hand-on to `add` is not read to its end."""
-    assert (
-        _rows(
-            tmp_path,
-            libraries,
-            "import threading\n"
-            + _IMPORT
-            + "def send(publisher):\n"
-            + f"    publisher.publish('{_TOPIC}', b'x')\n"
-            + "class Reg:\n"
-            + f"    def add(self, fn):\n        self.items = {held}\n"
-            + "    def fire(self, other):\n"
-            + "        for f in self.items:\n"
-            + "            threading.Thread(target=f, args=(other,)).start()\n"
-            + "REG = Reg()\n"
-            + "def main(other):\n"
-            + "    REG.add(send)\n"
-            + "    REG.fire(other)\n"
-            + "    send(pubsub_v1.PublisherClient())\n",
-        )
-        == []
-    )
+    with a value the module does not show, so the hand-on to `add` is not read to its end.
+    `main`'s own call with a client is one path: the row stays, `partial` (B1)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        "import threading\n"
+        + _IMPORT
+        + "def send(publisher):\n"
+        + f"    publisher.publish('{_TOPIC}', b'x')\n"
+        + "class Reg:\n"
+        + f"    def add(self, fn):\n        self.items = {held}\n"
+        + "    def fire(self, other):\n"
+        + "        for f in self.items:\n"
+        + "            threading.Thread(target=f, args=(other,)).start()\n"
+        + "REG = Reg()\n"
+        + "def main(other):\n"
+        + "    REG.add(send)\n"
+        + "    REG.fire(other)\n"
+        + "    send(pubsub_v1.PublisherClient())\n",
+    ) == [("outbound", _TOPIC, "app/main#send", "partial")]
 
 
 def test_a_client_from_the_librarys_factory_alias_gives_its_row(tmp_path, libraries):
@@ -645,21 +641,19 @@ def test_a_parameter_written_under_a_test_keeps_each_callers_path(tmp_path, libr
 
 def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_path, libraries):
     """`if a: ... ` and `if not b: ...` are not the two arms of one test: an object can hold
-    neither write, so the class attribute stays what it holds there."""
-    assert (
-        _rows(
-            tmp_path,
-            libraries,
-            _IMPORT
-            + "class Processor:\n"
-            + "    publisher = None\n"
-            + "    def __init__(self, a, b):\n"
-            + "        if a:\n"
-            + "            self.publisher = pubsub_v1.PublisherClient()\n"
-            + "        if not b:\n"
-            + "            self.publisher = pubsub_v1.PublisherClient()\n"
-            + "    def send(self, data):\n        self.publisher.publish('t', data)\n"
-            + "Processor(1, 2).send(b'x')\n",
-        )
-        == []
-    )
+    neither write, so the class attribute stays what it holds there (`None`, a path that
+    names no owner). The client paths give the row, `partial` (B1; ruling R7)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class Processor:\n"
+        + "    publisher = None\n"
+        + "    def __init__(self, a, b):\n"
+        + "        if a:\n"
+        + "            self.publisher = pubsub_v1.PublisherClient()\n"
+        + "        if not b:\n"
+        + "            self.publisher = pubsub_v1.PublisherClient()\n"
+        + "    def send(self, data):\n        self.publisher.publish('t', data)\n"
+        + "Processor(1, 2).send(b'x')\n",
+    ) == [("outbound", "t", "app/main/Processor#send", "partial")]

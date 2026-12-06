@@ -148,7 +148,7 @@ from sextant.application.resolve.beans import (
     recipe_calls,
 )
 from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
+from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import (
@@ -1131,7 +1131,7 @@ class ValueIndex:
     )
     # The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
     # `_Walk._identity_matches`: the owner the receiver binding gives each call whose facts name
-    # none (`bound_positions`), by `(caller, ordinal)`, and the types a call through which runs
+    # none (`settled_owners`), by `(caller, ordinal)`, and the types a call through which runs
     # an owner's method (`Dispatch.heirs`), by `(owner, name)`.
     bound_owners: Mapping[tuple[str, int], str] = dataclass_field(default_factory=dict)
     heirs: Callable[[str, str], Sequence[str]] = dataclass_field(
@@ -2000,8 +2000,7 @@ def value_index(
         dispatch=dispatch,
         bound_owners={
             (str(calls[position]["caller"]), int(str(calls[position]["ordinal"]))): owner
-            for owner, positions in bound_positions(workspace).items()
-            for position in positions
+            for position, owner in settled_owners(workspace).items()
         },
         heirs=lru_cache(maxsize=None)(dispatch.heirs),
         by_name=by_name,
