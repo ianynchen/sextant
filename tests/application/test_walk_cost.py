@@ -314,3 +314,45 @@ def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
     assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
     assert not walk._windows.held
     assert walk._entered_window("h3", 0) == (((), ()),)
+
+
+def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
+    """R26. Bodies `h0` to `h30` each hand their parameter to the next one TWICE. The chain is
+    cut at the depth cap, and a window above a cut is not kept, so each ask works the chain
+    below it out again: 2^12 windows under a cap of 12. Window computes count in the walk's
+    budget as position computes do, so the root ends at the budget, `non_enumerable`."""
+    monkeypatch.setattr(values, "DEPTH_CAP", 12)
+    monkeypatch.setattr(values, "WALK_BUDGET", 50)
+    following = {f"h{k}": f"h{k + 1}" for k in range(30)}
+    walk = values._Walk(
+        values.ValueIndex(
+            sites={},
+            receivers={},
+            producers={},
+            returns={},
+            callers={},
+            parameters={},
+            constants={},
+            produced={},
+            writers={},
+            returned_values={},
+            reached=frozenset(),
+        ),
+        deps=[],
+    )
+    read = [0]
+
+    def window(method, held, after, used_at, in_body=False):  # type: ignore[no-untyped-def]
+        read[0] += 1
+        if method not in following:
+            return (((), ()),)
+        return tuple(
+            dict.fromkeys(
+                found for _ in range(2) for found in walk._entered_window(following[method], 0)
+            )
+        )
+
+    walk._window = window  # type: ignore[method-assign]
+    walk._computes = 0
+    assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
+    assert read[0] <= values.WALK_BUDGET

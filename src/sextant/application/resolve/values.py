@@ -399,9 +399,10 @@ _SEVERAL = "several"
 # worst window holds 5 paths.
 PATH_CAP = 256
 
-# The most position computes one root resolve (`_Walk.at`) makes. A strongly-connected region of
-# values has exponentially many distinct per-path answers, so no reuse bounds it (R39
-# amendment); past the budget every further compute answers `non_enumerable`, stated, never
+# The most position and window computes one root resolve (`_Walk.at`) makes. A
+# strongly-connected region of values has exponentially many distinct per-path answers, so no
+# reuse bounds it (R39 amendment); nor does any bound the windows above a depth cut, which are
+# not kept (R26). Past the budget every further compute answers `non_enumerable`, stated, never
 # dropped, and the walk unwinds by returning. It counts computes, never time, so the same input
 # gives the same rows. Sized at over 10x the
 # measured max computes per root (2026-11-20): polar 727, dispatch 162, mealie 261, redash 161,
@@ -4526,9 +4527,10 @@ class _Walk:
             tuple[str, frozenset[tuple[str, tuple[str, int]]]], tuple[_SetterCall, ...]
         ] = Kept()
         self._memo: Kept[tuple[_Position, _Trail], tuple[_Reached, ...]] = Kept()
-        # The computes this root resolve has made (`WALK_BUDGET`), and the computes cut short
-        # (`DEPTH_CAP`, and every one past the budget). A cut answers `non_enumerable`, and no
-        # compute that had one below it is kept: a kept answer would carry the cut to another asker.
+        # The position and window computes this root resolve has made (`WALK_BUDGET`, R26), and
+        # the computes cut short (`DEPTH_CAP`, and every one past the budget). A cut answers
+        # `non_enumerable`, and no compute that had one below it is kept: a kept answer would
+        # carry the cut to another asker.
         self._computes = 0
         self._cuts = 0
         # The positions the current path is IN THE MIDDLE OF resolving. §1d's `cycle` is
@@ -6076,9 +6078,10 @@ class _Walk:
 
     def _window_entered(self, callee: str, parameter: int) -> tuple[tuple[_Window, ...], bool]:
         """`_entered_window`'s reading of `callee`, kept where it holds no `cycle` and nothing
-        below it was cut. Past `DEPTH_CAP` the window is one path ending `non_enumerable`, as a
-        position past it is (R24)."""
-        if self._depth() >= DEPTH_CAP:
+        below it was cut. Past `DEPTH_CAP` or `WALK_BUDGET` the window is one path ending
+        `non_enumerable`, as a position past them is (R24, R26)."""
+        self._computes += 1
+        if self._computes > WALK_BUDGET or self._depth() >= DEPTH_CAP:
             self._cuts += 1
             return (((), NON_ENUMERABLE),), False
         cuts = self._cuts
