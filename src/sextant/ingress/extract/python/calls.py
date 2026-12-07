@@ -3300,10 +3300,15 @@ class BodyReader:
 
     def _one_type(self, name: str, written: list["ModuleType | None"]) -> "ModuleType | None":
         """The one type every write gives; None where there is none, where a write's type
-        is not known, or where writes give two (a closed list is never narrowed)."""
+        is not known, or where writes give two (a closed list is never narrowed). Writes of
+        one class with other type arguments (`[User()]` and `[]`) give that class."""
         if name in self._rebound or not written or written[0] is None:
             return None
-        return written[0] if all(t == written[0] for t in written) else None
+        if all(t == written[0] for t in written):
+            return written[0]
+        names = [t.symbol if isinstance(t, TypeRef) and t.symbol != TYPE_OF else t for t in written]
+        first = names[0]
+        return first if isinstance(first, str) and all(n == first for n in names) else None
 
     def module_types(self) -> dict[str, "ModuleType"]:
         """Each module-level name whose every write in this reading gives one type."""

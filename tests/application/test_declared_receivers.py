@@ -16,6 +16,8 @@ from test_receiver_binding import _A, _CLIENT, _PREFIX, _SESSION, _bound, _edges
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.resolve.values import resolve_site
 from sextant.domain.symbols import bare_descriptor
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
+from sextant.resources import catalogs_dir
 
 _USER = "app/a/User#"
 _MODELS = (
@@ -834,10 +836,31 @@ def test_a_module_function_type_variable_is_filled(tmp_path: Path):
     workspace.close()
 
 
+def test_a_wrapper_a_value_model_states_keeps_its_value_model_through_a_value(tmp_path: Path):
+    """A4's guard, with the shipped value models: `f = opened; f()`, `opened` a
+    `@contextmanager` `def` written (wrongly) `-> Session`. The `result_calls` model makes the
+    call reach `opened`'s body, but the call gives the manager, so its written return is not
+    the type: no `Session` owner."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "import contextlib\n"
+            "@contextlib.contextmanager\ndef opened() -> Session:\n    yield unknown()\n",
+            "b.py": "from app.a import opened\ndef g():\n    f = opened\n    f().get('u')\n",
+        },
+        YamlCatalogSource(catalogs_dir()),
+    )
+    site = _site(workspace, _G, "get")
+    assert _SESSION not in [owner for owner, _, _ in _rows(workspace, site)]
+    workspace.close()
+
+
 def test_a_function_called_through_a_value_gives_its_written_return(tmp_path: Path):
     """A4: `f = make_client; f()` runs `make_client`, whose written `-> Session` is the
-    result's type where its body gives none. A `@contextmanager` function keeps its value
-    model: its call gives the manager, never the body's (wrongly) written `-> Session`."""
+    result's type where its body gives none. A `@contextmanager` function called by its
+    name gives no `Session`: the name holds the decorator's result, whose call the `def`'s
+    (wrongly) written `-> Session` does not describe. (The guard on a value model's wrapper is
+    `test_a_wrapper_a_value_model_states_keeps_its_value_model_through_a_value`.)"""
     workspace = _resolved(
         tmp_path,
         {

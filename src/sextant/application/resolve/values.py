@@ -3936,9 +3936,11 @@ def _argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any]
     """The type of an argument of a call in `method` as it is written there, for filling the
     callee's own type variables (`_Walk._solved`): an object constructed (`Session()`, also
     the static call that names another file's class, read as the construction it is) or a
-    class named (read as its class, as `read_class_object` reads `type[X]`); a function, as
-    the callable it is (`Callable[R]`, `R` its written return); a list or tuple display of
-    objects of one class, as that container of it. None for any other value."""
+    class the file binds itself, named (`class` kind; read as its class, as
+    `read_class_object` reads `type[X]`); a function, as the callable it is (`Callable[R]`,
+    `R` its written return); a list or tuple display of objects of one class, as that
+    container of it. None for any other value: another file's class named is a `field` read
+    of its import, which fills nothing (a lost type, never a wrong one)."""
     kind, symbol = argument.get("kind"), argument.get("symbol")
     if kind in ("instance", "class") and isinstance(symbol, str) and is_type_descriptor(symbol):
         return TypeRef(symbol=symbol)

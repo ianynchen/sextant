@@ -272,8 +272,8 @@ whose written signature, its type variables filled by the function it takes, giv
 whose call gives that return (`def d[F](f: F) -> F`, `(f: Callable[P, T]) -> Callable[P, T]`,
 a factory's `singleton(key)(f)` whose call returns such a `d`; `_Walk._kept_return`, design
 2026-12-03 A3 (b)); a function's own type variables are filled by the call's arguments as they
-are written there (an object built, a class, a function as `Callable[R]`, a list display of one
-class; `_Walk._solved`, A5) by the one rule the scanner fills a library call's by
+are written there (an object built, a class the same file binds, a function as `Callable[R]`, a
+list display of one class; another file's class named fills nothing; `_Walk._solved`, A5) by the one rule the scanner fills a library call's by
 (`domain/type_solving.py`); a call of a function value (R29) takes the written return of the
 `def` it reaches, except where a value model's `result_calls` wrapper stands for it
 (`contextmanager`'s call gives the manager; `_Walk._wrapped`, A4); and a `merge` with no root

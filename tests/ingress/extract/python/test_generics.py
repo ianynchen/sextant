@@ -351,6 +351,22 @@ def test_a_function_argument_fills_a_callable_parameters_type_variable(tmp_path:
     assert _owner_of(tree, "app/run#f", "save") == [USER, USER, None]
 
 
+def test_a_module_name_written_twice_with_other_type_arguments_keeps_its_class(tmp_path: Path):
+    """A module-level name keeps a generic instance's type arguments only where every write
+    gives the same ones; writes of one class with other arguments (`[User()]` and `[]`,
+    `{}` and `{'a': User()}`) still give that class (Task 9 fix round 1)."""
+    tree = _scan(
+        tmp_path,
+        "import os\nclass User:\n    pass\n"
+        "if os.environ.get('X'):\n    ITEMS = [User()]\nelse:\n    ITEMS = []\n"
+        "CACHE = {}\nCACHE = {'a': User()}\n"
+        "def f():\n    ITEMS.append(1)\n    CACHE.get('a')\n",
+    )
+
+    assert _owner_of(tree, "app/run#f", "append") == [LIST]
+    assert _owner_of(tree, "app/run#f", "get") == [DICT]
+
+
 def test_a_heterogeneous_tuple_indexed_by_a_literal_gives_that_position(tmp_path: Path):
     tree = _scan(
         tmp_path,
