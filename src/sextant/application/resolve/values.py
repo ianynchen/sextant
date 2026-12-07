@@ -8604,12 +8604,47 @@ class _Walk:
                     kept.append((path, answer))
             return kept
 
-        for writer, entry, ran in (
-            (by, held, ran)
+        # The arms the writes of this name are under, `(writer, test, holds)`: a write whose
+        # test is not decided on its path, where the same method writes the name again under
+        # the other arm of that test, gives one of two values (ruling R17, `narrowed`).
+        arms = {
+            (by, str(guard.get("test")), bool(guard.get("holds")))
+            for by, guards in (
+                *((by, held.get(_GUARDS)) for by, held in (*constants, *produced)),
+                *(
+                    (method, self._index.writers_under.get((symbol, method, index)))
+                    for method, index in written
+                ),
+            )
+            if guards is not None
+            for guard in _guards(str(guards))
+        }
+
+        def one_of_two(
+            found: "Sequence[_Reached]", by: str | None, guards: object, kept: tuple[int, ...]
+        ) -> "list[_Reached]":
+            if guards is None or not kept:
+                return list(found)
+            tests = _guards(str(guards))
+            if not any(
+                (by, str(tests[at].get("test")), not bool(tests[at].get("holds"))) in arms
+                for at in kept
+            ):
+                return list(found)
+            return [
+                (path, replace(answer, narrowed=True))
+                if answer.kind in (LITERAL, EXPRESSION)
+                else (path, answer)
+                for path, answer in found
+            ]
+
+        for writer, entry, ran, undecided in (
+            (by, held, ran, undecided)
             for by, held in constants
             # A write under a test decided false on a path gives nothing on it (`_ran`).
-            for ran in self._ran(held, by, trail, frames)
+            for ran, undecided in self._ran_kept(held, by, trail, frames)
         ):
+            mark = len(reached)
             # The write under its tests, where it runs under any (`_under`).
             here = _under(ran, symbol, writer, entry)
             replaced = self._replaced(here, symbol, writer, entry, constants, produced, frames)
@@ -8718,6 +8753,7 @@ class _Walk:
                 reached.append((here, Answer(kind=ABSENT, null=True)))
             else:
                 reached.append((here, _unresolved(NOT_READABLE)))
+            reached[mark:] = one_of_two(reached[mark:], writer, entry.get(_GUARDS), undecided)
         for method, index in written:
             if len(reached) - members > PATH_CAP:
                 return _only(trail, _unresolved(NON_ENUMERABLE))
@@ -8725,23 +8761,32 @@ class _Walk:
             # that way: a test decided the other way gives nothing on its path, one not
             # decided is named on it, as a write of a value is (`_ran`, `_under`).
             under = self._index.writers_under.get((symbol, method, index))
-            for ran in (
-                [trail] if under is None else self._ran({_GUARDS: under}, method, trail, frames)
+            for ran, undecided in (
+                [(trail, ())]
+                if under is None
+                else self._ran_kept({_GUARDS: under}, method, trail, frames)
             ):
                 here = ran if under is None else _under(ran, symbol, method, {_GUARDS: under})
                 reached.extend(
-                    taken(
-                        on_own(self._resolve((_PARAMETER, method, index), here, frames), method),
+                    one_of_two(
+                        taken(
+                            on_own(
+                                self._resolve((_PARAMETER, method, index), here, frames), method
+                            ),
+                            under,
+                            {"kind": "parameter", "value": index},
+                            here,
+                        ),
+                        method,
                         under,
-                        {"kind": "parameter", "value": index},
-                        here,
+                        undecided,
                     )
                 )
         for method, entry in produced:
             # The origin names the write and has no ordinal, so `_through`'s `escapes` window
             # is the whole of the writing method after the call: a call made on the stored
             # object anywhere there changes what every later reader of the field sees.
-            for ran in self._ran(entry, method, trail, frames):
+            for ran, undecided in self._ran_kept(entry, method, trail, frames):
                 kept = self._replaced(
                     _under(ran, symbol, method, entry),
                     symbol,
@@ -8754,9 +8799,14 @@ class _Walk:
                 if kept is None:
                     continue  # replaced in both arms of one test: read on no path
                 reached.extend(
-                    on_own(
-                        self._entry(entry, method, (_BINDING, symbol, method), kept, frames),
+                    one_of_two(
+                        on_own(
+                            self._entry(entry, method, (_BINDING, symbol, method), kept, frames),
+                            method,
+                        ),
                         method,
+                        entry.get(_GUARDS),
+                        undecided,
                     )
                 )
         if len(reached) - members > PATH_CAP:

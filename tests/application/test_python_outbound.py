@@ -1413,3 +1413,42 @@ def test_two_values_one_test_chooses_are_read_on_one_arm(tmp_path, libraries):
         ("GET", "g.example", "/storage/v1/b/{bucket}"),
         ("HEAD", "g.example", "/{bucket}"),
     ]
+
+
+def test_a_name_written_in_each_arm_of_a_test_not_decided_is_narrowed(tmp_path, libraries):
+    """Home Assistant `script/languages.py`: `tag = sys.argv[1] if len(sys.argv) > 1 else
+    'dev'` writes the module name once per arm. The test is not decided, so the `dev` address
+    is one of two values: `narrowed` (ruling R17); the other arm's address is not read."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import sys\nimport requests\n"
+        "tag = sys.argv[1] if len(sys.argv) > 1 else 'dev'\n"
+        "requests.get(f'https://r.example/{tag}/x')\n",
+    )
+    assert [row[1:5:] for row in rows] == [
+        ("r.example", "/dev/x", "app/main#<clinit>", "narrowed"),
+        ("r.example", "/{}/x", "app/main#<clinit>", "partial"),
+    ]
+
+
+def test_a_field_or_under_a_test_not_decided_gives_two_narrowed_rows(tmp_path, libraries):
+    """`self.url = u or D` with `u` an environment read: both writes are one of two values
+    (ruling R17), the read's and the default's."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import os\nimport requests\n"
+        "D = 'https://d.example/p'\n"
+        "class C:\n"
+        "    def __init__(self, u=None) -> None:\n"
+        "        self.url = u or D\n"
+        "    def go(self) -> None:\n"
+        "        requests.get(self.url)\n"
+        "def main() -> None:\n"
+        "    C(os.environ.get('U')).go()\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("d.example", "/p", "app/main/C#go", "narrowed"),
+        (None, "${U}", "app/main/C#go", "narrowed"),
+    ]
