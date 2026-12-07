@@ -426,6 +426,7 @@ def _through_bridge(site: dict[str, Any], bridge: _Bridge) -> dict[str, Any] | N
 _Bound = tuple[dict[str, list[int]], frozenset[int], dict[int, str], frozenset[int]]
 _BOUND: "WeakKeyDictionary[Workspace, tuple[object, _Bound]]" = WeakKeyDictionary()
 _RESOLVED = "resolved"
+_NARROWED = "narrowed"
 
 
 def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
@@ -455,8 +456,9 @@ def open_positions(workspace: Workspace) -> frozenset[int]:
 def branched_positions(workspace: Workspace) -> frozenset[int]:
     """The positions of `bound_positions`' calls one of whose binding paths names two or more
     owners: a branch the walk does not split (`if flag: self.s = A()` / `else: self.s = B()`),
-    so ONE path may run either (ruling R16). Owners on different caller paths are not this:
-    each caller is its own path (rule 1)."""
+    so ONE path may run either (ruling R16), or one of whose paths ends at a `None` read
+    through a test not decided beside an owner (ruling R18 (c)). Owners on different caller
+    paths are not this: each caller is its own path (rule 1)."""
     return _bound(workspace)[3]
 
 
@@ -474,11 +476,16 @@ def _bound(workspace: Workspace) -> _Bound:
         return held[1]
     owners: dict[tuple[str, int], set[str]] = {}
     unnamed: set[tuple[str, int]] = set()
+    nones: set[tuple[str, int]] = set()
     loose: set[tuple[str, int]] = set()
     on_path: dict[tuple[str, int, str], set[str]] = {}
     for row in workspace.query("bound_receivers"):
         key = (str(row["caller"]), int(str(row["ordinal"])))
-        if row["owner"] is None:
+        if row["owner"] is None and row["resolution"] == _NARROWED:
+            # A `None` read through a test not decided: a known value beside the owners on
+            # the site's paths, so the call runs on one of them, not known which (R18 (c)).
+            nones.add(key)
+        elif row["owner"] is None:
             unnamed.add(key)
         else:
             owners.setdefault(key, set()).add(str(row["owner"]))
@@ -486,6 +493,7 @@ def _bound(workspace: Workspace) -> _Bound:
         if row["resolution"] != _RESOLVED:
             loose.add(key)
     split = {(caller, ordinal) for (caller, ordinal, _), named in on_path.items() if len(named) > 1}
+    split |= nones
     found: dict[str, list[int]] = {}
     opened: set[int] = set()
     branched: set[int] = set()

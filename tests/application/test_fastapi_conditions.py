@@ -872,3 +872,29 @@ def test_a_path_chosen_by_a_test_is_one_row_per_arm(tmp_path: Path, libraries):
         ("GET", "/b"): [_open(0, "c", holds=False)],
         ("GET", "/debug"): [_open(0, "os.environ.get('D')")],
     }
+
+
+def test_a_module_whose_only_test_chooses_a_path_states_it(tmp_path: Path, libraries):
+    """Ruling R18 (b): the module's only test is the one `p or '/x'` makes. Its conditions are
+    still read: each row is the arm's path, `resolved`, under the arm's test, never a row said
+    to exist with no condition."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": "import os\n"
+            + _APP
+            + "def h() -> str:\n    return ''\n"
+            + "def reg(p):\n    app.add_api_route(p or '/x', h)\n"
+            + "reg(os.environ.get('P'))\n"
+        },
+    )
+
+    assert [(row[0], row[1], row[3]) for row in _rows(workspace)] == [
+        ("GET", "${P}", "resolved"),
+        ("GET", "/x", "resolved"),
+    ]
+    assert _existence(workspace) == {
+        ("GET", "${P}"): [_open(0, "p")],
+        ("GET", "/x"): [_open(0, "p", holds=False)],
+    }

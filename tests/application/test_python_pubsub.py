@@ -641,8 +641,9 @@ def test_a_parameter_written_under_a_test_keeps_each_callers_path(tmp_path, libr
 
 def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_path, libraries):
     """`if a: ... ` and `if not b: ...` are not the two arms of one test: an object can hold
-    neither write, so the class attribute stays what it holds there (`None`, a path that
-    names no owner). The client paths give the row, `partial` (B1; ruling R7)."""
+    neither write, so the class attribute stays what it holds there (`None`, a known value
+    read where both tests go the other way). The call is made on a client or on nothing, not
+    known which: `narrowed` (ruling R18 (c); before, `partial`, ruling R7)."""
     assert _rows(
         tmp_path,
         libraries,
@@ -656,7 +657,7 @@ def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_
         + "            self.publisher = pubsub_v1.PublisherClient()\n"
         + "    def send(self, data):\n        self.publisher.publish('t', data)\n"
         + "Processor(1, 2).send(b'x')\n",
-    ) == [("outbound", "t", "app/main/Processor#send", "partial")]
+    ) == [("outbound", "t", "app/main/Processor#send", "narrowed")]
 
 
 @pytest.mark.parametrize(
@@ -682,16 +683,17 @@ def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_
 )
 def test_ifexp_none_arm_stays_a_path(tmp_path, libraries, held):
     """A10: `PublisherClient() if c else None` with `c` a test no rule decides: where `c` is
-    false the receiver is `None`, a path that names no owner, so the client's row stays,
-    `partial`; the `None` arm is never dropped as if `c` were known true."""
+    false the receiver is `None`, a known value, so the call is made on the client or on
+    nothing, not known which: the row is `narrowed` (ruling R18 (c)); the `None` arm is never
+    dropped as if `c` were known true."""
     caller = "app/main#go" if held.startswith("def") else "app/main/S#go"
-    assert _rows(tmp_path, libraries, _IMPORT + held) == [("outbound", _TOPIC, caller, "partial")]
+    assert _rows(tmp_path, libraries, _IMPORT + held) == [("outbound", _TOPIC, caller, "narrowed")]
 
 
-def test_a_write_under_one_test_beside_a_class_attribute_none_is_partial(tmp_path, libraries):
+def test_a_write_under_one_test_beside_a_class_attribute_none_is_narrowed(tmp_path, libraries):
     """Ruling R7: `publisher = None` in the class body and `if a: self.publisher = Client()`
     in the constructor. The object built with `a` true publishes; where `a` is false the class
-    attribute is what the object holds (`None`, a path naming no owner): `partial`."""
+    attribute is what the object holds (`None`, a known value): `narrowed` (ruling R18 (c))."""
     assert _rows(
         tmp_path,
         libraries,
@@ -703,7 +705,7 @@ def test_a_write_under_one_test_beside_a_class_attribute_none_is_partial(tmp_pat
         + "            self.publisher = pubsub_v1.PublisherClient()\n"
         + f"    def send(self, data):\n        self.publisher.publish('{_TOPIC}', data)\n"
         + "Processor(os.environ.get('A')).send(b'x')\n",
-    ) == [("outbound", _TOPIC, "app/main/Processor#send", "partial")]
+    ) == [("outbound", _TOPIC, "app/main/Processor#send", "narrowed")]
 
 
 def test_a_none_handed_into_or_from_further_away_is_not_the_value(tmp_path, libraries):

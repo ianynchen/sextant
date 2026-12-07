@@ -1315,22 +1315,22 @@ def test_or_with_a_literal_caller_gives_the_literal(tmp_path, libraries):
 
 def test_an_undecided_or_keeps_both_arms(tmp_path, libraries):
     """Review Focus 1: `o` is what an environment read gives, a test no rule decides. Both arms
-    stay, each on its own path: the default `resolved` where `o` is false, the read as the walk
-    answers it where `o` is true. Never one dropped."""
+    stay, each on its own path, never one dropped; each is one of two values, so `narrowed`
+    (ruling R17; an outbound row has no condition to state the test)."""
     rows = _outbound(
         tmp_path,
         libraries,
         _SEND_OR + "def main() -> None:\n    send(os.environ.get('U'))\n",
     )
     assert [row[:5] for row in rows] == [
-        ("GET", "d.example", "/p", "app/main#send", "resolved"),
-        ("GET", None, "${U}", "app/main#send", "resolved"),
+        ("GET", "d.example", "/p", "app/main#send", "narrowed"),
+        ("GET", None, "${U}", "app/main#send", "narrowed"),
     ]
 
 
 def test_ifexp_literal_arms_under_an_undecided_test_give_one_row_each(tmp_path, libraries):
-    """`A if c else B` with `c` a parameter no caller fixes: each arm is its own path, and
-    a value read twice in one call takes one arm on both reads (rule 1)."""
+    """`A if c else B` with `c` a parameter no caller fixes: each arm is its own path, one of
+    two values, `narrowed` (ruling R17)."""
     rows = _outbound(
         tmp_path,
         libraries,
@@ -1341,8 +1341,8 @@ def test_ifexp_literal_arms_under_an_undecided_test_give_one_row_each(tmp_path, 
         "def main(c) -> None:\n    send(c)\n",
     )
     assert [row[:5] for row in rows] == [
-        ("GET", "a.example", "/p", "app/main#send", "resolved"),
-        ("GET", "b.example", "/q", "app/main#send", "resolved"),
+        ("GET", "a.example", "/p", "app/main#send", "narrowed"),
+        ("GET", "b.example", "/q", "app/main#send", "narrowed"),
     ]
 
 
@@ -1372,8 +1372,8 @@ def test_a_field_or_reads_per_arm(tmp_path, libraries):
 
 def test_a_default_beside_a_value_not_read_keeps_both_rows(tmp_path, libraries):
     """Home Assistant `freedns`: `if url is None: url = UPDATE_URL`, `url` from configuration
-    the walk does not read. The default is one row; the configured address is a path of its own,
-    the row with no path, never dropped for the default's."""
+    the walk does not read. The default is one row, `narrowed` (the test is not decided, R17);
+    the configured address is a path of its own, the row with no path, never dropped."""
     rows = _outbound(
         tmp_path,
         libraries,
@@ -1387,7 +1387,7 @@ def test_a_default_beside_a_value_not_read_keeps_both_rows(tmp_path, libraries):
         "    send(conf.get('url'))\n",
     )
     assert [row[:5] for row in rows] == [
-        ("GET", "d.example", "/p", "app/main#send", "resolved"),
+        ("GET", "d.example", "/p", "app/main#send", "narrowed"),
         ("GET", None, None, "app/main#send", "unresolved"),
     ]
 

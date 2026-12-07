@@ -70,13 +70,14 @@ def test_a_default_after_or_is_the_value_where_the_read_is_false(tmp_path, libra
     """`os.getenv("K") or "d"` carries no default in the read: the key's expression never
     takes `d` (`${K}`, not `${K:-dflt}`). The `or` is a test (design 2026-12-03 §4c.1, ruled
     2026-12-03): the host is the read where `K` is set and not empty, and `dflt` where it is
-    not, each on its own path; a deployment decides which, so both rows stay."""
+    not, each on its own path; a deployment decides which, so both rows stay, each one of two
+    values: `narrowed` (ruling R17)."""
     rows = _addresses(
         tmp_path,
         libraries,
         "    requests.get('http://' + (os.getenv('K') or 'dflt') + '/x')\n",
     )
-    assert rows == [("dflt", "/x", "resolved"), (None, "http://${K}/x", "resolved")]
+    assert rows == [("dflt", "/x", "narrowed"), (None, "http://${K}/x", "narrowed")]
 
 
 # --- The entry form --------------------------------------------------------------------------

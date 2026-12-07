@@ -559,7 +559,11 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         conditions = conditions_of(workspace, Tests(walk_index) if walk_index is not None else None)
         # Nothing to state where no call runs under a test, unless the routes of a root are
         # served under the root setting's own condition (`MountReader`, ruling R3).
-        if not conditions.guards and (mount_rules is None or mount_rules.root_setting is None):
+        if (
+            not conditions.guards
+            and (mount_rules is None or mount_rules.root_setting is None)
+            and not (walk_index is not None and _chooses_under_tests(walk_index.sites.values()))
+        ):
             conditions = None
     # §4d of design 2026-11-23: read once per run, for the any-method rows it may doubt.
     request_flow = (
@@ -4094,6 +4098,28 @@ def _url_arguments(
         # Two engines, two answers about one piece of evidence, which is the disease the
         # shared walk was built to end (spec 2026-09-22 §0a).
         assembled = _walked_with(argument, context, (), reader=_assembled_text, within=context.path)
+        # **An inbound row states the test an arm was chosen under** (ruling R18 (b)): where the
+        # module's conditions are read, a text read through a test not decided is served under
+        # that test (`_url_writes` names it, `_existence` records it), so it is that arm's
+        # text exactly, not one of several (ruling R17's `narrowed`, for a row with no
+        # condition).
+        if (
+            assembled is not None
+            and context.conditions is not None
+            and any(resolution == str(Resolution.NARROWED) for _, _, resolution in assembled)
+        ):
+            named = _url_writes(captures, context)
+            assembled = [
+                (
+                    peer,
+                    text,
+                    str(Resolution.RESOLVED)
+                    if resolution == str(Resolution.NARROWED)
+                    and any(writes for writes in named.get(str(text), ()))
+                    else resolution,
+                )
+                for peer, text, resolution in assembled
+            ]
         # **Every caller's value is part of the set** (final review I2, enumerable is exact):
         # a parameter handed `"/a"` by one caller and a value nobody reads by another is two
         # addresses, `"/a"` at `resolved` and one whose path is unread. Taking the literal
@@ -4147,6 +4173,25 @@ def _url_arguments(
     if len(resolved) != 1:
         return [argument]
     return [{"kind": "string", "value": resolved[0]}]
+
+
+def _chooses_under_tests(sites: "Iterable[Mapping[str, Any]]") -> bool:
+    """Whether a call argument of `sites` holds a value a Python test chose
+    (D00 §5 `candidates[].guards`): a test its rows are named under (`Path.written_under`)."""
+
+    def chosen(value: object) -> bool:
+        if isinstance(value, list):
+            return any(chosen(each) for each in value)
+        if not isinstance(value, dict):
+            return False
+        if value.get("kind") == _MERGE and any(
+            isinstance(candidate, dict) and candidate.get("guards") is not None
+            for candidate in value.get("candidates") or ()
+        ):
+            return True
+        return any(chosen(each) for each in value.values() if isinstance(each, (dict, list)))
+
+    return any(chosen(site.get("arguments")) for site in sites)
 
 
 def _url_writes(

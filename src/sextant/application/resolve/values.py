@@ -5048,7 +5048,7 @@ class _Walk:
         `_branched`), so two reads of one merge take one candidate. The type reader makes no
         such choice: two owners of one path stay one path (ruling R16)."""
         branch = (_BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
-        found: list[_Reached] = []
+        found: list[tuple[_Trail, Answer, bool]] = []
         for index, candidate in enumerate(candidates):
             guards = list(candidate.get(_GUARDS) or ())
             arm = {key: value for key, value in candidate.items() if key != _GUARDS}
@@ -5098,8 +5098,47 @@ class _Walk:
                         )
                         if step not in crossed:
                             crossed = (*crossed, step)
-                    found.append((crossed, answer))
-        return tuple(dict.fromkeys(found))
+                    found.append((crossed, answer, bool(still)))
+        # **A value read through a test not decided is one of several, `narrowed`** (ruling
+        # R17, the role of ruling 7's two literals on two branches): where a reader records
+        # the test as a condition (an inbound row, `fluent`), it clears the mark there. The
+        # type reader's owners are told apart by their paths (ruling R16), and candidates
+        # answering ONE value on one caller's path are that value, exactly (`_branched`).
+        if self._declared_types:
+            return tuple(dict.fromkeys((crossed, answer) for crossed, answer, _ in found))
+        known = set(trail)
+
+        def callers(crossed: _Trail) -> _Trail:
+            return tuple(
+                step for step in crossed if step.context[0] == _CALLER_OF and step not in known
+            )
+
+        def several(crossed: _Trail) -> bool:
+            # The values the candidates give on a path one caller's path can be: a path that
+            # crossed to no caller is any caller's.
+            mine = callers(crossed)
+            return (
+                len(
+                    {
+                        answer
+                        for other, answer, _ in found
+                        if _combine(mine, callers(other)) is not None
+                    }
+                )
+                > 1
+            )
+
+        return tuple(
+            dict.fromkeys(
+                (
+                    crossed,
+                    replace(answer, narrowed=True)
+                    if still and answer.kind in (LITERAL, EXPRESSION) and several(crossed)
+                    else answer,
+                )
+                for crossed, answer, still in found
+            )
+        )
 
     def _typed_candidates(
         self,
@@ -8548,11 +8587,22 @@ class _Walk:
             if guards is None:
                 return list(found)
             tests = _guards(guards)
-            return [
-                (path, answer)
-                for path, answer in found
-                if _decided_on_itself(tests, value, path, at, answer) is not False
-            ]
+            kept: list[_Reached] = []
+            for path, answer in found:
+                decided = _decided_on_itself(tests, value, path, at, answer)
+                if decided is None:
+                    # Not decided: one of several values (ruling R17).
+                    kept.append(
+                        (
+                            path,
+                            replace(answer, narrowed=True)
+                            if answer.kind in (LITERAL, EXPRESSION)
+                            else answer,
+                        )
+                    )
+                elif decided:
+                    kept.append((path, answer))
+            return kept
 
         for writer, entry, ran in (
             (by, held, ran)
@@ -8662,6 +8712,10 @@ class _Walk:
                 # not count against the path cap (ruled 2026-11-23).
                 members += len(held)
                 reached.extend(held)
+            elif entry.get("kind") == "null" and self._declared_types:
+                # For the type reader a `None` written is `None` on this path, the value a
+                # receiver path ends at (ruling R18 (c): a known value, not an open path).
+                reached.append((here, Answer(kind=ABSENT, null=True)))
             else:
                 reached.append((here, _unresolved(NOT_READABLE)))
         for method, index in written:
@@ -8748,7 +8802,20 @@ class _Walk:
         ] = {}
         for by, held in (*constants, *produced):
             guards = held.get(_GUARDS)
-            if by != writer or guards is None or symbol in json.dumps(held, default=str):
+            # A class attribute is replaced by its class's constructor writing the name on
+            # the object (Python's lookup: the object's own name first, ruling R18 (c)).
+            constructor = (
+                writer is not None
+                and by is not None
+                and CLASS_BODY in writer
+                and method_name(bare_descriptor(by)) == _INIT
+                and owner_of(bare_descriptor(by)) == owner_of(bare_descriptor(writer))
+            )
+            if (
+                (by != writer and not constructor)
+                or guards is None
+                or symbol in json.dumps(held, default=str)
+            ):
                 continue
             tests = _guards(str(guards))
             first = tests[0]

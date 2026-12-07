@@ -102,6 +102,8 @@ _RECEIVER_READER = "receiver"
 # What a path's crossings are joined by in `path_id`, outermost first.
 _JOIN = " > "
 
+# The detail of a path that ends at a `None` read through a test not decided (ruling R18 (c)).
+_NONE_ON_A_BRANCH = "is None on this path, under a test not decided"
 # One path's end: (path_id, owner, reason, detail), owner None exactly where reason is set,
 # and the end's evidence where it is not the walk's own (`declared`, OI-324 part 2).
 _Found = (
@@ -568,12 +570,19 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
             # The code states the value on this path: `None` (a default the call leaves, `=
             # None`, ruling R16, or a `None` written), which has no method to bind, or an
             # empty collection (`()`, `[]`), whose type the facts do not write.
+            # A `None` read through a test not decided (`Path.written_under`: an arm of `x if
+            # c else None`, a class attribute an unrun write would replace) is a known value,
+            # one of several on the site's paths, not an open path (ruling R18 (c)).
             found.append(
                 (
                     path_id,
                     None,
                     NOT_READABLE,
-                    f"receiver of {name} is None on this path"
+                    (
+                        f"receiver of {name} {_NONE_ON_A_BRANCH}"
+                        if path.written_under()
+                        else f"receiver of {name} is None on this path"
+                    )
                     if ended.null
                     else f"receiver of {name} is an empty collection on this path, of a type "
                     "the facts do not write",
@@ -777,7 +786,13 @@ def _rows(
             "path_id": end[0],
             "owner": end[1],
             "evidence": str(end[4] if len(end) > 4 else Evidence.SYNTAX),
-            "resolution": str(bound_tier if end[1] is not None else Resolution.UNRESOLVED),
+            "resolution": str(
+                bound_tier
+                if end[1] is not None
+                else Resolution.NARROWED
+                if _none_on_a_branch(end)
+                else Resolution.UNRESOLVED
+            ),
             "reason": end[2],
             "detail": end[3],
         }
@@ -786,12 +801,20 @@ def _rows(
 
 
 def _tier(walked: _Walked) -> Resolution:
-    """The site's tier over every path: owners and function bodies alike."""
-    if any(owner is None for _, owner, *_ in walked.found):
+    """The site's tier over every path: owners and function bodies alike. A `None` under a
+    test not decided is one more value the receiver may hold (ruling R18 (c))."""
+    if any(end[1] is None and not _none_on_a_branch(end) for end in walked.found):
         return Resolution.PARTIAL
+    if any(_none_on_a_branch(end) for end in walked.found):
+        return Resolution.NARROWED
     if len(walked.owners) + len(walked.functions) > 1:
         return Resolution.NARROWED
     return Resolution.RESOLVED
+
+
+def _none_on_a_branch(end: _Found) -> bool:
+    """Whether a path ends at a `None` read through a test not decided."""
+    return end[1] is None and str(end[3] or "").endswith(_NONE_ON_A_BRANCH)
 
 
 def _function(method: str) -> tuple[str, str]:
