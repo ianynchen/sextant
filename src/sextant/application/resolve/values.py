@@ -409,12 +409,16 @@ PATH_CAP = 256
 # measured (the instrumentation did not cover its walk).
 WALK_BUDGET = 25_000
 
-# The most positions one resolve works out inside one another. The real limit is Python's
-# recursion limit (about 1000 frames): a position costs about 8 frames, so 80 keeps about 640 and
-# leaves room for the callers. A chain longer than the stack was `RecursionError`, failing the
-# whole module (Home Assistant's `template`). Past it the position answers `non_enumerable`, as
-# past the budget. Corpus max depth, well under the cap: polar 44, dispatch 34, mealie 26,
-# redash 22, apollo-portal 22, ctfd 14.
+# The most levels one resolve works out inside one another: positions, and the bodies a value is
+# handed to whose windows are being read (`_window_entered`, R24). The real limit is Python's
+# recursion limit (about 1000 frames): a position costs about 8 frames, and so does a window
+# level (`_entered_window`, `Kept.get`, `_window_entered`, `_window`, `_events`,
+# `_handed_events`, `_handed_to`, `_window_at`), so 80 levels keep about 640 and leave room for
+# the callers. A chain longer than the stack was `RecursionError`, failing the whole module
+# (Home Assistant's `template`; then 62 positions with 66 window levels beside them, 982 frames,
+# when the window levels were not counted). Past it the position or window answers
+# `non_enumerable`, as past the budget. Corpus max depth in positions, well under the cap: polar 44,
+# dispatch 34, mealie 26, redash 22, apollo-portal 22, ctfd 14.
 DEPTH_CAP = 80
 
 # The types nothing can change through a reference to them (spec 2026-11-02 rule 3): the
@@ -4544,6 +4548,9 @@ class _Walk:
         # The positions each compute in progress has entered, innermost last, its own first:
         # the `D` an answer resting on `_open` is kept with (`Kept`).
         self._entered: list[set[_Position]] = []
+        # The entered windows the current path is inside (`_window_entered`): each is a level
+        # of the stack as a position is, so `DEPTH_CAP` counts both (R24).
+        self._window_levels = 0
         # What a body does to the parameter a value was handed to (`_entered_window`), per
         # `(callee, parameter)`: entering one again while it is read is `cycle`. An answer
         # holding a `cycle` is not kept, for `_open`'s reason above.
@@ -4593,7 +4600,7 @@ class _Walk:
         still being worked out is true of this path only, and is kept provisionally with the
         back edges it rests on and the positions it entered (`Kept`)."""
         self._computes += 1
-        if self._computes > WALK_BUDGET or len(self._entered) >= DEPTH_CAP:
+        if self._computes > WALK_BUDGET or self._depth() >= DEPTH_CAP:
             self._cuts += 1
             return _only(trail, _unresolved(NON_ENUMERABLE)), False
         call = frames[-1] if frames else None
@@ -4627,6 +4634,10 @@ class _Walk:
         if unresolved_back_edges:
             return reached, (frozenset(unresolved_back_edges), frozenset(entered))
         return reached, True
+
+    def _depth(self) -> int:
+        """How many levels deep the current path is: positions and entered windows (`DEPTH_CAP`)."""
+        return len(self._entered) + self._window_levels
 
     def _rests(self, back: frozenset[_Position], entered: frozenset[_Position]) -> None:
         """A provisional answer taken from `Kept`: the position asking rests on its back edges
@@ -6064,9 +6075,17 @@ class _Walk:
         )
 
     def _window_entered(self, callee: str, parameter: int) -> tuple[tuple[_Window, ...], bool]:
-        """`_entered_window`'s reading of `callee`, kept where it holds no `cycle`."""
+        """`_entered_window`'s reading of `callee`, kept where it holds no `cycle` and nothing
+        below it was cut. Past `DEPTH_CAP` the window is one path ending `non_enumerable`, as a
+        position past it is (R24)."""
+        if self._depth() >= DEPTH_CAP:
+            self._cuts += 1
+            return (((), NON_ENUMERABLE),), False
+        cuts = self._cuts
+        self._window_levels += 1
         found = self._window(callee, (_PARAMETER, parameter), -1, None, in_body=True)
-        return found, all(outcome != CYCLE for _, outcome in found)
+        self._window_levels -= 1
+        return found, self._cuts == cuts and all(outcome != CYCLE for _, outcome in found)
 
     def _accessor(self, site_key: tuple[str, int]) -> bool:
         """Whether a call made ON a value is an accessor: it takes no argument and hands back
