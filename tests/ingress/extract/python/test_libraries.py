@@ -137,6 +137,40 @@ def test_reexported_name_resolves_to_defining_symbol(tmp_path: Path):
     assert "fastapi/APIRouter#" not in library
 
 
+def test_a_reexported_class_named_as_a_package_in_another_case_is_the_class(tmp_path: Path):
+    """`from slackish import App` where `slackish/__init__.py` re-exports `App` from the
+    package `slackish/app` (slack_bolt's shape): on a file system that ignores case (macOS),
+    the folder `slackish/app` must not be found as the submodule `slackish/App`. The name is
+    the class it re-exports (R32)."""
+    slackish = _install(
+        tmp_path / "site",
+        "slackish",
+        "1.0.0",
+        {
+            "slackish/__init__.py": "from .app import App\n",
+            "slackish/app/__init__.py": "from .app import App\n",
+            "slackish/app/app.py": "class App:\n    def dispatch(self, r):\n        return r\n",
+            "slackish/py.typed": "",
+        },
+    )
+
+    _, tree = _scan(
+        tmp_path,
+        {"app/main.py": "from slackish import App\ndef handler(a: App):\n    return a\n"},
+        (slackish,),
+    )
+
+    (handler,) = [
+        fact
+        for _, _, facts in tree
+        for fact in facts
+        if isinstance(fact, SymbolFact)
+        and bare_descriptor(fact.symbol).startswith("app/main#handler")
+    ]
+    assert handler.signature is not None
+    assert handler.signature.parameters[0].type.symbol == "slackish/app/app/App#"
+
+
 def test_uninstalled_library_has_no_symbols_and_is_reported(tmp_path: Path):
     """A declared library missing from the environment gives no symbols, so the name
     stays as its import line writes it, and the detector says why."""

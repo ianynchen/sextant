@@ -293,8 +293,9 @@ class Libraries:
         # The modules whose names are being bound: not in `_tables` yet, and not read again.
         self._binding: set[str] = set()
         self._tables: OrderedDict[str, _Table | None] = OrderedDict()
-        # The file names in each folder a module was looked for in, read once.
-        self._listings: dict[Path, frozenset[str]] = {}
+        # The file names, and the folder names, in each folder a module was looked for in, read
+        # once.
+        self._listings: dict[tuple[Path, bool], frozenset[str]] = {}
         # A library's own files are read for the environment's Python (ruling R22).
         self._index = ModuleIndex(frozenset(), self, versions=self._version_tests)
         # Each library module's own `symbol` facts, read once: where a header's construct
@@ -1574,17 +1575,26 @@ class Libraries:
         return found
 
     def _is_file(self, path: Path) -> bool:
-        """Whether `path` is a file, its name matched exactly: on a file system that
-        ignores case (macOS), `Child.py` must not find `child.py`."""
+        """Whether `path` is a file, its name and its folder's name matched exactly: on a
+        file system that ignores case (macOS), `Child.py` must not find `child.py`, and
+        `slack_bolt/App/__init__.py` must not find the package `slack_bolt/app` (R32)."""
         folder = path.parent
-        if folder not in self._listings:
+        return path.name in self._names(folder, files=True) and folder.name in self._names(
+            folder.parent, files=False
+        )
+
+    def _names(self, folder: Path, *, files: bool) -> frozenset[str]:
+        """The names of `folder`'s files, or of its folders, as the file system spells them."""
+        if (folder, files) not in self._listings:
             try:
-                self._listings[folder] = frozenset(
-                    entry.name for entry in folder.iterdir() if entry.is_file()
+                self._listings[(folder, files)] = frozenset(
+                    entry.name
+                    for entry in folder.iterdir()
+                    if (entry.is_file() if files else entry.is_dir())
                 )
             except OSError:
-                self._listings[folder] = frozenset()
-        return path.name in self._listings[folder]
+                self._listings[(folder, files)] = frozenset()
+        return self._listings[(folder, files)]
 
     def _available(self, module: str, provider: _Provider) -> bool:
         """Whether the environment's Python has a standard library module (typeshed's
