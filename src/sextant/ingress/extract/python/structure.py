@@ -49,6 +49,7 @@ from sextant.ingress.extract.python.calls import (
     Scope,
     arms,
     dict_construction,
+    function_type,
     is_stub_body,
     own_return_type,
 )
@@ -584,7 +585,9 @@ class _Writer(BodyReader):
         if nested:
             self._method_known(descriptor, scope.owner, name)
         made_function = self._closure(node, descriptor, scope)
-        applied = self._apply(callees, made_function, scope)
+        generic = scope.types.with_type_parameters(node.type_params)
+        written = None if node.returns is None else own_return_type(node.returns, generic)
+        applied = self._apply(callees, made_function, scope, function_type(written))
         self._bind_nested(node.name, applied, scope)
         if not nested and holds_decorated_value(node, scope.types.lookup, self._context.index):
             # `f = dec(f)` (design 2026-11-06-reading-decorators §3e): the name is a field of
@@ -593,7 +596,6 @@ class _Writer(BodyReader):
         if not nested and not in_class:
             self._module_write(node.name, applied, scope)
         receiver_taken = in_class and not is_static
-        generic = scope.types.with_type_parameters(node.type_params)
         self._symbol(
             descriptor,
             kind,

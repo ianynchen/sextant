@@ -618,11 +618,13 @@ def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | No
 def parameter_mapping(instance: TypeRef, shape: ClassShape) -> dict[str, TypeRef]:
     """What a type written for a class gives each of its type parameters: its arguments by
     position. A tuple is the typing specification's own case: `tuple[A, B]` is a sequence of
-    `A | B`. Arguments that do not match the parameters fill none (a bare `list` is
-    `list[Any]`)."""
+    `A | B`. Fewer arguments than parameters fill the first ones: the rest take their
+    defaults (PEP 696, `_lru_cache_wrapper[_T]` of `Generic[_T_co, _CacheArgT_contra =
+    Hashable]`), which are not read, so they stay unfilled. More fill none, and so does none
+    (a bare `list` is `list[Any]`)."""
     arguments = list(instance.arguments)
-    if len(arguments) == len(shape.parameters):
-        return dict(zip(shape.parameters, arguments, strict=True))
+    if 0 < len(arguments) <= len(shape.parameters):
+        return dict(zip(shape.parameters, arguments, strict=False))
     if instance.symbol == TUPLE and len(shape.parameters) == 1 and arguments:
         joined = _union(list(arguments))
         return {} if joined is None else {shape.parameters[0]: joined}

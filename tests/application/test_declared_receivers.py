@@ -768,3 +768,90 @@ def test_a_field_read_on_an_object_from_outside_is_its_parameters_written_type(t
     ]
     assert [b.slots[0].reason for b in resolve_site(workspace, dict(row))] == ["external"]
     workspace.close()
+
+
+# -- written types, part 2 (plan 2026-12-06 Task 9: A3, A5, A4) ----------------------------
+
+_G = "app/b#g(sig_dd69782a)."
+
+
+def test_a_library_decorator_factory_keeps_the_return(tmp_path: Path):
+    """A3 (a): typeshed writes `lru_cache(maxsize) -> Callable[[Callable[..., _T]],
+    _lru_cache_wrapper[_T]]` and `_lru_cache_wrapper[_T].__call__ -> _T`: the decorated
+    `client`'s written `-> Session` fills `_T`, so `client()` is a `Session`. The file that
+    reads the decorator's signature writes the owner itself (`compiler`). (Another file's
+    call of `client` is not read: no fact carries the library decorator's signature.)"""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "import functools\n@functools.lru_cache(maxsize=1)\n"
+            "def client() -> Session:\n    ...\n"
+            "def h():\n    client().get('u')\n"
+        },
+    )
+    site = _site(workspace, "app/a#h(sig_dd69782a).", "get")
+    (row,) = [r for r in workspace.query("call_sites") if (r["caller"], r["ordinal"]) == site]
+    assert row["owner"] == _SESSION
+    assert [str(e["callee"]) for e in _edges(workspace, site)] == [
+        _PREFIX + "app/a/Session#get(sig_dd69782a)."
+    ]
+    workspace.close()
+
+
+def test_a_project_decorator_factory_keeps_the_return(tmp_path: Path):
+    """A3 (b) and A5: `singleton(key)` is written to return a decorator `(f: Callable[P, T])
+    -> Callable[P, T]`; the decorated `client`'s written `-> Session` fills `T`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "from typing import Callable\n"
+            "def singleton(key):\n"
+            "    def deco[**P, T](f: Callable[P, T]) -> Callable[P, T]:\n"
+            "        return f\n"
+            "    return deco\n"
+            "@singleton('k')\ndef client() -> Session:\n    return make()\n",
+            "b.py": "from app.a import client\ndef g():\n    client().get('u')\n",
+        },
+    )
+    site = _site(workspace, _G, "get")
+    assert [owner for owner, _, _ in _rows(workspace, site)] == [_SESSION]
+    assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
+    workspace.close()
+
+
+def test_a_module_function_type_variable_is_filled(tmp_path: Path):
+    """A5: `first[T](xs: list[T]) -> T` given a `list[Session]` gives a `Session`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "def first[T](xs: list[T]) -> T:\n    return unknown(xs)\n",
+            "b.py": "from app.a import first, Session\ndef g():\n    first([Session()]).get('u')\n",
+        },
+    )
+    site = _site(workspace, _G, "get")
+    assert [owner for owner, _, _ in _rows(workspace, site)] == [_SESSION]
+    assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
+    workspace.close()
+
+
+def test_a_function_called_through_a_value_gives_its_written_return(tmp_path: Path):
+    """A4: `f = make_client; f()` runs `make_client`, whose written `-> Session` is the
+    result's type where its body gives none. A `@contextmanager` function keeps its value
+    model: its call gives the manager, never the body's (wrongly) written `-> Session`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "import contextlib\n"
+            "def make_client() -> Session:\n    return unknown()\n"
+            "@contextlib.contextmanager\ndef opened() -> Session:\n    yield unknown()\n",
+            "b.py": "from app.a import make_client, opened\n"
+            "def g():\n    f = make_client\n    f().get('u')\n"
+            "def k():\n    opened().get('u')\n",
+        },
+    )
+    site = _site(workspace, _G, "get")
+    assert [owner for owner, _, _ in _rows(workspace, site)] == [_SESSION]
+    assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
+    managed = _site(workspace, "app/b#k(sig_dd69782a).", "get")
+    assert _SESSION not in [owner for owner, _, _ in _rows(workspace, managed)]
+    workspace.close()

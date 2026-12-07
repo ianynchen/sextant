@@ -268,8 +268,16 @@ type is known")**: the written parameter type replaces each open caller path ins
 beside it, so a field written from a typed parameter is typed with no caller, as the scanner
 types a direct read of the parameter; a written return replaces every path the body leaves with
 no type, `external` (OI-222's object from outside) included, and holds through a decorator
-written to return what it takes (`def d[F](f: F) -> F`); and a `merge` with no root holds what
-each candidate holds. **A merge a Python test chose between** (`a or b`, `a and b`, `x if c else
+whose written signature, its type variables filled by the function it takes, gives a callable
+whose call gives that return (`def d[F](f: F) -> F`, `(f: Callable[P, T]) -> Callable[P, T]`,
+a factory's `singleton(key)(f)` whose call returns such a `d`; `_Walk._kept_return`, design
+2026-12-03 A3 (b)); a function's own type variables are filled by the call's arguments as they
+are written there (an object built, a class, a function as `Callable[R]`, a list display of one
+class; `_Walk._solved`, A5) by the one rule the scanner fills a library call's by
+(`domain/type_solving.py`); a call of a function value (R29) takes the written return of the
+`def` it reaches, except where a value model's `result_calls` wrapper stands for it
+(`contextmanager`'s call gives the manager; `_Walk._wrapped`, A4); and a `merge` with no root
+holds what each candidate holds. **A merge a Python test chose between** (`a or b`, `a and b`, `x if c else
 y`, a name set in both arms of an `if`; D00 §5 `candidates[].guards`, design 2026-12-03 §4c.1,
 `_Walk._chosen_under_tests`) is read per candidate for every reader, values and owners alike:
 each candidate on its own path where its tests hold (ruling R2 per caller path, `_tested`), a

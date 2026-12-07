@@ -66,7 +66,7 @@ A call's owner is the type the code writes for its receiver (design
 import ast
 import builtins
 import string
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
@@ -94,6 +94,7 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
+from sextant.domain.type_solving import CALLABLE_TYPE, solve_type_variables
 from sextant.ingress.extract.python.flow import Flow
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -1626,12 +1627,20 @@ class BodyReader:
         """Python reads every decorator expression top to bottom before the definition."""
         return [self._decorator(decorator, scope) for decorator in node.decorator_list]
 
-    def _apply(self, callees: list[Callee], decorated: CallArgument, scope: Scope) -> CallArgument:
+    def _apply(
+        self,
+        callees: list[Callee],
+        decorated: CallArgument,
+        scope: Scope,
+        typed: TypeRef | None = None,
+    ) -> CallArgument:
         """Then it applies them from the bottom up, each to the result of the one below
-        it. The last result is what the name holds."""
+        it. The last result is what the name holds. `typed` is the type of what the first
+        one takes, where it is known (a function's: `Callable[R]`, `R` its written return)."""
         current = decorated
         for callee in reversed(callees):
-            current = self._invoke(callee, [current], scope)
+            current = self._invoke(callee, [current], scope, types=[typed])
+            typed = _known_type(current, scope)
         return current
 
     def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:
@@ -1841,6 +1850,16 @@ class BodyReader:
                 if target.kind == "variable":
                     typed = self._module_type(target)
                     receiver = scope.body.value_id()
+                    if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
+                        # The name holds an instance of a generic class: its `__call__`,
+                        # with the instance's type arguments.
+                        return Callee(
+                            _target(typed.symbol, CALL),
+                            "virtual",
+                            receiver,
+                            receiver_field=_field_of(target),
+                            typed=typed,
+                        )
                     if isinstance(typed, TypeRef):
                         # The name holds the class `X` (a written `type[X]`): calling it
                         # constructs `X` or a subclass, as `cls()` does (R37).
@@ -1998,7 +2017,7 @@ class BodyReader:
             return TypeRef(symbol=owner)
         if owner is None and callee.target.name == CALL and callee.receiver is not None:
             called = scope.body.callables.get(callee.receiver)
-            given = None if called is None else _call_gives(called, arguments, scope)
+            given = None if called is None else _call_gives(called, arguments, scope, types)
             return TypeRef(symbol=given) if isinstance(given, str) else given
         constructed = self._constructed(callee, arguments, types, unpacked=unpacked)
         if constructed is not None:
@@ -2733,6 +2752,8 @@ class BodyReader:
                 return True
             if owner_of(read) == type_symbol(Target(self._context.here)):
                 typed = self._module_answer(member_name(read))
+        if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
+            typed = typed.symbol
         return typed == _LITERAL_CLASSES[ast.List]
 
     def _lambda(self, node: ast.Lambda, scope: Scope) -> CallArgument:
@@ -3012,7 +3033,11 @@ class BodyReader:
         """The type of a value the code passes on, where the scanner knows it: the type
         written for the name, else the type of what produced the value."""
         declared = self._declared(node, scope) if isinstance(node, ast.Name) else None
-        return declared or _known_type(value, scope)
+        found = declared or _known_type(value, scope)
+        if found is None and value.kind == "lambda" and value.symbol is not None:
+            # A function of the module, as the callable it is (`type_solving`).
+            return function_type(self._project_return(str(value.symbol)))
+        return found
 
     # -- iteration and subscripts (OI-324) ---------------------------------------------
 
@@ -3259,6 +3284,11 @@ class BodyReader:
         read from another module-level name of this file (`alias = module`) has that name's
         type, settled by the same readings."""
         typed = _type_of(value, scope)
+        known = _known_type(value, scope)
+        if isinstance(typed, str) and known is not None and known.symbol == typed:
+            # A generic instance keeps its type arguments (`_lru_cache_wrapper[Session]`): a
+            # call on the name fills the class's type variables with them.
+            typed = known if known.arguments else typed
         if typed is None and value.kind == "unresolved" and value.source is not None:
             # A call of a `def` that declares `-> X` gives an `X` (OI-444).
             typed = _class_of(scope.body.declared.get(value.source))
@@ -3383,18 +3413,32 @@ def _parts(value: CallArgument, targets: list[ast.expr], scope: Scope) -> list[T
 
 
 def _call_gives(
-    called: CallableType, arguments: list[CallArgument], scope: Scope
+    called: CallableType,
+    arguments: list[CallArgument],
+    scope: Scope,
+    types: Sequence[TypeRef | None] = (),
 ) -> "ModuleType | None":
-    """What a call of `Callable[[P, ...], R]` gives: `R` where it is a class; where `R` is
-    a type variable, the type of the positional argument whose parameter is that
+    """What a call of `Callable[[P, ...], R]` gives: `R` where it is a class, its type
+    variables filled by the positional arguments' types where each is (a decorator factory's
+    `_lru_cache_wrapper[_T]` from the function's written return, `type_solving`); where `R`
+    is a type variable, the type of the positional argument whose parameter is that
     variable. None where neither is known (`Callable[[FC], FC]` applied to a function)."""
     result = called.returns.symbol
+    unknown = any(argument.keyword == _UNPACKED_POSITIONAL for argument in arguments)
+    positional = [argument for argument in arguments if argument.keyword is None]
     if names_a_type(result):
-        return result if result not in (ANY, UNION) else None
-    if any(argument.keyword == _UNPACKED_POSITIONAL for argument in arguments):
+        if result in (ANY, UNION):
+            return None
+        solved = (
+            {}
+            if unknown or not called.returns.arguments
+            else solve_type_variables(called.parameters or (), list(types)[: len(positional)])
+        )
+        filled = substitute(called.returns, solved) if solved else None
+        return filled if filled is not None and filled.arguments else result
+    if unknown:
         # Where each later argument lands is not known.
         return None
-    positional = [argument for argument in arguments if argument.keyword is None]
     for parameter, argument in zip(called.parameters or (), positional, strict=False):
         if parameter.symbol == result:
             return _type_of(argument, scope)
@@ -3586,6 +3630,14 @@ def _hinted(value: CallArgument, scope: Scope) -> TypeRef | None:
     if value.kind == "unresolved" and value.source is not None:
         return scope.body.declared.get(value.source)
     return None
+
+
+def function_type(returned: TypeRef | None) -> TypeRef | None:
+    """A function's value as the callable it is, `Callable[R]`, where the return `R` its
+    `def` writes names a class (`type_solving.solve_type_variables` reads it); None
+    otherwise."""
+    held = _a_class(returned)
+    return None if held is None else TypeRef(symbol=CALLABLE_TYPE, arguments=[held])
 
 
 def _a_class(typed: TypeRef | None) -> TypeRef | None:

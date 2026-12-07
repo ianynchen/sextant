@@ -88,6 +88,7 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
+from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -815,56 +816,32 @@ class Libraries:
         scope: TypeScope,
     ) -> dict[str, TypeRef]:
         """A function's own type variables, each the type of the argument whose parameter
-        writes it: the parameter itself (`x: _T`), or a class of the argument's lookup
-        order (`Iterable[_T]` for a `list[User]`). A variable two arguments fill
-        differently is left unfilled."""
-        found: dict[str, TypeRef] = {}
-        clashes: set[str] = set()
+        writes it (`type_solving.solve_type_variables`, the one rule the resolver applies
+        too)."""
+        parameters: list[TypeRef] = []
+        arguments: list[TypeRef] = []
         for position, annotation in bound.items():
             typed = _type_at(argument_types, position)
             if typed is None or annotation is None:
                 continue
             written = type_ref(annotation, scope)
             if written is not None:
-                self._match(self._unimported(written), typed, found, clashes, _DEPTH)
-        return {name: typed for name, typed in found.items() if name not in clashes}
+                parameters.append(self._unimported(written))
+                arguments.append(typed)
+        return dict(solve_type_variables(parameters, arguments, as_base=self._as_base))
 
-    def _match(
-        self,
-        written: TypeRef,
-        actual: TypeRef,
-        found: dict[str, TypeRef],
-        clashes: set[str],
-        depth: int,
-    ) -> None:
-        if depth == 0 or actual.symbol in (ANY, UNION):
-            return
-        if not names_a_type(written.symbol):
-            bare = actual.model_copy(update={"nullable": None, "nullable_resolution": None})
-            if found.setdefault(written.symbol, bare) != bare:
-                clashes.add(written.symbol)
-            return
-        if not written.arguments:
-            return
-        if written.symbol == actual.symbol == _TYPE_OF and len(written.arguments) == 1:
-            # `type[_T]` given the class object `type[C]` is `_T = C` (the typing
-            # specification); typeshed's `type` writes no parameter to read it through.
-            if len(actual.arguments) == 1:
-                self._match(written.arguments[0], actual.arguments[0], found, clashes, depth - 1)
-            return
+    def _as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
+        """`actual` as the class `base` of its lookup order, its type parameters filled by
+        `actual`'s type arguments; None where the order is not read or lacks `base`."""
         order = self.hierarchy.order(actual.symbol)
         shape = self.shape_of(actual.symbol)
         if order is None or shape is None:
-            return
+            return None
         given = parameter_mapping(actual, shape)
         for entry in order:
-            if entry.symbol != written.symbol:
-                continue
-            filled = substitute(entry, given)
-            if filled is not None and len(filled.arguments) == len(written.arguments):
-                for part, held in zip(written.arguments, filled.arguments, strict=True):
-                    self._match(part, held, found, clashes, depth - 1)
-            return
+            if entry.symbol == base:
+                return substitute(entry, given)
+        return None
 
     def _unimported(self, written: TypeRef) -> TypeRef:
         """`written` with each type variable another library module defines, which the

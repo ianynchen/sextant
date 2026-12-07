@@ -151,6 +151,7 @@ from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.domain.config_keys import carries_expression
+from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
@@ -167,6 +168,7 @@ from sextant.domain.symbols import (
     with_descriptor,
     with_method_name,
 )
+from sextant.domain.type_solving import CALLABLE_TYPE, CALLABLE_TYPES, solve_type_variables
 
 # §1d's CLOSED vocabulary. Each names a different thing a reader can act on, which is the
 # whole point of having six words where today there is one: COVERAGE can say "we cannot
@@ -3920,6 +3922,53 @@ def _substituted(
     return written
 
 
+def _same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """Whether two written types name the same type, type arguments and all."""
+    if one.get("symbol") != other.get("symbol"):
+        return False
+    first, second = one.get("arguments") or [], other.get("arguments") or []
+    return len(first) == len(second) and all(
+        _same_type(a, b) for a, b in zip(first, second, strict=True)
+    )
+
+
+def _argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any]) -> TypeRef | None:
+    """The type of an argument of a call in `method` as it is written there, for filling the
+    callee's own type variables (`_Walk._solved`): an object constructed (`Session()`, also
+    the static call that names another file's class, read as the construction it is) or a
+    class named (read as its class, as `read_class_object` reads `type[X]`); a function, as
+    the callable it is (`Callable[R]`, `R` its written return); a list or tuple display of
+    objects of one class, as that container of it. None for any other value."""
+    kind, symbol = argument.get("kind"), argument.get("symbol")
+    if kind in ("instance", "class") and isinstance(symbol, str) and is_type_descriptor(symbol):
+        return TypeRef(symbol=symbol)
+    source = argument.get("source")
+    if kind == UNRESOLVED and source is not None:
+        made = index.producers.get((method, int(str(source))), ())
+        row = index.sites.get((method, min(made))) if made else None
+        if (
+            row is not None
+            and row["name"] == _INIT
+            and row.get("invoke_kind") == "special"
+            and row.get("owner") is not None
+        ):
+            return TypeRef(symbol=str(row["owner"]))
+        return None
+    if kind == "lambda" and isinstance(symbol, str):
+        returned = index.declared_returns.get(bare_descriptor(symbol))
+        if returned is None:
+            return None
+        return TypeRef(symbol=CALLABLE_TYPE, arguments=[TypeRef.model_validate(returned)])
+    if kind == "array" and isinstance(symbol, str):
+        held = {
+            None if typed is None or typed.arguments else typed.symbol
+            for typed in (_argument_type(index, method, e) for e in argument.get("elements") or [])
+        }
+        if len(held) == 1 and None not in held:
+            return TypeRef(symbol=symbol, arguments=[TypeRef(symbol=str(held.pop()))])
+    return None
+
+
 def declared_classes_of(index: ValueIndex, written: Mapping[str, Any]) -> tuple[str, ...]:
     """`_declared_classes` over `index`'s dispatch, kept per written reference for as long as
     the index lives (`ValueIndex.declared_memo`): the type reader asks it of one declaration on
@@ -6881,10 +6930,16 @@ class _Walk:
                         entered = True
                         inner = frames + ((callee, (method, ordinal)),)
                         for ran in self._ran(entry, callee, merged, inner, returned=True):
+                            read = self._entry(
+                                entry, callee, (_RETURN_OF, callee, return_ordinal), ran, inner
+                            )
+                            # The value called IS that `def`'s function, so its written return
+                            # is the call's type (A4), unless a value model's wrapper stands
+                            # for it (`result_calls`: `contextmanager`'s call is the manager).
                             reached.extend(
-                                self._entry(
-                                    entry, callee, (_RETURN_OF, callee, return_ordinal), ran, inner
-                                )
+                                read
+                                if self._wrapped(path)
+                                else self._typed_returns(read, site, callee, through_value=True)
                             )
                 if not entered:
                     # A body that states no return this path can enter (none written, or every
@@ -6967,24 +7022,41 @@ class _Walk:
             )
         return (Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, declared=True),)
 
+    def _wrapped(self, path: _Trail) -> bool:
+        """Whether `path` read its function value through a call a value model states runs
+        its argument (`result_calls`): the value stands for a wrapper, not the `def`."""
+        for step in path:
+            if step.context[0] != _PASSED:
+                continue
+            row = self._index.sites.get((str(step.context[1]), int(str(step.context[2]))))
+            stated = None if row is None else self._index.stated_of(row)
+            if stated is not None and stated[0] == _RESULT_CALLS:
+                return True
+        return False
+
     def _typed_returns(
         self,
         reached: tuple[_Reached, ...],
         site: tuple[str, int],
         callee: str,
         owner: str | None = None,
+        *,
+        through_value: bool = False,
     ) -> tuple[_Reached, ...]:
         """For the type reader, each return path of `callee` the body answers with no type
         answered instead with the type the method declares (`_declared_answers`), an
         `external` path too (ruled 2026-12-02: a written return is the result's type): the
         body's own answer stays wherever it names a type, a function or `None`. Every other reader
-        gets `reached` as it is. Only a call that names the method takes its declaration: a
-        `__call__` that reaches a function's body through a value (a wrapper a decorator made,
-        ruling R29) gives what the wrapper returns, which the function does not declare."""
+        gets `reached` as it is. A call that names the method takes its declaration; so does a
+        `__call__` that reaches the function's body through a value (`through_value`, A4: the
+        value called is that `def`'s function, ruling R29): a wrapper a decorator made is the
+        wrapper's `def`, whose own written return applies."""
         if not self._declared_types:
             return reached
         row = self._index.sites.get(site)
-        if row is None or str(row["name"]) != method_name(bare_descriptor(callee)):
+        if row is None or (
+            not through_value and str(row["name"]) != method_name(bare_descriptor(callee))
+        ):
             return reached
         found: list[_Reached] = []
         for path, answer in reached:
@@ -7004,7 +7076,7 @@ class _Walk:
                 continue
             named = owner if owner is not None else row.get("owner")
             declared = self._declared_answers(
-                row, None if named is None else str(named), bare_descriptor(callee)
+                row, None if named is None else str(named), bare_descriptor(callee), callee
             )
             # A written return is the result's type for the owner of a call (ruled
             # 2026-12-02): it replaces the open path, `external` included.
@@ -7028,13 +7100,18 @@ class _Walk:
         return _NONE not in members
 
     def _declared_answers(
-        self, row: Mapping[str, Any], owner: str | None, body: str | None
+        self,
+        row: Mapping[str, Any],
+        owner: str | None,
+        body: str | None,
+        callee: str | None = None,
     ) -> tuple[Answer, ...]:
         """The types a call's result is DECLARED to be, for the type reader: what `body`
-        (the method a return path came from) declares, else what the method the call names
-        on `owner` declares (its lookup order's first declaration). One answer per class of a
-        written union; none where the type names no class: `Any`, the root type, `None`, a
-        type variable left unfilled, a type the file did not name."""
+        (the method a return path came from, `callee` with its coordinates) declares, its
+        own type variables filled by the call's arguments (`_solved`), else what the method
+        the call names on `owner` declares (its lookup order's first declaration). One answer
+        per class of a written union; none where the type names no class: `Any`, the root
+        type, `None`, a type variable left unfilled, a type the file did not name."""
         dispatch = self._index.dispatch
         if not self._declared_types or dispatch is None:
             return ()
@@ -7042,6 +7119,8 @@ class _Walk:
         written = None if body is None else self._index.declared_returns.get(body)
         if written is not None and body is not None and owner is not None:
             written = self._mapped(written, owner, owner_of(body))
+        if written is not None and callee is not None:
+            written = self._solved(written, row, callee)
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
             if declaring is not None:
@@ -7096,17 +7175,28 @@ class _Walk:
 
     def _keeps_type(self, decorated: str) -> bool:
         """Whether every write of the decorated name `decorated` is a decorator call whose
-        decorator is written to return the type of what it takes (`def d[F](f: F) -> F`,
-        ruled 2026-12-02), applied to the function or to another such call: the function's
-        own declaration still describes the name's call."""
+        decorator's written signature, its type variables filled by what it takes (ruled
+        2026-12-02; `type_solving`), gives a callable whose call gives what the function
+        declares (`def d[F](f: F) -> F`, `def d[**P, T](f: Callable[P, T]) -> Callable[P,
+        T]`, a factory's `singleton(key)(f)` returning such a `d`), applied to the function or
+        to another such call: the function's own declaration still describes the name's
+        call."""
         if self._index.writers.get(decorated) or self._index.constants.get(decorated):
             return False
         produced = self._index.produced.get(decorated, ())
         return bool(produced) and all(
-            self._keeping_call(writer, entry) for writer, entry in produced
+            self._kept_return(writer, entry) is not None for writer, entry in produced
         )
 
-    def _keeping_call(self, method: str, entry: Mapping[str, Any]) -> bool:
+    def _kept_return(self, method: str, entry: Mapping[str, Any]) -> Mapping[str, Any] | None:
+        """What a call of the value `entry` gives where every decorator call that made it
+        keeps it: a function's written return, or what a decorator call on a value that
+        keeps one gives, where its written signature gives the same. None for anything
+        else."""
+        if entry.get("kind") == "lambda":
+            return self._index.declared_returns.get(bare_descriptor(str(entry.get("symbol"))))
+        if entry.get("kind") != UNRESOLVED:
+            return None
         source = entry.get("source")
         ordinals = () if source is None else self._index.producers.get((method, int(source)), ())
         site = None if not ordinals else self._index.sites.get((method, min(ordinals)))
@@ -7115,22 +7205,87 @@ class _Walk:
         callees = () if site is None else self._index.callees.get((method, min(ordinals)), ())
         arguments = [] if site is None else site.get("arguments") or []
         if not callees or len(arguments) != 1:
-            return False
+            return None
+        (argument,) = arguments
+        given = self._kept_return(method, argument)
+        if given is None:
+            return None
+        taken = TypeRef(symbol=CALLABLE_TYPE, arguments=[TypeRef.model_validate(given)])
         for callee in callees:
             written = self._index.declared_returns.get(bare_descriptor(callee))
-            taken = self._index.declared_parameters.get((callee, 0))
-            variable = None if written is None else written.get("symbol")
-            if (
-                not isinstance(variable, str)
-                or is_type_descriptor(variable)
-                or taken is None
-                or taken.get("symbol") != variable
-            ):
-                return False
-        (argument,) = arguments
-        return argument.get("kind") == "lambda" or (
-            argument.get("kind") == UNRESOLVED and self._keeping_call(method, argument)
+            parameter = self._index.declared_parameters.get((callee, 0))
+            if written is None or parameter is None:
+                return None
+            solved = {
+                name: typed.model_dump(exclude_none=True)
+                for name, typed in solve_type_variables(
+                    [TypeRef.model_validate(parameter)], [taken]
+                ).items()
+            }
+            # The decorator's result, and what calling it gives: a callable's last argument.
+            made = _substituted(written, solved)
+            held = made.get("arguments") or []
+            gives = (
+                _substituted(held[-1], solved)
+                if made.get("symbol") in CALLABLE_TYPES and held
+                else None
+            )
+            if gives is None or not _same_type(gives, given):
+                return None
+        return given
+
+    def _solved(
+        self, written: Mapping[str, Any], row: Mapping[str, Any], callee: str
+    ) -> Mapping[str, Any]:
+        """`written`, the return `callee` declares, with the function's own type variables
+        filled by the types of the call's arguments (A5, `type_solving`, the scanner's rule):
+        `def first[T](xs: list[T]) -> T` called with `[Session()]` gives a `Session`. An
+        argument's type is what it is written as here (`_argument_type`)."""
+        if is_type_descriptor(str(written.get("symbol"))) and not written.get("arguments"):
+            return written
+        parameters = self._index.call_parameters.get(callee)
+        arguments = row.get("arguments") or []
+        if not parameters or not arguments:
+            return written
+        written_parameters: list[TypeRef] = []
+        actual: list[TypeRef] = []
+        for position, slot in enumerate(parameter_slots(arguments, parameters)):
+            declared = self._index.declared_parameters.get((callee, position))
+            typed = (
+                None
+                if slot == UNFILLED
+                else _argument_type(self._index, str(row["caller"]), arguments[slot])
+            )
+            if declared is not None and typed is not None:
+                written_parameters.append(TypeRef.model_validate(declared))
+                actual.append(typed)
+        solved = solve_type_variables(written_parameters, actual, as_base=self._as_base)
+        if not solved:
+            return written
+        return _substituted(
+            written, {name: typed.model_dump(exclude_none=True) for name, typed in solved.items()}
         )
+
+    def _as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
+        """`actual` as the class `base` of its lookup order, `base`'s type parameters filled
+        through `actual`'s written parents (`_mapping`) and its own type arguments; None where
+        `base` is not one of them or a parameter is left unfilled."""
+        if actual.symbol == base:
+            return actual
+        mappings = self._mapping(actual.symbol)
+        through = None if mappings is None else mappings.get(base)
+        parameters = self._index.class_parameters.get(base, ())
+        own_parameters = self._index.class_parameters.get(actual.symbol, ())
+        if through is None or not parameters or len(own_parameters) != len(actual.arguments):
+            return None
+        own = {
+            name: typed.model_dump(exclude_none=True)
+            for name, typed in zip(own_parameters, actual.arguments, strict=True)
+        }
+        filled = [_substituted(through[p], own) if p in through else None for p in parameters]
+        if any(f is None for f in filled):
+            return None
+        return TypeRef(symbol=base, arguments=[TypeRef.model_validate(f) for f in filled])
 
     def _through_receiver(
         self, site: tuple[str, int], trail: _Trail, frames: "_Frames"

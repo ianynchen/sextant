@@ -333,6 +333,24 @@ def test_an_argument_fills_a_functions_type_variable(tmp_path: Path):
     assert _owner_of(tree, "app/run#f", "bit_length") == ["builtins/int#"]
 
 
+def test_a_function_argument_fills_a_callable_parameters_type_variable(tmp_path: Path):
+    """A3 (a): a function passed for a parameter written `Callable[..., _T]` fills `_T` with
+    the return its `def` writes (`type_solving`). `functools.cache(f)` is a
+    `_lru_cache_wrapper[User]`; so is `lru_cache(maxsize=1)(f)`, through the callable the
+    factory returns; calling the name gives a `User`. A function that writes no return fills
+    nothing."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "import functools\n"
+        "@functools.cache\ndef one() -> User:\n    ...\n"
+        "@functools.lru_cache(maxsize=1)\ndef two() -> User:\n    ...\n"
+        "@functools.lru_cache(maxsize=1)\ndef three():\n    ...\n"
+        "def f():\n    one().save()\n    two().save()\n    three().save()\n",
+    )
+
+    assert _owner_of(tree, "app/run#f", "save") == [USER, USER, None]
+
+
 def test_a_heterogeneous_tuple_indexed_by_a_literal_gives_that_position(tmp_path: Path):
     tree = _scan(
         tmp_path,
