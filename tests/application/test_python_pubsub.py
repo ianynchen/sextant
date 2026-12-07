@@ -642,11 +642,11 @@ def test_a_parameter_written_under_a_test_keeps_each_callers_path(tmp_path, libr
 def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_path, libraries):
     """`if a: ... ` and `if not b: ...` are not the two arms of one test: an object can hold
     neither write, so the class attribute stays what it holds there (`None`, a known value
-    read where both tests go the other way). The call is made on a client or on nothing, not
-    known which: `narrowed` (ruling R18 (c); before, `partial`, ruling R7)."""
-    assert _rows(
-        tmp_path,
-        libraries,
+    read where both tests go the other way). With both tests not decided the call is made on
+    a client or on nothing, not known which: `narrowed` (ruling R18 (c); before, `partial`,
+    ruling R7). `Processor(1, 2)` decides `a` true: the write runs on every object, the class
+    attribute is read on no path (ruling R22), and the row is `resolved`."""
+    program = (
         _IMPORT
         + "class Processor:\n"
         + "    publisher = None\n"
@@ -656,8 +656,15 @@ def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_
         + "        if not b:\n"
         + "            self.publisher = pubsub_v1.PublisherClient()\n"
         + "    def send(self, data):\n        self.publisher.publish('t', data)\n"
-        + "Processor(1, 2).send(b'x')\n",
+    )
+    assert _rows(
+        tmp_path / "open",
+        libraries,
+        program + "Processor(os.environ.get('A'), os.environ.get('B')).send(b'x')\n",
     ) == [("outbound", "t", "app/main/Processor#send", "narrowed")]
+    assert _rows(tmp_path / "decided", libraries, program + "Processor(1, 2).send(b'x')\n") == [
+        ("outbound", "t", "app/main/Processor#send", "resolved")
+    ]
 
 
 @pytest.mark.parametrize(
@@ -741,4 +748,22 @@ def test_a_lazy_getter_with_a_written_return_gives_its_type(tmp_path, libraries)
         + "        return self._p\n"
         + f"    def send(self, data):\n        self.publisher().publish('{_TOPIC}', data)\n"
         + "S().send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/S#send", "resolved")]
+
+
+def test_a_written_return_answers_a_field_none_under_a_test(tmp_path, libraries):
+    """Ruling R21: `self._p = None`, `if on: self._p = Client()` in the constructor, read by a
+    getter written `-> PublisherClient`. The written return is the type (ruled 2026-12-02), so
+    the field's `None` is not part of the answer: `resolved`."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class S:\n"
+        + "    def __init__(self, on):\n"
+        + "        self._p = None\n"
+        + "        if on:\n            self._p = pubsub_v1.PublisherClient()\n"
+        + "    def publisher(self) -> pubsub_v1.PublisherClient:\n        return self._p\n"
+        + f"    def send(self, data):\n        self.publisher().publish('{_TOPIC}', data)\n"
+        + "S(os.environ.get('X')).send(b'x')\n",
     ) == [("outbound", _TOPIC, "app/main/S#send", "resolved")]

@@ -1508,3 +1508,91 @@ def test_a_class_attribute_beside_a_constructor_write_under_a_test_is_narrowed(t
         ("a.example", "/p", "app/main/C#go", "narrowed"),
         ("b.example", "/q", "app/main/C#go", "narrowed"),
     ]
+
+
+_OVERRIDE = {
+    "constructor": (
+        "class C:\n"
+        "    def __init__(self, url=None) -> None:\n"
+        "        self.url = 'https://default.example/p'\n"
+        "        if url:\n"
+        "            self.url = url\n"
+    ),
+    "class-attribute": (
+        "class C:\n"
+        "    url = 'https://default.example/p'\n"
+        "    def __init__(self, url=None) -> None:\n"
+        "        if url:\n"
+        "            self.url = url\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("held", list(_OVERRIDE))
+def test_an_optional_override_parameter_not_decided_gives_two_narrowed_rows(
+    tmp_path, libraries, held
+):
+    """Ruling R17, a parameter form: a default, then `if url: self.url = url`, called with an
+    environment read. The test is not decided: the default and the read are each one of two
+    values, `narrowed` (the default is read where `url` is false, `_replaced`)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import os\nimport requests\n"
+        + _OVERRIDE[held]
+        + "    def go(self) -> None:\n        requests.get(self.url)\n"
+        + "def main() -> None:\n    C(os.environ.get('U')).go()\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("default.example", "/p", "app/main/C#go", "narrowed"),
+        (None, "${U}", "app/main/C#go", "narrowed"),
+    ]
+
+
+def test_a_plain_parameter_write_beside_a_write_under_a_test_is_narrowed(tmp_path, libraries):
+    """Ruling R17, the reverse: `self.url = base` (a plain parameter write) and `if debug:
+    self.url = LOCAL`, `debug` not decided: both are one of two values."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class C:\n"
+        "    def __init__(self, base, debug) -> None:\n"
+        "        self.url = base\n"
+        "        if debug:\n"
+        "            self.url = 'http://localhost/p'\n"
+        "    def go(self) -> None:\n        requests.get(self.url)\n"
+        "def main(d) -> None:\n    C('https://prod.example/p', d).go()\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("localhost", "/p", "app/main/C#go", "narrowed"),
+        ("prod.example", "/p", "app/main/C#go", "narrowed"),
+    ]
+
+
+def test_a_plain_write_replaced_under_a_test_decided_true_gives_no_row(tmp_path, libraries):
+    """Ruling R22: `DEV = True`, `API = prod`, `if DEV: API = dev`. The test is decided true,
+    so the plain write is replaced on every path: only `dev`, `resolved`."""
+    rows = _outbound(
+        tmp_path, libraries, "DEV = True\n" + _PLAIN_THEN_UNDER_A_TEST.format(test="DEV")
+    )
+    assert [row[1:5] for row in rows] == [("dev.example", "/p", "app/main#go", "resolved")]
+
+
+def test_a_plain_write_beside_a_write_under_a_nested_test_is_narrowed(tmp_path, libraries):
+    """`API = a`, `if X: if Y: API = b`, neither decided: `a` is read where `X` or `Y` is
+    false (no list of tests names that), and both are one of two values, `narrowed`."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import os\nimport requests\n"
+        "API = 'https://a.example/p'\n"
+        "if os.environ.get('X'):\n"
+        "    if os.environ.get('Y'):\n"
+        "        API = 'https://b.example/p'\n"
+        "def go() -> None:\n    requests.get(API)\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("a.example", "/p", "app/main#go", "narrowed"),
+        ("b.example", "/p", "app/main#go", "narrowed"),
+    ]

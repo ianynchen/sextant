@@ -6945,7 +6945,13 @@ class _Walk:
             return reached
         found: list[_Reached] = []
         for path, answer in reached:
-            if answer.kind != UNRESOLVED:
+            # A `None` the body gives where the written return admits no `None` (ruling R21:
+            # a written return is the type, `-> PublisherClient` over a field that is `None`
+            # until a lazy getter or a test fills it) is answered with the type, as an open
+            # path is.
+            if answer.kind != UNRESOLVED and not (
+                answer.kind == ABSENT and answer.null and self._admits_no_none(callee)
+            ):
                 found.append((path, answer))
                 continue
             named = owner if owner is not None else row.get("owner")
@@ -6959,6 +6965,18 @@ class _Walk:
             else:
                 found.append((path, answer))
         return tuple(found)
+
+    def _admits_no_none(self, callee: str) -> bool:
+        """Whether `callee` writes a return type that holds no `None` (not `X | None`)."""
+        written = self._index.declared_returns.get(bare_descriptor(callee))
+        if not isinstance(written, Mapping):
+            return False
+        members = (
+            [str(m.get("symbol")) for m in written.get("arguments") or [] if isinstance(m, Mapping)]
+            if written.get("symbol") == _UNION
+            else [str(written.get("symbol"))]
+        )
+        return _NONE not in members
 
     def _declared_answers(
         self, row: Mapping[str, Any], owner: str | None, body: str | None
@@ -8604,37 +8622,44 @@ class _Walk:
                     kept.append((path, answer))
             return kept
 
-        # The arms the writes of this name are under, `(writer, test, holds)`: a write whose
-        # test is not decided on its path, where the same method writes the name again under
-        # the other arm of that test, gives one of two values (ruling R17, `narrowed`).
-        arms = {
-            (by, str(guard.get("test")), bool(guard.get("holds")))
-            for by, guards in (
-                *((by, held.get(_GUARDS)) for by, held in (*constants, *produced)),
-                *(
-                    (method, self._index.writers_under.get((symbol, method, index)))
-                    for method, index in written
-                ),
-            )
-            if guards is not None
-            for guard in _guards(str(guards))
-        }
+        # Built when a write under a test not decided first needs them (cost, GUIDELINES §8.7:
+        # most reads meet no such write): the arms the writes of this name are under,
+        # `(writer, test, holds)`, and the methods that write the name under no test, its
+        # value not read from the name itself. A write whose test is not decided on its path
+        # is one of two values (ruling R17, `narrowed`) where the same method writes the name
+        # under the other arm of that test, or writes it under no test (or, for a
+        # constructor, the class body does): `_replaced` reads that plain write where the
+        # test goes the other way.
+        sets: list[tuple[set[tuple[str | None, str, bool]], set[str]]] = []
 
-        # The methods that write the name under no test, its value not read from the name
-        # itself: a write under a test of the same method (or of the constructor of the class
-        # whose body writes it) replaces that value where the test holds (`_replaced`), so the
-        # two are the arms of that test.
-        plain = {
-            by
-            for by, held in (*constants, *produced)
-            if by is not None
-            and held.get(_GUARDS) is None
-            and symbol not in json.dumps(held, default=str)
-        } | {
-            method
-            for method, index in written
-            if self._index.writers_under.get((symbol, method, index)) is None
-        }
+        def written_sets() -> tuple[set[tuple[str | None, str, bool]], set[str]]:
+            if not sets:
+                under = [
+                    *((by, held.get(_GUARDS)) for by, held in (*constants, *produced)),
+                    *(
+                        (method, self._index.writers_under.get((symbol, method, index)))
+                        for method, index in written
+                    ),
+                ]
+                arms = {
+                    (by, str(guard.get("test")), bool(guard.get("holds")))
+                    for by, guards in under
+                    if guards is not None
+                    for guard in _guards(str(guards))
+                }
+                plain = {
+                    by
+                    for by, held in (*constants, *produced)
+                    if by is not None
+                    and held.get(_GUARDS) is None
+                    and symbol not in json.dumps(held, default=str)
+                } | {
+                    method
+                    for method, index in written
+                    if self._index.writers_under.get((symbol, method, index)) is None
+                }
+                sets.append((arms, plain))
+            return sets[0]
 
         def replaces(by: str | None) -> bool:
             return by is not None and any(
@@ -8644,8 +8669,29 @@ class _Walk:
                     and method_name(bare_descriptor(by)) == _INIT
                     and owner_of(bare_descriptor(by)) == owner_of(bare_descriptor(each))
                 )
-                for each in plain
+                for each in written_sets()[1]
             )
+
+        # The writes that can replace a plain write of the name (`_replaced`): the writes of
+        # a value or a call, and each parameter write under a test of its own body.
+        replacing = (
+            *produced,
+            *(
+                (method, {"kind": "parameter", "value": index, _GUARDS: under})
+                for method, index in written
+                if (under := self._index.writers_under.get((symbol, method, index))) is not None
+            ),
+        )
+
+        def others(
+            guards: object, value: Mapping[str, Any], kept: tuple[int, ...]
+        ) -> tuple[int, ...]:
+            # The tests not decided on a path but those on the written value itself, which
+            # `taken` decides (or marks) on each answer.
+            if guards is None or not kept:
+                return kept
+            on = _on_itself(_guards(str(guards)), value)
+            return tuple(at for at in kept if not on[at])
 
         def narrowed(found: "Sequence[_Reached]") -> "list[_Reached]":
             return [
@@ -8665,6 +8711,7 @@ class _Walk:
             if guards is None or not kept:
                 return list(found)
             tests = _guards(str(guards))
+            arms = written_sets()[0]
             if any(
                 (by, str(tests[at].get("test")), not bool(tests[at].get("holds"))) in arms
                 for at in kept
@@ -8681,11 +8728,12 @@ class _Walk:
             mark = len(reached)
             # The write under its tests, where it runs under any (`_under`).
             here = _under(ran, symbol, writer, entry)
-            replaced = self._replaced(here, symbol, writer, entry, constants, produced, frames)
+            replaced, flipped = self._replaced(
+                here, symbol, writer, entry, constants, replacing, frames
+            )
             if replaced is None:
                 continue  # replaced in both arms of one test: read on no path
-            # Read where a write under a test not decided goes the other way: one of two.
-            flipped = replaced != here
+            # `flipped`: read where a write under a test not decided goes the other way.
             here = replaced
             # **A CONSTANT write needs no crossing** (`OI-138` cause 2): the value is in the
             # fact, so the answer is that literal on the path already travelled.
@@ -8796,7 +8844,13 @@ class _Walk:
             reached[mark:] = (
                 narrowed(reached[mark:])
                 if flipped
-                else one_of_two(reached[mark:], writer, entry.get(_GUARDS), undecided, entry)
+                else one_of_two(
+                    reached[mark:],
+                    writer,
+                    entry.get(_GUARDS),
+                    others(entry.get(_GUARDS), entry, undecided),
+                    entry,
+                )
             )
         for method, index in written:
             if len(reached) - members > PATH_CAP:
@@ -8811,33 +8865,47 @@ class _Walk:
                 else self._ran_kept({_GUARDS: under}, method, trail, frames)
             ):
                 here = ran if under is None else _under(ran, symbol, method, {_GUARDS: under})
-                reached.extend(
-                    one_of_two(
-                        taken(
-                            on_own(
-                                self._resolve((_PARAMETER, method, index), here, frames), method
-                            ),
-                            under,
-                            {"kind": "parameter", "value": index},
-                            here,
-                        ),
+                # A plain parameter write its method writes again under a test (`self.url =
+                # base`, `if debug: self.url = LOCAL`) is read where that test goes the other
+                # way (`_replaced`), one of two values where it is not decided.
+                flipped = False
+                if under is None:
+                    replaced, flipped = self._replaced(
+                        here,
+                        symbol,
                         method,
-                        under,
-                        undecided,
+                        {"kind": "parameter", "value": index},
+                        constants,
+                        replacing,
+                        frames,
                     )
+                    if replaced is None:
+                        continue
+                    here = replaced
+                found_here = one_of_two(
+                    taken(
+                        on_own(self._resolve((_PARAMETER, method, index), here, frames), method),
+                        under,
+                        {"kind": "parameter", "value": index},
+                        here,
+                    ),
+                    method,
+                    under,
+                    others(under, {"kind": "parameter", "value": index}, undecided),
                 )
+                reached.extend(narrowed(found_here) if flipped else found_here)
         for method, entry in produced:
             # The origin names the write and has no ordinal, so `_through`'s `escapes` window
             # is the whole of the writing method after the call: a call made on the stored
             # object anywhere there changes what every later reader of the field sees.
             for ran, undecided in self._ran_kept(entry, method, trail, frames):
-                kept = self._replaced(
+                kept, flipped = self._replaced(
                     _under(ran, symbol, method, entry),
                     symbol,
                     method,
                     entry,
                     constants,
-                    produced,
+                    replacing,
                     frames,
                 )
                 if kept is None:
@@ -8847,7 +8915,7 @@ class _Walk:
                 )
                 reached.extend(
                     narrowed(found)
-                    if kept != _under(ran, symbol, method, entry)
+                    if flipped
                     else one_of_two(found, method, entry.get(_GUARDS), undecided, entry)
                 )
         if len(reached) - members > PATH_CAP:
@@ -8869,11 +8937,15 @@ class _Walk:
         constants: "tuple[tuple[str | None, Mapping[str, Any]], ...]",
         produced: "tuple[tuple[str, Mapping[str, Any]], ...]",
         frames: "_Frames",
-    ) -> _Trail | None:
+    ) -> tuple[_Trail | None, bool]:
         """`trail` for a write of `symbol` under no test that its method writes again under
         one (`prefix = ""`, then `if T: prefix = p`; ruled 2026-11-27): the value is read
         where each such test goes the other way, named as a write under a test is
-        (`Path.written_under`). None where both arms of one test write the name again.
+        (`Path.written_under`). None where both arms of one test write the name again, or
+        where the write that replaces it runs under tests decided true (ruling R22). With it,
+        whether such a write runs under a test not decided on the path: the plain write is
+        then one of two values (ruling R17), also where no list of tests can name it (`if X:
+        if Y:`).
 
         The facts give a method's writes no order: the plain write is taken to come first
         (the other order is a write that never has an effect). A write under a test that
@@ -8882,9 +8954,12 @@ class _Walk:
         where the tests inside it cover both arms of one (`x = a or b`); a write under two
         tests not so covered gives no condition (not "A and B" is no list of tests)."""
         if writer is None or entry.get(_GUARDS) is not None:
-            return trail
+            return trail, False
         flipped: dict[str, set[bool]] = {}
         found = trail
+        opened = False
+        # The outer tests and arms some path does not decide (the rest run on every path).
+        undecided: set[tuple[str, bool]] = set()
         # The writes of one outer test and arm, with the tests inside it (`a or b` is two
         # writes, each under the outer test and one test of its own): the arm writes the name
         # where those inner tests cover both of theirs (`_covers`).
@@ -8913,6 +8988,9 @@ class _Walk:
             # The tests inside the outer one that this path does not decide: one decided true
             # drops out (the arm always runs), one decided false is a write that does not run.
             for _, kept in self._ran_kept(held, by, trail, frames):
+                opened = opened or bool(kept)
+                if 0 in kept:
+                    undecided.add((str(first.get("test")), bool(first["holds"])))
                 inner = tuple(
                     (str(g["test"]), bool(g["holds"]))
                     for position, g in enumerate(tests)
@@ -8921,9 +8999,11 @@ class _Walk:
                 outer.setdefault((str(first.get("test")), bool(first["holds"])), (first, []))[
                     1
                 ].append(inner)
-        for first, inside in outer.values():
+        for key, (first, inside) in outer.items():
             if not _covers(inside):
                 continue
+            if key not in undecided:
+                return None, False  # replaced on every path: the plain write is read on none
             other = {**first, "holds": not first["holds"]}
             flipped.setdefault(str(other.get("test")), set()).add(bool(other["holds"]))
             step = _Step(
@@ -8934,8 +9014,8 @@ class _Walk:
             if step not in found:
                 found = (*found, step)
         if any(len(arms) == 2 for arms in flipped.values()):
-            return None
-        return found
+            return None, False
+        return found, opened
 
     def _names_a_list(self, symbol: str, seen: set[str]) -> bool:
         """Whether a write of the binding `symbol` is a list, or a name for one."""
