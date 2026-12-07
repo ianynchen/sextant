@@ -5055,10 +5055,27 @@ class _Walk:
             on_itself = _on_itself(guards, arm)
             own = [guard for guard, on in zip(guards, on_itself) if on]
             others = [guard for guard, on in zip(guards, on_itself) if not on]
+            # One arm of a test per path (rule 1): two values one test chooses in one method
+            # (`method = 'GET'` / `url = A` in one arm, `'HEAD'` / `B` in the other) are read
+            # on one arm, never paired across the two. A test is named by its text, so two
+            # tests of one text in one method are held to one arm: that can drop a pairing,
+            # never invent one (the direction `_branched` errs in).
             start = (
                 trail
                 if self._declared_types
-                else _combine(trail, (_Step(branch, f"branch {index}"),))
+                else _combine(
+                    trail,
+                    (
+                        _Step(branch, f"branch {index}"),
+                        *(
+                            _Step(
+                                (_BRANCH_OF, method, str(guard.get("test"))),
+                                f"{guard.get('test')} is {bool(guard.get('holds'))}",
+                            )
+                            for guard in guards
+                        ),
+                    ),
+                )
             )
             if start is None:
                 continue

@@ -969,8 +969,23 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                         )
                         for row_verb, found, narrowed, inexact in answered
                     ]
-                    destinations = [destination for _, destination in walked_pairs]
                     walked_inexact = [inexact for *_, inexact in answered]
+                    # **A candidate of a merge a test chose is a path of its own** (design
+                    # 2026-12-03 §4c.1; "enumerable is exact"): where the walk reads no address
+                    # for one, its row is the one the literal read gives, beside the others,
+                    # never dropped for them (`if url is None: url = DEFAULT`, `url` from
+                    # configuration).
+                    if url_argument.get("kind") == _MERGE:
+                        unread = [
+                            (row_verb, destination)
+                            for row_verb in dict.fromkeys(
+                                row_verb for row_verb, found, _, _ in walked if found[1] is None
+                            )
+                            for destination in destinations
+                        ]
+                        walked_pairs += unread
+                        walked_inexact += [False] * len(unread)
+                    destinations = [destination for _, destination in walked_pairs]
         response_argument = _arg_at(arguments, method.get("response_arg"))
         # `direction` on a row overrides the catalog's own declared
         # direction (D02 §2) — Pub/Sub's `subscribe` is inbound even inside

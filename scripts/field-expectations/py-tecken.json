@@ -6,14 +6,14 @@
   "python": "3.11",
   "lock": "py-tecken.uv.lock",
   "uv": "py-tecken.uv.lock was generated once with uv 0.13.12 on 2026-12-02 from the pinned uv.lock and pyproject.toml with the `[tool.uv] environments` block removed: the upstream locks for Linux x86-64 alone, which `uv sync --frozen` refuses on any other machine. `uv lock` kept every locked version and added the packages other platforms need (colorama, pyreadline3, tzdata). The sidecar replaces the tracked uv.lock for the sync, and field_check puts the tracked file back after.",
-  "notes": "Pinned 2026-12-02 for Python Pub/Sub subscribe (google-cloud-pubsub-subscribe.yml). Hand-written from tecken/ext/gcp/pubsub.py before the run: one inbound row, GoogleNotificationQueue.subscribe, `with pubsub_v1.SubscriberClient() as subscriber`, `subscriber.subscribe(subscription_path, callback=functools.partial(_subscription_callback, process))`; the name is `subscription_path(self.project_id, self.subscription_name)`, the constructor fed from a settings dict naming the class by a text (no caller read), so not read; the handler is _subscription_callback through functools.partial, which no value model states, so no handler is named, never the subscribe method itself. Sextant: 1 inbound pubsub row, `unresolved`, no handler, the registration in GoogleNotificationQueue.subscribe. The 47 inbound and 20 outbound http rows are Sextant's own output (Django), not reviewed row by row.",
+  "notes": "Pinned 2026-12-02 for Python Pub/Sub subscribe (google-cloud-pubsub-subscribe.yml). Hand-written from tecken/ext/gcp/pubsub.py before the run: one inbound row, GoogleNotificationQueue.subscribe, `with pubsub_v1.SubscriberClient() as subscriber`, `subscriber.subscribe(subscription_path, callback=functools.partial(_subscription_callback, process))`; the name is `subscription_path(self.project_id, self.subscription_name)`, the constructor fed from a settings dict naming the class by a text (no caller read), so not read; the handler is _subscription_callback through functools.partial, which no value model states, so no handler is named, never the subscribe method itself. Sextant: 1 inbound pubsub row, `unresolved`, no handler, the registration in GoogleNotificationQueue.subscribe. The 47 inbound and 20 outbound http rows are Sextant's own output (Django), not reviewed row by row. 2026-12-06 (Python written-types branch, Task 7, A9: a value a test chooses is read per arm, two values one test chooses on one arm): outbound 20 -> 23. `tecken/ext/gcp/storage.py` `GCSStorage.exists`: `method`/`url` set in each arm of `if endpoint_url.startswith(...)`: `GET <host>/storage/v1/b/{}` and `HEAD <host>/{}` (never the cross pairs); `systemtests/lib/tecken_client.py` `TeckenClient.download`: `url = f\"{self.base_url}/{...}\"`, `if try_storage: url += \"?try\"`: `<host>/{}` and `<host>?try` (the second arm's address keeps only the `?try` it adds: the earlier value is not read in it; `unresolved`); `smoketests/bin/download_sym_files.py`: `url = urljoin(...)` (not read: the row with no path stays) and `url + \"?try\"`. Read against the code: true calls; no row is `resolved`.",
   "endpoints": {
     "inbound": {
       "http": 47,
       "pubsub": 1
     },
     "outbound": {
-      "http": 20
+      "http": 23
     }
   },
   "routes": {
@@ -69,8 +69,9 @@
     ],
     "outbound": [
       "(unresolved) (unresolved)",
-      "(unresolved) (unresolved)",
-      "(unresolved) (unresolved)",
+      "(unresolved) <host>/{}",
+      "(unresolved) <host>?try",
+      "(unresolved) <host>?try",
       "GET (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
@@ -79,8 +80,10 @@
       "GET (unresolved)",
       "GET /api/queue/v1/task/{taskid}/artifacts",
       "GET /api/v2/users",
+      "GET <host>/storage/v1/b/{}",
       "HEAD (unresolved)",
       "HEAD (unresolved)",
+      "HEAD <host>/{}",
       "POST (unresolved)",
       "POST (unresolved)",
       "POST (unresolved)",

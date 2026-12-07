@@ -1368,3 +1368,48 @@ def test_a_field_or_reads_per_arm(tmp_path, libraries):
         ("GET", "d.example", "/p", "app/main/C#go", "resolved"),
         ("GET", "e.example", "/q", "app/main/C#go", "resolved"),
     ]
+
+
+def test_a_default_beside_a_value_not_read_keeps_both_rows(tmp_path, libraries):
+    """Home Assistant `freedns`: `if url is None: url = UPDATE_URL`, `url` from configuration
+    the walk does not read. The default is one row; the configured address is a path of its own,
+    the row with no path, never dropped for the default's."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "D = 'https://d.example/p'\n"
+        "def send(url) -> None:\n"
+        "    if url is None:\n"
+        "        url = D\n"
+        "    requests.get(url)\n"
+        "def main(conf: dict) -> None:\n"
+        "    send(conf.get('url'))\n",
+    )
+    assert [row[:5] for row in rows] == [
+        ("GET", "d.example", "/p", "app/main#send", "resolved"),
+        ("GET", None, None, "app/main#send", "unresolved"),
+    ]
+
+
+def test_two_values_one_test_chooses_are_read_on_one_arm(tmp_path, libraries):
+    """Tecken `GCSStorage.exists`: `method` and `url` are both set in each arm of one `if`.
+    Each row takes both from one arm (rule 1): `GET .../storage/v1/b/{bucket}` and `HEAD
+    .../{bucket}`, never `GET .../{bucket}` or `HEAD .../storage/v1/b/{bucket}`."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "def exists(endpoint: str, bucket: str) -> None:\n"
+        "    if endpoint.startswith('http://emu'):\n"
+        "        method = 'GET'\n"
+        "        url = f'https://g.example/storage/v1/b/{bucket}'\n"
+        "    else:\n"
+        "        method = 'HEAD'\n"
+        "        url = f'https://g.example/{bucket}'\n"
+        "    requests.request(method, url)\n",
+    )
+    assert [row[:3] for row in rows] == [
+        ("GET", "g.example", "/storage/v1/b/{bucket}"),
+        ("HEAD", "g.example", "/{bucket}"),
+    ]
