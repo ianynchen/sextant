@@ -1931,7 +1931,8 @@ def value_index(
         bare_descriptor(str(row["symbol"])) for row in field_rows if row["static"]
     )
     declared_fields: dict[str, Mapping[str, Any] | None] = {}
-    for row in field_rows if by_name else ():
+    method_rows = workspace.query("method_fields") if by_name else []
+    for row in [*field_rows, *method_rows] if by_name else ():
         written = row.get("returns")
         written = json.loads(str(written)) if isinstance(written, str) else written
         written = read_class_object(written) if isinstance(written, dict) else None

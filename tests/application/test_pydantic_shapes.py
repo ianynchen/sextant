@@ -1405,3 +1405,23 @@ def test_a_name_declared_only_where_the_class_body_never_runs_is_no_field(
     )
 
     assert set(_fields(workspace)) == {"a", "runs"}
+
+
+def test_an_attribute_a_method_declares_is_no_field(tmp_path: Path, libraries):
+    """Ruling R27 (Task 8 review): the framework decides its wire fields, and a dataclass's or
+    a model's fields are its class-body declarations. `self.slug: str` declared in
+    `__post_init__` (or any method) is an attribute the call graph reads, never a field."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        _program(
+            "from dataclasses import dataclass\n"
+            "@dataclass\n"
+            "class Item:\n"
+            "    name: str\n"
+            "    def __post_init__(self):\n"
+            "        self.slug: str = self.name.lower()\n"
+        ),
+    )
+
+    assert set(_fields(workspace)) == {"name"}

@@ -544,7 +544,8 @@ class _Writer(BodyReader):
         self._symbol(
             descriptor,
             ConstructKind.FIELD,
-            scope.owner,
+            # Declared in the method, not in the type's body (ruling R27): no wire field.
+            scope.body.caller.removeprefix(self._context.prefix),
             node.lineno,
             node.end_lineno or node.lineno,
             signature=Signature(returns=wire_projected(written, scope.types)),

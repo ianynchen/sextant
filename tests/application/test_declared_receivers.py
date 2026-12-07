@@ -667,19 +667,18 @@ _LIB = {
 )
 def test_a_library_class_body_annotation_is_the_type(tmp_path: Path, init: str):
     """A6: `LibBase` (a library class, read through its header) declares `session: Session`,
-    and `Session`'s lookup order, read through its header (the module names the class), defines
-    no `__get__`: `self.session` in a module subclass is a `Session`, `declared`, as the scanner
-    reads the same declaration on a parameter. A write by code nothing scanned
-    (`pickle.loads`) does not stand beside the written type (ruled 2026-12-02, trust the
-    written type)."""
+    and `Session`'s lookup order, read through its header, defines no `__get__`: `self.session`
+    in a module subclass is a `Session`, `declared`, as the scanner reads the same declaration
+    on a parameter. The module never names `Session`: a header-read field's declared type gets
+    its header too (ruling R28). A write by code nothing scanned (`pickle.loads`) does not stand
+    beside the written type (ruled 2026-12-02, trust the written type)."""
     library = _installed(tmp_path / "site", "stublib", _LIB)
     workspace = _resolved_with(
         tmp_path,
         (library,),
         {
-            "a.py": "import pickle\nfrom stublib import LibBase, Session\n"
+            "a.py": "import pickle\nfrom stublib import LibBase\n"
             "class C(LibBase):\n" + init + "    def run(self, u):\n        self.session.get(u)\n"
-            "def fresh() -> Session:\n    return Session()\n"
         },
         locked={"stublib": "1.0"},
     )
@@ -692,7 +691,8 @@ def test_a_library_class_body_annotation_is_the_type(tmp_path: Path, init: str):
 def test_self_annotated_write_is_the_field_type(tmp_path: Path):
     """A7: `self.s: Session = make()` in a method declares the attribute as a class-body
     `s: Session` does (PEP 526): the write's unread value takes the declared `Session`; an
-    empty `{}` written `dict[str, Client]` is the declared `dict`."""
+    empty `{}` written `dict[str, Client]` is the declared `dict`. The declaration is the
+    method's (`method_fields`), never a field of the class's wire shape (ruling R27)."""
     workspace = _resolved(
         tmp_path,
         {
@@ -710,10 +710,11 @@ def test_self_annotated_write_is_the_field_type(tmp_path: Path):
     assert [owner for owner, _, _ in _rows(workspace, _site(workspace, run, "values"))] == [
         "builtins/dict#"
     ]
+    # The method declares them: attributes for the call graph, never wire fields (R27).
+    assert not [row for row in workspace.query("fields") if "W#" in str(row["symbol"])]
     fields = {
         bare_descriptor(str(row["symbol"])): json.loads(str(row["returns"]))
-        for row in workspace.query("fields")
-        if "W#" in str(row["symbol"])
+        for row in workspace.query("method_fields")
     }
     assert fields["app/a/W#items."]["symbol"] == "builtins/dict#"
     assert [one["symbol"] for one in fields["app/a/W#items."]["arguments"]] == [

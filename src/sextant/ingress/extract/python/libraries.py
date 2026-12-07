@@ -229,7 +229,8 @@ class _Declared:
 class _Bodies:
     """One library module's class bodies, read for their type headers (`Libraries.
     _class_bodies`): the facts, each class's functions and class-statement keywords by class
-    symbol, and the classes the bodies call (each may get a header)."""
+    symbol, and the classes the bodies call or declare a field to hold (each may get a
+    header)."""
 
     facts: list[Fact]
     methods: dict[str, list[HeaderMethod]]
@@ -1346,6 +1347,12 @@ class Libraries:
                     or (holder in owners and fact.construct_kind == ConstructKind.FIELD)
                 ):
                     kept.append(fact)
+                    if holder in owners and fact.signature and fact.signature.returns:
+                        # The class a field is declared to hold gets a header, as a class
+                        # the body calls does: a read of the field names it (ruling R28).
+                        declared: set[str] = set()
+                        _type_symbols(fact.signature.returns, declared)
+                        called.extend(sorted(declared))
                 elif holder in owners and fact.construct_kind in (
                     ConstructKind.METHOD,
                     ConstructKind.CONSTRUCTOR,

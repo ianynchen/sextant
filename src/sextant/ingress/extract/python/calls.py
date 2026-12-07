@@ -961,7 +961,7 @@ class BodyReader:
             enter = _ASYNC_ENTER if isinstance(node, ast.AsyncWith) else _ENTER
             managers = []
             before = self._protect(scope)
-            fields_before = {} if frame is None else frame.fields
+            fields_before = {} if frame is None else dict(frame.fields)
             for item in node.items:
                 manager = self._value(item.context_expr, scope)
                 entered = self._invoke(self._on_value(manager, enter, scope), [], scope)
@@ -1229,7 +1229,7 @@ class BodyReader:
             flow.join(points)
             return
         before = frame.values
-        before_fields = frame.fields
+        before_fields = dict(frame.fields)
         ends = []
         end_fields: list[dict[str, TypeRef]] = []
         end_guards: list[CallGuard | None] = []
@@ -1267,7 +1267,11 @@ class BodyReader:
         frame.values = _join(ends, end_guards) if ends else dict(before)
         # An attribute's type holds past the branch where every body reaching its end has it.
         frame.fields = (
-            {k: v for k, v in end_fields[0].items() if all(e.get(k) == v for e in end_fields)}
+            {
+                name: typed
+                for name, typed in end_fields[0].items()
+                if all(end.get(name) == typed for end in end_fields)
+            }
             if end_fields
             else before_fields
         )
@@ -1370,7 +1374,8 @@ class BodyReader:
                 frame.values[name] = _UNKNOWN
             frame.jumps.append(jumps)
             # The body runs again after what it ends (`Frame.fields`).
-            fields_before = frame.fields = _unended(frame, body)
+            frame.fields = _unended(frame, body)
+            fields_before = dict(frame.fields)
         loop = flow.loop()
         if test is not None:
             self._value(test, scope)
@@ -1396,7 +1401,7 @@ class BodyReader:
         frame = scope.frame
         flow = scope.flow
         before = self._protect(scope)
-        fields_before = {} if frame is None else frame.fields
+        fields_before = {} if frame is None else dict(frame.fields)
         jumped = [(len(j.breaks), len(j.continues)) for j in frame.jumps] if frame else []
         attempt = flow.try_body(has_finally=bool(node.finalbody))
         self._statements(node.body, scope)
@@ -3122,10 +3127,11 @@ class BodyReader:
         return self._value(node, scope)
 
     def _class_object_form(self, node: ast.expr, scope: Scope) -> TypeRef | None:
-        """The type of a type expression that names one class: the class object `type[C]`
+        """The type of a type expression that names one class, as the annotation reader reads
+        it (a forward reference `"Client"`, `Client | None`): the class object `type[C]`
         (`cast(Client, v)` is `cast(typ: type[_T], ...)` given `type[Client]`). None for any
         other form."""
-        named = type_ref(node, scope.types) if isinstance(node, ast.Name | ast.Attribute) else None
+        named = type_ref(node, scope.types)
         if named is None or _class_of(named) is None or named.arguments:
             return None
         return TypeRef(symbol=TYPE_OF, arguments=[TypeRef(symbol=named.symbol)])

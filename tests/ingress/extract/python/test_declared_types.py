@@ -663,3 +663,42 @@ def test_a_field_narrowing_ends_where_a_loop_or_a_handler_may_have_ended_it(tmp_
     )
     session = "app/models/Session#"
     assert _owner_of(tree, "app/run/W#run", "get") == [None, session, session, None]
+
+
+def test_an_assert_narrowing_does_not_outlive_a_try_a_loop_or_a_with(tmp_path: Path):
+    """`assert isinstance(self.s, Session)` narrows past it, but a handler may start before it
+    ran (`except AssertionError`), a loop may run no pass, and a `with` may swallow the error:
+    after each, `self.s` is what the writes hold (review of Task 8, Minor 3)."""
+    tree = _scan(
+        tmp_path,
+        "from app.models import Session\n"
+        "class W:\n"
+        "    def run(self, xs, lock):\n"
+        "        try:\n"
+        "            assert isinstance(self.s, Session)\n"
+        "            self.s.get(1)\n"
+        "        except AssertionError:\n"
+        "            self.s.get(2)\n"
+        "        self.s.get(3)\n"
+        "        for x in xs:\n"
+        "            assert isinstance(self.s, Session)\n"
+        "        self.s.get(4)\n"
+        "        with lock:\n"
+        "            assert isinstance(self.s, Session)\n"
+        "        self.s.get(5)\n",
+    )
+    session = "app/models/Session#"
+    assert _owner_of(tree, "app/run/W#run", "get") == [session, None, None, None, None]
+
+
+def test_cast_reads_its_type_as_an_annotation_is_read(tmp_path: Path):
+    """A13: `cast(Client | None, v)` and `cast(Optional[Client], v)` name `Client`, as the
+    annotation reader reads them (review of Task 8, Minor 4)."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "from typing import Optional, cast\n"
+        "def f(u):\n"
+        "    cast(Client | None, make()).get(u)\n"
+        "    cast(Optional[Client], make()).get(u)\n",
+    )
+    assert _owner_of(tree, "app/run#f", "get") == [CLIENT, CLIENT]

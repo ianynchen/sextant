@@ -46,6 +46,11 @@ _NAMED_QUERIES = {
     # and a pass with nothing to filter on turns both into contract terms
     # nobody wrote. False where a scanner reports no modifiers at all — an
     # absent answer is not a claim that the field is off the wire.
+    #
+    # A field declared in a type's body only: one a Python method declares
+    # (`self.slug: str = ...`, its `enclosing` the method, never a type) is an
+    # attribute the call graph reads, never a field a framework puts on the wire
+    # (ruling R27), so it is `method_fields`' alone.
     "fields": """
         SELECT symbol, document_id, seq, signature -> 'returns' AS returns,
                coalesce((modifiers ->> 'static')::BOOLEAN, false) AS "static",
@@ -53,8 +58,23 @@ _NAMED_QUERIES = {
                signature -> 'annotation_value' AS annotation_value,
                coalesce((modifiers ->> 'not_required')::BOOLEAN, false) AS not_required,
                coalesce((modifiers ->> 'never_runs')::BOOLEAN, false) AS never_runs
-        FROM symbols
-        WHERE construct_kind = 'field'
+        FROM symbols AS f
+        WHERE construct_kind = 'field' AND NOT EXISTS (
+            SELECT 1 FROM symbols AS m
+            WHERE m.symbol = f.enclosing AND m.construct_kind IN ('method', 'constructor')
+        )
+        ORDER BY document_id, seq
+    """,
+    # The attributes a Python method declares (`self.client: HttpClient = ...`): the
+    # field facts whose `enclosing` is that method. Their written type is the
+    # resolver's, for the owner of a call (A7).
+    "method_fields": """
+        SELECT symbol, signature -> 'returns' AS returns
+        FROM symbols AS f
+        WHERE construct_kind = 'field' AND EXISTS (
+            SELECT 1 FROM symbols AS m
+            WHERE m.symbol = f.enclosing AND m.construct_kind IN ('method', 'constructor')
+        )
         ORDER BY document_id, seq
     """,
     # The declared types the facts call enumerations. A reference to an
@@ -1938,6 +1958,7 @@ _FACT_ONLY = frozenset(
         # projection (spec 2026-09-19 §3b).
         "lambda_bodies",
         "fields",
+        "method_fields",
         "enum_types",
         "annotations_of",
         "annotations",
