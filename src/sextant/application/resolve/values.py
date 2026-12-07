@@ -1557,6 +1557,23 @@ def cached_value_index(
     return index
 
 
+def implementations[R: Mapping[str, Any]](rows: Sequence[R]) -> list[R]:
+    """The declaration rows that give a symbol's parameters and defaults (ruling R29): where a
+    symbol has an implementation, its `@overload` stubs (`abstract`) give none, because Python
+    runs the implementation and the stubs are for type checkers. Where only stubs exist (a
+    library header, a `Protocol`), every row stays. A reader of returns reads every row."""
+    implemented = {row["symbol"] for row in rows if not _abstract(row)}
+    return [row for row in rows if not (_abstract(row) and row["symbol"] in implemented)]
+
+
+def _abstract(row: Mapping[str, Any]) -> bool:
+    """`modifiers.abstract`, from `method_declarations` (decoded) or `constructor_declarations`
+    (JSON text)."""
+    modifiers = row.get("modifiers")
+    modifiers = json.loads(modifiers) if isinstance(modifiers, str) else modifiers
+    return isinstance(modifiers, dict) and bool(modifiers.get("abstract"))
+
+
 def value_index(
     workspace: Workspace,
     not_hand_offs: Sequence[str] = (),
@@ -1651,8 +1668,8 @@ def value_index(
     declared_parameters: dict[tuple[str, int], Mapping[str, Any]] = {}
     evaluated: dict[tuple[str, int], tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]] = {}
     for row in (
-        *workspace.query("method_declarations"),
-        *workspace.query("constructor_declarations"),
+        *implementations(workspace.query("method_declarations")),
+        *implementations(workspace.query("constructor_declarations")),
     ):
         declared = row.get("signature")
         parsed = json.loads(str(declared)) if isinstance(declared, str) else declared
@@ -1695,6 +1712,11 @@ def value_index(
             if bare in declared_returns and declared_returns[bare] != written:
                 written = None
             declared_returns[bare] = written
+    for row in implementations(workspace.query("method_declarations")):
+        declared = row.get("signature")
+        parsed = json.loads(str(declared)) if isinstance(declared, str) else declared
+        if not isinstance(parsed, dict):
+            continue
         named: list[str | None] = []
         typed: list[str | None] = []
         for position in parsed.get("parameters") or []:
@@ -2132,7 +2154,7 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
             signature.get("returns"),
             [one.get("type") for one in signature.get("parameters") or []],
         )
-    for row in workspace.query("constructor_declarations"):
+    for row in implementations(workspace.query("constructor_declarations")):
         bare = bare_descriptor(str(row["symbol"]))
         owner = owner_of(bare)
         signature = row["signature"]

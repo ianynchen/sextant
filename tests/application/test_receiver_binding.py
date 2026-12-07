@@ -6,6 +6,7 @@ and runs the real pipeline with no catalogs, then reads `bound_receivers` (one r
 path the walk reached the receiver by) and `call_edges` (one edge per bound owner).
 """
 
+import json
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
@@ -1732,4 +1733,97 @@ def test_a_union_of_class_objects_binds_each_class_and_its_call_constructs(tmp_p
         assert {owner for owner, _, _ in rows} == owners, caller
     site = _site(workspace, "app/b#f(sig_dd69782a).", "<init>")
     assert {row["owner"].replace(_PREFIX, "") for row in _bound(workspace, site)} == owners
+    workspace.close()
+
+
+def _stubs_last(tmp_path: Path, files: dict[str, str]) -> DuckDbWorkspace:
+    """`files` resolved with every `@overload` stub's row loaded after its implementation's.
+    Source in file order gives the stubs first, and the rows of one symbol came back from
+    the workspace in either order (ruling R29), so the test builds the bad order itself."""
+    facts = _facts(tmp_path, files)
+    for path in (facts / "app").glob("*.jsonl"):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        stubs = [
+            line
+            for line in lines
+            if json.loads(line).get("kind") == "symbol"
+            and (json.loads(line).get("modifiers") or {}).get("abstract")
+        ]
+        rest = [line for line in lines if line not in stubs]
+        path.write_text("\n".join(rest + stubs) + "\n", encoding="utf-8")
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    resolve(workspace, facts, _NoCatalogs(), set())
+    return workspace
+
+
+def test_an_implemented_symbols_parameters_come_from_its_implementation(tmp_path: Path):
+    """Ruling R29 (HA `handle_sending_exception`): `@handle(poll=True)` leaves `_func` to its
+    default, which the implementation writes `None`, so `handle` gives `decorator`. The
+    second overload's position 0 is `poll` with the default `False`; read from it, `_func is
+    None` is false. The `@overload` stubs are for type checkers and Python runs the
+    implementation, so they give no parameters or defaults, whatever order their rows come in.
+    The same for a constructor's overloads."""
+    workspace = _stubs_last(
+        tmp_path,
+        {
+            "a.py": "from typing import overload\n"
+            "@overload\n"
+            "def handle(_func: object, /) -> object: ...\n"
+            "@overload\n"
+            "def handle(*, poll: bool = False) -> object: ...\n"
+            "def handle(_func=None, *, poll=False):\n"
+            "    def decorator(func):\n"
+            "        def wrapper(*args):\n"
+            "            return func(*args)\n"
+            "        return wrapper\n"
+            "    if _func is None:\n"
+            "        return decorator\n"
+            "    return decorator(_func)\n"
+            "class Mower:\n"
+            "    @overload\n"
+            "    def __init__(self, *, mode: str = 'x') -> None: ...\n"
+            "    @overload\n"
+            "    def __init__(self, f: object) -> None: ...\n"
+            "    def __init__(self, f=None, *, mode='x'):\n"
+            "        self.f = f\n"
+            "    @handle(poll=True)\n"
+            "    def start(self):\n"
+            "        return None\n"
+        },
+    )
+    targets = [
+        str(row["target"])
+        for row in workspace.query("call_edges")
+        if row["caller"] == _PREFIX + "app/a/Mower#<clinit>(sig_dd69782a)."
+        and not str(row["target"]).startswith("typing#overload(")
+    ]
+    assert sorted(targets) == [
+        "app/a#handle$decorator(sig_dd69782a).",
+        "app/a#handle(sig_dd69782a).",
+    ]
+    index = value_index(workspace)
+    init = next(s for s in index.call_parameters if "app/a/Mower#<init>(" in s)
+    assert [name for name, _ in index.call_parameters[init]] == ["f", "mode"]
+    assert index.parameter_values[(init, 0)].default["kind"] == "null"
+    workspace.close()
+
+
+def test_an_implemented_symbols_union_parameter_comes_from_its_implementation(tmp_path: Path):
+    """Ruling R29: the union a parameter is written with is the implementation's, never an
+    `@overload` stub's, whatever order their rows come in."""
+    workspace = _stubs_last(
+        tmp_path,
+        {
+            "a.py": _A + "class Pool:\n    def get(self, url):\n        return url\n",
+            "b.py": "from typing import overload\n"
+            "from app.a import Session, Client, Pool\n"
+            "@overload\n"
+            "def u(s: Session | Client) -> None: ...\n"
+            "@overload\n"
+            "def u(s: Session | Client, n: int) -> None: ...\n"
+            "def u(s: Session | Client | Pool, n=0):\n    s.get('/')\n",
+        },
+    )
+    rows = _bound(workspace, _site(workspace, "app/b#u(sig_dd69782a).", "get"))
+    assert sorted(str(row["owner"]) for row in rows) == [_CLIENT, "app/a/Pool#", _SESSION]
     workspace.close()

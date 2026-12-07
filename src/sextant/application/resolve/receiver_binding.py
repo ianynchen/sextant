@@ -65,6 +65,7 @@ from sextant.application.resolve.values import (
     bind_by_name,
     bound_owner,
     called_function,
+    implementations,
     producer_paths,
     reset_value_index,
     suffixes_kept,
@@ -615,9 +616,10 @@ def _declared_unions(
 ) -> dict[tuple[str, int], _Union]:
     """Each parameter whose written type is a union of two or more types, every one a type
     and none of `open_types` — the unknown type, or the root type every value is — either of
-    which makes the list open, by (method, index)."""
+    which makes the list open, by (method, index). An implemented symbol's are its
+    implementation's (ruling R29)."""
     found: dict[tuple[str, int], _Union] = {}
-    for row in workspace.query("method_declarations"):
+    for row in implementations(workspace.query("method_declarations")):
         signature = row.get("signature")
         if not isinstance(signature, Mapping):
             continue

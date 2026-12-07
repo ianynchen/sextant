@@ -42,6 +42,7 @@ from sextant.application.resolve.values import (
     Path,
     ValueIndex,
     argument_slot,
+    implementations,
     object_of,
     producer_paths,
     resolve_positions,
@@ -1049,14 +1050,15 @@ def declared_parameters_of(workspace: Workspace) -> dict[str, tuple[dict[str, An
     because they are needed by a catalog that declares no `field_sources` block at all —
     which `field_facts` returns `None` for, and which is most of them. Read through
     `Workspace.once` — the fold over 22,059 method rows ran 31 times on `mall-admin` — so
-    the map is read and never written into.
+    the map is read and never written into. An implemented symbol's are its
+    implementation's (ruling R29).
     """
     found: dict[str, tuple[dict[str, Any], ...]] = {}
-    for row in workspace.query("constructor_declarations"):
+    for row in implementations(workspace.query("constructor_declarations")):
         signature = json.loads(str(row["signature"] or "{}")) or {}
         found[str(row["symbol"])] = tuple(signature.get("parameters") or [])
     # `signature` arrives decoded on this query (`_DECODED_COLUMNS`), text on the one above.
-    for row in workspace.query("method_declarations"):
+    for row in implementations(workspace.query("method_declarations")):
         signature = cast(dict[str, Any], row["signature"] or {})
         found[str(row["symbol"])] = tuple(signature.get("parameters") or [])
     return found

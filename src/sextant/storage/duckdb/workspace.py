@@ -441,9 +441,13 @@ _NAMED_QUERIES = {
     # beside it — a distinction it used to infer from the two having the same
     # name and different return types, which sees a covariant bridge and is
     # blind to a generic-parameter one.
+    #
+    # One symbol can have several rows (a Python `@overload` stub and its implementation),
+    # and a sort on the symbol alone gave them in another order in each run (ruling R29):
+    # `document_id, seq` keeps them in file order.
     "method_declarations": """
         SELECT symbol, enclosing, signature, modifiers FROM symbols
-        WHERE construct_kind = 'method' ORDER BY symbol
+        WHERE construct_kind = 'method' ORDER BY symbol, document_id, seq
     """,
     # F4 §5.2 (W26). The same method rows as `method_declarations` above PLUS
     # `visibility`, for shape expansion's bean-accessor fallback: a payload type whose
@@ -487,7 +491,7 @@ _NAMED_QUERIES = {
           AND visibility = 'public'
           AND coalesce(signature -> 'returns' ->> 'wire_type', '') <> ''
           AND coalesce(json_array_length(signature -> 'parameters'), 0) = 0
-        ORDER BY symbol
+        ORDER BY symbol, document_id, seq
     """,
     # Every declared constructor's own enclosing type and signature JSON —
     # the field ladder's rung 2 (2F design §4). A `field_write` fact names
@@ -497,10 +501,12 @@ _NAMED_QUERIES = {
     # 6 checkpoint item (3)), so the `annotations` view cannot serve this and
     # `method_declarations` above never sees a constructor at all. Ordered by
     # symbol so a type declaring two overloads reads its candidates in the
-    # same order twice (NFR-1).
+    # same order twice (NFR-1); `document_id, seq` keeps several rows of one symbol (a
+    # Python `@overload` stub and its implementation) in file order, and `modifiers` says
+    # which is a stub (ruling R29).
     "constructor_declarations": """
-        SELECT symbol, enclosing, signature FROM symbols
-        WHERE construct_kind = 'constructor' ORDER BY symbol
+        SELECT symbol, enclosing, signature, modifiers FROM symbols
+        WHERE construct_kind = 'constructor' ORDER BY symbol, document_id, seq
     """,
     # Every declared symbol, whatever its construct kind — the one thing
     # `application/enrich/validate.py` needs to answer "does this exist?" about
