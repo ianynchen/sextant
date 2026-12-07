@@ -1452,3 +1452,59 @@ def test_a_field_or_under_a_test_not_decided_gives_two_narrowed_rows(tmp_path, l
         ("d.example", "/p", "app/main/C#go", "narrowed"),
         (None, "${U}", "app/main/C#go", "narrowed"),
     ]
+
+
+_PLAIN_THEN_UNDER_A_TEST = (
+    "import os\nimport requests\n"
+    "API = 'https://prod.example/p'\n"
+    "if {test}:\n"
+    "    API = 'https://dev.example/p'\n"
+    "def go() -> None:\n    requests.get(API)\n"
+)
+
+
+def test_a_plain_write_beside_a_write_under_a_test_not_decided_is_narrowed(tmp_path, libraries):
+    """Ruling R17: `API = prod`, then `if os.environ.get('DEV'): API = dev`. Each value is read
+    where the test goes its way (the plain write where it is false), the test not decided:
+    each is one of two values, `narrowed`."""
+    rows = _outbound(
+        tmp_path, libraries, _PLAIN_THEN_UNDER_A_TEST.format(test="os.environ.get('DEV')")
+    )
+    assert [row[1:5] for row in rows] == [
+        ("dev.example", "/p", "app/main#go", "narrowed"),
+        ("prod.example", "/p", "app/main#go", "narrowed"),
+    ]
+
+
+def test_a_plain_write_beside_a_write_under_a_test_decided_is_resolved(tmp_path, libraries):
+    """The same with a test the code fixes (`DEV = False`): decided, so the plain write is the
+    one value, `resolved` (ruling R2)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "DEV = False\n" + _PLAIN_THEN_UNDER_A_TEST.format(test="DEV"),
+    )
+    assert [row[1:5] for row in rows] == [("prod.example", "/p", "app/main#go", "resolved")]
+
+
+def test_a_class_attribute_beside_a_constructor_write_under_a_test_is_narrowed(tmp_path, libraries):
+    """Ruling R17: `url = B` in the class body, `if a: self.url = A` in the constructor, `a`
+    not decided: the object holds `A` or `B`, each one of two values, `narrowed` (the owner
+    form is R18 (c))."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class C:\n"
+        "    url = 'https://b.example/q'\n"
+        "    def __init__(self, a) -> None:\n"
+        "        if a:\n"
+        "            self.url = 'https://a.example/p'\n"
+        "    def go(self) -> None:\n"
+        "        requests.get(self.url)\n"
+        "def main(a) -> None:\n    C(a).go()\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("a.example", "/p", "app/main/C#go", "narrowed"),
+        ("b.example", "/q", "app/main/C#go", "narrowed"),
+    ]

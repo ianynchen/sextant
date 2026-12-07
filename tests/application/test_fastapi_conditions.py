@@ -876,8 +876,9 @@ def test_a_path_chosen_by_a_test_is_one_row_per_arm(tmp_path: Path, libraries):
 
 def test_a_module_whose_only_test_chooses_a_path_states_it(tmp_path: Path, libraries):
     """Ruling R18 (b): the module's only test is the one `p or '/x'` makes. Its conditions are
-    still read: each row is the arm's path, `resolved`, under the arm's test, never a row said
-    to exist with no condition."""
+    still read: each row is the arm's path under the arm's test, never a row said to exist with
+    no condition. The environment read's arm is a path not read (`None`, `unresolved`, as
+    `add_api_route(os.environ.get('P'), h)` gives); `/x` is `resolved`."""
     workspace = _resolved(
         tmp_path,
         libraries,
@@ -891,10 +892,59 @@ def test_a_module_whose_only_test_chooses_a_path_states_it(tmp_path: Path, libra
     )
 
     assert [(row[0], row[1], row[3]) for row in _rows(workspace)] == [
-        ("GET", "${P}", "resolved"),
+        ("GET", None, "unresolved"),
         ("GET", "/x", "resolved"),
     ]
     assert _existence(workspace) == {
-        ("GET", "${P}"): [_open(0, "p")],
+        ("GET", None): [_open(0, "p")],
         ("GET", "/x"): [_open(0, "p", holds=False)],
     }
+
+
+@pytest.mark.parametrize(
+    ("prefix", "rows", "conditions"),
+    [
+        pytest.param(
+            "'/v1' if os.environ.get('X') else '/v2'",
+            [("GET", "/v1/items", "resolved"), ("GET", "/v2/items", "resolved")],
+            {
+                ("GET", "/v1/items"): [_open(0, "os.environ.get('X')")],
+                ("GET", "/v2/items"): [_open(0, "os.environ.get('X')", holds=False)],
+            },
+            id="if-else",
+        ),
+        pytest.param(
+            "p or '/api'",
+            [("GET", "/api/items", "resolved"), ("GET", "<prefix>/items", "partial")],
+            {
+                ("GET", "/api/items"): [_open(0, "p", holds=False)],
+                ("GET", "<prefix>/items"): [_open(0, "p")],
+            },
+            id="or",
+        ),
+    ],
+)
+def test_a_prefix_chosen_by_a_test_states_it(tmp_path: Path, libraries, prefix, rows, conditions):
+    """Ruling R18 (b): a mount prefix one arm of a test not decided gives is that arm's prefix,
+    `resolved`, under the arm's test; never `narrowed` where the condition is stated. The
+    environment read's arm of `p or '/api'` is a prefix not read (the hole), under `p` true."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": "import os\n"
+            + _APP
+            + "r = APIRouter()\n"
+            + "@r.get('/items')\ndef h() -> str:\n    return ''\n"
+            + f"def mount(p=None):\n    app.include_router(r, prefix={prefix})\n"
+            + "mount(os.environ.get('P'))\n"
+        },
+    )
+
+    found = [(row[0], row[1], row[3]) for row in _rows(workspace)]
+    assert [row for row in found if row[1] and row[1].endswith("/items")] == rows
+    assert {
+        key: value
+        for key, value in _existence(workspace).items()
+        if key in dict.fromkeys((m, p) for m, p, _ in rows)
+    } == conditions

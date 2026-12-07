@@ -4108,18 +4108,7 @@ def _url_arguments(
             and context.conditions is not None
             and any(resolution == str(Resolution.NARROWED) for _, _, resolution in assembled)
         ):
-            named = _url_writes(captures, context)
-            assembled = [
-                (
-                    peer,
-                    text,
-                    str(Resolution.RESOLVED)
-                    if resolution == str(Resolution.NARROWED)
-                    and any(writes for writes in named.get(str(text), ()))
-                    else resolution,
-                )
-                for peer, text, resolution in assembled
-            ]
+            assembled = _stated_texts(captures, context) or assembled
         # **Every caller's value is part of the set** (final review I2, enumerable is exact):
         # a parameter handed `"/a"` by one caller and a value nobody reads by another is two
         # addresses, `"/a"` at `resolved` and one whose path is unread. Taking the literal
@@ -4192,6 +4181,36 @@ def _chooses_under_tests(sites: "Iterable[Mapping[str, Any]]") -> bool:
         return any(chosen(each) for each in value.values() if isinstance(each, (dict, list)))
 
     return any(chosen(site.get("arguments")) for site in sites)
+
+
+def _stated_texts(
+    captures: dict[str, Any], context: _DeriveContext
+) -> list[tuple[str | None, str | None, str]] | None:
+    """The `url` capture's texts as `_assembled_text` gives them, each answer read on a path
+    that names the test it was chosen under (`Path.written_under`) taken as that arm's value
+    exactly, not `narrowed` (ruling R18 (b): the row states the test as its condition). None
+    where the capture names no site."""
+    argument = _address_read(captures.get("url"), context)
+    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
+    site = (
+        None
+        if at is None or context.values is None
+        else context.values.sites.get((str(at[0]), int(str(at[1]))))
+    )
+    if site is None or at is None or context.workspace is None:
+        return None
+    return list(
+        dict.fromkeys(
+            _assembled_text(
+                replace(answers["url"], narrowed=False)
+                if answers["url"].narrowed and read.written_under()
+                else answers["url"]
+            )
+            for read, answers in resolve_positions_on_paths(
+                context.workspace, {"url": (site, at[2])}, context.values, within=context.path
+            )
+        )
+    )
 
 
 def _url_writes(

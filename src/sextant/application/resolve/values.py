@@ -8620,23 +8620,57 @@ class _Walk:
             for guard in _guards(str(guards))
         }
 
-        def one_of_two(
-            found: "Sequence[_Reached]", by: str | None, guards: object, kept: tuple[int, ...]
-        ) -> "list[_Reached]":
-            if guards is None or not kept:
-                return list(found)
-            tests = _guards(str(guards))
-            if not any(
-                (by, str(tests[at].get("test")), not bool(tests[at].get("holds"))) in arms
-                for at in kept
-            ):
-                return list(found)
+        # The methods that write the name under no test, its value not read from the name
+        # itself: a write under a test of the same method (or of the constructor of the class
+        # whose body writes it) replaces that value where the test holds (`_replaced`), so the
+        # two are the arms of that test.
+        plain = {
+            by
+            for by, held in (*constants, *produced)
+            if by is not None
+            and held.get(_GUARDS) is None
+            and symbol not in json.dumps(held, default=str)
+        } | {
+            method
+            for method, index in written
+            if self._index.writers_under.get((symbol, method, index)) is None
+        }
+
+        def replaces(by: str | None) -> bool:
+            return by is not None and any(
+                each == by
+                or (
+                    CLASS_BODY in each
+                    and method_name(bare_descriptor(by)) == _INIT
+                    and owner_of(bare_descriptor(by)) == owner_of(bare_descriptor(each))
+                )
+                for each in plain
+            )
+
+        def narrowed(found: "Sequence[_Reached]") -> "list[_Reached]":
             return [
                 (path, replace(answer, narrowed=True))
                 if answer.kind in (LITERAL, EXPRESSION)
                 else (path, answer)
                 for path, answer in found
             ]
+
+        def one_of_two(
+            found: "Sequence[_Reached]",
+            by: str | None,
+            guards: object,
+            kept: tuple[int, ...],
+            value: Mapping[str, Any] | None = None,
+        ) -> "list[_Reached]":
+            if guards is None or not kept:
+                return list(found)
+            tests = _guards(str(guards))
+            if any(
+                (by, str(tests[at].get("test")), not bool(tests[at].get("holds"))) in arms
+                for at in kept
+            ) or (replaces(by) and (value is None or symbol not in json.dumps(value, default=str))):
+                return narrowed(found)
+            return list(found)
 
         for writer, entry, ran, undecided in (
             (by, held, ran, undecided)
@@ -8650,6 +8684,8 @@ class _Walk:
             replaced = self._replaced(here, symbol, writer, entry, constants, produced, frames)
             if replaced is None:
                 continue  # replaced in both arms of one test: read on no path
+            # Read where a write under a test not decided goes the other way: one of two.
+            flipped = replaced != here
             here = replaced
             # **A CONSTANT write needs no crossing** (`OI-138` cause 2): the value is in the
             # fact, so the answer is that literal on the path already travelled.
@@ -8747,13 +8783,21 @@ class _Walk:
                 # not count against the path cap (ruled 2026-11-23).
                 members += len(held)
                 reached.extend(held)
-            elif entry.get("kind") == "null" and self._declared_types:
+            elif (
+                entry.get("kind") == "null"
+                and self._declared_types
+                and (entry.get(_GUARDS) is not None or flipped)
+            ):
                 # For the type reader a `None` written is `None` on this path, the value a
                 # receiver path ends at (ruling R18 (c): a known value, not an open path).
                 reached.append((here, Answer(kind=ABSENT, null=True)))
             else:
                 reached.append((here, _unresolved(NOT_READABLE)))
-            reached[mark:] = one_of_two(reached[mark:], writer, entry.get(_GUARDS), undecided)
+            reached[mark:] = (
+                narrowed(reached[mark:])
+                if flipped
+                else one_of_two(reached[mark:], writer, entry.get(_GUARDS), undecided, entry)
+            )
         for method, index in written:
             if len(reached) - members > PATH_CAP:
                 return _only(trail, _unresolved(NON_ENUMERABLE))
@@ -8798,16 +8842,13 @@ class _Walk:
                 )
                 if kept is None:
                     continue  # replaced in both arms of one test: read on no path
+                found = on_own(
+                    self._entry(entry, method, (_BINDING, symbol, method), kept, frames), method
+                )
                 reached.extend(
-                    one_of_two(
-                        on_own(
-                            self._entry(entry, method, (_BINDING, symbol, method), kept, frames),
-                            method,
-                        ),
-                        method,
-                        entry.get(_GUARDS),
-                        undecided,
-                    )
+                    narrowed(found)
+                    if kept != _under(ran, symbol, method, entry)
+                    else one_of_two(found, method, entry.get(_GUARDS), undecided, entry)
                 )
         if len(reached) - members > PATH_CAP:
             return _only(trail, _unresolved(NON_ENUMERABLE))

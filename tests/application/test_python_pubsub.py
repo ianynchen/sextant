@@ -724,3 +724,21 @@ def test_a_none_handed_into_or_from_further_away_is_not_the_value(tmp_path, libr
         + "def make(x):\n    return Processor(x)\n"
         + "make(None).send(b'x')\n",
     ) == [("outbound", _TOPIC, "app/main/Processor#send", "resolved")]
+
+
+def test_a_lazy_getter_with_a_written_return_gives_its_type(tmp_path, libraries):
+    """`self._p = None` in the constructor, `if self._p is None: self._p = Client()` and
+    `return self._p` in a getter written `-> PublisherClient`: the written return is the type
+    (ruled 2026-12-02, "trust the written type"), so the row is `resolved`."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class S:\n"
+        + "    def __init__(self):\n        self._p = None\n"
+        + "    def publisher(self) -> pubsub_v1.PublisherClient:\n"
+        + "        if self._p is None:\n            self._p = pubsub_v1.PublisherClient()\n"
+        + "        return self._p\n"
+        + f"    def send(self, data):\n        self.publisher().publish('{_TOPIC}', data)\n"
+        + "S().send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/S#send", "resolved")]
