@@ -62,6 +62,13 @@ class _NoCapabilitiesScanner:
         return self._inner.scan(request)
 
 
+def test_version_flag_prints_the_installed_version() -> None:
+    result = CliRunner().invoke(cli, ["--version"])
+
+    assert result.exit_code == 0
+    assert result.output.strip() == f"sextant {SEXTANT_VERSION}"
+
+
 def test_analyze_writes_metadata_and_reports_endpoint_count(analyzed_orders_service: Path):
     metadata = json.loads((analyzed_orders_service / "metadata.json").read_text())
     # 2E-prep Task 6: +1 (`GET /composed`, the effective-annotations
