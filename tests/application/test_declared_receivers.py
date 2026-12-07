@@ -103,11 +103,10 @@ def test_a_declared_union_is_each_of_its_classes(tmp_path: Path):
     workspace.close()
 
 
-def test_a_call_syntax_makes_is_not_bound_on_a_declaration_alone(tmp_path: Path):
-    """A declared type does not say whether the value is the class or an instance (the facts
-    write `type[User]` as `User`), so `m.kind()()`, with `m` bound by the resolver, is not
-    read as `User.__call__`. (Where the scanner reads `kind`'s header itself, it knows the
-    class object and writes the construction.)"""
+def test_a_call_of_a_declared_class_object_constructs_it(tmp_path: Path):
+    """A declared `-> type[User]` is the class (A11; the facts keep `type[...]`), so
+    `m.kind()()`, with `m` bound by the resolver, constructs a `User`: never `User.__call__`.
+    No constructor of `User` is written, so no edge, and the row says why."""
     workspace = _resolved(
         tmp_path,
         {
@@ -120,6 +119,8 @@ def test_a_call_syntax_makes_is_not_bound_on_a_declaration_alone(tmp_path: Path)
     site = _site(workspace, "app/b#f(sig_dd69782a).", "__call__")
     ((owner, _, reason),) = _rows(workspace, site)
     assert (owner, reason) == (None, "not_readable")
+    (row,) = _bound(workspace, site)
+    assert "calling it constructs it" in str(row["detail"])
     assert not [row for row in _edges(workspace, site) if row["callee"]]
     workspace.close()
 
@@ -877,4 +878,125 @@ def test_a_function_called_through_a_value_gives_its_written_return(tmp_path: Pa
     assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
     managed = _site(workspace, "app/b#k(sig_dd69782a).", "get")
     assert _SESSION not in [owner for owner, _, _ in _rows(workspace, managed)]
+    workspace.close()
+
+
+# -- written types, part 3 (plan 2026-12-06 Task 10: A11, A12) -----------------------------
+
+_HOLDER = "app/b/Holder#"
+_HANDLED = (
+    "class Handler:\n    def __call__(self, m):\n        return m\n"
+    "class Model:\n"
+    "    def __init__(self):\n        self.n = 0\n"
+    "    def get(self, url):\n        return url\n"
+    "class Special(Model):\n    def __init__(self):\n        self.n = 1\n"
+)
+
+
+def _owners(workspace, caller, name) -> list[str]:
+    return sorted(str(owner) for owner, _, _ in _rows(workspace, _site(workspace, caller, name)))
+
+
+def _callees_of(workspace, caller) -> set[str]:
+    return {
+        str(row["callee"]).replace(_PREFIX, "")
+        for row in workspace.query("call_edges")
+        if row["caller"] == _PREFIX + caller and row["callee"]
+    }
+
+
+def test_a_syntax_call_on_a_type_of_value_reads_its_class(tmp_path: Path):
+    """A11: a written `type[Model]` keeps its form (`TYPE_OF[Model]`), so a call syntax makes
+    on the value reads the class: `c().get(u)` and `m = self.model; m().get(u)` construct a
+    `Model` or a subclass (both constructors) and bind `get` on `Model`; a union `type[Model] |
+    type[Handler]` constructs each. A written plain `Handler` is an object for certain, so `h =
+    self.handler; h(m)` runs `Handler.__call__`, and `for v in self.values` over a written
+    `list[Model]` binds `__iter__` on `list`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED,
+            "b.py": "from app.a import Handler, Model\n"
+            "def f(c: type[Model], u):\n    c().get(u)\n"
+            "class Holder:\n"
+            "    def __init__(self, model: type[Model], c: type[Model] | type[Handler],"
+            " handler: Handler, values: list[Model]):\n"
+            "        self.model = model\n        self.c = c\n"
+            "        self.handler = handler\n        self.values = values\n"
+            "    def build(self, u):\n        m = self.model\n        m().get(u)\n"
+            "    def either(self):\n        k = self.c\n        k()\n"
+            "    def on(self, m):\n        h = self.handler\n        h(m)\n"
+            "    def each(self, u):\n        for v in self.values:\n            v.get(u)\n",
+        },
+    )
+    model_get = "app/a/Model#get(sig_dd69782a)."
+    inits = {"app/a/Model#<init>(sig_dd69782a).", "app/a/Special#<init>(sig_dd69782a)."}
+    assert {model_get} | inits <= _callees_of(workspace, _F)
+    build = _HOLDER + "build(sig_dd69782a)."
+    assert _owners(workspace, build, "get") == ["app/a/Model#"]
+    assert {model_get} | inits <= _callees_of(workspace, build)
+    assert inits <= _callees_of(workspace, _HOLDER + "either(sig_dd69782a).")
+    on = _HOLDER + "on(sig_dd69782a)."
+    assert _rows(workspace, _site(workspace, on, "__call__")) == [
+        ("app/a/Handler#", "declared", None)
+    ]
+    assert _callees_of(workspace, on) == {"app/a/Handler#__call__(sig_dd69782a)."}
+    each = _site(workspace, _HOLDER + "each(sig_dd69782a).", "__iter__")
+    assert _rows(workspace, each) == [("builtins/list#", "declared", None)]
+    workspace.close()
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Task 10: `self.model()` is written as a method `model` of `Holder`, not a call of "
+    "the attribute (a scanner rule for `self.x()` on an attribute: NEEDS_CONTEXT)",
+)
+def test_a_call_of_an_attribute_holding_a_class_object_constructs_it(tmp_path: Path):
+    """Task 3's carried shape: `self.model()` where the attribute holds a `type[Model]`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED,
+            "b.py": "from app.a import Model\n"
+            "class Holder:\n"
+            "    def __init__(self, model: type[Model]):\n        self.model = model\n"
+            "    def build(self, u):\n        self.model().get(u)\n",
+        },
+    )
+    assert "app/a/Model#get(sig_dd69782a)." in _callees_of(
+        workspace, _HOLDER + "build(sig_dd69782a)."
+    )
+    workspace.close()
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Task 10, A12: the facts write no type parameters for a header class (`dict`'s "
+    "`_KT`, `_VT`), so the walk cannot fill `__getitem__ -> _VT` (NEEDS_CONTEXT)",
+)
+def test_a_dict_value_type_is_carried(tmp_path: Path):
+    """A12: the walk carries a written type's arguments, so `__getitem__` on a `dict[str,
+    Model]` gives its `_VT`, a `Model`: `self.models['a'].get(u)`. A `list[Model]` gives a
+    `Model` for `[0]` and for iteration; a `dict[str, type[Model]]` gives the class `Model`
+    (Task 3's carried shape)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED,
+            "b.py": "from app.a import Model\n"
+            "class Holder:\n"
+            "    def __init__(self):\n"
+            "        self.models: dict[str, Model] = make()\n"
+            "        self.listed: list[Model] = make()\n"
+            "        self.kinds: dict[str, type[Model]] = make()\n"
+            "    def keyed(self, u):\n        self.models['a'].get(u)\n"
+            "    def first(self, u):\n        self.listed[0].get(u)\n"
+            "    def each(self, u):\n        for c in self.listed:\n            c.get(u)\n"
+            "    def kind(self, u):\n        self.kinds['x']().get(u)\n",
+        },
+    )
+    for caller in ("keyed", "first", "each", "kind"):
+        assert _owners(workspace, _HOLDER + f"{caller}(sig_dd69782a).", "get") == [
+            "app/a/Model#"
+        ], caller
     workspace.close()

@@ -94,7 +94,6 @@ _CALL = "__call__"
 # the value's type: on a class object that is the metaclass, or `__class_getitem__` for a
 # subscript, never the class body's own method (ruling R37).
 _PROTOCOL = frozenset({"__getitem__", "__iter__", "__next__", "__aiter__", "__anext__"})
-_SYNTAX = _PROTOCOL | {_CALL}
 # The receiver reader's key in the index's shared upward paths (`ValueIndex.suffixes`, R39):
 # every site's walk over one round's index reads them.
 _RECEIVER_READER = "receiver"
@@ -517,8 +516,9 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
         body = None if ended is None or name != _CALL else called_function(ended)
         if owner is not None and name == _CALL and ended is not None and ended.class_object:
             # Calling a class constructs it (ruling R37): the call runs the class's
-            # constructor, found by its lookup order, never the instance's `__call__`.
-            built = _constructors(index, site, owner)
+            # constructor, found by its lookup order, never the instance's `__call__`. A
+            # written `type[X]` may hold a subclass too, as `cls()` may (A11).
+            built = _constructors(index, site, owner, virtual=ended.declared)
             if built:
                 functions.extend(body for body in built if body not in functions)
             else:
@@ -533,22 +533,6 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
                         ),
                     )
                 )
-        elif owner is not None and ended is not None and ended.declared and name in _SYNTAX:
-            # A declared type read as a class (`type[X]` is read as `X` until the syntax calls
-            # on a class object are told apart, R15) does not say whether the value is the
-            # class or an instance of it, and a call syntax makes differs between the two
-            # (ruling R37): not followed on a declaration alone.
-            found.append(
-                (
-                    path_id,
-                    None,
-                    NOT_READABLE,
-                    (
-                        f"receiver of {name} is declared {bare_descriptor(owner)}, which does "
-                        "not say whether it is the class or an instance of it"
-                    ),
-                )
-            )
         elif owner is not None and name in _PROTOCOL and ended is not None and ended.class_object:
             found.append(
                 (
@@ -651,13 +635,17 @@ def _declared_unions(
     return found
 
 
-def _constructors(index: ValueIndex, site: Mapping[str, Any], owner: str) -> list[str]:
+def _constructors(
+    index: ValueIndex, site: Mapping[str, Any], owner: str, *, virtual: bool = False
+) -> list[str]:
     """The constructor bodies a call of the class `owner` runs: its `<init>` by lookup
-    order, as a construction of it is dispatched."""
+    order, as a construction of it is dispatched; `virtual`, of `owner` or any subclass, as
+    the scanner writes `cls()` and a call of a value written `type[X]` (R37)."""
     dispatch = index.dispatch
     if dispatch is None:
         return []
-    construction = {**site, "owner": owner, "name": "<init>", "invoke_kind": "special"}
+    kind = _VIRTUAL if virtual else "special"
+    construction = {**site, "owner": owner, "name": "<init>", "invoke_kind": kind}
     return [bare_descriptor(callee) for callee in dispatch.candidates(construction)]
 
 

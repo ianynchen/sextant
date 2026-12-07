@@ -242,12 +242,18 @@ variable left unfilled, an alias another file assigns or a re-export path is no 
 type variable of the class that declares the method is filled through the receiver's class:
 its written parents' type arguments (`supertype`, `generic_interfaces`) map each generic
 ancestor's `type_parameters`, up every parent (`_Walk._mapping`); two parents giving one
-class two different arguments fill nothing. Three things a declaration does not settle are
-not read from one: a call syntax makes (`__call__`, `__getitem__`, `__iter__`, `__next__`,
-`__aiter__`, `__anext__`) on a declared value, since the facts write `type[X]` as `X` and a
-class and an instance differ there (ruling R37) — `not_readable`, with a detail; the call of a
-decorated name, which is its decorators' result; and a function reached through a `__call__`
-on a value, whose result is the wrapper's. A path whose body answers from code not scanned
+class two different arguments fill nothing. A call syntax makes (`__call__`, `__getitem__`,
+`__iter__`, `__next__`, `__aiter__`, `__anext__`) on a declared value is read as on any value
+(A11, ruled 2026-12-02: the written type is the type): the facts keep `type[X]` in the
+scanner's own form (`builtins/type#` with the argument `X`), so a written `type[X]` is the
+class, whose call constructs `X` or a subclass (a virtual `<init>`, as `cls()`) and whose
+subscript or iteration is a type form or the metaclass's (R37, `not_readable`), and a written
+`X` is an object of it, whose `__call__`, `__getitem__` or `__iter__` binds on `X`, `declared`.
+On a written `dict[...]` or `list[...]` that binds `dict` or `list`; what it gives is not read,
+since the facts write no type parameters for a header class (A12, open). Two things a
+declaration does not settle are not read from one: the call of a decorated name, which is its
+decorators' result; and a function reached through a `__call__` on a value, whose result is
+the wrapper's. A path whose body answers from code not scanned
 (`return Mock()`, `external`) is answered by the declared rows (until 2026-12-02 it stood beside
 them, `partial`). **A return written `Self`** is the class the call
 was made through, on each path: the owner the walk bound for the receiver (`Order.from_session

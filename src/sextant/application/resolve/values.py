@@ -153,6 +153,7 @@ from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, setti
 from sextant.domain.config_keys import carries_expression
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import (
+    TYPE_OF_TYPE,
     bare_descriptor,
     descriptor_slots,
     field_type,
@@ -161,7 +162,6 @@ from sextant.domain.symbols import (
     method_descriptor,
     method_name,
     owner_of,
-    read_class_object,
     returned_slot,
     returned_type,
     slot_of_type,
@@ -606,9 +606,9 @@ class Answer:
     # **The type a method DECLARES it returns, not one its body was read to give** (OI-324
     # part 2): set only by the type reader (`producer_paths(..., declared_types=True)`), on a
     # return path the body answers with no type, or for a method with no body. Its evidence
-    # is `declared`, beside the `syntax` of a type the walk reached. A declared type does not
-    # say whether the value is the class or an instance of it (the facts write `type[X]` as
-    # `X`), so a reader of syntax calls cannot take it (`receiver_binding`).
+    # is `declared`, beside the `syntax` of a type the walk reached. A written `type[X]` is the
+    # class (`class_object`) and a written `X` an object of it (A11), so a reader of syntax
+    # calls takes either as it takes a type the walk reached (`receiver_binding`).
     declared: bool = False
     # **The `absent` value is the code's `null` (`None`)**, D00 §5's `null` kind: set only
     # there. An empty array or an empty argument list is `absent` too, and is not `null`; a
@@ -1187,7 +1187,7 @@ class ValueIndex:
     )
     # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
     # beside its answer, so an identity is never read for another), for as long as this lives.
-    declared_memo: dict[int, tuple[Any, tuple[str, ...]]] = dataclass_field(
+    declared_memo: dict[int, tuple[Any, tuple[tuple[str, bool], ...]]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
     # `_Walk._namespace`'s answers, per field symbol, for as long as this lives.
@@ -1660,7 +1660,7 @@ def value_index(
             for position, entry in enumerate(parsed.get("parameters") or []):
                 held = entry.get("type") if isinstance(entry, dict) else None
                 if isinstance(held, dict):
-                    declared_parameters[(str(row["symbol"]), position)] = read_class_object(held)
+                    declared_parameters[(str(row["symbol"]), position)] = held
         if isinstance(parsed, dict):
             for position, entry in enumerate(parsed.get("parameters") or []):
                 if not isinstance(entry, dict):
@@ -1691,7 +1691,7 @@ def value_index(
         if by_name:
             bare = bare_descriptor(str(row["symbol"]))
             written = parsed.get("returns")
-            written = read_class_object(written) if isinstance(written, dict) else None
+            written = written if isinstance(written, dict) else None
             if bare in declared_returns and declared_returns[bare] != written:
                 written = None
             declared_returns[bare] = written
@@ -1937,7 +1937,7 @@ def value_index(
     for row in [*field_rows, *method_rows] if by_name else ():
         written = row.get("returns")
         written = json.loads(str(written)) if isinstance(written, str) else written
-        written = read_class_object(written) if isinstance(written, dict) else None
+        written = written if isinstance(written, dict) else None
         bare = bare_descriptor(str(row["symbol"]))
         if bare in declared_fields and declared_fields[bare] != written:
             written = None
@@ -2099,7 +2099,7 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         written = json.loads(written) if isinstance(written, str) else written
         # Written more than once with different returns (overloads): which one runs is not
         # read here, so none is taken.
-        stated = read_class_object(written) if isinstance(written, dict) else None
+        stated = written if isinstance(written, dict) else None
         returns[(owner, name)] = (
             None if (owner, name) in returns and returns[(owner, name)] != stated else stated
         )
@@ -3907,10 +3907,11 @@ def _generic_bases(workspace: Workspace) -> dict[str, tuple[Mapping[str, Any], .
 def _substituted(
     written: Mapping[str, Any], mapping: Mapping[str, Mapping[str, Any]]
 ) -> Mapping[str, Any]:
-    """`written` with a type variable at its top, or as a member of its union, replaced by
-    what `mapping` gives it; one `mapping` does not fill is left as it is."""
+    """`written` with a type variable at its top, or as a member of its union or the class of
+    its `type[...]`, replaced by what `mapping` gives it; one `mapping` does not fill is left
+    as it is."""
     symbol = str(written.get("symbol"))
-    if symbol == _UNION:
+    if symbol in (_UNION, TYPE_OF_TYPE):
         members = [
             _substituted(m, mapping)
             for m in written.get("arguments") or []
@@ -3971,7 +3972,9 @@ def _argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any]
     return None
 
 
-def declared_classes_of(index: ValueIndex, written: Mapping[str, Any]) -> tuple[str, ...]:
+def declared_classes_of(
+    index: ValueIndex, written: Mapping[str, Any]
+) -> tuple[tuple[str, bool], ...]:
     """`_declared_classes` over `index`'s dispatch, kept per written reference for as long as
     the index lives (`ValueIndex.declared_memo`): the type reader asks it of one declaration on
     every path through it."""
@@ -3983,29 +3986,40 @@ def declared_classes_of(index: ValueIndex, written: Mapping[str, Any]) -> tuple[
     return found
 
 
-def _declared_classes(written: Mapping[str, Any], dispatch: Dispatch | None) -> tuple[str, ...]:
+def _declared_classes(
+    written: Mapping[str, Any], dispatch: Dispatch | None
+) -> tuple[tuple[str, bool], ...]:
     """The classes a declared type reference (`TypeRef`, as a fact writes it) names: itself,
-    or each member of a union, `None` aside. Empty where one names no class the workspace
-    knows: `Any`, the root type every value is, a type variable, a type the file did not
-    name, or a name no class of the module or type header carries (an alias another file
-    assigns, `Logger = structlog.stdlib.BoundLogger`, is a field, not a class)."""
+    or each member of a union, `None` aside, each with whether the value IS the class: a
+    `type[X]`, kept as the scanner writes it (A11), so a call syntax makes on it reads the
+    class object, and a plain `X` is an object of it. Empty where one names no class the
+    workspace knows: `Any`, the root type every value is, a type variable, a type the file
+    did not name, or a name no class of the module or type header carries (an alias another
+    file assigns, `Logger = structlog.stdlib.BoundLogger`, is a field, not a class)."""
     if dispatch is None:
         return ()
-    symbol = str(written.get("symbol"))
-    members = (
-        [str(m.get("symbol")) for m in written.get("arguments") or [] if isinstance(m, Mapping)]
-        if symbol == _UNION
-        else [symbol]
-    )
-    members = [m for m in members if m != _NONE]
-    if not members or not all(
+
+    def members(one: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+        if one.get("symbol") != _UNION:
+            return [one]
+        return [m for m in one.get("arguments") or [] if isinstance(m, Mapping)]
+
+    named: list[tuple[str, bool]] = []
+    for member in members(written):
+        held = member.get("arguments") or []
+        if member.get("symbol") == TYPE_OF_TYPE and len(held) == 1 and isinstance(held[0], Mapping):
+            named.extend((str(one.get("symbol")), True) for one in members(held[0]))
+        else:
+            named.append((str(member.get("symbol")), False))
+    named = [(m, of_class) for m, of_class in named if m != _NONE]
+    if not named or not all(
         is_type_descriptor(m)
         and m not in (_ANY, dispatch.root)
         and (m in dispatch.scanned or m in dispatch.headers)
-        for m in members
+        for m, _ in named
     ):
         return ()
-    return tuple(dict.fromkeys(members))
+    return tuple(dict.fromkeys(named))
 
 
 def bound_owner(answer: Answer) -> str | None:
@@ -4138,7 +4152,7 @@ def _parameter_type(index: ValueIndex, parameter: tuple[str, int] | None) -> tup
         return (((), _unresolved(NOT_READABLE)),)
     return tuple(
         ((), Answer(kind=LITERAL, value=one, literal_kind=SYMBOL, class_object=True))
-        for one in classes
+        for one, _ in classes
     )
 
 
@@ -6950,8 +6964,19 @@ class _Walk:
                 continue
             owner = bound_owner(answer)
             if owner is not None and row["name"] == _CALL and answer.class_object:
-                # Calling a class constructs it (ruling R37): an instance of that class.
-                reached.append((path, Answer(kind=LITERAL, value=owner, literal_kind=SYMBOL)))
+                # Calling a class constructs it (ruling R37): an instance of that class, as
+                # declared as the class was (`type[X]`, A11).
+                reached.append(
+                    (
+                        path,
+                        Answer(
+                            kind=LITERAL,
+                            value=owner,
+                            literal_kind=SYMBOL,
+                            declared=answer.declared,
+                        ),
+                    )
+                )
                 continue
             if owner is None or dispatch is None:
                 reached.append(
@@ -7149,8 +7174,14 @@ class _Walk:
             # function's own declaration does not describe.
             return ()
         return tuple(
-            Answer(kind=LITERAL, value=member, literal_kind=SYMBOL, declared=True)
-            for member in declared_classes_of(self._index, written)
+            Answer(
+                kind=LITERAL,
+                value=member,
+                literal_kind=SYMBOL,
+                declared=True,
+                class_object=of_class,
+            )
+            for member, of_class in declared_classes_of(self._index, written)
         )
 
     def _listed(self, owner: str, name: str) -> tuple[str, str] | None:
@@ -8114,8 +8145,14 @@ class _Walk:
         if not any(answer.kind == UNRESOLVED and answer.reason != ESCAPES for _, answer in reached):
             return reached
         declared = tuple(
-            Answer(kind=LITERAL, value=member, literal_kind=SYMBOL, declared=True)
-            for member in declared_classes_of(self._index, written)
+            Answer(
+                kind=LITERAL,
+                value=member,
+                literal_kind=SYMBOL,
+                declared=True,
+                class_object=of_class,
+            )
+            for member, of_class in declared_classes_of(self._index, written)
         )
         if not declared:
             return reached
@@ -8161,14 +8198,25 @@ class _Walk:
             if not classes and takes_callable and written is not None:
                 wrapped = self._wrapped_return(written_ones)
                 classes = () if wrapped is None else declared_classes_of(self._index, wrapped)
-            if any(self._descriptor_of(one) is not None for one in classes):
+            if any(
+                not of_class and self._descriptor_of(one) is not None for one, of_class in classes
+            ):
                 # What `__get__` gives is a descriptor in turn, whose own read is another
                 # lookup's: not this value.
                 classes = ()
             if classes:
                 found.extend(
-                    (path, Answer(kind=LITERAL, value=one, literal_kind=SYMBOL, declared=True))
-                    for one in classes
+                    (
+                        path,
+                        Answer(
+                            kind=LITERAL,
+                            value=one,
+                            literal_kind=SYMBOL,
+                            declared=True,
+                            class_object=of_class,
+                        ),
+                    )
+                    for one, of_class in classes
                 )
             else:
                 found.append((path, _unresolved(NOT_READABLE)))
@@ -8290,22 +8338,31 @@ class _Walk:
         else every class is held to `_plain_attribute`."""
         if not self._declared_types or not self._index.declared_fields:
             return ()
-        found: dict[str, None] = {}
+        found: dict[tuple[str, bool], None] = {}
         for one in namespace:
             written = self._index.declared_fields.get(one)
             if written is None:
                 continue
             members = declared_classes_of(self._index, written)
+            # A class object read off an attribute is the class: its own `__get__` runs only
+            # for an object of it.
             if not members or not all(
-                self._plain_attribute(member)
+                of_class
+                or self._plain_attribute(member)
                 or (on_instance and self._descriptor_of(member) is None)
-                for member in members
+                for member, of_class in members
             ):
                 return ()
             found.update(dict.fromkeys(members))
         return tuple(
-            Answer(kind=LITERAL, value=member, literal_kind=SYMBOL, declared=True)
-            for member in found
+            Answer(
+                kind=LITERAL,
+                value=member,
+                literal_kind=SYMBOL,
+                declared=True,
+                class_object=of_class,
+            )
+            for member, of_class in found
         )
 
     def _attribute(
@@ -8617,8 +8674,17 @@ class _Walk:
             )
             open_drop = open_drop or not classes
             declared.update(
-                (Answer(kind=LITERAL, value=one, literal_kind=SYMBOL, declared=True), None)
-                for one in classes
+                (
+                    Answer(
+                        kind=LITERAL,
+                        value=one,
+                        literal_kind=SYMBOL,
+                        declared=True,
+                        class_object=of_class,
+                    ),
+                    None,
+                )
+                for one, of_class in classes
             )
         kept = self._binding_writes((), kept_constants, kept_produced, symbol, trail, frames)
         if not open_drop and not declared:
