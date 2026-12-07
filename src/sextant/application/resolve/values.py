@@ -1107,6 +1107,9 @@ class ValueIndex:
     # a method the class defines, which a stated entry on an ancestor does not reach past
     # (`_Walk._stated_on_ancestor`, OI-521).
     header_methods: frozenset[tuple[str, str]] = frozenset()
+    # The library classes whose type header read their body (`methods` written, even empty):
+    # what they declare is known, `__get__` among it (`_Walk._plain_attribute`).
+    header_bodies: frozenset[str] = frozenset()
     # Each class's type parameters by name, in order (D00 §5a `type_parameters`), and its
     # written parents with their type arguments (`supertype`, `generic_interfaces`), by bare
     # class symbol, for a `c3` module: what a generic class's parameters are on a subclass
@@ -2139,12 +2142,14 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
                 [one.get("type") for one in signature.get("parameters") or []],
             )
     header_methods: set[tuple[str, str]] = set()
+    header_bodies: set[str] = set()
     for row in workspace.query("type_header_bodies"):
         owner = bare_descriptor(str(row["symbol"]))
         raw = row["methods"]
         listed = json.loads(raw) if isinstance(raw, str) else raw
         if not isinstance(listed, list):
             continue
+        header_bodies.add(owner)
         for entry in listed:
             header_methods.add((owner, str(entry["name"])))
             method(owner, str(entry["name"]), entry.get("returns"), entry.get("parameters") or [])
@@ -2158,6 +2163,7 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         ),
         "function_returns": {key: written for key, written in returns.items() if written},
         "header_methods": frozenset(header_methods),
+        "header_bodies": frozenset(header_bodies),
     }
 
 
@@ -7827,7 +7833,9 @@ class _Walk:
         # on every type of the read's namespace (ruling R33), one answer per class. A write
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
-        declared = self._declared_field(namespace)
+        declared = self._declared_field(
+            namespace, bool(written_ones) and not self._class_body_only(written_ones)
+        )
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
         if not written_ones:
@@ -7865,12 +7873,13 @@ class _Walk:
         ):
             reached = self._through_descriptors(written_ones, reached)
         if declared:
+            # For the owner of a call the written type IS the type (ruled 2026-12-02): it
+            # replaces a write by code nothing scanned too, as a written return does.
             reached = [
                 typed
                 for path, answer in reached
                 for typed in (
                     [(path, one) for one in declared]
-                    + ([(path, answer)] if answer.reason == EXTERNAL else [])
                     if answer.kind == UNRESOLVED
                     else [(path, answer)]
                 )
@@ -8091,25 +8100,36 @@ class _Walk:
         return None
 
     def _plain_attribute(self, declared: str) -> bool:
-        """Whether reading an attribute declared `declared` gives a `declared`: its class is
-        one of the module, every type of its lookup order was read, and none defines
-        `__get__`. A descriptor's read runs `__get__` (SQLAlchemy's `Mapped[T]` gives a
-        `T`), and a library class's methods are not read here, so it may be one."""
+        """Whether reading an attribute declared `declared` gives a `declared`, by the
+        scanner's rule on a direct read (`calls._is_descriptor`): every type of its lookup
+        order, placed through the type headers, had what it declares read (a class of the
+        module, or a library class whose header read its body), and none defines `__get__`.
+        A descriptor's read runs `__get__` (SQLAlchemy's `Mapped[T]` gives a `T`), and a type
+        whose body is not read may be one."""
         dispatch = self._index.dispatch
-        if dispatch is None or declared not in dispatch.scanned:
+        if dispatch is None:
             return False
-        if dispatch.order_boundary(declared) is not None:
+        order, unread = dispatch.order_through_headers(declared)
+        if unread is not None:
             return False
-        return not any(
-            _GET in dispatch.declared_names.get(type_, ())
-            for type_ in dispatch.lookup_order(declared)
+        return all(
+            (type_ in dispatch.scanned or type_ in self._index.header_bodies)
+            and _GET not in dispatch.declared_names.get(type_, ())
+            and (type_, _GET) not in self._index.header_methods
+            for type_ in order
         )
 
-    def _declared_field(self, namespace: tuple[str, ...]) -> tuple[Answer, ...]:
+    def _declared_field(
+        self, namespace: tuple[str, ...], on_instance: bool = False
+    ) -> tuple[Answer, ...]:
         """The classes the fields of `namespace` are declared to hold, for the type reader:
         each declaration's class, or each class of its union. None where the reader is
         another, no field of it is declared, or one declaration names no class (`Any`, a
-        type variable, a type the file did not name): the list would not be closed."""
+        type variable, a type the file did not name): the list would not be closed.
+        `on_instance`: a method writes the attribute, so the object an instance holds is read
+        as itself (`_class_body_only`, review R2-2) and only a class known to define `__get__`
+        (`_descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
+        else every class is held to `_plain_attribute`."""
         if not self._declared_types or not self._index.declared_fields:
             return ()
         found: dict[str, None] = {}
@@ -8118,7 +8138,11 @@ class _Walk:
             if written is None:
                 continue
             members = declared_classes_of(self._index, written)
-            if not members or not all(self._plain_attribute(member) for member in members):
+            if not members or not all(
+                self._plain_attribute(member)
+                or (on_instance and self._descriptor_of(member) is None)
+                for member in members
+            ):
                 return ()
             found.update(dict.fromkeys(members))
         return tuple(
@@ -8408,7 +8432,13 @@ class _Walk:
         read off a database row is a default, never the row's value.
 
         Read for an object every path to which is from outside (`_binding`'s `unseen`), and
-        for each such path to an object that other paths place (`_object_writes`)."""
+        for each such path to an object that other paths place (`_object_writes`).
+
+        For the type reader, a dropped parameter write answers the classes its parameter is
+        written to hold, `declared` (A8; the written type is the type, ruled 2026-12-02): a
+        type written on the parameter holds for every object the call builds or sets, so
+        "nothing ties that object to this one" does not apply to it. `external` stands beside
+        only where some dropped write gives no written class."""
         written = self._index.writers.get(symbol, ())
         constants = self._index.constants.get(symbol, ())
         produced = self._index.produced.get(symbol, ())
@@ -8418,16 +8448,28 @@ class _Walk:
         kept_produced = tuple(
             (writer, entry) for writer, entry in produced if _constructs(writer, symbol)
         )
-        overwritten = bool(
-            written or len(kept_constants) < len(constants) or len(kept_produced) < len(produced)
-        )
+        open_drop = len(kept_constants) < len(constants) or len(kept_produced) < len(produced)
+        declared: dict[Answer, None] = {}
+        for method, index in written:
+            given = self._index.declared_parameters.get((method, index))
+            classes = (
+                declared_classes_of(self._index, given)
+                if self._declared_types and given is not None
+                else ()
+            )
+            open_drop = open_drop or not classes
+            declared.update(
+                (Answer(kind=LITERAL, value=one, literal_kind=SYMBOL, declared=True), None)
+                for one in classes
+            )
         kept = self._binding_writes((), kept_constants, kept_produced, symbol, trail, frames)
-        if not overwritten:
+        if not open_drop and not declared:
             return kept
         return tuple(
             dict.fromkeys(
-                [(path, replace(answer, inexact=True)) for path, answer in kept]
-                + [(trail, _unresolved(EXTERNAL))]
+                [(path, replace(answer, inexact=open_drop)) for path, answer in kept]
+                + [(trail, answer) for answer in declared]
+                + ([(trail, _unresolved(EXTERNAL))] if open_drop else [])
             )
         )
 

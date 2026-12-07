@@ -6,9 +6,16 @@ the body answers with no type, and for a method with no body (a `Protocol`'s, an
 one), the method's declared return type answers, with `declared` evidence. Each test scans a
 small tree with the real scanner and runs the real pipeline (`test_receiver_binding`)."""
 
+import json
 from pathlib import Path
 
-from test_receiver_binding import _PREFIX, _bound, _edges, _resolved, _site
+import pytest
+from test_fastapi_routes import _resolved as _resolved_with
+from test_receiver_binding import _A, _CLIENT, _PREFIX, _SESSION, _bound, _edges, _resolved, _site
+
+from sextant.application.ports.detector import LibraryRoot
+from sextant.application.resolve.values import resolve_site
+from sextant.domain.symbols import bare_descriptor
 
 _USER = "app/a/User#"
 _MODELS = (
@@ -627,4 +634,136 @@ def test_the_written_type_does_not_sit_beside_a_value_that_escaped(tmp_path: Pat
     rows = _rows_at(workspace, _site(workspace, _GO, "visit"))
     assert any(reason == "escapes" for _, _, reason in rows), rows
     assert ("app/a/Node#", "declared", None) not in rows
+    workspace.close()
+
+
+# -- written types, part 1 (plan 2026-12-06 Task 8: A6, A7, A8) ----------------------------
+
+
+def _installed(site: Path, name: str, files: dict[str, str]) -> LibraryRoot:
+    """A distribution as an installer leaves it: its files, and a `.dist-info` whose `RECORD`
+    lists them (`tests/ingress/extract/python/test_libraries._install`)."""
+    info = site / f"{name}-1.0.dist-info"
+    written = {**files, f"{info.name}/METADATA": f"Metadata-Version: 2.1\nName: {name}\n"}
+    for relative, text in written.items():
+        (site / relative).parent.mkdir(parents=True, exist_ok=True)
+        (site / relative).write_text(text, encoding="utf-8")
+    record = [f"{relative},sha256=x,1" for relative in files] + [f"{info.name}/RECORD,,"]
+    (info / "RECORD").write_text("\n".join(record) + "\n", encoding="utf-8")
+    return LibraryRoot(coordinate=name, version="1.0", archive=site)
+
+
+_LIB = {
+    "stublib/__init__.py": "class Session:\n    def get(self, url): ...\n"
+    "class LibBase:\n    session: Session\n",
+    "stublib/py.typed": "",
+}
+
+
+@pytest.mark.parametrize(
+    "init",
+    ["", "    def __init__(self, blob):\n        self.session = pickle.loads(blob)\n"],
+    ids=["no write", "an external write"],
+)
+def test_a_library_class_body_annotation_is_the_type(tmp_path: Path, init: str):
+    """A6: `LibBase` (a library class, read through its header) declares `session: Session`,
+    and `Session`'s lookup order, read through its header (the module names the class), defines
+    no `__get__`: `self.session` in a module subclass is a `Session`, `declared`, as the scanner
+    reads the same declaration on a parameter. A write by code nothing scanned
+    (`pickle.loads`) does not stand beside the written type (ruled 2026-12-02, trust the
+    written type)."""
+    library = _installed(tmp_path / "site", "stublib", _LIB)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "import pickle\nfrom stublib import LibBase, Session\n"
+            "class C(LibBase):\n" + init + "    def run(self, u):\n        self.session.get(u)\n"
+            "def fresh() -> Session:\n    return Session()\n"
+        },
+        locked={"stublib": "1.0"},
+    )
+    site = _site(workspace, "app/a/C#run(sig_dd69782a).", "get")
+    assert _rows(workspace, site) == [("stublib/Session#", "declared", None)]
+    assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
+    workspace.close()
+
+
+def test_self_annotated_write_is_the_field_type(tmp_path: Path):
+    """A7: `self.s: Session = make()` in a method declares the attribute as a class-body
+    `s: Session` does (PEP 526): the write's unread value takes the declared `Session`; an
+    empty `{}` written `dict[str, Client]` is the declared `dict`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "class W:\n"
+            "    def __init__(self):\n"
+            "        self.s: Session = make()\n"
+            "        self.items: dict[str, Client] = {}\n"
+            "    def run(self, u):\n"
+            "        self.s.get(u)\n"
+            "        self.items.values()\n"
+        },
+    )
+    run = "app/a/W#run(sig_dd69782a)."
+    assert _rows(workspace, _site(workspace, run, "get")) == [(_SESSION, "declared", None)]
+    assert [owner for owner, _, _ in _rows(workspace, _site(workspace, run, "values"))] == [
+        "builtins/dict#"
+    ]
+    fields = {
+        bare_descriptor(str(row["symbol"])): json.loads(str(row["returns"]))
+        for row in workspace.query("fields")
+        if "W#" in str(row["symbol"])
+    }
+    assert fields["app/a/W#items."]["symbol"] == "builtins/dict#"
+    assert [one["symbol"] for one in fields["app/a/W#items."]["arguments"]] == [
+        "builtins/str#",
+        _CLIENT,
+    ]
+    workspace.close()
+
+
+def test_a_field_from_a_typed_parameter_on_an_outside_object(tmp_path: Path):
+    """A8: `W(s: Session)` keeps `s` on `self.s`, and no code of the module builds a `W`: the
+    object comes from outside. The parameter's written `Session` is the type of every object
+    the constructor builds, so `self.s.get(u)` is a `Session`, `declared`; the value reader
+    still reads the field as `external` (OI-222)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "class W:\n"
+            "    def __init__(self, s: Session):\n        self.s = s\n"
+            "    def run(self, u):\n        self.s.get(u)\n"
+        },
+    )
+    site = _site(workspace, "app/a/W#run(sig_dd69782a).", "get")
+    assert _rows(workspace, site) == [(_SESSION, "declared", None)]
+    assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
+    workspace.close()
+
+
+def test_a_field_read_on_an_object_from_outside_is_its_parameters_written_type(tmp_path: Path):
+    """A8, the research's `A8_outside` shape through a getter the code writes no return for:
+    `handle(w: W)` is called by nothing here, so `w` is an object from outside, and the
+    getters' reads drop `__init__`'s parameter writes for it (OI-222). The parameter's written
+    `Session` holds for every object `W(...)` builds: `w.session.get(...)` is a `Session`,
+    `declared`. The value reader still drops the write: `w.url()` is `external`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "class W:\n"
+            "    def __init__(self, s: Session, url: str):\n"
+            "        self._s = s\n        self._url = url\n"
+            "    @property\n    def session(self):\n        return self._s\n"
+            "    def url(self):\n        return self._url\n"
+            "def handle(w: W):\n    w.session.get(w.url())\n"
+        },
+    )
+    site = _site(workspace, "app/a#handle(sig_dd69782a).", "get")
+    assert _rows(workspace, site) == [(_SESSION, "declared", None)]
+    assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
+    (row,) = [
+        row for row in workspace.query("call_sites") if (row["caller"], row["ordinal"]) == site
+    ]
+    assert [b.slots[0].reason for b in resolve_site(workspace, dict(row))] == ["external"]
     workspace.close()

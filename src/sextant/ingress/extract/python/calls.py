@@ -219,6 +219,42 @@ def _narrowed(value: CallArgument, typed: TypeRef) -> CallArgument:
     return found
 
 
+def _unnarrow(scope: "Scope") -> None:
+    """A call on the receiver may write any of its attributes: none stays narrowed."""
+    if scope.frame is not None:
+        scope.frame.fields = {}
+
+
+def _kept(frame: "Frame", before: dict[str, TypeRef]) -> dict[str, TypeRef]:
+    """The attribute types of `before` the frame still holds: a block that may end anywhere
+    (a handler, a loop's last pass) keeps only what held before it and was not ended."""
+    return {name: typed for name, typed in before.items() if frame.fields.get(name) == typed}
+
+
+def _unended(frame: "Frame", body: list[ast.stmt]) -> dict[str, TypeRef]:
+    """`frame`'s attribute types that `body` neither writes nor ends with a call on the
+    receiver (or through `super()`): what holds at the start of each pass of a loop over it."""
+    me = frame.self_name
+    written: set[str] = set()
+    for node in ast.walk(ast.Module(body=body, type_ignores=[])):
+        if isinstance(node, ast.Call):
+            called = node.func.value if isinstance(node.func, ast.Attribute) else node.func
+            if (isinstance(called, ast.Name) and called.id == me) or (
+                isinstance(called, ast.Call)
+                and isinstance(called.func, ast.Name)
+                and called.func.id == "super"
+            ):
+                return {}
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.ctx, ast.Store | ast.Del)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == me
+        ):
+            written.add(node.attr)
+    return {name: typed for name, typed in frame.fields.items() if name not in written}
+
+
 def _is_part(value: CallArgument) -> bool:
     """Whether `value` is an `unresolved` value only the scanner knows the type of: it folds
     as unknown where paths give different ones. A typed `array` keeps its own fact."""
@@ -341,6 +377,10 @@ class Frame:
     last_write: dict[str, int] = field(default_factory=dict)
     # How many parameters the body is written with, the receiver not counted.
     parameter_count: int = 0
+    # The types an `isinstance` test gives attributes of the receiver (`self.s`), by name:
+    # each holds until the body writes that attribute or calls a method on the receiver
+    # (controller's call 3 of the written-types design, A14).
+    fields: dict[str, TypeRef] = field(default_factory=dict)
 
 
 @dataclass
@@ -448,6 +488,9 @@ class BodyReader:
         raise NotImplementedError
 
     def _assignment(self, node: ast.Assign | ast.AnnAssign, scope: Scope) -> None:
+        raise NotImplementedError
+
+    def _method_field(self, node: ast.AnnAssign, scope: Scope) -> None:
         raise NotImplementedError
 
     def _full(self, descriptor: str) -> str:
@@ -850,6 +893,8 @@ class BodyReader:
                     self._store(target, value, scope)
                     if isinstance(node.value, _MUTABLE) and isinstance(target, ast.Name):
                         frame.mutable.add(target.id)
+            if frame is not None and isinstance(node, ast.AnnAssign):
+                self._method_field(node, scope)
             if _only_a_call(node):
                 scope.flow.quiet()
         elif isinstance(node, ast.AugAssign):
@@ -916,6 +961,7 @@ class BodyReader:
             enter = _ASYNC_ENTER if isinstance(node, ast.AsyncWith) else _ENTER
             managers = []
             before = self._protect(scope)
+            fields_before = {} if frame is None else frame.fields
             for item in node.items:
                 manager = self._value(item.context_expr, scope)
                 entered = self._invoke(self._on_value(manager, enter, scope), [], scope)
@@ -931,6 +977,7 @@ class BodyReader:
             if frame is not None and swallowed is not None:
                 ended = [frame.values] if scope.flow.here() is not None else []
                 frame.values = _join([swallowed, *ended])
+                frame.fields = _kept(frame, fields_before)
         elif isinstance(node, ast.Try | ast.TryStar):
             self._try(node, scope)
         elif isinstance(node, ast.Match):
@@ -978,6 +1025,15 @@ class BodyReader:
                 self._value(node.msg, scope)
             scope.flow.raises()
             scope.flow.join([skipped, passed])
+            # Past it the test held (`if not t: raise`); `python -O` drops only the check.
+            narrows = self._narrowing(node.test, scope)
+            if narrows and frame is not None:
+                for name, typed in narrows[0].items():
+                    local = frame.values.get(name)
+                    if "." in name:
+                        frame.fields[name.partition(".")[2]] = typed
+                    elif local is not None and local is not _SELF:
+                        frame.values[name] = _narrowed(local, typed)
         elif isinstance(node, ast.Delete):
             for target in _deleted(node.targets):
                 if isinstance(target, ast.Subscript):
@@ -1173,7 +1229,9 @@ class BodyReader:
             flow.join(points)
             return
         before = frame.values
+        before_fields = frame.fields
         ends = []
+        end_fields: list[dict[str, TypeRef]] = []
         end_guards: list[CallGuard | None] = []
         narrowed: list[tuple[str, CallArgument, CallArgument]] = []
         for position, (body, start, captured) in enumerate(
@@ -1182,9 +1240,12 @@ class BodyReader:
             flow.at(start)
             enter(position)
             frame.values = dict(before)
+            frame.fields = dict(before_fields)
             for name, typed in (narrows[position] if narrows else {}).items():
                 held = frame.values.get(name)
-                if held is not None and held is not _SELF:
+                if "." in name:
+                    frame.fields[name.partition(".")[2]] = typed
+                elif held is not None and held is not _SELF:
                     frame.values[name] = _narrowed(held, typed)
                     narrowed.append((name, frame.values[name], held))
             self._capture(captured, scope)
@@ -1192,6 +1253,7 @@ class BodyReader:
             points.append(flow.here())
             if flow.here() is not None:
                 ends.append(frame.values)
+                end_fields.append(frame.fields)
                 end_guards.append(guards[position] if guards else None)
         scope.guards = outside
         flow.join(points)
@@ -1203,13 +1265,20 @@ class BodyReader:
                     if end.get(name) is made:
                         end[name] = held
         frame.values = _join(ends, end_guards) if ends else dict(before)
+        # An attribute's type holds past the branch where every body reaching its end has it.
+        frame.fields = (
+            {k: v for k, v in end_fields[0].items() if all(e.get(k) == v for e in end_fields)}
+            if end_fields
+            else before_fields
+        )
 
     def _narrowing(self, test: ast.expr, scope: Scope) -> list[dict[str, TypeRef]] | None:
         """The types an `if` test gives local names in its two bodies (the typing
         specification's `isinstance` narrowing): `isinstance(x, C)` makes `x` a `C` in the
         body, `not isinstance(x, C)` in the `else`, and `a and b` gives the body both. A tuple
-        of classes is their union, a closed list. A class the file does not name, a name that
-        is not a local, or anything else narrows nothing."""
+        of classes is their union, a closed list. An attribute of the receiver is narrowed
+        too, keyed `self.s` (`Frame.fields`). A class the file does not name, a name that is
+        not a local, or anything else narrows nothing."""
         frame = scope.frame
         if frame is None:
             return None
@@ -1230,23 +1299,30 @@ class BodyReader:
         return [found, {}] if positive else [{}, found]
 
     def _isinstance_test(self, test: ast.expr, scope: Scope) -> tuple[str, TypeRef] | None:
-        """`isinstance(x, C)` on a local `x`, as `(x, C)`; a tuple of classes `(A, B)` as
-        their union. None for any other expression."""
+        """`isinstance(x, C)` on a local `x`, as `(x, C)`, or on an attribute of the receiver,
+        as `("self.s", C)`; a tuple of classes `(A, B)` as their union. None for any other
+        expression."""
         if not (
             isinstance(test, ast.Call)
             and len(test.args) == 2
             and not test.keywords
-            and isinstance(test.args[0], ast.Name)
+            and isinstance(test.args[0], ast.Name | ast.Attribute)
             and isinstance(test.func, ast.Name)
         ):
             return None
         targets = self._targets(test.func, scope)
         if targets != (Target(BUILTINS, "isinstance"),):
             return None
-        name = test.args[0].id
+        tested = test.args[0]
         frame = scope.frame
-        if frame is None or name not in frame.local_names or name not in frame.values:
-            return None
+        if isinstance(tested, ast.Attribute):
+            if not (isinstance(tested.value, ast.Name) and self._is_self(tested.value, scope)):
+                return None
+            name = f"{tested.value.id}.{tested.attr}"
+        else:
+            name = tested.id
+            if frame is None or name not in frame.local_names or name not in frame.values:
+                return None
         written = test.args[1]
         classes = list(written.elts) if isinstance(written, ast.Tuple) else [written]
         found: list[TypeRef | None] = []
@@ -1293,6 +1369,8 @@ class BodyReader:
             for name in _assigned(_own_nodes(body)) & set(frame.values):
                 frame.values[name] = _UNKNOWN
             frame.jumps.append(jumps)
+            # The body runs again after what it ends (`Frame.fields`).
+            fields_before = frame.fields = _unended(frame, body)
         loop = flow.loop()
         if test is not None:
             self._value(test, scope)
@@ -1311,12 +1389,14 @@ class BodyReader:
             ended = [frame.values] if flow.here() is not None else []
             if jumps.breaks or ended:
                 frame.values = _join([*jumps.breaks, *ended])
+            frame.fields = _kept(frame, fields_before)
         flow.loop_end(loop)
 
     def _try(self, node: ast.Try | ast.TryStar, scope: Scope) -> None:
         frame = scope.frame
         flow = scope.flow
         before = self._protect(scope)
+        fields_before = {} if frame is None else frame.fields
         jumped = [(len(j.breaks), len(j.continues)) for j in frame.jumps] if frame else []
         attempt = flow.try_body(has_finally=bool(node.finalbody))
         self._statements(node.body, scope)
@@ -1330,6 +1410,7 @@ class BodyReader:
             flow.handler(attempt)
             if frame is not None and handled is not None:
                 frame.values = dict(handled)
+                frame.fields = _kept(frame, fields_before)
             if handler.type is not None:
                 self._value(handler.type, scope)
             flow.handler_matched(attempt, catches_all=handler.type is None)
@@ -1343,6 +1424,7 @@ class BodyReader:
         # a `continue`, from any point of the body, the `else` and the handlers.
         raised = self._raised(before, scope)
         if frame is not None and before is not None:
+            frame.fields = _kept(frame, fields_before)
             normal = _join(ends) if ends else dict(before)
             if node.finalbody and raised is not None:
                 frame.values = _join([*ends, raised])
@@ -1425,6 +1507,8 @@ class BodyReader:
         elif isinstance(target, ast.Starred):
             self._store(target.value, _UNKNOWN, scope, evaluate=evaluate)
         elif isinstance(target, ast.Attribute):
+            if frame is not None and self._is_self(target.value, scope):
+                frame.fields.pop(target.attr, None)
             written = self._field_target(target, scope)
             if written is not None:
                 self._write_field(written, value, scope)
@@ -1569,7 +1653,7 @@ class BodyReader:
         for position, argument in enumerate(node.args):
             if position == type_at:
                 positional.append(self._type_form(argument, scope))
-                types.append(None)
+                types.append(self._class_object_form(argument, scope))
             elif isinstance(argument, ast.Starred):
                 # Unpacked into the positional arguments (D00 §5 `keyword: "*"`): how many it
                 # fills, and so where every later one lands, is not known. A name keeps its
@@ -1672,10 +1756,12 @@ class BodyReader:
         read, so the resolver decides. A call on a value names its receiver."""
         if isinstance(func, ast.Attribute):
             if _is_super(func.value, scope):
+                _unnarrow(scope)
                 return self._super(func.attr, scope)
             # `Base.__init__(self, …)` calls the method this scanner names `<init>`.
             attr = INIT if func.attr == "__init__" else func.attr
             if self._is_self(func.value, scope):
+                _unnarrow(scope)
                 return Callee(_target(scope.owner, attr), "virtual")
             if isinstance(func.value, ast.Attribute):
                 read = self._attribute_read(func.value, scope)
@@ -1724,6 +1810,7 @@ class BodyReader:
             )
         if isinstance(func, ast.Name):
             if self._is_self(func, scope):
+                _unnarrow(scope)
                 if self._class_receiver(func, scope):
                     # `cls()` constructs the class the method was called through: this
                     # class or a subclass, the closed list a virtual `<init>` reads (R37).
@@ -2892,6 +2979,14 @@ class BodyReader:
             and node.id in scope.frame.local_names
         ):
             return scope.frame.declared.get(node.id)
+        if (
+            isinstance(node, ast.Attribute)
+            and scope.frame is not None
+            and node.attr in scope.frame.fields
+            and self._is_self(node.value, scope)
+        ):
+            # An `isinstance` test chose this path: the attribute is that class here.
+            return scope.frame.fields[node.attr]
         if isinstance(node, ast.Name):
             targets = self._targets(node, scope)
             if targets is not None and len(targets) == 1:
@@ -3025,6 +3120,15 @@ class BodyReader:
                 self._type_form(part, scope)
             return _UNKNOWN
         return self._value(node, scope)
+
+    def _class_object_form(self, node: ast.expr, scope: Scope) -> TypeRef | None:
+        """The type of a type expression that names one class: the class object `type[C]`
+        (`cast(Client, v)` is `cast(typ: type[_T], ...)` given `type[Client]`). None for any
+        other form."""
+        named = type_ref(node, scope.types) if isinstance(node, ast.Name | ast.Attribute) else None
+        if named is None or _class_of(named) is None or named.arguments:
+            return None
+        return TypeRef(symbol=TYPE_OF, arguments=[TypeRef(symbol=named.symbol)])
 
     def _class_getitem(self, form: str, node: ast.Subscript, scope: Scope) -> CallArgument:
         """`form[a, b]` evaluated: the static call `<form>#__class_getitem__` (plan 2026-11-08

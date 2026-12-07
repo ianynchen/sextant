@@ -264,6 +264,9 @@ class _Writer(BodyReader):
         self._dead_fields: dict[str, int] = {}
         self._own_returns = {}
         self._own_fields = {}
+        # The attributes a method declares (`self.client: HttpClient = ...`) whose field
+        # symbol is written.
+        self._method_fields: set[str] = set()
 
     def _full(self, descriptor: str) -> str:
         return self._context.prefix + descriptor
@@ -511,6 +514,42 @@ class _Writer(BodyReader):
                             replaceable=self._replaceable(descriptor),
                         )
                     )
+
+    def _method_field(self, node: ast.AnnAssign, scope: Scope) -> None:
+        """`self.client: HttpClient = ...` in a method: the field symbol a class-body
+        `client: HttpClient` writes (PEP 526 puts both on one footing), once, where the class
+        body declares no such name and the class's declarations agree (`declared_types`)."""
+        frame = scope.frame
+        target = node.target
+        if (
+            frame is None
+            or frame.class_receiver
+            or not isinstance(target, ast.Attribute)
+            or not isinstance(target.value, ast.Name)
+            or target.value.id != frame.self_name
+        ):
+            return
+        written = written_type(node.annotation, scope.types)
+        name = target.attr
+        descriptor = f"{scope.owner}{name}."
+        shape = self._local_classes.get(scope.owner)
+        if (
+            written is None
+            or descriptor in self._method_fields
+            or self._own_fields.get(descriptor) is None
+            or (shape is not None and name in shape.members)
+        ):
+            return
+        self._method_fields.add(descriptor)
+        self._symbol(
+            descriptor,
+            ConstructKind.FIELD,
+            scope.owner,
+            node.lineno,
+            node.end_lineno or node.lineno,
+            signature=Signature(returns=wire_projected(written, scope.types)),
+            modifiers={"static": False},
+        )
 
     # -- functions -----------------------------------------------------------------------
 
@@ -1129,6 +1168,21 @@ def declared_types(
                 continue
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
+            receiver = _receiver_name(node, scope) if path is not None else None
+            for statement in ast.walk(node) if receiver is not None else ():
+                # `self.client: HttpClient = ...` in a method declares the attribute as a
+                # class-body `client: HttpClient` does (PEP 526), under the same rule.
+                if (
+                    isinstance(statement, ast.AnnAssign)
+                    and isinstance(statement.target, ast.Attribute)
+                    and isinstance(statement.target.value, ast.Name)
+                    and statement.target.value.id == receiver
+                ):
+                    field = f"{owner}{statement.target.attr}."
+                    typed = own_return_type(
+                        statement.annotation, scope.with_type_parameters(node.type_params)
+                    )
+                    fields[field] = None if field in fields and fields[field] != typed else typed
             # A decorated name holds what its decorators made (`f = dec(f)`), whose call
             # the function's own declaration does not describe.
             # A module-level call-through wrapper gives what the `def` declares (OI-444).
@@ -1158,6 +1212,19 @@ def declared_types(
         {key: value for key, value in found.items() if value is not None},
         {key: value for key, value in fields.items() if value is not None},
     )
+
+
+def _receiver_name(node: ast.FunctionDef | ast.AsyncFunctionDef, scope: TypeScope) -> str | None:
+    """The name a method's instance receiver takes: its first parameter, None for a
+    `staticmethod` or a `classmethod` (whose first parameter is the class)."""
+    written = [*node.args.posonlyargs, *node.args.args]
+    bound = {
+        target
+        for decorator in node.decorator_list
+        for target in scope.lookup(decorator)
+        if target in (Target(BUILTINS, "staticmethod"), Target(BUILTINS, "classmethod"))
+    }
+    return written[0].arg if written and not bound else None
 
 
 class _ModuleClasses:

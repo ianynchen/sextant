@@ -845,6 +845,12 @@ class Libraries:
             return
         if not written.arguments:
             return
+        if written.symbol == actual.symbol == _TYPE_OF and len(written.arguments) == 1:
+            # `type[_T]` given the class object `type[C]` is `_T = C` (the typing
+            # specification); typeshed's `type` writes no parameter to read it through.
+            if len(actual.arguments) == 1:
+                self._match(written.arguments[0], actual.arguments[0], found, clashes, depth - 1)
+            return
         order = self.hierarchy.order(actual.symbol)
         shape = self.shape_of(actual.symbol)
         if order is None or shape is None:
@@ -926,6 +932,13 @@ class Libraries:
                 return _any_fits([self._fits_type(typed, p, scope, depth - 1) for p in held])
             if target.module in _TYPING and target.member == "Annotated":
                 return self._fits_type(typed, parts[0], scope, depth - 1)
+            if target == Target(BUILTINS, "type") and typed.symbol == _TYPE_OF and len(parts) == 1:
+                # A class object `type[C]` fits `type[_T]`, as `_solve` fills `_T` with `C`
+                # (bounds are not read there either), and `type[X]` where a `C` fits `X`.
+                if _is_type_variable(parts[0], scope):
+                    return True
+                if len(typed.arguments) == 1:
+                    return self._fits_type(typed.arguments[0], parts[0], scope, depth - 1)
             if (
                 target.module in _TYPING
                 or _is_callable_form(target)

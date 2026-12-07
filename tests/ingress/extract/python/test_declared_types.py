@@ -584,3 +584,82 @@ def test_a_type_of_x_value_keeps_its_form(tmp_path: Path):
     assert [(t.symbol, [a.symbol for a in t.arguments]) for t in declared] == [
         ("builtins/type#", [CLIENT])
     ]
+
+
+# -- written types, part 1 (plan 2026-12-06 Task 8: A13, A14) -------------------------------
+
+
+def test_cast_gives_its_type(tmp_path: Path):
+    """A13: typeshed writes `cast(typ: type[_T], val: Any) -> _T`, so `cast(Client, v)` is a
+    `Client`, as a JVM `checkcast` names the owner of the next call."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "from typing import cast\n"
+        "def f(u):\n"
+        "    c = cast(Client, make())\n"
+        "    c.get(u)\n",
+    )
+    assert _owner_of(tree, "app/run#f", "get") == [CLIENT]
+
+
+def test_assert_isinstance_narrows(tmp_path: Path):
+    """A14: `assert isinstance(s, Session)` is `if not isinstance(s, Session): raise`, so past
+    it `s` is a `Session`."""
+    tree = _scan(
+        tmp_path,
+        "from app.models import Session\n"
+        "def f(s, u):\n"
+        "    assert isinstance(s, Session)\n"
+        "    s.get(u)\n",
+    )
+    assert _owner_of(tree, "app/run#f", "get") == ["app/models/Session#"]
+
+
+def test_isinstance_on_a_field_holds_until_written_or_a_self_call(tmp_path: Path):
+    """A14 (controller's call 3): `isinstance(self.s, Session)` makes `self.s` a `Session` in
+    the body until the method writes `self.s` or calls a method on `self`; past the `if`, where
+    the other path joins, it is what the writes hold (no owner)."""
+    tree = _scan(
+        tmp_path,
+        "from app.models import Session\n"
+        "class W:\n"
+        "    def run(self, u):\n"
+        "        if isinstance(self.s, Session):\n"
+        "            self.s.get(u)\n"
+        "            self.s = other()\n"
+        "            self.s.get(u)\n"
+        "        if isinstance(self.s, Session):\n"
+        "            self.s.get(u)\n"
+        "            self.reset()\n"
+        "            self.s.get(u)\n"
+        "        self.s.get(u)\n",
+    )
+    session = "app/models/Session#"
+    assert _owner_of(tree, "app/run/W#run", "get") == [session, None, session, None, None]
+
+
+def test_a_field_narrowing_ends_where_a_loop_or_a_handler_may_have_ended_it(tmp_path: Path):
+    """A loop whose body writes `self.s` runs again after the write, so the narrowing does not
+    hold at the top of the body; a handler starts from any point of its `try`, so a narrowing
+    the `try` made holds there only where it held before the `try`."""
+    tree = _scan(
+        tmp_path,
+        "from app.models import Session\n"
+        "class W:\n"
+        "    def run(self, xs):\n"
+        "        if isinstance(self.s, Session):\n"
+        "            for x in xs:\n"
+        "                self.s.get(x)\n"
+        "                self.s = other()\n"
+        "        if isinstance(self.s, Session):\n"
+        "            for x in xs:\n"
+        "                self.s.get(x)\n"
+        "        try:\n"
+        "            if not isinstance(self.s, Session):\n"
+        "                raise ValueError()\n"
+        "            self.s.get(1)\n"
+        "        except ValueError:\n"
+        "            self.s.get(2)\n",
+    )
+    session = "app/models/Session#"
+    assert _owner_of(tree, "app/run/W#run", "get") == [None, session, session, None]
