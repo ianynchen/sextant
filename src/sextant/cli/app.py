@@ -17,9 +17,11 @@ import click
 from sextant import api
 from sextant.application.ports.progress import Progress
 from sextant.cli.progress import RichProgress
+from sextant.domain.version import SEXTANT_VERSION
 
 
 @click.group()
+@click.version_option(SEXTANT_VERSION, prog_name="sextant", message="%(prog)s %(version)s")
 def cli() -> None:
     """Sextant — architecture from compiled code."""
 

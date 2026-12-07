@@ -17,6 +17,7 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **`sextant --version`** prints `sextant <version>` (the `SEXTANT_VERSION` the metadata records) and exits 0.
 - **Python Google Cloud Pub/Sub is read** (`google-cloud-pubsub.yml`, `google-cloud-pubsub-subscribe.yml`; google-cloud-pubsub 2.44.0). `publish(topic, data)` gives an
   outbound row, `pull(subscription=...)` an inbound row whose handler is the method that pulls, and
   `subscribe(path, callback)` an inbound row whose handler is the callback (a function, a bound
