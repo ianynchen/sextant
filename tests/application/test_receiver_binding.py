@@ -1827,3 +1827,88 @@ def test_an_implemented_symbols_union_parameter_comes_from_its_implementation(tm
     rows = _bound(workspace, _site(workspace, "app/b#u(sig_dd69782a).", "get"))
     assert sorted(str(row["owner"]) for row in rows) == [_CLIENT, "app/a/Pool#", _SESSION]
     workspace.close()
+
+
+def _owners_at(workspace: DuckDbWorkspace, method: str, name: str) -> list[str]:
+    return sorted(str(row["owner"]) for row in _bound(workspace, _site(workspace, method, name)))
+
+
+def test_a_parameter_the_implementation_writes_no_type_for_has_its_stubs_union(tmp_path: Path):
+    """Ruling R30: where the implementation writes no type for a parameter, or only a type
+    variable, its type is the union of what the `@overload` stubs write for the parameter of
+    that name; a stub that writes a type variable adds nothing. A keyword-only parameter at
+    position 0 of a stub is not position 0 of the implementation: the name places it."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A,
+            "b.py": "from typing import overload\n"
+            "from app.a import Session, Client\n"
+            "@overload\ndef u(s: Session) -> None: ...\n"
+            "@overload\ndef u(s: Client, n: int) -> None: ...\n"
+            "@overload\ndef u[T](s: T, n: int, m: int) -> T: ...\n"
+            "def u(s, n=0, m=0):\n    s.get('/')\n"
+            "@overload\ndef h(_func: Client, /) -> None: ...\n"
+            "@overload\ndef h(*, s: Session) -> None: ...\n"
+            "def h(_func=None, *, s=None):\n    _func.get('/')\n    s.get('/')\n",
+        },
+    )
+    assert _owners_at(workspace, "app/b#u(sig_dd69782a).", "get") == [_CLIENT, _SESSION]
+    caller = _PREFIX + "app/b#h(sig_dd69782a)."
+    calls = sorted(
+        (int(str(row["ordinal"])), str(row["owner"]))
+        for row in workspace.query("bound_receivers")
+        if row["caller"] == caller and row["owner"] is not None
+    )
+    assert [owner for _, owner in calls] == [_CLIENT, _SESSION]
+    workspace.close()
+
+
+def test_a_caller_value_the_written_type_excludes_is_no_owner(tmp_path: Path):
+    """Ruling R31: `s: Session` given a `Client()` (whose lookup order is read and holds no
+    `Session`) is no `Client`; given a `Sub()` it is the `Sub` (precision kept); given an
+    object of a class whose parents were not read, that object is kept. Where no caller value
+    is left, the written `Session` is the owner. (`stats` is a `cached_property`, which the
+    scanner writes with no owner, as weblate's `project.stats`.)"""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from functools import cached_property\n"
+            "class Session:\n    @cached_property\n    def stats(self):\n        return 1\n"
+            "class Client:\n    @cached_property\n    def stats(self):\n        return 2\n"
+            "class Sub(Session):\n    pass\n",
+            "b.py": "import somelib\n"
+            "from functools import cached_property\n"
+            "from app.a import Session, Client, Sub\n"
+            "class Unplaced(somelib.Base):\n"
+            "    @cached_property\n    def stats(self):\n        return 3\n"
+            "def use(s: Session):\n    return s.stats\n"
+            "def only(s: Session):\n    return s.stats\n"
+            "def one():\n    use(Client())\n    use(Sub())\n    use(Unplaced())\n"
+            "def two():\n    only(Client())\n",
+        },
+    )
+    assert _owners_at(workspace, "app/b#use(sig_dd69782a).", "stats") == [
+        "app/a/Sub#",
+        "app/b/Unplaced#",
+    ]
+    assert _owners_at(workspace, "app/b#only(sig_dd69782a).", "stats") == [_SESSION]
+    workspace.close()
+
+
+def test_a_dict_given_for_a_written_typed_dict_stays_a_dict(tmp_path: Path):
+    """Ruling R31 reads a class's place by its lookup order; a `TypedDict` (as a `Protocol`)
+    takes its values by structure, so a `dict` given for `info: Info` stays the `dict`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from typing import TypedDict\n"
+            "class Info(TypedDict):\n    a: int\n"
+            "class Holder:\n"
+            "    def __init__(self, info: Info):\n        self.info = info\n"
+            "    def use(self):\n        return self.info.get('a')\n"
+            "def one():\n    Holder(dict(a=1)).use()\n",
+        },
+    )
+    assert _owners_at(workspace, "app/a/Holder#use(sig_dd69782a).", "get") == ["builtins/dict#"]
+    workspace.close()
