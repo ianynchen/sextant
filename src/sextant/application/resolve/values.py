@@ -349,6 +349,8 @@ _ELEMENT_OF = "element-of"
 _WRITTEN_UNDER = "written-under"
 # The label of such a step for a write, by which `Path.writes_under` tells it from a return.
 _A_WRITE = " written under a test"
+# The label of the step `_Walk._replaced` names for a plain write a write under a test replaces.
+_NOT_AGAIN = " not written again under a test"
 _GUARDS = "guards"
 # What a test read, as the origin of that read (`_Walk._decided`): no place in control flow,
 # so the `escapes` window of the value is the rest of the testing method.
@@ -3657,6 +3659,18 @@ def _under(trail: _Trail, symbol: str, writer: str | None, entry: Mapping[str, A
     return trail if step in trail else (*trail, step)
 
 
+def _an_arm_of_a_write(trail: _Trail, callee: str) -> bool:
+    """Whether `trail`, inside the last return of `callee` it read, read its value through a
+    write of a name under a test (`_under`) or a plain write such a write replaces
+    (`_Walk._replaced`): the arm of a field ruling R21 names, not a value a caller chose."""
+    for step in reversed(trail):
+        if step.context[0] == _RETURN_OF and step.label.startswith(f"{callee} returns "):
+            return False
+        if step.context[0] == _WRITTEN_UNDER and step.label.endswith((_A_WRITE, _NOT_AGAIN)):
+            return True
+    return False
+
+
 def write_path(
     symbol: str, writer: str | None, entry: Mapping[str, Any], stated: str | None = None
 ) -> "Path | None":
@@ -6947,10 +6961,15 @@ class _Walk:
         for path, answer in reached:
             # A `None` the body gives where the written return admits no `None` (ruling R21:
             # a written return is the type, `-> PublisherClient` over a field that is `None`
-            # until a lazy getter or a test fills it) is answered with the type, as an open
-            # path is.
+            # until a test fills it) is answered with the type, as an open path is. Only the
+            # `None` arm of a name written under a test: a `None` handed in and returned under
+            # a test (`if t is not None: return t`) stays, as R21 does not cover it (cost:
+            # the type a library writes there opens every class under it).
             if answer.kind != UNRESOLVED and not (
-                answer.kind == ABSENT and answer.null and self._admits_no_none(callee)
+                answer.kind == ABSENT
+                and answer.null
+                and _an_arm_of_a_write(path, callee)
+                and self._admits_no_none(callee)
             ):
                 found.append((path, answer))
                 continue
@@ -6969,7 +6988,8 @@ class _Walk:
     def _admits_no_none(self, callee: str) -> bool:
         """Whether `callee` writes a return type that holds no `None` (not `X | None`)."""
         written = self._index.declared_returns.get(bare_descriptor(callee))
-        if not isinstance(written, Mapping):
+        # The scanner writes `X | None` and `Optional[X]` as `X` marked `nullable`.
+        if not isinstance(written, Mapping) or written.get("nullable"):
             return False
         members = (
             [str(m.get("symbol")) for m in written.get("arguments") or [] if isinstance(m, Mapping)]
@@ -9009,7 +9029,7 @@ class _Walk:
             step = _Step(
                 (_WRITTEN_UNDER, writer, json.dumps([other], sort_keys=True)),
                 # Not `_A_WRITE`: the name is written either way (`Path.writes_under`).
-                f"{symbol} not written again under a test",
+                f"{symbol}{_NOT_AGAIN}",
             )
             if step not in found:
                 found = (*found, step)
