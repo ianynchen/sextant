@@ -1431,6 +1431,30 @@ def test_a_returned_tuple_is_no_value_of_its_elements(tmp_path: Path):
     workspace.close()
 
 
+def test_a_declared_field_fills_the_element_type_its_written_list_leaves_open(tmp_path: Path):
+    """`XS: list[A] = [A(), B()]` and `YS: list[dict[str, object]] = [{...}]` in another
+    file: iterating them binds `__iter__` on the `list`, and the element type its elements do
+    not give one class for (`A` and `B`; a dict display) is the declaration's, as a written
+    return fills the arguments its body leaves open: `s.index(k)` binds `A`, `d.get(k)` binds
+    `dict` (polar `seeds_load` over `BENEFITS`; fix round 5)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class A:\n    def index(self, k):\n        return k\n"
+            "class B(A):\n    def index(self, k):\n        return k\n",
+            "b.py": "from app.a import A, B\nXS: list[A] = [A(), B()]\n"
+            "YS: list[dict[str, object]] = [{'d': 1}]\n",
+            "c.py": "from app.b import XS, YS\n"
+            "def use(k):\n    for s in XS:\n        s.index(k)\n"
+            "def other(k):\n    for d in YS:\n        d.get(k)\n",
+        },
+    )
+    assert _owners(workspace, "app/c#use(sig_dd69782a).", "__iter__") == ["builtins/list#"]
+    assert _owners(workspace, "app/c#use(sig_dd69782a).", "index") == ["app/a/A#"]
+    assert _owners(workspace, "app/c#other(sig_dd69782a).", "get") == ["builtins/dict#"]
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and

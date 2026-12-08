@@ -8324,14 +8324,17 @@ class _Walk:
             reached = self._through_descriptors(written_ones, reached)
         if declared:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
-            # replaces a write by code nothing scanned too, as a written return does.
+            # replaces a write by code nothing scanned too, as a written return does, and
+            # fills what a written value leaves open as a written return does (`_narrower`:
+            # `XS: list[A] = [A(), B()]` is a `list[A]`).
             reached = [
                 typed
                 for path, answer in reached
                 for typed in (
                     [(path, one) for one in declared]
                     if answer.kind == UNRESOLVED
-                    else [(path, answer)]
+                    else [(path, one) for one in self._narrower(answer, declared)]
+                    or [(path, answer)]
                 )
             ]
         return self._distinct(reached)
