@@ -1128,6 +1128,27 @@ def test_a_narrower_written_return_wins_over_a_declared_element(tmp_path: Path):
     workspace.close()
 
 
+def test_a_keyword_argument_the_walk_cannot_bind_chooses_no_overload(tmp_path: Path):
+    """`Path.open` is written as overloads chosen by `mode`; a header lists no parameter
+    names, so `open(mode='rb')` cannot be bound to them: no overload is chosen, and `read`
+    on it gets no owner (it is a `BufferedReader` at run time, never the first overload's
+    `TextIOWrapper`). `open()` binds every overload alike and keeps the first (review 2)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED,
+            "b.py": "from pathlib import Path\n"
+            "class Holder:\n"
+            "    def __init__(self):\n        self.p: Path = make()\n"
+            "    def binary(self):\n        self.p.open(mode='rb').read()\n"
+            "    def text(self):\n        self.p.open().read()\n",
+        },
+    )
+    assert "_io/TextIOWrapper#" not in _owners(workspace, _HOLDER + "binary(sig_dd69782a).", "read")
+    assert _owners(workspace, _HOLDER + "text(sig_dd69782a).", "read") == ["_io/TextIOWrapper#"]
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and

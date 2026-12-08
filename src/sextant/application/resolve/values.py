@@ -8325,12 +8325,13 @@ class _Walk:
         """What a library method written as overloads returns at this call: the overloads the
         call's positional arguments fit, by the scanner's rule (`type_solving.fits_builtin`:
         the literal `0` is no `slice`), the first where every argument's fit is decided or all
-        those left return one type; None where they leave several (A12)."""
-        given = [
-            CallArgument.model_validate(argument)
-            for argument in row.get("arguments") or []
-            if isinstance(argument, Mapping) and argument.get("keyword") is None
-        ]
+        those left return one type; None where they leave several (A12). A header writes no
+        parameter names, so a keyword or unpacked argument cannot be bound to a parameter: it
+        decides nothing, and only one type every match returns answers (review 2:
+        `path.open(mode='rb')` is no `TextIOWrapper`)."""
+        written = [one for one in row.get("arguments") or [] if isinstance(one, Mapping)]
+        bound = all(one.get("keyword") is None for one in written)
+        given = [CallArgument.model_validate(one) for one in written if one.get("keyword") is None]
         matches: list[tuple[list[bool | None], Mapping[str, Any] | None]] = []
         for parameters, returns in self._index.header_overloads.get(listed, ()):
             if len(given) > len(parameters):
@@ -8340,7 +8341,7 @@ class _Walk:
                 matches.append((fits, returns))
         if not matches:
             return None
-        if all(fit is True for fit in matches[0][0]) or all(
+        if (bound and all(fit is True for fit in matches[0][0])) or all(
             _same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
         ):
             return matches[0][1]
