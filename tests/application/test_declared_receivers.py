@@ -1273,6 +1273,26 @@ def test_a_written_return_fills_what_the_body_leaves_open(tmp_path: Path):
     workspace.close()
 
 
+def test_overloads_returning_self_or_their_class_answer_with_keywords(tmp_path: Path):
+    """`stamp.replace(tzinfo=None)` on a `datetime`: its overloads return `Self` or a
+    `datetime` of other type arguments, one class on a `datetime`, so `.strftime` binds
+    `datetime` though the keyword chooses no overload (radio `_parse_filename_timestamp`,
+    fix round 3)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from datetime import datetime\n"
+            "class Holder:\n"
+            "    def __init__(self):\n        self.stamp: datetime = make()\n"
+            "    def go(self):\n        return self.stamp.replace(tzinfo=None).strftime('%Y')\n",
+        },
+    )
+    assert _owners(workspace, "app/a/Holder#go(sig_dd69782a).", "strftime") == [
+        "datetime/datetime#"
+    ]
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and

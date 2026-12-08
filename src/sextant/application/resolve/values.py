@@ -8355,7 +8355,11 @@ class _Walk:
         # its arguments not known, as a module name written twice keeps its class (Task 9's
         # `_one_type`); this answers what the first overload answered before 1d62cf29. Where
         # positional arguments leave it open, nothing is chosen, as before.
-        classes = {(returns or {}).get("symbol") for _, returns in matches}
+        # `Self` is the class that declares the method (`datetime.replace(tzinfo=...)`).
+        classes = {
+            listed[0] if (returns or {}).get("symbol") == _SELF else (returns or {}).get("symbol")
+            for _, returns in matches
+        }
         if not bound and len(classes) == 1 and all(r is not None for _, r in matches):
             symbol = classes.pop()
             if isinstance(symbol, str) and is_type_descriptor(symbol):
