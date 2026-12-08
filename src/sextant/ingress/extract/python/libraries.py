@@ -1327,7 +1327,12 @@ class Libraries:
         module_type = type_symbol(Target(here))
         tree, names = header_body_tree(table.tree, paths, self._index, here, full)
         context = FileContext(
-            here, source.is_package, self._index, _prefix(source.provider), document_id
+            here,
+            source.is_package,
+            self._index,
+            _prefix(source.provider),
+            document_id,
+            stub=source.path.suffix == ".pyi",
         )
         recording, self._recording = self._recording, False
         inside, self._inside = self._inside, True

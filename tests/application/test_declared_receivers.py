@@ -1080,6 +1080,25 @@ def test_a_dict_value_type_is_carried(tmp_path: Path):
     workspace.close()
 
 
+def test_a_type_file_body_never_runs(tmp_path: Path):
+    """A function of a type file (`.pyi`, typeshed's `dict`) has no body that runs: where a
+    module class extends `dict`, so `dict`'s functions are read, `__getitem__`'s `...` is no
+    `None` it returns, and `CONVERTERS[k]` on a `dict[str, type[Model]]` is still the class
+    `Model` (HA `_get_unit_converter`)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED,
+            "b.py": "from app.a import Model\n"
+            "class Cache(dict):\n    pass\n"
+            "CONVERTERS: dict[str, type[Model]] = make()\n"
+            "def g(k, u):\n    CONVERTERS[k]().get(u)\n",
+        },
+    )
+    assert _owners(workspace, _G, "get") == ["app/a/Model#"]
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and

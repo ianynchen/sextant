@@ -304,6 +304,9 @@ class FileContext:
     # `sextant-python <manager> <package> <version> `, ending in the separator.
     prefix: str
     document_id: str
+    # A type file (`.pyi`): its functions' `...` bodies are written types, never code that
+    # runs, so none of them returns `None` (fix round 2).
+    stub: bool = False
 
 
 @dataclass
