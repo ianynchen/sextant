@@ -571,9 +571,11 @@ class BodyReader:
         self._statements(node.body, inner)
         if frame.generator:
             self._return(_UNKNOWN, inner)
-        elif _falls_through(node.body) and not (self._context.stub and is_stub_body(node.body)):
-            # A type file's `...` body never runs, so it hands back no `None` (fix round 2):
-            # the function's written return is what a call of it gives.
+        elif self._context.stub and is_stub_body(node.body):
+            # A type file's `...` body never runs, so it hands back no `None` (fix round 2): what
+            # it gives is not written here, and the function's written return answers for it.
+            self._return(_UNKNOWN, inner)
+        elif _falls_through(node.body):
             self._return(CallArgument(kind="null"), inner)
         self._positions(inner)
 
