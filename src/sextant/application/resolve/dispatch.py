@@ -67,7 +67,13 @@ from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.domain.facts import Lookup
-from sextant.domain.symbols import bare_descriptor, method_descriptor, method_name, owner_of
+from sextant.domain.symbols import (
+    bare_descriptor,
+    member_name,
+    method_descriptor,
+    method_name,
+    owner_of,
+)
 
 # D00 §5's dispatch forms, as the extractor spells them (`MethodFlow.invokeKind`).
 # The two that dispatch on the receiver's RUNTIME class are the two that admit
@@ -545,16 +551,25 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
 
 
 def _header_names(workspace: Workspace) -> dict[str, frozenset[str]]:
-    """Each library type whose header read its body, to the names of its functions."""
-    found: dict[str, frozenset[str]] = {}
+    """Each library type whose header read its body, to the names it defines: its functions,
+    and each name its class body writes, which the header document writes as `Owner#name.`
+    (`run = fast`, typeshed's `Logger.fatal = critical`: the attribute holds a function the
+    header's `methods` does not list, review 2), as `_Walk._listed` stops at it."""
+    found: dict[str, set[str]] = {}
     for row in workspace.query("type_header_bodies"):
         listed = row["methods"]
         listed = json.loads(listed) if isinstance(listed, str) else listed
         if isinstance(listed, list):
-            found[bare_descriptor(str(row["symbol"]))] = frozenset(
+            found[bare_descriptor(str(row["symbol"]))] = {
                 str(entry.get("name")) for entry in listed if isinstance(entry, dict)
-            )
-    return found
+            }
+    if found:
+        for row in workspace.query("declared_symbols"):
+            bare = bare_descriptor(str(row["symbol"]))
+            owner = owner_of(bare) if bare.endswith(".") and not bare.endswith(").") else None
+            if owner in found:
+                found[owner].add(member_name(bare))
+    return {owner: frozenset(names) for owner, names in found.items()}
 
 
 def _merge(lists: list[_Linear]) -> _Linear | None:

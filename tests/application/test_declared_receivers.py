@@ -804,6 +804,34 @@ def test_a_method_a_header_class_does_not_list_is_its_parents(tmp_path: Path):
     workspace.close()
 
 
+_ALIASES = {
+    "aliaslib/__init__.py": "class Base:\n    def run(self):\n        return 1\n"
+    "class Leaf(Base):\n    def fast(self):\n        return 3\n    run = fast\n",
+    "aliaslib/py.typed": "",
+}
+
+
+def test_a_class_body_alias_in_a_header_class_ends_the_lookup(tmp_path: Path):
+    """`Leaf.run = fast` is a class attribute the header's `methods` does not list: a call
+    of `run` on a `Leaf` runs that attribute's value, never `Base.run` up the order (review 2,
+    as `_Walk._listed` stops at a written attribute)."""
+    library = _installed(tmp_path / "site", "aliaslib", _ALIASES)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from aliaslib import Base, Leaf\nclass Mine(Base):\n    pass\n"
+            "def g():\n    Leaf().run()\n"
+        },
+        locked={"aliaslib": "1.0"},
+    )
+    site = _site(workspace, "app/a#g(sig_dd69782a).", "run")
+    assert "aliaslib/Base#run(sig_dd69782a)." not in [
+        str(e["callee"]).split(" ")[-1] for e in _edges(workspace, site)
+    ]
+    workspace.close()
+
+
 # -- written types, part 2 (plan 2026-12-06 Task 9: A3, A5, A4) ----------------------------
 
 _G = "app/b#g(sig_dd69782a)."
