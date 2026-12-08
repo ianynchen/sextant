@@ -8724,9 +8724,12 @@ class _Walk:
         if not self._declared_types or not self._index.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
+        declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
         for one in namespace:
             written = self._index.declared_fields.get(one)
-            if written is None:
+            if written is None or member_name(one) in declared_names.get(owner_of(one) or "", ()):
+                # A decorated name's type (`f = dec(f)`, U4) answers its call
+                # (`_declared_answers`), not a read of it: a `@property` reads its getter.
                 continue
             members = declared_classes_of(self._index, written)
             # A class object read off an attribute is the class: its own `__get__` runs only

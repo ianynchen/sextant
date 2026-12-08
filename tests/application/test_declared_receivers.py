@@ -1001,6 +1001,26 @@ def test_a_library_decorator_that_does_not_keep_the_return_gives_none(tmp_path: 
     workspace.close()
 
 
+def test_a_decorated_names_type_does_not_answer_a_read_of_it(tmp_path: Path):
+    """U4: `@property @override def session` holds a `property` (its field's type), and a
+    read `self.session` runs the getter: the field's type answers a call of the name, not a
+    read, so the parent's declared `session: Session` still answers (HA zha `hass`)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "from typing import override\n"
+            "class Base:\n    session: Session\n"
+            "class Flow(Base):\n"
+            "    @property\n    @override\n"
+            "    def session(self) -> Session:\n        return self._session\n"
+            "    def go(self):\n        self.session.get('u')\n"
+        },
+    )
+    site = _site(workspace, "app/a/Flow#go(sig_dd69782a).", "get")
+    assert [owner for owner, _, _ in _rows(workspace, site)] == [_SESSION]
+    workspace.close()
+
+
 def test_a_project_decorator_factory_keeps_the_return(tmp_path: Path):
     """A3 (b) and A5: `singleton(key)` is written to return a decorator `(f: Callable[P, T])
     -> Callable[P, T]`; the decorated `client`'s written `-> Session` fills `T`."""
