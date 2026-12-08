@@ -969,6 +969,25 @@ def test_a_class_argument_fills_a_type_variable_as_the_class(tmp_path: Path):
     workspace.close()
 
 
+def test_async_iteration_gives_the_awaited_element(tmp_path: Path):
+    """A12: `async for m in self.stream` over an `AsyncIterator[Model]` is `__aiter__`, then
+    `__anext__ -> Awaitable[_T_co]`, which `async for` awaits: `m` is a `Model`, never an
+    `Awaitable` (polar `async for order in repository.stream(...)`)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED,
+            "b.py": "from collections.abc import AsyncIterator\nfrom app.a import Model\n"
+            "class Holder:\n"
+            "    def __init__(self):\n        self.stream: AsyncIterator[Model] = make()\n"
+            "    async def each(self, u):\n"
+            "        async for m in self.stream:\n            m.get(u)\n",
+        },
+    )
+    assert _owners(workspace, _HOLDER + "each(sig_dd69782a).", "get") == ["app/a/Model#"]
+    workspace.close()
+
+
 def test_a_call_of_an_attribute_holding_a_class_object_constructs_it(tmp_path: Path):
     """Task 3's carried shape (U2): `self.model()` where `Holder` defines no method `model`
     is a call of the attribute's value, as Python looks it up. A `type[Model]` there is the

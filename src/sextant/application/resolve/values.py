@@ -4039,6 +4039,10 @@ def _substituted(
     return {**written, "arguments": filled}
 
 
+# The step `async for` takes (`__anext__`), and the awaitables whose awaited value is their
+# last type argument (the scanner's `calls._AWAITABLES`).
+_ANEXT = "__anext__"
+_AWAITABLES = frozenset({"typing/Awaitable#", "typing/Coroutine#"})
 # The module of Python's builtin classes (`builtins/int#`).
 _BUILTINS = "builtins"
 
@@ -7333,6 +7337,11 @@ class _Walk:
                 written = self._mapped(written, owner, declaring, arguments)
         if written is None or body is None:
             return ()
+        held = written.get("arguments") or []
+        if name == _ANEXT and written.get("symbol") in _AWAITABLES and held:
+            # `async for` awaits what `__anext__` returns: the element is the awaited type,
+            # as the scanner reads the step (`calls._step`).
+            written = held[-1]
         decorated = f"{owner_of(body)}{name}."
         if decorated in self._index.static_fields and not self._keeps_type(decorated):
             # A decorated name holds what its decorators made (`f = dec(f)`, design
