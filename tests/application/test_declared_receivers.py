@@ -773,6 +773,37 @@ def test_a_field_read_on_an_object_from_outside_is_its_parameters_written_type(t
     workspace.close()
 
 
+_FIELDS = {
+    "fieldlib/__init__.py": "class Field:\n    def clean(self, value):\n        return value\n"
+    "class CharField(Field):\n    def strip(self, value):\n        return value\n",
+    "fieldlib/py.typed": "",
+}
+
+
+def test_a_method_a_header_class_does_not_list_is_its_parents(tmp_path: Path):
+    """Concern 1 (fix round 2): `CharField` is a library class known by its header alone (no
+    module class has it in its lookup order, so its bodies are not read), and its header lists
+    its methods: `clean` is not among them. A call of `clean` on a `CharField` runs the first
+    class up its order that defines it, `Field`, whose body is read (a module class extends
+    it), as dispatch reads a module class's order."""
+    library = _installed(tmp_path / "site", "fieldlib", _FIELDS)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from fieldlib import CharField, Field\n"
+            "class Mine(Field):\n    pass\n"
+            "def run(v):\n    CharField().clean(v)\n"
+        },
+        locked={"fieldlib": "1.0"},
+    )
+    site = _site(workspace, "app/a#run(sig_dd69782a).", "clean")
+    assert [str(e["callee"]).split(" ")[-1] for e in _edges(workspace, site)] == [
+        "fieldlib/Field#clean(sig_dd69782a)."
+    ]
+    workspace.close()
+
+
 # -- written types, part 2 (plan 2026-12-06 Task 9: A3, A5, A4) ----------------------------
 
 _G = "app/b#g(sig_dd69782a)."

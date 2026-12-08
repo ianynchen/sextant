@@ -135,6 +135,11 @@ class Dispatch:
     # The library types known by a `type_header` alone (D00 §5): their parents are read,
     # so C3 places them, and their methods are not, so a lookup ends at one.
     headers: frozenset[str] = frozenset()
+    # A library type whose header read its class body, to the names of the functions it
+    # defines (`type_header.methods`): a name it does not define is looked up past it, up
+    # its parents, as a module class's order is (fix round 2). A header with no body read is
+    # absent: what it defines is not known.
+    header_names: dict[str, frozenset[str]] = field(default_factory=dict)
     # A bare type to the names of the methods it declares, every overload one name: `heirs`'
     # question, built once from `declared` with the `Dispatch` rather than by scanning every
     # declared symbol per type per call (GUIDELINES §8.7). Derived, so a `Dispatch` built by
@@ -229,6 +234,10 @@ class Dispatch:
         workspace at."""
         if method_descriptor(owner, name, descriptor) in self.declared:
             return owner, None
+        if self.lookup == "c3" and owner not in self.scanned and self._passes(owner, name):
+            # A library type known by its header that does not define the function (`CharField`
+            # has no `clean`): the lookup goes on up its own order (fix round 2).
+            return self._c3_search(owner, name, descriptor)
         if owner not in self.scanned:
             # Never read this type at all. The genuine third-party boundary: the call IS
             # the terminal, and nothing further is knowable from this workspace.
@@ -250,6 +259,35 @@ class Dispatch:
         # We know MORE than "external" where `end` is set: the body is inherited from
         # something we did not open, and `type_hierarchy` names which type that is.
         return None, end
+
+    def _passes(self, type_: str, name: str) -> bool:
+        """Whether a lookup of `name` goes on past `type_`, a library type known by its
+        header: its body was read and defines no function of that name."""
+        names = self.header_names.get(type_)
+        return names is not None and name not in names
+
+    def _c3_search(self, owner: str, name: str, descriptor: str) -> tuple[str | None, str | None]:
+        """`_search` on the C3 order: the first type that declares the method (a library
+        type whose bodies were read among them), a library type its header says does not
+        define it read past (`_passes`); else the type the order left the workspace at, None
+        where it read every type to `object`."""
+        linear = self._linear(owner, set())
+        if linear is None:
+            return None, None
+        for type_ in linear[1:]:
+            if not isinstance(type_, str):
+                return None, type_[0]
+            # A library type whose functions' bodies were read declares them as a module
+            # class does (`super().dispatch(...)`'s body).
+            if method_descriptor(type_, name, descriptor) in self.declared:
+                return type_, None
+            if type_ not in self.scanned and not self._passes(type_, name):
+                return None, type_
+        if _C3_ROOT not in self.scanned:
+            return None, _C3_ROOT
+        if method_descriptor(_C3_ROOT, name, descriptor) in self.declared:
+            return _C3_ROOT, None
+        return None, None
 
     @property
     def root(self) -> str:
@@ -502,7 +540,21 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
         headers=frozenset(
             bare_descriptor(str(row["symbol"])) for row in workspace.query("type_headers")
         ),
+        header_names=_header_names(workspace),
     )
+
+
+def _header_names(workspace: Workspace) -> dict[str, frozenset[str]]:
+    """Each library type whose header read its body, to the names of its functions."""
+    found: dict[str, frozenset[str]] = {}
+    for row in workspace.query("type_header_bodies"):
+        listed = row["methods"]
+        listed = json.loads(listed) if isinstance(listed, str) else listed
+        if isinstance(listed, list):
+            found[bare_descriptor(str(row["symbol"]))] = frozenset(
+                str(entry.get("name")) for entry in listed if isinstance(entry, dict)
+            )
+    return found
 
 
 def _merge(lists: list[_Linear]) -> _Linear | None:
