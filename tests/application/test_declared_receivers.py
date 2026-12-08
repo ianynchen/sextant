@@ -969,28 +969,39 @@ def test_a_class_argument_fills_a_type_variable_as_the_class(tmp_path: Path):
     workspace.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Task 10: `self.model()` is written as a method `model` of `Holder`, not a call of "
-    "the attribute (a scanner rule for `self.x()` on an attribute: NEEDS_CONTEXT)",
-)
 def test_a_call_of_an_attribute_holding_a_class_object_constructs_it(tmp_path: Path):
-    """Task 3's carried shape: `self.model()` where the attribute holds a `type[Model]`."""
+    """Task 3's carried shape (U2): `self.model()` where `Holder` defines no method `model`
+    is a call of the attribute's value, as Python looks it up. A `type[Model]` there is the
+    class: the call constructs `Model` or `Special`, and `get` binds on `Model`; a union
+    `type[Model] | type[Special]` constructs each; a `Handler` object runs its `__call__`;
+    a function value runs its body. A method of the class stays a method call."""
     workspace = _resolved(
         tmp_path,
         {
-            "a.py": _HANDLED,
-            "b.py": "from app.a import Model\n"
+            "a.py": _HANDLED + "def helper(m):\n    return m\n",
+            "b.py": "from app.a import Handler, Model, Special, helper\n"
             "class Holder:\n"
-            "    def __init__(self, model: type[Model]):\n        self.model = model\n"
-            "    def build(self, u):\n        self.model().get(u)\n",
+            "    def __init__(self, model: type[Model], c: type[Model] | type[Special],"
+            " handler: Handler):\n"
+            "        self.model = model\n        self.c = c\n        self.handler = handler\n"
+            "        self.cb = helper\n"
+            "    def build(self, u):\n        self.model().get(u)\n"
+            "    def either(self):\n        self.c()\n"
+            "    def on(self, m):\n        self.handler(m)\n        self.cb(m)\n"
+            "        self.run(m)\n"
+            "    def run(self, m):\n        return m\n",
         },
     )
-    assert {
-        "app/a/Model#get(sig_dd69782a).",
-        "app/a/Model#<init>(sig_dd69782a).",
-        "app/a/Special#<init>(sig_dd69782a).",
-    } <= _callees_of(workspace, _HOLDER + "build(sig_dd69782a).")
+    inits = {"app/a/Model#<init>(sig_dd69782a).", "app/a/Special#<init>(sig_dd69782a)."}
+    assert {"app/a/Model#get(sig_dd69782a).", *inits} <= _callees_of(
+        workspace, _HOLDER + "build(sig_dd69782a)."
+    )
+    assert inits <= _callees_of(workspace, _HOLDER + "either(sig_dd69782a).")
+    assert _callees_of(workspace, _HOLDER + "on(sig_dd69782a).") == {
+        "app/a/Handler#__call__(sig_dd69782a).",
+        "app/a#helper(sig_dd69782a).",
+        "app/b/Holder#run(sig_dd69782a).",
+    }
     workspace.close()
 
 

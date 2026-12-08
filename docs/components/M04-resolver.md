@@ -187,7 +187,7 @@ bodies alone, by ruling R29: its owner stays the facts', it gets no `bound_recei
 each function is an edge beside the library edge (`call_edges._with_wrapped`). `values.decorators_passed` names the stated decorators a
 registration's argument passed, by the same rule, for the engines that read them.
 
-Two readings the walk applies for a call one file cannot know, both inert on the JVM:
+Three readings the walk applies for a call one file cannot know, all inert on the JVM:
 - **a static call naming a type is its construction** (`effective_calls`): the file that
   writes `Session()` for a class imported from another cannot see it is a class, so the call
   `app/a#Session` reads as `special` `<init>` on `app/a/Session#` where the workspace holds
@@ -195,6 +195,13 @@ Two readings the walk applies for a call one file cannot know, both inert on the
 - **a binding nothing writes that names a type is that type** (`values._Walk._named_type`):
   an imported class used as a value is read as a module field (`app/a#Session.`), declared as
   no field.
+- **a call of an attribute on the method's own object is a call of its value**
+  (`effective_calls._attribute_calls`, U2, ruled 2026-12-07): `self.model()` is written as a
+  method `model` of the caller's class; where that class's lookup order is read to its end,
+  defines no method `model`, and the module writes or declares the attribute, it reads as
+  `__call__` on the field `Holder#model.`, so receiver binding answers what the attribute
+  holds: a function's body, an object's `__call__`, or a class object's construction (a
+  `type[A] | type[B]` constructs each).
 
 A call whose owner the facts leave out returns, on each path, what the method its bound type
 runs returns (`values._Walk._bound_returns`), so a chain through such calls binds in one walk.

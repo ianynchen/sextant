@@ -1,9 +1,11 @@
 """Effective call sites (spec 2026-09-19 §3): the `call_sites` facts as every ENGINE reads
-them, with four projections applied once per load — a compiler-emitted `$default` bridge call
+them, with five projections applied once per load — a compiler-emitted `$default` bridge call
 re-targeted to the function it stands for (§3a, T4), a class-compiled lambda argument
 read as the `lambda` it is (§3b, T5), a boxed constant read as the constant the source
-wrote, and a static call naming a type read as that type's construction (spec 2026-11-06
-§3b). The first two join on shared fields the extractor publishes on the declaration it
+wrote, a static call naming a type read as that type's construction (spec 2026-11-06
+§3b), and a call naming a member of the caller's own class that no class in its lookup
+order defines as a method, where the module writes or declares that attribute, read as a
+call of the attribute's value (U2). The first two join on shared fields the extractor publishes on the declaration it
 scanned (`bridge_of`, `lambda_body`); the third on the boxing call's own site, whose
 vocabulary is the compiler's (JLS 5.1.7), not a library's; the fourth on the types the
 workspace holds. Nothing here names a language or a framework.
@@ -21,6 +23,7 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.dispatch import dispatch_of
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
@@ -53,6 +56,10 @@ _BOXING_NAME = "valueOf"
 _INIT = "<init>"
 _STATIC = "static"
 _SPECIAL = "special"
+# A call of a value, and the kind of a field read on the method's own object (D00 §5).
+_CALL = "__call__"
+_VIRTUAL = "virtual"
+_INSTANCE = "instance"
 _BOXING: dict[str, tuple[str, ...]] = {
     "(Z)Ljava/lang/Boolean;": ("boolean",),
     "(B)Ljava/lang/Byte;": ("int",),
@@ -118,7 +125,8 @@ def _effective(workspace: Workspace) -> list[dict[str, Any]]:
     sites = workspace.query("call_sites")
     boxed = _boxed_constants(sites)
     classes = _class_calls(workspace, sites)
-    if not bridges and not bodies and not boxed and not classes:
+    attributes = _attribute_calls(workspace, sites)
+    if not bridges and not bodies and not boxed and not classes and not attributes:
         return list(sites)
     declared = (
         {
@@ -157,8 +165,76 @@ def _effective(workspace: Workspace) -> list[dict[str, Any]]:
             row = _with_unboxed(row, boxed)
         if classes:
             row = _as_construction(row, classes)
+        if attributes:
+            row = _as_attribute_call(row, attributes)
         rows.append(row)
     return rows
+
+
+def _named_on_itself(site: dict[str, Any]) -> bool:
+    """Whether `site` names a member of its owner with no receiver value: the call a method
+    makes on its own object (`self.x()`), which the scanner writes as a method of its class."""
+    name = site["name"]
+    return (
+        site["invoke_kind"] == _VIRTUAL
+        and site["owner"] is not None
+        and isinstance(name, str)
+        and not name.startswith(("<", "__"))
+        and site["receiver"] is None
+        and site["receiver_parameter"] is None
+        and site["receiver_field"] is None
+    )
+
+
+def _attribute_calls(
+    workspace: Workspace, sites: list[dict[str, Any]]
+) -> dict[tuple[str, str], str]:
+    """Each call `(owner, name)` a method makes on its own object (`_named_on_itself`) where
+    the owner's lookup order is read to its end, no class in it defines a method `name`, and
+    the module writes or declares the attribute `name` on one of them (U2): to the field read
+    on the object, the owner's own `owner#name.` (the qualifying type, R12). The call looks the
+    attribute up and calls its value (`self.model()` with `self.model = model`), as a property
+    of a function type is invoked. Empty where no such call is written: a call on `this` in a
+    compiled class names a method its class's order declares."""
+    named = {(str(site["owner"]), str(site["name"])) for site in sites if _named_on_itself(site)}
+    if not named:
+        return {}
+    dispatch = dispatch_of(workspace)
+    known = {bare_descriptor(str(row["symbol"])) for row in workspace.query("declared_symbols")} | {
+        bare_descriptor(str(row["field"]))
+        for row in workspace.query("field_writes")
+        if row["field"] is not None
+    }
+    found: dict[tuple[str, str], str] = {}
+    for owner, name in named:
+        if owner not in dispatch.scanned or dispatch.order_boundary(owner) is not None:
+            continue
+        order = dispatch.lookup_order(owner)
+        if any(name in dispatch.declared_names.get(type_, ()) for type_ in order):
+            continue
+        if any(member_field(type_, name) in known for type_ in order):
+            found[(owner, name)] = member_field(owner, name)
+    return found
+
+
+def _as_attribute_call(
+    row: dict[str, Any], attributes: dict[tuple[str, str], str]
+) -> dict[str, Any]:
+    """`row` read as a call of the attribute it names (`_attribute_calls`): `__call__` on the
+    field read on the method's own object, its owner left to the resolver, which binds what
+    the attribute holds (a function's body, an object's `__call__`, a class's construction).
+    `row` itself otherwise."""
+    if not _named_on_itself(row):
+        return row
+    field = attributes.get((str(row["owner"]), str(row["name"])))
+    if field is None:
+        return row
+    projected = dict(row)
+    projected["owner"] = None
+    projected["name"] = _CALL
+    projected["receiver_field"] = field
+    projected["receiver_field_kind"] = _INSTANCE
+    return projected
 
 
 def _class_calls(workspace: Workspace, sites: list[dict[str, Any]]) -> dict[tuple[str, str], str]:
