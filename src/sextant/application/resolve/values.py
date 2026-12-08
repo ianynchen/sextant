@@ -4049,6 +4049,8 @@ def _substituted(
 
 # The step `async for` takes (`__anext__`); what it gives is awaited (`type_solving.AWAITABLES`).
 _ANEXT = "__anext__"
+# What `await` runs on its operand (`_Walk._awaitable`).
+_AWAIT = "__await__"
 # The module of Python's builtin classes (`builtins/int#`).
 _BUILTINS = "builtins"
 
@@ -8379,7 +8381,41 @@ class _Walk:
             _same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
         ):
             return matches[0][1]
-        return None
+        return self._one_class([returns for _, returns in matches])
+
+    def _one_class(self, returns: list[Mapping[str, Any] | None]) -> Mapping[str, Any] | None:
+        """The class every overload left returns, its type arguments open where they differ
+        (`datetime.now(tz=tz)`: a `datetime[None]` or a `datetime[tzinfo]` is a `datetime`):
+        each one is that class, and the class decides dispatch. None where two classes are
+        left, a return is not a class, or the class is awaitable (`_awaitable`)."""
+        symbols = {(one or {}).get("symbol") for one in returns}
+        if len(symbols) != 1 or any(one is None for one in returns):
+            return None
+        symbol = symbols.pop()
+        if (
+            not isinstance(symbol, str)
+            or symbol == _UNION
+            or not is_type_descriptor(symbol)
+            or self._awaitable(symbol) is not False
+        ):
+            return None
+        return {
+            "symbol": symbol,
+            "nullable": any(bool((one or {}).get("nullable")) for one in returns),
+        }
+
+    def _awaitable(self, owner: str) -> bool | None:
+        """Whether `await` runs on an `owner`: a type of its lookup order is one of
+        `type_solving.AWAITABLES` or lists `__await__`; None where the order is not all read.
+        The facts do not say a call is awaited, so an awaitable class is no one-class answer
+        (`await session.ws_connect(...)` is the response, never the manager; fix round 5)."""
+        assert self._index.dispatch is not None
+        order, unread = self._index.dispatch.order_through_headers(owner)
+        if unread is not None or owner not in self._index.header_bodies:
+            return None
+        return any(
+            type_ in AWAITABLES or (type_, _AWAIT) in self._index.header_methods for type_ in order
+        )
 
     def _mapping(self, owner: str) -> dict[str, dict[str, Mapping[str, Any]]] | None:
         """What each generic ancestor of `owner`'s type parameters are on an `owner`, by

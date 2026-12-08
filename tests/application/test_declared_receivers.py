@@ -1301,16 +1301,11 @@ def test_a_call_with_no_arguments_takes_no_overload_with_a_required_parameter(tm
     workspace.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="fix round 4: `tz=tz` binds to `tz` in both overloads, but `tz`'s type is not read, "
-    "so `None` and `tzinfo` both fit and the returns differ in type arguments; answering with "
-    "their one class is a rule not ruled (needs the user's call)",
-)
 def test_overloads_that_return_one_class_answer_with_keywords(tmp_path: Path):
-    """`datetime.now(tz=tz)`: a keyword chooses no overload (a header writes no parameter
-    names), and the overloads return a `datetime` with other type arguments, one class
-    either way: `now(...).date()` binds `datetime` (mealie `get_today`, fix round 3)."""
+    """`datetime.now(tz=tz)`: `tz` binds to both overloads (`tz: None`, `tz: _TzInfo`) and its
+    type is not read, so both stay; they return a `datetime` with other type arguments, one
+    class either way, and the class decides dispatch: `now(...).date()` binds `datetime`
+    (mealie `get_today`; Option A, fix round 5)."""
     workspace = _resolved(
         tmp_path,
         {
@@ -1348,17 +1343,11 @@ def test_a_written_return_fills_what_the_body_leaves_open(tmp_path: Path):
     workspace.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="fix round 4: `tzinfo=None` binds to the overloads that write `tzinfo: _TzInfo` and "
-    "`tzinfo: None`; the scanner's fit rule does not decide `None` against `tzinfo`, so both "
-    "stay and their returns differ in type arguments (needs the user's call)",
-)
 def test_overloads_returning_self_or_their_class_answer_with_keywords(tmp_path: Path):
-    """`stamp.replace(tzinfo=None)` on a `datetime`: its overloads return `Self` or a
-    `datetime` of other type arguments, one class on a `datetime`, so `.strftime` binds
-    `datetime` though the keyword chooses no overload (radio `_parse_filename_timestamp`,
-    fix round 3)."""
+    """`stamp.replace(tzinfo=None)` on a `datetime` binds to the overloads that write
+    `tzinfo: _TzInfo` and `tzinfo: None` (`None` against `tzinfo` is not decided); both return
+    a `datetime` of other type arguments, so `.strftime` binds `datetime` (radio
+    `_parse_filename_timestamp`; Option A, fix round 5)."""
     workspace = _resolved(
         tmp_path,
         {
@@ -1371,6 +1360,54 @@ def test_overloads_returning_self_or_their_class_answer_with_keywords(tmp_path: 
     assert _owners(workspace, "app/a/Holder#go(sig_dd69782a).", "strftime") == [
         "datetime/datetime#"
     ]
+    workspace.close()
+
+
+_SOCKETS = {
+    "wslib/__init__.pyi": "from typing import Any, Coroutine, Generator, Generic, Literal, "
+    "TypeVar, overload\n"
+    "_T = TypeVar('_T')\n_D = TypeVar('_D')\n"
+    "class Response(Generic[_D]):\n    def send_json(self, data: Any) -> None: ...\n"
+    "class Manager(Coroutine[Any, Any, _T], Generic[_T]):\n"
+    "    def __await__(self) -> Generator[Any, None, _T]: ...\n"
+    "    async def __aenter__(self) -> _T: ...\n"
+    "class Session:\n"
+    "    @overload\n"
+    "    def ws_connect(self, url: str, *, decode_text: Literal[True] = ..., **kwargs: Any)"
+    " -> Manager[Response[Literal[True]]]: ...\n"
+    "    @overload\n"
+    "    def ws_connect(self, url: str, *, decode_text: Literal[False], **kwargs: Any)"
+    " -> Manager[Response[Literal[False]]]: ...\n"
+    "    @overload\n"
+    "    def ws_connect(self, url: str, *, decode_text: bool = ..., **kwargs: Any)"
+    " -> Manager[Response[bool]]: ...\n",
+    "wslib/py.typed": "",
+}
+
+
+def test_an_awaited_awaitable_class_from_overloads_is_no_owner(tmp_path: Path):
+    """aiohttp's `ws_connect` overloads all return `_BaseRequestContextManager[...]`, a
+    `Coroutine` with its own `__await__`: `websocket = await session.ws_connect(url,
+    timeout=...)` is the awaited response, never the manager. The facts do not say the call
+    is awaited, so the one class the overloads agree on is no answer where it is awaitable
+    (HA voice_support; the wrong owner that reverted round 3's try, fix round 5)."""
+    library = _installed(tmp_path / "site", "wslib", _SOCKETS)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from wslib import Session\n"
+            "class Client:\n"
+            "    def __init__(self):\n        self.session: Session = make()\n"
+            "    async def run(self, url):\n"
+            "        websocket = await self.session.ws_connect(url, timeout=5)\n"
+            "        websocket.send_json({})\n"
+        },
+        locked={"wslib": "1.0"},
+    )
+    assert "wslib/Manager#" not in _owners(
+        workspace, "app/a/Client#run(sig_dd69782a).", "send_json"
+    )
     workspace.close()
 
 
