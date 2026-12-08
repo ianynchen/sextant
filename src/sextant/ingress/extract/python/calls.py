@@ -94,7 +94,7 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
-from sextant.domain.type_solving import CALLABLE_TYPE, solve_type_variables
+from sextant.domain.type_solving import AWAITABLES, CALLABLE_TYPE, solve_type_variables
 from sextant.ingress.extract.python.flow import Flow
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -157,9 +157,6 @@ TYPE_OF = "builtins/type#"
 # of an instance (its symbol), a callable, or a class object (`type[X]`, ruling R17).
 ModuleType = str | CallableType | TypeRef
 _NONE = "builtins/None#"
-# The awaitables whose awaited value is their last type argument, as `async for` awaits
-# what `__anext__` returns.
-_AWAITABLES = frozenset({"typing/Awaitable#", "typing/Coroutine#"})
 _TYPING_MODULES = frozenset({"typing", "typing_extensions"})
 # The arguments the language reads as a type expression (ruling R37): `cast`'s type and
 # `isinstance`'s or `issubclass`'s class, by position.
@@ -3260,7 +3257,7 @@ class BodyReader:
         if asynchronous and element.source is not None:
             awaited = (
                 typed.arguments[-1]
-                if typed is not None and typed.symbol in _AWAITABLES and typed.arguments
+                if typed is not None and typed.symbol in AWAITABLES and typed.arguments
                 else None
             )
             if awaited is None:

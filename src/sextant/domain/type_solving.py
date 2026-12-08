@@ -23,6 +23,9 @@ CALLABLE_TYPES = frozenset(
 )
 # A bound on how deep a written type is matched against an argument's type.
 _DEPTH = 16
+# The awaitables whose awaited value is their last type argument, as `async for` awaits
+# what `__anext__` returns: the scanner's step and the resolver's alike.
+AWAITABLES = frozenset({"typing/Awaitable#", "typing/Coroutine#"})
 
 # What the overload choice reads of an argument (`argument_value`), for the scanner's library
 # calls and the resolver's header methods alike (U1): the call-argument kinds that state a

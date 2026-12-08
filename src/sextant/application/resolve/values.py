@@ -171,6 +171,7 @@ from sextant.domain.symbols import (
     with_method_name,
 )
 from sextant.domain.type_solving import (
+    AWAITABLES,
     CALLABLE_TYPE,
     CALLABLE_TYPES,
     UNKNOWN_VALUE,
@@ -4039,10 +4040,8 @@ def _substituted(
     return {**written, "arguments": filled}
 
 
-# The step `async for` takes (`__anext__`), and the awaitables whose awaited value is their
-# last type argument (the scanner's `calls._AWAITABLES`).
+# The step `async for` takes (`__anext__`); what it gives is awaited (`type_solving.AWAITABLES`).
 _ANEXT = "__anext__"
-_AWAITABLES = frozenset({"typing/Awaitable#", "typing/Coroutine#"})
 # The module of Python's builtin classes (`builtins/int#`).
 _BUILTINS = "builtins"
 
@@ -7371,7 +7370,7 @@ class _Walk:
         if written is None or body is None:
             return ()
         held = written.get("arguments") or []
-        if name == _ANEXT and written.get("symbol") in _AWAITABLES and held:
+        if name == _ANEXT and written.get("symbol") in AWAITABLES and held:
             # `async for` awaits what `__anext__` returns: the element is the awaited type,
             # as the scanner reads the step (`calls._step`).
             written = held[-1]
