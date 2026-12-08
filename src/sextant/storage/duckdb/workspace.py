@@ -563,15 +563,6 @@ _NAMED_QUERIES = {
     "module_types": """
         SELECT symbol FROM symbols WHERE construct_kind = 'module' ORDER BY symbol
     """,
-    # The `Protocol` classes, module and header alike (D00 §5 `protocol`): a class is one of
-    # them by its structure, which no lookup order places (ruling R31, `values._Walk._outside`).
-    "protocols": """
-        SELECT symbol FROM symbols WHERE construct_kind = 'protocol'
-        UNION
-        SELECT payload ->> 'symbol' AS symbol FROM raw_facts
-        WHERE kind = 'type_header' AND (payload ->> 'construct_kind') = 'protocol'
-        ORDER BY symbol
-    """,
     # Each class statement's keyword arguments (fact schema 12, task 9c review C1): a module
     # class's off its `symbol` fact, a library class's off its type header.
     "class_keywords": """
@@ -1960,7 +1951,6 @@ _FACT_ONLY = frozenset(
         "type_header_bodies",
         "class_keywords",
         "module_types",
-        "protocols",
         "type_headers",
         # The module's own types and its siblings' (`symbols` and `documents`, both facts).
         "own_types",

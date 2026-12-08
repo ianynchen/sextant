@@ -659,6 +659,16 @@ class CallSiteFact(BaseModel):
     # methods`), that value, as an argument at that place would name it. Absent where
     # `compared_with` is written, where the scanner names no value, and on the JVM.
     compared_to: CallArgument | None = None
+    # Fact schema 29 (U6, 2026-12-07): on a Python call whose receiver an `isinstance` test
+    # narrows to several classes (`isinstance(x, (A, B))`, `isinstance(x, A | B)`), those
+    # classes, as type symbols; the call then names no owner. Absent where the test names one
+    # class (the owner is written), where no test narrows, and on the JVM.
+    narrowed: list[str] | None = None
+    # Fact schema 29 (U7, 2026-12-07): beside `narrowed`, the classes an exact-type test
+    # (`type(x) is C`, `type(x) == C`) ruled out of it past the test (an early exit or the
+    # `else`). An object of a subclass of C fails that test, so a reader puts C back where
+    # C has a subclass. Absent elsewhere and on the JVM.
+    narrowed_exact: list[str] | None = None
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":

@@ -229,7 +229,10 @@ SEXTANT_VERSION = version("sextant")
 #             an `if`), and a field write or a return of such a value is one fact per arm;
 #             D2, an `unresolved` argument gains `attribute`, and a read `r.m` of a member of a module
 #             class (a `def`, a class-body write) is a `field` entry of the defining class; A11, a `TYPE_OF[X]` type is kept
-#             where it was dropped; D3, the reuse key gains the import prefix of the module.
+#             where it was dropped; D3, the reuse key gains the import prefix of the module;
+#             U6 (ruled 2026-12-07), a call site gains `narrowed`, the classes an `isinstance`
+#             test narrows its receiver to where they are several; U7 (ruled 2026-12-07),
+#             beside it `narrowed_exact`, the classes an exact-type test ruled out.
 #             A fact set of the older vintage has none, so a reader would take a value that
 #             one test chose among several for one nothing chose between; it is refused and
 #             re-extracted.

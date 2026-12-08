@@ -1603,6 +1603,19 @@ above:
   such read the scanner meets (another part may compare another read), with NO `member`: the test reads it in a way not decided, and a reader must
   not take the call for one that runs for every value. A fact set of an older vintage is
   refused and re-extracted.
+- **`narrowed`** (fact schema 29, U6, ruled by the user 2026-12-07): on a Python call whose
+  receiver an `isinstance` test narrows to several classes (`if isinstance(x, (A, B)):` or
+  `isinstance(x, A | B)`, on a local or on an attribute of the receiver, `self.s`), the type
+  symbols of those classes; the call names no owner, and a reader takes the receiver to be one
+  of them. The narrowing holds where A14's one-class narrowing holds: it ends at a write of the
+  name and where the branches join. Absent where the test names one class (that class is the
+  owner), where no test narrows, and on the JVM.
+- **`narrowed_exact`** (fact schema 29, U7, ruled by the user 2026-12-07): beside `narrowed`, the
+  classes an exact-type test (`type(x) is C`, `type(x) == C`) ruled out of the receiver past the
+  test (after `return`, `raise`, `continue` or `break`, or in the `else`). `narrowed` is then
+  written even where one class is left, and the call names no owner. An object of a subclass of
+  C fails such a test, so a reader puts C back where the facts hold a subclass of C. In the
+  test's own body the receiver is exactly C (the owner). Absent elsewhere and on the JVM.
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

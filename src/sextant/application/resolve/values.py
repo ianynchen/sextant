@@ -244,8 +244,6 @@ def object_of(row: Mapping[str, Any]) -> Any:
 # `Any` is every type, and `None` has no method.
 _UNION = "typing/Union#"
 _ANY = "typing/Any#"
-# The bases that make a class a `TypedDict`, whose values are plain `dict`s (R31).
-_TYPED_DICTS = frozenset({"typing/TypedDict#", "typing_extensions/TypedDict#"})
 _NONE = "builtins/None#"
 # A return written `Self` (D00 §5a): the class the call was made through.
 _SELF = "Self"
@@ -1125,9 +1123,6 @@ class ValueIndex:
     declared_parameters: Mapping[tuple[str, int], Mapping[str, Any]] = dataclass_field(
         default_factory=dict
     )
-    # The `Protocol` classes, bare, module and header alike: which class is one of them is
-    # structural, never placed by a lookup order (R31, `_Walk._outside`).
-    protocols: frozenset[str] = frozenset()
     generic_bases: Mapping[str, tuple[Mapping[str, Any], ...]] = dataclass_field(
         default_factory=dict
     )
@@ -2157,11 +2152,6 @@ def value_index(
         declared_returns={key: value for key, value in declared_returns.items() if value},
         declared_fields={key: value for key, value in declared_fields.items() if value},
         class_parameters=_class_parameters(workspace) if by_name else {},
-        protocols=(
-            frozenset(bare_descriptor(str(row["symbol"])) for row in workspace.query("protocols"))
-            if by_name
-            else frozenset()
-        ),
         declared_parameters=declared_parameters,
         generic_bases=_generic_bases(workspace) if by_name else {},
         parameter_values={
@@ -8236,26 +8226,8 @@ class _Walk:
         written = self._index.declared_parameters.get((method, index))
         if written is None:
             return reached
-        classes = declared_classes_of(self._index, written)
-        if not classes:
+        if not any(answer.kind == UNRESOLVED and answer.reason != ESCAPES for _, answer in reached):
             return reached
-        # For the owner of a call the written type IS the type (ruled 2026-12-02), as the
-        # scanner reads a parameter it names: it replaces each open path. A caller value of a
-        # class whose lookup order is read and holds no written class is no value of the
-        # parameter (ruling R31); where no caller value with a class is left, the written type
-        # answers in its place.
-        named = {member for member, _ in classes}
-        kept: list[_Reached] = []
-        opened = excluded = False
-        for path, answer in reached:
-            if answer.kind == UNRESOLVED and answer.reason != ESCAPES:
-                opened = True
-            elif self._outside(answer, named):
-                excluded = True
-            else:
-                kept.append((path, answer))
-        if not opened and not (excluded and not any(bound_owner(a) for _, a in kept)):
-            return reached if not excluded else tuple(kept)
         declared = tuple(
             Answer(
                 kind=LITERAL,
@@ -8264,32 +8236,18 @@ class _Walk:
                 declared=True,
                 class_object=of_class,
             )
-            for member, of_class in classes
+            for member, of_class in declared_classes_of(self._index, written)
+        )
+        if not declared:
+            return reached
+        # For the owner of a call the written type IS the type (ruled 2026-12-02), as the
+        # scanner reads a parameter it names: it replaces each open path.
+        kept = tuple(
+            (path, answer)
+            for path, answer in reached
+            if answer.kind != UNRESOLVED or answer.reason == ESCAPES
         )
         return (*kept, *((trail, one) for one in declared))
-
-    def _outside(self, answer: Answer, named: AbstractSet[str]) -> bool:
-        """Whether `answer` names a class known not to be any of `named` or below one (R31):
-        its lookup order is read to the end and holds none of them. A class that cannot be
-        placed (a parent not read, a class no fact or header states) is not known to be
-        outside, and neither is any class where one of `named` is a `Protocol` or a
-        `TypedDict`, whose members are by structure (a `dict` is a `TypedDict`)."""
-        owner = bound_owner(answer)
-        dispatch = self._index.dispatch
-        if (
-            owner is None
-            or dispatch is None
-            or any(
-                one in self._index.protocols
-                or not _TYPED_DICTS.isdisjoint(dispatch.order_through_headers(one)[0])
-                for one in named
-            )
-        ):
-            return False
-        order, unread = dispatch.order_through_headers(owner)
-        if unread is not None or not (owner in dispatch.scanned or owner in dispatch.headers):
-            return False
-        return not any(one in named for one in order)
 
     def _through_descriptors(
         self, written_ones: list[str], reached: list[_Reached]

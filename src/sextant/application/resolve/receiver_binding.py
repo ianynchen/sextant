@@ -40,6 +40,7 @@ draws, so the edges are drawn once, after the last round. Where the last round s
 something, every receiver it left unbound says so: it may be bound by a round not run.
 """
 
+import json
 import logging
 import time
 from collections.abc import Iterator, Mapping, Sequence
@@ -74,6 +75,7 @@ from sextant.application.resolve.values import (
 from sextant.domain.closed_sets import Evidence, Resolution
 from sextant.domain.symbols import (
     ANY_TYPE,
+    TYPE_OF_TYPE,
     UNION_TYPE,
     bare_descriptor,
     is_type_descriptor,
@@ -110,8 +112,9 @@ _Found = (
     tuple[str, str | None, str | None, str | None]
     | tuple[str, str | None, str | None, str | None, Evidence]
 )
-# A written union a parameter carries: its member types, and whether `None` is one.
-_Union = tuple[tuple[str, ...], bool]
+# A written union a parameter carries: its member types, each with whether the value IS the
+# class (a `type[X]` member, A11), and whether `None` is one.
+_Union = tuple[tuple[tuple[str, bool], ...], bool]
 
 
 @dataclass(frozen=True)
@@ -490,11 +493,25 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
     reason it is none — `which_object`, since what is done to an object never makes it an
     object of another type — and what the walk read that a binding round can change."""
     name = str(site["name"])
+    narrowed = site.get("narrowed")
+    if narrowed is not None:
+        # An `isinstance` test narrows the receiver to several classes (U6): the call names
+        # those, whatever the receiver is written or given as.
+        tested = list(json.loads(narrowed) if isinstance(narrowed, str) else narrowed)
+        # A class an exact-type test ruled out comes back where it has a subclass, whose
+        # objects fail that test (U7).
+        exact = site.get("narrowed_exact")
+        dispatch = index.dispatch
+        for one in json.loads(exact) if isinstance(exact, str) else exact or ():
+            if dispatch is not None and dispatch.subtypes.get(str(one)) and one not in tested:
+                tested.append(one)
+        members = (tuple((str(one), False) for one in tested), False)
+        return _members(index, site, name, members, "narrowed by an isinstance test to")
     parameter = site.get("receiver_parameter")
     if parameter is not None and site.get("receiver_field") is None:
         union = context.unions.get((str(site["caller"]), int(str(parameter))))
         if union is not None:
-            return _Walked(_members(name, union), frozenset())
+            return _members(index, site, name, union)
     found: list[_Found] = []
     depends_on: set[Any] = set()
     handed_on = context.handed_on
@@ -600,15 +617,37 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
     return _Walked(tuple(dict.fromkeys(found)), frozenset(depends_on), tuple(functions))
 
 
-def _members(name: str, union: _Union) -> tuple[_Found, ...]:
+def _members(
+    index: ValueIndex,
+    site: Mapping[str, Any],
+    name: str,
+    union: _Union,
+    how: str = "declared",
+) -> _Walked:
     """A written union's members, one row each (carried item (c)); a `None` member has no
-    method, which the detail says."""
+    method, which the detail says. A member that is a class object (`type[X]`) is the class:
+    calling it constructs it, by its lookup order, as a class object the walk reaches does
+    (ruling R37, R32 (4))."""
     members, nullable = union
-    written = " | ".join(members) + (" | None" if nullable else "")
-    detail = f"receiver of {name} is declared {written}" + (
+    written = " | ".join(f"type[{m}]" if of_class else m for m, of_class in members) + (
+        " | None" if nullable else ""
+    )
+    detail = f"receiver of {name} is {how} {written}" + (
         f"; None has no {name}, so it is left out" if nullable else ""
     )
-    return tuple(("", member, None, detail) for member in members)
+    found: list[_Found] = []
+    functions: list[str] = []
+    for member, of_class in members:
+        if of_class and name == _CALL:
+            built = _constructors(index, site, member, virtual=True)
+            functions.extend(body for body in built if body not in functions)
+            if not built:
+                found.append(("", None, NOT_READABLE, detail))
+        elif of_class and name in _PROTOCOL:
+            found.append(("", None, NOT_READABLE, _class_object_detail(name, member)))
+        else:
+            found.append(("", member, None, detail))
+    return _Walked(tuple(dict.fromkeys(found)), frozenset(), tuple(functions))
 
 
 def _declared_unions(
@@ -621,15 +660,29 @@ def _declared_unions(
     found: dict[tuple[str, int], _Union] = {}
     written_types = written_parameter_types(workspace.query("method_declarations"))
     for (symbol, position), written in written_types.items():
-        written = read_class_object(written)
-        if not isinstance(written, Mapping) or written.get("symbol") != UNION_TYPE:
+        if written.get("symbol") not in (UNION_TYPE, TYPE_OF_TYPE):
             continue
-        members = tuple(str(member.get("symbol")) for member in written.get("arguments") or [])
+        # Counted as written: `Iterable[int] | Iterable[str]` is a union of two members, one
+        # class, as before the members carried their class-object mark.
+        members = tuple(_union_members(written, of_class=False))
         if len(members) > 1 and all(
-            is_type_descriptor(member) and member not in open_types for member in members
+            is_type_descriptor(member) and member not in open_types for member, _ in members
         ):
-            found[(symbol, position)] = (members, bool(written.get("nullable")))
+            nullable = bool(read_class_object(written).get("nullable"))
+            found[(symbol, position)] = (tuple(dict.fromkeys(members)), nullable)
     return found
+
+
+def _union_members(written: Mapping[str, Any], *, of_class: bool) -> list[tuple[str, bool]]:
+    """A written type's members, nested unions flattened, each with whether it is a class
+    object: `type[A] | type[B | C]` is A, B and C, as classes."""
+    symbol = written.get("symbol")
+    held = [one for one in written.get("arguments") or [] if isinstance(one, Mapping)]
+    if symbol == UNION_TYPE and held:
+        return [found for one in held for found in _union_members(one, of_class=of_class)]
+    if symbol == TYPE_OF_TYPE and len(held) == 1:
+        return _union_members(held[0], of_class=True)
+    return [(str(symbol), of_class)]
 
 
 def _constructors(

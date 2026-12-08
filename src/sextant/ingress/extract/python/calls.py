@@ -213,11 +213,22 @@ class _Narrowed(_Part):
     """A local's value inside a branch an `isinstance` test chose: the same value, every
     field as it was (so every fact reads as before), with the type the test gives it."""
 
+    # The value the test narrowed, which the name holds again where the arms join (R33).
+    _base: CallArgument | None = PrivateAttr(default=None)
+
 
 def _narrowed(value: CallArgument, typed: TypeRef) -> CallArgument:
     found = _Narrowed(**dict(value))
     found._typed = typed
+    found._base = value
     return found
+
+
+class _Eliminated(TypeRef):
+    """What is left of a type past an exact-type test that failed (`type(x) is C`, U7): the
+    type, with the classes the test ruled out (`narrowed_exact`)."""
+
+    _exact: tuple[str, ...] = PrivateAttr(default=())
 
 
 def _unnarrow(scope: "Scope") -> None:
@@ -341,6 +352,11 @@ class Callee:
     hinted: bool = False
     # The body a `dynamic` site makes (D00 §5 `implementation`): a function with captures.
     implementation: str | None = None
+    # The classes an `isinstance` test narrows the receiver to, where they are several (D00
+    # §5 `narrowed`, U6): the call names no owner.
+    narrowed: tuple[str, ...] | None = None
+    # Beside `narrowed`, the classes an exact-type test ruled out of it (D00 §5, U7).
+    narrowed_exact: tuple[str, ...] | None = None
 
 
 @dataclass
@@ -1295,13 +1311,113 @@ class BodyReader:
             else [tested]
         )
         found: dict[str, TypeRef] = {}
+        exact: set[str] = set()
         for part in conjuncts:
-            narrowed = self._isinstance_test(part, scope)
+            narrowed = self._type_test(part, scope)
             if narrowed is not None:
                 found[narrowed[0]] = narrowed[1]
+                if narrowed[2]:
+                    exact.add(narrowed[0])
         if not found:
             return None
-        return [found, {}] if positive else [{}, found]
+        # By elimination (R33): where the test is one `isinstance`, the other body has the
+        # name's type minus the tested classes. Two tests joined by `and` rule out neither.
+        ruled_out: dict[str, TypeRef] = {}
+        if len(conjuncts) == 1:
+            for name, typed in found.items():
+                left = self._without(name, typed, scope, exact=name in exact)
+                if left is not None:
+                    ruled_out[name] = left
+        return [found, ruled_out] if positive else [ruled_out, found]
+
+    def _without(
+        self, name: str, tested: TypeRef, scope: Scope, *, exact: bool = False
+    ) -> TypeRef | None:
+        """The type `name` has where an `isinstance` test for `tested` failed (R33, the typing
+        specification's narrowing by elimination): its union, from the test that narrowed it
+        or its written annotation, without each member that is a tested class or below one.
+        None where it is no union of classes, or where nothing is left. Past an `exact` test
+        (`type(x) is C`, U7) only C itself is left out, and what is left names C
+        (`_Eliminated`), which a subclass of C would put back."""
+        frame = scope.frame
+        if frame is None:
+            return None
+        if "." in name:
+            current = frame.fields.get(name.partition(".")[2])
+        else:
+            held = frame.values.get(name)
+            current = (
+                held._typed
+                if isinstance(held, _Narrowed)
+                else frame.declared.get(name)
+                or (None if held is None or held is _SELF else _known_type(held, scope))
+            )
+        members = _classes_of_union(current)
+        classes = (
+            {tested.symbol}
+            if tested.symbol != UNION
+            else {str(member.symbol) for member in tested.arguments}
+        )
+        if members is None or current is None:
+            return None
+        # The written members, type arguments and all (`Iterable[str]` keeps its element).
+        left = [
+            member
+            for member in current.arguments
+            if (named := _class_of(member)) not in classes
+            and (
+                exact
+                or not any(
+                    entry.symbol in classes for entry in self._hierarchy.order(str(named)) or ()
+                )
+            )
+        ]
+        if not left or len(left) == len(current.arguments):
+            return None
+        joined = union_of(list(left))
+        if not exact or joined is None:
+            return joined
+        eliminated = _Eliminated(**dict(joined))
+        eliminated._exact = tuple(sorted(classes))
+        return eliminated
+
+    def _type_test(self, test: ast.expr, scope: Scope) -> tuple[str, TypeRef, bool] | None:
+        """An `isinstance` test, or an exact-type test (`type(x) is C`, `type(x) == C`, U7),
+        as the name it tests, the type it gives it, and whether it is exact."""
+        found = self._isinstance_test(test, scope)
+        if found is not None:
+            return (*found, False)
+        if not (
+            isinstance(test, ast.Compare)
+            and len(test.ops) == 1
+            and isinstance(test.ops[0], ast.Is | ast.Eq)
+            and isinstance(test.left, ast.Call)
+            and isinstance(test.left.func, ast.Name)
+            and len(test.left.args) == 1
+            and not test.left.keywords
+            and isinstance(test.comparators[0], ast.Name | ast.Attribute)
+            and self._targets(test.left.func, scope) == (Target(BUILTINS, "type"),)
+        ):
+            return None
+        name = self._tested_name(test.left.args[0], scope)
+        named = type_ref(test.comparators[0], scope.types)
+        if name is None or named is None or _class_of(named) is None or named.arguments:
+            return None
+        return name, TypeRef(symbol=named.symbol), True
+
+    def _tested_name(self, tested: ast.expr, scope: Scope) -> str | None:
+        """The name a test reads: a local `x`, or an attribute of the receiver as `self.s`."""
+        frame = scope.frame
+        if isinstance(tested, ast.Attribute):
+            if not (isinstance(tested.value, ast.Name) and self._is_self(tested.value, scope)):
+                return None
+            return f"{tested.value.id}.{tested.attr}"
+        if not isinstance(tested, ast.Name):
+            return None
+        name = tested.id
+        if frame is None or name not in frame.local_names or name not in frame.values:
+            return None
+        return name
 
     def _isinstance_test(self, test: ast.expr, scope: Scope) -> tuple[str, TypeRef] | None:
         """`isinstance(x, C)` on a local `x`, as `(x, C)`, or on an attribute of the receiver,
@@ -1328,8 +1444,7 @@ class BodyReader:
             name = tested.id
             if frame is None or name not in frame.local_names or name not in frame.values:
                 return None
-        written = test.args[1]
-        classes = list(written.elts) if isinstance(written, ast.Tuple) else [written]
+        classes = _tested_classes(test.args[1])
         found: list[TypeRef | None] = []
         for one in classes:
             named = (
@@ -1340,6 +1455,49 @@ class BodyReader:
             found.append(TypeRef(symbol=named.symbol))
         joined = union_of(found)
         return None if joined is None else (name, joined)
+
+    def _narrow_in(
+        self, operand: ast.expr, scope: Scope
+    ) -> list[tuple[str, CallArgument | TypeRef | None, CallArgument | TypeRef]]:
+        """Narrow what an `isinstance` operand of an `and` tests, for the operands after it
+        (R33): each name, what it held before, and what it holds now."""
+        frame = scope.frame
+        tested = self._type_test(operand, scope) if frame is not None else None
+        if frame is None or tested is None:
+            return []
+        name, typed, _ = tested
+        if "." in name:
+            attribute = name.partition(".")[2]
+            held_field = frame.fields.get(attribute)
+            frame.fields[attribute] = typed
+            return [(name, held_field, typed)]
+        held = frame.values.get(name)
+        if held is None or held is _SELF:
+            return []
+        made = _narrowed(held, typed)
+        frame.values[name] = made
+        return [(name, held, made)]
+
+    def _unnarrow_after(
+        self,
+        narrowed: list[tuple[str, CallArgument | TypeRef | None, CallArgument | TypeRef]],
+        scope: Scope,
+    ) -> None:
+        """Past the `and`, each name an operand narrowed holds what it held, unless an operand
+        wrote it."""
+        frame = scope.frame
+        if frame is None:
+            return
+        for name, held, made in reversed(narrowed):
+            if "." in name:
+                attribute = name.partition(".")[2]
+                if frame.fields.get(attribute) is made:
+                    if held is None:
+                        frame.fields.pop(attribute, None)
+                    else:
+                        frame.fields[attribute] = held  # type: ignore[assignment]
+            elif frame.values.get(name) is made:
+                frame.values[name] = held  # type: ignore[assignment]
 
     def _capture(self, captured: list[tuple[str, CallArgument]], scope: Scope) -> None:
         """Write each name a `match` pattern captured."""
@@ -1738,6 +1896,8 @@ class BodyReader:
                 arguments=arguments,
                 guards=list(scope.guards) or None,
                 implementation=callee.implementation,
+                narrowed=list(callee.narrowed) if callee.narrowed else None,
+                narrowed_exact=list(callee.narrowed_exact) if callee.narrowed_exact else None,
             )
         )
         scope.body.ordinal += 1
@@ -1819,8 +1979,17 @@ class BodyReader:
             on_self = isinstance(func.value, ast.Attribute) and self._is_self(
                 func.value.value, scope
             )
+            declared = self._declared(func.value, scope)
+            tested = (
+                declared
+                if on_self
+                and isinstance(func.value, ast.Attribute)
+                and scope.frame is not None
+                and scope.frame.fields.get(func.value.attr) is declared
+                else None
+            )
             return self._on_value(
-                value, attr, scope, declared=self._declared(func.value, scope), on_self=on_self
+                value, attr, scope, declared=declared, on_self=on_self, tested=tested
             )
         if isinstance(func, ast.Name):
             if self._is_self(func, scope):
@@ -2314,12 +2483,15 @@ class BodyReader:
         declared: TypeRef | None = None,
         on_self: bool = False,
         protocol: bool = False,
+        tested: TypeRef | None = None,
     ) -> Callee:
         """A call named `name` on `value`. The owner is the type written for it where
         there is one; else it is left to the resolver, and the receiver is named. A
         `protocol` call (one syntax makes, `xs[i]`, `for x in xs`) on a value of type
         `type[X]` runs on the class object, never on an `X`: no owner, and the resolver
-        reads the class (ruling R37)."""
+        reads the class (ruling R37). `tested` is the type an `isinstance` test gives an
+        attribute of the receiver (`self.s`); where a test narrows to several classes, the
+        call names them (`narrowed`, U6)."""
         if value.kind == "class" and value.symbol is not None:
             return Callee(_target(value.symbol, name), "static")
         if value.kind == "instance" and value.symbol is not None:
@@ -2336,6 +2508,7 @@ class BodyReader:
             # The `isinstance` test chose this branch: the value is that class here, whatever
             # its annotation says it may be.
             declared = value._typed
+            tested = declared
         if declared is None:
             declared = _known_type(value, scope)
         # What a function of this file declares the value is: it names no owner (the body's
@@ -2359,6 +2532,16 @@ class BodyReader:
             declared = held
             hinted = False
         owner = None if hinted else _class_of(declared)
+        narrowed = _classes_of_union(tested) if owner is None and tested is declared else None
+        exact = tuple(getattr(tested, "_exact", ())) if tested is declared else ()
+        if exact and not hinted:
+            # Past an exact-type test the resolver decides whether the class it ruled out
+            # comes back (a subclass of it fails the test): no owner here (U7).
+            owner = None
+            narrowed = _classes_of_union(tested) or (
+                (str(_class_of(tested)),) if _class_of(tested) else None
+            )
+        exact = exact if narrowed else ()
         if value.kind == "parameter" and isinstance(value.value, int):
             return Callee(
                 _target(owner, name),
@@ -2366,6 +2549,8 @@ class BodyReader:
                 None if owner is not None else scope.body.value_id(),
                 receiver_parameter=value.value,
                 typed=declared,
+                narrowed=narrowed,
+                narrowed_exact=exact or None,
             )
         receiver = value.source if value.source is not None else scope.body.value_id()
         if value.kind == "field":
@@ -2377,8 +2562,18 @@ class BodyReader:
                 receiver_field_kind="instance" if on_self else None,
                 typed=declared,
                 hinted=hinted,
+                narrowed=narrowed,
+                narrowed_exact=exact or None,
             )
-        return Callee(_target(owner, name), "virtual", receiver, typed=declared, hinted=hinted)
+        return Callee(
+            _target(owner, name),
+            "virtual",
+            receiver,
+            typed=declared,
+            hinted=hinted,
+            narrowed=narrowed,
+            narrowed_exact=exact or None,
+        )
 
     def _closed_list_field(self, node: ast.expr, scope: Scope) -> str | None:
         """The static field a module-level name bound to a closed list is read as."""
@@ -2513,6 +2708,8 @@ class BodyReader:
             ends_at: list[int | None] = []
             before: list[CallGuard | None] = []
             decides = isinstance(node.op, ast.Or)
+            # An `isinstance` operand of an `and` narrows the operands after it (R33).
+            narrowed: list[tuple[str, CallArgument | TypeRef | None, CallArgument | TypeRef]] = []
             for position, operand in enumerate(node.values):
                 value = self._value(operand, scope)
                 last = position == len(node.values) - 1
@@ -2523,6 +2720,9 @@ class BodyReader:
                 before.append(self._guard(operand, not decides, scope))
                 values.append(value)
                 ends_at.append(scope.flow.here())
+                if not decides and not last:
+                    narrowed.extend(self._narrow_in(operand, scope))
+            self._unnarrow_after(narrowed, scope)
             scope.flow.join(ends_at)
             return _merge(values)
         if isinstance(node, ast.Await):
@@ -3592,11 +3792,46 @@ def _join(
     return joined
 
 
+def _unnarrowed(value: CallArgument) -> CallArgument:
+    """The value a narrowing was made from, before any test narrowed it."""
+    while isinstance(value, _Narrowed) and value._base is not None:
+        value = value._base
+    return value
+
+
+def _common_base(values: list[CallArgument]) -> CallArgument | None:
+    """The nearest value every one of `values` was narrowed from (itself included), where
+    one of them is a narrowing; None where they share none."""
+    if not any(isinstance(value, _Narrowed) for value in values):
+        return None
+
+    def chain(value: CallArgument) -> list[CallArgument]:
+        found = [value]
+        while isinstance(value, _Narrowed) and value._base is not None:
+            value = value._base
+            found.append(value)
+        return found
+
+    others = [chain(value) for value in values[1:]]
+    for candidate in chain(values[0]):
+        if all(any(one is candidate for one in other) for other in others):
+            return candidate
+    return None
+
+
 def _one_of(
     values: list[CallArgument], guards: list[CallGuard | None] | None = None
 ) -> CallArgument:
     """One of `values`: itself where they are all one, `unresolved` where one of them is a
     value this scanner did not follow, else their `merge`, each value under its `guards`."""
+    if all(value is values[0] for value in values):
+        return values[0]
+    # A narrowing ends where the arms join (R33): the name holds the nearest value every arm
+    # narrowed from (a narrowing made before the arms holds past them).
+    common = _common_base(values)
+    if common is not None:
+        return common
+    values = [_unnarrowed(value) for value in values]
     if all(value == values[0] for value in values):
         return values[0]
     if any(value == _UNKNOWN or _is_part(value) for value in values):
@@ -3653,6 +3888,27 @@ def _a_class(typed: TypeRef | None) -> TypeRef | None:
     if typed.symbol == UNION:
         return typed if all(_class_of(member) for member in typed.arguments) else None
     return typed if _class_of(typed) is not None else None
+
+
+def _tested_classes(written: ast.expr) -> list[ast.expr]:
+    """The classes the second argument of `isinstance` writes: a tuple `(A, B)` or a union
+    `A | B` (U6), each read as one class, nested forms flattened; else the one expression."""
+    if isinstance(written, ast.Tuple):
+        return [one for element in written.elts for one in _tested_classes(element)]
+    if isinstance(written, ast.BinOp) and isinstance(written.op, ast.BitOr):
+        return _tested_classes(written.left) + _tested_classes(written.right)
+    return [written]
+
+
+def _classes_of_union(typed: TypeRef | None) -> tuple[str, ...] | None:
+    """The classes a union an `isinstance` test gives names, each one a class; None for any
+    other type (U6)."""
+    if typed is None or typed.symbol != UNION:
+        return None
+    found = tuple(_class_of(member) for member in typed.arguments)
+    if len(found) < 2 or any(one is None for one in found):
+        return None
+    return tuple(dict.fromkeys(str(one) for one in found))
 
 
 def _class_of(typed: TypeRef | None) -> str | None:

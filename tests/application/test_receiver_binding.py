@@ -1864,51 +1864,118 @@ def test_a_parameter_the_implementation_writes_no_type_for_has_its_stubs_union(t
     workspace.close()
 
 
-def test_a_caller_value_the_written_type_excludes_is_no_owner(tmp_path: Path):
-    """Ruling R31: `s: Session` given a `Client()` (whose lookup order is read and holds no
-    `Session`) is no `Client`; given a `Sub()` it is the `Sub` (precision kept); given an
-    object of a class whose parents were not read, that object is kept. Where no caller value
-    is left, the written `Session` is the owner. (`stats` is a `cached_property`, which the
-    scanner writes with no owner, as weblate's `project.stats`.)"""
+def test_a_union_of_class_objects_constructs_each_class(tmp_path: Path):
+    """R32 (4): a parameter written `type[A] | type[B | C]` holds the classes A, B and C
+    (nested unions flattened), so calling it constructs each one, never `__call__` on an
+    object and never `typing/Union#`. The stubs' union of weblate's
+    `add_ghost_translations` (R30) is this shape."""
     workspace = _resolved(
         tmp_path,
         {
-            "a.py": "from functools import cached_property\n"
-            "class Session:\n    @cached_property\n    def stats(self):\n        return 1\n"
-            "class Client:\n    @cached_property\n    def stats(self):\n        return 2\n"
-            "class Sub(Session):\n    pass\n",
-            "b.py": "import somelib\n"
-            "from functools import cached_property\n"
-            "from app.a import Session, Client, Sub\n"
-            "class Unplaced(somelib.Base):\n"
-            "    @cached_property\n    def stats(self):\n        return 3\n"
-            "def use(s: Session):\n    return s.stats\n"
-            "def only(s: Session):\n    return s.stats\n"
-            "def one():\n    use(Client())\n    use(Sub())\n    use(Unplaced())\n"
-            "def two():\n    only(Client())\n",
+            "a.py": "class A:\n    def __init__(self, x):\n        self.x = x\n"
+            "class B:\n    def __init__(self, x):\n        self.x = x\n"
+            "class C:\n    def __init__(self, x):\n        self.x = x\n"
+            "def make(generator: type[A] | type[B | C]):\n    return generator(1)\n"
+            "from typing import overload\n"
+            "@overload\ndef stubbed(generator: type[A]) -> None: ...\n"
+            "@overload\ndef stubbed(generator: type[B | C]) -> None: ...\n"
+            "def stubbed(generator):\n    return generator(1)\n",
         },
     )
-    assert _owners_at(workspace, "app/b#use(sig_dd69782a).", "stats") == [
-        "app/a/Sub#",
-        "app/b/Unplaced#",
-    ]
-    assert _owners_at(workspace, "app/b#only(sig_dd69782a).", "stats") == [_SESSION]
+    for method in ("make", "stubbed"):
+        caller = _PREFIX + f"app/a#{method}(sig_dd69782a)."
+        targets = sorted(
+            str(row["target"]) for row in workspace.query("call_edges") if row["caller"] == caller
+        )
+        assert targets == [
+            "app/a/A#<init>(sig_dd69782a).",
+            "app/a/B#<init>(sig_dd69782a).",
+            "app/a/C#<init>(sig_dd69782a).",
+        ], method
     workspace.close()
 
 
-def test_a_dict_given_for_a_written_typed_dict_stays_a_dict(tmp_path: Path):
-    """Ruling R31 reads a class's place by its lookup order; a `TypedDict` (as a `Protocol`)
-    takes its values by structure, so a `dict` given for `info: Info` stays the `dict`."""
+def test_a_call_under_an_isinstance_test_of_several_classes_names_them(tmp_path: Path):
+    """U6: `data: Mapping | DeviceInfo | ChildDeviceInfo` tested `isinstance(data, DeviceInfo
+    | ChildDeviceInfo)` (HA `async_redact_data`): the call under the test names the two
+    tested classes, never the third member of the written union. The tuple form is the
+    same; after the test, the written union holds again."""
     workspace = _resolved(
         tmp_path,
         {
-            "a.py": "from typing import TypedDict\n"
-            "class Info(TypedDict):\n    a: int\n"
-            "class Holder:\n"
-            "    def __init__(self, info: Info):\n        self.info = info\n"
-            "    def use(self):\n        return self.info.get('a')\n"
-            "def one():\n    Holder(dict(a=1)).use()\n",
+            "a.py": _A + "class Pool:\n    def get(self, url):\n        return url\n",
+            "b.py": "from app.a import Session, Client, Pool\n"
+            "def bar(s: Session | Client | Pool):\n"
+            "    if isinstance(s, Session | Client):\n        s.get('/')\n"
+            "def tup(s: Session | Client | Pool):\n"
+            "    if isinstance(s, (Session, Client)):\n        s.get('/')\n"
+            "    s.get('/')\n",
         },
     )
-    assert _owners_at(workspace, "app/a/Holder#use(sig_dd69782a).", "get") == ["builtins/dict#"]
+    for method in ("app/b#bar(sig_dd69782a).", "app/b#tup(sig_dd69782a)."):
+        site = _site_at(workspace, method, "get", 0)
+        assert sorted(str(row["owner"]) for row in _bound(workspace, site)) == [
+            _CLIENT,
+            _SESSION,
+        ], method
+    after = _site_at(workspace, "app/b#tup(sig_dd69782a).", "get", 1)
+    assert sorted(str(row["owner"]) for row in _bound(workspace, after)) == [
+        _CLIENT,
+        "app/a/Pool#",
+        _SESSION,
+    ]
+    workspace.close()
+
+
+def _site_at(workspace: DuckDbWorkspace, method: str, name: str, which: int) -> tuple[str, int]:
+    """The `which`-th call named `name` in `method`, in written order."""
+    found = sorted(
+        int(str(row["ordinal"]))
+        for row in workspace.query("call_sites")
+        if row["caller"] == _PREFIX + method and row["name"] == name
+    )
+    return (_PREFIX + method, found[which])
+
+
+def test_a_union_of_one_class_written_twice_is_the_written_class(tmp_path: Path):
+    """`users: Iterable[int] | Iterable[str]` (zulip's `send_event_rollback_unsafe`): two
+    written members, one class. A call on it binds that class, as before the members carried
+    their class-object mark, never what a caller passes."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from typing import Iterable\n"
+            "class Odd:\n    def __iter__(self):\n        return iter(())\n"
+            "def f(users: Iterable[int] | Iterable[str]):\n"
+            "    for u in users:\n        pass\n"
+            "def g():\n    f(Odd())\n",
+        },
+    )
+    site = _site(workspace, "app/a#f(sig_dd69782a).", "__iter__")
+    assert sorted(str(row["owner"]) for row in _bound(workspace, site)) == ["typing/Iterable#"]
+    workspace.close()
+
+
+def test_a_class_an_exact_type_test_ruled_out_comes_back_where_a_subclass_exists(
+    tmp_path: Path,
+):
+    """U7 (R34): past `if type(x) is Base: return`, a `Sub` of `Base` passed the test false,
+    so `Base` (with its overrides) stays beside `Other`; a class with no subclass (`Lone`) is
+    ruled out (HA `Recorder._process_one_task_or_event_or_recover`, `Event`)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class Base:\n    def get(self, url):\n        return url\n"
+            "class Sub(Base):\n    def get(self, url):\n        return url\n"
+            "class Lone:\n    def get(self, url):\n        return url\n"
+            "class Other:\n    def get(self, url):\n        return url\n"
+            "def f(x: Base | Other):\n    if type(x) is Base:\n        return\n    x.get('/')\n"
+            "def g(x: Lone | Other):\n    if type(x) is Lone:\n        return\n    x.get('/')\n",
+        },
+    )
+    assert _owners_at(workspace, "app/a#f(sig_dd69782a).", "get") == [
+        "app/a/Base#",
+        "app/a/Other#",
+    ]
+    assert _owners_at(workspace, "app/a#g(sig_dd69782a).", "get") == ["app/a/Other#"]
     workspace.close()
