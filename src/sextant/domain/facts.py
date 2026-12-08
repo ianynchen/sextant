@@ -997,6 +997,17 @@ class TypeHeaderFact(BaseModel):
     methods: list[HeaderMethod] | None = Field(default=None, exclude_if=lambda held: held is None)
     # The class statement's keyword arguments, as a module class's `symbol` fact carries them.
     keywords: list[CallArgument] | None = Field(default=None, exclude_if=lambda held: held is None)
+    # A Python header's type parameters and written parents with their type arguments
+    # (`class dict(MutableMapping[_KT, _VT])`), with the same keys and meaning as on a module
+    # class's `symbol` fact (D00 §5a; fact schema 29, U1): what a `dict[str, Client]`'s `_VT`
+    # is. Written only where set (bounds are not read for a header).
+    type_parameters: list[TypeParameter] = Field(
+        default_factory=list, exclude_if=lambda held: not held
+    )
+    supertype: TypeRef | None = Field(default=None, exclude_if=lambda held: held is None)
+    generic_interfaces: list[TypeRef] = Field(
+        default_factory=list, exclude_if=lambda held: not held
+    )
 
 
 class DeclaredShapeFact(BaseModel):

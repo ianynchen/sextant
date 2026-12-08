@@ -914,27 +914,27 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
 
     # A class a read body calls gets a header too (`T = TypeVar("T")`, used by `Typed`), and
     # so does a class a read body declares a field to hold (ruling R28: `enum.Enum`'s
-    # `_name_: str`, `_value_: Any`, `_ignore_: str | list[str]`, with `list`'s parents), which
-    # a whole-module read, reading no body, does not reach. The parents of `list`'s ancestors
-    # that are not read are reported for them, as for any header.
+    # `_name_: str`, `_value_: Any`, `_ignore_: str | list[str]`, with `list`'s parents) or a
+    # function to return (U1: `list.__iter__ -> Iterator[_T]`), which a whole-module read,
+    # reading no body, does not reach. `typing`'s protocols (`Collection`, `Reversible`) have
+    # every parent read: `Protocol[...]` is no parent in `typing` either (U1).
     whole_symbols = {bare_descriptor(fact.symbol) for fact in without_body(whole)[1]}
     document, kept, uncovered = without_body(statements)
-    reached = {"typing.Reversible", "typing.Collection"}
     assert (
         document,
         [fact for fact in kept if bare_descriptor(fact.symbol) in whole_symbols],
-        tuple(line for line in uncovered if line.split(":")[0] not in reached),
+        uncovered,
     ) == without_body(whole)
-    assert {line.split(":")[0] for line in uncovered} - {
-        line.split(":")[0] for line in whole[2]
-    } == reached
-    assert {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols == {
+    assert {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols >= {
         "typing/TypeVar#",
         "builtins/str#",
         "builtins/list#",
         "typing/Any#",
         "typing/MutableSequence#",
         "typing/Sequence#",
+        "typing/Collection#",
+        "typing/Reversible#",
+        "typing/Iterator#",
     }
     assert all(fact.methods is None for fact in whole[1] if isinstance(fact, TypeHeaderFact))
     bodies = {

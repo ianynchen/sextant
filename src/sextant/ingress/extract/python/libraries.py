@@ -50,7 +50,6 @@ are read.
 """
 
 import ast
-import builtins
 import hashlib
 import posixpath
 import re
@@ -73,6 +72,7 @@ from sextant.domain.facts import (
     ParentsUnread,
     SymbolFact,
     TypeHeaderFact,
+    TypeParameter,
     TypeRef,
 )
 from sextant.domain.symbols import (
@@ -88,6 +88,12 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
+from sextant.domain.type_solving import CLASS_VALUE as _CLASS_VALUE
+from sextant.domain.type_solving import FUNCTION_VALUE as _FUNCTION_VALUE
+from sextant.domain.type_solving import SOME_TEXT as _SOME_TEXT
+from sextant.domain.type_solving import UNKNOWN_VALUE as _UNKNOWN_VALUE
+from sextant.domain.type_solving import argument_value as _value
+from sextant.domain.type_solving import fits_builtin as _fits_builtin
 from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.imports import (
@@ -141,9 +147,6 @@ _TYPE_KINDS = frozenset(
     {ConstructKind.CLASS, ConstructKind.PROTOCOL, ConstructKind.ENUM, ConstructKind.MODULE}
 )
 # The kinds of argument whose type a call site states, with the Python value they hold.
-_LITERAL_KINDS = frozenset({"string", "int", "long", "boolean", "null", "concat"})
-# The builtin classes a literal argument is checked against, and the literal types each
-# accepts (`bool` is a subtype of `int`, and `int` is accepted where `float` is written).
 # The classes a value of a builtin class is accepted as beyond its own lookup order (the
 # typing specification's promotions: `int` where `float` is written).
 # The type of a class object, `type[X]`.
@@ -152,14 +155,6 @@ _PROMOTIONS = {
     "builtins/int#": ("builtins/float#", "builtins/complex#"),
     "builtins/bool#": ("builtins/float#", "builtins/complex#"),
     "builtins/float#": ("builtins/complex#",),
-}
-_ACCEPTS: dict[str, tuple[type, ...]] = {
-    "bool": (bool,),
-    "int": (int,),
-    "float": (int, float),
-    "complex": (int, float, complex),
-    "str": (str,),
-    "bytes": (bytes,),
 }
 
 
@@ -1128,6 +1123,7 @@ class Libraries:
         # Each library module's class bodies, read once (task 9c review C2): the facts, and
         # per class its functions and its class-statement keywords.
         bodies: dict[str, _Bodies] = {}
+        read_paths: dict[str, set[str]] = {}
         while queue:
             while queue:
                 symbol = queue.pop(0)
@@ -1150,12 +1146,17 @@ class Libraries:
                         seen.add(bare)
                         queue.append(bare)
             in_order = self._in_order(extended, declared_types)
-            # A class a read body calls gets a header, as one a module's call names does.
+            # A class a read body calls gets a header, as one a module's call names does. A
+            # module read before for other classes is read again with every class it holds now
+            # (a class queued later, `typing.Iterator` after `typing.Iterable`, has its body).
             wanted: dict[str, list[str]] = {}
             for declared, _provider in declared_types:
-                if declared.body is not None and declared.body[0] not in bodies:
+                if declared.body is not None:
                     wanted.setdefault(declared.body[0], []).append(declared.body[1])
             for module, paths in wanted.items():
+                if module in bodies and set(paths) <= read_paths[module]:
+                    continue
+                read_paths[module] = set(paths)
                 whole = [path for path in paths if type_symbol(Target(module, path)) in in_order]
                 read = self._class_bodies(module, paths, document_id, whole)
                 bodies[module] = read
@@ -1168,6 +1169,7 @@ class Libraries:
         for declared, provider in declared_types:
             body = None if declared.body is None else bodies.get(declared.body[0])
             owner = None if declared.body is None else type_symbol(Target(*declared.body))
+            parameters, supertype, generic_interfaces = self._generics(declared)
             facts.append(
                 TypeHeaderFact(
                     document_id=document_id,
@@ -1179,11 +1181,38 @@ class Libraries:
                     version=provider.version,
                     methods=None if body is None or owner is None else body.methods.get(owner, []),
                     keywords=None if body is None or owner is None else body.keywords.get(owner),
+                    type_parameters=parameters,
+                    supertype=supertype,
+                    generic_interfaces=generic_interfaces,
                 )
             )
         for module_bodies in bodies.values():
             facts.extend(module_bodies.facts)
         return facts, unlocated, not_read
+
+    def _generics(
+        self, declared: _Declared
+    ) -> tuple[list[TypeParameter], TypeRef | None, list[TypeRef]]:
+        """A library class's type parameters and its written parents with their type
+        arguments, paired with `superclass` and `interfaces` as a module class's `symbol` fact
+        pairs them (U1): what `dict[str, Client]`'s `_VT` is to a reader of the facts."""
+        if declared.construct_kind == ConstructKind.MODULE:
+            return [], None, []
+        shape = self.shape_of(bare_descriptor(declared.symbol))
+        if shape is None:
+            return [], None, []
+        bases = [base for base in shape.bases or () if base.arguments]
+        generic: list[TypeRef | None] = [
+            None
+            if parent is None
+            else next((b for b in bases if b.symbol == bare_descriptor(parent)), None)
+            for parent in [declared.superclass, *declared.interfaces]
+        ]
+        return (
+            [TypeParameter(name=name) for name in shape.parameters],
+            generic[0] if generic else None,
+            [base for base in generic[1:] if base is not None],
+        )
 
     def _declaration(self, symbol: str) -> tuple[_Declared, _Provider] | None:
         """What the library's own `symbol` fact for the type `symbol` (a class or a module)
@@ -1342,6 +1371,12 @@ class Libraries:
                         # is no function of the class.
                         if "$" in name and CLINIT not in name:
                             continue
+                    if fact.signature is not None and fact.signature.returns is not None:
+                        # The class a function is written to return gets a header, as a
+                        # declared field's does (R28): a call of it names it (`Iterator`, U1).
+                        returned: set[str] = set()
+                        _type_symbols(fact.signature.returns, returned)
+                        called.extend(sorted(returned))
                     methods.setdefault(holder, []).append(
                         HeaderMethod(
                             name=name,
@@ -2111,13 +2146,6 @@ def _bind_arguments(
     return bound
 
 
-_UNKNOWN_VALUE = object()
-# A text argument whose value is not known (an f-string): it is a `str`, of no one literal.
-_SOME_TEXT = object()
-# A function (a `lambda` argument) and a class (a `class` argument): callable values whose
-# own type is not read, so they fit a `Callable`, `object` and `Any`, and no literal type.
-_FUNCTION_VALUE = object()
-_CLASS_VALUE = object()
 _TYPING = frozenset({"typing", "typing_extensions"})
 _CALLABLE_MODULES = frozenset({*_TYPING, "collections/abc", "_collections_abc"})
 # A bound on how far a written type and its aliases are followed.
@@ -2176,47 +2204,11 @@ def _symbols_of(mapping: dict[str, TypeRef]) -> frozenset[str]:
     return frozenset(found)
 
 
-def _value(argument: CallArgument) -> object:
-    """The Python value of an argument whose type the call site states."""
-    if argument.kind == "lambda":
-        return _FUNCTION_VALUE
-    if argument.kind == "class":
-        return _CLASS_VALUE
-    if argument.kind not in _LITERAL_KINDS:
-        return _UNKNOWN_VALUE
-    if argument.kind == "null":
-        return None
-    if argument.kind == "concat":
-        return _SOME_TEXT
-    return argument.value
-
-
 def _any_fits(fits: list[bool | None]) -> bool | None:
     """One of several types: fits where one fits, refuses where every one refuses."""
     if any(fit is True for fit in fits):
         return True
     return False if all(fit is False for fit in fits) else None
-
-
-def _fits_builtin(value: object, name: str) -> bool | None:
-    """A literal against a builtin class: by Python's own class of the value, with the
-    typing specification's promotions (`int` where `float` is written)."""
-    if name == "object":
-        return True
-    if value is _FUNCTION_VALUE:
-        return False
-    if value is _CLASS_VALUE:
-        # A class is an instance of its metaclass, a `type`.
-        return name == "type"
-    if value is _SOME_TEXT:
-        value = ""
-    accepted = _ACCEPTS.get(name)
-    if accepted is not None:
-        return isinstance(value, accepted)
-    written = getattr(builtins, name, None)
-    if isinstance(written, type):
-        return isinstance(value, written)
-    return None
 
 
 def _built_class(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.expr | None:

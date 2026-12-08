@@ -232,7 +232,10 @@ SEXTANT_VERSION = version("sextant")
 #             where it was dropped; D3, the reuse key gains the import prefix of the module;
 #             U6 (ruled 2026-12-07), a call site gains `narrowed`, the classes an `isinstance`
 #             test narrows its receiver to where they are several; U7 (ruled 2026-12-07),
-#             beside it `narrowed_exact`, the classes an exact-type test ruled out.
+#             beside it `narrowed_exact`, the classes an exact-type test ruled out; U1 (ruled
+#             2026-12-07), a Python `type_header` gains `type_parameters`, `supertype` and
+#             `generic_interfaces` (a module class's keys), and a class a header method's
+#             written return names gets a header.
 #             A fact set of the older vintage has none, so a reader would take a value that
 #             one test chose among several for one nothing chose between; it is refused and
 #             re-extracted.

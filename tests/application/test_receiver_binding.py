@@ -983,8 +983,10 @@ def test_the_wrappers_call_of_its_argument_reaches_the_decorated_function(tmp_pa
 
 def test_a_functools_wraps_wrapper_stops_at_the_library_until_it_is_stated(tmp_path: Path):
     """`@functools.wraps(fn) def w` makes `w` what `wraps(fn)(w)` returns, which no value
-    model states yet (9b's `returns_argument`): `f()` is `external`, with no wrong owner and
-    no edge to a body it may not run."""
+    model states yet (9b's `returns_argument`). Its written type is typeshed's
+    `functools._Wrapped` (`_Wrapper.__call__ -> _Wrapped[...]`, read since the header of a
+    class a library method returns is written, U1), so `f()` binds that class, `declared`,
+    with an edge to its `__call__`, whose body is no code: never to a body it may not run."""
     workspace = _resolved(
         tmp_path,
         {
@@ -993,8 +995,10 @@ def test_a_functools_wraps_wrapper_stops_at_the_library_until_it_is_stated(tmp_p
         },
     )
     site = _site(workspace, "app/a#run(sig_dd69782a).", "__call__")
-    assert {row["reason"] for row in _bound(workspace, site)} == {"external"}
-    assert [(e["target"], e["callee"]) for e in _edges(workspace, site)] == [(None, None)]
+    assert [(row["owner"], row["evidence"]) for row in _bound(workspace, site)] == [
+        ("functools/_Wrapped#", "declared")
+    ]
+    assert [e["callee"] for e in _edges(workspace, site)] == [None]
     workspace.close()
 
 

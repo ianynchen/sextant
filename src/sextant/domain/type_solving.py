@@ -3,9 +3,10 @@ specification solves them: the role javac's inference has for `<T> T getBean(Cla
 rule on the facts' `TypeRef`s, for the scanner's library calls and the resolver's written
 returns alike (design 2026-12-03-python-written-types §4c.2, A3 and A5)."""
 
+import builtins
 from collections.abc import Callable, Mapping, Sequence
 
-from sextant.domain.facts import TypeRef
+from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import ANY_TYPE, TYPE_OF_TYPE, UNION_TYPE, names_a_type
 
 # The typing specification's callable type, in each spelling a file may name it. A function
@@ -22,6 +23,64 @@ CALLABLE_TYPES = frozenset(
 )
 # A bound on how deep a written type is matched against an argument's type.
 _DEPTH = 16
+
+# What the overload choice reads of an argument (`argument_value`), for the scanner's library
+# calls and the resolver's header methods alike (U1): the call-argument kinds that state a
+# value, and the values that stand for one not known.
+LITERAL_KINDS = frozenset({"string", "int", "long", "boolean", "null", "concat"})
+UNKNOWN_VALUE = object()
+# A text argument whose value is not known (an f-string): it is a `str`, of no one literal.
+SOME_TEXT = object()
+# A function (a `lambda` argument) and a class (a `class` argument): callable values whose
+# own type is not read, so they fit a `Callable`, `object` and `Any`, and no literal type.
+FUNCTION_VALUE = object()
+CLASS_VALUE = object()
+# The builtin classes a literal argument is checked against, and the literal types each
+# accepts (`bool` is a subtype of `int`, and `int` is accepted where `float` is written).
+_ACCEPTS: dict[str, tuple[type, ...]] = {
+    "bool": (bool,),
+    "int": (int,),
+    "float": (int, float),
+    "complex": (int, float, complex),
+    "str": (str,),
+    "bytes": (bytes,),
+}
+
+
+def argument_value(argument: CallArgument) -> object:
+    """The Python value of an argument whose type the call site states."""
+    if argument.kind == "lambda":
+        return FUNCTION_VALUE
+    if argument.kind == "class":
+        return CLASS_VALUE
+    if argument.kind not in LITERAL_KINDS:
+        return UNKNOWN_VALUE
+    if argument.kind == "null":
+        return None
+    if argument.kind == "concat":
+        return SOME_TEXT
+    return argument.value
+
+
+def fits_builtin(value: object, name: str) -> bool | None:
+    """A literal against a builtin class: by Python's own class of the value, with the
+    typing specification's promotions (`int` where `float` is written)."""
+    if name == "object":
+        return True
+    if value is FUNCTION_VALUE:
+        return False
+    if value is CLASS_VALUE:
+        # A class is an instance of its metaclass, a `type`.
+        return name == "type"
+    if value is SOME_TEXT:
+        value = ""
+    accepted = _ACCEPTS.get(name)
+    if accepted is not None:
+        return isinstance(value, accepted)
+    written = getattr(builtins, name, None)
+    if isinstance(written, type):
+        return isinstance(value, written)
+    return None
 
 
 def _no_base(actual: TypeRef, base: str) -> TypeRef | None:

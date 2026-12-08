@@ -1022,6 +1022,18 @@ _NAMED_QUERIES = {
           AND document_id IN (SELECT document_id FROM selected_documents)
         ORDER BY symbol
     """,
+    # A Python type header's type parameters and generic parents (fact schema 29, U1), the
+    # keys `type_parameters` and `generic_bases` read off a module class's `symbol` fact.
+    "header_generics": """
+        SELECT payload ->> 'symbol'            AS symbol,
+               payload -> 'type_parameters'    AS type_parameters,
+               payload -> 'supertype'          AS supertype,
+               payload -> 'generic_interfaces' AS generic_interfaces
+        FROM raw_facts
+        WHERE kind = 'type_header'
+          AND (payload -> 'type_parameters') IS NOT NULL
+        ORDER BY symbol
+    """,
     "type_hierarchy": "SELECT * FROM type_hierarchy ORDER BY child, position, ancestor",
     # F5 §6.2 (W29). Ordered on the whole row because nothing shorter is total: one call
     # may carry several headers, and two callers may reach one address with different ones
@@ -1949,6 +1961,8 @@ _FACT_ONLY = frozenset(
         # other fact query — the cache rule test is what said so.
         "type_header_annotations",
         "type_header_bodies",
+        # A Python header's type parameters and generic parents (U1): `raw_facts` alone.
+        "header_generics",
         "class_keywords",
         "module_types",
         "type_headers",

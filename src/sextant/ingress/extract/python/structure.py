@@ -1292,6 +1292,12 @@ def _parents(
     written: list[str] = []
     for position, base in enumerate(node.bases, 1):
         targets = types.lookup(_unsubscripted(base))
+        if len(targets) == 1 and any(
+            is_typing(targets[0], form) for form in ("Generic", "Protocol")
+        ):
+            # In `typing` itself the two are written as values (`Protocol: _SpecialForm`); they
+            # are no parent wherever they are named (U1: typeshed's `Iterator` has a header).
+            continue
         if len(targets) != 1 or targets[0].kind in ("variable", "function", "new_class"):
             text = ast.unparse(base)
             if not targets and isinstance(_unsubscripted(base), ast.Name | ast.Attribute):

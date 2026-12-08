@@ -994,34 +994,44 @@ def test_a_call_of_an_attribute_holding_a_class_object_constructs_it(tmp_path: P
     workspace.close()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Task 10, A12: the facts write no type parameters for a header class (`dict`'s "
-    "`_KT`, `_VT`), so the walk cannot fill `__getitem__ -> _VT` (NEEDS_CONTEXT)",
+_HOLDING = (
+    "from app.a import Model\n"
+    "class Holder:\n"
+    "    def __init__(self):\n"
+    "        self.models: dict[str, Model] = make()\n"
+    "        self.listed: list[Model] = make()\n"
+    "        self.kinds: dict[str, type[Model]] = make()\n"
+    "    def keyed(self, u):\n        self.models['a'].get(u)\n"
+    "    def kind(self, u):\n        self.kinds['x']().get(u)\n"
+    "    def first(self, u):\n        self.listed[0].get(u)\n"
+    "    def each(self, u):\n        for c in self.listed:\n            c.get(u)\n"
 )
+
+
 def test_a_dict_value_type_is_carried(tmp_path: Path):
-    """A12: the walk carries a written type's arguments, so `__getitem__` on a `dict[str,
-    Model]` gives its `_VT`, a `Model`: `self.models['a'].get(u)`. A `list[Model]` gives a
-    `Model` for `[0]` and for iteration; a `dict[str, type[Model]]` gives the class `Model`
-    (Task 3's carried shape)."""
-    workspace = _resolved(
-        tmp_path,
-        {
-            "a.py": _HANDLED,
-            "b.py": "from app.a import Model\n"
-            "class Holder:\n"
-            "    def __init__(self):\n"
-            "        self.models: dict[str, Model] = make()\n"
-            "        self.listed: list[Model] = make()\n"
-            "        self.kinds: dict[str, type[Model]] = make()\n"
-            "    def keyed(self, u):\n        self.models['a'].get(u)\n"
-            "    def first(self, u):\n        self.listed[0].get(u)\n"
-            "    def each(self, u):\n        for c in self.listed:\n            c.get(u)\n"
-            "    def kind(self, u):\n        self.kinds['x']().get(u)\n",
-        },
-    )
-    for caller in ("keyed", "first", "each", "kind"):
-        assert _owners(workspace, _HOLDER + f"{caller}(sig_dd69782a).", "get") == [
-            "app/a/Model#"
-        ], caller
+    """A12: the walk carries a written type's arguments, and the type header writes `dict`'s
+    type parameters (U1), so `__getitem__ -> _VT` on a `dict[str, Model]` is a `Model`:
+    `self.models['a'].get(u)`. A `dict[str, type[Model]]` gives the class `Model`, whose call
+    constructs it (Task 3's carried shape)."""
+    workspace = _resolved(tmp_path, {"a.py": _HANDLED, "b.py": _HOLDING})
+    assert _owners(workspace, _HOLDER + "keyed(sig_dd69782a).", "get") == ["app/a/Model#"]
+    assert _owners(workspace, _HOLDER + "kind(sig_dd69782a).", "get") == ["app/a/Model#"]
+    workspace.close()
+
+
+def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
+    """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
+    the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and
+    `self.listed[0]` on a `list[Model]` is a `Model`."""
+    workspace = _resolved(tmp_path, {"a.py": _HANDLED, "b.py": _HOLDING})
+    assert _owners(workspace, _HOLDER + "first(sig_dd69782a).", "get") == ["app/a/Model#"]
+    workspace.close()
+
+
+def test_iterating_a_list_gives_its_element_type(tmp_path: Path):
+    """A12: `for c in self.listed` is `__iter__ -> Iterator[_T]`, then `__next__ -> _T_co` on
+    that `Iterator[Model]` (`Iterator` has a header: a header method's return names it):
+    `c` is a `Model`."""
+    workspace = _resolved(tmp_path, {"a.py": _HANDLED, "b.py": _HOLDING})
+    assert _owners(workspace, _HOLDER + "each(sig_dd69782a).", "get") == ["app/a/Model#"]
     workspace.close()
