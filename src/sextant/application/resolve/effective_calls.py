@@ -5,10 +5,13 @@ read as the `lambda` it is (§3b, T5), a boxed constant read as the constant the
 wrote, a static call naming a type read as that type's construction (spec 2026-11-06
 §3b), and a call naming a member of the caller's own class that no class in its lookup
 order defines as a method, where the module writes or declares that attribute, read as a
-call of the attribute's value (U2). The first two join on shared fields the extractor publishes on the declaration it
-scanned (`bridge_of`, `lambda_body`); the third on the boxing call's own site, whose
-vocabulary is the compiler's (JLS 5.1.7), not a library's; the fourth on the types the
-workspace holds. Nothing here names a language or a framework.
+call of the attribute's value (U2). The first two join on shared fields the extractor
+publishes on the declaration it scanned (`bridge_of`, `lambda_body`); the third on the boxing
+call's own site, whose vocabulary is the compiler's (JLS 5.1.7), not a library's; the fourth on
+the types the workspace holds; the fifth on the owner's lookup order (the load's `Dispatch`:
+its declared method names and where the order leaves the workspace) and the attribute
+symbols the module writes or declares (`field_writes`, `declared_symbols`). Nothing here names
+a language or a framework.
 
 `call_sites` itself is untouched: the exported bundle, `format` and every raw-fact test
 keep the bytecode's own statement. The graph/trace readers do NOT — `call_edges` and
@@ -199,7 +202,8 @@ def _attribute_calls(
     named = {(str(site["owner"]), str(site["name"])) for site in sites if _named_on_itself(site)}
     if not named:
         return {}
-    dispatch = dispatch_of(workspace)
+    # The load's one `Dispatch`, the fold the value index reads too (review 2).
+    dispatch = workspace.once(dispatch_of)
     known = {bare_descriptor(str(row["symbol"])) for row in workspace.query("declared_symbols")} | {
         bare_descriptor(str(row["field"]))
         for row in workspace.query("field_writes")
