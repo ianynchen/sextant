@@ -1127,32 +1127,57 @@ def test_a_type_file_body_never_runs(tmp_path: Path):
     workspace.close()
 
 
+_PRICES = {
+    "models.py": "class ProductPrice:\n    price_currency: str\n"
+    "class TieredPrice:\n    pass\n"
+    "class ProductPriceSeatUnit(TieredPrice, ProductPrice):\n"
+    "    def get_maximum_seats(self) -> int | None:\n        return None\n",
+    "guard.py": "from typing import TypeIs\n"
+    "from app.models import ProductPrice, ProductPriceSeatUnit\n"
+    "type SeatPrice = ProductPriceSeatUnit\n"
+    "def is_seat_price(price: ProductPrice) -> TypeIs[SeatPrice]:\n"
+    "    return isinstance(price, ProductPriceSeatUnit)\n",
+    "price_set.py": "from collections.abc import Sequence\nfrom typing import Self\n"
+    "from app.guard import SeatPrice, is_seat_price\n"
+    "from app.models import ProductPrice\n"
+    "class PriceSet:\n"
+    "    def __init__(self, currency: str, prices: Sequence[ProductPrice]) -> None:\n"
+    "        self.currency = currency\n        self.prices = prices\n"
+    "    @classmethod\n"
+    "    def from_prices(cls, prices: Sequence[ProductPrice], *currencies: str) -> Self:\n"
+    "        for currency in currencies:\n"
+    "            currency_prices = [p for p in prices if p.price_currency == currency]\n"
+    "            if currency_prices:\n"
+    "                return cls(currency=currency, prices=currency_prices)\n"
+    "        raise ValueError(currencies)\n"
+    "    def get_seat_price(self) -> SeatPrice | None:\n"
+    "        for price in self.prices:\n"
+    "            if is_seat_price(price):\n                return price\n"
+    "        return None\n",
+    "filters.py": "from collections.abc import Sequence\n"
+    "class MultipleQueryFilter[Q](Sequence[Q]):\n    pass\n",
+    "service.py": "from collections.abc import Sequence\n"
+    "from app.models import ProductPrice\nfrom app.price_set import PriceSet\n"
+    "def link(prices: Sequence[ProductPrice]):\n"
+    "    seat_price = PriceSet('usd', prices).get_seat_price()\n"
+    "    if seat_price is not None:\n        seat_price.get_maximum_seats()\n",
+}
+
+
 def test_a_narrower_written_return_wins_over_a_declared_element(tmp_path: Path):
-    """`for p in self.prices` over a written `list[Model]` gives a `Model`, and the function
-    is written `-> Special | None` (a `TypeIs` test the walk does not read chose it): both
-    written types hold, so the result is the narrower `Special` (polar `get_seat_price`, fix
-    round 2)."""
-    workspace = _resolved(
-        tmp_path,
-        {
-            "a.py": _HANDLED + "class Special2(Model):\n    def seats(self):\n        return 1\n",
-            "b.py": "from collections.abc import Sequence\nfrom typing import TypeIs\n"
-            "from app.a import Model, Special2\n"
-            "type Seat = Special2\n"
-            "def special(p: Model) -> TypeIs[Seat]:\n    return unknown(p)\n"
-            "class Holder:\n"
-            "    def __init__(self, prices: Sequence[Model]):\n        self.prices = prices\n"
-            "    def pick(self) -> Seat | None:\n"
-            "        for p in self.prices:\n            if special(p):\n                return p\n"
-            "        return None\n"
-            "    def g(self):\n        self.pick().seats()\n",
-        },
-    )
-    owners = [
-        row["owner"]
-        for row in _bound(workspace, _site(workspace, _HOLDER + "g(sig_dd69782a).", "seats"))
-    ]
-    assert "app/a/Special2#" in owners and "app/a/Model#" not in owners, owners
+    """polar's `get_seat_price`, reduced: `for price in self.prices` over a written
+    `Sequence[ProductPrice]` gives a `ProductPrice` (A12), and the function is written `->
+    SeatPrice | None` (`type SeatPrice = ProductPriceSeatUnit`, chosen by a `TypeIs` test the
+    walk does not read). A module class extends `Sequence` (polar's `MultipleQueryFilter`).
+    Both written types hold, so the narrower `ProductPriceSeatUnit` is the result, and
+    `get_maximum_seats` binds no `ProductPrice` (fix round 2). A guard: this reduction binds
+    `ProductPriceSeatUnit` before the fix too; on polar itself the walk gave `ProductPrice`."""
+    workspace = _resolved(tmp_path, _PRICES)
+    link = "app/service#link(sig_dd69782a)."
+    assert set(_owners(workspace, link, "get_maximum_seats")) == {
+        "None",
+        "app/models/ProductPriceSeatUnit#",
+    }
     workspace.close()
 
 

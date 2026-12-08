@@ -7247,6 +7247,23 @@ class _Walk:
         ):
             return reached
         found: list[_Reached] = []
+        named = owner if owner is not None else row.get("owner")
+        once: list[tuple[Answer, ...]] = []
+
+        def written() -> tuple[Answer, ...]:
+            # The written return is one answer for every path: asked once (review 2).
+            if not once:
+                once.append(
+                    self._declared_answers(
+                        row,
+                        None if named is None else str(named),
+                        bare_descriptor(callee),
+                        callee,
+                        arguments=arguments,
+                    )
+                )
+            return once[0]
+
         for path, answer in reached:
             # A `None` the body gives where the written return admits no `None` (ruling R21:
             # a written return is the type, `-> PublisherClient` over a field that is `None`
@@ -7254,13 +7271,12 @@ class _Walk:
             # `None` arm of a name written under a test: a `None` handed in and returned under
             # a test (`if t is not None: return t`) stays, as R21 does not cover it (cost:
             # the type a library writes there opens every class under it).
-            named = owner if owner is not None else row.get("owner")
             if answer.declared and bound_owner(answer) is not None:
                 # Two written types hold for the result, the type a declaration in the body
                 # gives (`for p in self.prices` over `Sequence[Price]`) and the function's
                 # written return: where the return names subclasses of it (a `TypeIs` test
                 # chose them, `-> SeatPrice | None`), those are the result (fix round 2).
-                narrower = self._narrower(answer, row, named, callee, arguments)
+                narrower = self._narrower(answer, written())
                 if narrower:
                     found.extend((path, one) for one in narrower)
                     continue
@@ -7272,13 +7288,7 @@ class _Walk:
             ):
                 found.append((path, answer))
                 continue
-            declared = self._declared_answers(
-                row,
-                None if named is None else str(named),
-                bare_descriptor(callee),
-                callee,
-                arguments=arguments,
-            )
+            declared = written()
             # A written return is the result's type for the owner of a call (ruled
             # 2026-12-02): it replaces the open path, `external` included.
             if declared:
@@ -7287,27 +7297,13 @@ class _Walk:
                 found.append((path, answer))
         return tuple(found)
 
-    def _narrower(
-        self,
-        answer: Answer,
-        row: Mapping[str, Any],
-        named: object,
-        callee: str,
-        arguments: tuple[str, ...],
-    ) -> tuple[Answer, ...]:
-        """The classes `callee`'s written return names that are strict subclasses of the
-        declared class `answer` names, as answers; empty where it names one that is not."""
+    def _narrower(self, answer: Answer, written: tuple[Answer, ...]) -> tuple[Answer, ...]:
+        """The classes a written return names (`written`) where each is a strict subclass of
+        the declared class `answer` names; empty where one is not."""
         dispatch = self._index.dispatch
         held = bound_owner(answer)
         if dispatch is None or held is None:
             return ()
-        written = self._declared_answers(
-            row,
-            None if named is None else str(named),
-            bare_descriptor(callee),
-            callee,
-            arguments=arguments,
-        )
         below = set(dispatch.subtypes.get(held, ()))
         if not written or not all(
             bound_owner(one) in below and one.class_object == answer.class_object for one in written
