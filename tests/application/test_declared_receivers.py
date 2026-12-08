@@ -1081,9 +1081,9 @@ def test_a_dict_value_type_is_carried(tmp_path: Path):
 
 
 def test_a_type_file_body_never_runs(tmp_path: Path):
-    """A function of a type file (`.pyi`, typeshed's `dict`) has no body that runs: where a
-    module class extends `dict`, so `dict`'s functions are read, `__getitem__`'s `...` is no
-    `None` it returns, and `CONVERTERS[k]` on a `dict[str, type[Model]]` is still the class
+    """A function of a type file (`.pyi`, typeshed's `dict`) has a body that never runs:
+    where a module class extends `dict`, so `dict`'s functions are read, `__getitem__`'s `...`
+    returns no `None`, and `CONVERTERS[k]` on a `dict[str, type[Model]]` is still the class
     `Model` (HA `_get_unit_converter`)."""
     workspace = _resolved(
         tmp_path,

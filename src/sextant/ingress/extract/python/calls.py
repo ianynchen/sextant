@@ -305,7 +305,7 @@ class FileContext:
     prefix: str
     document_id: str
     # A type file (`.pyi`): its functions' `...` bodies are written types, never code that
-    # runs, so none of them returns `None` (fix round 2).
+    # runs, so none of them returns `None` (fix round 2, `_read_function`).
     stub: bool = False
 
 
@@ -571,7 +571,9 @@ class BodyReader:
         self._statements(node.body, inner)
         if frame.generator:
             self._return(_UNKNOWN, inner)
-        elif _falls_through(node.body):
+        elif _falls_through(node.body) and not (self._context.stub and is_stub_body(node.body)):
+            # A type file's `...` body never runs, so it hands back no `None` (fix round 2):
+            # the function's written return is what a call of it gives.
             self._return(CallArgument(kind="null"), inner)
         self._positions(inner)
 

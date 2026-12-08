@@ -620,10 +620,7 @@ class _Writer(BodyReader):
             name=name,
             receiver_taken=receiver_taken,
             class_receiver=is_class_method,
-            has_body=not stub
-            and not (
-                (abstract or scope.protocol or self._context.stub) and is_stub_body(node.body)
-            ),
+            has_body=not stub and not ((abstract or scope.protocol) and is_stub_body(node.body)),
             types=replace(generic, class_names={}),
         )
 
