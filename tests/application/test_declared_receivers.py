@@ -1099,6 +1099,35 @@ def test_a_type_file_body_never_runs(tmp_path: Path):
     workspace.close()
 
 
+def test_a_narrower_written_return_wins_over_a_declared_element(tmp_path: Path):
+    """`for p in self.prices` over a written `list[Model]` gives a `Model`, and the function
+    is written `-> Special | None` (a `TypeIs` test the walk does not read chose it): both
+    written types hold, so the result is the narrower `Special` (polar `get_seat_price`, fix
+    round 2)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "class Special2(Model):\n    def seats(self):\n        return 1\n",
+            "b.py": "from collections.abc import Sequence\nfrom typing import TypeIs\n"
+            "from app.a import Model, Special2\n"
+            "type Seat = Special2\n"
+            "def special(p: Model) -> TypeIs[Seat]:\n    return unknown(p)\n"
+            "class Holder:\n"
+            "    def __init__(self, prices: Sequence[Model]):\n        self.prices = prices\n"
+            "    def pick(self) -> Seat | None:\n"
+            "        for p in self.prices:\n            if special(p):\n                return p\n"
+            "        return None\n"
+            "    def g(self):\n        self.pick().seats()\n",
+        },
+    )
+    owners = [
+        row["owner"]
+        for row in _bound(workspace, _site(workspace, _HOLDER + "g(sig_dd69782a).", "seats"))
+    ]
+    assert "app/a/Special2#" in owners and "app/a/Model#" not in owners, owners
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and
