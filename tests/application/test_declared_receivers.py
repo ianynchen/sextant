@@ -1455,6 +1455,43 @@ def test_a_declared_field_fills_the_element_type_its_written_list_leaves_open(tm
     workspace.close()
 
 
+_ROWS = {
+    "rowlib/_typing.pyi": "from typing import TypeVar\n_R = TypeVar('_R')\n",
+    "rowlib/__init__.pyi": "from typing import Generic, Sequence\nfrom rowlib._typing import _R\n"
+    "class Rows(Generic[_R]):\n    def all(self) -> Sequence[_R]: ...\n"
+    "class Session:\n    def rows(self) -> Rows: ...\n",
+    "rowlib/py.typed": "",
+}
+
+
+def test_a_written_return_fills_a_type_variable_another_module_defines(tmp_path: Path):
+    """`Rows(Generic[_R])` with `_R` imported from `rowlib._typing`: its header writes the
+    variable as `rowlib/_typing/_R#`, which names no class. `self.session.rows().all()` is a
+    `Sequence[_R]` with `_R` open, so `get_all`'s written `Sequence[M]` fills it, and on a
+    `SeatRepo` each element is a `Seat` (polar `RepositoryBase.get_all` over
+    `result.scalars().unique().all()`, whose `_R` sqlalchemy imports; fix round 5)."""
+    library = _installed(tmp_path / "site", "rowlib", _ROWS)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from typing import Sequence\nfrom rowlib import Session\n"
+            "class Seat:\n    def is_revoked(self):\n        return False\n"
+            "class Repo[M]:\n"
+            "    def __init__(self):\n        self.session: Session = make()\n"
+            "    def get_all(self) -> Sequence[M]:\n        return self.session.rows().all()\n"
+            "class SeatRepo(Repo[Seat]):\n    pass\n"
+            "class Holder:\n"
+            "    def __init__(self):\n        self.repo: SeatRepo = make()\n"
+            "    def use(self):\n"
+            "        for seat in self.repo.get_all():\n            seat.is_revoked()\n"
+        },
+        locked={"rowlib": "1.0"},
+    )
+    assert _owners(workspace, "app/a/Holder#use(sig_dd69782a).", "is_revoked") == ["app/a/Seat#"]
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and

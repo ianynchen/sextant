@@ -7349,8 +7349,12 @@ class _Walk:
         if dispatch is None or held is None:
             return ()
         below = set(dispatch.subtypes.get(held, ()))
+        # An argument is open where it names no class: a type variable, written bare (`T`) or,
+        # imported from another module, as a symbol of it (`sqlalchemy/engine/_result_cy/_R#`).
         open_arguments = not answer.arguments or any(
-            not is_type_descriptor(str(_parsed(one).get("symbol"))) for one in answer.arguments
+            not is_type_descriptor(named := str(_parsed(one).get("symbol")))
+            or (named not in dispatch.scanned and named not in dispatch.headers)
+            for one in answer.arguments
         )
         if not written or not all(
             one.class_object == answer.class_object
