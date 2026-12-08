@@ -946,6 +946,29 @@ def test_a_syntax_call_on_a_type_of_value_reads_its_class(tmp_path: Path):
     workspace.close()
 
 
+def test_a_class_argument_fills_a_type_variable_as_the_class(tmp_path: Path):
+    """A class the file binds, passed as an argument, is the class object (`type[Model]`,
+    A11): `make(cls: type[T]) -> T` given `Model` gives a `Model`, and `ident(x: T) -> T` given
+    `Model` gives the class, whose call constructs it (or a subclass), never
+    `Model.__call__`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "def make[T](cls: type[T]) -> T:\n    return unknown()\n"
+            "def ident[T](x: T) -> T:\n    return unknown()\n"
+            "def g(u):\n    make(Model).get(u)\n"
+            "def k():\n    ident(Model)()\n",
+        },
+    )
+    assert _owners(workspace, "app/a#g(sig_dd69782a).", "get") == ["app/a/Model#"]
+    k = "app/a#k(sig_dd69782a)."
+    assert "app/a/Model#__call__(sig_dd69782a)." not in _callees_of(workspace, k)
+    assert {"app/a/Model#<init>(sig_dd69782a).", "app/a/Special#<init>(sig_dd69782a)."} <= (
+        _callees_of(workspace, k)
+    )
+    workspace.close()
+
+
 @pytest.mark.xfail(
     strict=True,
     reason="Task 10: `self.model()` is written as a method `model` of `Holder`, not a call of "
@@ -963,9 +986,11 @@ def test_a_call_of_an_attribute_holding_a_class_object_constructs_it(tmp_path: P
             "    def build(self, u):\n        self.model().get(u)\n",
         },
     )
-    assert "app/a/Model#get(sig_dd69782a)." in _callees_of(
-        workspace, _HOLDER + "build(sig_dd69782a)."
-    )
+    assert {
+        "app/a/Model#get(sig_dd69782a).",
+        "app/a/Model#<init>(sig_dd69782a).",
+        "app/a/Special#<init>(sig_dd69782a).",
+    } <= _callees_of(workspace, _HOLDER + "build(sig_dd69782a).")
     workspace.close()
 
 
