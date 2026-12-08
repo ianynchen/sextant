@@ -1411,6 +1411,26 @@ def test_an_awaited_awaitable_class_from_overloads_is_no_owner(tmp_path: Path):
     workspace.close()
 
 
+def test_a_returned_tuple_is_no_value_of_its_elements(tmp_path: Path):
+    """`return k, attempt` returns a tuple: `s = one(k); s.index(k)` runs `tuple.index`,
+    never the `index` of the element `attempt`'s class `A` (weblate `get_oidc_attempt`,
+    `selected[0]`; fix round 5)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class A:\n    def index(self, k):\n        return k\n"
+            "def make_a() -> A:\n    return unknown()\n"
+            "def one(k) -> tuple[str, A] | None:\n"
+            "    attempt = make_a()\n"
+            "    if attempt is None:\n        return None\n"
+            "    return k, attempt\n"
+            "def use(k):\n    s = one(k)\n    return s.index(k)\n",
+        },
+    )
+    assert "app/a/A#" not in _owners(workspace, "app/a#use(sig_dd69782a).", "index")
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and

@@ -5139,6 +5139,8 @@ class _Walk:
                 return _only(trail, _unresolved(NOT_READABLE))
             return self._through_parameter(method, int(str(index)), _used_at(origin), trail, frames)
         if kind == "array":
+            if self._declared_types and self._which_object and argument.get("elements"):
+                return self._aggregate(argument, method, trail)
             return self._elements(argument, method, origin, trail, frames)
         if kind == "merge":
             return self._merged(argument, method, origin, trail, frames)
@@ -5577,6 +5579,35 @@ class _Walk:
             trail,
             "element",
         )
+
+    def _aggregate(
+        self, argument: Mapping[str, Any], method: str, trail: _Trail
+    ) -> tuple[_Reached, ...]:
+        """For the receiver's type reader, a written list or tuple is ONE object, of its own
+        class (`builtins/tuple#`), with its element type where every element is of one class
+        (`_argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
+        `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
+        values of it for the value readers alone (`_elements`)."""
+        typed = _argument_type(self._index, method, argument)
+        written = (
+            typed.model_dump(exclude_none=True)
+            if typed is not None
+            else {"symbol": argument.get("symbol")}
+        )
+        answers = tuple(
+            (
+                trail,
+                Answer(
+                    kind=LITERAL,
+                    value=member,
+                    literal_kind=SYMBOL,
+                    class_object=of_class,
+                    arguments=given,
+                ),
+            )
+            for member, of_class, given in declared_classes_of(self._index, written)
+        )
+        return answers or _only(trail, _unresolved(NOT_READABLE))
 
     def _unpacked(
         self,
