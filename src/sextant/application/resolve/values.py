@@ -8340,6 +8340,14 @@ class _Walk:
             _same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
         ):
             return matches[0][1]
+        # One class with other type arguments (`datetime.now(tz=tz)`: a `datetime[None]` or a
+        # `datetime[tzinfo]`) is that class, its arguments not known, as a module name written
+        # twice keeps its class (Task 9's `_one_type`).
+        classes = {(returns or {}).get("symbol") for _, returns in matches}
+        if len(classes) == 1 and all(returns is not None for _, returns in matches):
+            symbol = classes.pop()
+            if isinstance(symbol, str) and is_type_descriptor(symbol):
+                return {"symbol": symbol}
         return None
 
     def _mapping(self, owner: str) -> dict[str, dict[str, Mapping[str, Any]]] | None:

@@ -1232,6 +1232,21 @@ def test_a_keyword_argument_the_walk_cannot_bind_chooses_no_overload(tmp_path: P
     workspace.close()
 
 
+def test_overloads_that_return_one_class_answer_with_keywords(tmp_path: Path):
+    """`datetime.now(tz=tz)`: a keyword chooses no overload (a header writes no parameter
+    names), and the overloads return a `datetime` with other type arguments, one class
+    either way: `now(...).date()` binds `datetime` (mealie `get_today`, fix round 3)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from datetime import UTC, datetime\n"
+            "def today(tz=UTC):\n    return datetime.now(tz=tz).date()\n",
+        },
+    )
+    assert _owners(workspace, "app/a#today(sig_dd69782a).", "date") == ["datetime/datetime#"]
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and
