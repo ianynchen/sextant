@@ -890,6 +890,117 @@ def test_a_library_decorator_factory_keeps_the_return(tmp_path: Path):
     workspace.close()
 
 
+def test_another_files_call_of_a_library_decorated_name_keeps_the_return(tmp_path: Path):
+    """U4: the decorated name's FIELD fact carries the solved wrapper type
+    (`functools/_lru_cache_wrapper[Session]`) in `signature.returns`, and the header closure
+    reads `_lru_cache_wrapper.__call__ -> _T`: another file's `client()` is a `Session`. The
+    same for `functools.cache`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "import functools\n@functools.lru_cache(maxsize=1)\n"
+            "def client() -> Session:\n    return unknown()\n"
+            "@functools.cache\ndef cached() -> Session:\n    return unknown()\n",
+            "b.py": "from app.a import client, cached\n"
+            "def g():\n    client().get('u')\n"
+            "def k():\n    cached().get('u')\n",
+        },
+    )
+    for caller in (_G, "app/b#k(sig_dd69782a)."):
+        site = _site(workspace, caller, "get")
+        assert [owner for owner, _, _ in _rows(workspace, site)] == [_SESSION]
+        assert [str(e["callee"]) for e in _edges(workspace, site)] == [
+            _PREFIX + "app/a/Session#get(sig_dd69782a)."
+        ]
+    workspace.close()
+
+
+# tenacity's own written signatures (9.x `tenacity/__init__.py`), the parts a call reads.
+_TENACITY = {
+    "tenacity/__init__.py": "import typing as t\n"
+    "P = t.ParamSpec('P')\nR = t.TypeVar('R')\n"
+    "class stop_after_attempt:\n    def __init__(self, max_attempt_number: int) -> None: ...\n"
+    "class _RetryDecorated(t.Protocol[P, R]):\n"
+    "    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...\n"
+    "class _AsyncRetryDecorator(t.Protocol):\n"
+    "    def __call__(self, fn: t.Callable[P, t.Awaitable[R]])"
+    " -> '_RetryDecorated[P, t.Awaitable[R]]': ...\n"
+    "@t.overload\ndef retry(func: t.Callable[P, R]) -> _RetryDecorated[P, R]: ...\n"
+    "@t.overload\ndef retry(*, sleep: t.Callable[[int | float], t.Awaitable[None]],"
+    " stop: t.Any = ...) -> _AsyncRetryDecorator: ...\n"
+    "@t.overload\ndef retry(sleep: t.Callable[[int | float], None] = ..., stop: t.Any = ...)"
+    " -> t.Callable[[t.Callable[P, R]], _RetryDecorated[P, R]]: ...\n"
+    "def retry(*dargs: t.Any, **dkw: t.Any) -> t.Any:\n    return dargs\n",
+    "tenacity/py.typed": "",
+}
+
+
+def test_another_files_call_of_a_tenacity_retried_name_keeps_the_return(tmp_path: Path):
+    """U4: tenacity writes `retry(stop=...) -> Callable[[Callable[P, R]], _RetryDecorated[P,
+    R]]` and `_RetryDecorated.__call__ -> R`: the decorated `make_call`'s written
+    `-> Session` fills `R` (the `ParamSpec` `P` nothing fills stays open), so another file's
+    `make_call(...)` is a `Session`; so is a retried method's call, and the same file's call."""
+    library = _installed(tmp_path / "site", "tenacity", _TENACITY)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": _A + "from tenacity import retry, stop_after_attempt\n"
+            "@retry(stop=stop_after_attempt(3))\n"
+            "def make_call(endpoint: str) -> Session:\n    return unknown(endpoint)\n"
+            "def h():\n    make_call('e').get('u')\n"
+            "class Plugin:\n    @retry(stop=stop_after_attempt(3))\n"
+            "    def fetch(self) -> Session:\n        return unknown()\n",
+            "b.py": "from app.a import make_call, Plugin\n"
+            "def g():\n    make_call('e').get('u')\n"
+            "def k(p: Plugin):\n    p.fetch().get('u')\n",
+        },
+        locked={"tenacity": "1.0"},
+    )
+    for caller in (_G, "app/b#k(sig_dd69782a).", "app/a#h(sig_dd69782a)."):
+        site = _site(workspace, caller, "get")
+        assert [str(e["callee"]) for e in _edges(workspace, site)] == [
+            _PREFIX + "app/a/Session#get(sig_dd69782a)."
+        ]
+    for caller in (_G, "app/b#k(sig_dd69782a)."):
+        site = _site(workspace, caller, "get")
+        assert [owner for owner, _, _ in _rows(workspace, site)] == [_SESSION]
+        assert {row["resolution"] for row in _bound(workspace, site)} == {"resolved"}
+    workspace.close()
+
+
+_UNKEPT = {
+    "unkept/__init__.py": "from typing import Any, Callable\n"
+    "def logged(f: Callable[..., Any]) -> Callable[..., Any]:\n    return f\n"
+    "def traced(f):\n    return f\n",
+    "unkept/py.typed": "",
+}
+
+
+def test_a_library_decorator_that_does_not_keep_the_return_gives_none(tmp_path: Path):
+    """U4: a library decorator written `-> Callable[..., Any]`, or written with no types,
+    gives the name no type a call can read: another file's call of it has no `Session`
+    owner from the function's own `-> Session` (never a guess)."""
+    library = _installed(tmp_path / "site", "unkept", _UNKEPT)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": _A + "from unkept import logged, traced\n"
+            "@logged\ndef one() -> Session:\n    return unknown()\n"
+            "@traced\ndef two() -> Session:\n    return unknown()\n",
+            "b.py": "from app.a import one, two\n"
+            "def g():\n    one().get('u')\n"
+            "def k():\n    two().get('u')\n",
+        },
+        locked={"unkept": "1.0"},
+    )
+    for caller in (_G, "app/b#k(sig_dd69782a)."):
+        site = _site(workspace, caller, "get")
+        assert _SESSION not in [owner for owner, _, _ in _rows(workspace, site)]
+    workspace.close()
+
+
 def test_a_project_decorator_factory_keeps_the_return(tmp_path: Path):
     """A3 (b) and A5: `singleton(key)` is written to return a decorator `(f: Callable[P, T])
     -> Callable[P, T]`; the decorated `client`'s written `-> Session` fills `T`."""

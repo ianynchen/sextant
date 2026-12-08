@@ -3626,8 +3626,8 @@ def _call_gives(
 ) -> "ModuleType | None":
     """What a call of `Callable[[P, ...], R]` gives: `R` where it is a class, its type
     variables filled by the positional arguments' types where each is (a decorator factory's
-    `_lru_cache_wrapper[_T]` from the function's written return, `type_solving`); where `R`
-    is a type variable, the type of the positional argument whose parameter is that
+    `_lru_cache_wrapper[_T]` from the function's written return, `type_solving`, one left
+    open where nothing fills it); where `R` is a type variable, the type of the positional argument whose parameter is that
     variable. None where neither is known (`Callable[[FC], FC]` applied to a function)."""
     result = called.returns.symbol
     unknown = any(argument.keyword == _UNPACKED_POSITIONAL for argument in arguments)
@@ -3640,7 +3640,10 @@ def _call_gives(
             if unknown or not called.returns.arguments
             else solve_type_variables(called.parameters or (), list(types)[: len(positional)])
         )
-        filled = substitute(called.returns, solved) if solved else None
+        # A type argument nothing fills stays the open variable it is written as (the
+        # `ParamSpec` of `_RetryDecorated[P, R]`), as a header's written return keeps it.
+        kept = {one.symbol: one for one in called.returns.arguments if not names_a_type(one.symbol)}
+        filled = substitute(called.returns, {**kept, **solved}) if solved else None
         return filled if filled is not None and filled.arguments else result
     if unknown:
         # Where each later argument lands is not known.

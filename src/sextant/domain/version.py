@@ -237,7 +237,9 @@ SEXTANT_VERSION = version("sextant")
 #             `generic_interfaces` (a module class's keys), and a class a header method's
 #             written return names gets a header; each `methods[].parameters` entry is a
 #             module method's `Parameter` (name, kind, `declares_default`, type), not its
-#             type alone, so a keyword argument binds to the parameter it names.
+#             type alone, so a keyword argument binds to the parameter it names; U4 (ruled
+#             2026-12-07), a decorated name's `field` symbol carries in `signature.returns`
+#             the type its decorators' written signatures give it (`_lru_cache_wrapper[X]`).
 #             A fact set of the older vintage has none, so a reader would take a value that
 #             one test chose among several for one nothing chose between; it is refused and
 #             re-extracted.

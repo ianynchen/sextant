@@ -7437,8 +7437,20 @@ class _Walk:
         if decorated in self._index.static_fields and not self._keeps_type(decorated):
             # A decorated name holds what its decorators made (`f = dec(f)`, design
             # 2026-11-06-reading-decorators §3e): its call is that value's, which the
-            # function's own declaration does not describe.
-            return ()
+            # function's own declaration does not describe. The type the decorators' written
+            # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
+            # call is that type's `__call__`.
+            held = self._index.declared_fields.get(decorated)
+            if held is None or name == _CALL:
+                return ()
+            return tuple(
+                one
+                for member, of_class, given in declared_classes_of(self._index, held)
+                if not of_class
+                for one in self._declared_answers(
+                    {**row, "name": _CALL}, member, None, arguments=given
+                )
+            )
         return tuple(
             Answer(
                 kind=LITERAL,

@@ -925,8 +925,9 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
         [fact for fact in kept if bare_descriptor(fact.symbol) in whole_symbols],
         uncovered,
     ) == without_body(whole)
-    # 57 classes: the 6 R28 gave, and the closure through `typing`'s protocols and the
-    # classes the read functions return (U1).
+    # 60 classes: the 6 R28 gave, and the closure through `typing`'s protocols and the
+    # classes the read functions return (U1), and the type a decorated name of a read body
+    # holds (U4: `enum.Enum`'s `@_magic_enum_attr def name` holds an `enum.property`).
     assert {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols == {
         "_collections_abc/dict_items#",
         "_collections_abc/dict_keys#",
@@ -943,11 +944,14 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
         "builtins/int#",
         "builtins/list#",
         "builtins/memoryview#",
+        "builtins/property#",
         "builtins/set#",
         "builtins/str#",
         "builtins/tuple#",
         "builtins/type#",
+        "enum/property#",
         "types/CodeType#",
+        "types/DynamicClassAttribute#",
         "types/CoroutineType#",
         "types/FrameType#",
         "types/GeneratorType#",

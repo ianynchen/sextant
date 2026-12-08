@@ -837,7 +837,12 @@ field's `signature.returns`** — both written since Task 4, as a JVM method's r
 in its descriptor and signature. No field was added for them (approved in principle,
 2026-11-07; the smallest form is the one that already exists), so the fact schema version did
 not move. `PY_SIGNATURE` (`(*)`) stays the descriptor of every Python method: it names the
-method, it never carried a type. **A method's return written `Self` is kept as written** (user ruling,
+method, it never carried a type. **A decorated name's field (`f = dec(f)`, design
+2026-11-06-reading-decorators §3e) carries in `signature.returns` the type its decorators'
+written signatures give what it holds** (fact schema 29, U4): `@functools.lru_cache(maxsize=1)
+def get() -> Recorder` holds a `functools/_lru_cache_wrapper[Recorder]`, so another file's call
+of `get` reads that class's `__call__` from its header; absent where they give none (an untyped
+decorator, `-> Callable[..., Any]`). **A method's return written `Self` is kept as written** (user ruling,
 2026-11-07): `signature.returns` is the bare name `Self`, a type variable as the JVM's are
 written, never the class that declares the method. It means the class the call was made
 through — for `Order.from_session(s)`, `Order`; for a call on the method's own receiver, that

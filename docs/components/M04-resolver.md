@@ -284,7 +284,12 @@ no type, `external` (OI-222's object from outside) included, and holds through a
 whose written signature, its type variables filled by the function it takes, gives a callable
 whose call gives that return (`def d[F](f: F) -> F`, `(f: Callable[P, T]) -> Callable[P, T]`,
 a factory's `singleton(key)(f)` whose call returns such a `d`; `_Walk._kept_return`, design
-2026-12-03 A3 (b)); a function's own type variables are filled by the call's arguments as they
+2026-12-03 A3 (b)); where no decorator call of the name keeps the return so, the type the
+scanner solved for what the name holds (its field's `signature.returns`,
+`functools/_lru_cache_wrapper[Session]`, tenacity's `_RetryDecorated[P, SlackResponse]`) is
+read: the call is that type's `__call__`, its written return filled by the type's arguments
+(`_Walk._declared_answers`, U4); no type there, no return (`-> Callable[..., Any]`, an untyped
+decorator); a function's own type variables are filled by the call's arguments as they
 are written there (an object built, a class the same file binds, a function as `Callable[R]`, a
 list display of one class; another file's class named fills nothing; `_Walk._solved`, A5) by the one rule the scanner fills a library call's by
 (`domain/type_solving.py`); a call of a function value (R29) takes the written return of the

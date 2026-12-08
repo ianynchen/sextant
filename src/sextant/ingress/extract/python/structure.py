@@ -47,6 +47,7 @@ from sextant.ingress.extract.python.calls import (
     ModuleType,
     ParameterValues,
     Scope,
+    _known_type,
     arms,
     dict_construction,
     function_type,
@@ -630,12 +631,19 @@ class _Writer(BodyReader):
         descriptor = f"{scope.owner}{node.name}."
         if descriptor not in scope.fields:
             scope.fields.add(descriptor)
+            # The type the decorators' written signatures give what the name holds
+            # (`functools/_lru_cache_wrapper[Session]`, U4): another file's call of the name
+            # reads its `__call__`.
+            held = _known_type(applied, scope)
             self._symbol(
                 descriptor,
                 ConstructKind.FIELD,
                 scope.owner,
                 node.lineno,
                 node.end_lineno or node.lineno,
+                signature=None
+                if held is None
+                else Signature(returns=wire_projected(held, scope.types)),
                 modifiers={"static": True},
             )
         self.facts.append(

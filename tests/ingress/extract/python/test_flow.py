@@ -413,7 +413,11 @@ def test_every_body_writes_the_fields(tmp_path: Path):
         "        return (lambda: run())()\n",
     )
 
-    sites = [f for f in facts if isinstance(f, CallSiteFact)]
+    sites = [
+        f
+        for f in facts
+        if isinstance(f, CallSiteFact) and bare_descriptor(f.caller).startswith("app/m")
+    ]
     assert len(sites) == 5
     assert all(s.on_every_exit is not None and s.reaches_return is not None for s in sites)
 
