@@ -7298,14 +7298,24 @@ class _Walk:
 
     def _narrower(self, answer: Answer, written: tuple[Answer, ...]) -> tuple[Answer, ...]:
         """The classes a written return names (`written`) where each is a strict subclass of
-        the declared class `answer` names; empty where one is not."""
+        the declared class `answer` names, or that class with its type arguments where
+        `answer` leaves them open (`list[T]` with `T` unfilled against a written
+        `list[Model]`); empty where one is neither."""
         dispatch = self._index.dispatch
         held = bound_owner(answer)
         if dispatch is None or held is None:
             return ()
         below = set(dispatch.subtypes.get(held, ()))
+        open_arguments = not answer.arguments or any(
+            not is_type_descriptor(str(_parsed(one).get("symbol"))) for one in answer.arguments
+        )
         if not written or not all(
-            bound_owner(one) in below and one.class_object == answer.class_object for one in written
+            one.class_object == answer.class_object
+            and (
+                bound_owner(one) in below
+                or (bound_owner(one) == held and open_arguments and bool(one.arguments))
+            )
+            for one in written
         ):
             return ()
         return written

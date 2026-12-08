@@ -1247,6 +1247,32 @@ def test_overloads_that_return_one_class_answer_with_keywords(tmp_path: Path):
     workspace.close()
 
 
+def test_a_written_return_fills_what_the_body_leaves_open(tmp_path: Path):
+    """`Repo[M].get_all() -> list[M]` returns `self.box.all()`, a `list[T]` whose `T`
+    nothing fills (`self.box` is a bare `Box`): the body names the class the written return
+    names and leaves its argument open, so the written `list[M]`, on a `ModelRepo` a
+    `list[Model]`, is the result (polar `repository.get_all` over
+    `Result.scalars().all()`, fix round 3)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "class Box[T]:\n    def all(self) -> list[T]:\n"
+            "        return unknown()\n"
+            "class Repo[M]:\n"
+            "    def __init__(self):\n        self.box: Box = make()\n"
+            "    def get_all(self) -> list[M]:\n        return self.box.all()\n"
+            "class ModelRepo(Repo[Model]):\n    pass\n",
+            "b.py": "from app.a import ModelRepo\n"
+            "class Holder:\n"
+            "    def __init__(self):\n        self.repo: ModelRepo = make()\n"
+            "    def each(self, u):\n"
+            "        for m in self.repo.get_all():\n            m.get(u)\n",
+        },
+    )
+    assert _owners(workspace, _HOLDER + "each(sig_dd69782a).", "get") == ["app/a/Model#"]
+    workspace.close()
+
+
 def test_a_list_index_takes_the_overload_its_argument_chooses(tmp_path: Path):
     """A12: `list.__getitem__` is two overloads (`SupportsIndex -> _T`, `slice -> list[_T]`);
     the literal `0` is no `slice`, so the first is chosen (the scanner's overload choice), and
