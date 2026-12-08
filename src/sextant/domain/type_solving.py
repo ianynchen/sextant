@@ -6,7 +6,7 @@ returns alike (design 2026-12-03-python-written-types §4c.2, A3 and A5)."""
 import builtins
 from collections.abc import Callable, Mapping, Sequence
 
-from sextant.domain.facts import CallArgument, TypeRef
+from sextant.domain.facts import CallArgument, ParameterKind, TypeRef
 from sextant.domain.symbols import ANY_TYPE, TYPE_OF_TYPE, UNION_TYPE, names_a_type
 
 # The typing specification's callable type, in each spelling a file may name it. A function
@@ -48,6 +48,11 @@ _ACCEPTS: dict[str, tuple[type, ...]] = {
     "str": (str,),
     "bytes": (bytes,),
 }
+# How a call fills a parameter (`Parameter.kind`): by place, by name, or as the rest. A
+# parameter of no kind (every JVM one) fills by place alone.
+_BY_PLACE = frozenset({"positional_only", "positional", None})
+_BY_NAME = frozenset({"positional", "keyword_only"})
+_REST = frozenset({"var_positional", "var_keyword"})
 
 
 def argument_value(argument: CallArgument) -> object:
@@ -84,6 +89,49 @@ def fits_builtin(value: object, name: str) -> bool | None:
     if isinstance(written, type):
         return isinstance(value, written)
     return None
+
+
+def bind_arguments(
+    parameters: Sequence[tuple[str | None, ParameterKind | None, bool]],
+    arguments: Sequence[CallArgument],
+) -> dict[int, int] | None:
+    """Each argument's parameter by Python's rule for a call, argument position to parameter
+    position, the receiver taken: each parameter as `(name, kind, declares_default)`, the
+    `method` symbol fact's keys (`Parameter`; no kind fills by place alone). None where the
+    arguments do not fit the parameters: too many, a name it does not take, or a parameter
+    with no default left out. A `*` or `**` argument is the caller's to read: how many
+    arguments it gives, and which names, is not known."""
+    by_place = [i for i, (_, kind, _) in enumerate(parameters) if kind in _BY_PLACE]
+    by_name = {name: i for i, (name, kind, _) in enumerate(parameters) if kind in _BY_NAME}
+    kinds = [kind for _, kind, _ in parameters]
+    rest = kinds.index("var_positional") if "var_positional" in kinds else None
+    named_rest = kinds.index("var_keyword") if "var_keyword" in kinds else None
+    bound: dict[int, int] = {}
+    given: set[int] = set()
+    place = 0
+    for position, argument in enumerate(arguments):
+        if argument.keyword is None:
+            if place < len(by_place):
+                bound[position] = by_place[place]
+                given.add(by_place[place])
+                place += 1
+            elif rest is not None:
+                bound[position] = rest
+            else:
+                return None
+        elif argument.keyword in by_name and by_name[argument.keyword] not in given:
+            bound[position] = by_name[argument.keyword]
+            given.add(bound[position])
+        elif named_rest is not None:
+            bound[position] = named_rest
+        else:
+            return None
+    if any(
+        i not in given and not declares_default and kind not in _REST
+        for i, (_, kind, declares_default) in enumerate(parameters)
+    ):
+        return None
+    return bound
 
 
 def _no_base(actual: TypeRef, base: str) -> TypeRef | None:

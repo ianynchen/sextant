@@ -1211,11 +1211,13 @@ def test_a_narrower_written_return_wins_over_a_declared_element(tmp_path: Path):
     workspace.close()
 
 
-def test_a_keyword_argument_the_walk_cannot_bind_chooses_no_overload(tmp_path: Path):
-    """`Path.open` is written as overloads chosen by `mode`; a header lists no parameter
-    names, so `open(mode='rb')` cannot be bound to them: no overload is chosen, and `read`
-    on it gets no owner (it is a `BufferedReader` at run time, never the first overload's
-    `TextIOWrapper`). `open()` binds every overload alike and keeps the first (review 2)."""
+def test_a_keyword_argument_whose_fit_is_not_decided_chooses_no_overload(tmp_path: Path):
+    """`Path.open` is written as overloads chosen by `mode`; `open(mode='rb')` binds `'rb'` to
+    each overload's `mode`, but whether it fits `OpenTextMode` (a `Literal` alias) is not
+    decided by the walk's fit rule: no overload is chosen, and `read` on it gets no owner (it
+    is a `BufferedReader` at run time, never the first overload's `TextIOWrapper`). `open()`
+    binds the first overload, every parameter left to its default, and keeps it (review 2;
+    fix round 4: the header now names the parameters)."""
     workspace = _resolved(
         tmp_path,
         {
@@ -1232,10 +1234,78 @@ def test_a_keyword_argument_the_walk_cannot_bind_chooses_no_overload(tmp_path: P
     workspace.close()
 
 
+_PICKERS = {
+    "picklib/__init__.pyi": "from typing import TypeVar, overload\nT = TypeVar('T')\n"
+    "class A:\n    def a(self): ...\n"
+    "class B:\n    def b(self): ...\n"
+    "class Config:\n"
+    "    @overload\n"
+    "    def __call__(self, key: str, *, default: None) -> str | None: ...\n"
+    "    @overload\n"
+    "    def __call__(self, key: str, cast: type[A], default: A = ...) -> A: ...\n"
+    "    @overload\n"
+    "    def __call__(self, key: str, cast: type[str] = ..., default: str = ...) -> str: ...\n"
+    "    @overload\n"
+    "    def __call__(self, key: str, cast: type[str] = ..., default: T = ...) -> T | str: ...\n"
+    "class Picker:\n"
+    "    @overload\n    def pick(self, x: int) -> A: ...\n"
+    "    @overload\n    def pick(self, x: str, y: int) -> B: ...\n"
+    "    @overload\n    def take(self, x: int) -> A: ...\n"
+    "    @overload\n    def take(self) -> B: ...\n",
+    "picklib/py.typed": "",
+}
+
+
+def _picked(tmp_path: Path, body: str):
+    library = _installed(tmp_path / "site", "picklib", _PICKERS)
+    return _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from picklib import Config, Picker\n"
+            "class Holder:\n"
+            "    def __init__(self):\n"
+            "        self.config: Config = make()\n        self.p: Picker = make()\n"
+            f"    def go(self, a):\n        {body}\n"
+        },
+        locked={"picklib": "1.0"},
+    )
+
+
+def test_a_keyword_argument_binds_to_the_parameter_it_names(tmp_path: Path):
+    """starlette's `config("KEY", default=None)`: the keyword binds to the `default`
+    parameter of each overload (the header writes each parameter's name and kind, U1), so the
+    first overload, `default: None`, fits (`None` fits a type that holds `None`, as the
+    scanner's rule reads a written `None`) and `.split()` runs on its `str`; the last,
+    `default: T`, fits too but comes later (dispatch `config(..., default=None).split`, fix
+    round 4)."""
+    workspace = _picked(tmp_path, 'self.config("KEY", default=None).split(",")')
+    assert _owners(workspace, "app/a/Holder#go(sig_dd69782a).", "split") == ["builtins/str#"]
+    workspace.close()
+
+
+def test_an_unpacked_argument_leaves_every_overload(tmp_path: Path):
+    """`pick(*a, 0)`: how many arguments `*a` gives is not known, so the `0` is no argument
+    of parameter 0 and no overload is chosen by it; the overloads return `A` and `B`, so the
+    result has no one type (never the first overload's `A`; review 3)."""
+    workspace = _picked(tmp_path, "self.p.pick(*a, 0).b()")
+    assert "picklib/A#" not in _owners(workspace, "app/a/Holder#go(sig_dd69782a).", "b")
+    workspace.close()
+
+
+def test_a_call_with_no_arguments_takes_no_overload_with_a_required_parameter(tmp_path: Path):
+    """`take()`: the first overload requires `x`, which the call leaves out, so it is no
+    match (`bind_arguments`); the second, `take(self) -> B`, is (review 2, out of scope)."""
+    workspace = _picked(tmp_path, "self.p.take().b()")
+    assert _owners(workspace, "app/a/Holder#go(sig_dd69782a).", "b") == ["picklib/B#"]
+    workspace.close()
+
+
 @pytest.mark.xfail(
     strict=True,
-    reason="fix round 3: a header writes no parameter names, so a keyword argument cannot be "
-    "bound to choose an overload (needs a header fact change: the user's call)",
+    reason="fix round 4: `tz=tz` binds to `tz` in both overloads, but `tz`'s type is not read, "
+    "so `None` and `tzinfo` both fit and the returns differ in type arguments; answering with "
+    "their one class is a rule not ruled (needs the user's call)",
 )
 def test_overloads_that_return_one_class_answer_with_keywords(tmp_path: Path):
     """`datetime.now(tz=tz)`: a keyword chooses no overload (a header writes no parameter
@@ -1280,8 +1350,9 @@ def test_a_written_return_fills_what_the_body_leaves_open(tmp_path: Path):
 
 @pytest.mark.xfail(
     strict=True,
-    reason="fix round 3: a header writes no parameter names, so a keyword argument cannot be "
-    "bound to choose an overload (needs a header fact change: the user's call)",
+    reason="fix round 4: `tzinfo=None` binds to the overloads that write `tzinfo: _TzInfo` and "
+    "`tzinfo: None`; the scanner's fit rule does not decide `None` against `tzinfo`, so both "
+    "stay and their returns differ in type arguments (needs the user's call)",
 )
 def test_overloads_returning_self_or_their_class_answer_with_keywords(tmp_path: Path):
     """`stamp.replace(tzinfo=None)` on a `datetime`: its overloads return `Self` or a

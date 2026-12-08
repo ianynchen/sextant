@@ -176,6 +176,7 @@ from sextant.domain.type_solving import (
     CALLABLE_TYPES,
     UNKNOWN_VALUE,
     argument_value,
+    bind_arguments,
     fits_builtin,
     solve_type_variables,
 )
@@ -4061,10 +4062,13 @@ def _parsed(text: str) -> Mapping[str, Any]:
 
 def _fits(argument: CallArgument, parameter: Any) -> bool | None:
     """Whether an argument fits a parameter's written type, by the scanner's rule for a
-    literal against a builtin class (`type_solving.fits_builtin`); None where that rule
-    cannot say (a protocol, a class it does not read, a value not written)."""
+    literal against a builtin class (`type_solving.fits_builtin`) and for `None` against a
+    type that holds it (`None`, `X | None`); None where that rule cannot say (a protocol, a
+    class it does not read, a value not written)."""
     symbol = parameter.get("symbol") if isinstance(parameter, Mapping) else None
     value = argument_value(argument)
+    if value is None and isinstance(parameter, Mapping) and parameter.get("nullable"):
+        return True
     if (
         value is UNKNOWN_VALUE
         or not isinstance(symbol, str)
@@ -8334,28 +8338,44 @@ class _Walk:
         self, listed: tuple[str, str], row: Mapping[str, Any]
     ) -> Mapping[str, Any] | None:
         """What a library method written as overloads returns at this call: the overloads the
-        call's positional arguments fit, by the scanner's rule (`type_solving.fits_builtin`:
-        the literal `0` is no `slice`), the first where every argument's fit is decided or all
-        those left return one type; None where they leave several (A12). A header writes no
-        parameter names, so a keyword or unpacked argument cannot be bound to a parameter: it
-        decides nothing, and only one type every match returns answers (review 2:
-        `path.open(mode='rb')` is no `TextIOWrapper`)."""
-        written = [one for one in row.get("arguments") or [] if isinstance(one, Mapping)]
-        bound = all(one.get("keyword") is None for one in written)
-        given = [CallArgument.model_validate(one) for one in written if one.get("keyword") is None]
+        call's arguments bind to and fit, by the scanner's rules (`type_solving.bind_arguments`:
+        by place and by name, no parameter without a default left out; `fits_builtin`: the
+        literal `0` is no `slice`), the first where every argument's fit is decided or all
+        those left return one type; None where they leave several (A12). A `*` or `**`
+        argument binds to no one parameter, so every overload is left (the scanner's rule):
+        only one type every overload returns answers (`path.open(**kw)` is no
+        `TextIOWrapper`)."""
+        given = [
+            CallArgument.model_validate(one)
+            for one in row.get("arguments") or []
+            if isinstance(one, Mapping)
+        ]
+        unpacked = any(
+            argument.keyword in (_UNPACKED_SEQUENCE, _UNPACKED_MAPPING) for argument in given
+        )
         matches: list[tuple[list[bool | None], Mapping[str, Any] | None]] = []
         for parameters, returns in self._index.header_overloads.get(listed, ()):
-            if len(given) > len(parameters):
+            if unpacked:
+                matches.append(([None], returns))
+                continue
+            places = bind_arguments(
+                [
+                    (one.get("name"), one.get("kind"), bool(one.get("declares_default")))
+                    for one in parameters
+                ],
+                given,
+            )
+            if places is None:
                 continue
             fits = [
-                _fits(argument, parameter.get("type"))
-                for argument, parameter in zip(given, parameters)
+                _fits(given[position], parameters[index].get("type"))
+                for position, index in places.items()
             ]
             if False not in fits:
                 matches.append((fits, returns))
         if not matches:
             return None
-        if (bound and all(fit is True for fit in matches[0][0])) or all(
+        if all(fit is True for fit in matches[0][0]) or all(
             _same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
         ):
             return matches[0][1]

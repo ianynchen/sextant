@@ -69,6 +69,7 @@ from sextant.domain.facts import (
     FieldWriteFact,
     HeaderMethod,
     MethodReturnFact,
+    ParameterKind,
     ParentsUnread,
     SymbolFact,
     TypeHeaderFact,
@@ -93,8 +94,8 @@ from sextant.domain.type_solving import FUNCTION_VALUE as _FUNCTION_VALUE
 from sextant.domain.type_solving import SOME_TEXT as _SOME_TEXT
 from sextant.domain.type_solving import UNKNOWN_VALUE as _UNKNOWN_VALUE
 from sextant.domain.type_solving import argument_value as _value
+from sextant.domain.type_solving import bind_arguments, solve_type_variables
 from sextant.domain.type_solving import fits_builtin as _fits_builtin
-from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -2107,46 +2108,30 @@ def _bind_arguments(
     """Each argument's parameter annotation (None where none is written), and for a
     method the receiver's at `_RECEIVER`; or None where the arguments do not fit the
     parameters: too many, a name it does not take, or a parameter with no default left
-    out."""
+    out (`type_solving.bind_arguments`, the resolver's rule for a header method too)."""
     written = node.args
     static = any(isinstance(d, ast.Name) and d.id == "staticmethod" for d in node.decorator_list)
-    positional = [*written.posonlyargs, *written.args]
-    bound: dict[int, ast.expr | None] = {}
-    if method and not static and positional:
-        bound[_RECEIVER] = positional[0].annotation
-        positional = positional[1:]
+    by_place = [*written.posonlyargs, *written.args]
     defaults = len(written.defaults)
-    optional = (
-        {a.arg for a in [*written.posonlyargs, *written.args][-defaults:]} if defaults else set()
-    )
+    optional = {a.arg for a in by_place[-defaults:]} if defaults else set()
     optional |= {
         a.arg for a, default in zip(written.kwonlyargs, written.kw_defaults) if default is not None
     }
-    by_name = {a.arg: a for a in [*written.args, *written.kwonlyargs]}
-    given: set[str] = set()
-    place = 0
-    for position, argument in enumerate(arguments):
-        if argument.keyword is None:
-            if place < len(positional):
-                parameter = positional[place]
-                place += 1
-                given.add(parameter.arg)
-                bound[position] = parameter.annotation
-            elif written.vararg is not None:
-                bound[position] = written.vararg.annotation
-            else:
-                return None
-        elif argument.keyword in by_name and argument.keyword not in given:
-            given.add(argument.keyword)
-            bound[position] = by_name[argument.keyword].annotation
-        elif written.kwarg is not None:
-            bound[position] = written.kwarg.annotation
-        else:
-            return None
-    required = [a.arg for a in [*positional, *written.kwonlyargs] if a.arg not in optional]
-    if any(name not in given for name in required):
+    ordered: list[tuple[ast.arg, ParameterKind]] = [
+        *((a, "positional_only") for a in written.posonlyargs),
+        *((a, "positional") for a in written.args),
+    ]
+    bound: dict[int, ast.expr | None] = {}
+    if method and not static and ordered:
+        bound[_RECEIVER] = ordered[0][0].annotation
+        ordered = ordered[1:]
+    ordered += [(a, "var_positional") for a in (written.vararg,) if a is not None]
+    ordered += [(a, "keyword_only") for a in written.kwonlyargs]
+    ordered += [(a, "var_keyword") for a in (written.kwarg,) if a is not None]
+    places = bind_arguments([(a.arg, kind, a.arg in optional) for a, kind in ordered], arguments)
+    if places is None:
         return None
-    return bound
+    return bound | {position: ordered[index][0].annotation for position, index in places.items()}
 
 
 _TYPING = frozenset({"typing", "typing_extensions"})
