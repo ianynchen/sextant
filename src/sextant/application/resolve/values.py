@@ -7339,11 +7339,13 @@ class _Walk:
                 found.append((path, answer))
         return tuple(found)
 
-    def _narrower(self, answer: Answer, written: tuple[Answer, ...]) -> tuple[Answer, ...]:
+    def _narrower(
+        self, answer: Answer, written: tuple[Answer, ...], *, subclasses: bool = True
+    ) -> tuple[Answer, ...]:
         """The classes a written return names (`written`) where each is a strict subclass of
-        the declared class `answer` names, or that class with its type arguments where
-        `answer` leaves them open (`list[T]` with `T` unfilled against a written
-        `list[Model]`); empty where one is neither."""
+        the declared class `answer` names (unless `subclasses` is False), or that class with
+        its type arguments where `answer` leaves them open (`list[T]` with `T` unfilled
+        against a written `list[Model]`); empty where one is neither."""
         dispatch = self._index.dispatch
         held = bound_owner(answer)
         if dispatch is None or held is None:
@@ -7359,7 +7361,7 @@ class _Walk:
         if not written or not all(
             one.class_object == answer.class_object
             and (
-                bound_owner(one) in below
+                (subclasses and bound_owner(one) in below)
                 or (bound_owner(one) == held and open_arguments and bool(one.arguments))
             )
             for one in written
@@ -8329,15 +8331,17 @@ class _Walk:
         if declared:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
-            # fills what a written value leaves open as a written return does (`_narrower`:
-            # `XS: list[A] = [A(), B()]` is a `list[A]`).
+            # fills the type arguments a written value leaves open (`_narrower`: `XS: list[A]
+            # = [A(), B()]` is a `list[A]`). Not a narrower class: the declarations are those
+            # of the whole namespace, and a subclass's (`processor: GoveeProcessor`) is no
+            # type of the base class's objects.
             reached = [
                 typed
                 for path, answer in reached
                 for typed in (
                     [(path, one) for one in declared]
                     if answer.kind == UNRESOLVED
-                    else [(path, one) for one in self._narrower(answer, declared)]
+                    else [(path, one) for one in self._narrower(answer, declared, subclasses=False)]
                     or [(path, answer)]
                 )
             ]

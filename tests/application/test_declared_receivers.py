@@ -1455,6 +1455,28 @@ def test_a_declared_field_fills_the_element_type_its_written_list_leaves_open(tm
     workspace.close()
 
 
+def test_a_subclass_field_declaration_is_no_type_of_the_base_class_objects(tmp_path: Path):
+    """`GoveeEntity` redeclares `processor: GoveeProc`; a `Plain` entity is given a `Proc`.
+    In `Entity.added`, `self.processor.listen()` on the `Plain` path stays `Proc`: the
+    declarations of the namespace fill only type arguments a value leaves open, never a
+    narrower class (HA `PassiveBluetoothProcessorEntity.processor`, fix round 5)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class Proc:\n    def listen(self):\n        return 1\n"
+            "class GoveeProc(Proc):\n    def listen(self):\n        return 2\n"
+            "class Entity:\n"
+            "    def __init__(self, processor: Proc):\n        self.processor = processor\n"
+            "    def added(self):\n        self.processor.listen()\n"
+            "class GoveeEntity(Entity):\n    processor: GoveeProc\n"
+            "class Plain(Entity):\n    pass\n"
+            "def make():\n    Plain(Proc()).added()\n",
+        },
+    )
+    assert "app/a/Proc#" in _owners(workspace, "app/a/Entity#added(sig_dd69782a).", "listen")
+    workspace.close()
+
+
 _ROWS = {
     "rowlib/_typing.pyi": "from typing import TypeVar\n_R = TypeVar('_R')\n",
     "rowlib/__init__.pyi": "from typing import Generic, Sequence\nfrom rowlib._typing import _R\n"
