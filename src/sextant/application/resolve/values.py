@@ -8350,20 +8350,6 @@ class _Walk:
             _same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
         ):
             return matches[0][1]
-        # Where a keyword left the choice open, one class with other type arguments
-        # (`datetime.now(tz=tz)`: a `datetime[None]` or a `datetime[tzinfo]`) is that class,
-        # its arguments not known, as a module name written twice keeps its class (Task 9's
-        # `_one_type`); this answers what the first overload answered before 1d62cf29. Where
-        # positional arguments leave it open, nothing is chosen, as before.
-        # `Self` is the class that declares the method (`datetime.replace(tzinfo=...)`).
-        classes = {
-            listed[0] if (returns or {}).get("symbol") == _SELF else (returns or {}).get("symbol")
-            for _, returns in matches
-        }
-        if not bound and len(classes) == 1 and all(r is not None for _, r in matches):
-            symbol = classes.pop()
-            if isinstance(symbol, str) and is_type_descriptor(symbol):
-                return {"symbol": symbol}
         return None
 
     def _mapping(self, owner: str) -> dict[str, dict[str, Mapping[str, Any]]] | None:
