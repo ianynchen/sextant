@@ -1031,7 +1031,9 @@ _NAMED_QUERIES = {
                payload -> 'generic_interfaces' AS generic_interfaces
         FROM raw_facts
         WHERE kind = 'type_header'
-          AND (payload -> 'type_parameters') IS NOT NULL
+          AND ((payload -> 'type_parameters') IS NOT NULL
+               OR (payload -> 'supertype') IS NOT NULL
+               OR (payload -> 'generic_interfaces') IS NOT NULL)
         ORDER BY symbol
     """,
     "type_hierarchy": "SELECT * FROM type_hierarchy ORDER BY child, position, ancestor",

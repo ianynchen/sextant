@@ -832,6 +832,36 @@ def test_a_class_body_alias_in_a_header_class_ends_the_lookup(tmp_path: Path):
     workspace.close()
 
 
+_BOXES = {
+    "boxlib/__init__.py": "class Box[T]:\n    def get(self) -> T: ...\n"
+    "class TextBox(Box[str]):\n    pass\n",
+    "boxlib/py.typed": "",
+}
+
+
+def test_a_header_with_generic_parents_and_no_parameters_fills_them(tmp_path: Path):
+    """`TextBox(Box[str])` declares no type parameter of its own; its header still writes the
+    generic parent, so `get -> T` on a `TextBox` is a `str` (review 2, Minor 2: typeshed's
+    `SimpleCookie(BaseCookie[str])`)."""
+    library = _installed(tmp_path / "site", "boxlib", _BOXES)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from boxlib import TextBox\n"
+            "def named(text: str):\n    return text\n"
+            "class Holder:\n"
+            "    def __init__(self):\n        self.box: TextBox = make()\n"
+            "    def go(self):\n        self.box.get().upper()\n"
+        },
+        locked={"boxlib": "1.0"},
+    )
+    assert _rows(workspace, _site(workspace, "app/a/Holder#go(sig_dd69782a).", "upper")) == [
+        ("builtins/str#", "declared", None)
+    ]
+    workspace.close()
+
+
 # -- written types, part 2 (plan 2026-12-06 Task 9: A3, A5, A4) ----------------------------
 
 _G = "app/b#g(sig_dd69782a)."
