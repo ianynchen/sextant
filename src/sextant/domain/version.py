@@ -235,7 +235,9 @@ SEXTANT_VERSION = version("sextant")
 #             beside it `narrowed_exact`, the classes an exact-type test ruled out; U1 (ruled
 #             2026-12-07), a Python `type_header` gains `type_parameters`, `supertype` and
 #             `generic_interfaces` (a module class's keys), and a class a header method's
-#             written return names gets a header.
+#             written return names gets a header; each `methods[].parameters` entry is a
+#             module method's `Parameter` (name, kind, `declares_default`, type), not its
+#             type alone, so a keyword argument binds to the parameter it names.
 #             A fact set of the older vintage has none, so a reader would take a value that
 #             one test chose among several for one nothing chose between; it is refused and
 #             re-extracted.

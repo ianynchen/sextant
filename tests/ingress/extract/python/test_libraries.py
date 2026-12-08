@@ -424,7 +424,7 @@ def test_a_non_recursive_alias_used_twice_at_one_level_is_read_through_both_time
     twice = _non_recursive_methods(tmp_path)["twice"]
     listed = ("builtins/list#", ["builtins/int#"])
 
-    assert [_written(p) for p in twice.parameters] == [listed, listed]
+    assert [_written(p.type) for p in twice.parameters] == [listed, listed]
     assert _written(twice.returns) == ("builtins/dict#", [listed, listed])
 
 

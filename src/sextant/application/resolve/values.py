@@ -1122,7 +1122,8 @@ class ValueIndex:
         default_factory=dict
     )
     # Each library method's overloads its type header lists, `(owner, name)`, as written:
-    # each `(parameters, returns)`, the receiver taken (`_Walk._overload`, A12).
+    # each `(parameters, returns)`, the receiver taken, each parameter as the `method` symbol
+    # fact writes it (`_Walk._overload`, A12).
     header_overloads: Mapping[
         tuple[str, str], tuple[tuple[tuple[Any, ...], Mapping[str, Any] | None], ...]
     ] = dataclass_field(default_factory=dict)
@@ -2268,7 +2269,12 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
                     given if isinstance(given, Mapping) else None,
                 )
             )
-            method(owner, str(entry["name"]), entry.get("returns"), entry.get("parameters") or [])
+            method(
+                owner,
+                str(entry["name"]),
+                entry.get("returns"),
+                [one.get("type") for one in entry.get("parameters") or []],
+            )
     return {
         "descriptors": {
             owner: (None if owner in conflicting else written, owner in callables)
@@ -8341,7 +8347,10 @@ class _Walk:
         for parameters, returns in self._index.header_overloads.get(listed, ()):
             if len(given) > len(parameters):
                 continue
-            fits = [_fits(argument, parameter) for argument, parameter in zip(given, parameters)]
+            fits = [
+                _fits(argument, parameter.get("type"))
+                for argument, parameter in zip(given, parameters)
+            ]
             if False not in fits:
                 matches.append((fits, returns))
         if not matches:

@@ -1386,9 +1386,7 @@ class Libraries:
                         HeaderMethod(
                             name=name,
                             returns=None if fact.signature is None else fact.signature.returns,
-                            parameters=[]
-                            if fact.signature is None
-                            else [parameter.type for parameter in fact.signature.parameters],
+                            parameters=[] if fact.signature is None else fact.signature.parameters,
                         )
                     )
                 elif (

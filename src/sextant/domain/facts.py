@@ -949,13 +949,14 @@ class OperationRecord(BaseModel):
 
 class HeaderMethod(BaseModel):
     """One function a library class body defines (D00 §5 `type_header`, fact schema 12): its
-    name, its projected return type and its parameters' types (the receiver taken), as the
-    scanner's `method` symbol fact would say."""
+    name, its projected return type and its parameters (the receiver taken), as the scanner's
+    `method` symbol fact says them: each with its name, its kind and its type (fact schema 29:
+    a keyword argument is bound to its parameter, U1)."""
 
     model_config = {"frozen": True}
     name: str
     returns: TypeRef | None = None
-    parameters: list[TypeRef | None] = Field(default_factory=list)
+    parameters: list[Parameter] = Field(default_factory=list)
 
 
 class TypeHeaderFact(BaseModel):
