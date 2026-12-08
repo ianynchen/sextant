@@ -1338,7 +1338,8 @@ class BodyReader:
         or its written annotation, without each member that is a tested class or below one.
         None where it is no union of classes, or where nothing is left. Past an `exact` test
         (`type(x) is C`, U7) only C itself is left out, and what is left names C
-        (`_Eliminated`), which a subclass of C would put back."""
+        (`_Eliminated`, with every class an earlier exact test ruled out), which a subclass
+        of C would put back."""
         frame = scope.frame
         if frame is None:
             return None
@@ -1375,10 +1376,13 @@ class BodyReader:
         if not left or len(left) == len(current.arguments):
             return None
         joined = union_of(list(left))
-        if not exact or joined is None:
+        # An exact test ruled out earlier still names its class: a subclass of it passes that
+        # test false and reaches here too (R29 review).
+        ruled_out = set(getattr(current, "_exact", ())) | (classes if exact else set())
+        if not ruled_out or joined is None:
             return joined
         eliminated = _Eliminated(**dict(joined))
-        eliminated._exact = tuple(sorted(classes))
+        eliminated._exact = tuple(sorted(ruled_out))
         return eliminated
 
     def _type_test(self, test: ast.expr, scope: Scope) -> tuple[str, TypeRef, bool] | None:
@@ -1434,16 +1438,9 @@ class BodyReader:
         targets = self._targets(test.func, scope)
         if targets != (Target(BUILTINS, "isinstance"),):
             return None
-        tested = test.args[0]
-        frame = scope.frame
-        if isinstance(tested, ast.Attribute):
-            if not (isinstance(tested.value, ast.Name) and self._is_self(tested.value, scope)):
-                return None
-            name = f"{tested.value.id}.{tested.attr}"
-        else:
-            name = tested.id
-            if frame is None or name not in frame.local_names or name not in frame.values:
-                return None
+        name = self._tested_name(test.args[0], scope)
+        if name is None:
+            return None
         classes = _tested_classes(test.args[1])
         found: list[TypeRef | None] = []
         for one in classes:

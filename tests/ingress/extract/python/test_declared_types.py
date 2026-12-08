@@ -419,6 +419,58 @@ def test_an_exact_type_test_narrows_and_names_what_it_ruled_out(tmp_path: Path):
     assert called("app/run#h") == [(None, [CLIENT], [USER])]
 
 
+_ABC = (
+    "class A:\n    def m(self): ...\n"
+    "class SubA(A):\n    def m(self): ...\n"
+    "class B:\n    def m(self): ...\n"
+    "class C:\n    def m(self): ...\n"
+)
+
+
+def _m(tree, caller: str) -> list[tuple[str | None, list[str] | None, list[str] | None]]:
+    return [
+        (site.target.owner, site.narrowed, site.narrowed_exact)
+        for site in _sites(tree, caller)
+        if site.target.name == "m"
+    ]
+
+
+def test_an_exact_elimination_holds_through_a_later_test(tmp_path: Path):
+    """U7 (R34) with R33: past `type(x) is A`, a later `isinstance(x, B)` or `type(x) is B`
+    takes B out too, and the call still names A in `narrowed_exact`, since a `SubA` passes
+    `type(x) is A` false and reaches the call (R29 review)."""
+    tree = _scan(
+        tmp_path,
+        _ABC + "def f(x: A | B | C):\n    if type(x) is A:\n        pass\n"
+        "    elif isinstance(x, B):\n        pass\n    else:\n        x.m()\n"
+        "def g(x: A | B | C):\n    if type(x) is A:\n        pass\n"
+        "    elif type(x) is B:\n        pass\n    else:\n        x.m()\n",
+    )
+    assert _m(tree, "app/run#f") == [(None, ["app/run/C#"], ["app/run/A#"])]
+    assert _m(tree, "app/run#g") == [(None, ["app/run/C#"], ["app/run/A#", "app/run/B#"])]
+
+
+def test_elimination_takes_out_a_member_below_the_tested_class(tmp_path: Path):
+    """R33: past `if isinstance(x, A): return`, a member that is a subclass of A (`SubA`) is
+    ruled out with A."""
+    tree = _scan(
+        tmp_path,
+        _ABC + "def f(x: A | SubA | B):\n    if isinstance(x, A):\n        return\n    x.m()\n",
+    )
+    assert _m(tree, "app/run#f") == [("app/run/B#", None, None)]
+
+
+def test_a_test_narrows_nothing_in_the_right_operand_of_an_or(tmp_path: Path):
+    """R33: `isinstance(x, A) or x.m()` runs `x.m()` only where the test is false, so `x` is
+    not an `A` there: not narrowed to A."""
+    tree = _scan(
+        tmp_path,
+        _ABC + "def f(x: A | B):\n    isinstance(x, A) or x.m()\n",
+    )
+    ((owner, narrowed, _),) = _m(tree, "app/run#f")
+    assert owner != "app/run/A#" and narrowed != ["app/run/A#"]
+
+
 def test_a_test_narrows_the_operands_after_it_in_an_and(tmp_path: Path):
     """R33: `isinstance(k, User) and k.save()` makes `k` a `User` in the right operand (the
     user's 2026-12-03 ruling reads `a and b` as a test); past the expression `k` is as before."""

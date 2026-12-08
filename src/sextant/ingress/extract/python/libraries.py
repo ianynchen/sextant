@@ -1577,7 +1577,7 @@ class Libraries:
     def _is_file(self, path: Path) -> bool:
         """Whether `path` is a file, its name and its folder's name matched exactly: on a
         file system that ignores case (macOS), `Child.py` must not find `child.py`, and
-        `slack_bolt/App/__init__.py` must not find the package `slack_bolt/app` (R32)."""
+        `slack_bolt/App/__init__.py` must not find the package `slack_bolt/app` (a fix U5 kept)."""
         folder = path.parent
         return path.name in self._names(folder, files=True) and folder.name in self._names(
             folder.parent, files=False

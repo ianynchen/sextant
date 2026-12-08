@@ -627,7 +627,7 @@ def _members(
     """A written union's members, one row each (carried item (c)); a `None` member has no
     method, which the detail says. A member that is a class object (`type[X]`) is the class:
     calling it constructs it, by its lookup order, as a class object the walk reaches does
-    (ruling R37, R32 (4))."""
+    (ruling R37; a fix U5 kept)."""
     members, nullable = union
     written = " | ".join(f"type[{m}]" if of_class else m for m, of_class in members) + (
         " | None" if nullable else ""

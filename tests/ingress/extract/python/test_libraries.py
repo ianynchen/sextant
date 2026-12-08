@@ -141,7 +141,7 @@ def test_a_reexported_class_named_as_a_package_in_another_case_is_the_class(tmp_
     """`from slackish import App` where `slackish/__init__.py` re-exports `App` from the
     package `slackish/app` (slack_bolt's shape): on a file system that ignores case (macOS),
     the folder `slackish/app` must not be found as the submodule `slackish/App`. The name is
-    the class it re-exports (R32)."""
+    the class it re-exports (a fix U5 kept)."""
     slackish = _install(
         tmp_path / "site",
         "slackish",

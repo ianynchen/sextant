@@ -1865,7 +1865,7 @@ def test_a_parameter_the_implementation_writes_no_type_for_has_its_stubs_union(t
 
 
 def test_a_union_of_class_objects_constructs_each_class(tmp_path: Path):
-    """R32 (4): a parameter written `type[A] | type[B | C]` holds the classes A, B and C
+    """A fix U5 kept (U6's union reading): a parameter written `type[A] | type[B | C]` holds the classes A, B and C
     (nested unions flattened), so calling it constructs each one, never `__call__` on an
     object and never `typing/Union#`. The stubs' union of weblate's
     `add_ghost_translations` (R30) is this shape."""
