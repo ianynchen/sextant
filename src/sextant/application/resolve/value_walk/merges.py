@@ -89,7 +89,7 @@ class Merges:
         if root is None and self._walk._declared_types:
             return self._typed_candidates(candidates, method, origin, trail, frames)
         if root is None:
-            passed = self._walk._passed_through(candidates, method, trail, frames)
+            passed = self._walk.producers._passed_through(candidates, method, trail, frames)
             if passed is not None:
                 return passed
             return self._branched(candidates, method, origin, trail, frames)

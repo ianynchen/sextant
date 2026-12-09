@@ -210,8 +210,8 @@ GUARDS: dict[str, Guard] = {
         "walk stops at the branch and the trigger names no source for its runtime cron",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if not self._along_receivers:\n            return None\n",
+                path="sextant/application/resolve/value_walk/producers.py",
+                find="        if not self._walk._along_receivers:\n            return None\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n"
                 "            return None\n",
             ),
@@ -225,7 +225,7 @@ GUARDS: dict[str, Guard] = {
         "trigger's schedule would be attached to the new trigger's entry",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/producers.py",
                 find="                (_SLOT, sites[0][0], sites[0][1], RECEIVER), trail, frames\n",
                 replace="                (_SLOT, sites[0][0], sites[0][1], RECEIVER), (), ()\n",
             ),
@@ -705,7 +705,7 @@ GUARDS: dict[str, Guard] = {
         "shipped table all three enumerating entries are topic lists",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/producers.py",
                 # Two lines, because `_joined` carries the SAME count check for its own
                 # operands and a one-line anchor matched both. Anchoring on the refusal
                 # too keeps the mutation to this arm, which is what the guard is about.
@@ -2132,9 +2132,9 @@ GUARDS: dict[str, Guard] = {
         "handed to receives no router this module builds",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if self._which_object and row is not None and _call_of(row) in "
-                "self._configuring:\n",
+                path="sextant/application/resolve/value_walk/producers.py",
+                find="        if walk._which_object and row is not None and _call_of(row) in "
+                "walk._configuring:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4126,7 +4126,7 @@ GUARDS: dict[str, Guard] = {
         "this one return ALL of `identified` for the same reason",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/producers.py",
                 find="                    (crossed, answer if answer.yields == preserved else unreadable)\n"
                 "                    for crossed, answer in identified\n",
                 replace="                    (crossed, answer)  # guard disabled\n"
@@ -4149,8 +4149,8 @@ GUARDS: dict[str, Guard] = {
         "that was refused",
         edits=(
             Edit(
-                path=_VALUES,
-                find="            preserved = self.identity._preserved_kind(site)",
+                path="sextant/application/resolve/value_walk/producers.py",
+                find="            preserved = walk.identity._preserved_kind(site)",
                 replace="            preserved = None  # guard disabled by guard_check.py",
             ),
         ),
@@ -4823,14 +4823,14 @@ GUARDS: dict[str, Guard] = {
                 "            # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/producers.py",
                 find="""            if constructed is not None:
-                stopped = self.identity._declared_producer((method, constructed))
-                if stopped is not None and self._along_receivers:
+                stopped = walk.identity._declared_producer((method, constructed))
+                if stopped is not None and walk._along_receivers:
 """,
                 replace="""            if False:  # guard disabled by scripts/guard_check.py
-                stopped = self.identity._declared_producer((method, constructed))
-                if stopped is not None and self._along_receivers:
+                stopped = walk.identity._declared_producer((method, constructed))
+                if stopped is not None and walk._along_receivers:
 """,
             ),
         ),
@@ -4843,9 +4843,9 @@ GUARDS: dict[str, Guard] = {
         "one it asked about, and the block that set the client's base is not the one read",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/producers.py",
                 find="""        if producers:
-            stopped = self.identity._declared_producer((method, min(producers)))
+            stopped = walk.identity._declared_producer((method, min(producers)))
             if stopped is not None:
                 return self._along(stopped, trail, frames)
         reached: list[_Reached] = []
@@ -4853,7 +4853,7 @@ GUARDS: dict[str, Guard] = {
                 replace="        reached: list[_Reached] = []\n",
             ),
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/producers.py",
                 find="""        if reached:
             return tuple(reached)
         if not producers:
@@ -4861,7 +4861,7 @@ GUARDS: dict[str, Guard] = {
                 replace="""        if reached:
             return tuple(reached)
         if producers:  # guard disabled by scripts/guard_check.py: the stop moved down
-            stopped = self._declared_producer((method, min(producers)))
+            stopped = self._walk.identity._declared_producer((method, min(producers)))
             if stopped is not None:
                 return _only(trail, stopped)
         if not producers:
@@ -5207,8 +5207,8 @@ GUARDS: dict[str, Guard] = {
         "(ruling 5, spec 2026-10-30)",
         edits=(
             Edit(
-                path=_VALUES,
-                find="                if stopped is not None and self._along_receivers:\n",
+                path="sextant/application/resolve/value_walk/producers.py",
+                find="                if stopped is not None and walk._along_receivers:\n",
                 replace="                if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
