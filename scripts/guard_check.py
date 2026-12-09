@@ -4895,7 +4895,7 @@ GUARDS: dict[str, Guard] = {
         "`next()` on some other context would count as passing on",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/parameters.py",
                 find="                    trail, Answer(kind=UNRESOLVED, reason=EXTERNAL, "
                 "parameter=(method, index))\n",
                 replace="                    trail, _unresolved(EXTERNAL)\n",
@@ -4911,8 +4911,8 @@ GUARDS: dict[str, Guard] = {
         "read as answering, which publishes a route row for middleware",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if method in self._stop_at_parameters_of:",
+                path="sextant/application/resolve/value_walk/parameters.py",
+                find="        if method in self._walk._stop_at_parameters_of:",
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -4926,12 +4926,12 @@ GUARDS: dict[str, Guard] = {
         "handler for the route",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        frame = self._frame_in(frames, method)\n"
+                path="sextant/application/resolve/value_walk/parameters.py",
+                find="        frame = self._walk._frame_in(frames, method)\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
-                replace="        frame = None if method in self._stop_at_parameters_of else "
-                "self._frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
+                replace="        frame = None if method in self._walk._stop_at_parameters_of else "
+                "self._walk._frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
             ),
@@ -8591,7 +8591,7 @@ GUARDS: dict[str, Guard] = {
         "through `@Provides` never gets its server address (OI-304)",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/parameters.py",
                 find="        if isinstance(injected, ProvidedBy):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8604,7 +8604,7 @@ GUARDS: dict[str, Guard] = {
         "caller and reads its value as the one the container injects",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/parameters.py",
                 find="        if isinstance(injected, Ambiguous):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
