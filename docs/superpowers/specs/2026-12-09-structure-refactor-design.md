@@ -1,6 +1,6 @@
 # Structure refactor of the production code
 
-**Status:** draft for the user's approval (2026-12-09). Branch `refactor/structure`, worktree
+**Status:** the user ruled the open decisions on 2026-12-09 (below); the plan is the approval point. Branch `refactor/structure`, worktree
 `.worktrees/structure`, from the head of `fix/python-written-types` (a8691365).
 
 ## Intent
@@ -32,7 +32,7 @@ violated." The code breaks the first two, and no test enforces them.
 | Python files over 500 code lines | 33 of 190. 22 of them are over 800. |
 | The largest | values.py 5,528, fluent.py 4,070, calls.py ~2,860, render/document.py 2,233, shapes/chains.py 2,059, yaml_source.py 1,959, libraries.py 1,882, duckdb/workspace.py 1,715, config_join.py 1,630, combinator.py 1,478, mounts.py 1,459, api.py 1,294 |
 | Classes over 500 lines | 12: `_Walk` 5,326, `BodyReader` ~2,400, `Libraries` 1,494, `MavenDetector` 1,338, `MountReader` 1,054, … |
-| Functions over 100 lines | 79. Five are over 300 code lines: fluent `_derive_captured` 545, `value_index()` 428, `single_call.run` 405, `_presence_verdicts` 327, calls `_value` ~180 |
+| Functions over 100 lines | 79 by physical lines; by code lines 37 over 100 and 3 over 300: fluent `_derive_captured` 545, `value_index()` 428, `single_call.run` 405 (the earlier "five over 300" counted physical lines) |
 | Java | `MethodFlow.java` ~1,013 and `ClassScanner.java` ~808 code lines |
 | Inheritance | 97 classes have a base. 92 are allowed kinds: pydantic `BaseModel`, `Protocol` ports, `StrEnum`, `NamedTuple`, `TypedDict`, `yaml.SafeLoader`, and exceptions. Not allowed, or not decided: `_Writer(BodyReader)` (implementation inheritance), `_ClaimBase` ×4, `Part(CallArgument)`, `Narrowed(Part)`, `_Eliminated(TypeRef)` |
 
@@ -142,18 +142,20 @@ In all, about 236 new modules. The files between 500 and 800 code lines are in t
 - **Measured first:** the counts above come from `code_lines.py` on the real tree. The maps come from
   reading the code.
 
-## Open decisions (the user's)
+## Decided by the user (2026-12-09)
 
-1. **Function size.** Should the test also limit functions? 79 functions are over 100 lines. My proposal
-   is a ratchet at 100 code lines per function, with today's 79 listed, sizes that only go down, and no
-   new function over 100. In this refactor I split only the five functions over 300 code lines, because
-   they block their files from the target. The others become their own item.
-2. **Rewires that are not pure moves.** `_Writer(BodyReader)` to composition, the class splits of
-   `MountReader` and `ModelNames`, and the five functions taken apart. Each is checked by the facts diff
-   and the pins. §8 requires the first one. My proposal is yes to all, with those checks.
-3. **The domain-model subclasses** `Part(CallArgument)`, `Narrowed(Part)` and `_Eliminated(TypeRef)`,
-   and the `_ClaimBase` claims. They are pydantic data shapes, not shared behaviour. My proposal: record
-   them as sealed hierarchies in docs/ARCHITECTURE.md, and allow them by name in the inheritance test.
+1. **Function size:** a ratchet at 100 code lines per function in the structure test. Today's functions
+   over 100 are listed, their sizes only go down, and no new function is over 100. In this refactor only
+   the functions over 300 code lines are taken apart (3: `_derive_captured`, `value_index()`,
+   `single_call.run`), plus any function that keeps its file over 500. The others are their own item.
+2. **Rewires:** yes. `_Writer(BodyReader)` goes to composition, `MountReader` and `ModelNames` are split,
+   and the functions above are taken apart. Each step is checked by the byte-identical facts diff and
+   the pins.
+3. **Domain-model subclasses** (`Part`, `Narrowed`, `_Eliminated`, the `_ClaimBase` claims) are sealed
+   hierarchies. They are recorded in docs/ARCHITECTURE.md and allowed by name in the inheritance test.
+4. **Merge path:** stacked PRs. The written-types PR is open (#141), with its open items listed. The
+   refactor is one PR per step, each stacked on the one before it. The open written-types items are
+   fixed after the refactor, on the new structure.
 
 ## Calls I made after the builder check (correct any)
 
