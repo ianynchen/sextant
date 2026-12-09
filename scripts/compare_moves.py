@@ -3,9 +3,10 @@
     python scripts/compare_moves.py BASE HEAD [--files old.py ...]
 
 For every function and method in the old files at BASE (default: the `.py` files BASE and
-HEAD differ in that exist at BASE), it finds the definition at HEAD by qualified name, under
-any module of the old file's package tree, and compares the two ASTs. A class is looked for
-by name only; its methods are compared one by one.
+HEAD differ in that exist at BASE, a file moved into a package included), it finds the
+definition at HEAD by qualified name, under any module of the old file's package tree, and
+compares the two ASTs. A class is looked for by name only; its methods are compared one by
+one.
 
 The ASTs are compared after these rewrites, which a split makes and which change nothing:
 
@@ -16,11 +17,15 @@ The ASTs are compared after these rewrites, which a split makes and which change
   `self`, so a method moved to a class that holds the old object (`self.<held>.<m>(`)
   compares with the method (`self.<m>(`).
 
-Where the exact qualified name is at HEAD and differs, or is absent, every definition of the
-same name in the tree is tried, so a body moved behind a forwarder is still found.
+The same qualified name is tried first, for every definition; then every definition of the
+same last name in the tree, so a body moved behind a forwarder is still found. Each HEAD
+definition matches at most one old one, and a definition of a file BASE and HEAD hold
+unchanged matches itself, so a deleted method beside an identical twin is missing.
 
 It prints the compared, identical, differing, missing and new counts, then the differing
-and missing names. Exit 1 if any definition is missing.
+names and the missing names, each under its own heading. Exit 0 means every definition is
+identical; exit 1 if any is missing or differs. A difference a commit explains is for its
+reviewer to accept, never this tool.
 """
 
 import argparse
@@ -150,55 +155,85 @@ def _same(old: ast.AST, new: ast.AST) -> bool:
     return any(_normal(new, held) == want for held in (None, *sorted(_held(new, _first(new)))))
 
 
-def _trees(repo: Path, rev: str, roots: set[str]) -> dict[str, ast.Module]:
+def _sources(repo: Path, rev: str, roots: set[str]) -> dict[str, str]:
     listed = _git(repo, "ls-tree", "-r", "--name-only", rev, "--", *sorted(roots)).split()
-    return {
-        path: ast.parse(_git(repo, "show", f"{rev}:{path}"))
-        for path in listed
-        if path.endswith(".py")
-    }
+    return {path: _git(repo, "show", f"{rev}:{path}") for path in listed if path.endswith(".py")}
 
 
 def compare(repo: Path, base: str, head: str, files: list[str] | None = None) -> Result:
     if files is None:
-        changed = _git(repo, "diff", "--name-only", "--diff-filter=MD", base, head, "--", "*.py")
-        files = changed.split()
+        # `--no-renames`: a module moved into a package (`a.py` to `a/core.py`) is a deletion
+        # of the old file, which is what is compared, not a rename git would leave out.
+        changed = _git(
+            repo, "diff", "--no-renames", "--name-only", "--diff-filter=MD", base, head, "--"
+        )
+        files = [path for path in changed.split() if path.endswith(".py")]
     roots = {str(PurePosixPath(path).parent) for path in files}
-    old = {path: _definitions(ast.parse(_git(repo, "show", f"{base}:{path}"))) for path in files}
-    at_base = {name for tree in _trees(repo, base, roots).values() for name in _definitions(tree)}
+    at_base, at_head = _sources(repo, base, roots), _sources(repo, head, roots)
+    head_nodes: list[tuple[str, ast.AST]] = []
+    claimed: set[int] = set()
+    # Every definition at BASE in the tree claims its match, so a body is matched once: a
+    # definition deleted beside an identical twin is missing, not matched to the twin.
+    old: list[tuple[str, str, ast.AST]] = []
+    for path, text in at_head.items():
+        definitions = _definitions(ast.parse(text))
+        if at_base.get(path) == text:
+            # Unchanged: each definition is its own match.
+            claimed.update(id(node) for nodes in definitions.values() for node in nodes)
+        head_nodes += [(name, node) for name, nodes in definitions.items() for node in nodes]
+    for path, text in at_base.items():
+        if at_head.get(path) != text:
+            old += [
+                (path, name, node)
+                for name, nodes in _definitions(ast.parse(text)).items()
+                for node in nodes
+            ]
     by_name: dict[str, list[tuple[str, ast.AST]]] = {}
-    for tree in _trees(repo, head, roots).values():
-        for name, nodes in _definitions(tree).items():
-            by_name.setdefault(_bare(name), []).extend((name, node) for node in nodes)
     by_last: dict[str, list[tuple[str, ast.AST]]] = {}
-    for bare, found in by_name.items():
-        by_last.setdefault(bare.rsplit(".", 1)[-1], []).extend(found)
+    for name, node in head_nodes:
+        by_name.setdefault(_bare(name), []).append((name, node))
+        by_last.setdefault(_bare(name).rsplit(".", 1)[-1], []).append((name, node))
+
+    def candidates(name: str, exact: bool) -> list[tuple[str, ast.AST]]:
+        if exact:
+            return by_name.get(_bare(name), [])
+        return by_last.get(_bare(name).rsplit(".", 1)[-1], [])
+
+    matched: set[int] = set()
+    # The same qualified name first, for every definition, then the same last name.
+    for exact in (True, False):
+        for _, name, node in old:
+            if id(node) in matched:
+                continue
+            for _, one in candidates(name, exact):
+                if id(one) not in claimed and _same(node, one):
+                    claimed.add(id(one))
+                    matched.add(id(node))
+                    break
 
     result = Result()
-    chosen: set[int] = set()
-    for path in files:
-        for name, nodes in old[path].items():
-            for node in nodes:
-                exact = by_name.get(_bare(name), [])
-                alike = by_last.get(_bare(name).rsplit(".", 1)[-1], [])
-                match = next((one for one in [*exact, *alike] if _same(node, one[1])), None)
-                if match is not None:
-                    chosen.add(id(match[1]))
-                is_class = isinstance(node, ast.ClassDef)
-                result.compared += not is_class
-                if match is not None:
-                    if not is_class:
-                        result.identical.append(name)
-                elif not is_class and (exact or alike):
-                    result.differing.append(name)
-                else:
-                    result.missing.append(name)
-    at_base_bare = {_bare(name) for name in at_base}
+    reported = set(files)
+    for path, name, node in old:
+        if path not in reported:
+            continue
+        is_class = isinstance(node, ast.ClassDef)
+        result.compared += not is_class
+        if id(node) in matched:
+            if not is_class:
+                result.identical.append(name)
+        elif not is_class and any(
+            id(one) not in claimed for _, one in [*candidates(name, True), *candidates(name, False)]
+        ):
+            result.differing.append(name)
+        else:
+            result.missing.append(name)
+    base_names = {
+        _bare(name) for text in at_base.values() for name in _definitions(ast.parse(text))
+    }
     result.new = sorted(
         name
-        for found in by_name.values()
-        for name, node in found
-        if id(node) not in chosen and _bare(name) not in at_base_bare
+        for name, node in head_nodes
+        if id(node) not in claimed and _bare(name) not in base_names
     )
     return result
 
@@ -216,9 +251,11 @@ def main(argv: list[str] | None = None) -> int:
         f"new {len(result.new)}"
     )
     for label, names in (("differing", result.differing), ("missing", result.missing)):
-        for name in names:
-            print(f"{label}: {name}")
-    return 1 if result.missing else 0
+        if names:
+            print(f"{label}:")
+            for name in names:
+                print(f"  {name}")
+    return 1 if result.missing or result.differing else 0
 
 
 if __name__ == "__main__":

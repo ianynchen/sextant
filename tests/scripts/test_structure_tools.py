@@ -93,23 +93,30 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def _two_commits(tmp_path: Path, head: dict[str, str]) -> tuple[Path, str, str]:
-    """A repository whose first commit holds `class W` with `m`, and whose second commit
-    writes `head` over it."""
+_W = 'class W:\n    def m(self):\n        """Doc."""\n        return self.k(1)\n'
+
+
+def _two_commits(
+    tmp_path: Path, head: dict[str, str | None], base: dict[str, str] | None = None
+) -> tuple[Path, str, str]:
+    """A repository whose first commit holds `base` (default: `pkg/a.py` with `class W` and
+    its `m`), and whose second commit writes `head` over it (None deletes a file)."""
     repo = tmp_path / "repo"
-    (repo / "pkg").mkdir(parents=True)
+    repo.mkdir()
     _git(repo, "init", "-q")
-    (repo / "pkg" / "a.py").write_text(
-        'class W:\n    def m(self):\n        """Doc."""\n        return self.k(1)\n'
-    )
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", "base")
-    base = _git(repo, "rev-parse", "HEAD")
-    for name, text in head.items():
-        (repo / "pkg" / name).write_text(text)
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-qm", "head")
-    return repo, base, _git(repo, "rev-parse", "HEAD")
+    for commit, files in (("base", base or {"a.py": _W}), ("head", head)):
+        for name, text in files.items():
+            path = repo / "pkg" / name
+            if text is None:
+                path.unlink()
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", commit)
+        if commit == "base":
+            first = _git(repo, "rev-parse", "HEAD")
+    return repo, first, _git(repo, "rev-parse", "HEAD")
 
 
 _HELD = "class M:\n    def __init__(self, w):\n        self._w = w\n\n    def m(self):\n"
@@ -141,6 +148,42 @@ def test_compare_moves_reports_a_changed_body(tmp_path):
     result = compare_moves.compare(repo, base, head, ["pkg/a.py"])
 
     assert (result.identical, result.missing, result.differing) == ([], [], ["W.m"])
+
+
+def test_compare_moves_reads_a_module_moved_into_a_package(tmp_path, monkeypatch, capsys):
+    """git reports `a.py` to `a/core.py` as a rename; the default mode still compares it."""
+    functions = "".join(f"def f{n}():\n    return {n}\n\n\n" for n in range(40))
+    changed = functions.replace("return 7\n", "return 70\n")
+    repo, base, head = _two_commits(
+        tmp_path, {"a.py": None, "a/core.py": changed}, base={"a.py": functions}
+    )
+    monkeypatch.chdir(repo)
+
+    assert compare_moves.main([base, head]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "compared 40  identical 39  differing 1  missing 0  new 0",
+        "differing:",
+        "  f7",
+    ]
+
+
+def test_compare_moves_exits_0_only_when_every_definition_is_identical(tmp_path, monkeypatch):
+    repo, base, head = _two_commits(
+        tmp_path, {"a.py": _W_KEPT, "b.py": _HELD + "        return self._w.k(1)\n"}
+    )
+    monkeypatch.chdir(repo)
+
+    assert compare_moves.main([base, head]) == 0
+
+
+def test_compare_moves_reports_a_method_deleted_beside_an_identical_twin_as_missing(tmp_path):
+    twins = "class W:\n    def m(self):\n        return 1\n\n\nclass V:\n    def m(self):\n        return 1\n"
+    kept = "class W:\n    pass\n\n\nclass V:\n    def m(self):\n        return 1\n"
+    repo, base, head = _two_commits(tmp_path, {"a.py": kept}, base={"a.py": twins})
+
+    result = compare_moves.compare(repo, base, head)
+
+    assert (result.identical, result.missing, result.differing) == (["V.m"], ["W.m"], [])
 
 
 def _guard_tree(tmp_path: Path, files: dict[str, str]) -> tuple[Path, Path]:
