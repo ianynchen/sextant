@@ -1364,7 +1364,7 @@ class BodyReader:
                 held._typed
                 if isinstance(held, _Narrowed)
                 else frame.declared.get(name)
-                or (None if held is None or held is _SELF else _known_type(held, scope))
+                or (None if held is None or held is _SELF else known_type(held, scope))
             )
         members = _classes_of_union(current)
         classes = (
@@ -1808,7 +1808,7 @@ class BodyReader:
         current = decorated
         for callee in reversed(callees):
             current = self._invoke(callee, [current], scope, types=[typed])
-            typed = _known_type(current, scope)
+            typed = known_type(current, scope)
         return current
 
     def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:
@@ -2107,7 +2107,7 @@ class BodyReader:
             # A local name with no written type holds the class of what this body made for it
             # (`sub = web.Application()`), as a call made on the name has that owner.
             made = scope.frame.values.get(node.value.id)
-            held = None if made is None else _known_type(made, scope)
+            held = None if made is None else known_type(made, scope)
         if held is None and _is_dotted(node.value):
             targets = self._targets(node.value, scope)
             if targets is not None and len(targets) == 1 and targets[0].kind in (None, "variable"):
@@ -2535,7 +2535,7 @@ class BodyReader:
             declared = value._typed
             tested = declared
         if declared is None:
-            declared = _known_type(value, scope)
+            declared = known_type(value, scope)
         # What a function of this file declares the value is: it names no owner (the body's
         # returns run, and the resolver follows them), and types only what is read off it.
         hinted = False
@@ -3264,7 +3264,7 @@ class BodyReader:
         """The type of a value the code passes on, where the scanner knows it: the type
         written for the name, else the type of what produced the value."""
         declared = self._declared(node, scope) if isinstance(node, ast.Name) else None
-        found = declared or _known_type(value, scope)
+        found = declared or known_type(value, scope)
         if found is None and value.kind == "lambda" and value.symbol is not None:
             # A function of the module, as the callable it is (`type_solving`).
             return function_type(self._project_return(str(value.symbol)))
@@ -3284,7 +3284,7 @@ class BodyReader:
         name = _ASYNC_NEXT if asynchronous else _NEXT
         element = self._invoke(self._on_value(iterator, name, scope), [], scope)
         if asynchronous and element.source is not None:
-            self._await_type(element.source, scope)
+            self._await_type(element.source, scope, step=True)
         return element
 
     def _awaited_call(self, result: int, written: int, scope: Scope) -> None:
@@ -3320,7 +3320,7 @@ class BodyReader:
         self._await_type(result.source, scope)
         return result
 
-    def _await_type(self, result: int, scope: Scope) -> None:
+    def _await_type(self, result: int, scope: Scope, *, step: bool = False) -> None:
         """The type awaiting the value `result` gives, from written signatures only (U8, and
         `async for`'s step): a written `Awaitable[X]` or `Coroutine[..., X]`'s last argument,
         else what the class's `__await__`, found through its lookup order, writes its
@@ -3328,7 +3328,8 @@ class BodyReader:
         written, the value has none. A call of a library `async def` is not read again: its
         written return is the awaited value (U9). A class that defines no `__await__` keeps its type: it is
         what the `async def` that gave it writes it returns, the facts' reading of `async
-        def`; so does a class whose order is not read, as before."""
+        def`; so does a class whose order is not read, as before, except for `async for`'s
+        `step`, which drops it, as before (review 1, minor 6)."""
         typed = scope.body.returned.get(result)
         if typed is None or result in scope.body.coroutines:
             # An `async def`'s call is already its written return, the awaited value (U9).
@@ -3339,7 +3340,9 @@ class BodyReader:
         else:
             order = self._hierarchy.order(typed.symbol)
             shapes = None if order is None else [self._hierarchy.shape_of(e.symbol) for e in order]
-            if shapes is not None and all(shapes) and any(AWAIT in _members(s) for s in shapes):
+            if step and (shapes is None or not all(shapes)):
+                awaited = None
+            elif shapes is not None and all(shapes) and any(AWAIT in _members(s) for s in shapes):
                 found = self._returns_on(typed, AWAIT, [], [], unpacked=False)
                 awaited = (
                     found.arguments[-1]
@@ -3572,7 +3575,7 @@ class BodyReader:
         read from another module-level name of this file (`alias = module`) has that name's
         type, settled by the same readings."""
         typed = _type_of(value, scope)
-        known = _known_type(value, scope)
+        known = known_type(value, scope)
         if isinstance(typed, str) and known is not None and known.symbol == typed:
             # A generic instance keeps its type arguments (`_lru_cache_wrapper[Session]`): a
             # call on the name fills the class's type variables with them.
@@ -3673,7 +3676,7 @@ def _members(shape: ClassShape | None) -> frozenset[str]:
     return frozenset() if shape is None else shape.members
 
 
-def _known_type(value: CallArgument, scope: Scope) -> TypeRef | None:
+def known_type(value: CallArgument, scope: Scope) -> TypeRef | None:
     """The whole type of a value this body made, type arguments and all: a constructed
     object's, a library call result's, or a tuple part's. None for any other value."""
     if isinstance(value, _Part):
@@ -3691,7 +3694,7 @@ def _parts(value: CallArgument, targets: list[ast.expr], scope: Scope) -> list[T
     """The types a tuple target's names take by position: those of a `tuple[A, B]` of as
     many parts. None where the value's type says no arity (`tuple[A, ...]`, a list) or a
     name is starred."""
-    typed = _known_type(value, scope)
+    typed = known_type(value, scope)
     if typed is None and value.kind == "unresolved" and value.source is not None:
         typed = scope.body.declared.get(value.source)
     if (

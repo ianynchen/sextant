@@ -47,11 +47,11 @@ from sextant.ingress.extract.python.calls import (
     ModuleType,
     ParameterValues,
     Scope,
-    _known_type,
     arms,
     dict_construction,
     function_type,
     is_stub_body,
+    known_type,
     own_return_type,
 )
 from sextant.ingress.extract.python.imports import (
@@ -637,7 +637,7 @@ class _Writer(BodyReader):
             # The type the decorators' written signatures give what the name holds
             # (`functools/_lru_cache_wrapper[Session]`, U4): another file's call of the name
             # reads its `__call__`.
-            held = _known_type(applied, scope)
+            held = known_type(applied, scope)
             self._symbol(
                 descriptor,
                 ConstructKind.FIELD,

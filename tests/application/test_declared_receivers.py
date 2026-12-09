@@ -1861,3 +1861,33 @@ def test_overloads_keep_the_type_arguments_they_agree_on(tmp_path: Path):
     )
     assert _owners(workspace, "app/a/Client#run(sig_dd69782a).", "send_json") == ["wslib/Response#"]
     workspace.close()
+
+
+_UNREAD_STEP = {
+    "unread/__init__.py": "from missingdist import Base\n"
+    "class Item(Base):\n    def go(self) -> int: ...\n"
+    "class Stream:\n"
+    "    def __aiter__(self) -> 'Stream': ...\n"
+    "    def __anext__(self) -> Item: ...\n",
+    "unread/py.typed": "",
+}
+
+
+def test_an_async_for_element_whose_order_is_not_read_has_no_scanner_type(tmp_path: Path):
+    """`async for` awaits what `__anext__` returns: a class whose lookup order is not read
+    (`Item`'s base is in no installed distribution) may define `__await__`, so the scanner
+    writes no owner from it, as before U8 (review 1, minor 6)."""
+    library = _installed(tmp_path / "site", "unread", _UNREAD_STEP)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from unread import Stream\nasync def g(s: Stream):\n    async for v in s:\n"
+            "        v.go()\n"
+        },
+        locked={"unread": "1.0"},
+    )
+    site = _site(workspace, "app/a#g(sig_dd69782a).", "go")
+    (row,) = [r for r in workspace.query("call_sites") if (r["caller"], r["ordinal"]) == site]
+    assert row["owner"] is None
+    workspace.close()
