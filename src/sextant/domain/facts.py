@@ -669,6 +669,11 @@ class CallSiteFact(BaseModel):
     # `else`). An object of a subclass of C fails that test, so a reader puts C back where
     # C has a subclass. Absent elsewhere and on the JVM.
     narrowed_exact: list[str] | None = None
+    # Fact schema 29 (U8, ruled by the user 2026-12-08): on a Python call whose result the code
+    # reads through `await` (`await c.get(u)`), True: the value is what awaiting the result
+    # gives, never the awaitable itself. Absent where the result is not awaited there (it may
+    # be awaited later, through a name), and on the JVM.
+    awaited: bool | None = None
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":

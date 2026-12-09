@@ -26,6 +26,10 @@ _DEPTH = 16
 # The awaitables whose awaited value is their last type argument, as `async for` awaits
 # what `__anext__` returns: the scanner's step and the resolver's alike.
 AWAITABLES = frozenset({"typing/Awaitable#", "typing/Coroutine#"})
+# What an awaitable's written `__await__` returns: the generator whose return (its third,
+# last argument) is the awaited value (U8, `await`).
+GENERATOR = "typing/Generator#"
+AWAIT = "__await__"
 
 # What the overload choice reads of an argument (`argument_value`), for the scanner's library
 # calls and the resolver's header methods alike (U1): the call-argument kinds that state a

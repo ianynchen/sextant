@@ -1621,6 +1621,14 @@ above:
   written even where one class is left, and the call names no owner. An object of a subclass of
   C fails such a test, so a reader puts C back where the facts hold a subclass of C. In the
   test's own body the receiver is exactly C (the owner). Absent elsewhere and on the JVM.
+- **`awaited`** (fact schema 29, U8, ruled by the user 2026-12-08): `true` on a Python call whose
+  result the code reads through `await` (`await c.get(u)`, `(await f()).x()`): the value is
+  what awaiting the result gives, read from written signatures (the third argument of the
+  `Generator` the class's `__await__` writes; `Awaitable[X]`'s and `Coroutine[..., X]`'s `X`),
+  never the awaitable itself. A value the scanner types itself is typed so. Absent where the
+  result is not awaited at the call (it may be awaited later, through a name: `t = f()`, then
+  `await t`), and on the JVM. An `async def`'s call is read as its written return, so a class
+  with no `__await__` is the awaited value as it is.
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

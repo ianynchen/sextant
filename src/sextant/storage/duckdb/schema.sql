@@ -1483,7 +1483,10 @@ SELECT document_id,
        payload ->> 'narrowed'                  AS narrowed,
        -- Fact schema 29 (U7): the classes an exact-type test ruled out of `narrowed`; a JSON
        -- list, NULL elsewhere and on the JVM.
-       payload ->> 'narrowed_exact'            AS narrowed_exact
+       payload ->> 'narrowed_exact'            AS narrowed_exact,
+       -- Fact schema 29 (U8): TRUE where the code reads the call's result through `await`;
+       -- NULL elsewhere and on the JVM.
+       (payload ->> 'awaited')::BOOLEAN        AS awaited
 FROM raw_facts WHERE kind = 'call_site'
   AND document_id IN (SELECT document_id FROM selected_documents);
 

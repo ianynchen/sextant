@@ -174,6 +174,7 @@ from sextant.domain.type_solving import (
     AWAITABLES,
     CALLABLE_TYPE,
     CALLABLE_TYPES,
+    GENERATOR,
     UNKNOWN_VALUE,
     argument_value,
     bind_arguments,
@@ -6494,6 +6495,36 @@ class _Walk:
     def _value(
         self, method: str, value: int, trail: _Trail, frames: "_Frames"
     ) -> tuple[_Reached, ...]:
+        """Where a value in `method` came from (`_produced`); for the type reader, a value the
+        code reads through `await` (its producing call `awaited`, U8) is what awaiting it
+        gives (`_awaited`)."""
+        reached = self._produced(method, value, trail, frames)
+        producers = self._index.producers.get((method, value), ())
+        row = self._index.sites.get((method, min(producers))) if producers else None
+        if not self._declared_types or row is None or not row.get("awaited"):
+            return reached
+        return tuple((path, one) for path, answer in reached for one in self._awaited(row, answer))
+
+    def _awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
+        """What `await` gives on `answer`, from written signatures only (U8): what the
+        class's `__await__`, found through its lookup order and headers, writes its
+        `Generator` to return (`typing.Awaitable[X]`'s and `Coroutine[..., X]`'s is their
+        `X`), its type variables filled by the answer's type arguments. Never the awaitable
+        class itself: where no such type is written, no type (`not_readable`). A class that defines no
+        `__await__` is what the `async def` that gave it writes it returns (the facts'
+        reading of `async def`): it stays, as does a class whose order is not read."""
+        owner = bound_owner(answer)
+        if answer.kind != LITERAL or owner is None or answer.class_object:
+            return (answer,)
+        if self._awaitable(owner) is not True:
+            return (answer,)
+        return self._declared_answers(
+            {**row, "name": _AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
+        ) or (_unresolved(NOT_READABLE),)
+
+    def _produced(
+        self, method: str, value: int, trail: _Trail, frames: "_Frames"
+    ) -> tuple[_Reached, ...]:
         """Where a value in `method` came from.
 
         `returned_by` first: the edge names the callee and stops there, as §1a does ("a
@@ -7429,9 +7460,12 @@ class _Walk:
         if written is None or body is None:
             return ()
         held = written.get("arguments") or []
-        if name == _ANEXT and written.get("symbol") in AWAITABLES and held:
+        if (name == _ANEXT and written.get("symbol") in AWAITABLES and held) or (
+            name == _AWAIT and written.get("symbol") == GENERATOR and len(held) == 3
+        ):
             # `async for` awaits what `__anext__` returns: the element is the awaited type,
-            # as the scanner reads the step (`calls._step`).
+            # as the scanner reads the step (`calls._await_type`); `await` gives what
+            # `__await__`'s generator returns, its last argument (U8, `_awaited`).
             written = held[-1]
         decorated = f"{owner_of(body)}{name}."
         if decorated in self._index.static_fields and not self._keeps_type(decorated):
@@ -8435,9 +8469,11 @@ class _Walk:
             _same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
         ):
             return matches[0][1]
-        return self._one_class([returns for _, returns in matches])
+        return self._one_class([returns for _, returns in matches], bool(row.get("awaited")))
 
-    def _one_class(self, returns: list[Mapping[str, Any] | None]) -> Mapping[str, Any] | None:
+    def _one_class(
+        self, returns: list[Mapping[str, Any] | None], awaited: bool = False
+    ) -> Mapping[str, Any] | None:
         """The class every overload left returns, its type arguments open where they differ
         (`datetime.now(tz=tz)`: a `datetime[None]` or a `datetime[tzinfo]` is a `datetime`):
         each one is that class, and the class decides dispatch. None where two classes are
@@ -8450,7 +8486,8 @@ class _Walk:
             not isinstance(symbol, str)
             or symbol == _UNION
             or not is_type_descriptor(symbol)
-            or self._awaitable(symbol) is not False
+            or (awaitable := self._awaitable(symbol)) is None
+            or (awaitable and not awaited)
         ):
             return None
         return {
@@ -8460,15 +8497,23 @@ class _Walk:
 
     def _awaitable(self, owner: str) -> bool | None:
         """Whether `await` runs on an `owner`: a type of its lookup order is one of
-        `type_solving.AWAITABLES` or lists `__await__`; None where the order is not all read.
-        The facts do not say a call is awaited, so an awaitable class is no one-class answer
-        (`await session.ws_connect(...)` is the response, never the manager; fix round 5)."""
-        assert self._index.dispatch is not None
-        order, unread = self._index.dispatch.order_through_headers(owner)
-        if unread is not None or owner not in self._index.header_bodies:
+        `type_solving.AWAITABLES` or lists or defines `__await__`; None where the order is not
+        all read (a header with no body read, a parent not read). An awaitable class is never
+        what an awaited call gives (`_awaited`, U8), nor a one-class answer for a call that is
+        not awaited (`_one_class`; fix round 5)."""
+        dispatch = self._index.dispatch
+        assert dispatch is not None
+        order, unread = dispatch.order_through_headers(owner)
+        if unread is not None or any(
+            type_ not in self._index.header_bodies and type_ not in dispatch.scanned
+            for type_ in order
+        ):
             return None
         return any(
-            type_ in AWAITABLES or (type_, _AWAIT) in self._index.header_methods for type_ in order
+            type_ in AWAITABLES
+            or (type_, _AWAIT) in self._index.header_methods
+            or _AWAIT in dispatch.declared_names.get(type_, ())
+            for type_ in order
         )
 
     def _mapping(self, owner: str) -> dict[str, dict[str, Mapping[str, Any]]] | None:

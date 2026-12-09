@@ -1661,3 +1661,92 @@ def test_iterating_a_list_gives_its_element_type(tmp_path: Path):
     workspace = _resolved(tmp_path, {"a.py": _HANDLED, "b.py": _HOLDING})
     assert _owners(workspace, _HOLDER + "each(sig_dd69782a).", "get") == ["app/a/Model#"]
     workspace.close()
+
+
+# -- `await` (U8, ruled by the user 2026-12-08) ---------------------------------------------
+
+# A library's written awaitable: `get` returns a context manager whose `__await__` gives a
+# `Resp` (the shape of aiohttp's `_RequestContextManager`); `fetch` is an `async def`.
+_AWAITING = {
+    "awlib/__init__.py": "from typing import Any, Generator\n"
+    "class Resp:\n    def json(self) -> dict: ...\n"
+    "class Ctx:\n"
+    "    def __await__(self) -> Generator[Any, None, Resp]: ...\n"
+    "    def close(self) -> None: ...\n"
+    "class Client:\n"
+    "    def get(self, url: str) -> Ctx: ...\n"
+    "    async def fetch(self, url: str) -> Resp: ...\n",
+    "awlib/py.typed": "",
+}
+
+
+def _owner_at(workspace, caller: str, name: str) -> list[str]:
+    """The owner the call's facts write, else the owners its receiver binds."""
+    site = _site(workspace, caller, name)
+    (row,) = [r for r in workspace.query("call_sites") if (r["caller"], r["ordinal"]) == site]
+    if row["owner"] is not None:
+        return [str(row["owner"])]
+    return sorted(str(owner) for owner, _, _ in _rows(workspace, site))
+
+
+def test_an_awaited_call_is_what_its_written_await_gives(tmp_path: Path):
+    """U8: `await c.get(u)` is what `Ctx.__await__` writes its generator to return (`Resp`),
+    never the awaitable `Ctx`; `c.get(u)` not awaited stays a `Ctx`; an `async def`'s call,
+    awaited, is its written return; `await loop.run_in_executor(None, make)` is never the
+    `Future` (typeshed's `Callable[[Unpack[_Ts]], _T]` is not solved, so its `_T` is open and
+    the awaited value has no type); `asyncio.create_task(...)` not awaited stays a `Task`.
+    The role of Kotlin `deferred.await()` / Java `future.get()`."""
+    library = _installed(tmp_path / "site", "awlib", _AWAITING)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": _A + "import asyncio\nfrom awlib import Client\n"
+            "def make() -> Session:\n    return Session()\n"
+            "async def job() -> Session:\n    return Session()\n"
+            "async def named(c: Client):\n    r = await c.get('u')\n    r.json()\n"
+            "async def direct(c: Client):\n    (await c.get('u')).json()\n"
+            "async def kept(c: Client):\n    x = c.get('u')\n    x.close()\n"
+            "async def fetched(c: Client):\n    (await c.fetch('u')).json()\n"
+            "async def ran():\n"
+            "    loop = asyncio.get_running_loop()\n"
+            "    (await loop.run_in_executor(None, make)).get('u')\n"
+            "async def tasked():\n    t = asyncio.create_task(job())\n    t.cancel()\n"
+        },
+        locked={"awlib": "1.0"},
+    )
+    resp = "awlib/Resp#"
+    assert _owner_at(workspace, "app/a#named(sig_dd69782a).", "json") == [resp]
+    assert _owner_at(workspace, "app/a#direct(sig_dd69782a).", "json") == [resp]
+    assert _owner_at(workspace, "app/a#kept(sig_dd69782a).", "close") == ["awlib/Ctx#"]
+    assert _owner_at(workspace, "app/a#fetched(sig_dd69782a).", "json") == [resp]
+    assert "_asyncio/Future#" not in _owner_at(workspace, "app/a#ran(sig_dd69782a).", "get")
+    assert _owner_at(workspace, "app/a#tasked(sig_dd69782a).", "cancel") == ["_asyncio/Task#"]
+    workspace.close()
+
+
+def test_an_awaited_project_method_returning_a_future_is_never_the_future(tmp_path: Path):
+    """U8, the HA `await hass.async_add_executor_job(f)` shape: `run_job` is written
+    `-> asyncio.Future[T]`, its `T` filled by the same file's `make`'s `-> Session` (A5);
+    awaited, the call is
+    what `Future.__await__` gives, a `Session`, never the `Future`. An awaitable whose awaited
+    type nothing fills gives no owner. An awaited `async def` stays its written return."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "import asyncio\nfrom typing import Callable\n"
+            "async def job() -> Session:\n    return Session()\n"
+            "class Hub:\n"
+            "    def run_job[T](self, target: Callable[..., T]) -> asyncio.Future[T]:\n"
+            "        return asyncio.get_running_loop().run_in_executor(None, target)\n",
+            "b.py": "from app.a import Hub, Session, job\n"
+            "def make() -> Session:\n    return Session()\n"
+            "async def g(h: Hub):\n    (await h.run_job(make)).get('u')\n"
+            "async def k(h: Hub, f):\n    (await h.run_job(f)).get('u')\n"
+            "async def m():\n    (await job()).get('u')\n",
+        },
+    )
+    assert _owner_at(workspace, _G, "get") == [_SESSION]
+    assert "_asyncio/Future#" not in _owner_at(workspace, "app/b#k(sig_dd69782a).", "get")
+    assert _owner_at(workspace, "app/b#m(sig_dd69782a).", "get") == [_SESSION]
+    workspace.close()

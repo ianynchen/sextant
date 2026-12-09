@@ -94,7 +94,13 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
-from sextant.domain.type_solving import AWAITABLES, CALLABLE_TYPE, solve_type_variables
+from sextant.domain.type_solving import (
+    AWAIT,
+    AWAITABLES,
+    CALLABLE_TYPE,
+    GENERATOR,
+    solve_type_variables,
+)
 from sextant.ingress.extract.python.flow import Flow
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -2727,7 +2733,11 @@ class BodyReader:
             scope.flow.join(ends_at)
             return _merge(values)
         if isinstance(node, ast.Await):
-            return self._value(node.value, scope)
+            written = len(self.facts)
+            awaited = self._value(node.value, scope)
+            if isinstance(node.value, ast.Call) and awaited.source is not None:
+                self._awaited_call(awaited.source, written, scope)
+            return awaited
         if isinstance(node, ast.Yield):
             # What the generator hands out (N10); the expression's own value is what the
             # caller sends back in, which no fact names.
@@ -3253,18 +3263,50 @@ class BodyReader:
         `__anext__` returns, so the element has the awaited type."""
         name = _ASYNC_NEXT if asynchronous else _NEXT
         element = self._invoke(self._on_value(iterator, name, scope), [], scope)
-        typed = None if element.source is None else scope.body.returned.get(element.source)
         if asynchronous and element.source is not None:
-            awaited = (
-                typed.arguments[-1]
-                if typed is not None and typed.symbol in AWAITABLES and typed.arguments
-                else None
-            )
-            if awaited is None:
-                scope.body.returned.pop(element.source, None)
-            else:
-                scope.body.returned[element.source] = awaited
+            self._await_type(element.source, scope)
         return element
+
+    def _awaited_call(self, result: int, written: int, scope: Scope) -> None:
+        """`await f()` (U8): the call that gave `result` is marked `awaited` (D00 §5), and the
+        value has the awaited type (`_await_type`)."""
+        for at in range(len(self.facts) - 1, written - 1, -1):
+            site = self.facts[at]
+            if isinstance(site, CallSiteFact) and site.result == result:
+                self.facts[at] = site.model_copy(update={"awaited": True})
+                self._await_type(result, scope)
+                return
+
+    def _await_type(self, result: int, scope: Scope) -> None:
+        """The type awaiting the value `result` gives, from written signatures only (U8, and
+        `async for`'s step): a written `Awaitable[X]` or `Coroutine[..., X]`'s last argument,
+        else what the class's `__await__`, found through its lookup order, writes its
+        `Generator` to return. Never the awaitable class itself: where no such type is
+        written, the value has none. A class that defines no `__await__` keeps its type: it is
+        what the `async def` that gave it writes it returns, the facts' reading of `async
+        def`; so does a class whose order is not read, as before."""
+        typed = scope.body.returned.get(result)
+        if typed is None:
+            return
+        awaited: TypeRef | None = typed
+        if typed.symbol in AWAITABLES:
+            awaited = typed.arguments[-1] if typed.arguments else None
+        else:
+            order = self._hierarchy.order(typed.symbol)
+            shapes = None if order is None else [self._hierarchy.shape_of(e.symbol) for e in order]
+            if shapes is not None and all(shapes) and any(AWAIT in _members(s) for s in shapes):
+                found = self._returns_on(typed, AWAIT, [], [], unpacked=False)
+                awaited = (
+                    found.arguments[-1]
+                    if isinstance(found, TypeRef)
+                    and found.symbol == GENERATOR
+                    and len(found.arguments) == 3
+                    else None
+                )
+        if awaited is None:
+            scope.body.returned.pop(result, None)
+        else:
+            scope.body.returned[result] = awaited
 
     def _protocol(self, value: CallArgument, name: str, node: ast.expr, scope: Scope) -> Callee:
         """A protocol method Python looks up on the value's type. A class's own type is its
