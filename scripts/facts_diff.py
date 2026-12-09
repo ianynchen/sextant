@@ -35,6 +35,9 @@ import duckdb
 _REPO = Path(__file__).resolve().parent.parent
 _JAR = Path("sextant") / "extractor-jvm" / "sextant-extractor.jar"
 _DATABASE = "workspace.duckdb"
+# What DuckDB may hold while it compares two databases; past it, it spills to disk. Measured on
+# Home Assistant's 3.2 GB workspace: 1 GB is enough (1.25 GB peak, 12 s), 512 MB is not.
+_DUCKDB_MEMORY = "2GB"
 # The columns that hold a digest of Sextant's own code (`resources.code_identity`, OI-325): the
 # key a re-run reuses a resolve or a scanned document by. Two trees differ there by design,
 # whatever they derive, so these alone are not compared.
@@ -76,10 +79,11 @@ def _analyze(src: Path, repo: Path, workspace: Path | None) -> str | None:
     return None if done.returncode == 0 else (done.stdout + done.stderr)[-2000:]
 
 
-def _facts(root: Path) -> dict[str, bytes]:
-    """Each facts file under `root`, by its path there."""
+def _facts(root: Path) -> dict[str, Path]:
+    """Each facts file under `root`, by its path there. Read one pair at a time when compared,
+    so no repository's facts are held whole."""
     return {
-        path.relative_to(root).as_posix(): path.read_bytes()
+        path.relative_to(root).as_posix(): path
         for path in root.rglob("*.jsonl")
         if "facts" in path.relative_to(root).parts
     }
@@ -100,9 +104,13 @@ def _columns(connection: duckdb.DuckDBPyConnection, database: str) -> dict[str, 
 def _table_differences(old: Path, new: Path) -> list[tuple[str, str]]:
     """Each table of two workspace databases that differs, with what shows it: a row one side
     holds and the other does not, every column but a code digest, rows in any order. DuckDB
-    compares one table at a time (`EXCEPT ALL` both ways), so no table is held here."""
+    compares one table at a time (`EXCEPT ALL` both ways), so no table is held here, within
+    `_DUCKDB_MEMORY`, spilling past it into a folder beside the old database."""
     found = []
     with duckdb.connect() as connection:
+        connection.execute(f"SET memory_limit = '{_DUCKDB_MEMORY}'")
+        spill = str(old.parent / "duckdb-spill").replace("'", "''")
+        connection.execute(f"SET temp_directory = '{spill}'")
         for name, database in (("older", old), ("newer", new)):
             path = str(database).replace("'", "''")
             connection.execute(f"ATTACH '{path}' AS {name} (READ_ONLY)")
@@ -132,14 +140,18 @@ def _table_differences(old: Path, new: Path) -> list[tuple[str, str]]:
 
 
 def _results(root: Path) -> dict[str, bytes | Path]:
-    """The facts files one analysis wrote under `root`, read, and its workspace database, by
-    its path: the database is compared where it lies, one table at a time."""
+    """The facts files and the workspace database one analysis wrote under `root`, each by
+    its path: each is compared where it lies."""
     database = root / _DATABASE
     return {**_facts(root), **({_DATABASE: database} if database.is_file() else {})}
 
 
+def _read(held: bytes | Path) -> bytes:
+    return held.read_bytes() if isinstance(held, Path) else held
+
+
 def _set_aside(found: dict[str, bytes | Path], folder: Path) -> dict[str, bytes | Path]:
-    """`found`, each database in it moved under `folder`, at its name there."""
+    """`found`, each file in it moved under `folder`, at its name there."""
     moved: dict[str, bytes | Path] = {}
     for name, value in found.items():
         if isinstance(value, Path):
@@ -193,7 +205,7 @@ def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[s
     succeeded and wrote no facts file, so that there is nothing to compare."""
     old, old_failure = _one_side(old_src, repo, scratch)
     # Both sides analyse at the same paths, which the facts and tables hold; so the old side's
-    # databases are moved aside before the new side's run empties those paths.
+    # files are moved aside before the new side's run empties those paths.
     old = _set_aside(old, scratch / "old")
     new, new_failure = _one_side(new_src, repo, scratch)
     for missing, written in (
@@ -224,13 +236,15 @@ def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[s
     ]
     for name in sorted(old.keys() & new.keys()):
         one, other = old[name], new[name]
-        if isinstance(one, Path) and isinstance(other, Path):
+        if name.endswith(_DATABASE) and isinstance(one, Path) and isinstance(other, Path):
             found += [
                 f"{repo}: {name}/{table} differs at {shown}"
                 for table, shown in _table_differences(one, other)
             ]
-        elif one != other:
-            found.append(f"{repo}: {name} differs at {_first_difference(one, other)}")
+            continue
+        old_bytes, new_bytes = _read(one), _read(other)
+        if old_bytes != new_bytes:
+            found.append(f"{repo}: {name} differs at {_first_difference(old_bytes, new_bytes)}")
     return ("differs" if found else "same"), found
 
 
