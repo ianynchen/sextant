@@ -357,7 +357,13 @@ class Libraries:
             return None
         if target.member is None:
             submodule = f"{target.module}/{name}" if target.module else name
-            if self._source(submodule) is not None:
+            # The package's own binding of the name is its attribute: a `def retry` in
+            # `tenacity/__init__.py` overwrites the submodule `retry` its imports set
+            # (Python's import semantics). The submodule is the name only where the package
+            # binds none.
+            table = self._table(target.module) if target.module else None
+            bound = table is not None and name in table.names
+            if not bound and self._source(submodule) is not None:
                 return (Target(submodule),)
             return self._defining(target.module, name, set()) or None
         if self._is_class(target.module, target.member):

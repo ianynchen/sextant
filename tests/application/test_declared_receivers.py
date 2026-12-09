@@ -915,9 +915,11 @@ def test_another_files_call_of_a_library_decorated_name_keeps_the_return(tmp_pat
     workspace.close()
 
 
-# tenacity's own written signatures (9.x `tenacity/__init__.py`), the parts a call reads.
+# tenacity's own written signatures (9.x `tenacity/__init__.py`), the parts a call reads; its
+# `__init__` imports from its submodule `retry` before it defines `def retry`.
 _TENACITY = {
-    "tenacity/__init__.py": "import typing as t\n"
+    "tenacity/retry.py": "class retry_base:\n    pass\n",
+    "tenacity/__init__.py": "import typing as t\nfrom .retry import retry_base\n"
     "P = t.ParamSpec('P')\nR = t.TypeVar('R')\n"
     "class stop_after_attempt:\n    def __init__(self, max_attempt_number: int) -> None: ...\n"
     "class _RetryDecorated(t.Protocol[P, R]):\n"

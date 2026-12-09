@@ -171,6 +171,43 @@ def test_a_reexported_class_named_as_a_package_in_another_case_is_the_class(tmp_
     assert handler.signature.parameters[0].type.symbol == "slackish/app/app/App#"
 
 
+def test_a_name_the_package_binds_is_its_attribute_not_the_submodule(tmp_path: Path):
+    """`from tenacity import retry`: `tenacity/__init__.py` imports from its submodule
+    `retry` and then defines `def retry`, which overwrites the submodule attribute Python set
+    (Python's import semantics): the name is the function. A package that binds no such name
+    (`from waitish import wait`, no binding of `wait`) or binds the submodule itself
+    (`from . import stop`) gives the submodule."""
+    retryish = _install(
+        tmp_path / "site",
+        "retryish",
+        "1.0.0",
+        {
+            "retryish/__init__.py": "from .retry import retry_base\nfrom . import stop\n"
+            "def retry(*a):\n    return a\n",
+            "retryish/retry.py": "class retry_base:\n    pass\n",
+            "retryish/stop.py": "def never():\n    return 1\n",
+            "retryish/wait.py": "def fixed():\n    return 1\n",
+            "retryish/py.typed": "",
+        },
+    )
+
+    _, tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "from retryish import retry, stop, wait\n"
+            "def run():\n    retry(1)\n    stop.never()\n    wait.fixed()\n"
+        },
+        (retryish,),
+    )
+
+    calls = [(s.target.owner, s.target.name) for s in _sites(tree, "app/main#run")]
+    assert calls == [
+        ("retryish#", "retry"),
+        ("retryish/stop#", "never"),
+        ("retryish/wait#", "fixed"),
+    ]
+
+
 def test_uninstalled_library_has_no_symbols_and_is_reported(tmp_path: Path):
     """A declared library missing from the environment gives no symbols, so the name
     stays as its import line writes it, and the detector says why."""
