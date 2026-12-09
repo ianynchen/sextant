@@ -310,7 +310,7 @@ def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
             return (((), ()),)
         return walk._entered_window(following[method], 0)
 
-    walk._window = window  # type: ignore[method-assign]
+    walk.windows._window = window  # type: ignore[method-assign]
     assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
     assert not walk._windows.held
     assert walk._entered_window("h3", 0) == (((), ()),)
@@ -352,7 +352,7 @@ def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
             )
         )
 
-    walk._window = window  # type: ignore[method-assign]
+    walk.windows._window = window  # type: ignore[method-assign]
     walk._computes = 0
     assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
     assert read[0] <= values.WALK_BUDGET

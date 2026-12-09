@@ -77,11 +77,11 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
 3. **Enumerable is exact.** Members that are written constants give one path each. A set that
    cannot be listed gives ONE `unresolved`, stated, never dropped and never guessed.
 4. **No model of a library method's semantics.** Nothing knows what `substring`, `trim` or
-   `format` does. `x` merged with `f(x)` answers the root `x`, `inexact` (`values.py:4137-4150`;
+   `format` does. `x` merged with `f(x)` answers the root `x`, `inexact` (`_merged`, the value walk;
    `TV:3346`). The declared exceptions are data: `identified_by` entries in
    `catalogs/value-models/` (which argument of a producing call carries the value).
 5. **A call on a branch is not a call on every path.** One branch call gives two exact rows;
-   two or more make every row `partial` (`values.py:3505-3535`; `TV:6364`, `TV:6382`).
+   two or more make every row `partial` (`Flow.paths`; `TV:6364`, `TV:6382`).
 6. **A field is read per object and per write** (`TV:4428`, `TV:4441`).
 7. **A value handed to code we do not have `escapes`.** An immutable value (a string) is never
    a hand-off (`TV:5562`, `TV:5599`). In Python too (ruled 2026-11-26): a parameter written
@@ -172,7 +172,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
 
 | Scenario | Answer | Evidence |
 |---|---|---|
-| A value built in a loop | `not_readable`; the facts carry no "this was a loop" claim | rule at `values.py:4337-4341`; **no test** |
+| A value built in a loop | `not_readable`; the facts carry no "this was a loop" claim | rule at `_enumerated` (the value walk); **no test** |
 | A setter after the use, in the same loop | two rows: unset `resolved`, set `partial` | `TV:6581` |
 | A comprehension | recorded as a loop (flow only) | `tests/ingress/extract/python/test_flow.py:303` |
 
@@ -427,7 +427,7 @@ table; they are ruled and built now (rows in "Lists and arrays" and "Constants a
 ## Known disagreements in the code's own text
 
 - `values.py:38-43` says "There is no cap"; `values.py:349-371` defines three caps.
-- `values.py:5463-5466` says an environment read's default is never read;
+- `_environment_read`'s docstring (the value walk) says an environment read's default is never read;
   `tests/application/test_environment_reads.py:1-4` says it renders as `${KEY:-default}`.
 - A hand-off into a library named in `extract_libraries` is stated as followed
   (`docs/superpowers/specs/2026-11-02-per-path-truth-design.md` rule 1); no walk-level test
