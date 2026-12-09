@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import Any
 
 from sextant.application.resolve.value_index import BOOL, INT, STRING, Answer, _Trail
@@ -293,6 +294,52 @@ class Binding:
 
     path: tuple[str, ...]
     slots: dict[int | str, Answer]
+
+
+@dataclass(frozen=True)
+class Producer:
+    """Where one path of the producer reader ENDED (`producers_of`).
+
+    `caller` and `ordinal` name the call site, which is a site's identity everywhere in D01,
+    and `identity` is the declared `(owner, method)` it matched. A path that ends anywhere
+    else leaves all three None and says where in exactly one of the other two:
+
+    * `reason` — one of §1d's reasons and nothing else (`external`, `no_writer`, …), where
+      the path ends unresolved;
+    * `ended_at` — the `Answer` itself, where the path ends at a value the code states
+      (`literal`, `expression`, `absent`): not a call anyone built, and kept whole so a
+      literal end still carries its literal.
+
+    `parameter` says which parameter a path ended at, beside an `external` reason or alone
+    where the reader asked the walk to stop there (`stop_at_parameters_of`).
+    """
+
+    caller: str | None = None
+    ordinal: int | None = None
+    identity: tuple[str, str] | None = None
+    reason: str | None = None
+    ended_at: Answer | None = None
+    # Set only by a reader walking ALONG RECEIVERS (`producers_of(..., along_receivers=True)`):
+    # every declared call of the chain that built the value, `(caller, ordinal)`, ROOT FIRST
+    # and ending at `caller`/`ordinal` — across methods, in the path's own calling contexts.
+    # `rooted` says the first one is a call on no receiver at all (a static factory), so the
+    # chain is whole; False where its first call's receiver is something the walk could not
+    # follow to another declared call.
+    chain: tuple[tuple[str, int], ...] = ()
+    rooted: bool = False
+    # A branch was passed through on the way (`_Walk._passed_through`): the chain is the
+    # shared receiver's, and which of the branch's own calls ran is not known.
+    inexact: bool = False
+    # The parameter a path ENDED at, `(method symbol, parameter index)`: one nothing in the
+    # module calls (with `reason` `external`), or one of a method the reader named in
+    # `stop_at_parameters_of` (with no reason — the path ended where it was asked to). After
+    # a lambda's capture crossing, the method named is the CAPTURING method, never the body.
+    # None everywhere else.
+    parameter: tuple[str, int] | None = None
+    # The library call an `external` path ended at, `(method, ordinal)` (`Answer.made_by`).
+    # Outside equality: two paths ending `external` at two library calls are still one end
+    # to every reader that deduplicates them, as before it existed.
+    made_by: tuple[str, int] | None = dataclass_field(default=None, compare=False)
 
 
 # The method a body-level `lambda` or nested function is named after where that method is a

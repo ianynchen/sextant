@@ -33,6 +33,21 @@ _RESOLVE = Path(sextant.application.resolve.__file__).parent
 _WALK_CLASSES = frozenset({"_Walk", "Walk"})
 
 
+def _names_the_walk(argument: ast.arg) -> bool:
+    """Whether a parameter is typed as the walk (`walk: _Walk`, `walk: "_Walk"`)."""
+    annotation = argument.annotation
+    named = (
+        annotation.id
+        if isinstance(annotation, ast.Name)
+        else annotation.attr
+        if isinstance(annotation, ast.Attribute)
+        else annotation.value
+        if isinstance(annotation, ast.Constant)
+        else None
+    )
+    return named in _WALK_CLASSES
+
+
 def _takes_the_walk(tree: ast.Module) -> bool:
     """Whether the module defines a method of the walk, or a function with a parameter typed
     as the walk (`walk: _Walk`)."""
@@ -41,19 +56,27 @@ def _takes_the_walk(tree: ast.Module) -> bool:
             return True
         if isinstance(node, ast.FunctionDef):
             for argument in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
-                annotation = argument.annotation
-                named = (
-                    annotation.id
-                    if isinstance(annotation, ast.Name)
-                    else annotation.attr
-                    if isinstance(annotation, ast.Attribute)
-                    else annotation.value
-                    if isinstance(annotation, ast.Constant)
-                    else None
-                )
-                if named in _WALK_CLASSES:
+                if _names_the_walk(argument):
                     return True
     return False
+
+
+def _walk_classes(trees: dict[str, ast.Module]) -> frozenset[str]:
+    """`_Walk`, and each class built with the walk it serves (`__init__(self, walk: _Walk)`):
+    a collaborator of the walk, whose methods are walk code as `_Walk`'s are."""
+    found = set(_WALK_CLASSES)
+    for tree in trees.values():
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for member in node.body:
+                if (
+                    isinstance(member, ast.FunctionDef)
+                    and member.name == "__init__"
+                    and any(_names_the_walk(argument) for argument in member.args.args[1:])
+                ):
+                    found.add(node.name)
+    return frozenset(found)
 
 
 def _key(path: Path) -> str:
@@ -258,8 +281,10 @@ def _named(
 def _reached_from_the_walk(
     trees: dict[str, ast.Module], functions: dict[tuple[str, str], ast.FunctionDef]
 ) -> set[tuple[str, str]]:
-    """`_Walk`'s methods, and every function they reach by name, short of a walk start."""
-    pending = [key for key in functions if key[1].split(".")[0] in _WALK_CLASSES]
+    """The methods of `_Walk` and of its collaborators, and every function they reach by name,
+    short of a walk start."""
+    walk_classes = _walk_classes(trees)
+    pending = [key for key in functions if key[1].split(".")[0] in walk_classes]
     seen = set(pending)
     while pending:
         key = pending.pop()
@@ -268,6 +293,22 @@ def _reached_from_the_walk(
                 seen.add(one)
                 pending.append(one)
     return seen
+
+
+def test_a_collaborator_built_with_the_walk_is_checked_as_walk_code(monkeypatch):
+    """A class built with the walk it serves (`__init__(self, walk: "_Walk")`, a part of the
+    walk split out of `_Walk`) is walk code: its methods are checked as `_Walk`'s are."""
+    tree = ast.parse(
+        "class Part:\n"
+        '    def __init__(self, walk: "_Walk") -> None:\n'
+        "        self._walk = walk\n\n"
+        "    def read(self):\n"
+        "        return self._index.callers\n"
+    )
+    monkeypatch.setitem(_MODULES, "value_walk.part", "value_walk/part.py")
+    trees = {"value_walk.part": tree}
+
+    assert ("value_walk.part", "Part.read") in _reached_from_the_walk(trees, _functions(trees))
 
 
 def _deps_slot(function: ast.FunctionDef) -> int | None:
@@ -314,11 +355,12 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
     trees = _trees()
     functions = _functions(trees)
     walk_init = functions[("values", "_Walk.__init__")]
+    walk_classes = _walk_classes(trees)
     missing = []
     for key in sorted(_reached_from_the_walk(trees, functions)):
         module, name = key
         function = functions[key]
-        in_walk = name.startswith("_Walk.")
+        in_walk = name.split(".")[0] in walk_classes
         imported = {**_imported(trees[module], module), **_imported(function, module)}
         # A function named under another name in this body (`start = producer_paths`).
         aliases = {

@@ -129,8 +129,7 @@ work that takes under a millisecond.
 import json
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, replace
-from dataclasses import field as dataclass_field
+from dataclasses import replace
 from itertools import product
 from typing import Any, cast
 
@@ -146,7 +145,6 @@ from sextant.application.resolve.value_index import (
     _GUARDS,
     _INIT,
     _UNPACKED_SEQUENCE,
-    _YIELDS,
     ABSENT,
     EXPRESSION,
     LITERAL,
@@ -184,6 +182,7 @@ from sextant.application.resolve.value_walk.guards import (
     _taken,
     _truth,
 )
+from sextant.application.resolve.value_walk.identity import CallIdentity
 from sextant.application.resolve.value_walk.index_build import (
     cached_value_index,
     reset_value_index,
@@ -248,7 +247,6 @@ from sextant.application.resolve.value_walk.terms import (
     _FILLED_BY,
     _FRAME,
     _FRAMEWORK_CALL,
-    _FROM_RECEIVER,
     _HANDED_TO,
     _HOLE,
     _INHERITED_FORMS,
@@ -268,7 +266,6 @@ from sextant.application.resolve.value_walk.terms import (
     _RETURNS,
     _RETURNS_NEW,
     _RETURNS_RECEIVER,
-    _ROLE,
     _RUNS_THROUGH,
     _SLOT,
     _STATED,
@@ -300,6 +297,7 @@ from sextant.application.resolve.value_walk.terms import (
     Binding,
     Counting,
     Identities,
+    Producer,
     _End,
     _Event,
     _Frames,
@@ -370,6 +368,7 @@ __all__ = [
     "Counting",
     "Flow",
     "Path",
+    "Producer",
     "argument_reference",
     "bind_by_name",
     "cached_value_index",
@@ -410,52 +409,6 @@ WALK_BUDGET = 25_000
 # `non_enumerable`, as past the budget. Corpus max depth in positions, well under the cap: polar 44,
 # dispatch 34, mealie 26, redash 22, apollo-portal 22, ctfd 14.
 DEPTH_CAP = 80
-
-
-@dataclass(frozen=True)
-class Producer:
-    """Where one path of the producer reader ENDED (`producers_of`).
-
-    `caller` and `ordinal` name the call site, which is a site's identity everywhere in D01,
-    and `identity` is the declared `(owner, method)` it matched. A path that ends anywhere
-    else leaves all three None and says where in exactly one of the other two:
-
-    * `reason` — one of §1d's reasons and nothing else (`external`, `no_writer`, …), where
-      the path ends unresolved;
-    * `ended_at` — the `Answer` itself, where the path ends at a value the code states
-      (`literal`, `expression`, `absent`): not a call anyone built, and kept whole so a
-      literal end still carries its literal.
-
-    `parameter` says which parameter a path ended at, beside an `external` reason or alone
-    where the reader asked the walk to stop there (`stop_at_parameters_of`).
-    """
-
-    caller: str | None = None
-    ordinal: int | None = None
-    identity: tuple[str, str] | None = None
-    reason: str | None = None
-    ended_at: Answer | None = None
-    # Set only by a reader walking ALONG RECEIVERS (`producers_of(..., along_receivers=True)`):
-    # every declared call of the chain that built the value, `(caller, ordinal)`, ROOT FIRST
-    # and ending at `caller`/`ordinal` — across methods, in the path's own calling contexts.
-    # `rooted` says the first one is a call on no receiver at all (a static factory), so the
-    # chain is whole; False where its first call's receiver is something the walk could not
-    # follow to another declared call.
-    chain: tuple[tuple[str, int], ...] = ()
-    rooted: bool = False
-    # A branch was passed through on the way (`_Walk._passed_through`): the chain is the
-    # shared receiver's, and which of the branch's own calls ran is not known.
-    inexact: bool = False
-    # The parameter a path ENDED at, `(method symbol, parameter index)`: one nothing in the
-    # module calls (with `reason` `external`), or one of a method the reader named in
-    # `stop_at_parameters_of` (with no reason — the path ended where it was asked to). After
-    # a lambda's capture crossing, the method named is the CAPTURING method, never the body.
-    # None everywhere else.
-    parameter: tuple[str, int] | None = None
-    # The library call an `external` path ended at, `(method, ordinal)` (`Answer.made_by`).
-    # Outside equality: two paths ending `external` at two library calls are still one end
-    # to every reader that deduplicates them, as before it existed.
-    made_by: tuple[str, int] | None = dataclass_field(default=None, compare=False)
 
 
 def resolve_site(
@@ -1172,6 +1125,7 @@ class _Walk:
         self._touched: Kept[tuple[str, int], str | None] = Kept()
         # Rule 9's split and proof, shared with the forward chain walk (`Flow`).
         self._flow = Flow(index)
+        self.identity = CallIdentity(self)
 
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[_Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
@@ -2631,7 +2585,10 @@ class _Walk:
         if constructed is None:
             return None
         site = (method, constructed)
-        if self._identified(site) is None and self._declared_producer(site) is None:
+        if (
+            self.identity._identified(site) is None
+            and self.identity._declared_producer(site) is None
+        ):
             return None
         return value
 
@@ -2705,7 +2662,7 @@ class _Walk:
         """
         producers = self._index.producers.get((method, value), ())
         if producers:
-            stopped = self._declared_producer((method, min(producers)))
+            stopped = self.identity._declared_producer((method, min(producers)))
             if stopped is not None:
                 return self._along(stopped, trail, frames)
         reached: list[_Reached] = []
@@ -2758,7 +2715,7 @@ class _Walk:
             # second reading of their own.
             constructed = _construction(self._index, method, value)
             if constructed is not None:
-                stopped = self._declared_producer((method, constructed))
+                stopped = self.identity._declared_producer((method, constructed))
                 if stopped is not None and self._along_receivers:
                     # A construction is a chain's first call (ruling 5, spec 2026-10-30):
                     # nothing is called before the object exists, so the chain is whole.
@@ -2771,10 +2728,10 @@ class _Walk:
                     )
                 if stopped is not None:
                     return _only(trail, stopped)
-            slot = None if constructed is None else self._identified((method, constructed))
+            slot = None if constructed is None else self.identity._identified((method, constructed))
             if constructed is None or slot is None:
                 return _only(trail, _unresolved(NOT_READABLE))
-            return self._with_class(
+            return self.identity._with_class(
                 (method, constructed),
                 slot,
                 self._resolve((_SLOT, method, constructed, slot), trail, frames),
@@ -2807,9 +2764,9 @@ class _Walk:
         # OWN slot, resolved by the same walk — which is what keeps §1e's line where it is:
         # the walk found the producing call (distance), the table said which argument of it
         # is the value (meaning), and no framework is named in this module either way.
-        slot = self._identified(site)
+        slot = self.identity._identified(site)
         if slot is not None:
-            identified = self._with_class(
+            identified = self.identity._with_class(
                 site,
                 slot,
                 self._resolve((_SLOT, site[0], site[1], slot), trail, frames),
@@ -2829,7 +2786,7 @@ class _Walk:
             # further. Where nothing survives, the answer is the one a site with no entry
             # gets — for a JDK method `external`, its body being outside what was scanned,
             # which stays true.
-            preserved = self._preserved_kind(site)
+            preserved = self.identity._preserved_kind(site)
             if preserved is not None:
                 # **A path this entry cannot carry is REPLACED, never dropped**, and that
                 # distinction is the whole soundness of the key. Filtering the pairs let a
@@ -2861,7 +2818,7 @@ class _Walk:
             # rather than carried by the slot's own answer: argument 0 of
             # `getInstances("customers-service")` is an ordinary string literal, and what
             # makes it an AUTHORITY is the entry, not the string.
-            kind = self._identified_yields(site)
+            kind = self.identity._identified_yields(site)
             if kind == _ADDRESS:
                 return identified
             return tuple(
@@ -2877,13 +2834,13 @@ class _Walk:
         # comes from arguments sitting in the facts at the call site, and claiming we could
         # not see them when we can is the one thing §8's anti-fabrication rule forbids in
         # the negative direction (§8's "exclude only on proof": a miss asserted, not read).
-        if self._identified_rule(site) == _ALL_STRINGS:
+        if self.identity._identified_rule(site) == _ALL_STRINGS:
             return self._all_arguments(site, trail, frames)
         # **The identity its RECEIVER carries** (`OI-142`), for a call that hands back
         # something still standing for the same thing. Below the two arms above because
         # they are more specific: a call naming its own identifying argument answers from
         # that argument, never from what it was invoked on.
-        if self._preserves_receiver(site):
+        if self.identity._preserves_receiver(site):
             return self._through_receiver(site, trail, frames)
         # **A construction that hands its object back is that object** (spec 2026-11-06 §3b):
         # a call of a class, read as its `<init>` by the projection (`effective_calls`), with
@@ -3800,7 +3757,7 @@ class _Walk:
                 if source is not None
                 else ()
             )
-            if not ordinals or self._declared_producer((method, min(ordinals))) is None:
+            if not ordinals or self.identity._declared_producer((method, min(ordinals))) is None:
                 return None
             sites.append((method, min(ordinals)))
         receivers = {
@@ -3818,222 +3775,6 @@ class _Walk:
             for crossed, answer in self._resolve(
                 (_SLOT, sites[0][0], sites[0][1], RECEIVER), trail, frames
             )
-        )
-
-    def _declared_producer(self, site: tuple[str, int]) -> Answer | None:
-        """The path's end where `site` is a call the producer reader declared, else None.
-
-        Matched on the projected row's `owner` and `name`, exactly — the pair the caller
-        declared, with no arity or descriptor, because the question is which call built the
-        value and not which overload. The value walk declares nothing, so this answers None
-        there before reading anything."""
-        if not self._declared and not self._declared_sites:
-            return None
-        row = self._index.sites.get(site)
-        if row is None:
-            return None
-        identity = (row.get("owner"), row["name"])
-        if identity not in self._declared and site not in self._declared_sites:
-            return None
-        return Answer(
-            kind=_PRODUCED,
-            value=Producer(
-                caller=site[0], ordinal=site[1], identity=(str(identity[0]), str(identity[1]))
-            ),
-        )
-
-    def _identity_matches(self, site: tuple[str, int]) -> tuple[Mapping[str, Any], ...]:
-        """Every identity entry that claims `site`'s result, in the table's own order.
-
-        **ONE matching predicate, read by both readers below**, because the alternative is
-        a second copy of it that answers the day the first one changes — §0a's disease, and
-        the same no-copied-fact rule this module's closing comment states.
-
-        Matched on what the engines already match a call on — the method name, the `owner`
-        where the entry declares one, and the `arity` or JVM `descriptor` where it declares
-        either. **`owner` is OPTIONAL and its absence matches every owner** (§5a): Go's
-        `nats.Connect(url)` and Python's `boto3.client("sqs")` are free functions, and
-        requiring one would bake OO into a model the fact grammar does not have.
-
-        A ROLED entry is passed over, and that is not an oversight: the reason is `_ROLE`'s.
-
-        Order is the table's — `value-models/` first, then the catalogs
-        (`yaml_source.value_model`), which is stated there to be a reading convenience
-        rather than a safety property because `arity` and `descriptor` are part of what an
-        entry matches on, so a discriminated entry and a bare one coexist and a site the
-        first turns away still meets the second. **Every match is returned rather than the
-        first**, so each reader can take the first entry in a form IT can resolve and leave
-        the others standing — which is what keeps that coexistence working now that two
-        `arg` forms are read: a site carrying an `all_strings` entry and an `arg: int` one
-        answers from whichever the asking reader understands, exactly as it did when the
-        single reader skipped the form it could not use.
-        """
-        row = self._index.sites.get(site)
-        if row is None:
-            return ()
-        arguments = row["arguments"] or []
-        matched: list[Mapping[str, Any]] = []
-        for entry in self._identities:
-            owner, arity = entry.get("owner"), entry.get("arity")
-            descriptor = entry.get("descriptor")
-            if entry.get(_ROLE) is not None:
-                continue
-            if entry.get("method") != row["name"]:
-                continue
-            # The call match's rule (spec 2026-12-02 §4a): the owner the facts write, else the
-            # one the binding gives, is the entry's owner or a type that inherits its method.
-            called = row["owner"] or self._index.bound_owners.get(site)
-            if (
-                owner is not None
-                and called != owner
-                and called not in self._index.heirs(owner, row["name"])
-            ):
-                continue
-            if arity is not None and len(arguments) != arity:
-                continue
-            if descriptor is not None and row.get("descriptor") != descriptor:
-                continue
-            matched.append(entry)
-        return tuple(matched)
-
-    def _identified(self, site: tuple[str, int]) -> int | None:
-        """Which SINGLE one of the producing call's own arguments IS the value it handed
-        back, or None where no matching entry names one (§2, `Identities` above).
-
-        A non-integer `arg` is a RULE, and the two that exist are not alike:
-
-        * `all_strings` names SEVERAL of the producer's arguments, and `_all_arguments`
-          resolves it — §1c's multiplicity is paths, so several is a shape this walk has.
-          A slot is what THIS reader returns, which is why the plural form answers there
-          and not here.
-        * `last` picks one argument by COUNTING the overload that was called. It is
-          `record_wrappers`' descriptor discrimination, no walk arm reads it, and the
-          engines read that spelling as they always have.
-        """
-        for entry in self._identity_matches(site):
-            slot = entry.get("arg")
-            if isinstance(slot, int):
-                return slot
-        return None
-
-    def _identified_class(self, site: tuple[str, int], slot: int) -> int | None:
-        """Which argument of the producing call holds the class literal of what its value
-        addresses, or None: the `class_arg` of a matching entry whose `arg` is the slot
-        `_identified` picked (spec 2026-11-05 §2). Any such entry, not only the first: one
-        producer may be hoisted twice, from a row that reads its class and a row that does
-        not, and both spell the same value."""
-        for entry in self._identity_matches(site):
-            class_arg = entry.get("class_arg")
-            if entry.get("arg") == slot and isinstance(class_arg, int):
-                return class_arg
-        return None
-
-    def _with_class(
-        self,
-        site: tuple[str, int],
-        slot: int,
-        identified: tuple[_Reached, ...],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
-        """`identified`, each answer carrying the class literal the same producing call names
-        at its entry's `class_arg` (`Answer.carried_class`), read IN THE SAME CALLING CONTEXT
-        (`trail`, `frames`) and paired only where the two paths agree (`_combine`): a helper
-        building two keys from its callers' arguments gives each the class its own caller
-        passed. An answer no class path agrees with carries none. Unchanged where no entry
-        names a class."""
-        class_slot = self._identified_class(site, slot)
-        if class_slot is None:
-            return identified
-        classes = self._resolve((_SLOT, site[0], site[1], class_slot), trail, frames)
-        carried: list[_Reached] = []
-        for crossed, answer in identified:
-            agreeing = [
-                (merged, class_answer)
-                for class_crossed, class_answer in classes
-                if (merged := _combine(crossed, class_crossed)) is not None
-            ]
-            if not agreeing:
-                carried.append((crossed, answer))
-            for merged, class_answer in agreeing:
-                named = (
-                    str(class_answer.value)
-                    if class_answer.kind == LITERAL and class_answer.literal_kind == SYMBOL
-                    else None
-                )
-                carried.append((merged, replace(answer, carried_class=named)))
-        return tuple(dict.fromkeys(carried))
-
-    def _identified_yields(self, site: tuple[str, int]) -> str:
-        """What KIND of thing the entry that answered for `site` yields — `address` unless
-        it says `authority`.
-
-        Read beside `_identified` rather than returned with it, so the slot reader keeps
-        the one-line contract every caller already has. The two always agree: both walk
-        `_identity_matches` in the table's order and take the first entry in a form they
-        understand.
-        """
-        for entry in self._identity_matches(site):
-            if isinstance(entry.get("arg"), int):
-                return str(entry.get(_YIELDS, _ADDRESS))
-        return _ADDRESS
-
-    def _preserved_kind(self, site: tuple[str, int]) -> str | None:
-        """The `preserves` word of the entry that answers for `site`, or None.
-
-        Read off the SAME entry `_identified` picks — the first in the table's order with an
-        integer `arg` — so the two cannot disagree about which entry is in force. An entry
-        declaring `preserves` propagates an identity of that kind and mints none, which is
-        what makes a rendering call safe to cross (`_value`, CP-39 Q3).
-        """
-        for entry in self._identity_matches(site):
-            if isinstance(entry.get("arg"), int):
-                preserved = entry.get("preserves")
-                return None if preserved is None else str(preserved)
-        return None
-
-    def _preserves_receiver(self, site: tuple[str, int]) -> bool:
-        """Whether a matching entry says this call's result stands for whatever its
-        RECEIVER stands for.
-
-        The third form `arg` cannot express, and the one a discovery chain needs
-        (`OI-142`). `discoveryClient.getInstances("customers-service")` names its service
-        at argument 0, but the two calls after it name it nowhere: `.get(0)`'s argument is
-        an int index and `.getUri()` has no arguments at all. What both say is "I hand back
-        something that is still about the same service", and an identity model built only
-        out of positions has no way to say it.
-
-        **The caller gates this on the receiver resolving to exactly ONE answer, and that
-        gate is the whole safety argument** — see `_through_receiver`.
-        """
-        return any(entry.get(_FROM_RECEIVER) is True for entry in self._identity_matches(site))
-
-    def _identified_rule(self, site: tuple[str, int]) -> str | None:
-        """The RULE a matching entry names in place of a slot, or None — the plural half of
-        `_identified`'s contract, kept apart from it because the two answer different
-        questions and a caller wanting one must not silently get the other."""
-        for entry in self._identity_matches(site):
-            rule = entry.get("arg")
-            if isinstance(rule, str):
-                return rule
-        return None
-
-    def _distinct(self, reached: list[_Reached]) -> tuple[_Reached, ...]:
-        """`reached` with repeats removed, keeping the first of each. For the producer reader
-        two `external` answers at two parameters are two ends — the parameter is outside the
-        answer's equality (`Answer.parameter`), so it is keyed here too: two field writers
-        nothing calls, `m1(p)` and `m2(q)`, name both. So is the library call an `external`
-        answer ended at (`Answer.made_by`): one writer writing a field from `a()` on one branch
-        and `b()` on the other, both library calls, has two ends (plan 2026-11-08 Task 4). Every other
-        reader dedupes on the answer alone, as before, since `resolve_site` does not dedupe
-        again and two equal `external` answers would be two bindings saying one thing."""
-        if not self._parameters_apart:
-            return tuple(dict.fromkeys(reached))
-        return tuple(
-            {
-                (path, answer, answer.parameter, answer.made_by): (path, answer)
-                for path, answer in reached
-            }.values()
         )
 
     def _parameter(
@@ -4407,7 +4148,7 @@ class _Walk:
                     or [(path, answer)]
                 )
             ]
-        return self._distinct(reached)
+        return self.identity._distinct(reached)
 
     def _open_filled(
         self, method: str, index: int, trail: _Trail, reached: tuple[_Reached, ...]
@@ -5104,7 +4845,7 @@ class _Walk:
         if symbol in self._index.replaceable:
             # A star import can replace the name: the mark the decide step reads (`_truth`).
             reached = [(path, replace(answer, replaceable=True)) for path, answer in reached]
-        return self._distinct(reached)
+        return self.identity._distinct(reached)
 
     def _replaced(
         self,
@@ -5465,7 +5206,7 @@ class _Walk:
                             if target is not None
                             else [(path, replace(answer, inexact=True)) for path, answer in answers]
                         )
-        return self._distinct(reached)
+        return self.identity._distinct(reached)
 
     def _written(
         self,

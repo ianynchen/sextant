@@ -678,7 +678,7 @@ GUARDS: dict[str, Guard] = {
         "whole work risks and which a migration diff cannot tell from a right one",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/identity.py",
                 # Re-anchored when the matching predicate moved into `_identity_matches`
                 # so the two `arg` readers could share it. The mutation is now NARROWER
                 # and the guard is stronger for it: the old anchor bundled the role skip
@@ -4150,7 +4150,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_VALUES,
-                find="            preserved = self._preserved_kind(site)",
+                find="            preserved = self.identity._preserved_kind(site)",
                 replace="            preserved = None  # guard disabled by guard_check.py",
             ),
         ),
@@ -4786,8 +4786,8 @@ GUARDS: dict[str, Guard] = {
         "a client whose construction is a fact, and the base its block sets is never read",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if identity not in self._declared and site not in self._declared_sites:",
+                path="sextant/application/resolve/value_walk/identity.py",
+                find="        if identity not in self._walk._declared and site not in self._walk._declared_sites:",
                 replace="        if True:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -4817,19 +4817,19 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_VALUES,
-                find="        if self._identified(site) is None and self._declared_producer(site) "
-                "is None:",
-                replace="        if self._identified(site) is None:  "
-                "# guard disabled by scripts/guard_check.py",
+                find="            self.identity._identified(site) is None\n"
+                "            and self.identity._declared_producer(site) is None\n",
+                replace="            self.identity._identified(site) is None\n"
+                "            # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
                 path=_VALUES,
                 find="""            if constructed is not None:
-                stopped = self._declared_producer((method, constructed))
+                stopped = self.identity._declared_producer((method, constructed))
                 if stopped is not None and self._along_receivers:
 """,
                 replace="""            if False:  # guard disabled by scripts/guard_check.py
-                stopped = self._declared_producer((method, constructed))
+                stopped = self.identity._declared_producer((method, constructed))
                 if stopped is not None and self._along_receivers:
 """,
             ),
@@ -4845,7 +4845,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path=_VALUES,
                 find="""        if producers:
-            stopped = self._declared_producer((method, min(producers)))
+            stopped = self.identity._declared_producer((method, min(producers)))
             if stopped is not None:
                 return self._along(stopped, trail, frames)
         reached: list[_Reached] = []
@@ -4878,10 +4878,10 @@ GUARDS: dict[str, Guard] = {
         "wrong address at `resolved`",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if identity not in self._declared and site not in self._declared_sites:",
-                replace='        if row["name"] not in {name for _, name in self._declared} and site '
-                "not in self._declared_sites:  # guard disabled by scripts/guard_check.py",
+                path="sextant/application/resolve/value_walk/identity.py",
+                find="        if identity not in self._walk._declared and site not in self._walk._declared_sites:",
+                replace='        if row["name"] not in {name for _, name in self._walk._declared} and site '
+                "not in self._walk._declared_sites:  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
@@ -4945,8 +4945,8 @@ GUARDS: dict[str, Guard] = {
         "name one handler, and the other's `next()` would read as coming from nowhere it owns",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if not self._parameters_apart:\n",
+                path="sextant/application/resolve/value_walk/identity.py",
+                find="        if not self._walk._parameters_apart:\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5362,7 +5362,7 @@ GUARDS: dict[str, Guard] = {
                 # how this was noticed. What refuses `Urls.create` for a form naming
                 # `java.net.URI` now is `_identity_matches`' own owner check, so the
                 # guard follows the enforcement.
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/identity.py",
                 # Spec 2026-12-02 §4a widened the check to the call match's rule (the
                 # binding's owner, `Dispatch.heirs`); the mutation still turns it off whole.
                 find="                owner is not None\n                and called != owner\n",
@@ -8220,7 +8220,7 @@ GUARDS: dict[str, Guard] = {
         "row loses its handlers",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/identity.py",
                 find="        class_slot = self._identified_class(site, slot)\n",
                 replace="        class_slot = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8234,9 +8234,9 @@ GUARDS: dict[str, Guard] = {
         "caller's, and each key row names the other key's handlers",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
-                find="        classes = self._resolve((_SLOT, site[0], site[1], class_slot), trail, frames)\n",
-                replace="        classes = self._resolve((_SLOT, site[0], site[1], class_slot), (), ())  # guard disabled\n",
+                path="sextant/application/resolve/value_walk/identity.py",
+                find="        classes = self._walk._resolve((_SLOT, site[0], site[1], class_slot), trail, frames)\n",
+                replace="        classes = self._walk._resolve((_SLOT, site[0], site[1], class_slot), (), ())  # guard disabled\n",
             ),
         ),
     ),
