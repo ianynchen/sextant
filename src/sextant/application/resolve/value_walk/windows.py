@@ -42,7 +42,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.domain.symbols import returned_type, slot_of_type
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.values import _Walk
+    from sextant.application.resolve.value_walk.core import _Walk
 
 
 class Windows:

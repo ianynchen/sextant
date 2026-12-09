@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from sextant.application.resolve import values
+from sextant.application.resolve.value_index import Kept
 from sextant.application.resolve.values import CYCLE, Answer, ValueIndex
 
 _LAYERS = [values._SLOT, values._PARAMETER]
@@ -117,7 +118,7 @@ def test_provisional_entries_die_with_their_back_edges(kind):
 def test_a_provisional_answer_is_reused_only_while_its_back_edges_are_pending():
     # The `B` condition alone, on the store itself: no release runs here, as none would for a
     # store another walk shares, or for a walk that stopped before X completed.
-    kept: values.Kept[str, str] = values.Kept()
+    kept: Kept[str, str] = Kept()
     computed: list[str] = []
 
     def compute() -> tuple[str, tuple[frozenset[str], frozenset[str]]]:

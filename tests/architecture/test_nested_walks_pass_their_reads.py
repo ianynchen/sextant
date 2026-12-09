@@ -354,7 +354,7 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
     function taking a read stack passes the asker's stack on."""
     trees = _trees()
     functions = _functions(trees)
-    walk_init = functions[("values", "_Walk.__init__")]
+    walk_init = functions[("value_walk.core", "_Walk.__init__")]
     walk_classes = _walk_classes(trees)
     missing = []
     for key in sorted(_reached_from_the_walk(trees, functions)):

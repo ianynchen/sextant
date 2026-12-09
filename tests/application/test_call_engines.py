@@ -27,7 +27,8 @@ from sextant.application.resolve.shapes.chains import (
     chain_ends,
     configuring_calls,
 )
-from sextant.application.resolve.values import EXPRESSION, LITERAL, STRING, Answer
+from sextant.application.resolve.value_index import EXPRESSION
+from sextant.application.resolve.values import LITERAL, STRING, Answer
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

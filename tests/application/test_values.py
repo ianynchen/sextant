@@ -35,6 +35,7 @@ from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import record_value_resolutions
 from sextant.application.resolve.shapes.arguments import channel_of_answer, url_of_answer
+from sextant.application.resolve.value_walk import core
 from sextant.application.resolve.values import (
     _REASONS,
     RECEIVER,
@@ -4737,7 +4738,7 @@ def test_an_object_walk_cut_before_any_construction_answers_non_enumerable(objec
     depth cap the read itself fits in but the object walk does not, the walk is cut before it
     reaches `new Row()`: the read answers `non_enumerable`, never every writer's `A` and `B`
     at `resolved`."""
-    monkeypatch.setattr(values, "DEPTH_CAP", 8)
+    monkeypatch.setattr(core, "DEPTH_CAP", 8)
     assert set(_values_and_reasons(objects, _PASSED, 9)) == {("None", "non_enumerable")}
 
 

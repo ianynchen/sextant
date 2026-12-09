@@ -50,7 +50,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.values import _Walk
+    from sextant.application.resolve.value_walk.core import _Walk
 
 
 class BindingWrites:

@@ -1627,7 +1627,7 @@ GUARDS: dict[str, Guard] = {
         "destinations — OI-143 as it stood for a month",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/core.py",
                 find='        if kind == "merge":\n            return self.merges._merged(argument, method, origin, trail, frames)\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            return self.merges._merged(argument, method, origin, trail, frames)\n",
             ),
@@ -4590,7 +4590,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/core.py",
                 find="            if self.objects._unseen_object(str(symbol), frames, method):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4800,7 +4800,7 @@ GUARDS: dict[str, Guard] = {
         "derived client's relative call loses the base Ktor sends it to (CP-54 row 80)",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/core.py",
                 find='            field = site.get("receiver_field")\n',
                 replace="            field = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11737,7 +11737,7 @@ GUARDS: dict[str, Guard] = {
         "value the recursion may change any number of times",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/core.py",
                 find="            cycle=((((), CYCLE),),),\n",
                 replace="            cycle=((((), ()),),),  # guard disabled by scripts/guard_check.py\n",
             ),

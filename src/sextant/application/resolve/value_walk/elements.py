@@ -44,7 +44,7 @@ from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import with_descriptor
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.values import _Walk
+    from sextant.application.resolve.value_walk.core import _Walk
 
 
 class Elements:

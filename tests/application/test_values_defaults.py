@@ -11,8 +11,8 @@ from pathlib import Path
 
 from test_receiver_binding import _resolved, _site
 
+from sextant.application.resolve.value_index import ABSENT
 from sextant.application.resolve.values import (
-    ABSENT,
     LITERAL,
     NOT_READABLE,
     UNRESOLVED,

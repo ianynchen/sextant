@@ -3869,7 +3869,8 @@ def test_an_inexact_template_never_publishes_resolved_on_the_fluent_path():
     published one with only named holes at `resolved`. The flag now travels to `url_of`; the
     SAME template read exactly on another path stays `resolved` (the exact path proves it)."""
     from sextant.application.resolve.shapes.arguments import url_of
-    from sextant.application.resolve.values import EXPRESSION, Answer
+    from sextant.application.resolve.value_index import EXPRESSION
+    from sextant.application.resolve.values import Answer
 
     exact = fluent._assembled_text(Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets"))
     inexact = fluent._assembled_text(

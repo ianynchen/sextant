@@ -35,7 +35,7 @@ from sextant.application.resolve.value_walk.windows import _construction
 from sextant.application.resolve.written_types import _AWAIT
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.values import _Walk
+    from sextant.application.resolve.value_walk.core import _Walk
 
 
 class Producers:

@@ -24,7 +24,7 @@ from sextant.application.resolve.value_walk.terms import (
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.values import _Walk
+    from sextant.application.resolve.value_walk.core import _Walk
 
 
 class CallIdentity:

@@ -39,7 +39,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.application.resolve.written_types import bound_owner
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.values import _Walk
+    from sextant.application.resolve.value_walk.core import _Walk
 
 
 class StatedValues:

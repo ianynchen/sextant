@@ -31,7 +31,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.domain.symbols import bare_descriptor, method_descriptor, owner_of, with_descriptor
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.values import _Walk
+    from sextant.application.resolve.value_walk.core import _Walk
 
 
 class Objects:
@@ -425,7 +425,7 @@ class Objects:
             (below, "<init>") for below in self._index.constructed_below.get(str(owner), ())
         )
         # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.values import _Walk
+        from sextant.application.resolve.value_walk.core import _Walk
 
         walk = _Walk(
             self._index,

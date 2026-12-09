@@ -55,7 +55,7 @@ from sextant.domain.type_solving import (
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.values import _Walk
+    from sextant.application.resolve.value_walk.core import _Walk
 
 
 class Returns:
