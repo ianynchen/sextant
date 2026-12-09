@@ -77,7 +77,7 @@ class Parameters:
         parameter IS the argument at that call — `log(ctx).next()` — and stopping there would
         name a handler that never received this value.
         """
-        frame = self._walk._frame_in(frames, method)
+        frame = self._walk.objects._frame_in(frames, method)
         if frame is not None:
             slot = self._index.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:

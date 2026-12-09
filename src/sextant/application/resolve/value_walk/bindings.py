@@ -280,7 +280,7 @@ class Bindings:
         if unseen:
             return self._from_outside(symbol, trail, frames)
         if read_on is not None:
-            scoped = self._walk._object_writes(symbol, read_on, trail, frames)
+            scoped = self._walk.objects._object_writes(symbol, read_on, trail, frames)
             if scoped is not None:
                 return scoped
         if own is not None:

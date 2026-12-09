@@ -4591,7 +4591,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_VALUES,
-                find="            if self._unseen_object(str(symbol), frames, method):\n",
+                find="            if self.objects._unseen_object(str(symbol), frames, method):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4607,9 +4607,9 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/value_walk/bindings.py",
                 find="        if read_on is not None:\n"
-                "            scoped = self._walk._object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._walk.objects._object_writes(symbol, read_on, trail, frames)\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            scoped = self._walk._object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._walk.objects._object_writes(symbol, read_on, trail, frames)\n",
             ),
         ),
     ),
@@ -4622,7 +4622,7 @@ GUARDS: dict[str, Guard] = {
         "`getAdminApi().getPrefix()` answered `/app-api` beside `/admin-api`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/objects.py",
                 find="        if all(built is None for built, _, _, _ in read):\n",
                 replace="        if any(built is None for built, _, _, _ in read):"
                 "  # guard disabled by scripts/guard_check.py\n",
@@ -4637,7 +4637,7 @@ GUARDS: dict[str, Guard] = {
         "hand the second caller the first caller's object if frames were ignored",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/objects.py",
                 find='    """Whether `frames` read as `held` did, at every read an object walk made of '
                 '`held`."""\n',
                 replace='    """Whether `frames` read as `held` did, at every read an object walk made of '
@@ -4652,7 +4652,7 @@ GUARDS: dict[str, Guard] = {
         "twice paired `(h1, h2)`, a value the object never held at once",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/objects.py",
                 find="        merged = _combine(trail, (step,))\n        if merged is None:\n"
                 "            return ()\n",
                 replace="        merged = trail  # guard disabled by scripts/guard_check.py\n"
@@ -4669,7 +4669,7 @@ GUARDS: dict[str, Guard] = {
         "through two fields did the same: a RecursionError, not an answer",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/objects.py",
                 find="        asking = self._asking | {(symbol, site)}\n",
                 replace="        asking = self._asking  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4682,7 +4682,7 @@ GUARDS: dict[str, Guard] = {
         "cron its own code set, because `List.get`'s body was not scanned",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/objects.py",
                 find="                self._index.unscanned,\n                which_object=True,\n",
                 replace="                frozenset(),  # guard disabled\n                which_object=True,\n",
             ),
@@ -4694,7 +4694,7 @@ GUARDS: dict[str, Guard] = {
         "through an instance getter lost the value every reader shares",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/objects.py",
                 find="        if not frames or reader is None or symbol in self._index.static_fields:\n",
                 replace="        if not frames or reader is None:  # guard disabled\n",
             ),
@@ -4927,11 +4927,11 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/parameters.py",
-                find="        frame = self._walk._frame_in(frames, method)\n"
+                find="        frame = self._walk.objects._frame_in(frames, method)\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
                 replace="        frame = None if method in self._walk._stop_at_parameters_of else "
-                "self._walk._frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
+                "self._walk.objects._frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
             ),
@@ -5296,7 +5296,7 @@ GUARDS: dict[str, Guard] = {
         "value, for an object the module builds",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/objects.py",
                 find="            if subtype:\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),

@@ -204,7 +204,7 @@ class Decided:
         # reader's by the coherence rule.
         if trail:
             return [(trail, every)]
-        if self._walk._frame_in(frames, method) is None:
+        if self._walk.objects._frame_in(frames, method) is None:
             if not self._may_decide(str(guards), method):
                 return [(trail, every)]
             frames = ()
