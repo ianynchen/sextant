@@ -6,7 +6,7 @@ A walk that keeps no answer resting on a position still being worked out (`_Walk
 recomputes per path inside a region. Measured 2026-11-20 on the code before the fix,
 classes=8 and calls_per_method=3: more than 2_000_000 computes (the ceiling below stops
 it after about 9 s; the true count is far larger). After the fix, which keeps such answers
-for an asker that would work them out the same (`values.Kept`): 139 computes. The question
+for an asker that would work them out the same (`value_index.Kept`): 139 computes. The question
 is a Flask route whose path is parameter `d` of the first class's method, so the walk goes
 up through the ring's callers.
 """
@@ -239,3 +239,120 @@ def test_depth_cap_is_an_honest_unresolved(tmp_path, monkeypatch, libraries):
     module = make_ring_module(tmp_path, classes=8, calls_per_method=1)
     analyze(module, libraries)
     assert "non_enumerable" in repr(rows_of(module))
+
+
+def make_chain_module(tmp_path: Path, length: int) -> Path:
+    """A route whose path is a parameter `p` handed first through `length` helpers, each
+    handing it to the next: a window chain `length` bodies deep (R24)."""
+    package = tmp_path / "src" / "ring"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    lines = ["from flask import Flask", "", "app = Flask(__name__)", ""]
+    for k in range(length):
+        lines += [f"def h{k}(o):", f"    h{k + 1}(o)", ""]
+    lines += [f"def h{length}(o):", "    return None", ""]
+    lines += ["def view():", "    return 'x'", ""]
+    lines += ["def register(p):", "    h0(p)", "    app.route(p)(view)", ""]
+    lines += ["register('/x')", ""]
+    (package / "app.py").write_text("\n".join(lines), encoding="utf-8")
+    return tmp_path / "src"
+
+
+def test_a_window_chain_past_the_depth_cap_is_an_honest_unresolved(tmp_path, libraries):
+    """R24. The window of `p` reads each helper it is handed to, and each helper's hand-off
+    to the next: one window level per helper. The levels count in `DEPTH_CAP` as positions
+    do, so a chain deeper than the stack leaves the path unresolved (`non_enumerable`, the
+    test below), never `RecursionError` failing the module."""
+    short = make_chain_module(tmp_path / "short", length=3)
+    analyze(short, libraries)
+    assert endpoint_paths(short) == [("/x", "resolved")]
+    deep = make_chain_module(tmp_path / "deep", length=values.DEPTH_CAP + 120)
+    analyze(deep, libraries)
+    assert endpoint_paths(deep) == [(None, "unresolved")]
+
+
+def endpoint_paths(source: Path) -> list[tuple]:
+    import duckdb
+
+    con = duckdb.connect(str(source.parent / "ws.duckdb"))
+    try:
+        return con.execute("select path, resolution from endpoints").fetchall()
+    finally:
+        con.close()
+
+
+def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
+    """R24. Bodies `h0` to `h5` each hand their parameter to the next. Read from `h0` under a
+    cap of 3, the chain is cut at `h3`: `non_enumerable`, and no window above the cut is kept,
+    since a kept answer would carry the cut to an asker with room to spare. Read from `h3`,
+    the same walk reaches `h5`."""
+    monkeypatch.setattr(values, "DEPTH_CAP", 3)
+    following = {f"h{k}": f"h{k + 1}" for k in range(5)}
+    walk = values._Walk(
+        values.ValueIndex(
+            sites={},
+            receivers={},
+            producers={},
+            returns={},
+            callers={},
+            parameters={},
+            constants={},
+            produced={},
+            writers={},
+            returned_values={},
+            reached=frozenset(),
+        ),
+        deps=[],
+    )
+
+    def window(method, held, after, used_at, in_body=False):  # type: ignore[no-untyped-def]
+        if method not in following:
+            return (((), ()),)
+        return walk._entered_window(following[method], 0)
+
+    walk._window = window  # type: ignore[method-assign]
+    assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
+    assert not walk._windows.held
+    assert walk._entered_window("h3", 0) == (((), ()),)
+
+
+def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
+    """R26. Bodies `h0` to `h30` each hand their parameter to the next one TWICE. The chain is
+    cut at the depth cap, and a window above a cut is not kept, so each ask works the chain
+    below it out again: 2^12 windows under a cap of 12. Window computes count in the walk's
+    budget as position computes do, so the root ends at the budget, `non_enumerable`."""
+    monkeypatch.setattr(values, "DEPTH_CAP", 12)
+    monkeypatch.setattr(values, "WALK_BUDGET", 50)
+    following = {f"h{k}": f"h{k + 1}" for k in range(30)}
+    walk = values._Walk(
+        values.ValueIndex(
+            sites={},
+            receivers={},
+            producers={},
+            returns={},
+            callers={},
+            parameters={},
+            constants={},
+            produced={},
+            writers={},
+            returned_values={},
+            reached=frozenset(),
+        ),
+        deps=[],
+    )
+    read = [0]
+
+    def window(method, held, after, used_at, in_body=False):  # type: ignore[no-untyped-def]
+        read[0] += 1
+        if method not in following:
+            return (((), ()),)
+        return tuple(
+            dict.fromkeys(
+                found for _ in range(2) for found in walk._entered_window(following[method], 0)
+            )
+        )
+
+    walk._window = window  # type: ignore[method-assign]
+    walk._computes = 0
+    assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
+    assert read[0] <= values.WALK_BUDGET

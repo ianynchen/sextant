@@ -714,24 +714,10 @@ def test_urllib3_body_with_json_publishes_no_body(tmp_path, libraries):
 # --- The owner a binding gives ----------------------------------------------------------------
 
 
-def test_an_unowned_call_is_read_on_its_bound_owner_only_where_every_path_agrees(
-    tmp_path, libraries
-):
+def test_an_unowned_call_is_read_on_its_bound_owner(tmp_path, libraries):
     """Ruling R9: `fetch`'s `client` has no annotation, so its call names no owner; the binding
-    reads one per caller. Two callers handing two clients leave it unowned (no row); callers
-    agreeing on one make it a call on that client."""
+    reads one per caller. Callers agreeing on one make it a call on that client."""
     fetch = "def fetch(client) -> None:\n    client.get('https://a.example/x')\n"
-    assert (
-        _outbound(
-            tmp_path / "two",
-            libraries,
-            "import httpx\nimport requests\n"
-            + fetch
-            + "def a() -> None:\n    fetch(requests.Session())\n"
-            + "def b() -> None:\n    fetch(httpx.Client())\n",
-        )
-        == []
-    )
     assert _outbound(
         tmp_path / "one",
         libraries,
@@ -740,6 +726,97 @@ def test_an_unowned_call_is_read_on_its_bound_owner_only_where_every_path_agrees
         + "def b() -> None:\n    fetch(httpx.Client())\n"
         + "def c() -> None:\n    fetch(httpx.Client(timeout=3))\n",
     ) == [("GET", "a.example", "/x", "app/main#fetch", "resolved", None)]
+
+
+_SEND = "def send(s) -> None:\n    s.get('https://a.example/x')\n"
+
+
+def test_two_known_owners_give_one_row_each(tmp_path, libraries, monkeypatch):
+    """B1 (design 2026-12-03 §4b): two callers hand `send` two known clients, a closed set, so
+    each catalog reads the call on its own owner ("enumerable is exact"; ruling R16: each
+    caller is its own path, so `resolved`). The two rows have one wire identity (protocol,
+    verb, path, caller, peer), so the table keeps one: both catalogs are seen minting theirs."""
+    minted: list[tuple[str, str]] = []
+    derive = DuckDbWorkspace.derive
+
+    def recording(self, name, **kwargs):
+        if name == "call_endpoints":
+            minted.extend((row["catalog_id"], row["resolution"]) for row in kwargs["rows"])
+        return derive(self, name, **kwargs)
+
+    monkeypatch.setattr(DuckDbWorkspace, "derive", recording)
+    assert _outbound(
+        tmp_path,
+        libraries,
+        "import httpx\nimport requests\n"
+        + _SEND
+        + "def a() -> None:\n    send(requests.Session())\n"
+        + "def b() -> None:\n    send(httpx.Client())\n",
+    ) == [("GET", "a.example", "/x", "app/main#send", "resolved", None)]
+    assert sorted(minted) == [("httpx", "resolved"), ("requests", "resolved")]
+
+
+def test_a_known_owner_beside_an_open_path_is_partial(tmp_path, libraries):
+    """B1: a third caller hands on a parameter no code fills (`c` has no caller), so one path
+    names no owner: the rows of the known owners stay, `partial`."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        "import httpx\nimport requests\n"
+        + _SEND
+        + "def a() -> None:\n    send(requests.Session())\n"
+        + "def b() -> None:\n    send(httpx.Client())\n"
+        + "def c(x) -> None:\n    send(x)\n",
+    ) == [("GET", "a.example", "/x", "app/main#send", "partial", None)]
+
+
+def test_two_owners_one_catalog_give_one_row_partial_only_where_a_path_is_open(tmp_path, libraries):
+    """Review Focus 5: owners `requests.Session` and a module class with a `get` method. One
+    `requests` row and no row for the module class; `partial` only where a path is open."""
+    api = "class Api:\n    def get(self, url: str) -> None: ...\n"
+    callers = "def a() -> None:\n    send(requests.Session())\ndef b() -> None:\n    send(Api())\n"
+    assert _outbound(
+        tmp_path / "closed", libraries, "import requests\n" + api + _SEND + callers
+    ) == [("GET", "a.example", "/x", "app/main#send", "resolved", None)]
+    assert _outbound(
+        tmp_path / "open",
+        libraries,
+        "import requests\n" + api + _SEND + callers + "def c(x) -> None:\n    send(x)\n",
+    ) == [("GET", "a.example", "/x", "app/main#send", "partial", None)]
+
+
+_API_AND_SESSION = "import requests\nclass Api:\n    def get(self, url: str) -> None: ...\n"
+_GO = "    def go(self) -> None:\n        self.s.get('https://a.example/x')\n"
+
+
+def test_two_owners_on_one_path_through_a_branch_give_a_narrowed_row(tmp_path, libraries):
+    """Ruling R16: `self.s` is a `requests.Session` or an `Api`, chosen by a flag on ONE path
+    the walk does not split. The call runs one of them, not known which: the row is
+    `narrowed`, never `resolved` (where `flag` is false no request is sent)."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        _API_AND_SESSION
+        + "class C:\n    def __init__(self, flag: bool) -> None:\n"
+        + "        if flag:\n            self.s = requests.Session()\n"
+        + "        else:\n            self.s = Api()\n"
+        + _GO
+        + "def main(flag: bool) -> None:\n    C(flag).go()\n",
+    ) == [("GET", "a.example", "/x", "app/main/C#go", "narrowed", None)]
+
+
+def test_two_owners_written_by_two_methods_of_one_object_give_a_narrowed_row(tmp_path, libraries):
+    """Ruling R16: `__init__` writes a `requests.Session`, `reset` an `Api`; one object's read
+    may see either write, on one path: `narrowed`."""
+    assert _outbound(
+        tmp_path,
+        libraries,
+        _API_AND_SESSION
+        + "class C:\n    def __init__(self) -> None:\n        self.s = requests.Session()\n"
+        + "    def reset(self) -> None:\n        self.s = Api()\n"
+        + _GO
+        + "def main() -> None:\n    c = C()\n    c.reset()\n    c.go()\n",
+    ) == [("GET", "a.example", "/x", "app/main/C#go", "narrowed", None)]
 
 
 # --- The catalog words ------------------------------------------------------------------------
@@ -1169,4 +1246,353 @@ def test_a_field_only_another_class_writes_has_no_writer_on_this_object(tmp_path
     assert [(peer, path, caller) for _, peer, path, caller, _, _ in rows] == [
         ("b.example", "/x", "app/main/B#fetch"),
         ("base.example", "/x", "app/main/Base#fetch"),
+    ]
+
+
+def test_a_class_body_value_is_read_on_an_inheriting_class(tmp_path, libraries):
+    """`c = C()` with `class C(B)`, `url` written in `B`'s body: `c.url` is `C#url.` (the
+    receiver's class, R12), and its value is the one `B`'s body writes."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class B:\n    url = 'https://b.example/q'\n"
+        "class C(B):\n    pass\n"
+        "def go() -> None:\n    c = C()\n    requests.get(c.url)\n",
+    )
+    assert [(peer, resolution) for _, peer, _, _, resolution, _ in rows] == [
+        ("b.example", "resolved")
+    ]
+
+
+@pytest.mark.parametrize(
+    "handed",
+    [
+        "def setup():\n    Base().go(Hub())\n    l = Left()\n    atexit.register(l.go, None)\n",
+        "def setup(l: Left):\n    Base().go(Hub())\n    atexit.register(l.go, None)\n",
+        "l = Left()\natexit.register(l.go, None)\ndef setup():\n    Base().go(Hub())\n",
+    ],
+    ids=["local", "parameter", "module-name"],
+)
+def test_an_inherited_method_handed_to_a_library_escapes(tmp_path, libraries, handed):
+    """`l.go` with `l` a `Left` that only inherits `go` from `Base` is `Base.go` handed to a
+    library, which runs it with a value the module does not show (R12): the member is found in
+    `Left`'s lookup order, so `Base.go`'s receiver is not read."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import atexit\n"
+        + _HUB
+        + "class Base:\n    def go(self, hub: Hub):\n        Svc(hub).fetch()\n"
+        + "class Left(Base):\n    pass\n"
+        + handed,
+    )
+    assert _FETCHED[0] not in rows
+
+
+# --- A test in `a or b`, `x if c else y` (design 2026-12-03 §4c.1, A9) ------------------------
+
+_SEND_OR = "import os\nimport requests\ndef send(o=None) -> None:\n    requests.get(o or 'https://d.example/p')\n"
+
+
+def test_or_with_a_none_caller_gives_the_default(tmp_path, libraries):
+    """`o or D` with `send()` leaving `o` at `None`: `None` is false (the language's truth,
+    ruling R2), so on that caller's path the value is the default, exactly."""
+    rows = _outbound(tmp_path, libraries, _SEND_OR + "def main() -> None:\n    send()\n")
+    assert [row[:5] for row in rows] == [("GET", "d.example", "/p", "app/main#send", "resolved")]
+
+
+def test_or_with_a_literal_caller_gives_the_literal(tmp_path, libraries):
+    """A caller passing a written address makes `o` true on its path: the address is `o`'s,
+    and the default is not read on that path."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        _SEND_OR + "def main() -> None:\n    send('https://x.example/q')\n",
+    )
+    assert [row[:5] for row in rows] == [("GET", "x.example", "/q", "app/main#send", "resolved")]
+
+
+def test_an_undecided_or_keeps_both_arms(tmp_path, libraries):
+    """Review Focus 1: `o` is what an environment read gives, a test no rule decides. Both arms
+    stay, each on its own path, never one dropped; each is one of two values, so `narrowed`
+    (ruling R17; an outbound row has no condition to state the test)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        _SEND_OR + "def main() -> None:\n    send(os.environ.get('U'))\n",
+    )
+    assert [row[:5] for row in rows] == [
+        ("GET", "d.example", "/p", "app/main#send", "narrowed"),
+        ("GET", None, "${U}", "app/main#send", "narrowed"),
+    ]
+
+
+def test_ifexp_literal_arms_under_an_undecided_test_give_one_row_each(tmp_path, libraries):
+    """`A if c else B` with `c` a parameter no caller fixes: each arm is its own path, one of
+    two values, `narrowed` (ruling R17)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "def send(c) -> None:\n"
+        "    url = 'https://a.example/p' if c else 'https://b.example/q'\n"
+        "    requests.get(url)\n"
+        "def main(c) -> None:\n    send(c)\n",
+    )
+    assert [row[:5] for row in rows] == [
+        ("GET", "a.example", "/p", "app/main#send", "narrowed"),
+        ("GET", "b.example", "/q", "app/main#send", "narrowed"),
+    ]
+
+
+def test_a_field_or_reads_per_arm(tmp_path, libraries):
+    """`self.url = u or D` in the constructor, read in another method: `C()` leaves `u` at
+    `None`, so that object's value is the default; `C('https://e.example/q')` gives its own
+    address and not the default."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "D = 'https://d.example/p'\n"
+        "class C:\n"
+        "    def __init__(self, u=None) -> None:\n"
+        "        self.url = u or D\n"
+        "    def go(self) -> None:\n"
+        "        requests.get(self.url)\n"
+        "def main() -> None:\n"
+        "    C().go()\n"
+        "    C('https://e.example/q').go()\n",
+    )
+    assert [row[:5] for row in rows] == [
+        ("GET", "d.example", "/p", "app/main/C#go", "resolved"),
+        ("GET", "e.example", "/q", "app/main/C#go", "resolved"),
+    ]
+
+
+def test_a_default_beside_a_value_not_read_keeps_both_rows(tmp_path, libraries):
+    """Home Assistant `freedns`: `if url is None: url = UPDATE_URL`, `url` from configuration
+    the walk does not read. The default is one row, `narrowed` (the test is not decided, R17);
+    the configured address is a path of its own, the row with no path, never dropped."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "D = 'https://d.example/p'\n"
+        "def send(url) -> None:\n"
+        "    if url is None:\n"
+        "        url = D\n"
+        "    requests.get(url)\n"
+        "def main(conf: dict) -> None:\n"
+        "    send(conf.get('url'))\n",
+    )
+    assert [row[:5] for row in rows] == [
+        ("GET", "d.example", "/p", "app/main#send", "narrowed"),
+        ("GET", None, None, "app/main#send", "unresolved"),
+    ]
+
+
+def test_two_values_one_test_chooses_are_read_on_one_arm(tmp_path, libraries):
+    """Tecken `GCSStorage.exists`: `method` and `url` are both set in each arm of one `if`.
+    Each row takes both from one arm (rule 1): `GET .../storage/v1/b/{bucket}` and `HEAD
+    .../{bucket}`, never `GET .../{bucket}` or `HEAD .../storage/v1/b/{bucket}`."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "def exists(endpoint: str, bucket: str) -> None:\n"
+        "    if endpoint.startswith('http://emu'):\n"
+        "        method = 'GET'\n"
+        "        url = f'https://g.example/storage/v1/b/{bucket}'\n"
+        "    else:\n"
+        "        method = 'HEAD'\n"
+        "        url = f'https://g.example/{bucket}'\n"
+        "    requests.request(method, url)\n",
+    )
+    assert [row[:3] for row in rows] == [
+        ("GET", "g.example", "/storage/v1/b/{bucket}"),
+        ("HEAD", "g.example", "/{bucket}"),
+    ]
+
+
+def test_a_name_written_in_each_arm_of_a_test_not_decided_is_narrowed(tmp_path, libraries):
+    """Home Assistant `script/languages.py`: `tag = sys.argv[1] if len(sys.argv) > 1 else
+    'dev'` writes the module name once per arm. The test is not decided, so the `dev` address
+    is one of two values: `narrowed` (ruling R17); the other arm's address is not read."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import sys\nimport requests\n"
+        "tag = sys.argv[1] if len(sys.argv) > 1 else 'dev'\n"
+        "requests.get(f'https://r.example/{tag}/x')\n",
+    )
+    assert [row[1:5:] for row in rows] == [
+        ("r.example", "/dev/x", "app/main#<clinit>", "narrowed"),
+        ("r.example", "/{}/x", "app/main#<clinit>", "partial"),
+    ]
+
+
+def test_a_field_or_under_a_test_not_decided_gives_two_narrowed_rows(tmp_path, libraries):
+    """`self.url = u or D` with `u` an environment read: both writes are one of two values
+    (ruling R17), the read's and the default's."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import os\nimport requests\n"
+        "D = 'https://d.example/p'\n"
+        "class C:\n"
+        "    def __init__(self, u=None) -> None:\n"
+        "        self.url = u or D\n"
+        "    def go(self) -> None:\n"
+        "        requests.get(self.url)\n"
+        "def main() -> None:\n"
+        "    C(os.environ.get('U')).go()\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("d.example", "/p", "app/main/C#go", "narrowed"),
+        (None, "${U}", "app/main/C#go", "narrowed"),
+    ]
+
+
+_PLAIN_THEN_UNDER_A_TEST = (
+    "import os\nimport requests\n"
+    "API = 'https://prod.example/p'\n"
+    "if {test}:\n"
+    "    API = 'https://dev.example/p'\n"
+    "def go() -> None:\n    requests.get(API)\n"
+)
+
+
+def test_a_plain_write_beside_a_write_under_a_test_not_decided_is_narrowed(tmp_path, libraries):
+    """Ruling R17: `API = prod`, then `if os.environ.get('DEV'): API = dev`. Each value is read
+    where the test goes its way (the plain write where it is false), the test not decided:
+    each is one of two values, `narrowed`."""
+    rows = _outbound(
+        tmp_path, libraries, _PLAIN_THEN_UNDER_A_TEST.format(test="os.environ.get('DEV')")
+    )
+    assert [row[1:5] for row in rows] == [
+        ("dev.example", "/p", "app/main#go", "narrowed"),
+        ("prod.example", "/p", "app/main#go", "narrowed"),
+    ]
+
+
+def test_a_plain_write_beside_a_write_under_a_test_decided_is_resolved(tmp_path, libraries):
+    """The same with a test the code fixes (`DEV = False`): decided, so the plain write is the
+    one value, `resolved` (ruling R2)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "DEV = False\n" + _PLAIN_THEN_UNDER_A_TEST.format(test="DEV"),
+    )
+    assert [row[1:5] for row in rows] == [("prod.example", "/p", "app/main#go", "resolved")]
+
+
+def test_a_class_attribute_beside_a_constructor_write_under_a_test_is_narrowed(tmp_path, libraries):
+    """Ruling R17: `url = B` in the class body, `if a: self.url = A` in the constructor, `a`
+    not decided: the object holds `A` or `B`, each one of two values, `narrowed` (the owner
+    form is R18 (c))."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class C:\n"
+        "    url = 'https://b.example/q'\n"
+        "    def __init__(self, a) -> None:\n"
+        "        if a:\n"
+        "            self.url = 'https://a.example/p'\n"
+        "    def go(self) -> None:\n"
+        "        requests.get(self.url)\n"
+        "def main(a) -> None:\n    C(a).go()\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("a.example", "/p", "app/main/C#go", "narrowed"),
+        ("b.example", "/q", "app/main/C#go", "narrowed"),
+    ]
+
+
+_OVERRIDE = {
+    "constructor": (
+        "class C:\n"
+        "    def __init__(self, url=None) -> None:\n"
+        "        self.url = 'https://default.example/p'\n"
+        "        if url:\n"
+        "            self.url = url\n"
+    ),
+    "class-attribute": (
+        "class C:\n"
+        "    url = 'https://default.example/p'\n"
+        "    def __init__(self, url=None) -> None:\n"
+        "        if url:\n"
+        "            self.url = url\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("held", list(_OVERRIDE))
+def test_an_optional_override_parameter_not_decided_gives_two_narrowed_rows(
+    tmp_path, libraries, held
+):
+    """Ruling R17, a parameter form: a default, then `if url: self.url = url`, called with an
+    environment read. The test is not decided: the default and the read are each one of two
+    values, `narrowed` (the default is read where `url` is false, `_replaced`)."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import os\nimport requests\n"
+        + _OVERRIDE[held]
+        + "    def go(self) -> None:\n        requests.get(self.url)\n"
+        + "def main() -> None:\n    C(os.environ.get('U')).go()\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("default.example", "/p", "app/main/C#go", "narrowed"),
+        (None, "${U}", "app/main/C#go", "narrowed"),
+    ]
+
+
+def test_a_plain_parameter_write_beside_a_write_under_a_test_is_narrowed(tmp_path, libraries):
+    """Ruling R17, the reverse: `self.url = base` (a plain parameter write) and `if debug:
+    self.url = LOCAL`, `debug` not decided: both are one of two values."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class C:\n"
+        "    def __init__(self, base, debug) -> None:\n"
+        "        self.url = base\n"
+        "        if debug:\n"
+        "            self.url = 'http://localhost/p'\n"
+        "    def go(self) -> None:\n        requests.get(self.url)\n"
+        "def main(d) -> None:\n    C('https://prod.example/p', d).go()\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("localhost", "/p", "app/main/C#go", "narrowed"),
+        ("prod.example", "/p", "app/main/C#go", "narrowed"),
+    ]
+
+
+def test_a_plain_write_replaced_under_a_test_decided_true_gives_no_row(tmp_path, libraries):
+    """Ruling R22: `DEV = True`, `API = prod`, `if DEV: API = dev`. The test is decided true,
+    so the plain write is replaced on every path: only `dev`, `resolved`."""
+    rows = _outbound(
+        tmp_path, libraries, "DEV = True\n" + _PLAIN_THEN_UNDER_A_TEST.format(test="DEV")
+    )
+    assert [row[1:5] for row in rows] == [("dev.example", "/p", "app/main#go", "resolved")]
+
+
+def test_a_plain_write_beside_a_write_under_a_nested_test_is_narrowed(tmp_path, libraries):
+    """`API = a`, `if X: if Y: API = b`, neither decided: `a` is read where `X` or `Y` is
+    false (no list of tests names that), and both are one of two values, `narrowed`."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import os\nimport requests\n"
+        "API = 'https://a.example/p'\n"
+        "if os.environ.get('X'):\n"
+        "    if os.environ.get('Y'):\n"
+        "        API = 'https://b.example/p'\n"
+        "def go() -> None:\n    requests.get(API)\n",
+    )
+    assert [row[1:5] for row in rows] == [
+        ("a.example", "/p", "app/main#go", "narrowed"),
+        ("b.example", "/p", "app/main#go", "narrowed"),
     ]

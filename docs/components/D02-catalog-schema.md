@@ -2026,7 +2026,7 @@ ones after (ruling R27), so `arg1` of `option("--dry-run", is_flag=True)` is no 
 forms `{keyword: name}` and `{arg: N, keyword: name}` (design 2026-11-06-reading-decorators
 §3a, approved) are read by the `fluent` captures, the `mount` block, a `request_params` entry
 naming a call (§2's `fluent`, §2k), and a `single_call` row's `*_arg` keys, each through the one
-reader `values.argument_slot`. The loader refuses a mapping under any `*_arg` key in another
+reader `value_index.argument_slot`. The loader refuses a mapping under any `*_arg` key in another
 shape, and on any other style, whose readers take a position only.
 
 ```yaml
@@ -2224,7 +2224,7 @@ entry's `arg` names the name and its `class_arg` the class literal of what the k
 addresses. **The class is read from that same call in the same walk**: where the walk reaches
 the producer through the hoisted entry (§1f), it reads `class_arg` in the calling context
 the name was read in and answers the name carrying the class
-(`values.Answer.carried_class`), so two keys built by one helper from its two callers stay
+(`value_index.Answer.carried_class`), so two keys built by one helper from its two callers stay
 apart without any pairing afterwards. A key whose class is not a class literal on any agreeing
 path carries none: a class not read. Checked at load (`yaml_source._check_class_arg`): an
 argument index, other than `arg`, on a `channel_via` entry only. **It is a fact about the
@@ -3078,7 +3078,7 @@ argument ladder (above); `request_url` and `address_parts` beside it are refused
 
 **`base_arg` — a base handed to the call that builds the client** (plan 3 R8). A `ladder` whose
 rungs read `{owner, method, base_arg}` instead of `block_arg` is an **argument ladder**:
-`base_arg` is an argument reference (`values.argument_slot`: an integer, `{keyword: name}` or
+`base_arg` is an argument reference (`value_index.argument_slot`: an integer, `{keyword: name}` or
 `{arg: N, keyword: name}`) of the construction, and the base is that argument's value read by the
 value walk (so a literal, a field or a settings key all work). It has no block to hold a setter,
 so `setter` and `may_set_base` are not declared on it; a rung of each kind in one ladder is

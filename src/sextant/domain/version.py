@@ -223,6 +223,29 @@ SEXTANT_VERSION = version("sextant")
 #             2026-12-01, decision 3 of the method test). A fact set of the older vintage has
 #             none, so a reader would take a test of two parts for one that reads no method;
 #             it is refused and re-extracted.
+#     29      the written-types plan of 2026-12-03 (spec 2026-12-03-python-written-types):
+#             D1, a candidate of a Python `merge` gains `guards`, the tests the candidate is
+#             the value under (`a or b`, `a and b`, `x if c else y`, a name set in both arms of
+#             an `if`), and a field write or a return of such a value is one fact per arm;
+#             D2, an `unresolved` argument gains `attribute`, and a read `r.m` of a member of a module
+#             class (a `def`, a class-body write) is a `field` entry of the defining class; A11, a `TYPE_OF[X]` type is kept
+#             where it was dropped; D3, the reuse key gains the import prefix of the module;
+#             U6 (ruled 2026-12-07), a call site gains `narrowed`, the classes an `isinstance`
+#             test narrows its receiver to where they are several; U7 (ruled 2026-12-07),
+#             beside it `narrowed_exact`, the classes an exact-type test ruled out; U1 (ruled
+#             2026-12-07), a Python `type_header` gains `type_parameters`, `supertype` and
+#             `generic_interfaces` (a module class's keys), and a class a header method's
+#             written return names gets a header; each `methods[].parameters` entry is a
+#             module method's `Parameter` (name, kind, `declares_default`, type), not its
+#             type alone, so a keyword argument binds to the parameter it names; U4 (ruled
+#             2026-12-07), a decorated name's `field` symbol carries in `signature.returns`
+#             the type its decorators' written signatures give it (`_lru_cache_wrapper[X]`);
+#             U8 (ruled 2026-12-08), a Python call site gains `awaited`, true where the code
+#             reads the call's result through `await`; U9 (ruled 2026-12-08), a Python
+#             `async def` symbol's `modifiers` gain `async: true`.
+#             A fact set of the older vintage has none, so a reader would take a value that
+#             one test chose among several for one nothing chose between; it is refused and
+#             re-extracted.
 #
 #   graph schema
 #     (pre-2) 1.0.0, then 1.1.0 when the derived set gained `roots` and
@@ -375,6 +398,6 @@ SEXTANT_VERSION = version("sextant")
 #             2026-11-05-one-reason-list §3a, §4; the bump ruled by the user 2026-11-05). A
 #             consumer comparing two bundles would otherwise read a change of wording as a
 #             change of the value.
-FACT_SCHEMA_VERSION = 28
+FACT_SCHEMA_VERSION = 29
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

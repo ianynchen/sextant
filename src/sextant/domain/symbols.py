@@ -1,8 +1,9 @@
 """The SCIP symbol grammar as a string format (D00 §1). No indexer involved."""
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 NOT_APPLICABLE = "."
 
@@ -20,6 +21,7 @@ PY_SIGNATURE = "(*)"
 # resolver that binds a receiver to a union's members.
 UNION_TYPE = "typing/Union#"
 ANY_TYPE = "typing/Any#"
+TYPE_OF_TYPE = "builtins/type#"
 # The typing form of a value from a closed set of literals (`Literal["a", "b"]`), in both
 # spellings: its values are scalars the language writes.
 LITERAL_TYPES = frozenset({"typing/Literal#", "typing_extensions/Literal#"})
@@ -537,3 +539,21 @@ def field_type(field: str) -> str | None:
     `app/a/Session#`. None for a descriptor naming no owner."""
     owner = owner_of(field)
     return None if owner is None else member_type(owner, member_name(field))
+
+
+def read_class_object(written: Mapping[str, Any]) -> Mapping[str, Any]:
+    """A written type with its class objects read as their classes (R15, A11): `type[X]` is
+    `X`, and each member of a union is read so. A
+    reader of a declared type that asks which classes it names takes this form; the class
+    object itself is read where a call is made on it (`calls`, `receiver_binding`)."""
+    symbol = written.get("symbol")
+    held = written.get("arguments") or []
+    if symbol == TYPE_OF_TYPE and len(held) == 1 and isinstance(held[0], Mapping):
+        inner = read_class_object(held[0])
+        return {**inner, "nullable": bool(inner.get("nullable") or written.get("nullable"))}
+    if symbol == UNION_TYPE and held:
+        return {
+            **written,
+            "arguments": [read_class_object(m) if isinstance(m, Mapping) else m for m in held],
+        }
+    return written

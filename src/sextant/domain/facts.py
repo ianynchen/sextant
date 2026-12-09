@@ -503,6 +503,15 @@ class CallArgument(BaseModel):
     # binds the callee. `**` marks keyword arguments unpacked from a mapping. Absent on
     # every positional argument and on every argument the scanner bound.
     keyword: str | None = None
+    # Fact schema 29 (spec 2026-12-03-python-written-types §4a, D1): on a candidate of a
+    # `merge` a Python test chose between, the tests that candidate is the value under,
+    # outermost first, in the format of `CallSiteFact.guards`. Absent on a candidate no test
+    # chose and on every JVM argument.
+    guards: list["CallGuard"] | None = Field(default=None, exclude_if=lambda held: held is None)
+    # Fact schema 29 (D2, OI-594): on an `unresolved` argument that is the read `x.m` of a
+    # value of no known class, the attribute name `m`. Absent on every other entry and on every
+    # JVM argument.
+    attribute: str | None = Field(default=None, exclude_if=lambda held: held is None)
 
 
 class CallTarget(BaseModel):
@@ -570,6 +579,9 @@ class CallGuard(BaseModel):
     # read in `compares` with no `member`: the test reads it in a way not decided.
     compares: int | None = Field(default=None, exclude_if=lambda held: held is None)
     member: bool | None = Field(default=None, exclude_if=lambda held: held is None)
+
+
+CallArgument.model_rebuild()
 
 
 class CallSiteFact(BaseModel):
@@ -647,6 +659,21 @@ class CallSiteFact(BaseModel):
     # methods`), that value, as an argument at that place would name it. Absent where
     # `compared_with` is written, where the scanner names no value, and on the JVM.
     compared_to: CallArgument | None = None
+    # Fact schema 29 (U6, 2026-12-07): on a Python call whose receiver an `isinstance` test
+    # narrows to several classes (`isinstance(x, (A, B))`, `isinstance(x, A | B)`), those
+    # classes, as type symbols; the call then names no owner. Absent where the test names one
+    # class (the owner is written), where no test narrows, and on the JVM.
+    narrowed: list[str] | None = None
+    # Fact schema 29 (U7, 2026-12-07): beside `narrowed`, the classes an exact-type test
+    # (`type(x) is C`, `type(x) == C`) ruled out of it past the test (an early exit or the
+    # `else`). An object of a subclass of C fails that test, so a reader puts C back where
+    # C has a subclass. Absent elsewhere and on the JVM.
+    narrowed_exact: list[str] | None = None
+    # Fact schema 29 (U8, ruled by the user 2026-12-08): on a Python call whose result the code
+    # reads through `await` (`await c.get(u)`), True: the value is what awaiting the result
+    # gives, never the awaitable itself. Absent where the result is not awaited there (it may
+    # be awaited later, through a name), and on the JVM.
+    awaited: bool | None = None
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":
@@ -927,13 +954,14 @@ class OperationRecord(BaseModel):
 
 class HeaderMethod(BaseModel):
     """One function a library class body defines (D00 §5 `type_header`, fact schema 12): its
-    name, its projected return type and its parameters' types (the receiver taken), as the
-    scanner's `method` symbol fact would say."""
+    name, its projected return type and its parameters (the receiver taken), as the scanner's
+    `method` symbol fact says them: each with its name, its kind and its type (fact schema 29:
+    a keyword argument is bound to its parameter, U1)."""
 
     model_config = {"frozen": True}
     name: str
     returns: TypeRef | None = None
-    parameters: list[TypeRef | None] = Field(default_factory=list)
+    parameters: list[Parameter] = Field(default_factory=list)
 
 
 class TypeHeaderFact(BaseModel):
@@ -975,6 +1003,17 @@ class TypeHeaderFact(BaseModel):
     methods: list[HeaderMethod] | None = Field(default=None, exclude_if=lambda held: held is None)
     # The class statement's keyword arguments, as a module class's `symbol` fact carries them.
     keywords: list[CallArgument] | None = Field(default=None, exclude_if=lambda held: held is None)
+    # A Python header's type parameters and written parents with their type arguments
+    # (`class dict(MutableMapping[_KT, _VT])`), with the same keys and meaning as on a module
+    # class's `symbol` fact (D00 §5a; fact schema 29, U1): what a `dict[str, Client]`'s `_VT`
+    # is. Written only where set (bounds are not read for a header).
+    type_parameters: list[TypeParameter] = Field(
+        default_factory=list, exclude_if=lambda held: not held
+    )
+    supertype: TypeRef | None = Field(default=None, exclude_if=lambda held: held is None)
+    generic_interfaces: list[TypeRef] = Field(
+        default_factory=list, exclude_if=lambda held: not held
+    )
 
 
 class DeclaredShapeFact(BaseModel):

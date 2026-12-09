@@ -1477,7 +1477,16 @@ SELECT document_id,
        payload ->> 'compared_with'             AS compared_with,
        -- Fact schema 28: the one value a read is compared with that is no written text, in
        -- the argument grammar; NULL elsewhere and on the JVM.
-       payload ->  'compared_to'               AS compared_to
+       payload ->  'compared_to'               AS compared_to,
+       -- Fact schema 29 (U6): the classes an `isinstance` test narrows the receiver to,
+       -- where they are several; a JSON list, NULL elsewhere and on the JVM.
+       payload ->> 'narrowed'                  AS narrowed,
+       -- Fact schema 29 (U7): the classes an exact-type test ruled out of `narrowed`; a JSON
+       -- list, NULL elsewhere and on the JVM.
+       payload ->> 'narrowed_exact'            AS narrowed_exact,
+       -- Fact schema 29 (U8): TRUE where the code reads the call's result through `await`;
+       -- NULL elsewhere and on the JVM.
+       (payload ->> 'awaited')::BOOLEAN        AS awaited
 FROM raw_facts WHERE kind = 'call_site'
   AND document_id IN (SELECT document_id FROM selected_documents);
 

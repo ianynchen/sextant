@@ -6,6 +6,7 @@ and runs the real pipeline with no catalogs, then reads `bound_receivers` (one r
 path the walk reached the receiver by) and `call_edges` (one edge per bound owner).
 """
 
+import json
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
@@ -982,8 +983,10 @@ def test_the_wrappers_call_of_its_argument_reaches_the_decorated_function(tmp_pa
 
 def test_a_functools_wraps_wrapper_stops_at_the_library_until_it_is_stated(tmp_path: Path):
     """`@functools.wraps(fn) def w` makes `w` what `wraps(fn)(w)` returns, which no value
-    model states yet (9b's `returns_argument`): `f()` is `external`, with no wrong owner and
-    no edge to a body it may not run."""
+    model states yet (9b's `returns_argument`). Its written type is typeshed's
+    `functools._Wrapped` (`_Wrapper.__call__ -> _Wrapped[...]`, read since the header of a
+    class a library method returns is written, U1), so `f()` binds that class, `declared`,
+    with an edge to its `__call__`, whose body is no code: never to a body it may not run."""
     workspace = _resolved(
         tmp_path,
         {
@@ -992,8 +995,10 @@ def test_a_functools_wraps_wrapper_stops_at_the_library_until_it_is_stated(tmp_p
         },
     )
     site = _site(workspace, "app/a#run(sig_dd69782a).", "__call__")
-    assert {row["reason"] for row in _bound(workspace, site)} == {"external"}
-    assert [(e["target"], e["callee"]) for e in _edges(workspace, site)] == [(None, None)]
+    assert [(row["owner"], row["evidence"]) for row in _bound(workspace, site)] == [
+        ("functools/_Wrapped#", "declared")
+    ]
+    assert [e["callee"] for e in _edges(workspace, site)] == [None]
     workspace.close()
 
 
@@ -1660,4 +1665,321 @@ def test_a_value_from_a_cached_function_is_read_once_a_round_reaches_its_body(tm
     assert [(row["owner"], row["reason"]) for row in _bound(workspace, site)] == [
         (None, "not_readable")
     ]
+    workspace.close()
+
+
+_CLASS_OBJECT_MODELS = (
+    "class Model:\n"
+    "    @classmethod\n    def create(cls):\n        return cls()\n"
+    "class Other:\n"
+    "    @classmethod\n    def create(cls):\n        return cls()\n"
+)
+
+
+def _answers(workspace: DuckDbWorkspace, caller: str, name: str) -> list[tuple[object, ...]]:
+    site = _site(workspace, caller, name)
+    return sorted(
+        (str(row["owner"]).replace(_PREFIX, ""), row["evidence"], row["reason"])
+        for row in _bound(workspace, site)
+    )
+
+
+def test_a_class_object_declaration_binds_the_class_it_holds(tmp_path: Path):
+    """`type[Model]` written on a constructor parameter, a return the walk cannot read, an
+    `Optional[...] = None` parameter and a class-body field is read as `Model` (R15), as it
+    was read before the facts kept the form."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _CLASS_OBJECT_MODELS + "import json\n"
+            "def pick() -> type[Model]:\n    return json.loads('x')\n",
+            "b.py": (
+                "from typing import Optional\n"
+                "from app.a import Model, pick\n"
+                "class Holder:\n"
+                "    kind: type[Model]\n"
+                "    def __init__(self, model: type[Model], c: Optional[type[Model]] = None):\n"
+                "        self.model = model\n"
+                "        self.c = c\n"
+                "    def by_param(self):\n        self.model.create()\n"
+                "    def by_optional(self):\n        self.c.create()\n"
+                "    def by_field(self):\n        self.kind.create()\n"
+                "def by_return():\n    pick().create()\n"
+            ),
+        },
+    )
+    model = "app/a/Model#"
+    for caller in ("by_param", "by_optional", "by_field"):
+        rows = _answers(workspace, f"app/b/Holder#{caller}(sig_dd69782a).", "create")
+        assert [(owner, ev) for owner, ev, _ in rows] == [(model, "declared")], caller
+    rows = _answers(workspace, "app/b#by_return(sig_dd69782a).", "create")
+    assert [owner for owner, _, _ in rows] == [model]
+    workspace.close()
+
+
+def test_a_union_of_class_objects_binds_each_class_and_its_call_constructs(tmp_path: Path):
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _CLASS_OBJECT_MODELS,
+            "b.py": (
+                "from app.a import Model, Other\n"
+                "class Holder:\n"
+                "    def __init__(self, c: type[Model] | type[Other]):\n        self.c = c\n"
+                "    def go(self):\n        self.c.create()\n"
+                "def f(c: type[Model] | type[Other]):\n    c.create()\n    c()\n"
+            ),
+        },
+    )
+    owners = {"app/a/Model#", "app/a/Other#"}
+    for caller in ("app/b/Holder#go(sig_dd69782a).", "app/b#f(sig_dd69782a)."):
+        rows = _answers(workspace, caller, "create")
+        assert {owner for owner, _, _ in rows} == owners, caller
+    site = _site(workspace, "app/b#f(sig_dd69782a).", "<init>")
+    assert {row["owner"].replace(_PREFIX, "") for row in _bound(workspace, site)} == owners
+    workspace.close()
+
+
+def _stubs_last(tmp_path: Path, files: dict[str, str]) -> DuckDbWorkspace:
+    """`files` resolved with every `@overload` stub's row loaded after its implementation's.
+    Source in file order gives the stubs first, and the rows of one symbol came back from
+    the workspace in either order (ruling R29), so the test builds the bad order itself."""
+    facts = _facts(tmp_path, files)
+    for path in (facts / "app").glob("*.jsonl"):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        stubs = [
+            line
+            for line in lines
+            if json.loads(line).get("kind") == "symbol"
+            and (json.loads(line).get("modifiers") or {}).get("abstract")
+        ]
+        rest = [line for line in lines if line not in stubs]
+        path.write_text("\n".join(rest + stubs) + "\n", encoding="utf-8")
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    resolve(workspace, facts, _NoCatalogs(), set())
+    return workspace
+
+
+def test_an_implemented_symbols_parameters_come_from_its_implementation(tmp_path: Path):
+    """Ruling R29 (HA `handle_sending_exception`): `@handle(poll=True)` leaves `_func` to its
+    default, which the implementation writes `None`, so `handle` gives `decorator`. The
+    second overload's position 0 is `poll` with the default `False`; read from it, `_func is
+    None` is false. The `@overload` stubs are for type checkers and Python runs the
+    implementation, so they give no parameters or defaults, whatever order their rows come in.
+    The same for a constructor's overloads."""
+    workspace = _stubs_last(
+        tmp_path,
+        {
+            "a.py": "from typing import overload\n"
+            "@overload\n"
+            "def handle(_func: object, /) -> object: ...\n"
+            "@overload\n"
+            "def handle(*, poll: bool = False) -> object: ...\n"
+            "def handle(_func=None, *, poll=False):\n"
+            "    def decorator(func):\n"
+            "        def wrapper(*args):\n"
+            "            return func(*args)\n"
+            "        return wrapper\n"
+            "    if _func is None:\n"
+            "        return decorator\n"
+            "    return decorator(_func)\n"
+            "class Mower:\n"
+            "    @overload\n"
+            "    def __init__(self, *, mode: str = 'x') -> None: ...\n"
+            "    @overload\n"
+            "    def __init__(self, f: object) -> None: ...\n"
+            "    def __init__(self, f=None, *, mode='x'):\n"
+            "        self.f = f\n"
+            "    @handle(poll=True)\n"
+            "    def start(self):\n"
+            "        return None\n"
+        },
+    )
+    targets = [
+        str(row["target"])
+        for row in workspace.query("call_edges")
+        if row["caller"] == _PREFIX + "app/a/Mower#<clinit>(sig_dd69782a)."
+        and not str(row["target"]).startswith("typing#overload(")
+    ]
+    assert sorted(targets) == [
+        "app/a#handle$decorator(sig_dd69782a).",
+        "app/a#handle(sig_dd69782a).",
+    ]
+    index = value_index(workspace)
+    init = next(s for s in index.call_parameters if "app/a/Mower#<init>(" in s)
+    assert [name for name, _ in index.call_parameters[init]] == ["f", "mode"]
+    assert index.parameter_values[(init, 0)].default["kind"] == "null"
+    workspace.close()
+
+
+def test_an_implemented_symbols_union_parameter_comes_from_its_implementation(tmp_path: Path):
+    """Ruling R29: the union a parameter is written with is the implementation's, never an
+    `@overload` stub's, whatever order their rows come in."""
+    workspace = _stubs_last(
+        tmp_path,
+        {
+            "a.py": _A + "class Pool:\n    def get(self, url):\n        return url\n",
+            "b.py": "from typing import overload\n"
+            "from app.a import Session, Client, Pool\n"
+            "@overload\n"
+            "def u(s: Session | Client) -> None: ...\n"
+            "@overload\n"
+            "def u(s: Session | Client, n: int) -> None: ...\n"
+            "def u(s: Session | Client | Pool, n=0):\n    s.get('/')\n",
+        },
+    )
+    rows = _bound(workspace, _site(workspace, "app/b#u(sig_dd69782a).", "get"))
+    assert sorted(str(row["owner"]) for row in rows) == [_CLIENT, "app/a/Pool#", _SESSION]
+    workspace.close()
+
+
+def _owners_at(workspace: DuckDbWorkspace, method: str, name: str) -> list[str]:
+    return sorted(str(row["owner"]) for row in _bound(workspace, _site(workspace, method, name)))
+
+
+def test_a_parameter_the_implementation_writes_no_type_for_has_its_stubs_union(tmp_path: Path):
+    """Ruling R30: where the implementation writes no type for a parameter, or only a type
+    variable, its type is the union of what the `@overload` stubs write for the parameter of
+    that name; a stub that writes a type variable adds nothing. A keyword-only parameter at
+    position 0 of a stub is not position 0 of the implementation: the name places it."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A,
+            "b.py": "from typing import overload\n"
+            "from app.a import Session, Client\n"
+            "@overload\ndef u(s: Session) -> None: ...\n"
+            "@overload\ndef u(s: Client, n: int) -> None: ...\n"
+            "@overload\ndef u[T](s: T, n: int, m: int) -> T: ...\n"
+            "def u(s, n=0, m=0):\n    s.get('/')\n"
+            "@overload\ndef h(_func: Client, /) -> None: ...\n"
+            "@overload\ndef h(*, s: Session) -> None: ...\n"
+            "def h(_func=None, *, s=None):\n    _func.get('/')\n    s.get('/')\n",
+        },
+    )
+    assert _owners_at(workspace, "app/b#u(sig_dd69782a).", "get") == [_CLIENT, _SESSION]
+    caller = _PREFIX + "app/b#h(sig_dd69782a)."
+    calls = sorted(
+        (int(str(row["ordinal"])), str(row["owner"]))
+        for row in workspace.query("bound_receivers")
+        if row["caller"] == caller and row["owner"] is not None
+    )
+    assert [owner for _, owner in calls] == [_CLIENT, _SESSION]
+    workspace.close()
+
+
+def test_a_union_of_class_objects_constructs_each_class(tmp_path: Path):
+    """A fix U5 kept (U6's union reading): a parameter written `type[A] | type[B | C]` holds the classes A, B and C
+    (nested unions flattened), so calling it constructs each one, never `__call__` on an
+    object and never `typing/Union#`. The stubs' union of weblate's
+    `add_ghost_translations` (R30) is this shape."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class A:\n    def __init__(self, x):\n        self.x = x\n"
+            "class B:\n    def __init__(self, x):\n        self.x = x\n"
+            "class C:\n    def __init__(self, x):\n        self.x = x\n"
+            "def make(generator: type[A] | type[B | C]):\n    return generator(1)\n"
+            "from typing import overload\n"
+            "@overload\ndef stubbed(generator: type[A]) -> None: ...\n"
+            "@overload\ndef stubbed(generator: type[B | C]) -> None: ...\n"
+            "def stubbed(generator):\n    return generator(1)\n",
+        },
+    )
+    for method in ("make", "stubbed"):
+        caller = _PREFIX + f"app/a#{method}(sig_dd69782a)."
+        targets = sorted(
+            str(row["target"]) for row in workspace.query("call_edges") if row["caller"] == caller
+        )
+        assert targets == [
+            "app/a/A#<init>(sig_dd69782a).",
+            "app/a/B#<init>(sig_dd69782a).",
+            "app/a/C#<init>(sig_dd69782a).",
+        ], method
+    workspace.close()
+
+
+def test_a_call_under_an_isinstance_test_of_several_classes_names_them(tmp_path: Path):
+    """U6: `data: Mapping | DeviceInfo | ChildDeviceInfo` tested `isinstance(data, DeviceInfo
+    | ChildDeviceInfo)` (HA `async_redact_data`): the call under the test names the two
+    tested classes, never the third member of the written union. The tuple form is the
+    same; after the test, the written union holds again."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "class Pool:\n    def get(self, url):\n        return url\n",
+            "b.py": "from app.a import Session, Client, Pool\n"
+            "def bar(s: Session | Client | Pool):\n"
+            "    if isinstance(s, Session | Client):\n        s.get('/')\n"
+            "def tup(s: Session | Client | Pool):\n"
+            "    if isinstance(s, (Session, Client)):\n        s.get('/')\n"
+            "    s.get('/')\n",
+        },
+    )
+    for method in ("app/b#bar(sig_dd69782a).", "app/b#tup(sig_dd69782a)."):
+        site = _site_at(workspace, method, "get", 0)
+        assert sorted(str(row["owner"]) for row in _bound(workspace, site)) == [
+            _CLIENT,
+            _SESSION,
+        ], method
+    after = _site_at(workspace, "app/b#tup(sig_dd69782a).", "get", 1)
+    assert sorted(str(row["owner"]) for row in _bound(workspace, after)) == [
+        _CLIENT,
+        "app/a/Pool#",
+        _SESSION,
+    ]
+    workspace.close()
+
+
+def _site_at(workspace: DuckDbWorkspace, method: str, name: str, which: int) -> tuple[str, int]:
+    """The `which`-th call named `name` in `method`, in written order."""
+    found = sorted(
+        int(str(row["ordinal"]))
+        for row in workspace.query("call_sites")
+        if row["caller"] == _PREFIX + method and row["name"] == name
+    )
+    return (_PREFIX + method, found[which])
+
+
+def test_a_union_of_one_class_written_twice_is_the_written_class(tmp_path: Path):
+    """`users: Iterable[int] | Iterable[str]` (zulip's `send_event_rollback_unsafe`): two
+    written members, one class. A call on it binds that class, as before the members carried
+    their class-object mark, never what a caller passes."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from typing import Iterable\n"
+            "class Odd:\n    def __iter__(self):\n        return iter(())\n"
+            "def f(users: Iterable[int] | Iterable[str]):\n"
+            "    for u in users:\n        pass\n"
+            "def g():\n    f(Odd())\n",
+        },
+    )
+    site = _site(workspace, "app/a#f(sig_dd69782a).", "__iter__")
+    assert sorted(str(row["owner"]) for row in _bound(workspace, site)) == ["typing/Iterable#"]
+    workspace.close()
+
+
+def test_a_class_an_exact_type_test_ruled_out_comes_back_where_a_subclass_exists(
+    tmp_path: Path,
+):
+    """U7 (R34): past `if type(x) is Base: return`, a `Sub` of `Base` passed the test false,
+    so `Base` (with its overrides) stays beside `Other`; a class with no subclass (`Lone`) is
+    ruled out (HA `Recorder._process_one_task_or_event_or_recover`, `Event`)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class Base:\n    def get(self, url):\n        return url\n"
+            "class Sub(Base):\n    def get(self, url):\n        return url\n"
+            "class Lone:\n    def get(self, url):\n        return url\n"
+            "class Other:\n    def get(self, url):\n        return url\n"
+            "def f(x: Base | Other):\n    if type(x) is Base:\n        return\n    x.get('/')\n"
+            "def g(x: Lone | Other):\n    if type(x) is Lone:\n        return\n    x.get('/')\n",
+        },
+    )
+    assert _owners_at(workspace, "app/a#f(sig_dd69782a).", "get") == [
+        "app/a/Base#",
+        "app/a/Other#",
+    ]
+    assert _owners_at(workspace, "app/a#g(sig_dd69782a).", "get") == ["app/a/Other#"]
     workspace.close()

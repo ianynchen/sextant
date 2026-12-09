@@ -1,12 +1,17 @@
 """Effective call sites (spec 2026-09-19 §3): the `call_sites` facts as every ENGINE reads
-them, with four projections applied once per load — a compiler-emitted `$default` bridge call
+them, with five projections applied once per load — a compiler-emitted `$default` bridge call
 re-targeted to the function it stands for (§3a, T4), a class-compiled lambda argument
 read as the `lambda` it is (§3b, T5), a boxed constant read as the constant the source
-wrote, and a static call naming a type read as that type's construction (spec 2026-11-06
-§3b). The first two join on shared fields the extractor publishes on the declaration it
-scanned (`bridge_of`, `lambda_body`); the third on the boxing call's own site, whose
-vocabulary is the compiler's (JLS 5.1.7), not a library's; the fourth on the types the
-workspace holds. Nothing here names a language or a framework.
+wrote, a static call naming a type read as that type's construction (spec 2026-11-06
+§3b), and a call naming a member of the caller's own class that no class in its lookup
+order defines as a method, where the module writes or declares that attribute, read as a
+call of the attribute's value (U2). The first two join on shared fields the extractor
+publishes on the declaration it scanned (`bridge_of`, `lambda_body`); the third on the boxing
+call's own site, whose vocabulary is the compiler's (JLS 5.1.7), not a library's; the fourth on
+the types the workspace holds; the fifth on the owner's lookup order (the load's `Dispatch`:
+its declared method names and where the order leaves the workspace) and the attribute
+symbols the module writes or declares (`field_writes`, `declared_symbols`). Nothing here names
+a language or a framework.
 
 `call_sites` itself is untouched: the exported bundle, `format` and every raw-fact test
 keep the bytecode's own statement. The graph/trace readers do NOT — `call_edges` and
@@ -21,6 +26,8 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.dispatch import dispatch_of
+from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
@@ -53,6 +60,12 @@ _BOXING_NAME = "valueOf"
 _INIT = "<init>"
 _STATIC = "static"
 _SPECIAL = "special"
+# A call of a value, and the kind of a field read on the method's own object (D00 §5).
+_CALL = "__call__"
+_VIRTUAL = "virtual"
+_INSTANCE = "instance"
+# A library module's construct kind (D00 §5 `type_header`).
+_MODULE = ConstructKind.MODULE.value
 _BOXING: dict[str, tuple[str, ...]] = {
     "(Z)Ljava/lang/Boolean;": ("boolean",),
     "(B)Ljava/lang/Byte;": ("int",),
@@ -118,7 +131,8 @@ def _effective(workspace: Workspace) -> list[dict[str, Any]]:
     sites = workspace.query("call_sites")
     boxed = _boxed_constants(sites)
     classes = _class_calls(workspace, sites)
-    if not bridges and not bodies and not boxed and not classes:
+    attributes = _attribute_calls(workspace, sites)
+    if not bridges and not bodies and not boxed and not classes and not attributes:
         return list(sites)
     declared = (
         {
@@ -157,8 +171,77 @@ def _effective(workspace: Workspace) -> list[dict[str, Any]]:
             row = _with_unboxed(row, boxed)
         if classes:
             row = _as_construction(row, classes)
+        if attributes:
+            row = _as_attribute_call(row, attributes)
         rows.append(row)
     return rows
+
+
+def _named_on_itself(site: dict[str, Any]) -> bool:
+    """Whether `site` names a member of its owner with no receiver value: the call a method
+    makes on its own object (`self.x()`), which the scanner writes as a method of its class."""
+    name = site["name"]
+    return (
+        site["invoke_kind"] == _VIRTUAL
+        and site["owner"] is not None
+        and isinstance(name, str)
+        and not name.startswith(("<", "__"))
+        and site["receiver"] is None
+        and site["receiver_parameter"] is None
+        and site["receiver_field"] is None
+    )
+
+
+def _attribute_calls(
+    workspace: Workspace, sites: list[dict[str, Any]]
+) -> dict[tuple[str, str], str]:
+    """Each call `(owner, name)` a method makes on its own object (`_named_on_itself`) where
+    the owner's lookup order is read to its end, no class in it defines a method `name`, and
+    the module writes or declares the attribute `name` on one of them (U2): to the field read
+    on the object, the owner's own `owner#name.` (the qualifying type, R12). The call looks the
+    attribute up and calls its value (`self.model()` with `self.model = model`), as a property
+    of a function type is invoked. Empty where no such call is written: a call on `this` in a
+    compiled class names a method its class's order declares."""
+    named = {(str(site["owner"]), str(site["name"])) for site in sites if _named_on_itself(site)}
+    if not named:
+        return {}
+    # The load's one `Dispatch`, the fold the value index reads too (review 2).
+    dispatch = workspace.once(dispatch_of)
+    known = {bare_descriptor(str(row["symbol"])) for row in workspace.query("declared_symbols")} | {
+        bare_descriptor(str(row["field"]))
+        for row in workspace.query("field_writes")
+        if row["field"] is not None
+    }
+    found: dict[tuple[str, str], str] = {}
+    for owner, name in named:
+        if owner not in dispatch.scanned or dispatch.order_boundary(owner) is not None:
+            continue
+        order = dispatch.lookup_order(owner)
+        if any(name in dispatch.declared_names.get(type_, ()) for type_ in order):
+            continue
+        if any(member_field(type_, name) in known for type_ in order):
+            found[(owner, name)] = member_field(owner, name)
+    return found
+
+
+def _as_attribute_call(
+    row: dict[str, Any], attributes: dict[tuple[str, str], str]
+) -> dict[str, Any]:
+    """`row` read as a call of the attribute it names (`_attribute_calls`): `__call__` on the
+    field read on the method's own object, its owner left to the resolver, which binds what
+    the attribute holds (a function's body, an object's `__call__`, a class's construction).
+    `row` itself otherwise."""
+    if not _named_on_itself(row):
+        return row
+    field = attributes.get((str(row["owner"]), str(row["name"])))
+    if field is None:
+        return row
+    projected = dict(row)
+    projected["owner"] = None
+    projected["name"] = _CALL
+    projected["receiver_field"] = field
+    projected["receiver_field_kind"] = _INSTANCE
+    return projected
 
 
 def _class_calls(workspace: Workspace, sites: list[dict[str, Any]]) -> dict[tuple[str, str], str]:
@@ -180,8 +263,12 @@ def _class_calls(workspace: Workspace, sites: list[dict[str, Any]]) -> dict[tupl
     if not named:
         return {}
     declared = {bare_descriptor(str(row["symbol"])) for row in workspace.query("declared_symbols")}
+    # A library module's header is a type (ruling R4) that no call constructs: a module is
+    # not callable, so `tenacity.retry(...)` is the function, never the submodule `retry`.
     types = {symbol for symbol in declared if is_type_descriptor(symbol)} | {
-        bare_descriptor(str(row["symbol"])) for row in workspace.query("type_headers")
+        bare_descriptor(str(row["symbol"]))
+        for row in workspace.query("type_headers")
+        if row["construct_kind"] != _MODULE
     }
     # A name the module writes, or declares as a field, is a variable, whatever it held
     # first: `Session = Client` after `class Session` makes `Session()` a call of its value.
@@ -419,19 +506,23 @@ def _through_bridge(site: dict[str, Any], bridge: _Bridge) -> dict[str, Any] | N
     return row
 
 
-# The owner a settled receiver binding gives each call the facts left unowned, per workspace
-# for one load: keyed weakly on the workspace and tied to the load's call-site list, so a
-# reload builds it again.
-_BOUND: "WeakKeyDictionary[Workspace, tuple[object, dict[str, list[int]]]]" = WeakKeyDictionary()
+# The owners a settled receiver binding gives each call the facts left unowned, the calls one
+# of whose paths names none, the calls one of whose paths names several, and the calls settled
+# on one owner, per workspace for one load: keyed weakly on the workspace and tied to the
+# load's call-site list, so a reload builds it again.
+_Bound = tuple[dict[str, list[int]], frozenset[int], dict[int, str], frozenset[int]]
+_BOUND: "WeakKeyDictionary[Workspace, tuple[object, _Bound]]" = WeakKeyDictionary()
 _RESOLVED = "resolved"
+_NARROWED = "narrowed"
 
 
 def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
     """The positions in `effective_call_sites` of the calls whose facts name no owner
     (`self.session.post(…)` on a field the scanner wrote no type for), by the owner
-    `bound_receivers` binds them to (plan 3 ruling R9) — only where EVERY path the binding
-    read names one and the same owner, at `resolved`. Paths that disagree, or a path naming
-    none, leave the site unowned: that is the true answer.
+    `bound_receivers` binds them to (plan 3 ruling R9): a site is listed under EACH owner a
+    path names (B1, design 2026-12-03 §4b), at any tier. Several known owners are a closed
+    set, each true on its own path ("enumerable is exact"); a site one of whose paths names
+    none is in `open_positions`, and a row read from it is `partial`.
 
     Read by the engines after the binding has settled (`pipeline`: `bind_until_settled` runs
     before them), and also inside the binding, by `value_index` (`ValueIndex.bound_owners`)
@@ -440,33 +531,77 @@ def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
     `effective_call_sites`' projections: that list is folded from facts alone
     (`Workspace.once`). A JVM module's facts name every owner, so its table, and this map,
     are empty."""
+    return _bound(workspace)[0]
+
+
+def open_positions(workspace: Workspace) -> frozenset[int]:
+    """The positions of `bound_positions`' calls one of whose binding paths names no owner (an
+    `external`, `escapes` or `not_readable` path): the owner is not known on every path."""
+    return _bound(workspace)[1]
+
+
+def branched_positions(workspace: Workspace) -> frozenset[int]:
+    """The positions of `bound_positions`' calls one of whose binding paths names two or more
+    owners: a branch the walk does not split (`if flag: self.s = A()` / `else: self.s = B()`),
+    so ONE path may run either (ruling R16), or one of whose paths ends at a `None` read
+    through a test not decided beside an owner (ruling R18 (c)). Owners on different caller
+    paths are not this: each caller is its own path (rule 1)."""
+    return _bound(workspace)[3]
+
+
+def settled_owners(workspace: Workspace) -> dict[int, str]:
+    """The one owner of each of `bound_positions`' positions whose every binding path names
+    that owner, at `resolved`: the reading of a call as made on ONE type, for a reader that
+    holds one owner per site (plan 3 ruling R9)."""
+    return _bound(workspace)[2]
+
+
+def _bound(workspace: Workspace) -> _Bound:
     sites = effective_call_sites(workspace)
     held = _BOUND.get(workspace)
     if held is not None and held[0] is sites:
         return held[1]
     owners: dict[tuple[str, int], set[str]] = {}
-    refused: set[tuple[str, int]] = set()
+    unnamed: set[tuple[str, int]] = set()
+    nones: set[tuple[str, int]] = set()
+    loose: set[tuple[str, int]] = set()
+    on_path: dict[tuple[str, int, str], set[str]] = {}
     for row in workspace.query("bound_receivers"):
         key = (str(row["caller"]), int(str(row["ordinal"])))
-        if row["owner"] is None or row["resolution"] != _RESOLVED:
-            refused.add(key)
+        if row["owner"] is None and row["resolution"] == _NARROWED:
+            # A `None` read through a test not decided: a known value beside the owners on
+            # the site's paths, so the call runs on one of them, not known which (R18 (c)).
+            nones.add(key)
+        elif row["owner"] is None:
+            unnamed.add(key)
         else:
             owners.setdefault(key, set()).add(str(row["owner"]))
-    agreed = {
-        key: next(iter(named))
-        for key, named in owners.items()
-        if key not in refused and len(named) == 1
-    }
+            on_path.setdefault((*key, str(row["path_id"])), set()).add(str(row["owner"]))
+        if row["resolution"] != _RESOLVED:
+            loose.add(key)
+    split = {(caller, ordinal) for (caller, ordinal, _), named in on_path.items() if len(named) > 1}
+    split |= nones
     found: dict[str, list[int]] = {}
-    if agreed:
+    opened: set[int] = set()
+    branched: set[int] = set()
+    settled: dict[int, str] = {}
+    if owners:
         for position, site in enumerate(sites):
             if site["owner"] is not None:
                 continue
-            owner = agreed.get((str(site["caller"]), int(site["ordinal"])))
-            if owner is not None:
+            key = (str(site["caller"]), int(site["ordinal"]))
+            named = sorted(owners.get(key, ()))
+            for owner in named:
                 found.setdefault(owner, []).append(position)
-    _BOUND[workspace] = (sites, found)
-    return found
+            if named and key in unnamed:
+                opened.add(position)
+            if key in split:
+                branched.add(position)
+            if len(named) == 1 and key not in loose:
+                settled[position] = named[0]
+    answer = (found, frozenset(opened), settled, frozenset(branched))
+    _BOUND[workspace] = (sites, answer)
+    return answer
 
 
 def forget_bound_positions(workspace: Workspace) -> None:

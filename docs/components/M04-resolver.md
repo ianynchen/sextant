@@ -187,7 +187,7 @@ bodies alone, by ruling R29: its owner stays the facts', it gets no `bound_recei
 each function is an edge beside the library edge (`call_edges._with_wrapped`). `values.decorators_passed` names the stated decorators a
 registration's argument passed, by the same rule, for the engines that read them.
 
-Two readings the walk applies for a call one file cannot know, both inert on the JVM:
+Three readings the walk applies for a call one file cannot know, all inert on the JVM:
 - **a static call naming a type is its construction** (`effective_calls`): the file that
   writes `Session()` for a class imported from another cannot see it is a class, so the call
   `app/a#Session` reads as `special` `<init>` on `app/a/Session#` where the workspace holds
@@ -195,6 +195,13 @@ Two readings the walk applies for a call one file cannot know, both inert on the
 - **a binding nothing writes that names a type is that type** (`values._Walk._named_type`):
   an imported class used as a value is read as a module field (`app/a#Session.`), declared as
   no field.
+- **a call of an attribute on the method's own object is a call of its value**
+  (`effective_calls._attribute_calls`, U2, ruled 2026-12-07): `self.model()` is written as a
+  method `model` of the caller's class; where that class's lookup order is read to its end,
+  defines no method `model`, and the module writes or declares the attribute, it reads as
+  `__call__` on the field `Holder#model.`, so receiver binding answers what the attribute
+  holds: a function's body, an object's `__call__`, or a class object's construction (a
+  `type[A] | type[B]` constructs each).
 
 A call whose owner the facts leave out returns, on each path, what the method its bound type
 runs returns (`values._Walk._bound_returns`), so a chain through such calls binds in one walk.
@@ -241,13 +248,19 @@ workspace knows (a class of the module or a type header): `Any`, the root type, 
 variable left unfilled, an alias another file assigns or a re-export path is no answer. A
 type variable of the class that declares the method is filled through the receiver's class:
 its written parents' type arguments (`supertype`, `generic_interfaces`) map each generic
-ancestor's `type_parameters`, up every parent (`_Walk._mapping`); two parents giving one
-class two different arguments fill nothing. Three things a declaration does not settle are
-not read from one: a call syntax makes (`__call__`, `__getitem__`, `__iter__`, `__next__`,
-`__aiter__`, `__anext__`) on a declared value, since the facts write `type[X]` as `X` and a
-class and an instance differ there (ruling R37) — `not_readable`, with a detail; the call of a
-decorated name, which is its decorators' result; and a function reached through a `__call__`
-on a value, whose result is the wrapper's. A path whose body answers from code not scanned
+ancestor's `type_parameters`, up every parent (`written_types._mapping`); two parents giving one
+class two different arguments fill nothing. A call syntax makes (`__call__`, `__getitem__`,
+`__iter__`, `__next__`, `__aiter__`, `__anext__`) on a declared value is read as on any value
+(A11, ruled 2026-12-02: the written type is the type): the facts keep `type[X]` in the
+scanner's own form (`builtins/type#` with the argument `X`), so a written `type[X]` is the
+class, whose call constructs `X` or a subclass (a virtual `<init>`, as `cls()`) and whose
+subscript or iteration is a type form or the metaclass's (R37, `not_readable`), and a written
+`X` is an object of it, whose `__call__`, `__getitem__` or `__iter__` binds on `X`, `declared`.
+On a written `dict[...]` or `list[...]` that binds `dict` or `list`; what it gives is not read,
+since the facts write no type parameters for a header class (A12, open). Two things a
+declaration does not settle are not read from one: the call of a decorated name, which is its
+decorators' result; and a function reached through a `__call__` on a value, whose result is
+the wrapper's. A path whose body answers from code not scanned
 (`return Mock()`, `external`) is answered by the declared rows (until 2026-12-02 it stood beside
 them, `partial`). **A return written `Self`** is the class the call
 was made through, on each path: the owner the walk bound for the receiver (`Order.from_session
@@ -268,9 +281,34 @@ type is known")**: the written parameter type replaces each open caller path ins
 beside it, so a field written from a typed parameter is typed with no caller, as the scanner
 types a direct read of the parameter; a written return replaces every path the body leaves with
 no type, `external` (OI-222's object from outside) included, and holds through a decorator
-written to return what it takes (`def d[F](f: F) -> F`); and a `merge` with no root (`a or b`,
-also written to a field) holds what each candidate holds, a `None` candidate left out where
-another gives a value. An attribute's declaration answers only where its
+whose written signature, its type variables filled by the function it takes, gives a callable
+whose call gives that return (`def d[F](f: F) -> F`, `(f: Callable[P, T]) -> Callable[P, T]`,
+a factory's `singleton(key)(f)` whose call returns such a `d`; `_Walk._kept_return`, design
+2026-12-03 A3 (b)); where no decorator call of the name keeps the return so, the type the
+scanner solved for what the name holds (its field's `signature.returns`,
+`functools/_lru_cache_wrapper[Session]`, tenacity's `_RetryDecorated[P, SlackResponse]`) is
+read: the call is that type's `__call__`, its written return filled by the type's arguments
+(`_Walk._declared_answers`, U4); no type there, no return (`-> Callable[..., Any]`, an untyped
+decorator); a function's own type variables are filled by the call's arguments as they
+are written there (an object built, a class the same file binds, a function as `Callable[R]`, a
+list display of one class; another file's class named fills nothing; `written_types._solved`, A5) by the one rule the scanner fills a library call's by
+(`domain/type_solving.py`); a call of a function value (R29) takes the written return of the
+`def` it reaches, except where a value model's `result_calls` wrapper stands for it
+(`contextmanager`'s call gives the manager; `_Walk._wrapped`, A4); and a `merge` with no root
+holds what each candidate holds. **A merge a Python test chose between** (`a or b`, `a and b`, `x if c else
+y`, a name set in both arms of an `if`; D00 §5 `candidates[].guards`, design 2026-12-03 §4c.1,
+`_Walk._chosen_under_tests`) is read per candidate for every reader, values and owners alike:
+each candidate on its own path where its tests hold (ruling R2 per caller path, `_tested`), a
+test on the candidate's own value (`a` of `a or b`) decided on the answer the walk gives that
+value on the path (`_truth`: `None`, `False`, `0`, `""` and an empty written list are false),
+and a test not decided named on the path (`Path.written_under`) with the value marked `narrowed`, one of several (ruled 2026-12-06, R17; candidates giving one value on a path are that value): an outbound row is `narrowed`, an inbound row (`fluent`) states the test as its condition and stays `resolved` (R18 (b)). A write of a name in one arm of a test (`self.url = u or D` and `tag = a if c else 'dev'` are one write per arm, D00 §5) whose test is not decided on the path, where the same method writes the name in the other arm, is `narrowed` too, as is a write whose test on its own value is not decided (`_binding_writes`), and a plain write such a write replaces where its test holds (`_replaced`, which reads a parameter write under a test as a replacing write too, and a plain parameter write as replaced), with the write that replaces it; a plain write a write under tests decided true replaces is read on no path (R22), and one under a nested test not decided is `narrowed` though no list of tests names it. The inbound readers that state the test as a condition (`fluent`'s url, a mount prefix) read such a value on a path naming its test as that arm's value, `resolved`. The type reader reads a field written `None` as `None` only under a test (its own, or one `_replaced` names): a lazy getter's `self._p = None` stays as before, so its written return is the type; and where a written return that holds no `None` (not `X | None`, not `Optional[X]`) answers a call, a body answer of `None` read through a write of a name under a test, or a plain write such a write replaces, is answered with that type (R21, `_typed_returns`); a `None` a caller hands in and the body returns under a test stays `None`.
+The same rule decides a write of one arm to a field (`self.url = u or D`, the write of `u`,
+`_binding_writes`) on any path. This replaced the shortcut of 2026-12-02 that left a `None`
+candidate out where another gave a value: `PublisherClient() if c else None` with `c` not decided keeps its `None` path, a known value: the row is `narrowed` (R18 (c); so is a field written `None` under a test, which the type reader reads as `None`, and a class attribute its constructor's write under a test may replace, named on the path as `_replaced` names a plain write), and `publisher or PublisherClient()` drops
+the `None` side only where the walk gives `publisher` `None` on that path. A merge no test chose
+between (a `try`/`except` or loop join, every JVM merge) is read as before (`_branched`, and
+for the type reader `_typed_candidates`, which still leaves out a `None` candidate where another
+gives a value). An attribute's declaration answers only where its
 class is one of the module whose lookup order is read and defines no `__get__` (a descriptor's
 read runs `__get__`, and a library class's methods are not read here). **A class attribute's
 written value is read the same way** (task 9c re-review N1, `_Walk._through_descriptors`): an
@@ -309,7 +347,7 @@ same reasons on fewer path rows.
 positional parameters in order and the rest go to `*args`; a keyword fills the positional or
 keyword-only parameter of its name and the rest go to `**kwargs`; after a `*` argument no
 later positional's place is known, and a `**` argument may fill any parameter left
-(`values.parameter_slots`), the one calling rule: the scanner writes arguments as written
+(`value_index.parameter_slots`), the one calling rule: the scanner writes arguments as written
 (R27). **A call that fills no argument for a parameter passes its `default`** (Python's
 rule, plan 2026-11-08-python-fastapi-inbound Task 4, rulings R15 and R16), on that caller's
 path: the parameter's `default` (D00 §5a) is resolved in the frame of the body that runs the
@@ -369,7 +407,7 @@ pass's own walks see no recipe: they stop at calls, so a recipe is no part of wh
 Dagger's and Spring's `injected` recipes are read before callers, as before. A constructor is bound by its `__init__`'s parameters, as any callee. A method called
 through its class — a `static` call on a class, or a call whose receiver is a name that is a
 class (`Base.__init__(self, x)`, `H.use(h, x)`) — to a method that takes `self` is handed
-`self` as its first positional argument (`values.call_slots`); a classmethod or staticmethod
+`self` as its first positional argument (`value_index.call_slots`); a classmethod or staticmethod
 takes none. A parameter no edge binds is `external` only where no call in the module names its
 method; a method that never returns normally has no body the edges reach, and its parameter is
 `not_readable`, saying so. Every JVM argument is positional, slot for slot.

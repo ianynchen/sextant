@@ -391,14 +391,13 @@ def test_a_value_set_on_two_branches_is_a_merge(tmp_path: Path):
     )
 
     sites = _sites(facts)
-    assert sites["use"].arguments == [
-        CallArgument(
-            kind="merge",
-            candidates=[
-                CallArgument(kind="unresolved", source=sites["a"].result),
-                CallArgument(kind="unresolved", source=sites["b"].result),
-            ],
-        )
+    # Each candidate is the value under its arm's test (fact schema 29, D1).
+    [merged] = sites["use"].arguments
+    assert [
+        (c.kind, c.source, [(g.test, g.holds) for g in c.guards]) for c in merged.candidates
+    ] == [
+        ("unresolved", sites["a"].result, [("c", True)]),
+        ("unresolved", sites["b"].result, [("c", False)]),
     ]
 
 
@@ -414,7 +413,11 @@ def test_every_body_writes_the_fields(tmp_path: Path):
         "        return (lambda: run())()\n",
     )
 
-    sites = [f for f in facts if isinstance(f, CallSiteFact)]
+    sites = [
+        f
+        for f in facts
+        if isinstance(f, CallSiteFact) and bare_descriptor(f.caller).startswith("app/m")
+    ]
     assert len(sites) == 5
     assert all(s.on_every_exit is not None and s.reaches_return is not None for s in sites)
 

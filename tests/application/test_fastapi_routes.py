@@ -483,8 +483,8 @@ def test_a_returned_response_subclass_is_no_response(tmp_path: Path, libraries):
 
 def test_a_bound_method_is_read_through_its_class(tmp_path: Path, libraries):
     """`self.endpoint` names the method on the instance's class (a bound method): FastAPI calls
-    that method. `s.h` on a local object is a value the facts state no source for, so the
-    handler is not read: `partial`, with a `not_readable` question."""
+    that method. `s.h` on a local built as `S` is `S`'s `h` (a member read, D2): the handler is
+    `S.h`."""
     workspace = _resolved(
         tmp_path,
         libraries,
@@ -501,12 +501,10 @@ def test_a_bound_method_is_read_through_its_class(tmp_path: Path, libraries):
     )
 
     assert _rows(workspace) == [
-        ("GET", "/cm", None, "partial", None),
+        ("GET", "/cm", "app/main/S#h(sig_", "resolved", "string"),
         ("GET", "/e", "app/main/Api#endpoint(sig_", "resolved", "integer"),
     ]
-    (question,) = _questions(workspace, "handler_pass_through")
-    ((unread,),) = [json.loads(question["candidates"])[0]["unread"]]
-    assert unread["reason"] == "not_readable"
+    assert _questions(workspace, "handler_pass_through") == []
 
 
 def test_a_verb_list_element_that_is_a_parameter_is_traced_to_its_arguments(
@@ -819,3 +817,106 @@ def test_a_module_wrapper_that_wraps_the_result_of_the_function_names_the_functi
     )
 
     assert _rows(workspace) == [("GET", "/x", "app/main#f(sig_", "resolved", "string")]
+
+
+def test_a_method_read_through_a_base_parameter_is_each_override(tmp_path: Path, libraries):
+    """`r.h` with `r: Base` where `Sub(Base)` overrides `h`: the object may be a `Sub`, so FastAPI
+    runs `Base.h` or `Sub.h`, as a Java reference on a declared type does (R10): one `narrowed`
+    row each."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _ROUTER
+            + "class Base:\n    def h(self) -> str:\n        return ''\n"
+            + "class Sub(Base):\n    def h(self) -> int:\n        return 1\n"
+            + "def wire(r: Base):\n    router.add_api_route('/x', r.h)\n"
+            + "wire(Sub())\n"
+        },
+    )
+    assert _rows(workspace) == [
+        ("GET", "/x", "app/main/Base#h(sig_", "narrowed", "string"),
+        ("GET", "/x", "app/main/Sub#h(sig_", "narrowed", "integer"),
+    ]
+
+
+def test_a_method_read_on_self_in_a_base_is_each_override(tmp_path: Path, libraries):
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _ROUTER
+            + "class Base:\n"
+            + "    def __init__(self):\n        router.add_api_route('/y', self.h)\n"
+            + "    def h(self) -> str:\n        return ''\n"
+            + "class Sub(Base):\n    def h(self) -> int:\n        return 1\n"
+            + "Sub()\n"
+        },
+    )
+    assert _rows(workspace) == [
+        ("GET", "/y", "app/main/Base#h(sig_", "narrowed", "string"),
+        ("GET", "/y", "app/main/Sub#h(sig_", "narrowed", "integer"),
+    ]
+
+
+def test_a_method_nothing_overrides_stays_one_resolved_row(tmp_path: Path, libraries):
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _ROUTER
+            + "class Base:\n    def h(self) -> str:\n        return ''\n"
+            + "def wire(r: Base):\n    router.add_api_route('/x', r.h)\n"
+            + "wire(Base())\n"
+        },
+    )
+    assert _rows(workspace) == [("GET", "/x", "app/main/Base#h(sig_", "resolved", "string")]
+
+
+_SIBLINGS = (
+    "class Base:\n    def h(self) -> str:\n        return ''\n"
+    "class Left(Base):\n    pass\n"
+    "class Right(Base):\n    def h(self) -> int:\n        return 1\n"
+)
+_BASE_H = ("GET", "/x", "app/main/Base#h(sig_", "resolved", "string")
+
+
+def test_a_method_a_sibling_overrides_is_not_the_handler_of_a_local(tmp_path: Path, libraries):
+    """`l = Left()`: `l.h` is `Base.h`; `Right`, a sibling, overrides it for other objects (R12)."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _ROUTER
+            + _SIBLINGS
+            + "def wire():\n    l = Left()\n    router.add_api_route('/x', l.h)\n"
+        },
+    )
+    assert _rows(workspace) == [_BASE_H]
+
+
+def test_a_method_a_sibling_overrides_is_not_the_handler_of_a_left_parameter(
+    tmp_path: Path, libraries
+):
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _ROUTER
+            + _SIBLINGS
+            + "def wire(r: Left):\n    router.add_api_route('/x', r.h)\n"
+            + "wire(Left())\n"
+        },
+    )
+    assert _rows(workspace) == [_BASE_H]
+
+
+def test_a_method_a_sibling_overrides_is_not_the_handler_of_a_module_name(
+    tmp_path: Path, libraries
+):
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {"main.py": _ROUTER + _SIBLINGS + "l = Left()\nrouter.add_api_route('/x', l.h)\n"},
+    )
+    assert _rows(workspace) == [_BASE_H]

@@ -50,7 +50,6 @@ are read.
 """
 
 import ast
-import builtins
 import hashlib
 import posixpath
 import re
@@ -70,9 +69,11 @@ from sextant.domain.facts import (
     FieldWriteFact,
     HeaderMethod,
     MethodReturnFact,
+    ParameterKind,
     ParentsUnread,
     SymbolFact,
     TypeHeaderFact,
+    TypeParameter,
     TypeRef,
 )
 from sextant.domain.symbols import (
@@ -88,6 +89,13 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
+from sextant.domain.type_solving import CLASS_VALUE as _CLASS_VALUE
+from sextant.domain.type_solving import FUNCTION_VALUE as _FUNCTION_VALUE
+from sextant.domain.type_solving import SOME_TEXT as _SOME_TEXT
+from sextant.domain.type_solving import UNKNOWN_VALUE as _UNKNOWN_VALUE
+from sextant.domain.type_solving import argument_value as _value
+from sextant.domain.type_solving import bind_arguments, solve_type_variables
+from sextant.domain.type_solving import fits_builtin as _fits_builtin
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -117,6 +125,7 @@ from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
     class_shape,
     is_class_object,
+    is_property,
     parameter_mapping,
     substitute,
     type_ref,
@@ -139,9 +148,6 @@ _TYPE_KINDS = frozenset(
     {ConstructKind.CLASS, ConstructKind.PROTOCOL, ConstructKind.ENUM, ConstructKind.MODULE}
 )
 # The kinds of argument whose type a call site states, with the Python value they hold.
-_LITERAL_KINDS = frozenset({"string", "int", "long", "boolean", "null", "concat"})
-# The builtin classes a literal argument is checked against, and the literal types each
-# accepts (`bool` is a subtype of `int`, and `int` is accepted where `float` is written).
 # The classes a value of a builtin class is accepted as beyond its own lookup order (the
 # typing specification's promotions: `int` where `float` is written).
 # The type of a class object, `type[X]`.
@@ -150,14 +156,6 @@ _PROMOTIONS = {
     "builtins/int#": ("builtins/float#", "builtins/complex#"),
     "builtins/bool#": ("builtins/float#", "builtins/complex#"),
     "builtins/float#": ("builtins/complex#",),
-}
-_ACCEPTS: dict[str, tuple[type, ...]] = {
-    "bool": (bool,),
-    "int": (int,),
-    "float": (int, float),
-    "complex": (int, float, complex),
-    "str": (str,),
-    "bytes": (bytes,),
 }
 
 
@@ -198,6 +196,8 @@ class _Table:
     tree: ast.Module
     names: dict[str, tuple[_Entry, ...]] = field(default_factory=dict)
     stars: list[str] = field(default_factory=list)
+    # The submodules of this package its imports have loaded, read in order (`_bindings`).
+    loaded: set[str] = field(default_factory=set)
     exports: frozenset[str] | None = None
     values: dict[str, list[ast.expr]] = field(default_factory=dict)
     # Read on first use: the names as the scanner binds them, for a written type.
@@ -228,7 +228,8 @@ class _Declared:
 class _Bodies:
     """One library module's class bodies, read for their type headers (`Libraries.
     _class_bodies`): the facts, each class's functions and class-statement keywords by class
-    symbol, and the classes the bodies call (each may get a header)."""
+    symbol, and the classes the bodies call or declare a field to hold (each may get a
+    header)."""
 
     facts: list[Fact]
     methods: dict[str, list[HeaderMethod]]
@@ -290,8 +291,9 @@ class Libraries:
         # The modules whose names are being bound: not in `_tables` yet, and not read again.
         self._binding: set[str] = set()
         self._tables: OrderedDict[str, _Table | None] = OrderedDict()
-        # The file names in each folder a module was looked for in, read once.
-        self._listings: dict[Path, frozenset[str]] = {}
+        # The file names, and the folder names, in each folder a module was looked for in, read
+        # once.
+        self._listings: dict[tuple[Path, bool], frozenset[str]] = {}
         # A library's own files are read for the environment's Python (ruling R22).
         self._index = ModuleIndex(frozenset(), self, versions=self._version_tests)
         # Each library module's own `symbol` facts, read once: where a header's construct
@@ -357,9 +359,32 @@ class Libraries:
             return None
         if target.member is None:
             submodule = f"{target.module}/{name}" if target.module else name
+            # The package's attribute after its `__init__` ran is the name (Python's import
+            # semantics): its last binding, a submodule an import loads included (`_bindings`),
+            # so a `def retry` after `from .retry import ...` is the function and a `def late`
+            # before `from .late import y` the submodule; over a submodule of the same name, an
+            # assignment of a name is what that name is, read one step as `_alias` reads (`path
+            # = _path`); then a star import that gives it; the submodule only where the package
+            # binds none.
+            table = self._table(target.module) if target.module else None
+            entries = () if table is None else table.names.get(name, ())
+            values = [] if table is None else table.values.get(name, [])
+            if (
+                entries == (("own", "variable"),)
+                and len(values) == 1
+                and isinstance(values[0], ast.Name)
+                and self._source(submodule) is not None
+            ):
+                # Over a submodule of the same name, what the assigned name is decides
+                # whether the attribute is that module (`path = _path`) or another value.
+                return self._defining(target.module, values[0].id, set()) or None
+            if entries or (table is not None and table.stars):
+                found = self._defining(target.module, name, set())
+                if found or entries:
+                    return found or None
             if self._source(submodule) is not None:
                 return (Target(submodule),)
-            return self._defining(target.module, name, set()) or None
+            return None
         if self._is_class(target.module, target.member):
             return (Target(target.module, f"{target.member}.{name}"),)
         return None
@@ -507,6 +532,21 @@ class Libraries:
             # read defines: what the call returns depends on more than the signature says.
             return None
         return found
+
+    def defines_coroutine(self, owner: str, name: str) -> bool:
+        """Whether `name` called on `owner` (the class of its lookup order that defines it,
+        or the module) is written `async def` in every definition (U9): its call gives a
+        coroutine, whose awaited value is the written return."""
+        defining = self._defining_class(owner, name, None, None)
+        if defining is None:
+            return False
+        key = (defining[0], name)
+        if key not in self._functions:
+            self._functions[key] = self._function(defining[0], name)
+        known = self._functions[key]
+        return known is not None and all(
+            isinstance(node, ast.AsyncFunctionDef) for node in known[2]
+        )
 
     def metaclass_call(
         self,
@@ -793,9 +833,6 @@ class Libraries:
             if stated is None:
                 return None
             returned = _callable(stated, scope) or written_type(stated, scope)
-            if isinstance(returned, TypeRef) and is_class_object(stated, scope):
-                # `-> type[X]`: the class object, not an `X` (ruling R37).
-                returned = TypeRef(symbol=_TYPE_OF, arguments=[returned])
             if isinstance(returned, TypeRef):
                 returned = self._unimported(returned)
                 given = {**self._solve(bound, argument_types, scope), **mapping}
@@ -816,50 +853,32 @@ class Libraries:
         scope: TypeScope,
     ) -> dict[str, TypeRef]:
         """A function's own type variables, each the type of the argument whose parameter
-        writes it: the parameter itself (`x: _T`), or a class of the argument's lookup
-        order (`Iterable[_T]` for a `list[User]`). A variable two arguments fill
-        differently is left unfilled."""
-        found: dict[str, TypeRef] = {}
-        clashes: set[str] = set()
+        writes it (`type_solving.solve_type_variables`, the one rule the resolver applies
+        too)."""
+        parameters: list[TypeRef] = []
+        arguments: list[TypeRef] = []
         for position, annotation in bound.items():
             typed = _type_at(argument_types, position)
             if typed is None or annotation is None:
                 continue
             written = type_ref(annotation, scope)
             if written is not None:
-                self._match(self._unimported(written), typed, found, clashes, _DEPTH)
-        return {name: typed for name, typed in found.items() if name not in clashes}
+                parameters.append(self._unimported(written))
+                arguments.append(typed)
+        return dict(solve_type_variables(parameters, arguments, as_base=self._as_base))
 
-    def _match(
-        self,
-        written: TypeRef,
-        actual: TypeRef,
-        found: dict[str, TypeRef],
-        clashes: set[str],
-        depth: int,
-    ) -> None:
-        if depth == 0 or actual.symbol in (ANY, UNION):
-            return
-        if not names_a_type(written.symbol):
-            bare = actual.model_copy(update={"nullable": None, "nullable_resolution": None})
-            if found.setdefault(written.symbol, bare) != bare:
-                clashes.add(written.symbol)
-            return
-        if not written.arguments:
-            return
+    def _as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
+        """`actual` as the class `base` of its lookup order, its type parameters filled by
+        `actual`'s type arguments; None where the order is not read or lacks `base`."""
         order = self.hierarchy.order(actual.symbol)
         shape = self.shape_of(actual.symbol)
         if order is None or shape is None:
-            return
+            return None
         given = parameter_mapping(actual, shape)
         for entry in order:
-            if entry.symbol != written.symbol:
-                continue
-            filled = substitute(entry, given)
-            if filled is not None and len(filled.arguments) == len(written.arguments):
-                for part, held in zip(written.arguments, filled.arguments, strict=True):
-                    self._match(part, held, found, clashes, depth - 1)
-            return
+            if entry.symbol == base:
+                return substitute(entry, given)
+        return None
 
     def _unimported(self, written: TypeRef) -> TypeRef:
         """`written` with each type variable another library module defines, which the
@@ -928,6 +947,13 @@ class Libraries:
                 return _any_fits([self._fits_type(typed, p, scope, depth - 1) for p in held])
             if target.module in _TYPING and target.member == "Annotated":
                 return self._fits_type(typed, parts[0], scope, depth - 1)
+            if target == Target(BUILTINS, "type") and typed.symbol == _TYPE_OF and len(parts) == 1:
+                # A class object `type[C]` fits `type[_T]`, as `_solve` fills `_T` with `C`
+                # (bounds are not read there either), and `type[X]` where a `C` fits `X`.
+                if _is_type_variable(parts[0], scope):
+                    return True
+                if len(typed.arguments) == 1:
+                    return self._fits_type(typed.arguments[0], parts[0], scope, depth - 1)
             if (
                 target.module in _TYPING
                 or _is_callable_form(target)
@@ -1138,6 +1164,7 @@ class Libraries:
         # Each library module's class bodies, read once (task 9c review C2): the facts, and
         # per class its functions and its class-statement keywords.
         bodies: dict[str, _Bodies] = {}
+        read_paths: dict[str, set[str]] = {}
         while queue:
             while queue:
                 symbol = queue.pop(0)
@@ -1160,12 +1187,17 @@ class Libraries:
                         seen.add(bare)
                         queue.append(bare)
             in_order = self._in_order(extended, declared_types)
-            # A class a read body calls gets a header, as one a module's call names does.
+            # A class a read body calls gets a header, as one a module's call names does. A
+            # module read before for other classes is read again with every class it holds now
+            # (a class queued later, `typing.Iterator` after `typing.Iterable`, has its body).
             wanted: dict[str, list[str]] = {}
             for declared, _provider in declared_types:
-                if declared.body is not None and declared.body[0] not in bodies:
+                if declared.body is not None:
                     wanted.setdefault(declared.body[0], []).append(declared.body[1])
             for module, paths in wanted.items():
+                if module in bodies and set(paths) <= read_paths[module]:
+                    continue
+                read_paths[module] = set(paths)
                 whole = [path for path in paths if type_symbol(Target(module, path)) in in_order]
                 read = self._class_bodies(module, paths, document_id, whole)
                 bodies[module] = read
@@ -1178,6 +1210,7 @@ class Libraries:
         for declared, provider in declared_types:
             body = None if declared.body is None else bodies.get(declared.body[0])
             owner = None if declared.body is None else type_symbol(Target(*declared.body))
+            parameters, supertype, generic_interfaces = self._generics(declared)
             facts.append(
                 TypeHeaderFact(
                     document_id=document_id,
@@ -1189,11 +1222,38 @@ class Libraries:
                     version=provider.version,
                     methods=None if body is None or owner is None else body.methods.get(owner, []),
                     keywords=None if body is None or owner is None else body.keywords.get(owner),
+                    type_parameters=parameters,
+                    supertype=supertype,
+                    generic_interfaces=generic_interfaces,
                 )
             )
         for module_bodies in bodies.values():
             facts.extend(module_bodies.facts)
         return facts, unlocated, not_read
+
+    def _generics(
+        self, declared: _Declared
+    ) -> tuple[list[TypeParameter], TypeRef | None, list[TypeRef]]:
+        """A library class's type parameters and its written parents with their type
+        arguments, paired with `superclass` and `interfaces` as a module class's `symbol` fact
+        pairs them (U1): what `dict[str, Client]`'s `_VT` is to a reader of the facts."""
+        if declared.construct_kind == ConstructKind.MODULE:
+            return [], None, []
+        shape = self.shape_of(bare_descriptor(declared.symbol))
+        if shape is None:
+            return [], None, []
+        bases = [base for base in shape.bases or () if base.arguments]
+        generic: list[TypeRef | None] = [
+            None
+            if parent is None
+            else next((b for b in bases if b.symbol == bare_descriptor(parent)), None)
+            for parent in [declared.superclass, *declared.interfaces]
+        ]
+        return (
+            [TypeParameter(name=name) for name in shape.parameters],
+            generic[0] if generic else None,
+            [base for base in generic[1:] if base is not None],
+        )
 
     def _declaration(self, symbol: str) -> tuple[_Declared, _Provider] | None:
         """What the library's own `symbol` fact for the type `symbol` (a class or a module)
@@ -1308,7 +1368,12 @@ class Libraries:
         module_type = type_symbol(Target(here))
         tree, names = header_body_tree(table.tree, paths, self._index, here, full)
         context = FileContext(
-            here, source.is_package, self._index, _prefix(source.provider), document_id
+            here,
+            source.is_package,
+            self._index,
+            _prefix(source.provider),
+            document_id,
+            stub=source.path.suffix == ".pyi",
         )
         recording, self._recording = self._recording, False
         inside, self._inside = self._inside, True
@@ -1335,6 +1400,12 @@ class Libraries:
                     or (holder in owners and fact.construct_kind == ConstructKind.FIELD)
                 ):
                     kept.append(fact)
+                    if holder in owners and fact.signature and fact.signature.returns:
+                        # The class a field is declared to hold gets a header, as a class
+                        # the body calls does: a read of the field names it (ruling R28).
+                        declared: set[str] = set()
+                        _type_symbols(fact.signature.returns, declared)
+                        called.extend(sorted(declared))
                 elif holder in owners and fact.construct_kind in (
                     ConstructKind.METHOD,
                     ConstructKind.CONSTRUCTOR,
@@ -1346,13 +1417,17 @@ class Libraries:
                         # is no function of the class.
                         if "$" in name and CLINIT not in name:
                             continue
+                    if fact.signature is not None and fact.signature.returns is not None:
+                        # The class a function is written to return gets a header, as a
+                        # declared field's does (R28): a call of it names it (`Iterator`, U1).
+                        returned: set[str] = set()
+                        _type_symbols(fact.signature.returns, returned)
+                        called.extend(sorted(returned))
                     methods.setdefault(holder, []).append(
                         HeaderMethod(
                             name=name,
                             returns=None if fact.signature is None else fact.signature.returns,
-                            parameters=[]
-                            if fact.signature is None
-                            else [parameter.type for parameter in fact.signature.parameters],
+                            parameters=[] if fact.signature is None else fact.signature.parameters,
                         )
                     )
                 elif (
@@ -1579,17 +1654,26 @@ class Libraries:
         return found
 
     def _is_file(self, path: Path) -> bool:
-        """Whether `path` is a file, its name matched exactly: on a file system that
-        ignores case (macOS), `Child.py` must not find `child.py`."""
+        """Whether `path` is a file, its name and its folder's name matched exactly: on a
+        file system that ignores case (macOS), `Child.py` must not find `child.py`, and
+        `slack_bolt/App/__init__.py` must not find the package `slack_bolt/app` (a fix U5 kept)."""
         folder = path.parent
-        if folder not in self._listings:
+        return path.name in self._names(folder, files=True) and folder.name in self._names(
+            folder.parent, files=False
+        )
+
+    def _names(self, folder: Path, *, files: bool) -> frozenset[str]:
+        """The names of `folder`'s files, or of its folders, as the file system spells them."""
+        if (folder, files) not in self._listings:
             try:
-                self._listings[folder] = frozenset(
-                    entry.name for entry in folder.iterdir() if entry.is_file()
+                self._listings[(folder, files)] = frozenset(
+                    entry.name
+                    for entry in folder.iterdir()
+                    if (entry.is_file() if files else entry.is_dir())
                 )
             except OSError:
-                self._listings[folder] = frozenset()
-        return path.name in self._listings[folder]
+                self._listings[(folder, files)] = frozenset()
+        return self._listings[(folder, files)]
 
     def _available(self, module: str, provider: _Provider) -> bool:
         """Whether the environment's Python has a standard library module (typeshed's
@@ -1807,6 +1891,14 @@ def _bindings(node: ast.stmt, table: _Table, package: str) -> list[tuple[str, _E
         if base is None:
             return []
         named: list[tuple[str, _Entry]] = []
+        if table.source.is_package and base.startswith(package + "/"):
+            # Loading a submodule the first time sets the package's attribute of its name, before
+            # the statement binds its own names (`from .late import y` makes `late` the module).
+            loaded = base[len(package) + 1 :].partition("/")[0]
+            if loaded not in table.loaded:
+                table.loaded.add(loaded)
+                if not any(alias.name == "*" for alias in node.names):
+                    named.append((loaded, ("module", f"{package}/{loaded}")))
         for alias in node.names:
             if alias.name == "*":
                 table.stars.append(base)
@@ -2064,55 +2156,32 @@ def _bind_arguments(
     """Each argument's parameter annotation (None where none is written), and for a
     method the receiver's at `_RECEIVER`; or None where the arguments do not fit the
     parameters: too many, a name it does not take, or a parameter with no default left
-    out."""
+    out (`type_solving.bind_arguments`, the resolver's rule for a header method too)."""
     written = node.args
     static = any(isinstance(d, ast.Name) and d.id == "staticmethod" for d in node.decorator_list)
-    positional = [*written.posonlyargs, *written.args]
-    bound: dict[int, ast.expr | None] = {}
-    if method and not static and positional:
-        bound[_RECEIVER] = positional[0].annotation
-        positional = positional[1:]
+    by_place = [*written.posonlyargs, *written.args]
     defaults = len(written.defaults)
-    optional = (
-        {a.arg for a in [*written.posonlyargs, *written.args][-defaults:]} if defaults else set()
-    )
+    optional = {a.arg for a in by_place[-defaults:]} if defaults else set()
     optional |= {
         a.arg for a, default in zip(written.kwonlyargs, written.kw_defaults) if default is not None
     }
-    by_name = {a.arg: a for a in [*written.args, *written.kwonlyargs]}
-    given: set[str] = set()
-    place = 0
-    for position, argument in enumerate(arguments):
-        if argument.keyword is None:
-            if place < len(positional):
-                parameter = positional[place]
-                place += 1
-                given.add(parameter.arg)
-                bound[position] = parameter.annotation
-            elif written.vararg is not None:
-                bound[position] = written.vararg.annotation
-            else:
-                return None
-        elif argument.keyword in by_name and argument.keyword not in given:
-            given.add(argument.keyword)
-            bound[position] = by_name[argument.keyword].annotation
-        elif written.kwarg is not None:
-            bound[position] = written.kwarg.annotation
-        else:
-            return None
-    required = [a.arg for a in [*positional, *written.kwonlyargs] if a.arg not in optional]
-    if any(name not in given for name in required):
+    ordered: list[tuple[ast.arg, ParameterKind]] = [
+        *((a, "positional_only") for a in written.posonlyargs),
+        *((a, "positional") for a in written.args),
+    ]
+    bound: dict[int, ast.expr | None] = {}
+    if method and not static and ordered:
+        bound[_RECEIVER] = ordered[0][0].annotation
+        ordered = ordered[1:]
+    ordered += [(a, "var_positional") for a in (written.vararg,) if a is not None]
+    ordered += [(a, "keyword_only") for a in written.kwonlyargs]
+    ordered += [(a, "var_keyword") for a in (written.kwarg,) if a is not None]
+    places = bind_arguments([(a.arg, kind, a.arg in optional) for a, kind in ordered], arguments)
+    if places is None:
         return None
-    return bound
+    return bound | {position: ordered[index][0].annotation for position, index in places.items()}
 
 
-_UNKNOWN_VALUE = object()
-# A text argument whose value is not known (an f-string): it is a `str`, of no one literal.
-_SOME_TEXT = object()
-# A function (a `lambda` argument) and a class (a `class` argument): callable values whose
-# own type is not read, so they fit a `Callable`, `object` and `Any`, and no literal type.
-_FUNCTION_VALUE = object()
-_CLASS_VALUE = object()
 _TYPING = frozenset({"typing", "typing_extensions"})
 _CALLABLE_MODULES = frozenset({*_TYPING, "collections/abc", "_collections_abc"})
 # A bound on how far a written type and its aliases are followed.
@@ -2171,47 +2240,11 @@ def _symbols_of(mapping: dict[str, TypeRef]) -> frozenset[str]:
     return frozenset(found)
 
 
-def _value(argument: CallArgument) -> object:
-    """The Python value of an argument whose type the call site states."""
-    if argument.kind == "lambda":
-        return _FUNCTION_VALUE
-    if argument.kind == "class":
-        return _CLASS_VALUE
-    if argument.kind not in _LITERAL_KINDS:
-        return _UNKNOWN_VALUE
-    if argument.kind == "null":
-        return None
-    if argument.kind == "concat":
-        return _SOME_TEXT
-    return argument.value
-
-
 def _any_fits(fits: list[bool | None]) -> bool | None:
     """One of several types: fits where one fits, refuses where every one refuses."""
     if any(fit is True for fit in fits):
         return True
     return False if all(fit is False for fit in fits) else None
-
-
-def _fits_builtin(value: object, name: str) -> bool | None:
-    """A literal against a builtin class: by Python's own class of the value, with the
-    typing specification's promotions (`int` where `float` is written)."""
-    if name == "object":
-        return True
-    if value is _FUNCTION_VALUE:
-        return False
-    if value is _CLASS_VALUE:
-        # A class is an instance of its metaclass, a `type`.
-        return name == "type"
-    if value is _SOME_TEXT:
-        value = ""
-    accepted = _ACCEPTS.get(name)
-    if accepted is not None:
-        return isinstance(value, accepted)
-    written = getattr(builtins, name, None)
-    if isinstance(written, type):
-        return isinstance(value, written)
-    return None
 
 
 def _built_class(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.expr | None:
@@ -2346,7 +2379,6 @@ def _text(annotation: ast.expr | None) -> str:
 _OTHER = ast.Constant(value=None)
 # What it answers for a property that writes no return type (`def urls(self):`).
 _UNTYPED_PROPERTY = ast.Constant(value=None)
-_PROPERTIES = frozenset({"property", "cached_property"})
 
 
 def _written_attribute(body: list[ast.stmt], name: str) -> ast.expr | None:
@@ -2355,11 +2387,7 @@ def _written_attribute(body: list[ast.stmt], name: str) -> ast.expr | None:
     None where the body does not declare it; `_OTHER` where it declares it without one."""
     for node in body:
         if isinstance(node, ast.FunctionDef) and node.name == name:
-            is_property = any(
-                (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in _PROPERTIES
-                for d in node.decorator_list
-            )
-            return (node.returns or _UNTYPED_PROPERTY) if is_property else _OTHER
+            return (node.returns or _UNTYPED_PROPERTY) if is_property(node) else _OTHER
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             if node.target.id == name:
                 return node.annotation

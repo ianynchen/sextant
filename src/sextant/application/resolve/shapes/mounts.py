@@ -97,20 +97,22 @@ from sextant.application.resolve.shapes.rooting import (
     router_object_of,
 )
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION, paths_of
-from sextant.application.resolve.values import (
+from sextant.application.resolve.value_index import (
     EXPRESSION,
-    EXTERNAL,
     LITERAL,
-    RECEIVER,
     STRING,
     SYMBOL,
     UNPACKED_SLOT,
     Answer,
+    ValueIndex,
+    argument_slot,
+)
+from sextant.application.resolve.values import (
+    EXTERNAL,
+    RECEIVER,
     Path,
     Producer,
-    ValueIndex,
     argument_reference,
-    argument_slot,
     producer_paths,
     resolve_positions,
     resolve_positions_on_paths,
@@ -1307,7 +1309,7 @@ class MountReader:
             if text is None or not text[1]:
                 prefix = self._hole_at(site, at, _read_as(answers["0"]))
             else:
-                narrowed = any(answer.narrowed for answer in answers.values())
+                narrowed = any(_stated(answer, on).narrowed for answer in answers.values())
                 prefix = Prefix(
                     text[0], str(Resolution.NARROWED if narrowed else Resolution.RESOLVED)
                 )
@@ -1537,7 +1539,7 @@ class MountReader:
             for on, answers in read:
                 found.extend(
                     replace(prefix, chosen_on=frozenset({on}))
-                    for prefix in self._prefixes_of(mount, at, answers["prefix"])
+                    for prefix in self._prefixes_of(mount, at, _stated(answers["prefix"], on))
                 )
             if not read:
                 found.append(self._hole(mount, at, "nothing on this path"))
@@ -1996,3 +1998,12 @@ def _identity(producer: Producer) -> tuple[str, str, int] | None:
     if producer.parameter is not None and producer.reason == EXTERNAL:
         return ("parameter", producer.parameter[0], producer.parameter[1])
     return None
+
+
+def _stated(answer: Answer, on: Path) -> Answer:
+    """`answer` read on `on`, not `narrowed` where `on` names the test it was chosen under
+    (`Path.written_under`): the row it gives states that test as its condition, so it is that
+    arm's value exactly (ruling R18 (b), as `fluent`'s url reader)."""
+    if answer.narrowed and on.written_under():
+        return replace(answer, narrowed=False)
+    return answer

@@ -46,6 +46,11 @@ _NAMED_QUERIES = {
     # and a pass with nothing to filter on turns both into contract terms
     # nobody wrote. False where a scanner reports no modifiers at all — an
     # absent answer is not a claim that the field is off the wire.
+    #
+    # A field declared in a type's body only: one a Python method declares
+    # (`self.slug: str = ...`, its `enclosing` the method, never a type) is an
+    # attribute the call graph reads, never a field a framework puts on the wire
+    # (ruling R27), so it is `method_fields`' alone.
     "fields": """
         SELECT symbol, document_id, seq, signature -> 'returns' AS returns,
                coalesce((modifiers ->> 'static')::BOOLEAN, false) AS "static",
@@ -53,8 +58,23 @@ _NAMED_QUERIES = {
                signature -> 'annotation_value' AS annotation_value,
                coalesce((modifiers ->> 'not_required')::BOOLEAN, false) AS not_required,
                coalesce((modifiers ->> 'never_runs')::BOOLEAN, false) AS never_runs
-        FROM symbols
-        WHERE construct_kind = 'field'
+        FROM symbols AS f
+        WHERE construct_kind = 'field' AND NOT EXISTS (
+            SELECT 1 FROM symbols AS m
+            WHERE m.symbol = f.enclosing AND m.construct_kind IN ('method', 'constructor')
+        )
+        ORDER BY document_id, seq
+    """,
+    # The attributes a Python method declares (`self.client: HttpClient = ...`): the
+    # field facts whose `enclosing` is that method. Their written type is the
+    # resolver's, for the owner of a call (A7).
+    "method_fields": """
+        SELECT symbol, signature -> 'returns' AS returns
+        FROM symbols AS f
+        WHERE construct_kind = 'field' AND EXISTS (
+            SELECT 1 FROM symbols AS m
+            WHERE m.symbol = f.enclosing AND m.construct_kind IN ('method', 'constructor')
+        )
         ORDER BY document_id, seq
     """,
     # The declared types the facts call enumerations. A reference to an
@@ -421,9 +441,13 @@ _NAMED_QUERIES = {
     # beside it — a distinction it used to infer from the two having the same
     # name and different return types, which sees a covariant bridge and is
     # blind to a generic-parameter one.
+    #
+    # One symbol can have several rows (a Python `@overload` stub and its implementation),
+    # and a sort on the symbol alone gave them in another order in each run (ruling R29):
+    # `document_id, seq` keeps them in file order.
     "method_declarations": """
         SELECT symbol, enclosing, signature, modifiers FROM symbols
-        WHERE construct_kind = 'method' ORDER BY symbol
+        WHERE construct_kind = 'method' ORDER BY symbol, document_id, seq
     """,
     # F4 §5.2 (W26). The same method rows as `method_declarations` above PLUS
     # `visibility`, for shape expansion's bean-accessor fallback: a payload type whose
@@ -467,7 +491,7 @@ _NAMED_QUERIES = {
           AND visibility = 'public'
           AND coalesce(signature -> 'returns' ->> 'wire_type', '') <> ''
           AND coalesce(json_array_length(signature -> 'parameters'), 0) = 0
-        ORDER BY symbol
+        ORDER BY symbol, document_id, seq
     """,
     # Every declared constructor's own enclosing type and signature JSON —
     # the field ladder's rung 2 (2F design §4). A `field_write` fact names
@@ -477,10 +501,12 @@ _NAMED_QUERIES = {
     # 6 checkpoint item (3)), so the `annotations` view cannot serve this and
     # `method_declarations` above never sees a constructor at all. Ordered by
     # symbol so a type declaring two overloads reads its candidates in the
-    # same order twice (NFR-1).
+    # same order twice (NFR-1); `document_id, seq` keeps several rows of one symbol (a
+    # Python `@overload` stub and its implementation) in file order, and `modifiers` says
+    # which is a stub (ruling R29).
     "constructor_declarations": """
-        SELECT symbol, enclosing, signature FROM symbols
-        WHERE construct_kind = 'constructor' ORDER BY symbol
+        SELECT symbol, enclosing, signature, modifiers FROM symbols
+        WHERE construct_kind = 'constructor' ORDER BY symbol, document_id, seq
     """,
     # Every declared symbol, whatever its construct kind — the one thing
     # `application/enrich/validate.py` needs to answer "does this exist?" about
@@ -503,7 +529,7 @@ _NAMED_QUERIES = {
     # Read by the bean ladder, which must tell a type it read and found unrelated from a
     # type it never read (spec 2026-11-05 di-recipe-hop, Task 4 review).
     "type_headers": """
-        SELECT payload ->> 'symbol' AS symbol
+        SELECT payload ->> 'symbol' AS symbol, payload ->> 'construct_kind' AS construct_kind
         FROM raw_facts
         WHERE kind = 'type_header'
         ORDER BY symbol
@@ -994,6 +1020,20 @@ _NAMED_QUERIES = {
           AND (json_type(payload -> 'supertype') NOT IN ('NULL')
                OR json_array_length(payload -> 'generic_interfaces') > 0)
           AND document_id IN (SELECT document_id FROM selected_documents)
+        ORDER BY symbol
+    """,
+    # A Python type header's type parameters and generic parents (fact schema 29, U1), the
+    # keys `type_parameters` and `generic_bases` read off a module class's `symbol` fact.
+    "header_generics": """
+        SELECT payload ->> 'symbol'            AS symbol,
+               payload -> 'type_parameters'    AS type_parameters,
+               payload -> 'supertype'          AS supertype,
+               payload -> 'generic_interfaces' AS generic_interfaces
+        FROM raw_facts
+        WHERE kind = 'type_header'
+          AND ((payload -> 'type_parameters') IS NOT NULL
+               OR (payload -> 'supertype') IS NOT NULL
+               OR (payload -> 'generic_interfaces') IS NOT NULL)
         ORDER BY symbol
     """,
     "type_hierarchy": "SELECT * FROM type_hierarchy ORDER BY child, position, ancestor",
@@ -1923,6 +1963,8 @@ _FACT_ONLY = frozenset(
         # other fact query — the cache rule test is what said so.
         "type_header_annotations",
         "type_header_bodies",
+        # A Python header's type parameters and generic parents (U1): `raw_facts` alone.
+        "header_generics",
         "class_keywords",
         "module_types",
         "type_headers",
@@ -1938,6 +1980,7 @@ _FACT_ONLY = frozenset(
         # projection (spec 2026-09-19 §3b).
         "lambda_bodies",
         "fields",
+        "method_fields",
         "enum_types",
         "annotations_of",
         "annotations",

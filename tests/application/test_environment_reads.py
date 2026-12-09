@@ -66,16 +66,18 @@ def test_a_key_that_is_no_literal_is_unresolved(tmp_path, libraries, read):
     assert all("${" not in str(path) for _, path, _ in rows)
 
 
-def test_a_default_after_or_is_never_the_value(tmp_path, libraries):
-    """Review Focus 1: `os.getenv("K") or "d"` carries no default in the call, and the
-    address is never `d`. The merged host is not read whole, and nothing of "dflt" is published."""
+def test_a_default_after_or_is_the_value_where_the_read_is_false(tmp_path, libraries):
+    """`os.getenv("K") or "d"` carries no default in the read: the key's expression never
+    takes `d` (`${K}`, not `${K:-dflt}`). The `or` is a test (design 2026-12-03 §4c.1, ruled
+    2026-12-03): the host is the read where `K` is set and not empty, and `dflt` where it is
+    not, each on its own path; a deployment decides which, so both rows stay, each one of two
+    values: `narrowed` (ruling R17)."""
     rows = _addresses(
         tmp_path,
         libraries,
         "    requests.get('http://' + (os.getenv('K') or 'dflt') + '/x')\n",
     )
-    # The `or` makes the host one of two values: read as a hole, so the row is partial.
-    assert rows == [(None, "/x", "partial")]
+    assert rows == [("dflt", "/x", "narrowed"), (None, "http://${K}/x", "narrowed")]
 
 
 # --- The entry form --------------------------------------------------------------------------

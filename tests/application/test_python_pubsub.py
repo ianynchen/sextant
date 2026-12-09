@@ -318,45 +318,41 @@ def test_a_function_handed_only_to_module_code_the_walk_reads_does_not_escape(tm
 
 def test_a_function_also_handed_to_a_library_call_escapes(tmp_path, libraries):
     """`atexit.register(send)` too: the library calls `send` with what the module does not
-    show, so its parameter may hold anything, and no owner is bound."""
-    assert (
-        _rows(
-            tmp_path,
-            libraries,
-            "import atexit\n"
-            + _IMPORT
-            + _HANDED
-            + "def main():\n    run(send, pubsub_v1.PublisherClient())\n    atexit.register(send)\n",
-        )
-        == []
-    )
+    show, so its parameter may hold anything. The client `main` hands on is still one path:
+    the row stays, `partial` (B1, a known owner beside an open path)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        "import atexit\n"
+        + _IMPORT
+        + _HANDED
+        + "def main():\n    run(send, pubsub_v1.PublisherClient())\n    atexit.register(send)\n",
+    ) == [("outbound", _TOPIC, "app/main#send", "partial")]
 
 
 @pytest.mark.parametrize("held", ["[fn]", "(fn,)"])
 def test_a_function_a_module_method_writes_into_a_field_escapes(tmp_path, libraries, held):
     """`self.items = [fn]`: the registry keeps the function, and a library (`Thread`) runs it
-    with a value the module does not show, so the hand-on to `add` is not read to its end."""
-    assert (
-        _rows(
-            tmp_path,
-            libraries,
-            "import threading\n"
-            + _IMPORT
-            + "def send(publisher):\n"
-            + f"    publisher.publish('{_TOPIC}', b'x')\n"
-            + "class Reg:\n"
-            + f"    def add(self, fn):\n        self.items = {held}\n"
-            + "    def fire(self, other):\n"
-            + "        for f in self.items:\n"
-            + "            threading.Thread(target=f, args=(other,)).start()\n"
-            + "REG = Reg()\n"
-            + "def main(other):\n"
-            + "    REG.add(send)\n"
-            + "    REG.fire(other)\n"
-            + "    send(pubsub_v1.PublisherClient())\n",
-        )
-        == []
-    )
+    with a value the module does not show, so the hand-on to `add` is not read to its end.
+    `main`'s own call with a client is one path: the row stays, `partial` (B1)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        "import threading\n"
+        + _IMPORT
+        + "def send(publisher):\n"
+        + f"    publisher.publish('{_TOPIC}', b'x')\n"
+        + "class Reg:\n"
+        + f"    def add(self, fn):\n        self.items = {held}\n"
+        + "    def fire(self, other):\n"
+        + "        for f in self.items:\n"
+        + "            threading.Thread(target=f, args=(other,)).start()\n"
+        + "REG = Reg()\n"
+        + "def main(other):\n"
+        + "    REG.add(send)\n"
+        + "    REG.fire(other)\n"
+        + "    send(pubsub_v1.PublisherClient())\n",
+    ) == [("outbound", _TOPIC, "app/main#send", "partial")]
 
 
 def test_a_client_from_the_librarys_factory_alias_gives_its_row(tmp_path, libraries):
@@ -585,3 +581,211 @@ def test_a_list_reference_with_no_written_slot_has_no_slot():
     assert (
         _written_slot(site, [{"keyword": "topic"}, {"arg": 1, "keyword": "subscription"}]) is None
     )
+
+
+def test_a_class_attribute_is_not_read_where_both_arms_write_the_field(tmp_path, libraries):
+    """`publisher = None` in the class body, then `self.publisher = publisher or Client()`
+    in the constructor: both arms of the test write the field on every object, so the class
+    attribute is never what an object holds, and the field is read from the constructor."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class Processor:\n"
+        + "    publisher = None\n"
+        + "    def __init__(self, *, output_topic: str, publisher: "
+        + "pubsub_v1.PublisherClient | None = None):\n"
+        + "        self.output_topic = output_topic\n"
+        + "        self.publisher = publisher or pubsub_v1.PublisherClient()\n"
+        + "    def send(self, data):\n        self.publisher.publish(self.output_topic, data)\n"
+        + "Processor(output_topic=os.environ['TOPIC']).send(b'x')\n",
+    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
+
+
+_UNDER_A_TEST = (
+    "class Sender:\n"
+    "    def __init__(self, topic=None):\n"
+    "        self.client = pubsub_v1.PublisherClient()\n"
+    "        if topic is not None:\n"
+    "            self.topic = topic\n"
+    "    def send(self, data):\n"
+    "        self.client.publish(self.topic, data)\n"
+)
+
+
+def test_a_parameter_written_under_a_test_a_caller_passes_a_value_for_is_read(tmp_path, libraries):
+    """`if topic is not None: self.topic = topic`, called with a written topic: the test is
+    decided true for that caller, so the parameter's value is the topic."""
+    assert _rows(
+        tmp_path, libraries, _IMPORT + _UNDER_A_TEST + f"Sender('{_TOPIC}').send(b'x')\n"
+    ) == [("outbound", _TOPIC, "app/main/Sender#send", "resolved")]
+
+
+def test_a_parameter_written_under_a_test_keeps_each_callers_path(tmp_path, libraries):
+    """One caller passes a written topic (the test is decided true), one passes a value the
+    code does not write (not decided): both rows stay, each on its own path."""
+    body = (
+        _IMPORT
+        + _UNDER_A_TEST
+        + f"Sender('{_TOPIC}').send(b'x')\n"
+        + "Sender(os.environ['T']).send(b'y')\n"
+    )
+    workspace = _resolved(tmp_path, libraries, {"main.py": body}, locked=_LOCKED_PUBSUB)
+    rows = sorted(
+        (row["path"] or "", row["resolution"])
+        for row in workspace.query("endpoints")
+        if row["catalog_id"] == "google-cloud-pubsub"
+    )
+    assert rows == [("", "unresolved"), (_TOPIC, "resolved")]
+
+
+def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_path, libraries):
+    """`if a: ... ` and `if not b: ...` are not the two arms of one test: an object can hold
+    neither write, so the class attribute stays what it holds there (`None`, a known value
+    read where both tests go the other way). With both tests not decided the call is made on
+    a client or on nothing, not known which: `narrowed` (ruling R18 (c); before, `partial`,
+    ruling R7). `Processor(1, 2)` decides `a` true: the write runs on every object, the class
+    attribute is read on no path (ruling R22), and the row is `resolved`."""
+    program = (
+        _IMPORT
+        + "class Processor:\n"
+        + "    publisher = None\n"
+        + "    def __init__(self, a, b):\n"
+        + "        if a:\n"
+        + "            self.publisher = pubsub_v1.PublisherClient()\n"
+        + "        if not b:\n"
+        + "            self.publisher = pubsub_v1.PublisherClient()\n"
+        + "    def send(self, data):\n        self.publisher.publish('t', data)\n"
+    )
+    assert _rows(
+        tmp_path / "open",
+        libraries,
+        program + "Processor(os.environ.get('A'), os.environ.get('B')).send(b'x')\n",
+    ) == [("outbound", "t", "app/main/Processor#send", "narrowed")]
+    assert _rows(tmp_path / "decided", libraries, program + "Processor(1, 2).send(b'x')\n") == [
+        ("outbound", "t", "app/main/Processor#send", "resolved")
+    ]
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        pytest.param(
+            "def go(x, data):\n"
+            f"    x.publish('{_TOPIC}', data)\n"
+            "def send(c, data):\n"
+            "    go(pubsub_v1.PublisherClient() if c else None, data)\n"
+            "send(os.environ.get('C'), b'x')\n",
+            id="handed-on",
+        ),
+        pytest.param(
+            "class S:\n"
+            "    def __init__(self, c):\n"
+            "        self.x = pubsub_v1.PublisherClient() if c else None\n"
+            f"    def go(self, data):\n        self.x.publish('{_TOPIC}', data)\n"
+            "S(os.environ.get('C')).go(b'x')\n",
+            id="field",
+        ),
+    ],
+)
+def test_ifexp_none_arm_stays_a_path(tmp_path, libraries, held):
+    """A10: `PublisherClient() if c else None` with `c` a test no rule decides: where `c` is
+    false the receiver is `None`, a known value, so the call is made on the client or on
+    nothing, not known which: the row is `narrowed` (ruling R18 (c)); the `None` arm is never
+    dropped as if `c` were known true."""
+    caller = "app/main#go" if held.startswith("def") else "app/main/S#go"
+    assert _rows(tmp_path, libraries, _IMPORT + held) == [("outbound", _TOPIC, caller, "narrowed")]
+
+
+def test_a_write_under_one_test_beside_a_class_attribute_none_is_narrowed(tmp_path, libraries):
+    """Ruling R7: `publisher = None` in the class body and `if a: self.publisher = Client()`
+    in the constructor. The object built with `a` true publishes; where `a` is false the class
+    attribute is what the object holds (`None`, a known value): `narrowed` (ruling R18 (c))."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class Processor:\n"
+        + "    publisher = None\n"
+        + "    def __init__(self, a):\n"
+        + "        if a:\n"
+        + "            self.publisher = pubsub_v1.PublisherClient()\n"
+        + f"    def send(self, data):\n        self.publisher.publish('{_TOPIC}', data)\n"
+        + "Processor(os.environ.get('A')).send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/Processor#send", "narrowed")]
+
+
+def test_a_none_handed_into_or_from_further_away_is_not_the_value(tmp_path, libraries):
+    """`self.publisher = publisher or PublisherClient()`, the `None` handed in two calls away
+    (`make(None)`): the test on `publisher` is decided on the value the walk gives it on that
+    path (`None` is false), so the field holds the client built, and the row is `resolved`
+    (before, the `None` arm stayed a path naming no owner: `partial`)."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class Processor:\n"
+        + "    def __init__(self, publisher=None):\n"
+        + "        self.publisher = publisher or pubsub_v1.PublisherClient()\n"
+        + f"    def send(self, data):\n        self.publisher.publish('{_TOPIC}', data)\n"
+        + "def make(x):\n    return Processor(x)\n"
+        + "make(None).send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/Processor#send", "resolved")]
+
+
+def test_a_lazy_getter_with_a_written_return_gives_its_type(tmp_path, libraries):
+    """`self._p = None` in the constructor, `if self._p is None: self._p = Client()` and
+    `return self._p` in a getter written `-> PublisherClient`: the written return is the type
+    (ruled 2026-12-02, "trust the written type"), so the row is `resolved`."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class S:\n"
+        + "    def __init__(self):\n        self._p = None\n"
+        + "    def publisher(self) -> pubsub_v1.PublisherClient:\n"
+        + "        if self._p is None:\n            self._p = pubsub_v1.PublisherClient()\n"
+        + "        return self._p\n"
+        + f"    def send(self, data):\n        self.publisher().publish('{_TOPIC}', data)\n"
+        + "S().send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/S#send", "resolved")]
+
+
+def test_a_written_return_answers_a_field_none_under_a_test(tmp_path, libraries):
+    """Ruling R21: `self._p = None`, `if on: self._p = Client()` in the constructor, read by a
+    getter written `-> PublisherClient`. The written return is the type (ruled 2026-12-02), so
+    the field's `None` is not part of the answer: `resolved`."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "class S:\n"
+        + "    def __init__(self, on):\n"
+        + "        self._p = None\n"
+        + "        if on:\n            self._p = pubsub_v1.PublisherClient()\n"
+        + "    def publisher(self) -> pubsub_v1.PublisherClient:\n        return self._p\n"
+        + f"    def send(self, data):\n        self.publisher().publish('{_TOPIC}', data)\n"
+        + "S(os.environ.get('X')).send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/S#send", "resolved")]
+
+
+@pytest.mark.parametrize(
+    "written", ["pubsub_v1.PublisherClient | None", "Optional[pubsub_v1.PublisherClient]"]
+)
+def test_a_written_return_that_admits_none_keeps_the_none_arm(tmp_path, libraries, written):
+    """Ruling R21 holds only where the written return admits no `None`: a getter written
+    `-> X | None` or `-> Optional[X]` says the field's `None` is part of the answer, so the
+    owner beside a `None` arm under a test not decided stays `narrowed` (R18 (c))."""
+    assert _rows(
+        tmp_path,
+        libraries,
+        _IMPORT
+        + "from typing import Optional\n"
+        + "class S:\n"
+        + "    def __init__(self, on):\n"
+        + "        self._p = None\n"
+        + "        if on:\n            self._p = pubsub_v1.PublisherClient()\n"
+        + f"    def publisher(self) -> {written}:\n        return self._p\n"
+        + f"    def send(self, data):\n        self.publisher().publish('{_TOPIC}', data)\n"
+        + "S(os.environ.get('X')).send(b'x')\n",
+    ) == [("outbound", _TOPIC, "app/main/S#send", "narrowed")]

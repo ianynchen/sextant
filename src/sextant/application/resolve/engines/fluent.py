@@ -24,7 +24,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
+from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.parameter_markers import (
     parameter_markers,
@@ -198,28 +198,29 @@ from sextant.application.resolve.shapes.rooting import (
     router_object_of,
 )
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION, paths_of
-from sextant.application.resolve.values import (
+from sextant.application.resolve.value_index import (
     ABSENT,
-    CLASS_BODY,
     EXPRESSION,
-    EXTERNAL,
     INT,
     LITERAL,
-    NO_WRITER,
-    NON_ENUMERABLE,
-    NOT_READABLE,
-    RECEIVER,
     STRING,
     SYMBOL,
     UNPACKED_SLOT,
     Answer,
+    ValueIndex,
+    argument_slot,
+)
+from sextant.application.resolve.values import (
+    CLASS_BODY,
+    EXTERNAL,
+    NO_WRITER,
+    NON_ENUMERABLE,
+    NOT_READABLE,
+    RECEIVER,
     Path,
     Producer,
     Tests,
-    ValueIndex,
     argument_reference,
-    argument_slot,
-    bound_owner,
     cached_value_index,
     called_function,
     decorators_passed,
@@ -230,6 +231,7 @@ from sextant.application.resolve.values import (
     resolve_positions_on_paths,
     undecorated_maker,
 )
+from sextant.application.resolve.written_types import bound_owner
 from sextant.domain.closed_sets import (
     PATH_KIND_PATTERN,
     Direction,
@@ -258,6 +260,9 @@ _CONCAT = "concat"
 # D00 §5's kind for a value the method was HANDED: by a caller, or by the site that created
 # the lambda whose captured value it is. Read in `_url_arguments` by the same no-identity walk.
 _PARAMETER = "parameter"
+# D00 §5's kind for a value with several producers; one whose candidates carry the Python tests
+# they are chosen under (`candidates[].guards`) is read by the same walk, per candidate.
+_MERGE = "merge"
 
 # The `read_by` end of the channel edge (spec 2026-09-21 §3b). The names the channel
 # index already holds under it are read for the bean fold's name rung by
@@ -556,7 +561,11 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         conditions = conditions_of(workspace, Tests(walk_index) if walk_index is not None else None)
         # Nothing to state where no call runs under a test, unless the routes of a root are
         # served under the root setting's own condition (`MountReader`, ruling R3).
-        if not conditions.guards and (mount_rules is None or mount_rules.root_setting is None):
+        if (
+            not conditions.guards
+            and (mount_rules is None or mount_rules.root_setting is None)
+            and not (walk_index is not None and _chooses_under_tests(walk_index.sites.values()))
+        ):
             conditions = None
     # §4d of design 2026-11-23: read once per run, for the any-method rows it may doubt.
     request_flow = (
@@ -1875,6 +1884,7 @@ def _derive_captured(
     response_shape = _response_descriptor(
         response_argument, captures.get("response_is"), context.facts, context.carrier_rules
     )
+    from_handler = False
     # Checkpoint ruling I1: a declared response capture that was not read drops the row.
     response = _Response(
         response_shape,
@@ -1889,6 +1899,7 @@ def _derive_captured(
     ):
         response = _handler_response(answering, context.response_fallback, context)
         response_shape = response.shape
+        from_handler = True
     # Spec 2026-09-21 §3c: the consumer, on an inbound row alone — an outbound
     # registration hands its messages to nobody in this module. Where the
     # chain's link sits AFTER a handler (finding 3), the row's handler is
@@ -2420,6 +2431,12 @@ def _derive_captured(
                 if variant.outcome == UNREADABLE and variant_resolution == str(Resolution.RESOLVED):
                     variant_resolution = str(Resolution.PARTIAL)
                 variant_row = {**row, "handler": variant.symbol, "resolution": variant_resolution}
+                if from_handler and context.response_fallback is not None:
+                    # A response read from the handler is each body's own.
+                    own = _handler_response(variant, context.response_fallback, context)
+                    variant_row["response_shape"] = own.shape
+                    if not own.whole and variant_resolution == str(Resolution.RESOLVED):
+                        variant_row["resolution"] = str(Resolution.PARTIAL)
             variant_unread = variant.unread if variant.outcome == UNREADABLE else None
             _registered(context, [variant_row], alternatives)
             if ranked and context.candidates is not None:
@@ -2803,13 +2820,11 @@ def _mounts(
 
 
 def _bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
-    """The owner the binding gave each call whose facts name none (`bound_positions`), by the
-    call's site."""
+    """The one owner the binding gave each call whose facts name none (`settled_owners`), by
+    the call's site."""
     sites = effective_call_sites(workspace)
     return {
-        _site_key(sites[position]): owner
-        for owner, positions in bound_positions(workspace).items()
-        for position in positions
+        _site_key(sites[position]): owner for position, owner in settled_owners(workspace).items()
     }
 
 
@@ -4062,7 +4077,18 @@ def _url_arguments(
     # and can only reach what the code states. Before this, `get(path)` in a helper, or on
     # a path local a lambda captured, published `path` NULL beside a handler that resolved
     # the same way. A parameter the walk does not read falls on to the `url_via` ladder.
-    if isinstance(argument, dict) and argument.get("kind") in (_CONCAT, _PARAMETER):
+    if isinstance(argument, dict) and (
+        argument.get("kind") in (_CONCAT, _PARAMETER)
+        # **A merge a test chose between** (design 2026-12-03 §4c.1), as `single_call` reads
+        # one: each candidate is a value of its own path, read where its test holds.
+        or (
+            argument.get("kind") == _MERGE
+            and any(
+                candidate.get("guards") is not None
+                for candidate in argument.get("candidates") or ()
+            )
+        )
+    ):
         # **Read with the URL reader, which is the whole of `OI-144`.** This arm asked
         # `channel_of_answer` until 2026-10-19, and that reader refuses a template ON
         # PURPOSE: a broker resolves a destination it is GIVEN, and half of one is not a
@@ -4074,6 +4100,17 @@ def _url_arguments(
         # Two engines, two answers about one piece of evidence, which is the disease the
         # shared walk was built to end (spec 2026-09-22 §0a).
         assembled = _walked_with(argument, context, (), reader=_assembled_text, within=context.path)
+        # **An inbound row states the test an arm was chosen under** (ruling R18 (b)): where the
+        # module's conditions are read, a text read through a test not decided is served under
+        # that test (`_url_writes` names it, `_existence` records it), so it is that arm's
+        # text exactly, not one of several (ruling R17's `narrowed`, for a row with no
+        # condition).
+        if (
+            assembled is not None
+            and context.conditions is not None
+            and any(resolution == str(Resolution.NARROWED) for _, _, resolution in assembled)
+        ):
+            assembled = _stated_texts(captures, context) or assembled
         # **Every caller's value is part of the set** (final review I2, enumerable is exact):
         # a parameter handed `"/a"` by one caller and a value nobody reads by another is two
         # addresses, `"/a"` at `resolved` and one whose path is unread. Taking the literal
@@ -4127,6 +4164,55 @@ def _url_arguments(
     if len(resolved) != 1:
         return [argument]
     return [{"kind": "string", "value": resolved[0]}]
+
+
+def _chooses_under_tests(sites: "Iterable[Mapping[str, Any]]") -> bool:
+    """Whether a call argument of `sites` holds a value a Python test chose
+    (D00 §5 `candidates[].guards`): a test its rows are named under (`Path.written_under`)."""
+
+    def chosen(value: object) -> bool:
+        if isinstance(value, list):
+            return any(chosen(each) for each in value)
+        if not isinstance(value, dict):
+            return False
+        if value.get("kind") == _MERGE and any(
+            isinstance(candidate, dict) and candidate.get("guards") is not None
+            for candidate in value.get("candidates") or ()
+        ):
+            return True
+        return any(chosen(each) for each in value.values() if isinstance(each, (dict, list)))
+
+    return any(chosen(site.get("arguments")) for site in sites)
+
+
+def _stated_texts(
+    captures: dict[str, Any], context: _DeriveContext
+) -> list[tuple[str | None, str | None, str]] | None:
+    """The `url` capture's texts as `_assembled_text` gives them, each answer read on a path
+    that names the test it was chosen under (`Path.written_under`) taken as that arm's value
+    exactly, not `narrowed` (ruling R18 (b): the row states the test as its condition). None
+    where the capture names no site."""
+    argument = _address_read(captures.get("url"), context)
+    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
+    site = (
+        None
+        if at is None or context.values is None
+        else context.values.sites.get((str(at[0]), int(str(at[1]))))
+    )
+    if site is None or at is None or context.workspace is None:
+        return None
+    return list(
+        dict.fromkeys(
+            _assembled_text(
+                replace(answers["url"], narrowed=False)
+                if answers["url"].narrowed and read.written_under()
+                else answers["url"]
+            )
+            for read, answers in resolve_positions_on_paths(
+                context.workspace, {"url": (site, at[2])}, context.values, within=context.path
+            )
+        )
+    )
 
 
 def _url_writes(

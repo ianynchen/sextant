@@ -70,7 +70,7 @@ of it, reaches (`dispatch_registrations.served_cases`, the hop rule asked once p
 class), one row per handler as a route with two handlers is two rows. The class is read where
 the address is, in the same walk: the row's `channel_via` entry for the producer names its
 `class_arg`, and the walk answers the key's name carrying the class that same call names on
-the same path (`values.Answer.carried_class`). A class reaching nothing, or not read, leaves
+the same path (`value_index.Answer.carried_class`). A class reaching nothing, or not read, leaves
 one row with `handler` NULL; the registering method `single_call` wrote is never kept. A row
 whose catalog reads no class (a pub-sub subscription, which takes any value) is not touched.
 
@@ -111,6 +111,7 @@ from sextant.domain.symbols import (
     member_name,
     method_descriptor,
     owner_of,
+    read_class_object,
     returned_type,
     slot_of_type,
     type_descriptor,
@@ -309,7 +310,7 @@ def _key_classes(
     ONE walk per registering call site, exactly the one `single_call` read the row's `path`
     with (the catalog's identity table, `channel_via` hoisted into it): where it reaches the
     producing call, the entry naming `class_arg` makes it answer the key's name carrying the
-    class that same call names, on the same path (`values.Answer.carried_class`). So a key
+    class that same call names, on the same path (`value_index.Answer.carried_class`). So a key
     and its class are one answer, and two keys built in one helper stay apart without any
     pairing afterwards."""
     values = cached_value_index(
@@ -625,7 +626,11 @@ class _Reading:
             self._field_types = {}
             for row in self._workspace.query("fields"):
                 returns = row["returns"]
-                declared = None if returns is None else json.loads(str(returns)).get("symbol")
+                declared = (
+                    None
+                    if returns is None
+                    else read_class_object(json.loads(str(returns))).get("symbol")
+                )
                 self._field_types[bare_descriptor(str(row["symbol"]))] = (
                     None if declared is None else str(declared),
                     bool(row["static"]),

@@ -34,7 +34,7 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
-from sextant.ingress.extract.python.calls import TYPE_OF
+from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.imports import (
     Binding,
     ModuleIndex,

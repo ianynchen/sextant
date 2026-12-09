@@ -193,6 +193,7 @@ _API = "sextant/api.py"
 _INDEX = "sextant/egress/export/index.py"
 _DOCUMENT = "sextant/egress/render/document.py"
 _VALUES = "sextant/application/resolve/values.py"
+_VALUE_INDEX = "sextant/application/resolve/value_index.py"
 _VOCABULARY = "sextant/application/boundary/vocabulary.py"
 _DIFF = "sextant/application/boundary/diff.py"
 _BOUNDARY_SOURCE = "sextant/application/boundary/source.py"
@@ -4448,8 +4449,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_FLUENT,
-                find='    if isinstance(argument, dict) and argument.get("kind") in (_CONCAT, _PARAMETER):\n',
-                replace='    if isinstance(argument, dict) and argument.get("kind") in (_CONCAT,):'
+                find='        argument.get("kind") in (_CONCAT, _PARAMETER)\n',
+                replace='        argument.get("kind") in (_CONCAT,)'
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4958,7 +4959,7 @@ GUARDS: dict[str, Guard] = {
         "unresolved slot into several and change rows no Vert.x code touches",
         edits=(
             Edit(
-                path=_VALUES,
+                path=_VALUE_INDEX,
                 find="    parameter: tuple[str, int] | None = dataclass_field(default=None, "
                 "compare=False, repr=False)",
                 replace="    parameter: tuple[str, int] | None = None  "

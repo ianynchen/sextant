@@ -34,12 +34,13 @@ only once `r` is bound, and `Runner.run`'s parameter has a caller only then. So 
 in rounds until one binds no new owner (`bind_until_settled`), at most `ROUNDS`. After the
 first round only a site whose walk read something a new edge changes is walked again (R25):
 the callers of a method a newly bound call reaches, or the callees of a newly bound call, as
-the walk records reading them, its nested walks' reads included (`values.Kept`). The new
+the walk records reading them, its nested walks' reads included (`value_index.Kept`). The new
 callers are added to the walk's index directly, from the same dispatch answer `call_edges`
 draws, so the edges are drawn once, after the last round. Where the last round still bound
 something, every receiver it left unbound says so: it may be bound by a round not run.
 """
 
+import json
 import logging
 import time
 from collections.abc import Iterator, Mapping, Sequence
@@ -50,8 +51,8 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.effective_calls import forget_bound_positions
+from sextant.application.resolve.value_index import ABSENT, Kept, ValueIndex
 from sextant.application.resolve.values import (
-    ABSENT,
     ESCAPES,
     EXTERNAL,
     NOT_READABLE,
@@ -60,19 +61,18 @@ from sextant.application.resolve.values import (
     READ_CALLERS,
     READ_REACHED,
     RECEIVER,
-    Kept,
-    ValueIndex,
     bind_by_name,
-    bound_owner,
     called_function,
     producer_paths,
     reset_value_index,
     suffixes_kept,
     value_index,
 )
+from sextant.application.resolve.written_types import bound_owner, written_parameter_types
 from sextant.domain.closed_sets import Evidence, Resolution
 from sextant.domain.symbols import (
     ANY_TYPE,
+    TYPE_OF_TYPE,
     UNION_TYPE,
     bare_descriptor,
     is_type_descriptor,
@@ -80,6 +80,7 @@ from sextant.domain.symbols import (
     method_descriptor,
     method_name,
     owner_of,
+    read_class_object,
 )
 
 _log = logging.getLogger(__name__)
@@ -93,7 +94,6 @@ _CALL = "__call__"
 # the value's type: on a class object that is the metaclass, or `__class_getitem__` for a
 # subscript, never the class body's own method (ruling R37).
 _PROTOCOL = frozenset({"__getitem__", "__iter__", "__next__", "__aiter__", "__anext__"})
-_SYNTAX = _PROTOCOL | {_CALL}
 # The receiver reader's key in the index's shared upward paths (`ValueIndex.suffixes`, R39):
 # every site's walk over one round's index reads them.
 _RECEIVER_READER = "receiver"
@@ -101,20 +101,23 @@ _RECEIVER_READER = "receiver"
 # What a path's crossings are joined by in `path_id`, outermost first.
 _JOIN = " > "
 
+# The detail of a path that ends at a `None` read through a test not decided (ruling R18 (c)).
+_NONE_ON_A_BRANCH = "is None on this path, under a test not decided"
 # One path's end: (path_id, owner, reason, detail), owner None exactly where reason is set,
 # and the end's evidence where it is not the walk's own (`declared`, OI-324 part 2).
 _Found = (
     tuple[str, str | None, str | None, str | None]
     | tuple[str, str | None, str | None, str | None, Evidence]
 )
-# A written union a parameter carries: its member types, and whether `None` is one.
-_Union = tuple[tuple[str, ...], bool]
+# A written union a parameter carries: its member types, each with whether the value IS the
+# class (a `type[X]` member, A11), and whether `None` is one.
+_Union = tuple[tuple[tuple[str, bool], ...], bool]
 
 
 @dataclass(frozen=True)
 class _Walked:
     """One site's walk: its ends, and what the walk read that a binding round can change, as
-    the walk records it (`values.Kept`): a method's callers, a site's callees, whether a site
+    the walk records it (`value_index.Kept`): a method's callers, a site's callees, whether a site
     reached a body, a writer's calls — every read, by the site's own positions and by every
     walk inside its walk, the reads `suffixes_kept` keeps an upward path on. None where that
     is not known (a path the walk could not hold), and the site is walked again every round.
@@ -487,11 +490,25 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
     reason it is none — `which_object`, since what is done to an object never makes it an
     object of another type — and what the walk read that a binding round can change."""
     name = str(site["name"])
+    narrowed = site.get("narrowed")
+    if narrowed is not None:
+        # An `isinstance` test narrows the receiver to several classes (U6): the call names
+        # those, whatever the receiver is written or given as.
+        tested = list(json.loads(narrowed) if isinstance(narrowed, str) else narrowed)
+        # A class an exact-type test ruled out comes back where it has a subclass, whose
+        # objects fail that test (U7).
+        exact = site.get("narrowed_exact")
+        dispatch = index.dispatch
+        for one in json.loads(exact) if isinstance(exact, str) else exact or ():
+            if dispatch is not None and dispatch.subtypes.get(str(one)) and one not in tested:
+                tested.append(one)
+        members = (tuple((str(one), False) for one in tested), False)
+        return _members(index, site, name, members, "narrowed by an isinstance test to")
     parameter = site.get("receiver_parameter")
     if parameter is not None and site.get("receiver_field") is None:
         union = context.unions.get((str(site["caller"]), int(str(parameter))))
         if union is not None:
-            return _Walked(_members(name, union), frozenset())
+            return _members(index, site, name, union)
     found: list[_Found] = []
     depends_on: set[Any] = set()
     handed_on = context.handed_on
@@ -514,8 +531,9 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
         body = None if ended is None or name != _CALL else called_function(ended)
         if owner is not None and name == _CALL and ended is not None and ended.class_object:
             # Calling a class constructs it (ruling R37): the call runs the class's
-            # constructor, found by its lookup order, never the instance's `__call__`.
-            built = _constructors(index, site, owner)
+            # constructor, found by its lookup order, never the instance's `__call__`. A
+            # written `type[X]` may hold a subclass too, as `cls()` may (A11).
+            built = _constructors(index, site, owner, virtual=ended.declared)
             if built:
                 functions.extend(body for body in built if body not in functions)
             else:
@@ -530,21 +548,6 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
                         ),
                     )
                 )
-        elif owner is not None and ended is not None and ended.declared and name in _SYNTAX:
-            # A declared type does not say whether the value is the class or an instance of
-            # it (the facts write `type[X]` as `X`), and a call syntax makes differs between
-            # the two (ruling R37): not followed on a declaration alone.
-            found.append(
-                (
-                    path_id,
-                    None,
-                    NOT_READABLE,
-                    (
-                        f"receiver of {name} is declared {bare_descriptor(owner)}, which does "
-                        "not say whether it is the class or an instance of it"
-                    ),
-                )
-            )
         elif owner is not None and name in _PROTOCOL and ended is not None and ended.class_object:
             found.append(
                 (
@@ -566,12 +569,19 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
             # The code states the value on this path: `None` (a default the call leaves, `=
             # None`, ruling R16, or a `None` written), which has no method to bind, or an
             # empty collection (`()`, `[]`), whose type the facts do not write.
+            # A `None` read through a test not decided (`Path.written_under`: an arm of `x if
+            # c else None`, a class attribute an unrun write would replace) is a known value,
+            # one of several on the site's paths, not an open path (ruling R18 (c)).
             found.append(
                 (
                     path_id,
                     None,
                     NOT_READABLE,
-                    f"receiver of {name} is None on this path"
+                    (
+                        f"receiver of {name} {_NONE_ON_A_BRANCH}"
+                        if path.written_under()
+                        else f"receiver of {name} is None on this path"
+                    )
                     if ended.null
                     else f"receiver of {name} is an empty collection on this path, of a type "
                     "the facts do not write",
@@ -604,15 +614,37 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
     return _Walked(tuple(dict.fromkeys(found)), frozenset(depends_on), tuple(functions))
 
 
-def _members(name: str, union: _Union) -> tuple[_Found, ...]:
+def _members(
+    index: ValueIndex,
+    site: Mapping[str, Any],
+    name: str,
+    union: _Union,
+    how: str = "declared",
+) -> _Walked:
     """A written union's members, one row each (carried item (c)); a `None` member has no
-    method, which the detail says."""
+    method, which the detail says. A member that is a class object (`type[X]`) is the class:
+    calling it constructs it, by its lookup order, as a class object the walk reaches does
+    (ruling R37; a fix U5 kept)."""
     members, nullable = union
-    written = " | ".join(members) + (" | None" if nullable else "")
-    detail = f"receiver of {name} is declared {written}" + (
+    written = " | ".join(f"type[{m}]" if of_class else m for m, of_class in members) + (
+        " | None" if nullable else ""
+    )
+    detail = f"receiver of {name} is {how} {written}" + (
         f"; None has no {name}, so it is left out" if nullable else ""
     )
-    return tuple(("", member, None, detail) for member in members)
+    found: list[_Found] = []
+    functions: list[str] = []
+    for member, of_class in members:
+        if of_class and name == _CALL:
+            built = _constructors(index, site, member, virtual=True)
+            functions.extend(body for body in built if body not in functions)
+            if not built:
+                found.append(("", None, NOT_READABLE, detail))
+        elif of_class and name in _PROTOCOL:
+            found.append(("", None, NOT_READABLE, _class_object_detail(name, member)))
+        else:
+            found.append(("", member, None, detail))
+    return _Walked(tuple(dict.fromkeys(found)), frozenset(), tuple(functions))
 
 
 def _declared_unions(
@@ -620,31 +652,47 @@ def _declared_unions(
 ) -> dict[tuple[str, int], _Union]:
     """Each parameter whose written type is a union of two or more types, every one a type
     and none of `open_types` — the unknown type, or the root type every value is — either of
-    which makes the list open, by (method, index)."""
+    which makes the list open, by (method, index). An implemented symbol's are its
+    implementation's (ruling R29), or its stubs' union where it writes none (R30)."""
     found: dict[tuple[str, int], _Union] = {}
-    for row in workspace.query("method_declarations"):
-        signature = row.get("signature")
-        if not isinstance(signature, Mapping):
+    written_types = written_parameter_types(workspace.query("method_declarations"))
+    for (symbol, position), written in written_types.items():
+        if written.get("symbol") not in (UNION_TYPE, TYPE_OF_TYPE):
             continue
-        for position, declared in enumerate(signature.get("parameters") or []):
-            written = declared.get("type") if isinstance(declared, Mapping) else None
-            if not isinstance(written, Mapping) or written.get("symbol") != UNION_TYPE:
-                continue
-            members = tuple(str(member.get("symbol")) for member in written.get("arguments") or [])
-            if len(members) > 1 and all(
-                is_type_descriptor(member) and member not in open_types for member in members
-            ):
-                found[(str(row["symbol"]), position)] = (members, bool(written.get("nullable")))
+        # Counted as written: `Iterable[int] | Iterable[str]` is a union of two members, one
+        # class, as before the members carried their class-object mark.
+        members = tuple(_union_members(written, of_class=False))
+        if len(members) > 1 and all(
+            is_type_descriptor(member) and member not in open_types for member, _ in members
+        ):
+            nullable = bool(read_class_object(written).get("nullable"))
+            found[(symbol, position)] = (tuple(dict.fromkeys(members)), nullable)
     return found
 
 
-def _constructors(index: ValueIndex, site: Mapping[str, Any], owner: str) -> list[str]:
+def _union_members(written: Mapping[str, Any], *, of_class: bool) -> list[tuple[str, bool]]:
+    """A written type's members, nested unions flattened, each with whether it is a class
+    object: `type[A] | type[B | C]` is A, B and C, as classes."""
+    symbol = written.get("symbol")
+    held = [one for one in written.get("arguments") or [] if isinstance(one, Mapping)]
+    if symbol == UNION_TYPE and held:
+        return [found for one in held for found in _union_members(one, of_class=of_class)]
+    if symbol == TYPE_OF_TYPE and len(held) == 1:
+        return _union_members(held[0], of_class=True)
+    return [(str(symbol), of_class)]
+
+
+def _constructors(
+    index: ValueIndex, site: Mapping[str, Any], owner: str, *, virtual: bool = False
+) -> list[str]:
     """The constructor bodies a call of the class `owner` runs: its `<init>` by lookup
-    order, as a construction of it is dispatched."""
+    order, as a construction of it is dispatched; `virtual`, of `owner` or any subclass, as
+    the scanner writes `cls()` and a call of a value written `type[X]` (R37)."""
     dispatch = index.dispatch
     if dispatch is None:
         return []
-    construction = {**site, "owner": owner, "name": "<init>", "invoke_kind": "special"}
+    kind = _VIRTUAL if virtual else "special"
+    construction = {**site, "owner": owner, "name": "<init>", "invoke_kind": kind}
     return [bare_descriptor(callee) for callee in dispatch.candidates(construction)]
 
 
@@ -773,7 +821,13 @@ def _rows(
             "path_id": end[0],
             "owner": end[1],
             "evidence": str(end[4] if len(end) > 4 else Evidence.SYNTAX),
-            "resolution": str(bound_tier if end[1] is not None else Resolution.UNRESOLVED),
+            "resolution": str(
+                bound_tier
+                if end[1] is not None
+                else Resolution.NARROWED
+                if _none_on_a_branch(end)
+                else Resolution.UNRESOLVED
+            ),
             "reason": end[2],
             "detail": end[3],
         }
@@ -782,12 +836,20 @@ def _rows(
 
 
 def _tier(walked: _Walked) -> Resolution:
-    """The site's tier over every path: owners and function bodies alike."""
-    if any(owner is None for _, owner, *_ in walked.found):
+    """The site's tier over every path: owners and function bodies alike. A `None` under a
+    test not decided is one more value the receiver may hold (ruling R18 (c))."""
+    if any(end[1] is None and not _none_on_a_branch(end) for end in walked.found):
         return Resolution.PARTIAL
+    if any(_none_on_a_branch(end) for end in walked.found):
+        return Resolution.NARROWED
     if len(walked.owners) + len(walked.functions) > 1:
         return Resolution.NARROWED
     return Resolution.RESOLVED
+
+
+def _none_on_a_branch(end: _Found) -> bool:
+    """Whether a path ends at a `None` read through a test not decided."""
+    return end[1] is None and str(end[3] or "").endswith(_NONE_ON_A_BRANCH)
 
 
 def _function(method: str) -> tuple[str, str]:
@@ -832,20 +894,48 @@ def _handed_on_as_values(
         elif kind == "field" and dispatch is not None:
             bare = bare_descriptor(str(symbol))
             owner = owner_of(bare)
-            if (
-                owner is not None
-                and bare not in dispatch.scanned
-                and member_name(bare) in dispatch.declared_names.get(owner, ())
-            ):
-                function = (owner, member_name(bare))
+            if owner is not None and bare not in dispatch.scanned:
+                # The member a read names is found in the named class's lookup order and, the
+                # object being any subtype, in each subtype's (the body that runs).
+                functions = [
+                    (declaring, member_name(bare))
+                    for declaring in dict.fromkeys(
+                        next(
+                            (
+                                each
+                                for each in dispatch.lookup_order(type_)
+                                if member_name(bare) in dispatch.declared_names.get(each, ())
+                            ),
+                            None,
+                        )
+                        for type_ in (owner, *dispatch.subtypes.get(owner, ()))
+                    )
+                    if declaring is not None
+                ]
+                for function in functions:
+                    _hand_on(uses, found, method, entry, at, field, function)
+                continue
         if function is None:
             continue
-        if at is not None and uses.followed(method, *at, set(), function):
-            continue
-        if at is None and uses.binds_a_name_read(method, field, entry, function, set()):
-            continue
-        found.add(function)
+        _hand_on(uses, found, method, entry, at, field, function)
     return found
+
+
+def _hand_on(
+    uses: "_Uses",
+    found: set[tuple[str, str]],
+    method: str,
+    entry: Mapping[str, Any],
+    at: tuple[int, int] | None,
+    field: str | None,
+    function: tuple[str, str],
+) -> None:
+    """Add `function` to `found` unless every use of the value is followed."""
+    if at is not None and uses.followed(method, *at, set(), function):
+        return
+    if at is None and uses.binds_a_name_read(method, field, entry, function, set()):
+        return
+    found.add(function)
 
 
 def _binds_a_name(writer: str, field: str, entry: Mapping[str, Any]) -> bool:

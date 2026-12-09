@@ -38,19 +38,19 @@ from sextant.domain.facts import (
     TypeParameter,
     TypeRef,
 )
-from sextant.domain.symbols import PY_SIGNATURE, method_descriptor, names_a_type
+from sextant.domain.symbols import PY_SIGNATURE, TYPE_OF_TYPE, method_descriptor, names_a_type
 from sextant.ingress.extract.python.calls import (
     CLINIT,
     INIT,
     BodyReader,
     FileContext,
-    ModuleType,
     ParameterValues,
-    Scope,
     dict_construction,
     is_stub_body,
     own_return_type,
 )
+from sextant.ingress.extract.python.class_objects import function_type
+from sextant.ingress.extract.python.frames import ModuleType, Scope, known_type
 from sextant.ingress.extract.python.imports import (
     Binding,
     ModuleIndex,
@@ -65,6 +65,8 @@ from sextant.ingress.extract.python.imports import (
     live_arm,
     live_statements,
 )
+from sextant.ingress.extract.python.merging import arms
+from sextant.ingress.extract.python.narrowing import Narrowing
 from sextant.ingress.extract.python.typing_rules import (
     ANY,
     BUILTINS,
@@ -255,6 +257,9 @@ class _Writer(BodyReader):
         self.consulted = {}
         self._local_classes = {}
         self._hierarchy = Hierarchy(self._shape_or_none)
+        self._narrowing = Narrowing(
+            self._targets, self._is_self, lambda symbol: self._hierarchy.order(symbol)
+        )
         # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id,
         # and the fields only such a statement declared, to the index of their fact.
         self._never_runs: set[int] = set()
@@ -263,6 +268,9 @@ class _Writer(BodyReader):
         self._dead_fields: dict[str, int] = {}
         self._own_returns = {}
         self._own_fields = {}
+        # The attributes a method declares (`self.client: HttpClient = ...`) whose field
+        # symbol is written.
+        self._method_fields: set[str] = set()
 
     def _full(self, descriptor: str) -> str:
         return self._context.prefix + descriptor
@@ -495,22 +503,58 @@ class _Writer(BodyReader):
                     self._module_write(
                         name, value if named is not None else CallArgument(kind="unresolved"), scope
                     )
-                self.facts.append(
-                    FieldWriteFact(
-                        document_id=self._context.document_id,
-                        field=descriptor,
-                        # One name takes the value; a name inside an unpacking takes a
-                        # part of it this scanner does not split.
-                        value=self._in_order(
-                            descriptor,
-                            value if named is not None else CallArgument(kind="unresolved"),
-                            scope,
-                        ),
-                        written_by=scope.body.caller,
-                        guards=list(scope.guards) or None,
-                        replaceable=self._replaceable(descriptor),
+                for arm, guards in arms(
+                    value if named is not None else CallArgument(kind="unresolved"), scope.guards
+                ):
+                    self.facts.append(
+                        FieldWriteFact(
+                            document_id=self._context.document_id,
+                            field=descriptor,
+                            # One name takes the value; a name inside an unpacking takes a
+                            # part of it this scanner does not split.
+                            value=self._in_order(descriptor, arm, scope),
+                            written_by=scope.body.caller,
+                            guards=list(guards) or None,
+                            replaceable=self._replaceable(descriptor),
+                        )
                     )
-                )
+
+    def _method_field(self, node: ast.AnnAssign, scope: Scope) -> None:
+        """`self.client: HttpClient = ...` in a method: the field symbol a class-body
+        `client: HttpClient` writes (PEP 526 puts both on one footing), once, where the class
+        body declares no such name and the class's declarations agree (`declared_types`)."""
+        frame = scope.frame
+        target = node.target
+        if (
+            frame is None
+            or frame.class_receiver
+            or not isinstance(target, ast.Attribute)
+            or not isinstance(target.value, ast.Name)
+            or target.value.id != frame.self_name
+        ):
+            return
+        written = written_type(node.annotation, scope.types)
+        name = target.attr
+        descriptor = f"{scope.owner}{name}."
+        shape = self._local_classes.get(scope.owner)
+        if (
+            written is None
+            or descriptor in self._method_fields
+            or self._own_fields.get(descriptor) is None
+            or (shape is not None and name in shape.members)
+        ):
+            return
+        self._method_fields.add(descriptor)
+        self._symbol(
+            descriptor,
+            ConstructKind.FIELD,
+            # Declared in the method, not in the type's body (ruling R27): no wire field.
+            scope.body.caller.removeprefix(self._context.prefix),
+            node.lineno,
+            node.end_lineno or node.lineno,
+            signature=Signature(returns=wire_projected(written, scope.types)),
+            modifiers={"static": False},
+        )
 
     # -- functions -----------------------------------------------------------------------
 
@@ -544,7 +588,9 @@ class _Writer(BodyReader):
         if nested:
             self._method_known(descriptor, scope.owner, name)
         made_function = self._closure(node, descriptor, scope)
-        applied = self._apply(callees, made_function, scope)
+        generic = scope.types.with_type_parameters(node.type_params)
+        written = None if node.returns is None else own_return_type(node.returns, generic)
+        applied = self._apply(callees, made_function, scope, function_type(written))
         self._bind_nested(node.name, applied, scope)
         if not nested and holds_decorated_value(node, scope.types.lookup, self._context.index):
             # `f = dec(f)` (design 2026-11-06-reading-decorators §3e): the name is a field of
@@ -553,7 +599,6 @@ class _Writer(BodyReader):
         if not nested and not in_class:
             self._module_write(node.name, applied, scope)
         receiver_taken = in_class and not is_static
-        generic = scope.types.with_type_parameters(node.type_params)
         self._symbol(
             descriptor,
             kind,
@@ -568,6 +613,9 @@ class _Writer(BodyReader):
                 "abstract": abstract,
                 "static": not receiver_taken or is_class_method,
                 "varargs": node.args.vararg is not None,
+                # An `async def` (U9): its call gives a coroutine whose awaited value is the
+                # written return.
+                **({"async": True} if isinstance(node, ast.AsyncFunctionDef) else {}),
             },
         )
         # A method's body reads the module's names, not its class body's.
@@ -588,12 +636,19 @@ class _Writer(BodyReader):
         descriptor = f"{scope.owner}{node.name}."
         if descriptor not in scope.fields:
             scope.fields.add(descriptor)
+            # The type the decorators' written signatures give what the name holds
+            # (`functools/_lru_cache_wrapper[Session]`, U4): another file's call of the name
+            # reads its `__call__`.
+            held = known_type(applied, scope)
             self._symbol(
                 descriptor,
                 ConstructKind.FIELD,
                 scope.owner,
                 node.lineno,
                 node.end_lineno or node.lineno,
+                signature=None
+                if held is None
+                else Signature(returns=wire_projected(held, scope.types)),
                 modifiers={"static": True},
             )
         self.facts.append(
@@ -641,11 +696,17 @@ class _Writer(BodyReader):
             unnamed = (
                 argument.annotation is not None and type_ref(argument.annotation, types) is None
             )
+            # A class object erases to the class it holds, as it did before the fact kept `type[X]`.
+            erased = (
+                found.arguments[0].symbol
+                if found.symbol == TYPE_OF_TYPE and len(found.arguments) == 1
+                else found.symbol
+            )
             parameters.append(
                 Parameter(
                     name=argument.arg,
                     type=found,
-                    erased_symbol=found.symbol if names_a_type(found.symbol) or unnamed else ANY,
+                    erased_symbol=erased if names_a_type(erased) or unnamed else ANY,
                     kind=kind,
                     declares_default=argument.arg in defaults,
                     default=defaults.get(argument.arg),
@@ -1123,6 +1184,21 @@ def declared_types(
                 continue
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
+            receiver = _receiver_name(node, scope) if path is not None else None
+            for statement in ast.walk(node) if receiver is not None else ():
+                # `self.client: HttpClient = ...` in a method declares the attribute as a
+                # class-body `client: HttpClient` does (PEP 526), under the same rule.
+                if (
+                    isinstance(statement, ast.AnnAssign)
+                    and isinstance(statement.target, ast.Attribute)
+                    and isinstance(statement.target.value, ast.Name)
+                    and statement.target.value.id == receiver
+                ):
+                    field = f"{owner}{statement.target.attr}."
+                    typed = own_return_type(
+                        statement.annotation, scope.with_type_parameters(node.type_params)
+                    )
+                    fields[field] = None if field in fields and fields[field] != typed else typed
             # A decorated name holds what its decorators made (`f = dec(f)`), whose call
             # the function's own declaration does not describe.
             # A module-level call-through wrapper gives what the `def` declares (OI-444).
@@ -1152,6 +1228,19 @@ def declared_types(
         {key: value for key, value in found.items() if value is not None},
         {key: value for key, value in fields.items() if value is not None},
     )
+
+
+def _receiver_name(node: ast.FunctionDef | ast.AsyncFunctionDef, scope: TypeScope) -> str | None:
+    """The name a method's instance receiver takes: its first parameter, None for a
+    `staticmethod` or a `classmethod` (whose first parameter is the class)."""
+    written = [*node.args.posonlyargs, *node.args.args]
+    bound = {
+        target
+        for decorator in node.decorator_list
+        for target in scope.lookup(decorator)
+        if target in (Target(BUILTINS, "staticmethod"), Target(BUILTINS, "classmethod"))
+    }
+    return written[0].arg if written and not bound else None
 
 
 class _ModuleClasses:
@@ -1216,6 +1305,12 @@ def _parents(
     written: list[str] = []
     for position, base in enumerate(node.bases, 1):
         targets = types.lookup(_unsubscripted(base))
+        if len(targets) == 1 and any(
+            is_typing(targets[0], form) for form in ("Generic", "Protocol")
+        ):
+            # In `typing` itself the two are written as values (`Protocol: _SpecialForm`); they
+            # are no parent wherever they are named (U1: typeshed's `Iterator` has a header).
+            continue
         if len(targets) != 1 or targets[0].kind in ("variable", "function", "new_class"):
             text = ast.unparse(base)
             if not targets and isinstance(_unsubscripted(base), ast.Name | ast.Attribute):

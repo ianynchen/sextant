@@ -368,3 +368,178 @@ def test_a_test_that_compares_a_read_with_texts_names_the_read(tmp_path: Path):
         "g": [("three", False, False)],
     }
     assert sites["five"].compared_to == CallArgument(kind="field", symbol="app/m#P.")
+
+
+def _arms(argument: CallArgument) -> list[tuple[str, object, list[tuple[str, bool]] | None]]:
+    """A `merge`'s candidates as (kind, value, guards)."""
+    assert argument.kind == "merge", argument
+    return [
+        (
+            c.kind,
+            c.value,
+            None if c.guards is None else [(g.test, g.holds) for g in c.guards],
+        )
+        for c in argument.candidates or []
+    ]
+
+
+def test_or_in_a_call_argument_guards_each_candidate(tmp_path: Path):
+    """D00 §5 `merge` candidate `guards` (fact schema 29, D1): `a or b` reads `a` where
+    `a` is true and `b` where it is false."""
+    facts = _scan(tmp_path, "def f(o):\n    url = o or 'https://d.example/p'\n    use(url)\n")
+
+    argument = _sites(facts)["use"].arguments[0]
+    assert _arms(argument) == [
+        ("parameter", 0, [("o", True)]),
+        ("string", "https://d.example/p", [("o", False)]),
+    ]
+
+
+def test_and_and_ifexp_arms(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "def f(p, q, r, x, y):\n    use(p and q)\n    make(x if r else y)\n    run(p or q or r)\n",
+    )
+
+    sites = _sites(facts)
+    assert _arms(sites["use"].arguments[0]) == [
+        ("parameter", 0, [("p", False)]),
+        ("parameter", 1, [("p", True)]),
+    ]
+    assert _arms(sites["make"].arguments[0]) == [
+        ("parameter", 3, [("r", True)]),
+        ("parameter", 4, [("r", False)]),
+    ]
+    assert _arms(sites["run"].arguments[0]) == [
+        ("parameter", 0, [("p", True)]),
+        ("parameter", 1, [("p", False), ("q", True)]),
+        ("parameter", 2, [("p", False), ("q", False)]),
+    ]
+
+
+def test_a_field_write_of_or_is_one_write_per_arm(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "D = 'https://d.example/p'\n"
+        "class C:\n"
+        "    def __init__(self, u):\n"
+        "        self.url = u or D\n",
+    )
+
+    writes = [f for f in facts if isinstance(f, FieldWriteFact) and f.field.endswith("/C#url.")]
+    assert [
+        (w.from_parameter, w.value.kind if w.value else None, [(g.test, g.holds) for g in w.guards])
+        for w in writes
+    ] == [(0, None, [("u", True)]), (None, "field", [("u", False)])]
+
+
+def test_a_return_of_or_is_one_return_per_arm(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "DEFAULT = 'x'\nclass C:\n    def g(self):\n        return self._u or DEFAULT\n",
+    )
+
+    returns = [f for f in facts if isinstance(f, MethodReturnFact) and "/C#g(" in f.method]
+    assert [
+        (r.ordinal, r.value.symbol, [(g.test, g.holds) for g in r.guards]) for r in returns
+    ] == [
+        (0, "app/m/C#_u.", [("self._u", True)]),
+        (1, "app/m#DEFAULT.", [("self._u", False)]),
+    ]
+
+
+def test_a_name_set_in_both_if_arms(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "def f(c):\n    if c:\n        n = 'a'\n    else:\n        n = 'b'\n    setup(n)\n",
+    )
+
+    assert _arms(_sites(facts)["setup"].arguments[0]) == [
+        ("string", "a", [("c", True)]),
+        ("string", "b", [("c", False)]),
+    ]
+
+
+def test_a_merge_with_no_test_has_no_guards(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "def f():\n    try:\n        n = 'a'\n    except Exception:\n        n = 'b'\n    setup(n)\n",
+    )
+
+    assert _arms(_sites(facts)["setup"].arguments[0]) == [
+        ("string", "a", None),
+        ("string", "b", None),
+    ]
+
+
+def test_fact_schema_is_29():
+    from sextant.domain.version import FACT_SCHEMA_VERSION
+
+    assert FACT_SCHEMA_VERSION == 29
+
+
+def test_one_value_under_both_arms_of_one_test_is_one_value(tmp_path: Path):
+    """`x if c else x` is `x`, no test chose; `x if c else y if d else x` keeps both `x`."""
+    facts = _scan(
+        tmp_path,
+        "def f(c, d, x, y):\n    use(x if c else x)\n    make(x if c else y if d else x)\n",
+    )
+
+    sites = _sites(facts)
+    assert sites["use"].arguments[0] == CallArgument(kind="parameter", value=2)
+    assert [(kind, value, guards) for kind, value, guards in _arms(sites["make"].arguments[0])] == [
+        ("parameter", 2, [("c", True)]),
+        ("merge", None, [("c", False)]),
+    ]
+
+
+def test_a_module_name_and_a_class_body_name_are_one_write_per_arm(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "import os\n"
+        "URL = os.environ.get('U') or 'https://d.example'\n"
+        "class K:\n"
+        "    T = os.environ.get('T') or 'x'\n",
+    )
+
+    writes = [
+        (
+            f.field.rsplit("#", 1)[1],
+            f.value.kind,
+            [(g.test.split("'")[1], g.holds) for g in f.guards],
+        )
+        for f in facts
+        if isinstance(f, FieldWriteFact) and f.field.startswith("app/m")
+    ]
+    assert writes == [
+        ("URL.", "unresolved", [("U", True)]),
+        ("URL.", "string", [("U", False)]),
+        ("T.", "unresolved", [("T", True)]),
+        ("T.", "string", [("T", False)]),
+    ]
+
+
+def test_a_write_inside_an_if_has_its_tests_then_the_arms(tmp_path: Path):
+    facts = _scan(
+        tmp_path,
+        "class C:\n"
+        "    def __init__(self, flag, u):\n"
+        "        if flag:\n"
+        "            self.url = u or 'd'\n",
+    )
+
+    writes = [f for f in facts if isinstance(f, FieldWriteFact) and f.field.endswith("/C#url.")]
+    assert [[(g.test, g.holds) for g in w.guards] for w in writes] == [
+        [("flag", True), ("u", True)],
+        [("flag", True), ("u", False)],
+    ]
+
+
+def test_an_f_string_element_is_a_guarded_merge(tmp_path: Path):
+    facts = _scan(tmp_path, "def f(o):\n    use(f\"{o or 'a'}/x\")\n")
+
+    sites = [s for s in facts if isinstance(s, CallSiteFact) and s.target.name == "format"]
+    assert _arms(sites[0].arguments[0]) == [
+        ("parameter", 0, [("o", True)]),
+        ("string", "a", [("o", False)]),
+    ]

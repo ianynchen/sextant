@@ -389,7 +389,7 @@ Fifteen. Every one exists because a stated requirement consumes it (NFR-6).
 | `relationship` | Subject, object, relationship kind | Hierarchy, dispatch, class diagrams |
 | `occurrence` | Symbol, range, enclosing symbol, role | Type-reference edges, `uses` |
 | `annotation` | Target symbol, annotation symbol, **argument values**, retention, and — for a type-use annotation on a field or a type — **`type_path`** locating it within the type reference | Every endpoint engine |
-| `type_header` | **A DEPENDENCY type's place in the hierarchy, read from its class-file header in the resolved classpath** (2026-10-21, user decision A): symbol (the library's own coordinate and version), construct kind, superclass, interfaces, class-level annotations in the `annotation` fact's own `use` shape, and the `origin` jar. Emitted for every type the module's own classes refer to and did not compile, then transitively up each one's superclass and interfaces; a type in no jar on the classpath (the JDK's) gets none, so the catalog's declared roots stay the JDK boundary. **No member of the type is read** — no method, field, body or call site — so method lookup is untouched and the type stays "not scanned" to every consumer asking about its methods (on the JVM; a Python library class a module class extends has its method bodies read, below). **A kind of its own, deliberately**: were these `symbol`/`annotation` facts, the engines minting endpoint rows would see a library's `@RestController` or `CrudRepository` as this module's (measured risk). Only the type lattice reads them: `superclasses`, `implementations`, and `error_advice`'s class-annotation lookup. **Python (2026-11-06, ruled A, "like Java"):** the same fact and the same meaning, read from the installed environment and the pinned typeshed copy instead of a classpath (M03 "Libraries"): a header for every library type the module's facts name (a class, or a module, which is a type, ruling R4), and for every library class a `static` call names as a member of its module (`fastapi/applications#FastAPI` gives `fastapi/applications/FastAPI#`; a member that is no class gets none and is not counted unlocated, ruling R17), then up each one's bases; `superclass` is the first written base and `interfaces` the rest, in written order, as the scanner maps a module class's (`object` is not written, and is the boundary, as the JVM's root type is); no `annotations` (a decorator is a call); `origin` is the distribution's PEP 503 name, or `typeshed@<commit>/<stub package>@<version>` where the type file is typeshed's (`typeshed@13ffe24…/requests@~=2.33.0`; the standard library is the stub package `stdlib`, at the environment's Python version), and `version` the installed version (`.` for the standard library). A library class whose bases are not all read (§5a `parents_unread`) gets no header, since the fact has no key to say so: a lookup reaching it ends there. The `c3` lookup reads a header's parents to place it, and ends at it where its methods are not read. **A Python header's class body is read (fact schema 12, plan 2026-11-08 task 9c and its review C2):** by the scanner's own reader (`file_facts`) over the library module with every function body left out and only the module-level names the header classes use, so its names, their values, the calls that made them and the module-level names they use are ordinary `symbol` (field and `<clinit>`), `field_write` and `call_site` facts of the header document, read by every consumer as a module class's are. No class `symbol` is written. **A library class a module class has in its lookup order (one of the bases the module's classes write, or up their bases) has its functions' bodies read (fact schema 22, ruling 2026-11-23 option B):** each method, and each nested function and `lambda` in one, is an ordinary method `symbol` of the header document with its `call_site`, `method_return` and `field_write` facts, in the shapes a module method's body gets, so a consumer reads it as a module method (`super().dispatch(...)` is its `special` call). The methods of every other header class stay unread: no method `symbol`. The header itself carries `methods` (`{name, returns, parameters}`, each function and constructor the body defines, `parameters` their types with the receiver taken; absent where the body was not read, which is how a reader tells "declares nothing" from "not read") and `keywords` (the class statement's keyword arguments, as a module class's `symbol` fact carries them, `symbol.keywords`). A class only a whole-module read answers, and every JVM header, carries neither. A class a read body calls gets a header, as one a module's call names does. No other method body is read. **The rows rule:** a row a derivation mints from a read library body (an endpoint whose caller, or else whose handler, is in that body) is the library's, not the module's, and `drop_borrowed_endpoints.sql` drops it, as it drops a sibling's (F4 §5.2) | `type_hierarchy`, `supertype_dispatch`, the throwable walk, `@ResponseStatus` on a handled exception's class |
+| `type_header` | **A DEPENDENCY type's place in the hierarchy, read from its class-file header in the resolved classpath** (2026-10-21, user decision A): symbol (the library's own coordinate and version), construct kind, superclass, interfaces, class-level annotations in the `annotation` fact's own `use` shape, and the `origin` jar. Emitted for every type the module's own classes refer to and did not compile, then transitively up each one's superclass and interfaces; a type in no jar on the classpath (the JDK's) gets none, so the catalog's declared roots stay the JDK boundary. **No member of the type is read** — no method, field, body or call site — so method lookup is untouched and the type stays "not scanned" to every consumer asking about its methods (on the JVM; a Python library class a module class extends has its method bodies read, below). **A kind of its own, deliberately**: were these `symbol`/`annotation` facts, the engines minting endpoint rows would see a library's `@RestController` or `CrudRepository` as this module's (measured risk). Only the type lattice reads them: `superclasses`, `implementations`, and `error_advice`'s class-annotation lookup. **Python (2026-11-06, ruled A, "like Java"):** the same fact and the same meaning, read from the installed environment and the pinned typeshed copy instead of a classpath (M03 "Libraries"): a header for every library type the module's facts name (a class, or a module, which is a type, ruling R4), and for every library class a `static` call names as a member of its module (`fastapi/applications#FastAPI` gives `fastapi/applications/FastAPI#`; a member that is no class gets none and is not counted unlocated, ruling R17), then up each one's bases; `superclass` is the first written base and `interfaces` the rest, in written order, as the scanner maps a module class's (`object` is not written, and is the boundary, as the JVM's root type is); no `annotations` (a decorator is a call); `origin` is the distribution's PEP 503 name, or `typeshed@<commit>/<stub package>@<version>` where the type file is typeshed's (`typeshed@13ffe24…/requests@~=2.33.0`; the standard library is the stub package `stdlib`, at the environment's Python version), and `version` the installed version (`.` for the standard library). A library class whose bases are not all read (§5a `parents_unread`) gets no header, since the fact has no key to say so: a lookup reaching it ends there. The `c3` lookup reads a header's parents to place it, and ends at it where its methods are not read. **A Python header's class body is read (fact schema 12, plan 2026-11-08 task 9c and its review C2):** by the scanner's own reader (`file_facts`) over the library module with every function body left out and only the module-level names the header classes use, so its names, their values, the calls that made them and the module-level names they use are ordinary `symbol` (field and `<clinit>`), `field_write` and `call_site` facts of the header document, read by every consumer as a module class's are. No class `symbol` is written. **A library class a module class has in its lookup order (one of the bases the module's classes write, or up their bases) has its functions' bodies read (fact schema 22, ruling 2026-11-23 option B):** each method, and each nested function and `lambda` in one, is an ordinary method `symbol` of the header document with its `call_site`, `method_return` and `field_write` facts, in the shapes a module method's body gets, so a consumer reads it as a module method (`super().dispatch(...)` is its `special` call). The methods of every other header class stay unread: no method `symbol`. The header itself carries `methods` (`{name, returns, parameters}`, each function and constructor the body defines, `parameters` its parameters with the receiver taken, each in the §5a `Parameter` form of a module method's `symbol.signature` (name, kind, `declares_default`, type; fact schema 29, U1: a keyword argument binds to the parameter it names when an overload is chosen); absent where the body was not read, which is how a reader tells "declares nothing" from "not read") and `keywords` (the class statement's keyword arguments, as a module class's `symbol` fact carries them, `symbol.keywords`). A class only a whole-module read answers, and every JVM header, carries neither. **A Python header also carries `type_parameters`, `supertype` and `generic_interfaces` (fact schema 29, U1), with the keys and meaning of a module class's `symbol` fact (§5a):** its type parameters in order (no bounds read) and its written parents with their type arguments, where it has any (`class dict(MutableMapping[_KT, _VT])`), so a reader fills `dict[str, Client]`'s `_VT`; absent where none. A class a read body calls gets a header, as one a module's call names does, and so does a class a header method's written return names (`Iterator`, from `list.__iter__ -> Iterator[_T]`; U1). No other method body is read. **The rows rule:** a row a derivation mints from a read library body (an endpoint whose caller, or else whose handler, is in that body) is the library's, not the module's, and `drop_borrowed_endpoints.sql` drops it, as it drops a sibling's (F4 §5.2) | `type_hierarchy`, `supertype_dispatch`, the throwable walk, `@ResponseStatus` on a handled exception's class |
 | `call_site` | Caller, target (owner, name, descriptor), `invoke_kind`, `ordinal` — the v1 control-flow position — `receiver`/`result` value ids, `receiver_parameter` (the receiver as the enclosing method's parameter N where it is one, absent otherwise), `receiver_field` (the static field a `getstatic` receiver was read from, absent otherwise), `dominator`, `on_every_exit`, `post_dominator`, `reaches_return` and `loop_group` (the call's place in the method's control flow, rule 9), structured `arguments`, and on a Python site `guards` (the undecided tests it runs under within its body, fact schema 13) and `compared_with` (the texts a read's value is only compared with, fact schema 26) | Call edges, dispatch, traces, endpoints |
 | — | The invoke-kind set includes **`throw`**: a throw site is a call-site-shaped observation whose target is the thrown exception type. It is what gives traces their `throws` terminal. | Trace terminals, blast radius |
 | `field_write` | The writing method's symbol, the assigned field's symbol, EITHER the source parameter's ordinal OR the value it was written from — a constant, or the call whose result it is — and, on Python, the `guards` the write runs under and `replaceable` | The field resolution ladder (2F), the value walk's sixth edge |
@@ -428,7 +428,11 @@ stays off the wire", where the truth is that no source file contains it.
 
 **A method symbol carries the same `modifiers` slot with a different set of keys** —
 `modifiers.static` and `modifiers.synthetic`, and from W7 `abstract`, `varargs`, `final`,
-`native` and `synchronized`. Two of those answer questions nothing could ask before:
+`native` and `synchronized`. **A Python `async def` adds `async: true`** (fact schema 29, U9,
+ruled by the user 2026-12-08; the role of Kotlin's `suspend`): its call gives a coroutine, and
+the facts read that call as its written return, the value awaiting it gives, so `await` on it
+reads nothing further (`awaited` below); absent on every other method and on the JVM. Two of
+those answer questions nothing could ask before:
 `abstract` tells an interface's `default` method from its declared ones, which emitted
 IDENTICAL modifiers until it existed; and `varargs` is the only thing separating
 `f(String...)` from `f(String[])`, which compile to one descriptor — so a call passing three
@@ -567,7 +571,7 @@ has more than one way: `positional_only`, `positional` (by place or by name),
 `var_positional` (the positional arguments left over, `*args`), `keyword_only`, or
 `var_keyword` (the keyword arguments left over, `**kwargs`). The Python scanner writes it on
 every parameter, in Python's own order of the list (`self` or `cls` taken by the receiver is
-not one); the resolver binds a call's arguments by it (`values.parameter_slots`). Optional
+not one); the resolver binds a call's arguments by it (`value_index.parameter_slots`). Optional
 and absent on every JVM parameter, which a call fills by place. Strictly additive, as
 `keyword` was, so the fact schema version did not move.
 
@@ -807,8 +811,9 @@ at all.
 **A Python type reference is the type the code writes** (spec 2026-11-06 §3a, rule 1). Its
 name is bound through the file's own imports, by path: the other file is not read.
 `Optional[X]` and `X | None` are `X` with `nullable: true`. A union is the arguments of
-`typing/Union#`. `type[X]` is `X`. `Annotated[X, …]` is `X`, and a module-level type alias is
-the type it is written to be (above). A type variable is its bare name,
+`typing/Union#`. `type[X]` (and `Type[X]`) is `builtins/type#` with the argument `X`: the class object,
+not an instance; a parameter's `erased_symbol` for it is `X`. `Annotated[X, …]` is `X`, and a
+module-level type alias is the type it is written to be (above). A type variable is its bare name,
 as on the JVM, and a PEP 695 type parameter (`def f[S]`, `class C[T]`) is also written in
 the declaration's `type_parameters`. An annotation the file writes and does not bind keeps
 its written text, bare (`Mystery`): it names no type (`names_a_type`) and is never
@@ -836,7 +841,12 @@ field's `signature.returns`** — both written since Task 4, as a JVM method's r
 in its descriptor and signature. No field was added for them (approved in principle,
 2026-11-07; the smallest form is the one that already exists), so the fact schema version did
 not move. `PY_SIGNATURE` (`(*)`) stays the descriptor of every Python method: it names the
-method, it never carried a type. **A method's return written `Self` is kept as written** (user ruling,
+method, it never carried a type. **A decorated name's field (`f = dec(f)`, design
+2026-11-06-reading-decorators §3e) carries in `signature.returns` the type its decorators'
+written signatures give what it holds** (fact schema 29, U4): `@functools.lru_cache(maxsize=1)
+def get() -> Recorder` holds a `functools/_lru_cache_wrapper[Recorder]`, so another file's call
+of `get` reads that class's `__call__` from its header; absent where they give none (an untyped
+decorator, `-> Callable[..., Any]`). **A method's return written `Self` is kept as written** (user ruling,
 2026-11-07): `signature.returns` is the bare name `Self`, a type variable as the JVM's are
 written, never the class that declares the method. It means the class the call was made
 through — for `Order.from_session(s)`, `Order`; for a call on the method's own receiver, that
@@ -1378,11 +1388,34 @@ call on `x` — and then only INEXACTLY, because the call's effect on the value 
 Strictly additive: an engine that does not consult `merge` treats it exactly as it always
 treated `unresolved`.
 
+**`candidates[].guards`** (fact schema 29, spec `2026-12-03-python-written-types` §4a D1): on a
+candidate of a `merge` that a Python test chose between, the tests the candidate is the value
+under, outermost first, in the format of `call_site.guards`. `a or b` is `a` under `a` true and
+`b` under `a` false; `a and b` is `a` under `a` false and `b` under `a` true; `x if c else y` is
+`x` under `c` true and `y` under `c` false; a name set in both arms of an `if` is each arm's value
+under that arm's test; chains nest, the later operands under the earlier ones' tests. Absent on
+a merge no test chose between (a `try`/`except` or loop join) and on every JVM argument. A
+`field_write` or `method_return` of such a value is one fact per arm, its `guards` the write's own
+tests then the arm's. One value under both arms of one test (`x if c else x`) folds to one candidate under the tests the two share; one value under any other tests stays a candidate under each. A candidate can itself be a `merge` with `guards` (`x if c else y if d else z`; `a or b or c` is flat): a reader recurses, each candidate's tests then its own candidates'. A write of a module or class-body name splits per arm too. A constructor that writes a field in both arms of one test writes it on every object. Fact schema 29
+holds this key and the other keys of the written-types plan; the version history in
+`domain/version.py` names them.
+
+**`attribute`** (fact schema 29, spec `2026-12-03-python-written-types` §4a D2, OI-594): on an
+`unresolved` argument that is the read `x.m` of a value whose class is not known, the attribute
+name `m` (`{"kind": "unresolved", "attribute": "m"}`). A reader that counts the reads of a
+class-level name `C#m.` counts such an entry as a read of any `m`. Where the class of `x` is
+known and a module class has `m` as a member (a `def` or a class-body write), the entry is the
+`field` `C#m.` of the receiver's static class C (the JVM qualifying type; a declared PEP 526
+field keeps the class that declares it), and the reader finds `m` in C's lookup order and every
+override below C. A member that is a `@property` or `cached_property` is read by running its getter, so its read
+keeps the fact it had before (no `field`, no `attribute` where the class is known). Absent on every
+other entry and on every JVM argument.
+
 **`keyword` is the parameter NAME a Python keyword argument gives** (`prefix="/items"`),
 on an entry of `arguments` only, written exactly as the call writes it, whatever the scanner
 knows of the callee (ruling R27, 2026-11-06, which amends R2): argument positions are the
 order the call is written in, and the resolver binds every call's arguments to parameters by
-one calling rule (`values.parameter_slots`, over each parameter's `kind`). `**` marks keyword
+one calling rule (`value_index.parameter_slots`, over each parameter's `kind`). `**` marks keyword
 arguments unpacked from a mapping (`f(**options)`), whose names are not written, and `*` a
 positional argument unpacked from a sequence (`f(*items)`), whose entry is `unresolved` (a
 `field` where the sequence is one, a module-level name or an attribute, fact schema 19: which
@@ -1579,6 +1612,31 @@ above:
   such read the scanner meets (another part may compare another read), with NO `member`: the test reads it in a way not decided, and a reader must
   not take the call for one that runs for every value. A fact set of an older vintage is
   refused and re-extracted.
+- **`narrowed`** (fact schema 29, U6, ruled by the user 2026-12-07): on a Python call whose
+  receiver an `isinstance` test narrows to several classes (`if isinstance(x, (A, B)):` or
+  `isinstance(x, A | B)`, on a local or on an attribute of the receiver, `self.s`), the type
+  symbols of those classes; the call names no owner, and a reader takes the receiver to be one
+  of them. The narrowing holds where A14's one-class narrowing holds: it ends at a write of the
+  name and where the branches join. Absent where the test names one class (that class is the
+  owner), where no test narrows, and on the JVM.
+- **`narrowed_exact`** (fact schema 29, U7, ruled by the user 2026-12-07): beside `narrowed`, the
+  classes an exact-type test (`type(x) is C`, `type(x) == C`) ruled out of the receiver past the
+  test (after `return`, `raise`, `continue` or `break`, or in the `else`). `narrowed` is then
+  written even where one class is left, and the call names no owner. An object of a subclass of
+  C fails such a test, so a reader puts C back where the facts hold a subclass of C. In the
+  test's own body the receiver is exactly C (the owner). Absent elsewhere and on the JVM.
+- **`awaited`** (fact schema 29, U8, ruled by the user 2026-12-08): `true` on a Python call whose
+  result the code reads through `await` (`await c.get(u)`, `(await f()).x()`): the value is
+  what awaiting the result gives, read from written signatures (the third argument of the
+  `Generator` the class's `__await__` writes; `Awaitable[X]`'s and `Coroutine[..., X]`'s `X`),
+  never the awaitable itself. A value the scanner types itself is typed so. A value awaited
+  through a name or an attribute (`t = f()`, then `await t`; `await self.done`) is written as
+  the protocol call Python makes, `__await__` on that value, marked `awaited`: its result is
+  the value read through `await`, and the name itself keeps its value (`t.cancel()`; ruled
+  2026-12-08). Absent on every other call, and on the JVM. An `async def`'s call is read as its written return, the awaited
+  value: a call of a function `modifiers.async` marks (U9), or of a library `async def`, is
+  not read through `__await__` again, and a class with no `__await__` is the awaited value as
+  it is.
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

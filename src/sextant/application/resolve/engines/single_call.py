@@ -21,7 +21,12 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
+from sextant.application.resolve.effective_calls import (
+    bound_positions,
+    branched_positions,
+    effective_call_sites,
+    open_positions,
+)
 from sextant.application.resolve.shapes.arguments import (
     QUERY_KIND,
     CallFacts,
@@ -63,14 +68,8 @@ from sextant.application.resolve.shapes.rooting import (
     catalog_symbols,
     names_a_type,
 )
-from sextant.application.resolve.values import (
-    RECEIVER,
-    UNPACKED_SLOT,
-    ValueIndex,
-    argument_slot,
-    cached_value_index,
-    resolve_site,
-)
+from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
+from sextant.application.resolve.values import RECEIVER, cached_value_index, resolve_site
 from sextant.domain.closed_sets import Direction, Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import Redactor
@@ -107,6 +106,9 @@ _CONCAT = "concat"
 # is reached by the sixth edge.
 _FIELD = "field"
 _UNRESOLVED = "unresolved"
+# D00 §5's argument kind for a value with several producers; one whose candidates carry the
+# Python tests they are chosen under (`candidates[].guards`) is read by the walk per candidate.
+_MERGE = "merge"
 
 _DIRECTIONS = sorted(member.value for member in Direction)
 
@@ -475,15 +477,19 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         for name in dict.fromkeys(str(method["name"]) for method in methods)
         for heir in dispatch.heirs(owner, name)
     }
-    # A call whose facts name no owner and whose receiver binding settled on one (plan 3
-    # ruling R9, `bound_positions`) is read as a call on that owner: `self.session.post(…)`
-    # on a field the scanner wrote no type for.
+    # A call whose facts name no owner and whose receiver binding names one of this catalog's
+    # (plan 3 ruling R9, `bound_positions`) is read as a call on that owner:
+    # `self.session.post(…)` on a field the scanner wrote no type for. Each catalog reads the
+    # site on its own owner (B1); two of one catalog's owners read it once, on the first.
     bound = bound_positions(workspace)
-    bound_owner = {
-        position: owner
-        for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited})))
-        for position in bound.get(owner, ())
-    }
+    bound_owner: dict[int, str] = {}
+    for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited}))):
+        for position in bound.get(owner, ()):
+            bound_owner.setdefault(position, owner)
+    # A site one of whose paths names no owner: the row is not known on every path (B1). One
+    # path that names several owners runs one of them, not known which (ruling R16).
+    unowned_paths = open_positions(workspace) if bound_owner else frozenset()
+    branched_paths = branched_positions(workspace) if bound_owner else frozenset()
     positions = sorted(
         chain(
             chain.from_iterable(
@@ -866,6 +872,15 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 and isinstance(url_argument, dict)
                 and (
                     url_argument.get("kind") in assembled_kinds
+                    # **A merge a test chose between** (design 2026-12-03 §4c.1): the walk
+                    # reads each candidate on its own path, where its test holds.
+                    or (
+                        url_argument.get("kind") == _MERGE
+                        and any(
+                            candidate.get("guards") is not None
+                            for candidate in url_argument.get("candidates") or ()
+                        )
+                    )
                     # **A call's result is a value the walk can state** (R17): the argument
                     # names the call that made it (`source`), as a `concat` names its pieces.
                     or (
@@ -948,8 +963,23 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                         )
                         for row_verb, found, narrowed, inexact in answered
                     ]
-                    destinations = [destination for _, destination in walked_pairs]
                     walked_inexact = [inexact for *_, inexact in answered]
+                    # **A candidate of a merge a test chose is a path of its own** (design
+                    # 2026-12-03 §4c.1; "enumerable is exact"): where the walk reads no address
+                    # for one, its row is the one the literal read gives, beside the others,
+                    # never dropped for them (`if url is None: url = DEFAULT`, `url` from
+                    # configuration).
+                    if url_argument.get("kind") == _MERGE:
+                        unread = [
+                            (row_verb, destination)
+                            for row_verb in dict.fromkeys(
+                                row_verb for row_verb, found, _, _ in walked if found[1] is None
+                            )
+                            for destination in destinations
+                        ]
+                        walked_pairs += unread
+                        walked_inexact += [False] * len(unread)
+                    destinations = [destination for _, destination in walked_pairs]
         response_argument = _arg_at(arguments, method.get("response_arg"))
         # `direction` on a row overrides the catalog's own declared
         # direction (D02 §2) — Pub/Sub's `subscribe` is inbound even inside
@@ -1077,6 +1107,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 if captures_read and url_resolution != str(Resolution.UNRESOLVED)
                 else str(Resolution.UNRESOLVED)
             )
+            if position in unowned_paths:
+                resolution = weaker(resolution, str(Resolution.PARTIAL))
+            elif position in branched_paths:
+                resolution = weaker(resolution, str(Resolution.NARROWED))
             # Only a *whole* resolved wire identity dedups, so an unreadable
             # verb keeps each row its own for the same reason an unreadable
             # url does: `NULL = NULL` is unknown in the table this batch is
@@ -2096,7 +2130,7 @@ def _conforms(got: str, want: str, conformance: list[dict[str, Any]]) -> bool:
 
 def _written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
     """The written argument a catalog's `*_arg` reference names at `site`, the index the walk's
-    slots are keyed by (`values.argument_slot`: a position counts positional arguments, a
+    slots are keyed by (`value_index.argument_slot`: a position counts positional arguments, a
     keyword form is read by name), or None where the call writes none or an unpacked value may
     be it."""
     if reference is None:

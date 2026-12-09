@@ -35,15 +35,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal, cast
 
-from sextant.application.resolve.values import (
-    EXTERNAL,
-    ParameterValues,
-    Path,
-    Producer,
-    ValueIndex,
-    held_at_end,
-    producer_paths,
-)
+from sextant.application.resolve.value_index import ParameterValues, ValueIndex
+from sextant.application.resolve.values import EXTERNAL, Path, Producer, held_at_end, producer_paths
 
 # The type form whose subscript carries metadata (D00 §5a, ruling R8: both spellings).
 _ANNOTATED = frozenset(

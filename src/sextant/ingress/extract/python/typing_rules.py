@@ -288,6 +288,15 @@ def _known(symbol: str, *, nullable: bool = False) -> TypeRef:
     return TypeRef(symbol=symbol, nullable=nullable, nullable_resolution=_RESOLVED)
 
 
+def _class_object_of(held: TypeRef) -> TypeRef:
+    return TypeRef(
+        symbol=f"{BUILTINS}/type#",
+        arguments=[held],
+        nullable=held.nullable,
+        nullable_resolution=_RESOLVED,
+    )
+
+
 def _read(
     node: ast.expr, scope: TypeScope, depth: int, reading: frozenset[Target] = frozenset()
 ) -> TypeRef | None:
@@ -380,10 +389,12 @@ def _subscript(
             )
         if is_typing(target, "Union"):
             return _union([_read(part, scope, depth - 1, reading) for part in written])
-        if is_typing(target, "Annotated") or any(is_typing(target, w) for w in _WRAPPERS):
+        if is_typing(target, "Annotated") or any(is_typing(target, w) for w in _QUALIFIERS):
             return _read(written[0], scope, depth - 1, reading)
-        if target.module == BUILTINS and target.member == "type":
-            return _read(written[0], scope, depth - 1, reading)
+        if (target.module == BUILTINS and target.member == "type") or is_typing(target, "Type"):
+            # The class object stays `type[X]` (A11), the form the scanner holds elsewhere.
+            held = _read(written[0], scope, depth - 1, reading)
+            return None if held is None else _class_object_of(held)
         if is_typing(target, "Literal"):
             return _known(type_symbol(target))
     base = _read(node.value, scope, depth - 1, reading)
@@ -453,6 +464,21 @@ class ClassShape:
     # The metaclass the class statement writes (`class Enum(metaclass=EnumMeta)`), by its
     # symbol; None where none is written. A base's is the class's too (`metaclass_of`).
     metaclass: str | None = None
+    # The members read by running a getter (`@property`, `cached_property`): the read of one
+    # is what the getter returns, never the function.
+    properties: frozenset[str] = frozenset()
+
+
+# The decorator names of a property (by the name written, as `libraries._written_attribute`).
+PROPERTIES = frozenset({"property", "cached_property"})
+
+
+def is_property(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether a `def` is decorated as a property, by the name the decorator writes."""
+    return any(
+        (d.attr if isinstance(d, ast.Attribute) else getattr(d, "id", None)) in PROPERTIES
+        for d in node.decorator_list
+    )
 
 
 def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> ClassShape:
@@ -484,6 +510,11 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
     methods = frozenset(
         n.name for n in body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
     )
+    properties = frozenset(
+        n.name
+        for n in body
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and is_property(n)
+    )
     held = None if bases is None else tuple(bases)
     metaclass = next(
         (
@@ -495,7 +526,7 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
         ),
         None,
     )
-    return ClassShape(tuple(listed), held, class_members(body), methods, metaclass)
+    return ClassShape(tuple(listed), held, class_members(body), methods, metaclass, properties)
 
 
 def is_class_object(annotation: ast.expr, types: TypeScope, depth: int = 8) -> bool:
@@ -587,11 +618,13 @@ def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | No
 def parameter_mapping(instance: TypeRef, shape: ClassShape) -> dict[str, TypeRef]:
     """What a type written for a class gives each of its type parameters: its arguments by
     position. A tuple is the typing specification's own case: `tuple[A, B]` is a sequence of
-    `A | B`. Arguments that do not match the parameters fill none (a bare `list` is
-    `list[Any]`)."""
+    `A | B`. Fewer arguments than parameters fill the first ones: the rest take their
+    defaults (PEP 696, `_lru_cache_wrapper[_T]` of `Generic[_T_co, _CacheArgT_contra =
+    Hashable]`), which are not read, so they stay unfilled. More fill none, and so does none
+    (a bare `list` is `list[Any]`)."""
     arguments = list(instance.arguments)
-    if len(arguments) == len(shape.parameters):
-        return dict(zip(shape.parameters, arguments, strict=True))
+    if 0 < len(arguments) <= len(shape.parameters):
+        return dict(zip(shape.parameters, arguments, strict=False))
     if instance.symbol == TUPLE and len(shape.parameters) == 1 and arguments:
         joined = _union(list(arguments))
         return {} if joined is None else {shape.parameters[0]: joined}

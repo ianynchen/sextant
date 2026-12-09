@@ -25,28 +25,31 @@ from weakref import WeakKeyDictionary
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
+from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.expansion import _Rules
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.values import (
+from sextant.application.resolve.value_index import (
     EXPRESSION,
     LITERAL,
-    RECEIVER,
     STRING,
     SYMBOL,
     UNPACKED_DETAIL,
     UNPACKED_SLOT,
     Answer,
-    Path,
     ValueIndex,
     argument_slot,
     object_of,
+)
+from sextant.application.resolve.values import (
+    RECEIVER,
+    Path,
     producer_paths,
     resolve_positions,
     resolve_site,
 )
+from sextant.application.resolve.written_types import implementations
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.config_keys import _PLACEHOLDER, carries_expression, normalize_key
 from sextant.domain.redaction import authority_without_userinfo
@@ -529,7 +532,7 @@ def _arg_at(arguments: list[dict[str, Any]], index: Any) -> dict[str, Any] | Non
 
     `index` is a catalog's argument reference (design 2026-11-06-reading-decorators §3a):
     a position, which counts the positional arguments only, or a keyword form
-    (`values.argument_slot`). Where an unpacked `*`/`**` value may be the argument, the
+    (`value_index.argument_slot`). Where an unpacked `*`/`**` value may be the argument, the
     answer is an `unresolved` argument with no `source`, which every reader reads as
     `not_readable`, its `detail` saying why."""
     if index is None:
@@ -1049,14 +1052,15 @@ def declared_parameters_of(workspace: Workspace) -> dict[str, tuple[dict[str, An
     because they are needed by a catalog that declares no `field_sources` block at all —
     which `field_facts` returns `None` for, and which is most of them. Read through
     `Workspace.once` — the fold over 22,059 method rows ran 31 times on `mall-admin` — so
-    the map is read and never written into.
+    the map is read and never written into. An implemented symbol's are its
+    implementation's (ruling R29).
     """
     found: dict[str, tuple[dict[str, Any], ...]] = {}
-    for row in workspace.query("constructor_declarations"):
+    for row in implementations(workspace.query("constructor_declarations")):
         signature = json.loads(str(row["signature"] or "{}")) or {}
         found[str(row["symbol"])] = tuple(signature.get("parameters") or [])
     # `signature` arrives decoded on this query (`_DECODED_COLUMNS`), text on the one above.
-    for row in workspace.query("method_declarations"):
+    for row in implementations(workspace.query("method_declarations")):
         signature = cast(dict[str, Any], row["signature"] or {})
         found[str(row["symbol"])] = tuple(signature.get("parameters") or [])
     return found
@@ -1496,7 +1500,7 @@ def call_site_index(workspace: Workspace) -> CallSiteIndex:
 
 
 # The post-binding index, per workspace for one load: tied to the call-site list and to the
-# bound owners it was built from (`bound_positions` returns one object per load), as that map
+# bound owners it was built from (`settled_owners` returns one object per load), as that map
 # is. Not a `Workspace.once` fold: it reads `bound_receivers`, which a fold may not.
 _BOUND_INDEX: "WeakKeyDictionary[Workspace, tuple[object, object, CallSiteIndex]]" = (
     WeakKeyDictionary()
@@ -1505,12 +1509,12 @@ _BOUND_INDEX: "WeakKeyDictionary[Workspace, tuple[object, object, CallSiteIndex]
 
 def bound_call_site_index(workspace: Workspace) -> CallSiteIndex:
     """`call_site_index` read AFTER receiver binding: a call whose facts name no owner and
-    whose binding settled on one (`effective_calls.bound_positions`) is indexed as a call on
+    whose binding settled on one (`effective_calls.settled_owners`) is indexed as a call on
     that owner. A chain's root is such a call where its receiver is another file's variable
     (`@bp.route(...)` over `from app.base import bp`): the owner is the resolver's (spec
     2026-11-06 §3b), so a reader of roots asks here, never before the binding has settled."""
     sites = effective_call_sites(workspace)
-    bound = bound_positions(workspace)
+    bound = settled_owners(workspace)
     if not bound:
         # Nothing bound (every JVM load): the shared build-once fold, which the pipeline test
         # counts, is the answer.
@@ -1519,9 +1523,8 @@ def bound_call_site_index(workspace: Workspace) -> CallSiteIndex:
     if held is not None and held[0] is sites and held[1] is bound:
         return held[2]
     owned = list(sites)
-    for owner, positions in bound.items():
-        for position in positions:
-            owned[position] = {**sites[position], "owner": owner}
+    for position, owner in bound.items():
+        owned[position] = {**sites[position], "owner": owner}
     index = _indexed(owned)
     _BOUND_INDEX[workspace] = (sites, bound, index)
     return index

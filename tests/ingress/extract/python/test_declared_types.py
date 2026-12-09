@@ -10,6 +10,8 @@ from pathlib import Path
 
 from test_generics import _owner_of, _scan, _sites
 
+from sextant.domain.facts import SymbolFact
+
 USER = "app/models/User#"
 CLIENT = "app/models/Client#"
 LIST = "builtins/list#"
@@ -303,6 +305,189 @@ def test_a_tuple_of_classes_is_a_closed_list(tmp_path: Path):
     assert _owner_of(tree, "app/run#f", "save") == [None]
 
 
+def test_a_test_of_several_classes_writes_them_on_the_call(tmp_path: Path):
+    """U6: `isinstance(x, (User, Client))` or `isinstance(x, User | Client)` on a local or a
+    parameter, and on `self.s`, writes the call with no owner and `narrowed` = both classes;
+    the narrowing ends at a write of the name and where the branches join, as A14's one-class
+    narrowing does."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "def f(x):\n    if isinstance(x, (User, Client)):\n        x.save()\n"
+        "def g(x: User | Client | int):\n    if isinstance(x, User | Client):\n        x.save()\n"
+        "    x.save()\n"
+        "def h(x):\n    if isinstance(x, User | Client):\n        x = make()\n        x.save()\n"
+        "class S:\n    def m(self):\n        if isinstance(self.s, (User, Client)):\n"
+        "            self.s.save()\n",
+    )
+
+    def narrowed(caller: str) -> list[list[str] | None]:
+        return [site.narrowed for site in _sites(tree, caller) if site.target.name == "save"]
+
+    assert narrowed("app/run#f") == [[USER, CLIENT]]
+    assert narrowed("app/run#g") == [[USER, CLIENT], None]
+    assert narrowed("app/run#h") == [None]
+    assert narrowed("app/run/S#m") == [[USER, CLIENT]]
+    assert _owner_of(tree, "app/run#f", "save") == [None]
+
+
+def test_a_class_ruled_out_by_a_test_is_left_out_after_it(tmp_path: Path):
+    """R33, narrowing by elimination: past `if isinstance(x, C): return` (or `raise`,
+    `continue`, `break`), and in the `else` of a positive test, `x` is its type minus C. One
+    member left is the owner; several are `narrowed`; none left narrows nothing."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "def e(x: User | Client):\n    if isinstance(x, User):\n        return\n"
+        "    x.send()\n"
+        "def f(x: User | Client | int):\n    if isinstance(x, User):\n        pass\n"
+        "    else:\n        x.send()\n"
+        "def g(x):\n    if not isinstance(x, (User, Client)):\n        raise TypeError(x)\n"
+        "    if isinstance(x, User):\n        raise TypeError(x)\n    x.send()\n"
+        "def h(xs: list[User | Client]):\n    for x in xs:\n        if isinstance(x, User):\n"
+        "            continue\n        x.send()\n"
+        "def k(x: User):\n    if isinstance(x, User):\n        return\n    x.send()\n",
+    )
+
+    def called(caller: str) -> list[tuple[str | None, list[str] | None]]:
+        return [
+            (site.target.owner, site.narrowed)
+            for site in _sites(tree, caller)
+            if site.target.name == "send"
+        ]
+
+    assert called("app/run#e") == [(CLIENT, None)]
+    assert called("app/run#f") == [(None, [CLIENT, "builtins/int#"])]
+    assert called("app/run#g") == [(CLIENT, None)]
+    assert called("app/run#h") == [(CLIENT, None)]
+    assert called("app/run#k") == [(USER, None)]
+
+
+def test_a_narrowing_ends_at_a_join_and_the_value_stays(tmp_path: Path):
+    """R33: a narrowing made in one arm (`if c: if isinstance(x, Client): return`) ends where
+    the arms join; `x` is then the value it was, not a value the scanner lost, so a later test
+    narrows it again and a read off it is written (zulip's `do_update_message`)."""
+    tree = _scan(
+        tmp_path,
+        "from dataclasses import dataclass\n"
+        "@dataclass\nclass S:\n    orig: int\n    def go(self): ...\n"
+        "@dataclass\nclass D:\n    other: int\n"
+        "def f(x: S | D, c: bool):\n    if c:\n"
+        "        if isinstance(x, D):\n            return\n"
+        "    assert isinstance(x, S)\n    x.orig\n    x.go()\n",
+    )
+    assert [
+        (site.target.owner, site.target.name)
+        for site in _sites(tree, "app/run#f")
+        if site.target.name in ("orig", "go")
+    ] == [("app/run/S#", "orig"), ("app/run/S#", "go")]
+
+
+def test_a_member_left_by_elimination_keeps_its_type_arguments(tmp_path: Path):
+    """R33: `instr: str | Iterable[User]` past `if isinstance(instr, str): return` is an
+    `Iterable[User]`, so iterating it gives `User`s (HA `_async_string_to_lower_list`)."""
+    tree = _scan(
+        tmp_path,
+        "from collections.abc import Iterable\n" + _MODELS + "def f(instr: str | Iterable[User]):\n"
+        "    if isinstance(instr, str):\n        return\n"
+        "    for one in instr:\n        one.save()\n",
+    )
+    assert _owner_of(tree, "app/run#f", "save") == [USER]
+
+
+def test_an_exact_type_test_narrows_and_names_what_it_ruled_out(tmp_path: Path):
+    """U7 (R34): `type(x) is C` / `type(x) == C` makes `x` exactly a C in its body; past
+    `if type(x) is C: return`, `x` is its type minus C, and the call names C in
+    `narrowed_exact`, so the resolver can put C back where a subclass of C passes the test
+    false. The narrowing holds past a join of a later test's arm."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "def f(x: User | Client):\n    if type(x) is User:\n        return\n"
+        "    x.send()\n"
+        "def g(x: User | Client):\n    if type(x) == User:\n        x.send()\n"
+        "def h(x: User | Client, c: bool):\n    if type(x) is User:\n        return\n"
+        "    if c:\n        assert isinstance(x, Client)\n    x.send()\n",
+    )
+
+    def called(caller: str) -> list[tuple[str | None, list[str] | None, list[str] | None]]:
+        return [
+            (site.target.owner, site.narrowed, site.narrowed_exact)
+            for site in _sites(tree, caller)
+            if site.target.name == "send"
+        ]
+
+    assert called("app/run#f") == [(None, [CLIENT], [USER])]
+    assert called("app/run#g") == [(USER, None, None)]
+    assert called("app/run#h") == [(None, [CLIENT], [USER])]
+
+
+_ABC = (
+    "class A:\n    def m(self): ...\n"
+    "class SubA(A):\n    def m(self): ...\n"
+    "class B:\n    def m(self): ...\n"
+    "class C:\n    def m(self): ...\n"
+)
+
+
+def _m(tree, caller: str) -> list[tuple[str | None, list[str] | None, list[str] | None]]:
+    return [
+        (site.target.owner, site.narrowed, site.narrowed_exact)
+        for site in _sites(tree, caller)
+        if site.target.name == "m"
+    ]
+
+
+def test_an_exact_elimination_holds_through_a_later_test(tmp_path: Path):
+    """U7 (R34) with R33: past `type(x) is A`, a later `isinstance(x, B)` or `type(x) is B`
+    takes B out too, and the call still names A in `narrowed_exact`, since a `SubA` passes
+    `type(x) is A` false and reaches the call (R29 review)."""
+    tree = _scan(
+        tmp_path,
+        _ABC + "def f(x: A | B | C):\n    if type(x) is A:\n        pass\n"
+        "    elif isinstance(x, B):\n        pass\n    else:\n        x.m()\n"
+        "def g(x: A | B | C):\n    if type(x) is A:\n        pass\n"
+        "    elif type(x) is B:\n        pass\n    else:\n        x.m()\n",
+    )
+    assert _m(tree, "app/run#f") == [(None, ["app/run/C#"], ["app/run/A#"])]
+    assert _m(tree, "app/run#g") == [(None, ["app/run/C#"], ["app/run/A#", "app/run/B#"])]
+
+
+def test_elimination_takes_out_a_member_below_the_tested_class(tmp_path: Path):
+    """R33: past `if isinstance(x, A): return`, a member that is a subclass of A (`SubA`) is
+    ruled out with A."""
+    tree = _scan(
+        tmp_path,
+        _ABC + "def f(x: A | SubA | B):\n    if isinstance(x, A):\n        return\n    x.m()\n",
+    )
+    assert _m(tree, "app/run#f") == [("app/run/B#", None, None)]
+
+
+def test_a_test_narrows_nothing_in_the_right_operand_of_an_or(tmp_path: Path):
+    """R33: `isinstance(x, A) or x.m()` runs `x.m()` only where the test is false, so `x` is
+    not an `A` there: not narrowed to A."""
+    tree = _scan(
+        tmp_path,
+        _ABC + "def f(x: A | B):\n    isinstance(x, A) or x.m()\n",
+    )
+    ((owner, narrowed, _),) = _m(tree, "app/run#f")
+    assert owner != "app/run/A#" and narrowed != ["app/run/A#"]
+
+
+def test_a_test_narrows_the_operands_after_it_in_an_and(tmp_path: Path):
+    """R33: `isinstance(k, User) and k.save()` makes `k` a `User` in the right operand (the
+    user's 2026-12-03 ruling reads `a and b` as a test); past the expression `k` is as before."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "def a(k: User | Client):\n"
+        "    if (isinstance(k, int) and k > 0) or (isinstance(k, User) and k.save()):\n"
+        "        pass\n"
+        "    k.save()\n",
+    )
+    assert [
+        (site.target.owner, site.narrowed)
+        for site in _sites(tree, "app/run#a")
+        if site.target.name == "save"
+    ] == [(USER, None), (None, None)]
+
+
 def test_no_narrowing_survives_a_reassignment(tmp_path: Path):
     """`x = make()` inside the branch: `x` is the new value, not the tested one."""
     tree = _scan(
@@ -567,3 +752,136 @@ def test_a_newtype_of_a_newtype_is_still_the_class_it_wraps(tmp_path: Path):
         },
     )
     assert _owner_of(tree, "app/b#f", "send") == ["app/a/Client#"]
+
+
+def test_a_type_of_x_value_keeps_its_form(tmp_path: Path):
+    """`c: type[Client]` declares `c` as the class object, the scanner's `builtins/type#`
+    holding `Client` (A11), not as an instance of `Client`."""
+    tree = _scan(tmp_path, _MODELS + "def f(c: type[Client]):\n    c()\n")
+    declared = [
+        fact.signature.parameters[0].type
+        for _, _, facts in tree
+        for fact in facts
+        if isinstance(fact, SymbolFact) and "app/run#f(" in fact.symbol
+    ]
+    assert [(t.symbol, [a.symbol for a in t.arguments]) for t in declared] == [
+        ("builtins/type#", [CLIENT])
+    ]
+
+
+# -- written types, part 1 (plan 2026-12-06 Task 8: A13, A14) -------------------------------
+
+
+def test_cast_gives_its_type(tmp_path: Path):
+    """A13: typeshed writes `cast(typ: type[_T], val: Any) -> _T`, so `cast(Client, v)` is a
+    `Client`, as a JVM `checkcast` names the owner of the next call."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "from typing import cast\n"
+        "def f(u):\n"
+        "    c = cast(Client, make())\n"
+        "    c.get(u)\n",
+    )
+    assert _owner_of(tree, "app/run#f", "get") == [CLIENT]
+
+
+def test_assert_isinstance_narrows(tmp_path: Path):
+    """A14: `assert isinstance(s, Session)` is `if not isinstance(s, Session): raise`, so past
+    it `s` is a `Session`."""
+    tree = _scan(
+        tmp_path,
+        "from app.models import Session\n"
+        "def f(s, u):\n"
+        "    assert isinstance(s, Session)\n"
+        "    s.get(u)\n",
+    )
+    assert _owner_of(tree, "app/run#f", "get") == ["app/models/Session#"]
+
+
+def test_isinstance_on_a_field_holds_until_written_or_a_self_call(tmp_path: Path):
+    """A14 (controller's call 3): `isinstance(self.s, Session)` makes `self.s` a `Session` in
+    the body until the method writes `self.s` or calls a method on `self`; past the `if`, where
+    the other path joins, it is what the writes hold (no owner)."""
+    tree = _scan(
+        tmp_path,
+        "from app.models import Session\n"
+        "class W:\n"
+        "    def run(self, u):\n"
+        "        if isinstance(self.s, Session):\n"
+        "            self.s.get(u)\n"
+        "            self.s = other()\n"
+        "            self.s.get(u)\n"
+        "        if isinstance(self.s, Session):\n"
+        "            self.s.get(u)\n"
+        "            self.reset()\n"
+        "            self.s.get(u)\n"
+        "        self.s.get(u)\n",
+    )
+    session = "app/models/Session#"
+    assert _owner_of(tree, "app/run/W#run", "get") == [session, None, session, None, None]
+
+
+def test_a_field_narrowing_ends_where_a_loop_or_a_handler_may_have_ended_it(tmp_path: Path):
+    """A loop whose body writes `self.s` runs again after the write, so the narrowing does not
+    hold at the top of the body; a handler starts from any point of its `try`, so a narrowing
+    the `try` made holds there only where it held before the `try`."""
+    tree = _scan(
+        tmp_path,
+        "from app.models import Session\n"
+        "class W:\n"
+        "    def run(self, xs):\n"
+        "        if isinstance(self.s, Session):\n"
+        "            for x in xs:\n"
+        "                self.s.get(x)\n"
+        "                self.s = other()\n"
+        "        if isinstance(self.s, Session):\n"
+        "            for x in xs:\n"
+        "                self.s.get(x)\n"
+        "        try:\n"
+        "            if not isinstance(self.s, Session):\n"
+        "                raise ValueError()\n"
+        "            self.s.get(1)\n"
+        "        except ValueError:\n"
+        "            self.s.get(2)\n",
+    )
+    session = "app/models/Session#"
+    assert _owner_of(tree, "app/run/W#run", "get") == [None, session, session, None]
+
+
+def test_an_assert_narrowing_does_not_outlive_a_try_a_loop_or_a_with(tmp_path: Path):
+    """`assert isinstance(self.s, Session)` narrows past it, but a handler may start before it
+    ran (`except AssertionError`), a loop may run no pass, and a `with` may swallow the error:
+    after each, `self.s` is what the writes hold (review of Task 8, Minor 3)."""
+    tree = _scan(
+        tmp_path,
+        "from app.models import Session\n"
+        "class W:\n"
+        "    def run(self, xs, lock):\n"
+        "        try:\n"
+        "            assert isinstance(self.s, Session)\n"
+        "            self.s.get(1)\n"
+        "        except AssertionError:\n"
+        "            self.s.get(2)\n"
+        "        self.s.get(3)\n"
+        "        for x in xs:\n"
+        "            assert isinstance(self.s, Session)\n"
+        "        self.s.get(4)\n"
+        "        with lock:\n"
+        "            assert isinstance(self.s, Session)\n"
+        "        self.s.get(5)\n",
+    )
+    session = "app/models/Session#"
+    assert _owner_of(tree, "app/run/W#run", "get") == [session, None, None, None, None]
+
+
+def test_cast_reads_its_type_as_an_annotation_is_read(tmp_path: Path):
+    """A13: `cast(Client | None, v)` and `cast(Optional[Client], v)` name `Client`, as the
+    annotation reader reads them (review of Task 8, Minor 4)."""
+    tree = _scan(
+        tmp_path,
+        _MODELS + "from typing import Optional, cast\n"
+        "def f(u):\n"
+        "    cast(Client | None, make()).get(u)\n"
+        "    cast(Optional[Client], make()).get(u)\n",
+    )
+    assert _owner_of(tree, "app/run#f", "get") == [CLIENT, CLIENT]

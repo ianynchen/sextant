@@ -5,6 +5,7 @@ Every environment is a fake one built in `tmp_path`: a `site-packages` folder wi
 `*.dist-info` per distribution and the distribution's files. Nothing is installed,
 imported or run."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -135,6 +136,123 @@ def test_reexported_name_resolves_to_defining_symbol(tmp_path: Path):
     library = _library_symbols(tree)
     assert library["fastapi/routing/APIRouter#"] == "fastapi"
     assert "fastapi/APIRouter#" not in library
+
+
+def test_a_reexported_class_named_as_a_package_in_another_case_is_the_class(tmp_path: Path):
+    """`from slackish import App` where `slackish/__init__.py` re-exports `App` from the
+    package `slackish/app` (slack_bolt's shape): on a file system that ignores case (macOS),
+    the folder `slackish/app` must not be found as the submodule `slackish/App`. The name is
+    the class it re-exports (a fix U5 kept)."""
+    slackish = _install(
+        tmp_path / "site",
+        "slackish",
+        "1.0.0",
+        {
+            "slackish/__init__.py": "from .app import App\n",
+            "slackish/app/__init__.py": "from .app import App\n",
+            "slackish/app/app.py": "class App:\n    def dispatch(self, r):\n        return r\n",
+            "slackish/py.typed": "",
+        },
+    )
+
+    _, tree = _scan(
+        tmp_path,
+        {"app/main.py": "from slackish import App\ndef handler(a: App):\n    return a\n"},
+        (slackish,),
+    )
+
+    (handler,) = [
+        fact
+        for _, _, facts in tree
+        for fact in facts
+        if isinstance(fact, SymbolFact)
+        and bare_descriptor(fact.symbol).startswith("app/main#handler")
+    ]
+    assert handler.signature is not None
+    assert handler.signature.parameters[0].type.symbol == "slackish/app/app/App#"
+
+
+def test_a_name_the_package_binds_is_its_attribute_not_the_submodule(tmp_path: Path):
+    """`from tenacity import retry`: `tenacity/__init__.py` imports from its submodule
+    `retry` and then defines `def retry`, which overwrites the submodule attribute Python set
+    (Python's import semantics): the name is the function. A package that binds the submodule
+    itself (`from . import stop`), or assigns it (`wait = _wait`, `os`'s `path = _path`; the
+    value is not followed) gives the submodule."""
+    retryish = _install(
+        tmp_path / "site",
+        "retryish",
+        "1.0.0",
+        {
+            "retryish/__init__.py": "from .retry import retry_base\nfrom . import stop\n"
+            "from . import wait as _wait\nwait = _wait\n"
+            "def retry(*a):\n    return a\n",
+            "retryish/retry.py": "class retry_base:\n    pass\n",
+            "retryish/stop.py": "def never():\n    return 1\n",
+            "retryish/wait.py": "def fixed():\n    return 1\n",
+            "retryish/py.typed": "",
+        },
+    )
+
+    _, tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "from retryish import retry, stop, wait\n"
+            "def run():\n    retry(1)\n    stop.never()\n    wait.fixed()\n"
+        },
+        (retryish,),
+    )
+
+    calls = [(s.target.owner, s.target.name) for s in _sites(tree, "app/main#run")]
+    assert calls == [
+        ("retryish#", "retry"),
+        ("retryish/stop#", "never"),
+        ("retryish/wait#", "fixed"),
+    ]
+
+
+def test_a_package_attribute_follows_pythons_order_of_bindings(tmp_path: Path):
+    """What `from pk import name` gives is the package's attribute after its `__init__` ran,
+    each shape checked against real Python 3: a `def late` followed by `from .late import y`
+    is the submodule (loading it sets the attribute last); a star import that exports `slug`
+    is the function; `cfg = Cfg()` over a submodule `cfg` is that value, never the submodule
+    (its type is not written, so its call names no owner); `path = _path`, `_path` the
+    submodule, is the submodule (the assigned name read one step, as an alias is)."""
+    pk = _install(
+        tmp_path / "site",
+        "pk",
+        "1.0.0",
+        {
+            "pk/__init__.py": "from . import cfg as _c\n"
+            "class Cfg:\n    def get(self):\n        return 1\n"
+            "def late():\n    return 1\n"
+            "from .late import y\n"
+            "from .slug import *\n"
+            "cfg = Cfg()\n"
+            "from . import path as _path\npath = _path\n",
+            "pk/late.py": "y = 1\ndef run():\n    return 1\n",
+            "pk/slug.py": "__all__ = ['slug']\ndef slug(t):\n    return t\n",
+            "pk/cfg.py": "def get():\n    return 1\n",
+            "pk/path.py": "def join(a):\n    return a\n",
+            "pk/py.typed": "",
+        },
+    )
+
+    _, tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "from pk import late, slug, cfg, path\n"
+            "def run():\n    late.run()\n    slug('t')\n    cfg.get()\n    path.join('a')\n"
+        },
+        (pk,),
+    )
+
+    calls = [(s.target.owner, s.target.name) for s in _sites(tree, "app/main#run")]
+    assert calls == [
+        ("pk/late#", "run"),
+        ("pk/slug#", "slug"),
+        (None, "get"),
+        ("pk/path#", "join"),
+    ]
 
 
 def test_uninstalled_library_has_no_symbols_and_is_reported(tmp_path: Path):
@@ -390,7 +508,7 @@ def test_a_non_recursive_alias_used_twice_at_one_level_is_read_through_both_time
     twice = _non_recursive_methods(tmp_path)["twice"]
     listed = ("builtins/list#", ["builtins/int#"])
 
-    assert [_written(p) for p in twice.parameters] == [listed, listed]
+    assert [_written(p.type) for p in twice.parameters] == [listed, listed]
     assert _written(twice.returns) == ("builtins/dict#", [listed, listed])
 
 
@@ -878,8 +996,12 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
             uncovered,
         )
 
-    # A class a read body calls gets a header too (`T = TypeVar("T")`, used by `Typed`), which
-    # a whole-module read, reading no body, does not reach.
+    # A class a read body calls gets a header too (`T = TypeVar("T")`, used by `Typed`), and
+    # so does a class a read body declares a field to hold (ruling R28: `enum.Enum`'s
+    # `_name_: str`, `_value_: Any`, `_ignore_: str | list[str]`, with `list`'s parents) or a
+    # function to return (U1: `list.__iter__ -> Iterator[_T]`), which a whole-module read,
+    # reading no body, does not reach. `typing`'s protocols (`Collection`, `Reversible`) have
+    # every parent read: `Protocol[...]` is no parent in `typing` either (U1).
     whole_symbols = {bare_descriptor(fact.symbol) for fact in without_body(whole)[1]}
     document, kept, uncovered = without_body(statements)
     assert (
@@ -887,7 +1009,93 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
         [fact for fact in kept if bare_descriptor(fact.symbol) in whole_symbols],
         uncovered,
     ) == without_body(whole)
-    assert {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols == {"typing/TypeVar#"}
+    # The closure through `typing`'s protocols and the classes the read functions return (U1),
+    # the 6 classes R28 gave, and the type a decorated name of a read body holds (U4:
+    # `enum.Enum`'s `@_magic_enum_attr def name` holds an `enum.property`). typeshed decides
+    # some names by `sys.version_info`, which is read for the Python running the scan, so the
+    # set has a part per Python: 3.12 takes `TypeVar`/`deprecated` from `typing_extensions`,
+    # and only 3.14's stubs reach the coroutine and generator classes.
+    common = {
+        "_collections_abc/dict_items#",
+        "_collections_abc/dict_keys#",
+        "_collections_abc/dict_values#",
+        "builtins/BaseException#",
+        "builtins/Exception#",
+        "builtins/Warning#",
+        "builtins/bool#",
+        "builtins/bytes#",
+        "builtins/complex#",
+        "builtins/dict#",
+        "builtins/float#",
+        "builtins/frozenset#",
+        "builtins/int#",
+        "builtins/list#",
+        "builtins/memoryview#",
+        "builtins/property#",
+        "builtins/set#",
+        "builtins/str#",
+        "builtins/tuple#",
+        "builtins/type#",
+        "enum/property#",
+        "types/CodeType#",
+        "types/DynamicClassAttribute#",
+        "types/FrameType#",
+        "types/GenericAlias#",
+        "types/MappingProxyType#",
+        "types/TracebackType#",
+        "types/UnionType#",
+        "typing/AbstractSet#",
+        "typing/Any#",
+        "typing/Collection#",
+        "typing/Container#",
+        "typing/ItemsView#",
+        "typing/Iterable#",
+        "typing/Iterator#",
+        "typing/KeysView#",
+        "typing/Mapping#",
+        "typing/MappingView#",
+        "typing/MutableMapping#",
+        "typing/MutableSequence#",
+        "typing/MutableSet#",
+        "typing/ParamSpec#",
+        "typing/ParamSpecArgs#",
+        "typing/ParamSpecKwargs#",
+        "typing/Reversible#",
+        "typing/Sequence#",
+        "typing/Sized#",
+        "typing/TypeVar#",
+        "typing/ValuesView#",
+        "typing/_Final#",
+        "typing/_SpecialForm#",
+        "typing_extensions/TypeVarTuple#",
+    }
+    by_python = {
+        (3, 12): {
+            "typing_extensions/ParamSpec#",
+            "typing_extensions/TypeAliasType#",
+            "typing_extensions/TypeVar#",
+            "typing_extensions/deprecated#",
+        },
+        (3, 13): {
+            "typing_extensions/TypeAliasType#",
+            "warnings/deprecated#",
+        },
+        (3, 14): {
+            "types/CoroutineType#",
+            "types/GeneratorType#",
+            "typing/Awaitable#",
+            "typing/Coroutine#",
+            "typing/Generator#",
+            "typing/TypeAliasType#",
+            "typing/TypeVarTuple#",
+            "warnings/deprecated#",
+        },
+    }
+    python = sys.version_info[:2]
+    if python not in by_python:
+        pytest.fail(f"record this closure for Python {python}: typeshed reads it by version")
+    extra = {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols
+    assert extra == common | by_python[python]
     assert all(fact.methods is None for fact in whole[1] if isinstance(fact, TypeHeaderFact))
     bodies = {
         bare_descriptor(fact.symbol): fact.methods

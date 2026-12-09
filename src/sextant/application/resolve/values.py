@@ -141,21 +141,71 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.beans import (
     PARAMETER_TYPE,
     Ambiguous,
-    Injection,
     ProvidedBy,
-    RecipeCalls,
     injected_parameters,
     recipe_calls,
 )
 from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import bound_positions, effective_call_sites
+from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, settings_keys
+from sextant.application.resolve.value_index import (
+    _ADDRESS,
+    _AUTHORITY,
+    _GUARDS,
+    _INIT,
+    _UNPACKED_MAPPING,
+    _UNPACKED_SEQUENCE,
+    _YIELDS,
+    ABSENT,
+    BOOL,
+    EXPRESSION,
+    INT,
+    LITERAL,
+    STRING,
+    SYMBOL,
+    UNFILLED,
+    UNPACKED_SLOT,
+    UNRESOLVED,
+    Answer,
+    Kept,
+    ParameterValues,
+    ValueIndex,
+    _Reached,
+    _Step,
+    _Trail,
+    argument_slot,
+    call_slots,
+    object_of,
+)
+from sextant.application.resolve.written_types import (
+    _AWAIT,
+    _GET,
+    _SELF,
+    _admits_no_none,
+    _argument_type,
+    _awaitable,
+    _class_parameters,
+    _declared_classes,
+    _descriptor_of,
+    _generic_bases,
+    _mapped,
+    _narrower,
+    _overload,
+    _plain_attribute,
+    _same_type,
+    _solved,
+    _substituted,
+    bound_owner,
+    declared_classes_of,
+    implementations,
+    written_parameter_types,
+)
 from sextant.domain.config_keys import carries_expression
+from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
     field_type,
-    is_type_descriptor,
     member_name,
     method_descriptor,
     method_name,
@@ -165,6 +215,13 @@ from sextant.domain.symbols import (
     slot_of_type,
     with_descriptor,
     with_method_name,
+)
+from sextant.domain.type_solving import (
+    AWAITABLES,
+    CALLABLE_TYPE,
+    CALLABLE_TYPES,
+    GENERATOR,
+    solve_type_variables,
 )
 
 # §1d's CLOSED vocabulary. Each names a different thing a reader can act on, which is the
@@ -187,65 +244,18 @@ EXTERNAL = "external"
 CYCLE = "cycle"
 _REASONS = (NOT_READABLE, NON_ENUMERABLE, ESCAPES, NO_WRITER, EXTERNAL, CYCLE)
 
-LITERAL = "literal"
-EXPRESSION = "expression"
-# **The code STATES there is no value here** — an explicit null, and a zero-length varargs
-# call. A resolved answer, not a miss, and it has to be tellable from both: D00 §5 draws
-# exactly this line for the empty element list ("the empty list is the FACT, and it is the
-# one place in this grammar where an empty value says something an absent key would not,
-# because 'called with no values' is a different statement from 'the array could not be
-# read'"), so answering `non_enumerable` there would call a known-empty thing ambiguous and
-# contradict the facts. Carries no value and no reason (ruled 2026-09-23).
-ABSENT = "absent"
-UNRESOLVED = "unresolved"
 # **Not one of §1b's answer kinds, and it never leaves this module.** The producer reader
 # (`producers_of`) runs the same walk with one more stop, and a path that ends at a declared
 # call carries that call here as its `value` (a `Producer`) until the reader turns the path
 # into its record. The value walk declares nothing, so it never mints one.
 _PRODUCED = "produced"
 
-STRING = "string"
-INT = "int"
-BOOL = "bool"
-# **The fourth `literal_kind` — and `kind` is still the set the spec pins.** §1b's answer
-# kinds are what they were; this is the `literal_kind` vocabulary gaining a member, and the
-# distinction matters to a reader checking the spec against the code. It earns its place by
-# what it PREVENTS. A declaration reference (`OrderWorker.class`, a named constant, the
-# concrete type a value was built from) IS the value — `value_edges.sql`'s
-# `names_declaration` arm says the walk stops there with an answer — and the answer has to
-# carry the symbol. Carrying it as a `string` would hand `com/acme/OrderWorker#` to a
-# catalog reading a destination out of that slot, which publishes a symbol as an address: a
-# fabrication at `resolved`, which is the one failure §7 says this whole work risks. A
-# consumer that wants text tests for `string` (approved 2026-09-23).
-SYMBOL = "symbol"
 
 # The one slot that is not an argument index (§1b: one entry point, not two — a receiver
 # is a slot like any other, and splitting them is how a third form gets added later).
 RECEIVER = "receiver"
 
-# A construction's name at a call site (D00 §5).
-_INIT = "<init>"
 
-
-def object_of(row: Mapping[str, Any]) -> Any:
-    """The value id a call row's object is held under (OI-341, follow-the-object): a
-    construction's own `receiver` where it has one (the JVM's `<init>` is void), else its
-    `result` (the virtual `<init>` the Python scanner writes); any other call's `result`.
-    None where the row names neither, so nothing is keyed by a guess."""
-    if row["name"] == _INIT and row.get("receiver") is not None:
-        return row["receiver"]
-    return row.get("result")
-
-
-# The written types that name no one class (D00 §5a): a union's members are each a type,
-# `Any` is every type, and `None` has no method.
-_UNION = "typing/Union#"
-_ANY = "typing/Any#"
-_NONE = "builtins/None#"
-# A return written `Self` (D00 §5a): the class the call was made through.
-_SELF = "Self"
-# A descriptor's method (`_Walk._plain_attribute`).
-_GET = "__get__"
 # A class body's own method (D00 §5a): a write it makes puts the value on the class.
 CLASS_BODY = "<clinit>("
 # How many decorators deep `_Walk._wrapped_return` looks for the function a decorator wraps.
@@ -348,7 +358,8 @@ _ELEMENT_OF = "element-of"
 _WRITTEN_UNDER = "written-under"
 # The label of such a step for a write, by which `Path.writes_under` tells it from a return.
 _A_WRITE = " written under a test"
-_GUARDS = "guards"
+# The label of the step `_Walk._replaced` names for a plain write a write under a test replaces.
+_NOT_AGAIN = " not written again under a test"
 # What a test read, as the origin of that read (`_Walk._decided`): no place in control flow,
 # so the `escapes` window of the value is the rest of the testing method.
 _TEST_OF = "test-of"
@@ -396,9 +407,10 @@ _SEVERAL = "several"
 # worst window holds 5 paths.
 PATH_CAP = 256
 
-# The most position computes one root resolve (`_Walk.at`) makes. A strongly-connected region of
-# values has exponentially many distinct per-path answers, so no reuse bounds it (R39
-# amendment); past the budget every further compute answers `non_enumerable`, stated, never
+# The most position and window computes one root resolve (`_Walk.at`) makes. A
+# strongly-connected region of values has exponentially many distinct per-path answers, so no
+# reuse bounds it (R39 amendment); nor does any bound the windows above a depth cut, which are
+# not kept (R26). Past the budget every further compute answers `non_enumerable`, stated, never
 # dropped, and the walk unwinds by returning. It counts computes, never time, so the same input
 # gives the same rows. Sized at over 10x the
 # measured max computes per root (2026-11-20): polar 727, dispatch 162, mealie 261, redash 161,
@@ -406,12 +418,16 @@ PATH_CAP = 256
 # measured (the instrumentation did not cover its walk).
 WALK_BUDGET = 25_000
 
-# The most positions one resolve works out inside one another. The real limit is Python's
-# recursion limit (about 1000 frames): a position costs about 8 frames, so 80 keeps about 640 and
-# leaves room for the callers. A chain longer than the stack was `RecursionError`, failing the
-# whole module (Home Assistant's `template`). Past it the position answers `non_enumerable`, as
-# past the budget. Corpus max depth, well under the cap: polar 44, dispatch 34, mealie 26,
-# redash 22, apollo-portal 22, ctfd 14.
+# The most levels one resolve works out inside one another: positions, and the bodies a value is
+# handed to whose windows are being read (`_window_entered`, R24). The real limit is Python's
+# recursion limit (about 1000 frames): a position costs about 8 frames, and so does a window
+# level (`_entered_window`, `Kept.get`, `_window_entered`, `_window`, `_events`,
+# `_handed_events`, `_handed_to`, `_window_at`), so 80 levels keep about 640 and leave room for
+# the callers. A chain longer than the stack was `RecursionError`, failing the whole module
+# (Home Assistant's `template`; then 62 positions with 66 window levels beside them, 982 frames,
+# when the window levels were not counted). Past it the position or window answers
+# `non_enumerable`, as past the budget. Corpus max depth in positions, well under the cap: polar 44,
+# dispatch 34, mealie 26, redash 22, apollo-portal 22, ctfd 14.
 DEPTH_CAP = 80
 
 # The types nothing can change through a reference to them (spec 2026-11-02 rule 3): the
@@ -500,119 +516,6 @@ _FROM_RECEIVER = "from_receiver"
 _HOLE = "{}"
 
 
-# WHAT KIND OF THING an identity yields, and why a closed pair rather than a flag.
-#
-# A URL has parts: `http://customers-service/owners` is a SCHEME, an AUTHORITY (who you
-# are calling) and a PATH (what you are asking for). Almost every identity in the table
-# yields a whole address — `URI.create("https://…/x")` — and the consumer splits it with
-# CP-2's rule. A service-discovery lookup yields only the AUTHORITY: the chain
-# `getInstances("customers-service").get(0).getUri()` resolves to `customers-service`,
-# which is who, with no scheme and no what.
-#
-# **Nothing about the STRING says which it is, which is why this is a declared property
-# and not a test.** `customers-service` and `/api/v1` both lack a scheme; the first is a
-# service and the second is a path prefix, and reading either as the other publishes a
-# wrong column at `resolved`. What tells them apart is where the value came from, so the
-# entry says it (`OI-142`, ruling 2 — "peer and path from separate evidence").
-_YIELDS = "yields"
-_ADDRESS = "address"
-_AUTHORITY = "authority"
-_YIELDS_KINDS = (_ADDRESS, _AUTHORITY)
-
-
-@dataclass(frozen=True)
-class Answer:
-    """What a slot holds, on one path (§1b).
-
-    `kind` is `literal`, `expression`, `absent` or `unresolved`. A literal is a value the
-    code states and `literal_kind` says which sort (`string`, `int`, `bool`, or `symbol`
-    for a declaration reference — see `SYMBOL`); `value` carries it. An expression is a
-    `${…}` or a composed address, carried **verbatim with its holes unfilled** — §6 as
-    amended 2026-09-23 refuses to EVALUATE a concatenation, and §8.2 keeps this repository
-    out of guessing deployed values, so no hole is ever filled in and no literal is ever
-    minted from one. `absent` is the code stating there is no value (see `ABSENT`). An
-    `unresolved` answer carries one of `_REASONS` and no value.
-    """
-
-    kind: str
-    value: Any = None
-    literal_kind: str | None = None
-    reason: str | None = None
-    # `address` (the default, and what every value the code states is) or `authority` — WHO
-    # is being called, with no scheme and no path. Set only by an identity entry declaring
-    # `yields: authority`, and carried through every hop after it, because a value that
-    # stands for a service still stands for one after an accessor hands it on. A consumer
-    # reads it to decide which COLUMN the value belongs in; see `_joined`.
-    yields: str = _ADDRESS
-    # **"Derived from this value; its exact rendering was not read"** (spec 2026-10-21
-    # merged values, §3b). Set only by `_merged`, when a merge's candidates share a root —
-    # `x` beside a call ON `x` — and the walk answers `x` without knowing what the call did
-    # to it. Carried through every hop after, like `yields`; `url_of_answer` publishes an
-    # inexact address at `partial`, `channel_of_answer` refuses one, and `_joined` makes a
-    # template filled from one an `expression`. Never set on an exact answer.
-    inexact: bool = False
-    # **"One of these runs; which one is not known"** (ruling 7, spec 2026-10-28 quartz §3c) —
-    # D00's `narrowed`, the word `dispatch.py` uses for several bodies. Set only by `_merged`,
-    # on each candidate of a merge with no root whose candidates are ALL literals, and
-    # carried through every hop after, like `inexact`. The candidates are the complete set,
-    # but no one of them is the value: `url_of_answer` publishes one at `narrowed`,
-    # `channel_of_answer` refuses it, and `_joined` marks a template filled from one.
-    narrowed: bool = False
-    # **The class the identifying call names beside this value** (spec 2026-11-05 §2): set only
-    # by an identity entry declaring `class_arg`, from that SAME producing call's argument,
-    # read on the same path in the same walk (`_Walk._with_class`), so a key and the class of
-    # what it addresses (`create(Command.class, "stock")`) are never paired afterwards. The
-    # class literal's symbol; None where the entry names no class or the argument is not a
-    # class literal on any path agreeing with the value's. Carried through every hop after,
-    # like `yields`. Part of what the answer is: two keys named alike that address two
-    # classes are two answers.
-    carried_class: str | None = None
-    # **Which parameter an `external` answer ended at**, `(method, index)` — set only by
-    # `_Walk._parameter` where nothing in the module binds it, for the producer reader to
-    # hand on (`Producer.parameter`). Not part of what the answer IS, so it is outside
-    # equality: two `external` answers at two parameters are still one answer to every
-    # reader that deduplicates them, exactly as before it existed.
-    parameter: tuple[str, int] | None = dataclass_field(default=None, compare=False, repr=False)
-    # **Which library call an `external` answer ended at**, `(method, ordinal)` — set only by
-    # `_Walk._value` where a value's producer is a call whose body was not read, for the
-    # producer reader to hand on (`Producer.made_by`), so a reader can name the decorator a
-    # walk stopped at. Outside equality, as `parameter` is.
-    made_by: tuple[str, int] | None = dataclass_field(default=None, compare=False, repr=False)
-    # **Where an environment read's default is written, `(method, ordinal, argument)`, when
-    # the expression does not state it** (it is no literal: `None`, a list, another read) —
-    # set only by `_Walk._environment_key`, for the reader of a configuration row to state
-    # the default itself (ruled 2026-11-27). The expression stays the key alone: an address
-    # resolved from it must never take such a default for a text. Outside equality.
-    default_at: tuple[str, int, int] | None = dataclass_field(
-        default=None, compare=False, repr=False
-    )
-    # **The value IS the class (or module) the symbol names, not an object built from it**
-    # (ruling R37): set on a `class` reference and on a name read as the type it is
-    # (`_named_type`). A `symbol` answer is both "the class" and "the type a value was built
-    # from"; a protocol call Python looks up on the value's type (`xs[i]`, `for x in xs`)
-    # differs between the two, so the reader of a receiver tells them apart. Part of what
-    # the answer is: a class and an object of it are two values.
-    class_object: bool = False
-    # **The type a method DECLARES it returns, not one its body was read to give** (OI-324
-    # part 2): set only by the type reader (`producer_paths(..., declared_types=True)`), on a
-    # return path the body answers with no type, or for a method with no body. Its evidence
-    # is `declared`, beside the `syntax` of a type the walk reached. A declared type does not
-    # say whether the value is the class or an instance of it (the facts write `type[X]` as
-    # `X`), so a reader of syntax calls cannot take it (`receiver_binding`).
-    declared: bool = False
-    # **The `absent` value is the code's `null` (`None`)**, D00 §5's `null` kind: set only
-    # there. An empty array or an empty argument list is `absent` too, and is not `null`; a
-    # reader saying which one the code holds tells them apart by this (`receiver_binding`).
-    # Part of what the answer is: no value and an empty collection are two values.
-    null: bool = False
-    # **A star import can replace the name this value was written to** (ruling R10 of
-    # 2026-11-25, D00 §5 `field_write.replaceable`): set only where the walk reads such a
-    # write (`_Walk._binding_writes`), and carried through every hop after. Read by the step
-    # that decides a test alone (`_truth`). Not part of what the answer IS, so it is outside
-    # equality, as `parameter` is: every other reader sees the answer it saw before.
-    replaceable: bool = dataclass_field(default=False, compare=False, repr=False)
-
-
 @dataclass(frozen=True)
 class Binding:
     """One call site's slots, as ONE path reaches them (§1b).
@@ -678,609 +581,6 @@ class Producer:
     made_by: tuple[str, int] | None = dataclass_field(default=None, compare=False)
 
 
-@dataclass(frozen=True)
-class ParameterValues:
-    """What a parameter's `def` evaluates for it (D00 §5a, N1): its `default` and its
-    `annotation_value`, each an entry of the argument grammar, and `body`, the method whose
-    frame resolves them (`defining_body`): None where the naming rule names two."""
-
-    body: str | None
-    default: Mapping[str, Any] | None
-    annotation: Mapping[str, Any] | None
-
-
-class Kept[K, V]:
-    """**The one way an answer worked out inside a walk is kept for another asker** (task 8
-    re-review R3-1). Each answer is held beside every read working it out made that a binding
-    round can change (`_Walk._depends`), and every hit hands those reads to the position
-    asking, as a fresh computation would have. So no position takes a kept answer without
-    what it rests on, and a binding round can tell which kept upward paths its new edges
-    change (`suffixes_kept`).
-
-    A walk's own memos, and the index's caches a walk reads, are each one of these.
-    `tests/architecture/test_nested_walks_pass_their_reads.py` fails a cache kept any other
-    way, unless what it computes reads nothing a binding round changes.
-
-    `deps` is the asking walk's read stack (`_Walk._deps`), innermost last: `get` works an
-    answer out on a fresh entry and hands the entry to the one below. `compute(*arguments)`
-    gives the answer and whether to keep it (an answer resting on a position still being
-    worked out is true of one path only). Several answers can be kept under one key, each for
-    the askers `alike` accepts (`_Walk._objects`). `cycle`, a one-tuple, is what a key asked
-    again while it is being worked out answers, unkept.
-
-    **An answer resting on a position still being worked out is kept provisionally** (the
-    R39 amendment, 2026-11-20). `compute` hands back `(B, D)` in place of a keep flag for it.
-    An answer computed for a key while back edges `B` were open, having entered positions `D`
-    (the pending-misses of that compute), MAY be kept and reused for a later ask of the same
-    key iff at that later ask `B ⊆ pending` and `pending ∩ D = ∅`. Under that condition a
-    fresh compute would retrace the identical walk (the walk is deterministic; every open
-    position answers the same CYCLE marker; every entered position is entered again), so
-    reuse changes nothing but the cost. The existing unconditional keep is the `B = ∅, D`
-    irrelevant case.
-
-    `pending` is the asker's pending set, and `rests(B, D)` hands a reused entry's `B` and
-    `D` to the position asking, as `deps` hands its reads: the asker rests on them as it
-    would had it computed the answer. `release(position)` drops the entries resting on
-    `position` once it completes, so within one walk every live entry's `B` is pending and the
-    `B` check matters only to another walk sharing the store (`ValueIndex.suffixes`). The
-    release is a cost choice: a released entry would still be exact if `B` were pending again.
-    Provisional entries are held apart from `held`, which a binding round reads
-    (`suffixes_kept`): every one is released before its walk ends (on a normal return).
-
-    **The limit, measured**: this bounds a region where one key is asked again under the same
-    pending ancestors (a ring fixture, from over 2,000,000 computes to 139). In a
-    strongly-connected region, sibling asks of one key differ in their pending ancestors, and
-    a fresh compute there enters the ancestor the first answered `cycle` at: a different
-    answer, so reuse is rare by design (home-assistant `components/template`: 27 reuses in
-    1.1 M provisional entries). The answers there are exponentially many per path (M-1), and
-    the walk's work budget (Task 3, `WALK_BUDGET`) is what bounds such a region."""
-
-    __slots__ = ("held", "pending", "provisional", "waiting")
-
-    def __init__(self, held: dict[K, list[tuple[V, frozenset[Any]]]] | None = None) -> None:
-        self.held: dict[K, list[tuple[V, frozenset[Any]]]] = {} if held is None else held
-        self.pending: set[K] = set()
-        # key -> (answer, reads, B, D) per provisional entry; back edge -> the keys resting on it.
-        self.provisional: dict[
-            K, list[tuple[V, frozenset[Any], frozenset[Any], frozenset[Any]]]
-        ] = {}
-        self.waiting: dict[Any, list[K]] = {}
-
-    def get(
-        self,
-        key: K,
-        deps: list[set[Any]],
-        compute: Callable[..., tuple[V, Any]],
-        *arguments: Any,
-        alike: Callable[[V], bool] | None = None,
-        cycle: tuple[V] | None = None,
-        pending: AbstractSet[Any] | None = None,
-        rests: Callable[[frozenset[Any], frozenset[Any]], None] | None = None,
-    ) -> V:
-        for value, reads in self.held.get(key, ()):
-            if alike is None or alike(value):
-                if deps and reads:
-                    deps[-1].update(reads)
-                return value
-        if pending is not None and rests is not None:
-            for value, reads, back, entered in self.provisional.get(key, ()):
-                if (
-                    (alike is None or alike(value))
-                    and back <= pending
-                    and pending.isdisjoint(entered)
-                ):
-                    if deps and reads:
-                        deps[-1].update(reads)
-                    rests(back, entered)
-                    return value
-        if cycle is not None:
-            if key in self.pending:
-                return cycle[0]
-            self.pending.add(key)
-        deps.append(set())
-        try:
-            value, keep = compute(*arguments)
-        finally:
-            reads = frozenset(deps.pop())
-            if cycle is not None:
-                self.pending.discard(key)
-        if deps and reads:
-            deps[-1].update(reads)
-        if isinstance(keep, tuple):
-            back, entered = keep
-            self.provisional.setdefault(key, []).append((value, reads, back, entered))
-            for edge in back:
-                self.waiting.setdefault(edge, []).append(key)
-        elif keep:
-            self.held.setdefault(key, []).append((value, reads))
-        return value
-
-    def release(self, position: Any) -> None:
-        """Drop every provisional entry resting on `position`, which has just completed."""
-        for key in self.waiting.pop(position, ()):
-            alive = [entry for entry in self.provisional.get(key, ()) if position not in entry[2]]
-            if alive:
-                self.provisional[key] = alive
-            else:
-                self.provisional.pop(key, None)
-
-
-@dataclass(frozen=True)
-class ValueIndex:
-    """The six reads the walk needs, folded once (GUIDELINES §8.7: cost is a design
-    input, decided before the code exists — and this walk is asked about one position at
-    a time, thousands of times, over an edge query that is 59,254 rows on `mall-admin`).
-
-    It is NOT cached on the workspace: `Workspace.once` refuses a value built from
-    anything but fact queries, and two of these five (`value_edges`, which reads
-    `return_flows` and `call_edges`, and `call_edges` itself) are derived — a derivation
-    run after the fold would leave it stale. So the lifetime is the CALLER's, stated here
-    as a parameter rather than hidden in a cache with no invalidation.
-    """
-
-    # Every call site AS THE ENGINES SEE IT, by (method, ordinal) — the site's identity
-    # everywhere in D01, and `effective_call_sites` keeps both columns.
-    sites: dict[tuple[str, int], Mapping[str, Any]]
-    # (method, value id) -> the ordinals of calls made ON that value, for `escapes`.
-    receivers: dict[tuple[str, int], tuple[int, ...]]
-    # `produced_by`: (method, value id) -> the ordinals of the sites that produced it.
-    producers: dict[tuple[str, int], tuple[int, ...]]
-    # `returned_by`: (method, value id) -> (site ordinal, callee) — read its returns.
-    returns: dict[tuple[str, int], tuple[tuple[int, str], ...]]
-    # `bound_to_parameter`, indexed the way the walk asks it: BACKWARD, from a method's
-    # parameter to the call sites that bind it. This is the edge that crosses a method
-    # boundary and the one §1c's ruling is about.
-    #
-    # It carries one more kind of binding than the fact of that name: a lambda's CAPTURE,
-    # which binds a synthetic body's leading parameters to the arguments of the site that
-    # captured them (`value_index`, and `OI-150` for what it cost to be missing). The walk
-    # treats the two identically because they ARE identical to it — a parameter, and the
-    # sites that hand it a value — and a capture is one calling context like any other.
-    # Each entry is `(caller, ordinal, argument)`: the site and WHICH of its arguments is
-    # the parameter. For a call that is the parameter's own index; for an instance lambda's
-    # capture it is one past it, the site's first argument being the body's `this` (`OI-266`).
-    callers: dict[tuple[str, int], tuple[tuple[str, int, int], ...]]
-    # Every method's declared PARAMETER NAMES, by symbol — what a hole in a template is
-    # named after (`_joined`). The compiler records them (`local_variable_names`), the
-    # signature carries them, and a position with no recorded name is `None` rather than a
-    # guess: a jar compiled without them is a real case and an invented `arg0` would read as
-    # a name the author wrote.
-    parameters: dict[str, tuple[str | None, ...]]
-    # `field_writes.value`: a binding -> every CONSTANT written into it, as argument-grammar
-    # entries (`OI-138` cause 2), each with the method that wrote it where the fact names
-    # one. Separate from `writers` below because there is no crossing to make: the value is
-    # in the fact, and `_binding` answers with it rather than resolving a parameter in
-    # another method's frame. The writer is kept for one question only: whether the write
-    # is a constructor's, which every instance gets (`_binding`'s unseen-object rule).
-    constants: dict[str, tuple[tuple[str | None, Mapping[str, Any]], ...]]
-    # `field_writes.value` again, for a write whose value is a CALL'S RESULT (CP-33 rows 6-7,
-    # 2026-10-26): a binding -> (the writing method, the entry), because the entry's `source`
-    # is a value id in THAT method's frame and means nothing anywhere else. `_binding`
-    # resolves it there, as it would the same entry at a call site in that method.
-    produced: dict[str, tuple[tuple[str, Mapping[str, Any]], ...]]
-    # `written_by`: a binding -> the method that wrote it and the PARAMETER it wrote from,
-    # one entry per writer. Several entries is several possible values, which §4 of spec
-    # 2026-10-18 rules is the exact answer where every writer is in this module rather than
-    # an ambiguity to hedge. Keyed on the binding symbol alone, which is what a `field`
-    # argument carries and all the walk has to ask with.
-    writers: dict[str, tuple[tuple[str, int], ...]]
-    # What each method hands back, one entry per return instruction, in the argument
-    # grammar. A void return is dropped: it can only answer a site holding no value.
-    returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]]
-    # The sites where a body was actually read. `call_edges` writes a row per site with a
-    # NULL callee at the third-party boundary, and that boundary is what separates
-    # `external` (we cannot see the producer) from `not_readable` (we can, and it names
-    # no value) — a distinction §1d exists to make and the edge query cannot.
-    reached: frozenset[tuple[str, int]]
-    # The fields the facts mark `static`, as bare descriptors: one value for every reader,
-    # so `_binding`'s unseen-object rule (OI-222) never applies to them.
-    static_fields: frozenset[str] = frozenset()
-    # The `(owner, method)` of every call whose body was not scanned — a library call. The
-    # unseen-object rule declares them to the producer reader, so an object a library call
-    # HANDS BACK (`List.get`, a mapper) ends at that call rather than at `external`: only an
-    # object that arrives from no code at all is from outside.
-    unscanned: frozenset[tuple[str, str]] = frozenset()
-    # Every method that writes a field -> the call sites that call it, `(caller, ordinal)`,
-    # off `call_edges`. A field read on one object answers a setter's write only where the
-    # setter was called on that object (`_Walk._object_writes`), so it needs the CALLS of a
-    # writer, which `callers` holds only for one that binds a parameter: a setter writing a
-    # constant (`useDefault() { cron = "…"; }`) has none there.
-    called_at: Mapping[str, tuple[tuple[str, int], ...]] = dataclass_field(default_factory=dict)
-    # Which constructions a getter's receiver can be (`_Walk._objects`), per (type, site,
-    # reads in progress) and the calling context as far as the walk read it, for as long as
-    # this index lives. The answer reads nothing but the index, and every site resolved asks
-    # it again: on `apollo-portal` one run asked 1,243 times for 463 distinct walks, each a
-    # full walk (GUIDELINES §8.7). Each answer is kept with the asker's frames and what the
-    # walk read of them (`Kept`'s `alike`).
-    objects: Kept[Any, Any] = dataclass_field(default_factory=Kept, compare=False, repr=False)
-    # Every type some call site here constructs (`owner` of an `<init>` site), read off
-    # `sites`. A receiver can be a construction of a type only where one is in this set, so a
-    # read of a field whose type nothing here builds is not walked for its objects at all:
-    # every end of that walk would be no construction.
-    constructed: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
-    # The names of the methods some `super().m()` here calls (a `special` site that is no
-    # constructor): an override that calls its parent's method runs that method on its own
-    # objects too (`_Walk._own_object`).
-    super_called: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
-    # A class -> the class its constructor's `super().__init__(...)` names, where that call is
-    # made under no test of the constructor's body (`_Walk._class_values`).
-    init_supers: dict[str, str] = dataclass_field(init=False, compare=False, repr=False)
-    # Each type's direct superclass, as bare symbols (the `superclasses` query).
-    superclasses: Mapping[str, str] = dataclass_field(default_factory=dict)
-    # Every type -> the types in `constructed` that extend it, at any depth: a receiver of
-    # the type can be a construction of one of them (`_Walk._objects`).
-    constructed_below: Mapping[str, frozenset[str]] = dataclass_field(
-        init=False, compare=False, repr=False
-    )
-    # **Where a value is HANDED to another method** (spec 2026-11-02 rules 1-3, `_Walk._window`),
-    # read off the projected rows, so a slot here is the callee's parameter (the module
-    # docstring's invariant): (method, value id) -> `(ordinal, slot)` of every argument whose
-    # `source` is the value, and (method, parameter index) -> the same for an argument of kind
-    # `parameter`. A slot the site's own descriptor types as one a callee cannot change
-    # (`_UNCHANGEABLE`) is left out: it is not a hand-off.
-    handed: Mapping[tuple[str, int], tuple[tuple[int, int], ...]] = dataclass_field(
-        default_factory=dict
-    )
-    handed_parameters: Mapping[tuple[str, int], tuple[tuple[int, int], ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # (method, parameter index) -> the ordinals of calls made ON that parameter
-    # (`receiver_parameter`): the calls a body the value was handed to makes on it.
-    parameter_receivers: Mapping[tuple[str, int], tuple[int, ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # (caller, ordinal) -> every body `call_edges` resolves the site to, in its own order. A
-    # site with none is absent: code this module does not have.
-    callees: Mapping[tuple[str, int], tuple[str, ...]] = dataclass_field(default_factory=dict)
-    # The bodies this workspace read that have NO normal return (review 3, m2): a method with
-    # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
-    # Its callers' own facts read a call to it as one that returns; it never does.
-    never_return: frozenset[str] = frozenset()
-    # `(writer, value id)` and `(writer, parameter index)` for every field write of that value
-    # (`field_writes.value.source`, `field_writes.from_parameter`): once in a field, anything
-    # can change it.
-    stored: frozenset[tuple[str, int]] = frozenset()
-    stored_parameters: frozenset[tuple[str, int]] = frozenset()
-    # (field, the class whose constructor writes it) for each write a constructor makes under
-    # no test of its own body: an object that constructor runs on holds its own value, which
-    # a class attribute of the same name never answers (`_Walk._class_values`).
-    init_writes: frozenset[tuple[str, str | None]] = frozenset()
-    # (method, value id) and (method, parameter index) -> the ordinals of calls the value
-    # reaches BELOW the top level of an argument — an array element, a merge candidate (fix
-    # round 1, M3). Such a call cannot be followed per element, so it ends the path.
-    nested: Mapping[tuple[str, int], tuple[int, ...]] = dataclass_field(default_factory=dict)
-    nested_parameters: Mapping[tuple[str, int], tuple[int, ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # A value id's own type as the facts state it, in the JVM's spelling: what the call that
-    # produced it is declared to return, or the type a construction built (M1).
-    value_types: Mapping[tuple[str, int], str] = dataclass_field(default_factory=dict)
-    # Every method's declared parameter types, as erased symbols (`Parameter.erased_symbol`),
-    # positionally — the type a parameter value has (M1, M4).
-    parameter_types: Mapping[str, tuple[str | None, ...]] = dataclass_field(default_factory=dict)
-    # (method, owner type) -> the ordinals of instance calls whose receiver the facts cannot
-    # name (no `receiver`, `receiver_parameter` or `receiver_field`): a value merged on a branch
-    # — a parameter reassigned with a default — loses its id as a receiver (M4), so such a call
-    # on the held value's own type may be a call on it.
-    unread_receivers: Mapping[tuple[str, str], tuple[int, ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # (capturing method, capture site ordinal, argument slot) -> (lambda body, its parameter):
-    # the capture fold's own mapping (OI-150/OI-266), read forwards (M6).
-    # Each body's parameters that it CALLS with the first value it received itself
-    # (`f(request, ...)`, or what a call on it gives: `log(f)(request)`), and whether the body
-    # returns what the call gives: calling the body runs what that parameter holds
-    # (`_Walk._runs_captured`).
-    hands_on: Mapping[str, tuple[tuple[int, int, bool, tuple[int, int] | None], ...]] = (
-        dataclass_field(default_factory=dict)
-    )
-    # The fields a call that may change a list is made ON (`x.remove(v)`, `x.sort()`): a
-    # written method, or a `__setitem__` / `__delitem__` call. A read the language makes
-    # (`for v in x`, `x[0]`, `v in x`) is none.
-    changed_lists: frozenset[str] = frozenset()
-    # The names a star import of their module can replace (D00 §5 `field_write.replaceable`,
-    # ruling R10 of 2026-11-25): the value a write of one states is not the one value the
-    # name holds. Read by the step that decides a test alone (`Answer.replaceable`).
-    replaceable: frozenset[str] = frozenset()
-    captured_as: Mapping[tuple[str, int, int], tuple[str, int]] = dataclass_field(
-        default_factory=dict
-    )
-    # The types a lambda or method reference in this module implements (the return type of a
-    # `dynamic` site naming a body): `dispatch` lists no such body as a candidate, so a call
-    # through one of these types reaches bodies `call_edges` does not name (M5).
-    lambda_types: frozenset[str] = frozenset()
-    # The owner classes whose calls take a value WITHOUT handing it off (`Catalog
-    # .not_hand_offs`, the user's ruling of 2026-11-02): a compiler's own null checks, which
-    # the compiler rather than the author writes and which only test for null and throw. A
-    # call to one is no hand-off and no `nested` one; every other call, to any owner, is.
-    not_hand_offs: frozenset[str] = frozenset()
-    # The hand-offs a catalog states the effect of (`Catalog.hand_off_effects`, spec
-    # 2026-11-02 rule 7), as `(owner, name, descriptor, slot)` in the site's own spelling. A
-    # value handed to one is not `escapes`: the statement says which part of it the call
-    # binds, and that it changes nothing else, so the path goes on with the call recorded.
-    stated: frozenset[tuple[str, str, str, int]] = frozenset()
-    # Where a stated call hands the value on to an interface method a module may implement
-    # (`hand_off_effects`' `hands_to`, spec 2026-11-02 rule 7 as ruled for a listener): per
-    # stated hand-off, the module's bodies of that method with the parameter the value lands
-    # on, or None where they cannot be listed (a subtype whose method resolves to no body
-    # read here). Read as a lambda's capture is (`_Walk._captured`).
-    stated_hands: Mapping[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None] = (
-        dataclass_field(default_factory=dict)
-    )
-    # The recipe the container gives each parameter it fills, `(method, index)` -> the
-    # `Injection` (`beans.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read from
-    # every bean model. `_parameter` reads it before `callers`.
-    injected: Mapping[tuple[str, int], Injection] = dataclass_field(default_factory=dict)
-    # Which method a call can run (`resolve/dispatch.py`), for the two questions the facts of
-    # one file leave to the resolver (spec 2026-11-06 §3b): what a call whose owner is bound
-    # from its receiver returns (`_Walk._bound_returns`), and which type a binding nothing
-    # writes names (`_Walk._named_type`). None, neither is asked and the walk reads as before.
-    dispatch: Dispatch | None = dataclass_field(default=None, compare=False, repr=False)
-    # **Arguments are bound to parameters by NAME as well as by position** (ruling R2, spec
-    # 2026-11-06 §3a) where the module's calls may name them: a keyword argument fills the
-    # callee's parameter of that name, positional ones fill parameters in order. True for a
-    # module whose lookup rule is `c3`; every JVM argument is positional, slot for slot, so
-    # there the slot IS the parameter and nothing below is consulted.
-    by_name: bool = False
-    # Every method's and constructor's parameters as a call fills them, `(name, kind)` in
-    # order (D00 §5a `Parameter.kind`), by symbol: what `argument_slots` binds by. A
-    # constructor is here as a method is — `Svc(Session())` fills `Svc.__init__`'s `s`.
-    call_parameters: Mapping[str, tuple[tuple[str | None, str | None], ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # The methods and constructors that take a `self` the receiver fills (`modifiers.static`
-    # false), and the calls made through a class rather than an instance (`_class_receivers`):
-    # such a call to such a method hands `self` as its first argument (`call_slots`).
-    instance_methods: frozenset[str] = frozenset()
-    class_receivers: frozenset[tuple[str, int]] = frozenset()
-    # What a stated library call does with one of its arguments (`Catalog.returns_arguments`,
-    # design 2026-11-06-reading-decorators §3d/§3e), `(owner, name)` -> `(form, position)`:
-    # `returns`, `result_returns` or `result_calls` of its argument at that position. Read by
-    # `_Walk._stated_value`; empty, nothing is stated and the walk reads as before.
-    # The method names `stated_returns` has an entry for.
-    stated_names: frozenset[str] = frozenset()
-    # `returns: { arg, element }`: the element of a written tuple argument the call returns.
-    stated_elements: Mapping[tuple[str, str], int] = dataclass_field(default_factory=dict)
-    stated_returns: Mapping[tuple[str, str], tuple[str, int]] = dataclass_field(
-        default_factory=dict
-    )
-    # The two-use entries (`returns_argument` stating `result_calls` and `result_returns` of
-    # one argument, ruling R5/A1 of 2026-11-25): the form of a call that does not write the
-    # argument `stated_returns` names (`stated_of`).
-    stated_unwritten: Mapping[tuple[str, str], str] = dataclass_field(default_factory=dict)
-    # `returns_new`: the type of the new object the call returns (ruled 2026-11-30).
-    stated_new: Mapping[tuple[str, str], str] = dataclass_field(default_factory=dict)
-    # The calls that read a deployment-set key (`environment_reads` in `value-models/`),
-    # `(owner, name)` -> `(key reference, default reference or None)`. Read by
-    # `_Walk._environment_read`; a literal default renders into the expression.
-    environment_reads: Mapping[tuple[str, str], tuple[Any, Any]] = dataclass_field(
-        default_factory=dict
-    )
-    # The objects whose attribute read is the configuration key of that name (`key_reads` in
-    # `value-models/`), by the descriptor the facts give the object. Read by `_Walk._value`
-    # before any write of the field: the deployment selects what gives the value.
-    key_reads: frozenset[str] = frozenset()
-    # The delimiters of the module's config model (`config.with_config_model`), None where it
-    # has none: an environment read's literal default renders after its `default_separator`
-    # (plan 3 ruling R25), so `resolved_peers` reads it back with the same rule.
-    placeholders: Mapping[str, str] | None = None
-    # Each settings field's answer by bare field symbol (`settings_fields.settings_keys`): its
-    # key expression, or `not_readable` where a name rule is no literal. Read by `_Walk._value`
-    # before any write of the field (plan 3 Task 5, R24).
-    settings_fields: Mapping[str, "Answer"] = dataclass_field(default_factory=dict)
-    # The return type each method of a `c3` module declares (`signature.returns`), by bare
-    # descriptor, as the fact writes it; a method two facts declare differently has none.
-    # Read only by the type reader (`_Walk._declared_answers`). Empty for a JVM module, whose
-    # calls the facts own.
-    declared_returns: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
-    # The type each field of a `c3` module declares (a class-level annotation, `client:
-    # HttpClient`, or a module-level one), by bare field symbol, as the fact writes it
-    # (`signature.returns`). Read only by the type reader (`_Walk._declared_field`).
-    declared_fields: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
-    # For a `c3` module (task 9c re-review N1, Python's attribute lookup): each class that
-    # declares `__get__`, a module class's or a header-read library class's, to what its
-    # `__get__` is written to return and whether its constructor takes a callable; the module
-    # types, whose attributes no descriptor reads; and each function's written return by
-    # `(owner, name)`, a library class's off its type header too. Read by
-    # `_Walk._through_descriptors`.
-    descriptors: Mapping[str, tuple[Mapping[str, Any] | None, bool]] = dataclass_field(
-        default_factory=dict
-    )
-    module_types: frozenset[str] = frozenset()
-    function_returns: Mapping[tuple[str, str], Mapping[str, Any]] = dataclass_field(
-        default_factory=dict
-    )
-    # Each method a library class's type header lists, `(owner, name)`, its body read or not:
-    # a method the class defines, which a stated entry on an ancestor does not reach past
-    # (`_Walk._stated_on_ancestor`, OI-521).
-    header_methods: frozenset[tuple[str, str]] = frozenset()
-    # Each class's type parameters by name, in order (D00 §5a `type_parameters`), and its
-    # written parents with their type arguments (`supertype`, `generic_interfaces`), by bare
-    # class symbol, for a `c3` module: what a generic class's parameters are on a subclass
-    # (`class ProductRepository(RepositoryBase[Product])`), across files (`_Walk._mapping`).
-    class_parameters: Mapping[str, tuple[str, ...]] = dataclass_field(default_factory=dict)
-    # Each parameter's written type, `(method, index)` (D00 §5 numbering), for a `c3` module:
-    # the type reader answers with it on a path the parameter's callers leave open
-    # (`_Walk._open_filled`).
-    declared_parameters: Mapping[tuple[str, int], Mapping[str, Any]] = dataclass_field(
-        default_factory=dict
-    )
-    generic_bases: Mapping[str, tuple[Mapping[str, Any], ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # Each parameter that writes a `default` or an `annotation_value`, `(method, index)` (D00
-    # §5a, N1): what an unfilled argument passes (`_Walk._default`) and what
-    # `parameter_markers` reads. Empty for a JVM module, whose parameters write neither.
-    parameter_values: Mapping[tuple[str, int], ParameterValues] = dataclass_field(
-        default_factory=dict
-    )
-    # `parameter_markers`' answer for this index, once built (ruling R14): its one entry, or
-    # none yet. Emptied with the index each binding round.
-    markers: list[Any] = dataclass_field(default_factory=list, compare=False, repr=False)
-    # Each parameter's markers by `(method, index)`, kept with what they were read through
-    # that a binding round can change: a walk takes them from here (`_Walk._recipe_paths`).
-    # Built with `markers` and emptied with it.
-    markers_kept: Kept[tuple[str, int], tuple[Any, ...]] = dataclass_field(
-        default_factory=Kept, compare=False, repr=False
-    )
-    # The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
-    # `_Walk._identity_matches`: the owner the receiver binding gives each call whose facts name
-    # none (`bound_positions`), by `(caller, ordinal)`, and the types a call through which runs
-    # an owner's method (`Dispatch.heirs`), by `(owner, name)`.
-    bound_owners: Mapping[tuple[str, int], str] = dataclass_field(default_factory=dict)
-    heirs: Callable[[str, str], Sequence[str]] = dataclass_field(
-        default=lambda owner, name: (), compare=False, repr=False
-    )
-    # What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), by method, in
-    # `returned_values`' form: read only where a framework hands a parameter what a recipe
-    # yields (`_Walk._recipe_runs`). Empty for a JVM module.
-    yielded_values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # Each function and method of a `c3` module by the name it binds, `(owner, name)` -> bare
-    # descriptors: what the call reader answers a read of that name with where nothing else
-    # writes it (`_Walk._binding`). Empty for a JVM module, whose names a `def` binds none.
-    named_functions: Mapping[tuple[str, str], tuple[str, ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
-    # ruling R14), read at walk time beside the parameter's callers (`_Walk._parameter`).
-    recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)
-    # `recipe_values`' answer per recipe call, for as long as this lives. Emptied with the
-    # index each binding round.
-    recipes_read: Kept[Any, tuple["_Reached", ...]] = dataclass_field(
-        default_factory=Kept, compare=False, repr=False
-    )
-    # `_Walk._mapping`'s answers, per class, for as long as this lives.
-    mappings: dict[str, dict[str, dict[str, Mapping[str, Any]]] | None] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `argument_slots`' answers, per (caller, ordinal, callee), for as long as this lives.
-    slots_memo: dict[Any, Any] = dataclass_field(default_factory=dict, compare=False, repr=False)
-    # **Each parameter's and each binding's paths upward, once** (ruling R39, OI-324 part 2
-    # round 2): `(reader, position, frames)` -> the paths from that position to where they end,
-    # each with its answer, computed on the empty path and joined onto every path that reaches
-    # the position (`_Walk._resolve`). Shared by every site a reader walks over this index. A
-    # binding round keeps the ones its new edges cannot change (`suffixes_kept`): each is kept
-    # with what it read that a round can change (`Kept`), the callers of a method, the callees
-    # of a site, whether a site reached a body, the calls of a writer.
-    suffixes: Kept[Any, tuple["_Reached", ...]] = dataclass_field(
-        default_factory=Kept, compare=False, repr=False
-    )
-    # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
-    # beside its answer, so an identity is never read for another), for as long as this lives.
-    declared_memo: dict[int, tuple[Any, tuple[str, ...]]] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `_Walk._namespace`'s answers, per field symbol, for as long as this lives.
-    namespaces: dict[str, tuple[tuple[str, ...], bool]] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `_Walk._own_object`'s answers, per reading method, for as long as this lives.
-    own_objects: dict[str, frozenset[str] | None] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `_Walk._class_values`'s answers, per attribute name and classes, for as long as this lives.
-    class_values: dict[tuple[str, frozenset[str]], frozenset[str]] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `_Walk._type_and_below`'s answers, per type, for as long as this lives.
-    types_below: dict[str, frozenset[str]] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-
-    def stated_of(self, row: Mapping[str, Any]) -> tuple[str, int] | None:
-        """What a value model states the call `row` does with one of its arguments
-        (`stated_returns`), `(form, position)`. An entry of two uses is read by the call: the
-        form of a call that does not write that argument where this one does not."""
-        key = (str(row.get("owner")), str(row["name"]))
-        own = self.stated_returns.get(key)
-        unwritten = self.stated_unwritten.get(key)
-        if own is None or unwritten is None:
-            return own
-        written = argument_slot(row["arguments"] or [], own[1])
-        return (unwritten, own[1]) if written is None else own
-
-    def argument_slots(self, caller: str, ordinal: int, callee: str) -> tuple[int, ...]:
-        """For each of `callee`'s parameters, the argument slot of the call at
-        `(caller, ordinal)` that fills it, or `UNFILLED` where none can be said to (R2,
-        `parameter_slots`), and for every parameter of a callee whose parameters are not
-        known. Slot for slot where arguments are not bound by name."""
-        key = (caller, ordinal, callee)
-        found = self.slots_memo.get(key)
-        if found is None:
-            site = self.sites.get((caller, ordinal))
-            arguments = (site or {}).get("arguments") or []
-            declared = self.call_parameters.get(callee)
-            if not self.by_name:
-                found = tuple(range(len(arguments)))
-            elif declared is None:
-                found = ()
-            else:
-                found = call_slots(
-                    arguments,
-                    declared,
-                    (caller, ordinal) in self.class_receivers and callee in self.instance_methods,
-                )
-            self.slots_memo[key] = found
-        return found
-
-    def argument_slot(self, caller: str, ordinal: int, callee: str, parameter: int) -> int:
-        """`argument_slots` for one parameter: `UNFILLED` past the end."""
-        slots = self.argument_slots(caller, ordinal, callee)
-        if not self.by_name and parameter >= len(slots):
-            return parameter
-        return slots[parameter] if 0 <= parameter < len(slots) else UNFILLED
-
-    def parameter_of(self, caller: str, ordinal: int, callee: str, slot: int) -> int | None:
-        """The parameter of `callee` the argument at `slot` of that call fills, or None
-        where it fills none that can be named (an extra keyword, a `**` mapping)."""
-        if not self.by_name:
-            return slot
-        slots = self.argument_slots(caller, ordinal, callee)
-        return slots.index(slot) if slot in slots else None
-
-    def __post_init__(self) -> None:
-        constructed = frozenset(
-            str(row.get("owner")) for row in self.sites.values() if row["name"] == "<init>"
-        )
-        object.__setattr__(self, "constructed", constructed)
-        object.__setattr__(
-            self,
-            "super_called",
-            frozenset(
-                str(row["name"])
-                for row in self.sites.values()
-                if row.get("invoke_kind") == "special" and row["name"] != _INIT
-            ),
-        )
-        object.__setattr__(
-            self,
-            "init_supers",
-            {
-                str(owner_of(bare_descriptor(str(row["caller"])))): str(row["owner"])
-                for row in self.sites.values()
-                if row["name"] == _INIT
-                and row.get("invoke_kind") == "special"
-                and row.get("owner") is not None
-                and object_of(row) is None
-                and row.get(_GUARDS) is None
-                and method_name(bare_descriptor(str(row["caller"]))) == _INIT
-            },
-        )
-        below: dict[str, set[str]] = {}
-        for built in constructed:
-            seen = {built}
-            ancestor = self.superclasses.get(built)
-            while ancestor is not None and ancestor not in seen:
-                seen.add(ancestor)
-                below.setdefault(ancestor, set()).add(built)
-                ancestor = self.superclasses.get(ancestor)
-        object.__setattr__(
-            self, "constructed_below", {key: frozenset(value) for key, value in below.items()}
-        )
-
-
 # The index, built once per RESOLVE instead of once per catalog that asks for it.
 #
 # **This is a correctness enabler as much as a saving.** `fluent.run` built its own index
@@ -1302,60 +602,6 @@ class ValueIndex:
 # new object at the same address is simply a different key, and no clearing discipline has
 # to be remembered by anybody.
 _INDEX_BY_WORKSPACE: "WeakKeyDictionary[Workspace, ValueIndex]" = WeakKeyDictionary()
-
-
-# A parameter no argument of a call can be said to fill (`ValueIndex.argument_slots`).
-UNFILLED = -1
-# The `keyword` D00 §5 writes on an argument unpacked from a mapping (`f(**options)`) and
-# from a sequence (`f(*items)`).
-_UNPACKED_MAPPING = "**"
-_UNPACKED_SEQUENCE = "*"
-
-
-def parameter_slots(
-    arguments: Sequence[Mapping[str, Any]],
-    parameters: Sequence[tuple[str | None, str | None]],
-) -> tuple[int, ...]:
-    """Which argument slot fills each parameter, `(name, kind)` in order (ruling R2 and the
-    user's ruling A of 2026-11-06), by Python's calling rule (D00 §5a `Parameter.kind`):
-
-    - the positional arguments fill the `positional_only` and `positional` parameters in
-      order, and the extra ones go to the `var_positional` parameter;
-    - a keyword fills the `positional` or `keyword_only` parameter of its name, and one naming
-      none goes to the `var_keyword` parameter;
-    - after a `*` argument (an unpacked sequence) no later positional argument's place is
-      known, and a `**` argument (an unpacked mapping) may fill any parameter not yet filled.
-
-    `UNFILLED` for every parameter none of this decides: one left to its default, one only
-    an unpacked argument may fill, and a `var_positional` or `var_keyword` parameter (it holds
-    what is left over, not one argument). A parameter with no kind fills by place, as a JVM
-    one does."""
-    filled = [UNFILLED] * len(parameters)
-    by_place = [
-        position
-        for position, (_, kind) in enumerate(parameters)
-        if kind in (None, "positional_only", "positional")
-    ]
-    by_name = {
-        name: position
-        for position, (name, kind) in enumerate(parameters)
-        if name is not None and kind in (None, "positional", "keyword_only")
-    }
-    placed = 0
-    unpacked_sequence = False
-    for slot, entry in enumerate(arguments):
-        keyword = entry.get("keyword")
-        if keyword == _UNPACKED_SEQUENCE:
-            unpacked_sequence = True
-        elif keyword is None:
-            if not unpacked_sequence and placed < len(by_place):
-                filled[by_place[placed]] = slot
-            placed += 1
-        elif keyword != _UNPACKED_MAPPING:
-            position = by_name.get(str(keyword))
-            if position is not None and filled[position] == UNFILLED:
-                filled[position] = slot
-    return tuple(filled)
 
 
 def unpacked_may_fill(arguments: Sequence[Mapping[str, Any]], kind: str | None) -> bool:
@@ -1412,64 +658,6 @@ def defining_body(symbol: str, declared: AbstractSet[str]) -> str | None:
     ]
     found = [one for one in named if one in declared]
     return found[0] if len(found) == 1 else None
-
-
-# The slot an argument reference names where an unpacked `*`/`**` value may be the argument
-# (`argument_slot`): no argument the code writes can be said to be it. Not `UNFILLED`'s
-# value, so a slot read from one is never taken for the other (`parameter_of`).
-UNPACKED_SLOT = -2
-# What a read at `UNPACKED_SLOT` says, for the reader that reports it (design
-# 2026-11-06-reading-decorators §3a).
-UNPACKED_DETAIL = "the argument may come from an unpacked `*`/`**` value"
-
-
-def argument_slot(arguments: Sequence[Mapping[str, Any]], reference: Any) -> int | None:
-    """Which written argument a catalog's argument reference names (design
-    2026-11-06-reading-decorators §3a, approved): its index in `arguments`, None where the
-    call writes no such argument, or `UNPACKED_SLOT` where an unpacked value may be it.
-
-    A reference is a position `N` (an integer, or the capture spelling `argN`), `{keyword:
-    name}`, or `{arg: N, keyword: name}` — Python's rule for a parameter that is positional or
-    named: position N where the call writes more than N positional arguments, else the keyword.
-
-    - A position counts the POSITIONAL arguments only. The facts write a call's positional
-      arguments first, then its keyword ones (ruling R27), so counting every argument read
-      `True` for `arg1` of `option("--dry-run", is_flag=True)`. A JVM argument has no
-      `keyword`, so there a position is the index, as before.
-    - A `*` argument at or before the position may hold it, and a missing keyword may be in a
-      `**` argument: `UNPACKED_SLOT` for both."""
-    position, keyword = _reference_parts(reference)
-    if position is not None:
-        placed = 0
-        for slot, entry in enumerate(arguments):
-            written = entry.get("keyword")
-            if written == _UNPACKED_SEQUENCE:
-                return UNPACKED_SLOT
-            if written is None:
-                if placed == position:
-                    return slot
-                placed += 1
-        if keyword is None:
-            return None
-    if keyword is None:
-        return None
-    mapping = False
-    for slot, entry in enumerate(arguments):
-        written = entry.get("keyword")
-        if written == keyword:
-            return slot
-        mapping = mapping or written == _UNPACKED_MAPPING
-    return UNPACKED_SLOT if mapping else None
-
-
-def _reference_parts(reference: Any) -> tuple[int | None, str | None]:
-    """`(position, keyword)` of a reference already checked at load (`argument_reference`)."""
-    if isinstance(reference, Mapping):
-        position = reference.get("arg")
-        return (None if position is None else int(position)), str(reference["keyword"])
-    if isinstance(reference, str):
-        return int(reference.removeprefix("arg")), None
-    return int(reference), None
 
 
 def argument_reference(value: Any, *, spelled: bool) -> Any:
@@ -1622,23 +810,26 @@ def value_index(
     instance_methods: set[str] = {
         str(row["symbol"]) for row in workspace.query("constructor_declarations")
     }
+    coroutines: set[str] = set()
     for row in workspace.query("method_declarations"):
         modifiers = row.get("modifiers")
         if isinstance(modifiers, dict) and modifiers.get("static") is False:
             instance_methods.add(str(row["symbol"]))
+        if isinstance(modifiers, dict) and modifiers.get("async"):
+            coroutines.add(str(row["symbol"]))
     declared_parameters: dict[tuple[str, int], Mapping[str, Any]] = {}
     evaluated: dict[tuple[str, int], tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]] = {}
+    if by_name:
+        declared_parameters.update(written_parameter_types(workspace.query("method_declarations")))
+        declared_parameters.update(
+            written_parameter_types(workspace.query("constructor_declarations"))
+        )
     for row in (
-        *workspace.query("method_declarations"),
-        *workspace.query("constructor_declarations"),
+        *implementations(workspace.query("method_declarations")),
+        *implementations(workspace.query("constructor_declarations")),
     ):
         declared = row.get("signature")
         parsed = json.loads(str(declared)) if isinstance(declared, str) else declared
-        if isinstance(parsed, dict) and by_name:
-            for position, entry in enumerate(parsed.get("parameters") or []):
-                held = entry.get("type") if isinstance(entry, dict) else None
-                if isinstance(held, dict):
-                    declared_parameters[(str(row["symbol"]), position)] = held
         if isinstance(parsed, dict):
             for position, entry in enumerate(parsed.get("parameters") or []):
                 if not isinstance(entry, dict):
@@ -1673,6 +864,11 @@ def value_index(
             if bare in declared_returns and declared_returns[bare] != written:
                 written = None
             declared_returns[bare] = written
+    for row in implementations(workspace.query("method_declarations")):
+        declared = row.get("signature")
+        parsed = json.loads(str(declared)) if isinstance(declared, str) else declared
+        if not isinstance(parsed, dict):
+            continue
         named: list[str | None] = []
         typed: list[str | None] = []
         for position in parsed.get("parameters") or []:
@@ -1812,18 +1008,32 @@ def value_index(
     )
     replaceable: set[str] = set()
     init_writes: set[tuple[str, str | None]] = set()
+    init_tests: dict[tuple[str, str | None], list[tuple[tuple[str, bool], ...]]] = {}
+    parameter_tests: dict[tuple[str, str, int], set[str | None]] = {}
     for row in workspace.query("field_writes"):
         _record_store(row, stored, stored_parameters)
+        if (
+            row.get("from_parameter") is not None
+            and row.get("written_by") is not None
+            and row["field"] is not None
+        ):
+            under = row.get(_GUARDS)
+            parameter_tests.setdefault(
+                (str(row["field"]), str(row["written_by"]), int(str(row["from_parameter"]))), set()
+            ).add(None if under is None else str(under))
         writer = row.get("written_by")
         if (
             writer is not None
             and row["field"] is not None
-            and row.get(_GUARDS) is None
             and method_name(bare_descriptor(str(writer))) == _INIT
         ):
-            init_writes.add(
-                (bare_descriptor(str(row["field"])), owner_of(bare_descriptor(str(writer))))
-            )
+            key = (bare_descriptor(str(row["field"])), owner_of(bare_descriptor(str(writer))))
+            if row.get(_GUARDS) is None:
+                init_writes.add(key)
+            else:
+                init_tests.setdefault(key, []).append(
+                    tuple((str(g["test"]), bool(g["holds"])) for g in _guards(str(row[_GUARDS])))
+                )
         if row.get("replaceable") and row["field"] is not None:
             replaceable.add(str(row["field"]))
         written = row.get("value")
@@ -1897,7 +1107,8 @@ def value_index(
         bare_descriptor(str(row["symbol"])) for row in field_rows if row["static"]
     )
     declared_fields: dict[str, Mapping[str, Any] | None] = {}
-    for row in field_rows if by_name else ():
+    method_rows = workspace.query("method_fields") if by_name else []
+    for row in [*field_rows, *method_rows] if by_name else ():
         written = row.get("returns")
         written = json.loads(str(written)) if isinstance(written, str) else written
         written = written if isinstance(written, dict) else None
@@ -1912,6 +1123,8 @@ def value_index(
     )
     # The module's config model, as `config.with_config_model` hands it over (plan 3 Task 5).
     model = next((entry for entry in returns_arguments if entry["form"] == CONFIG_MODEL_FORM), None)
+    # A constructor that writes a name in both arms of one test writes it on every object.
+    init_writes.update(key for key, tests in init_tests.items() if _covers(tests))
     return ValueIndex(
         sites=sites,
         receivers={key: tuple(value) for key, value in receivers.items()},
@@ -1922,6 +1135,11 @@ def value_index(
         constants={key: tuple(value) for key, value in constants.items()},
         produced={key: tuple(value) for key, value in produced.items()},
         writers={key: tuple(value) for key, value in writers.items()},
+        writers_under={
+            key: str(next(iter(tests)))
+            for key, tests in parameter_tests.items()
+            if len(tests) == 1 and None not in tests
+        },
         returned_values=returned_values,
         reached=reached,
         static_fields=static_fields,
@@ -1969,13 +1187,13 @@ def value_index(
         dispatch=dispatch,
         bound_owners={
             (str(calls[position]["caller"]), int(str(calls[position]["ordinal"]))): owner
-            for owner, positions in bound_positions(workspace).items()
-            for position in positions
+            for position, owner in settled_owners(workspace).items()
         },
         heirs=lru_cache(maxsize=None)(dispatch.heirs),
         by_name=by_name,
         call_parameters=call_parameters,
         instance_methods=frozenset(instance_methods),
+        coroutines=frozenset(coroutines),
         class_receivers=class_receivers,
         stated_returns={
             (str(entry["owner"]), str(entry["method"])): (str(entry["form"]), int(entry["arg"]))
@@ -2089,7 +1307,7 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
             signature.get("returns"),
             [one.get("type") for one in signature.get("parameters") or []],
         )
-    for row in workspace.query("constructor_declarations"):
+    for row in implementations(workspace.query("constructor_declarations")):
         bare = bare_descriptor(str(row["symbol"]))
         owner = owner_of(bare)
         signature = row["signature"]
@@ -2102,15 +1320,30 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
                 [one.get("type") for one in signature.get("parameters") or []],
             )
     header_methods: set[tuple[str, str]] = set()
+    header_bodies: set[str] = set()
+    overloads: dict[tuple[str, str], list[tuple[tuple[Any, ...], Mapping[str, Any] | None]]] = {}
     for row in workspace.query("type_header_bodies"):
         owner = bare_descriptor(str(row["symbol"]))
         raw = row["methods"]
         listed = json.loads(raw) if isinstance(raw, str) else raw
         if not isinstance(listed, list):
             continue
+        header_bodies.add(owner)
         for entry in listed:
             header_methods.add((owner, str(entry["name"])))
-            method(owner, str(entry["name"]), entry.get("returns"), entry.get("parameters") or [])
+            given = entry.get("returns")
+            overloads.setdefault((owner, str(entry["name"])), []).append(
+                (
+                    tuple(entry.get("parameters") or []),
+                    given if isinstance(given, Mapping) else None,
+                )
+            )
+            method(
+                owner,
+                str(entry["name"]),
+                entry.get("returns"),
+                [one.get("type") for one in entry.get("parameters") or []],
+            )
     return {
         "descriptors": {
             owner: (None if owner in conflicting else written, owner in callables)
@@ -2121,6 +1354,8 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         ),
         "function_returns": {key: written for key, written in returns.items() if written},
         "header_methods": frozenset(header_methods),
+        "header_overloads": {key: tuple(found) for key, found in overloads.items()},
+        "header_bodies": frozenset(header_bodies),
     }
 
 
@@ -2148,20 +1383,6 @@ def named_type(symbol: str, dispatch: Dispatch | None) -> str | None:
     if named is None or (named not in dispatch.scanned and named not in dispatch.headers):
         return None
     return named
-
-
-def call_slots(
-    arguments: Sequence[Mapping[str, Any]],
-    parameters: Sequence[tuple[str | None, str | None]],
-    through_class: bool,
-) -> tuple[int, ...]:
-    """`parameter_slots` for one call. A method called THROUGH ITS CLASS — `Base.__init__(self,
-    x)`, `H.use(h, x)` — is handed its `self` as the first positional argument, which the
-    declaration does not list (the receiver takes it on an instance call): so the call fills
-    a leading `self` first, and the rest of the rule is unchanged."""
-    if through_class:
-        return parameter_slots(arguments, ((None, "positional_only"), *parameters))[1:]
-    return parameter_slots(arguments, parameters)
 
 
 def _class_receivers(
@@ -3331,24 +2552,7 @@ def _slots_of(site: Mapping[str, Any]) -> list[int | str]:
     return slots
 
 
-@dataclass(frozen=True)
-class _Step:
-    """One crossing, and the CHOICE it made.
-
-    `context` is what the choice is about — the calling context of a method, the return
-    that answers for a value, the element of an array. `label` is what was chosen, and is
-    what a `Binding.path` carries. Two paths agree when they make the same choice in every
-    context they share; contexts neither shares are independent, and that is the whole
-    difference between M-1's fabricated cross product and the code's own.
-    """
-
-    context: tuple[Any, ...]
-    label: str
-
-
-_Trail = tuple[_Step, ...]
 _Position = tuple[Any, ...]
-_Reached = tuple[_Trail, Answer]
 # One path through the `escapes` window (`_Walk._window`): the choices it made at hand-offs
 # with several callees, and either the configuring calls it gathered — `(method, ordinal)`, in
 # the order they run — or the reason it ended (`escapes`, `cycle`).
@@ -3627,6 +2831,18 @@ def _under(trail: _Trail, symbol: str, writer: str | None, entry: Mapping[str, A
     return trail if step in trail else (*trail, step)
 
 
+def _an_arm_of_a_write(trail: _Trail, callee: str) -> bool:
+    """Whether `trail`, inside the last return of `callee` it read, read its value through a
+    write of a name under a test (`_under`) or a plain write such a write replaces
+    (`_Walk._replaced`): the arm of a field ruling R21 names, not a value a caller chose."""
+    for step in reversed(trail):
+        if step.context[0] == _RETURN_OF and step.label.startswith(f"{callee} returns "):
+            return False
+        if step.context[0] == _WRITTEN_UNDER and step.label.endswith((_A_WRITE, _NOT_AGAIN)):
+            return True
+    return False
+
+
 def write_path(
     symbol: str, writer: str | None, entry: Mapping[str, Any], stated: str | None = None
 ) -> "Path | None":
@@ -3640,6 +2856,19 @@ def write_path(
         trail = (_Step((_WRITTEN_UNDER, writer, stated), f"{symbol} read as a condition"),)
     trail = _under(trail, symbol, writer, entry)
     return Path(trail) if trail else None
+
+
+def _covers(rows: "list[tuple[tuple[str, bool], ...]]") -> bool:
+    """Whether writes under these tests (each the tests outermost first) run on every path:
+    one under none, or the rows under the first test of some pair split by it hold, per arm,
+    writes that cover (`_replaced` states the same rule for one method's writes)."""
+    if any(not row for row in rows):
+        return True
+    for test in dict.fromkeys(row[0][0] for row in rows):
+        arms = [[row[1:] for row in rows if row[0] == (test, holds)] for holds in (True, False)]
+        if all(arm and _covers(arm) for arm in arms):
+            return True
+    return False
 
 
 @lru_cache(maxsize=4096)
@@ -3756,6 +2985,94 @@ def _through_element(path: _Trail, trail: _Trail) -> bool:
     return any(step.context[0] == _ELEMENT_OF and step not in known for step in path)
 
 
+def _on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) -> list[bool]:
+    """For each test of `guards`, whether it tests `value` itself (`a` of `a or b`, `a and
+    b`: D00 §5 `guards[].value`), the facts' None keys aside."""
+
+    def written(entry: Mapping[str, Any]) -> dict[str, Any]:
+        return {key: held for key, held in entry.items() if held is not None and key != _GUARDS}
+
+    return [
+        isinstance(guard.get("value"), dict) and written(guard["value"]) == written(value)
+        for guard in guards
+    ]
+
+
+def _decided_on_itself(
+    guards: "Sequence[Mapping[str, Any]]",
+    value: Mapping[str, Any],
+    path: _Trail,
+    trail: _Trail,
+    answer: Answer,
+) -> bool | None:
+    """Whether the tests among `guards` on `value` itself hold where the walk gave `value`
+    the one answer `answer` on `path` (read on from `trail`), by the rule of every decided
+    test (`_truth`, ruling R2): False where one is decided against, True where every one is
+    decided for, None where one is not decided. A member of a list is not the list, and an
+    empty list a parameter holds can be filled (`_Walk._decided` states both)."""
+    tests = [guard for guard, on in zip(guards, _on_itself(guards, value)) if on]
+    truth = (
+        None
+        if _through_element(path, trail)
+        or (value.get("kind") == "parameter" and answer.kind == ABSENT and not answer.null)
+        else _truth(answer)
+    )
+    found: bool | None = True
+    for guard in tests:
+        when = _WHEN.get(str(guard.get("when")))
+        if truth is None or when is None:
+            found = None
+        elif when(*truth) != bool(guard.get("holds")):
+            return False
+    return found
+
+
+def _taken(
+    found: "Sequence[_Reached]", guards: str | None, value: Mapping[str, Any], at: _Trail
+) -> "list[_Reached]":
+    # A test on the written value itself (`self.url = u or D`, the write of `u`) is
+    # decided on the answer the walk gives that value on each path (design 2026-12-03
+    # §4c.1, ruling R2): no second walk, so on any path. Decided false, the write
+    # gives nothing there.
+    if guards is None:
+        return list(found)
+    tests = _guards(guards)
+    kept: list[_Reached] = []
+    for path, answer in found:
+        decided = _decided_on_itself(tests, value, path, at, answer)
+        if decided is None:
+            # Not decided: one of several values (ruling R17).
+            kept.append(
+                (
+                    path,
+                    replace(answer, narrowed=True)
+                    if answer.kind in (LITERAL, EXPRESSION)
+                    else answer,
+                )
+            )
+        elif decided:
+            kept.append((path, answer))
+    return kept
+
+
+def _others(guards: object, value: Mapping[str, Any], kept: tuple[int, ...]) -> tuple[int, ...]:
+    # The tests not decided on a path but those on the written value itself, which
+    # `_taken` decides (or marks) on each answer.
+    if guards is None or not kept:
+        return kept
+    on = _on_itself(_guards(str(guards)), value)
+    return tuple(at for at in kept if not on[at])
+
+
+def _narrowed(found: "Sequence[_Reached]") -> "list[_Reached]":
+    return [
+        (path, replace(answer, narrowed=True))
+        if answer.kind in (LITERAL, EXPRESSION)
+        else (path, answer)
+        for path, answer in found
+    ]
+
+
 def _only(trail: _Trail, answer: Answer) -> tuple[_Reached, ...]:
     return ((trail, answer),)
 
@@ -3764,96 +3081,8 @@ def _unresolved(reason: str) -> Answer:
     return Answer(kind=UNRESOLVED, reason=reason)
 
 
-def _class_parameters(workspace: Workspace) -> dict[str, tuple[str, ...]]:
-    """Each class's type parameters by name, in order, by bare class symbol."""
-    found: dict[str, tuple[str, ...]] = {}
-    for row in workspace.query("type_parameters"):
-        bare = bare_descriptor(str(row["symbol"]))
-        written = row["type_parameters"]
-        listed = json.loads(str(written)) if isinstance(written, str) else written
-        if is_type_descriptor(bare) and isinstance(listed, list):
-            found[bare] = tuple(str(one.get("name")) for one in listed if isinstance(one, Mapping))
-    return found
-
-
-def _generic_bases(workspace: Workspace) -> dict[str, tuple[Mapping[str, Any], ...]]:
-    """Each class's written parents that carry type arguments, by bare class symbol."""
-    found: dict[str, tuple[Mapping[str, Any], ...]] = {}
-    for row in workspace.query("generic_bases"):
-        bases: list[Mapping[str, Any]] = []
-        for column in ("supertype", "generic_interfaces"):
-            written = row[column]
-            parsed = json.loads(str(written)) if isinstance(written, str) else written
-            for one in parsed if isinstance(parsed, list) else [parsed]:
-                if isinstance(one, Mapping) and one.get("symbol"):
-                    bases.append(one)
-        found[bare_descriptor(str(row["symbol"]))] = tuple(bases)
-    return found
-
-
-def _substituted(
-    written: Mapping[str, Any], mapping: Mapping[str, Mapping[str, Any]]
-) -> Mapping[str, Any]:
-    """`written` with a type variable at its top, or as a member of its union, replaced by
-    what `mapping` gives it; one `mapping` does not fill is left as it is."""
-    symbol = str(written.get("symbol"))
-    if symbol == _UNION:
-        members = [
-            _substituted(m, mapping)
-            for m in written.get("arguments") or []
-            if isinstance(m, Mapping)
-        ]
-        return {**written, "arguments": members}
-    if not is_type_descriptor(symbol) and symbol in mapping:
-        return mapping[symbol]
-    return written
-
-
-def declared_classes_of(index: ValueIndex, written: Mapping[str, Any]) -> tuple[str, ...]:
-    """`_declared_classes` over `index`'s dispatch, kept per written reference for as long as
-    the index lives (`ValueIndex.declared_memo`): the type reader asks it of one declaration on
-    every path through it."""
-    held = index.declared_memo.get(id(written))
-    if held is not None and held[0] is written:
-        return held[1]
-    found = _declared_classes(written, index.dispatch)
-    index.declared_memo[id(written)] = (written, found)
-    return found
-
-
-def _declared_classes(written: Mapping[str, Any], dispatch: Dispatch | None) -> tuple[str, ...]:
-    """The classes a declared type reference (`TypeRef`, as a fact writes it) names: itself,
-    or each member of a union, `None` aside. Empty where one names no class the workspace
-    knows: `Any`, the root type every value is, a type variable, a type the file did not
-    name, or a name no class of the module or type header carries (an alias another file
-    assigns, `Logger = structlog.stdlib.BoundLogger`, is a field, not a class)."""
-    if dispatch is None:
-        return ()
-    symbol = str(written.get("symbol"))
-    members = (
-        [str(m.get("symbol")) for m in written.get("arguments") or [] if isinstance(m, Mapping)]
-        if symbol == _UNION
-        else [symbol]
-    )
-    members = [m for m in members if m != _NONE]
-    if not members or not all(
-        is_type_descriptor(m)
-        and m not in (_ANY, dispatch.root)
-        and (m in dispatch.scanned or m in dispatch.headers)
-        for m in members
-    ):
-        return ()
-    return tuple(dict.fromkeys(members))
-
-
-def bound_owner(answer: Answer) -> str | None:
-    """The type a receiver answer binds a call to (spec 2026-11-06 §3b): a `symbol` literal
-    naming a TYPE — the class a value was built from, or the class itself — and nothing
-    else. A symbol naming a member is no owner."""
-    if answer.kind != LITERAL or answer.literal_kind != SYMBOL:
-        return None
-    named = str(answer.value)
-    return named if is_type_descriptor(named) else None
+# The step `async for` takes (`__anext__`); what it gives is awaited (`type_solving.AWAITABLES`).
+_ANEXT = "__anext__"
 
 
 def called_function(answer: Answer) -> str | None:
@@ -3976,7 +3205,7 @@ def _parameter_type(index: ValueIndex, parameter: tuple[str, int] | None) -> tup
         return (((), _unresolved(NOT_READABLE)),)
     return tuple(
         ((), Answer(kind=LITERAL, value=one, literal_kind=SYMBOL, class_object=True))
-        for one in classes
+        for one, _, _ in classes
     )
 
 
@@ -4423,9 +3652,10 @@ class _Walk:
             tuple[str, frozenset[tuple[str, tuple[str, int]]]], tuple[_SetterCall, ...]
         ] = Kept()
         self._memo: Kept[tuple[_Position, _Trail], tuple[_Reached, ...]] = Kept()
-        # The computes this root resolve has made (`WALK_BUDGET`), and the computes cut short
-        # (`DEPTH_CAP`, and every one past the budget). A cut answers `non_enumerable`, and no
-        # compute that had one below it is kept: a kept answer would carry the cut to another asker.
+        # The position and window computes this root resolve has made (`WALK_BUDGET`, R26), and
+        # the computes cut short (`DEPTH_CAP`, and every one past the budget). A cut answers
+        # `non_enumerable`, and no compute that had one below it is kept: a kept answer would
+        # carry the cut to another asker.
         self._computes = 0
         self._cuts = 0
         # The positions the current path is IN THE MIDDLE OF resolving. §1d's `cycle` is
@@ -4445,6 +3675,9 @@ class _Walk:
         # The positions each compute in progress has entered, innermost last, its own first:
         # the `D` an answer resting on `_open` is kept with (`Kept`).
         self._entered: list[set[_Position]] = []
+        # The entered windows the current path is inside (`_window_entered`): each is a level
+        # of the stack as a position is, so `DEPTH_CAP` counts both (R24).
+        self._window_levels = 0
         # What a body does to the parameter a value was handed to (`_entered_window`), per
         # `(callee, parameter)`: entering one again while it is read is `cycle`. An answer
         # holding a `cycle` is not kept, for `_open`'s reason above.
@@ -4494,7 +3727,7 @@ class _Walk:
         still being worked out is true of this path only, and is kept provisionally with the
         back edges it rests on and the positions it entered (`Kept`)."""
         self._computes += 1
-        if self._computes > WALK_BUDGET or len(self._entered) >= DEPTH_CAP:
+        if self._computes > WALK_BUDGET or self._depth() >= DEPTH_CAP:
             self._cuts += 1
             return _only(trail, _unresolved(NON_ENUMERABLE)), False
         call = frames[-1] if frames else None
@@ -4528,6 +3761,10 @@ class _Walk:
         if unresolved_back_edges:
             return reached, (frozenset(unresolved_back_edges), frozenset(entered))
         return reached, True
+
+    def _depth(self) -> int:
+        """How many levels deep the current path is: positions and entered windows (`DEPTH_CAP`)."""
+        return len(self._entered) + self._window_levels
 
     def _rests(self, back: frozenset[_Position], entered: frozenset[_Position]) -> None:
         """A provisional answer taken from `Kept`: the position asking rests on its back edges
@@ -4786,6 +4023,8 @@ class _Walk:
                 return _only(trail, _unresolved(NOT_READABLE))
             return self._through_parameter(method, int(str(index)), _used_at(origin), trail, frames)
         if kind == "array":
+            if self._declared_types and self._which_object and argument.get("elements"):
+                return self._aggregate(argument, method, trail)
             return self._elements(argument, method, origin, trail, frames)
         if kind == "merge":
             return self._merged(argument, method, origin, trail, frames)
@@ -4925,6 +4164,8 @@ class _Walk:
         candidates = argument.get("candidates")
         if not isinstance(candidates, list) or not candidates:
             return _only(trail, _unresolved(NON_ENUMERABLE))
+        if any(candidate.get(_GUARDS) is not None for candidate in candidates):
+            return self._chosen_under_tests(candidates, method, origin, trail, frames)
         root = self._root_of(candidates, method)
         if root is None and self._declared_types:
             return self._typed_candidates(candidates, method, origin, trail, frames)
@@ -4941,6 +4182,118 @@ class _Walk:
             for crossed, answer in self._entry(root, method, origin, trail, frames)
         )
 
+    def _chosen_under_tests(
+        self,
+        candidates: "list[Mapping[str, Any]]",
+        method: str,
+        origin: _Position,
+        trail: _Trail,
+        frames: "_Frames",
+    ) -> tuple[_Reached, ...]:
+        """A merge a Python test chose between (D00 §5 `candidates[].guards`; `a or b`,
+        `a and b`, `x if c else y`, a name set in both arms of an `if`): each candidate on
+        its own path, read where its tests hold (ruling R2 per caller path, `_tested`). A
+        test on the candidate's own value (`a` of `a or b`) is decided on the answer the walk
+        gives that value on the path (`_truth`: `None`, `False`, `0`, `""`, an empty written
+        list are false). A test not decided is named on the path, as a write under a test is
+        (`Path.written_under`), and the candidate stays: never dropped, never plain.
+
+        For the value readers each candidate is a choice on the path (`_BRANCH_OF`, as
+        `_branched`), so two reads of one merge take one candidate. The type reader makes no
+        such choice: two owners of one path stay one path (ruling R16)."""
+        branch = (_BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
+        found: list[tuple[_Trail, Answer, bool]] = []
+        for index, candidate in enumerate(candidates):
+            guards = list(candidate.get(_GUARDS) or ())
+            arm = {key: value for key, value in candidate.items() if key != _GUARDS}
+            on_itself = _on_itself(guards, arm)
+            own = [guard for guard, on in zip(guards, on_itself) if on]
+            others = [guard for guard, on in zip(guards, on_itself) if not on]
+            # One arm of a test per path (rule 1): two values one test chooses in one method
+            # (`method = 'GET'` / `url = A` in one arm, `'HEAD'` / `B` in the other) are read
+            # on one arm, never paired across the two. A test is named by its text, so two
+            # tests of one text in one method are held to one arm: that can drop a pairing,
+            # never invent one (the direction `_branched` errs in).
+            start = (
+                trail
+                if self._declared_types
+                else _combine(
+                    trail,
+                    (
+                        _Step(branch, f"branch {index}"),
+                        *(
+                            _Step(
+                                (_BRANCH_OF, method, str(guard.get("test"))),
+                                f"{guard.get('test')} is {bool(guard.get('holds'))}",
+                            )
+                            for guard in guards
+                        ),
+                    ),
+                )
+            )
+            if start is None:
+                continue
+            for path, kept in (
+                self._tested(json.dumps(others, sort_keys=True), method, start, frames)
+                if others
+                else [(start, ())]
+            ):
+                for crossed, answer in self._entry(arm, method, origin, path, frames):
+                    decided = _decided_on_itself(own, arm, crossed, path, answer)
+                    if decided is False:
+                        continue
+                    still = [others[position] for position in kept]
+                    if decided is None:
+                        still.extend(own)
+                    if still:
+                        step = _Step(
+                            (_WRITTEN_UNDER, method, json.dumps(still, sort_keys=True)),
+                            f"{method} chose a value under a test",
+                        )
+                        if step not in crossed:
+                            crossed = (*crossed, step)
+                    found.append((crossed, answer, bool(still)))
+        # **A value read through a test not decided is one of several, `narrowed`** (ruling
+        # R17, the role of ruling 7's two literals on two branches): where a reader records
+        # the test as a condition (an inbound row, `fluent`), it clears the mark there. The
+        # type reader's owners are told apart by their paths (ruling R16), and candidates
+        # answering ONE value on one caller's path are that value, exactly (`_branched`).
+        if self._declared_types:
+            return tuple(dict.fromkeys((crossed, answer) for crossed, answer, _ in found))
+        known = set(trail)
+
+        def callers(crossed: _Trail) -> _Trail:
+            return tuple(
+                step for step in crossed if step.context[0] == _CALLER_OF and step not in known
+            )
+
+        def several(crossed: _Trail) -> bool:
+            # The values the candidates give on a path one caller's path can be: a path that
+            # crossed to no caller is any caller's.
+            mine = callers(crossed)
+            return (
+                len(
+                    {
+                        answer
+                        for other, answer, _ in found
+                        if _combine(mine, callers(other)) is not None
+                    }
+                )
+                > 1
+            )
+
+        return tuple(
+            dict.fromkeys(
+                (
+                    crossed,
+                    replace(answer, narrowed=True)
+                    if still and answer.kind in (LITERAL, EXPRESSION) and several(crossed)
+                    else answer,
+                )
+                for crossed, answer, still in found
+            )
+        )
+
     def _typed_candidates(
         self,
         candidates: "list[Mapping[str, Any]]",
@@ -4949,10 +4302,10 @@ class _Walk:
         trail: _Trail,
         frames: "_Frames",
     ) -> tuple[_Reached, ...]:
-        """For the type reader, a merge with no root holds what each candidate holds, each on
-        its own path (ruled 2026-12-02: `publisher or PublisherClient()` holds the parameter's
-        type and the class built). A candidate that is `None` is not the value where another
-        candidate gives one: `a or b` never hands on a `None` `a`."""
+        """For the type reader, a merge with no root and no test (a `try`/`except` or loop
+        join; one a test chose between is `_chosen_under_tests`') holds what each candidate
+        holds, each on its own path (ruled 2026-12-02). A candidate that is `None` is not the
+        value where another candidate gives one."""
         reached = [
             one
             for candidate in candidates
@@ -5110,6 +4463,35 @@ class _Walk:
             trail,
             "element",
         )
+
+    def _aggregate(
+        self, argument: Mapping[str, Any], method: str, trail: _Trail
+    ) -> tuple[_Reached, ...]:
+        """For the receiver's type reader, a written list or tuple is ONE object, of its own
+        class (`builtins/tuple#`), with its element type where every element is of one class
+        (`_argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
+        `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
+        values of it for the value readers alone (`_elements`)."""
+        typed = _argument_type(self._index, method, argument)
+        written = (
+            typed.model_dump(exclude_none=True)
+            if typed is not None
+            else {"symbol": argument.get("symbol")}
+        )
+        answers = tuple(
+            (
+                trail,
+                Answer(
+                    kind=LITERAL,
+                    value=member,
+                    literal_kind=SYMBOL,
+                    class_object=of_class,
+                    arguments=given,
+                ),
+            )
+            for member, of_class, given in declared_classes_of(self._index, written)
+        )
+        return answers or _only(trail, _unresolved(NOT_READABLE))
 
     def _unpacked(
         self,
@@ -5851,9 +5233,18 @@ class _Walk:
         )
 
     def _window_entered(self, callee: str, parameter: int) -> tuple[tuple[_Window, ...], bool]:
-        """`_entered_window`'s reading of `callee`, kept where it holds no `cycle`."""
+        """`_entered_window`'s reading of `callee`, kept where it holds no `cycle` and nothing
+        below it was cut. Past `DEPTH_CAP` or `WALK_BUDGET` the window is one path ending
+        `non_enumerable`, as a position past them is (R24, R26)."""
+        self._computes += 1
+        if self._computes > WALK_BUDGET or self._depth() >= DEPTH_CAP:
+            self._cuts += 1
+            return (((), NON_ENUMERABLE),), False
+        cuts = self._cuts
+        self._window_levels += 1
         found = self._window(callee, (_PARAMETER, parameter), -1, None, in_body=True)
-        return found, all(outcome != CYCLE for _, outcome in found)
+        self._window_levels -= 1
+        return found, self._cuts == cuts and all(outcome != CYCLE for _, outcome in found)
 
     def _accessor(self, site_key: tuple[str, int]) -> bool:
         """Whether a call made ON a value is an accessor: it takes no argument and hands back
@@ -5985,6 +5376,54 @@ class _Walk:
         return value
 
     def _value(
+        self, method: str, value: int, trail: _Trail, frames: "_Frames"
+    ) -> tuple[_Reached, ...]:
+        """Where a value in `method` came from (`_produced`); for the type reader, a value the
+        code reads through `await` (its producing call `awaited`, U8) is what awaiting it
+        gives (`_awaited`)."""
+        reached = self._produced(method, value, trail, frames)
+        producers = self._index.producers.get((method, value), ())
+        site = (method, min(producers)) if producers else None
+        row = None if site is None else self._index.sites.get(site)
+        if not self._declared_types or site is None or row is None or not row.get("awaited"):
+            return reached
+        if str(row["name"]) == _AWAIT:
+            # `await <name>`: the protocol call stands for the await of its receiver's value,
+            # read as an awaited call's result is; the receiver's own producer decides U9.
+            reached = self._resolve((_SLOT, method, site[1], RECEIVER), trail, frames)
+            held = row.get("receiver")
+            inner = () if held is None else self._index.producers.get((method, int(held)), ())
+            site = (method, min(inner)) if inner else None
+        if site is not None and self._runs_coroutines(site):
+            # The call runs `async def`s (U9): each already gives its written return, the
+            # awaited value, so `await` reads nothing further.
+            return reached
+        return tuple((path, one) for path, answer in reached for one in self._awaited(row, answer))
+
+    def _runs_coroutines(self, site: tuple[str, int]) -> bool:
+        """Whether every callee of the call `site` is written `async def` (U9)."""
+        self._depends((READ_CALLEES, site))
+        callees = self._index.callees.get(site, ())
+        return bool(callees) and all(callee in self._index.coroutines for callee in callees)
+
+    def _awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
+        """What `await` gives on `answer`, from written signatures only (U8): what the
+        class's `__await__`, found through its lookup order and headers, writes its
+        `Generator` to return (`typing.Awaitable[X]`'s and `Coroutine[..., X]`'s is their
+        `X`), its type variables filled by the answer's type arguments. Never the awaitable
+        class itself: where no such type is written, no type (`not_readable`). A class that defines no
+        `__await__` is what the `async def` that gave it writes it returns (the facts'
+        reading of `async def`): it stays, as does a class whose order is not read."""
+        owner = bound_owner(answer)
+        if answer.kind != LITERAL or owner is None or answer.class_object:
+            return (answer,)
+        if _awaitable(self._index, owner) is not True:
+            return (answer,)
+        return self._declared_answers(
+            {**row, "name": _AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
+        ) or (_unresolved(NOT_READABLE),)
+
+    def _produced(
         self, method: str, value: int, trail: _Trail, frames: "_Frames"
     ) -> tuple[_Reached, ...]:
         """Where a value in `method` came from.
@@ -6639,10 +6078,16 @@ class _Walk:
                         entered = True
                         inner = frames + ((callee, (method, ordinal)),)
                         for ran in self._ran(entry, callee, merged, inner, returned=True):
+                            read = self._entry(
+                                entry, callee, (_RETURN_OF, callee, return_ordinal), ran, inner
+                            )
+                            # The value called IS that `def`'s function, so its written return
+                            # is the call's type (A4), unless a value model's wrapper stands
+                            # for it (`result_calls`: `contextmanager`'s call is the manager).
                             reached.extend(
-                                self._entry(
-                                    entry, callee, (_RETURN_OF, callee, return_ordinal), ran, inner
-                                )
+                                read
+                                if self._wrapped(path)
+                                else self._typed_returns(read, site, callee, through_value=True)
                             )
                 if not entered:
                     # A body that states no return this path can enter (none written, or every
@@ -6651,8 +6096,19 @@ class _Walk:
                 continue
             owner = bound_owner(answer)
             if owner is not None and row["name"] == _CALL and answer.class_object:
-                # Calling a class constructs it (ruling R37): an instance of that class.
-                reached.append((path, Answer(kind=LITERAL, value=owner, literal_kind=SYMBOL)))
+                # Calling a class constructs it (ruling R37): an instance of that class, as
+                # declared as the class was (`type[X]`, A11).
+                reached.append(
+                    (
+                        path,
+                        Answer(
+                            kind=LITERAL,
+                            value=owner,
+                            literal_kind=SYMBOL,
+                            declared=answer.declared,
+                        ),
+                    )
+                )
                 continue
             if owner is None or dispatch is None:
                 reached.append(
@@ -6683,10 +6139,11 @@ class _Walk:
                                 site,
                                 callee,
                                 owner,
+                                arguments=answer.arguments,
                             )
                         )
             if not found:
-                declared = self._declared_answers(row, owner, None)
+                declared = self._declared_answers(row, owner, None, arguments=answer.arguments)
                 if declared:
                     reached.extend((path, answer) for answer in declared)
                     continue
@@ -6725,34 +6182,87 @@ class _Walk:
             )
         return (Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, declared=True),)
 
+    def _wrapped(self, path: _Trail) -> bool:
+        """Whether `path` read its function value through a call a value model states runs
+        its argument (`result_calls`): the value stands for a wrapper, not the `def`."""
+        for step in path:
+            if step.context[0] != _PASSED:
+                continue
+            row = self._index.sites.get((str(step.context[1]), int(str(step.context[2]))))
+            stated = None if row is None else self._index.stated_of(row)
+            if stated is not None and stated[0] == _RESULT_CALLS:
+                return True
+        return False
+
     def _typed_returns(
         self,
         reached: tuple[_Reached, ...],
         site: tuple[str, int],
         callee: str,
         owner: str | None = None,
+        *,
+        through_value: bool = False,
+        arguments: tuple[str, ...] = (),
     ) -> tuple[_Reached, ...]:
         """For the type reader, each return path of `callee` the body answers with no type
         answered instead with the type the method declares (`_declared_answers`), an
         `external` path too (ruled 2026-12-02: a written return is the result's type): the
         body's own answer stays wherever it names a type, a function or `None`. Every other reader
-        gets `reached` as it is. Only a call that names the method takes its declaration: a
-        `__call__` that reaches a function's body through a value (a wrapper a decorator made,
-        ruling R29) gives what the wrapper returns, which the function does not declare."""
+        gets `reached` as it is. A call that names the method takes its declaration; so does a
+        `__call__` that reaches the function's body through a value (`through_value`, A4: the
+        value called is that `def`'s function, ruling R29): a wrapper a decorator made is the
+        wrapper's `def`, whose own written return applies. `arguments` are the receiver's type
+        arguments (A12, `_mapped`)."""
         if not self._declared_types:
             return reached
         row = self._index.sites.get(site)
-        if row is None or str(row["name"]) != method_name(bare_descriptor(callee)):
+        if row is None or (
+            not through_value and str(row["name"]) != method_name(bare_descriptor(callee))
+        ):
             return reached
         found: list[_Reached] = []
+        named = owner if owner is not None else row.get("owner")
+        once: list[tuple[Answer, ...]] = []
+
+        def written() -> tuple[Answer, ...]:
+            # The written return is one answer for every path: asked once (review 2).
+            if not once:
+                once.append(
+                    self._declared_answers(
+                        row,
+                        None if named is None else str(named),
+                        bare_descriptor(callee),
+                        callee,
+                        arguments=arguments,
+                    )
+                )
+            return once[0]
+
         for path, answer in reached:
-            if answer.kind != UNRESOLVED:
+            # A `None` the body gives where the written return admits no `None` (ruling R21:
+            # a written return is the type, `-> PublisherClient` over a field that is `None`
+            # until a test fills it) is answered with the type, as an open path is. Only the
+            # `None` arm of a name written under a test: a `None` handed in and returned under
+            # a test (`if t is not None: return t`) stays, as R21 does not cover it (cost:
+            # the type a library writes there opens every class under it).
+            if answer.declared and bound_owner(answer) is not None:
+                # Two written types hold for the result, the type a declaration in the body
+                # gives (`for p in self.prices` over `Sequence[Price]`) and the function's
+                # written return: where the return names subclasses of it (a `TypeIs` test
+                # chose them, `-> SeatPrice | None`), those are the result (fix round 2).
+                narrower = _narrower(self._index, answer, written())
+                if narrower:
+                    found.extend((path, one) for one in narrower)
+                    continue
+            if answer.kind != UNRESOLVED and not (
+                answer.kind == ABSENT
+                and answer.null
+                and _an_arm_of_a_write(path, callee)
+                and _admits_no_none(self._index, callee)
+            ):
                 found.append((path, answer))
                 continue
-            named = owner if owner is not None else row.get("owner")
-            declared = self._declared_answers(
-                row, None if named is None else str(named), bare_descriptor(callee)
-            )
+            declared = written()
             # A written return is the result's type for the owner of a call (ruled
             # 2026-12-02): it replaces the open path, `external` included.
             if declared:
@@ -6762,20 +6272,32 @@ class _Walk:
         return tuple(found)
 
     def _declared_answers(
-        self, row: Mapping[str, Any], owner: str | None, body: str | None
+        self,
+        row: Mapping[str, Any],
+        owner: str | None,
+        body: str | None,
+        callee: str | None = None,
+        *,
+        arguments: tuple[str, ...] = (),
     ) -> tuple[Answer, ...]:
         """The types a call's result is DECLARED to be, for the type reader: what `body`
-        (the method a return path came from) declares, else what the method the call names
-        on `owner` declares (its lookup order's first declaration). One answer per class of a
-        written union; none where the type names no class: `Any`, the root type, `None`, a
-        type variable left unfilled, a type the file did not name."""
+        (the method a return path came from, `callee` with its coordinates) declares, its
+        own type variables filled by the call's arguments (`_solved`), else what the method
+        the call names on `owner` declares (its lookup order's first declaration). One answer
+        per class of a written union; none where the type names no class: `Any`, the root
+        type, `None`, a type variable left unfilled, a type the file did not name. The class's
+        own type variables are filled by the receiver's type `arguments` (A12, `_mapped`); a
+        library method written as overloads that return different types takes the one the
+        call's arguments choose (`_overload`)."""
         dispatch = self._index.dispatch
         if not self._declared_types or dispatch is None:
             return ()
         name = str(row["name"])
         written = None if body is None else self._index.declared_returns.get(body)
         if written is not None and body is not None and owner is not None:
-            written = self._mapped(written, owner, owner_of(body))
+            written = _mapped(self._index, written, owner, owner_of(body), arguments)
+        if written is not None and callee is not None:
+            written = _solved(self._index, written, row, callee)
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
             if declaring is not None:
@@ -6789,21 +6311,50 @@ class _Walk:
                 if listed is None:
                     return ()
                 declaring, name = listed
-                written = self._index.function_returns.get(listed)
+                written = self._index.function_returns.get(listed) or _overload(
+                    self._index, listed, row
+                )
             body = method_descriptor(declaring, name, str(row["descriptor"]))
             if written is not None:
-                written = self._mapped(written, owner, declaring)
+                written = _mapped(self._index, written, owner, declaring, arguments)
         if written is None or body is None:
             return ()
+        held = written.get("arguments") or []
+        if (name == _ANEXT and written.get("symbol") in AWAITABLES and held) or (
+            name == _AWAIT and written.get("symbol") == GENERATOR and len(held) == 3
+        ):
+            # `async for` awaits what `__anext__` returns: the element is the awaited type,
+            # as the scanner reads the step (`calls._await_type`); `await` gives what
+            # `__await__`'s generator returns, its last argument (U8, `_awaited`).
+            written = held[-1]
         decorated = f"{owner_of(body)}{name}."
         if decorated in self._index.static_fields and not self._keeps_type(decorated):
             # A decorated name holds what its decorators made (`f = dec(f)`, design
             # 2026-11-06-reading-decorators §3e): its call is that value's, which the
-            # function's own declaration does not describe.
-            return ()
+            # function's own declaration does not describe. The type the decorators' written
+            # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
+            # call is that type's `__call__`.
+            held = self._index.declared_fields.get(decorated)
+            if held is None or name == _CALL:
+                return ()
+            return tuple(
+                one
+                for member, of_class, given in declared_classes_of(self._index, held)
+                if not of_class
+                for one in self._declared_answers(
+                    {**row, "name": _CALL}, member, None, arguments=given
+                )
+            )
         return tuple(
-            Answer(kind=LITERAL, value=member, literal_kind=SYMBOL, declared=True)
-            for member in declared_classes_of(self._index, written)
+            Answer(
+                kind=LITERAL,
+                value=member,
+                literal_kind=SYMBOL,
+                declared=True,
+                class_object=of_class,
+                arguments=given,
+            )
+            for member, of_class, given in declared_classes_of(self._index, written)
         )
 
     def _listed(self, owner: str, name: str) -> tuple[str, str] | None:
@@ -6830,17 +6381,28 @@ class _Walk:
 
     def _keeps_type(self, decorated: str) -> bool:
         """Whether every write of the decorated name `decorated` is a decorator call whose
-        decorator is written to return the type of what it takes (`def d[F](f: F) -> F`,
-        ruled 2026-12-02), applied to the function or to another such call: the function's
-        own declaration still describes the name's call."""
+        decorator's written signature, its type variables filled by what it takes (ruled
+        2026-12-02; `type_solving`), gives a callable whose call gives what the function
+        declares (`def d[F](f: F) -> F`, `def d[**P, T](f: Callable[P, T]) -> Callable[P,
+        T]`, a factory's `singleton(key)(f)` returning such a `d`), applied to the function or
+        to another such call: the function's own declaration still describes the name's
+        call."""
         if self._index.writers.get(decorated) or self._index.constants.get(decorated):
             return False
         produced = self._index.produced.get(decorated, ())
         return bool(produced) and all(
-            self._keeping_call(writer, entry) for writer, entry in produced
+            self._kept_return(writer, entry) is not None for writer, entry in produced
         )
 
-    def _keeping_call(self, method: str, entry: Mapping[str, Any]) -> bool:
+    def _kept_return(self, method: str, entry: Mapping[str, Any]) -> Mapping[str, Any] | None:
+        """What a call of the value `entry` gives where every decorator call that made it
+        keeps it: a function's written return, or what a decorator call on a value that
+        keeps one gives, where its written signature gives the same. None for anything
+        else."""
+        if entry.get("kind") == "lambda":
+            return self._index.declared_returns.get(bare_descriptor(str(entry.get("symbol"))))
+        if entry.get("kind") != UNRESOLVED:
+            return None
         source = entry.get("source")
         ordinals = () if source is None else self._index.producers.get((method, int(source)), ())
         site = None if not ordinals else self._index.sites.get((method, min(ordinals)))
@@ -6849,22 +6411,34 @@ class _Walk:
         callees = () if site is None else self._index.callees.get((method, min(ordinals)), ())
         arguments = [] if site is None else site.get("arguments") or []
         if not callees or len(arguments) != 1:
-            return False
+            return None
+        (argument,) = arguments
+        given = self._kept_return(method, argument)
+        if given is None:
+            return None
+        taken = TypeRef(symbol=CALLABLE_TYPE, arguments=[TypeRef.model_validate(given)])
         for callee in callees:
             written = self._index.declared_returns.get(bare_descriptor(callee))
-            taken = self._index.declared_parameters.get((callee, 0))
-            variable = None if written is None else written.get("symbol")
-            if (
-                not isinstance(variable, str)
-                or is_type_descriptor(variable)
-                or taken is None
-                or taken.get("symbol") != variable
-            ):
-                return False
-        (argument,) = arguments
-        return argument.get("kind") == "lambda" or (
-            argument.get("kind") == UNRESOLVED and self._keeping_call(method, argument)
-        )
+            parameter = self._index.declared_parameters.get((callee, 0))
+            if written is None or parameter is None:
+                return None
+            solved = {
+                name: typed.model_dump(exclude_none=True)
+                for name, typed in solve_type_variables(
+                    [TypeRef.model_validate(parameter)], [taken]
+                ).items()
+            }
+            # The decorator's result, and what calling it gives: a callable's last argument.
+            made = _substituted(written, solved)
+            held = made.get("arguments") or []
+            gives = (
+                _substituted(held[-1], solved)
+                if made.get("symbol") in CALLABLE_TYPES and held
+                else None
+            )
+            if gives is None or not _same_type(gives, given):
+                return None
+        return given
 
     def _through_receiver(
         self, site: tuple[str, int], trail: _Trail, frames: "_Frames"
@@ -7568,7 +7142,9 @@ class _Walk:
         # on every type of the read's namespace (ruling R33), one answer per class. A write
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
-        declared = self._declared_field(namespace)
+        declared = self._declared_field(
+            namespace, bool(written_ones) and not self._class_body_only(written_ones)
+        )
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
         if not written_ones:
@@ -7578,11 +7154,7 @@ class _Walk:
             # file importing it reads it as a field, which nothing writes because the `def` is
             # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
             # function of the name, as a `lambda` entry names its body.
-            named_functions = (
-                self._index.named_functions.get(_named(bare_descriptor(symbol)), ())
-                if self._functions
-                else ()
-            )
+            named_functions = self._bound_functions(symbol) if self._functions else ()
             if named_functions:
                 return tuple(
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
@@ -7610,65 +7182,26 @@ class _Walk:
         ):
             reached = self._through_descriptors(written_ones, reached)
         if declared:
+            # For the owner of a call the written type IS the type (ruled 2026-12-02): it
+            # replaces a write by code nothing scanned too, as a written return does, and
+            # fills the type arguments a written value leaves open (`_narrower`: `XS: list[A]
+            # = [A(), B()]` is a `list[A]`). Not a narrower class: the declarations are those
+            # of the whole namespace, and a subclass's (`processor: GoveeProcessor`) is no
+            # type of the base class's objects.
             reached = [
                 typed
                 for path, answer in reached
                 for typed in (
                     [(path, one) for one in declared]
-                    + ([(path, answer)] if answer.reason == EXTERNAL else [])
                     if answer.kind == UNRESOLVED
-                    else [(path, answer)]
+                    else [
+                        (path, one)
+                        for one in _narrower(self._index, answer, declared, subclasses=False)
+                    ]
+                    or [(path, answer)]
                 )
             ]
         return self._distinct(reached)
-
-    def _mapped(
-        self, written: Mapping[str, Any], owner: str, declaring: str | None
-    ) -> Mapping[str, Any] | None:
-        """`written`, declared on `declaring`, as it reads on an `owner`: each type variable
-        of `declaring` replaced by what `owner`'s written parents give it (`_mapping`). None
-        where two parents give one variable two types: no one answer."""
-        own: dict[str, Mapping[str, Any]] = {_SELF: {"symbol": owner}}
-        if declaring is None or declaring == owner:
-            return _substituted(written, own)
-        mappings = self._mapping(owner)
-        if mappings is None:
-            return None
-        return _substituted(written, {**(mappings.get(declaring) or {}), **own})
-
-    def _mapping(self, owner: str) -> dict[str, dict[str, Mapping[str, Any]]] | None:
-        """What each generic ancestor of `owner`'s type parameters are on an `owner`, by
-        the typing specification: a written parent `RepositoryBase[Product]` gives
-        `RepositoryBase`'s parameters its arguments by position, read through the mapping of
-        the class that writes it, up every parent with type arguments. None where two paths
-        give one class different arguments."""
-        memo = self._index.mappings
-        if owner in memo:
-            return memo[owner]
-        found: dict[str, dict[str, Mapping[str, Any]]] = {owner: {}}
-        pending = [owner]
-        conflict = False
-        while pending and not conflict:
-            current = pending.pop(0)
-            for base in self._index.generic_bases.get(current, ()):
-                parent = bare_descriptor(str(base.get("symbol")))
-                parameters = self._index.class_parameters.get(parent, ())
-                arguments = [
-                    _substituted(a, found[current])
-                    for a in base.get("arguments") or []
-                    if isinstance(a, Mapping)
-                ]
-                if not parameters or len(parameters) != len(arguments):
-                    continue
-                given = dict(zip(parameters, arguments, strict=True))
-                if parent in found and found[parent] != given:
-                    conflict = True
-                    break
-                if parent not in found:
-                    found[parent] = given
-                    pending.append(parent)
-        memo[owner] = None if conflict else found
-        return memo[owner]
 
     def _open_filled(
         self, method: str, index: int, trail: _Trail, reached: tuple[_Reached, ...]
@@ -7692,8 +7225,15 @@ class _Walk:
         if not any(answer.kind == UNRESOLVED and answer.reason != ESCAPES for _, answer in reached):
             return reached
         declared = tuple(
-            Answer(kind=LITERAL, value=member, literal_kind=SYMBOL, declared=True)
-            for member in declared_classes_of(self._index, written)
+            Answer(
+                kind=LITERAL,
+                value=member,
+                literal_kind=SYMBOL,
+                declared=True,
+                class_object=of_class,
+                arguments=given,
+            )
+            for member, of_class, given in declared_classes_of(self._index, written)
         )
         if not declared:
             return reached
@@ -7726,7 +7266,7 @@ class _Walk:
                 and isinstance(answer.value, str)
                 else None
             )
-            descriptor = None if held is None else self._descriptor_of(held)
+            descriptor = None if held is None else _descriptor_of(self._index, held)
             if descriptor is None:
                 found.append((path, answer))
                 continue
@@ -7739,14 +7279,27 @@ class _Walk:
             if not classes and takes_callable and written is not None:
                 wrapped = self._wrapped_return(written_ones)
                 classes = () if wrapped is None else declared_classes_of(self._index, wrapped)
-            if any(self._descriptor_of(one) is not None for one in classes):
+            if any(
+                not of_class and _descriptor_of(self._index, one) is not None
+                for one, of_class, _ in classes
+            ):
                 # What `__get__` gives is a descriptor in turn, whose own read is another
                 # lookup's: not this value.
                 classes = ()
             if classes:
                 found.extend(
-                    (path, Answer(kind=LITERAL, value=one, literal_kind=SYMBOL, declared=True))
-                    for one in classes
+                    (
+                        path,
+                        Answer(
+                            kind=LITERAL,
+                            value=one,
+                            literal_kind=SYMBOL,
+                            declared=True,
+                            class_object=of_class,
+                            arguments=given,
+                        ),
+                    )
+                    for one, of_class, given in classes
                 )
             else:
                 found.append((path, _unresolved(NOT_READABLE)))
@@ -7768,24 +7321,6 @@ class _Walk:
             ):
                 return False
         return True
-
-    def _descriptor_of(self, held: str) -> tuple[Mapping[str, Any] | None, bool] | None:
-        """The `__get__` of `held`'s nearest ancestor declaring one (`held` first), None where
-        none does."""
-        dispatch = self._index.dispatch
-        seen: set[str] = set()
-        pending = [held]
-        while pending:
-            current = pending.pop(0)
-            if current in seen:
-                continue
-            seen.add(current)
-            descriptor = self._index.descriptors.get(current)
-            if descriptor is not None:
-                return descriptor
-            if dispatch is not None:
-                pending.extend(parent for parent, _, _ in dispatch.ancestors.get(current, []))
-        return None
 
     def _wrapped_return(self, written_ones: list[str]) -> Mapping[str, Any] | None:
         """What the function a decorator wraps is written to return: through each call-result
@@ -7835,40 +7370,48 @@ class _Walk:
                 return site
         return None
 
-    def _plain_attribute(self, declared: str) -> bool:
-        """Whether reading an attribute declared `declared` gives a `declared`: its class is
-        one of the module, every type of its lookup order was read, and none defines
-        `__get__`. A descriptor's read runs `__get__` (SQLAlchemy's `Mapped[T]` gives a
-        `T`), and a library class's methods are not read here, so it may be one."""
-        dispatch = self._index.dispatch
-        if dispatch is None or declared not in dispatch.scanned:
-            return False
-        if dispatch.order_boundary(declared) is not None:
-            return False
-        return not any(
-            _GET in dispatch.declared_names.get(type_, ())
-            for type_ in dispatch.lookup_order(declared)
-        )
-
-    def _declared_field(self, namespace: tuple[str, ...]) -> tuple[Answer, ...]:
+    def _declared_field(
+        self, namespace: tuple[str, ...], on_instance: bool = False
+    ) -> tuple[Answer, ...]:
         """The classes the fields of `namespace` are declared to hold, for the type reader:
         each declaration's class, or each class of its union. None where the reader is
         another, no field of it is declared, or one declaration names no class (`Any`, a
-        type variable, a type the file did not name): the list would not be closed."""
+        type variable, a type the file did not name): the list would not be closed.
+        `on_instance`: a method writes the attribute, so the object an instance holds is read
+        as itself (`_class_body_only`, review R2-2) and only a class known to define `__get__`
+        (`_descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
+        else every class is held to `_plain_attribute`."""
         if not self._declared_types or not self._index.declared_fields:
             return ()
-        found: dict[str, None] = {}
+        found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
+        declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
         for one in namespace:
             written = self._index.declared_fields.get(one)
-            if written is None:
+            if written is None or member_name(one) in declared_names.get(owner_of(one) or "", ()):
+                # A decorated name's type (`f = dec(f)`, U4) answers its call
+                # (`_declared_answers`), not a read of it: a `@property` reads its getter.
                 continue
             members = declared_classes_of(self._index, written)
-            if not members or not all(self._plain_attribute(member) for member in members):
+            # A class object read off an attribute is the class: its own `__get__` runs only
+            # for an object of it.
+            if not members or not all(
+                of_class
+                or _plain_attribute(self._index, member)
+                or (on_instance and _descriptor_of(self._index, member) is None)
+                for member, of_class, _ in members
+            ):
                 return ()
             found.update(dict.fromkeys(members))
         return tuple(
-            Answer(kind=LITERAL, value=member, literal_kind=SYMBOL, declared=True)
-            for member in found
+            Answer(
+                kind=LITERAL,
+                value=member,
+                literal_kind=SYMBOL,
+                declared=True,
+                class_object=of_class,
+                arguments=given,
+            )
+            for member, of_class, given in found
         )
 
     def _attribute(
@@ -7955,8 +7498,8 @@ class _Walk:
     def _class_values(self, name: str, own: frozenset[str]) -> frozenset[str]:
         """The classes whose class attribute `name` an object of one of `own` reads (Python's
         rule): for each class, the first in its lookup order whose body writes `name`, unless a
-        constructor that runs on its objects writes `name` on the object under no test, which
-        then shadows every class attribute."""
+        constructor that runs on its objects writes `name` on the object on every path (under no
+        test, or in both arms of one, `_covers`), which then shadows every class attribute."""
         key = (name, own)
         found = self._index.class_values.get(key)
         if found is not None:
@@ -7979,8 +7522,7 @@ class _Walk:
 
     def _shadowed(self, type_: str, name: str) -> bool:
         """Whether every object of `type_` holds `name` itself: the constructor its lookup
-        order runs, or one that constructor's `super().__init__(...)` runs (each under no test),
-        writes it."""
+        order runs, or one that constructor's `super().__init__(...)` runs (each on every path: under no test or in both arms of one), writes it."""
         seen: set[str] = set()
         current: str | None = self._constructor_of(type_)
         while current is not None and current not in seen:
@@ -8102,6 +7644,33 @@ class _Walk:
         self._index.namespaces[symbol] = found
         return found
 
+    def _bound_functions(self, symbol: str) -> tuple[str, ...]:
+        """The functions a read of `symbol` that nothing writes names: the `def` the name binds
+        on its class and, on each subtype, the first class of its lookup order that defines it
+        (an object read as the class may be any subtype, so a handler runs the override, as a
+        method reference on a declared type does). The name alone where no class is read."""
+        cached = self._index.bound_functions.get(symbol)
+        if cached is not None:
+            return cached
+        bare = bare_descriptor(symbol)
+        found = self._index.named_functions
+        dispatch = self._index.dispatch
+        owner, name = _named(bare)
+        if (
+            dispatch is None
+            or dispatch.lookup != "c3"
+            or not (owner in dispatch.ancestors or owner in dispatch.subtypes)
+        ):
+            return found.get((owner, name), ())
+        methods: dict[str, None] = {}
+        for type_ in (owner, *dispatch.subtypes.get(owner, ())):
+            for each in dispatch.lookup_order(type_):
+                if (each, name) in found:
+                    methods.update(dict.fromkeys(found[(each, name)]))
+                    break
+        self._index.bound_functions[symbol] = answer = tuple(methods)
+        return answer
+
     def _named_type(self, symbol: str) -> str | None:
         """The type a binding nothing writes IS, where it is one (spec 2026-11-06 §3b): a
         name a file imports from another and uses as a value is read as that module's field
@@ -8127,7 +7696,13 @@ class _Walk:
         read off a database row is a default, never the row's value.
 
         Read for an object every path to which is from outside (`_binding`'s `unseen`), and
-        for each such path to an object that other paths place (`_object_writes`)."""
+        for each such path to an object that other paths place (`_object_writes`).
+
+        For the type reader, a dropped parameter write answers the classes its parameter is
+        written to hold, `declared` (A8; the written type is the type, ruled 2026-12-02): a
+        type written on the parameter holds for every object the call builds or sets, so
+        "nothing ties that object to this one" does not apply to it. `external` stands beside
+        only where some dropped write gives no written class."""
         written = self._index.writers.get(symbol, ())
         constants = self._index.constants.get(symbol, ())
         produced = self._index.produced.get(symbol, ())
@@ -8137,16 +7712,38 @@ class _Walk:
         kept_produced = tuple(
             (writer, entry) for writer, entry in produced if _constructs(writer, symbol)
         )
-        overwritten = bool(
-            written or len(kept_constants) < len(constants) or len(kept_produced) < len(produced)
-        )
+        open_drop = len(kept_constants) < len(constants) or len(kept_produced) < len(produced)
+        declared: dict[Answer, None] = {}
+        for method, index in written:
+            given = self._index.declared_parameters.get((method, index))
+            classes = (
+                declared_classes_of(self._index, given)
+                if self._declared_types and given is not None
+                else ()
+            )
+            open_drop = open_drop or not classes
+            declared.update(
+                (
+                    Answer(
+                        kind=LITERAL,
+                        value=one,
+                        literal_kind=SYMBOL,
+                        declared=True,
+                        class_object=of_class,
+                        arguments=given,
+                    ),
+                    None,
+                )
+                for one, of_class, given in classes
+            )
         kept = self._binding_writes((), kept_constants, kept_produced, symbol, trail, frames)
-        if not overwritten:
+        if not open_drop and not declared:
             return kept
         return tuple(
             dict.fromkeys(
-                [(path, replace(answer, inexact=True)) for path, answer in kept]
-                + [(trail, _unresolved(EXTERNAL))]
+                [(path, replace(answer, inexact=open_drop)) for path, answer in kept]
+                + [(trail, answer) for answer in declared]
+                + ([(trail, _unresolved(EXTERNAL))] if open_drop else [])
             )
         )
 
@@ -8283,23 +7880,9 @@ class _Walk:
         guards = entry.get(_GUARDS)
         if guards is None or method is None:
             return [trail]
-        # Cost (GUIDELINES §8.7, measured on weblate: resolve 21 s to 35 s without this): a
-        # WRITE is decided only where its name is read on the shared upward path (the empty
-        # path, `_joined_upward`: a module name, a static field). A field read on an object
-        # is read per path, and its test would be joined onto each: there the test stays not
-        # decided, as before (OI-563). The test of a write is read in no frame unless the
-        # walk descended into the writing method itself: a name is read under many frame
-        # stacks, and the callers' paths are worked out once (`_suffixes`) and joined to the
-        # reader's by the coherence rule.
-        if not returned and trail:
-            return [trail]
-        if not returned and self._frame_in(frames, method) is None:
-            if not self._may_decide(str(guards), method):
-                return [trail]
-            frames = ()
-        ran = self._tested(str(guards), method, trail, frames)
         if not returned:
-            return [path for path, _ in ran]
+            return [path for path, _ in self._ran_kept(entry, method, trail, frames)]
+        ran = self._tested(str(guards), method, trail, frames)
         # A value read through a `return` under tests not decided is read only where they
         # hold: the path names the return's method and those tests, as a write under a test
         # is named (`Path.written_under`), for the reader to give its row the condition.
@@ -8314,6 +7897,31 @@ class _Walk:
             step = _Step((_WRITTEN_UNDER, method, still), f"{method} returned under a test")
             found.append(path if not kept or step in path else (*path, step))
         return found
+
+    def _ran_kept(
+        self, entry: Mapping[str, Any], method: str | None, trail: _Trail, frames: "_Frames"
+    ) -> list[tuple[_Trail, tuple[int, ...]]]:
+        """`_ran` of a write, each path with the positions of the write's tests not decided on
+        it (`_tested`): every position where nothing is decided."""
+        guards = entry.get(_GUARDS)
+        if guards is None or method is None:
+            return [(trail, ())]
+        every = tuple(range(len(_guards(str(guards)))))
+        # Cost (GUIDELINES §8.7, measured on weblate: resolve 21 s to 35 s without this): a
+        # WRITE is decided only where its name is read on the shared upward path (the empty
+        # path, `_joined_upward`: a module name, a static field). A field read on an object
+        # is read per path, and its test would be joined onto each: there the test stays not
+        # decided, as before (OI-563). The test of a write is read in no frame unless the
+        # walk descended into the writing method itself: a name is read under many frame
+        # stacks, and the callers' paths are worked out once (`_suffixes`) and joined to the
+        # reader's by the coherence rule.
+        if trail:
+            return [(trail, every)]
+        if self._frame_in(frames, method) is None:
+            if not self._may_decide(str(guards), method):
+                return [(trail, every)]
+            frames = ()
+        return self._tested(str(guards), method, trail, frames)
 
     def _binding_writes(
         self,
@@ -8345,17 +7953,100 @@ class _Walk:
             # (OI-222's answer), never nothing.
             return own_paths if own_paths or not found else [(trail, _unresolved(EXTERNAL))]
 
-        for writer, entry, ran in (
-            (by, held, ran)
+        # Built when a write under a test not decided first needs them (cost, GUIDELINES §8.7:
+        # most reads meet no such write): the arms the writes of this name are under,
+        # `(writer, test, holds)`, and the methods that write the name under no test, its
+        # value not read from the name itself. A write whose test is not decided on its path
+        # is one of two values (ruling R17, `narrowed`) where the same method writes the name
+        # under the other arm of that test, or writes it under no test (or, for a
+        # constructor, the class body does): `_replaced` reads that plain write where the
+        # test goes the other way.
+        sets: list[tuple[set[tuple[str | None, str, bool]], set[str]]] = []
+
+        def written_sets() -> tuple[set[tuple[str | None, str, bool]], set[str]]:
+            if not sets:
+                under = [
+                    *((by, held.get(_GUARDS)) for by, held in (*constants, *produced)),
+                    *(
+                        (method, self._index.writers_under.get((symbol, method, index)))
+                        for method, index in written
+                    ),
+                ]
+                arms = {
+                    (by, str(guard.get("test")), bool(guard.get("holds")))
+                    for by, guards in under
+                    if guards is not None
+                    for guard in _guards(str(guards))
+                }
+                plain = {
+                    by
+                    for by, held in (*constants, *produced)
+                    if by is not None
+                    and held.get(_GUARDS) is None
+                    and symbol not in json.dumps(held, default=str)
+                } | {
+                    method
+                    for method, index in written
+                    if self._index.writers_under.get((symbol, method, index)) is None
+                }
+                sets.append((arms, plain))
+            return sets[0]
+
+        def replaces(by: str | None) -> bool:
+            return by is not None and any(
+                each == by
+                or (
+                    CLASS_BODY in each
+                    and method_name(bare_descriptor(by)) == _INIT
+                    and owner_of(bare_descriptor(by)) == owner_of(bare_descriptor(each))
+                )
+                for each in written_sets()[1]
+            )
+
+        # The writes that can replace a plain write of the name (`_replaced`): the writes of
+        # a value or a call, and each parameter write under a test of its own body.
+        replacing = (
+            *produced,
+            *(
+                (method, {"kind": "parameter", "value": index, _GUARDS: under})
+                for method, index in written
+                if (under := self._index.writers_under.get((symbol, method, index))) is not None
+            ),
+        )
+
+        def one_of_two(
+            found: "Sequence[_Reached]",
+            by: str | None,
+            guards: object,
+            kept: tuple[int, ...],
+            value: Mapping[str, Any] | None = None,
+        ) -> "list[_Reached]":
+            if guards is None or not kept:
+                return list(found)
+            tests = _guards(str(guards))
+            arms = written_sets()[0]
+            if any(
+                (by, str(tests[at].get("test")), not bool(tests[at].get("holds"))) in arms
+                for at in kept
+            ) or (replaces(by) and (value is None or symbol not in json.dumps(value, default=str))):
+                return _narrowed(found)
+            return list(found)
+
+        for writer, entry, ran, undecided in (
+            (by, held, ran, undecided)
             for by, held in constants
             # A write under a test decided false on a path gives nothing on it (`_ran`).
-            for ran in self._ran(held, by, trail, frames)
+            for ran, undecided in self._ran_kept(held, by, trail, frames)
         ):
+            mark = len(reached)
             # The write under its tests, where it runs under any (`_under`).
             here = _under(ran, symbol, writer, entry)
-            replaced = self._replaced(here, symbol, writer, entry, constants, produced, frames)
+            replaced, flipped = self._replaced(
+                here, symbol, writer, entry, constants, replacing, frames
+            )
             if replaced is None:
                 continue  # replaced in both arms of one test: read on no path
+            # `flipped`: read where a write under a test not decided goes the other way.
             here = replaced
             # **A CONSTANT write needs no crossing** (`OI-138` cause 2): the value is in the
             # fact, so the answer is that literal on the path already travelled.
@@ -8408,8 +8099,14 @@ class _Walk:
                 ):
                     reached.append((here, _unresolved(ESCAPES)))
                     continue
-                held = on_own(
-                    self._entry(entry, writer, (_BINDING, symbol, writer), here, frames), writer
+                held = _taken(
+                    on_own(
+                        self._entry(entry, writer, (_BINDING, symbol, writer), here, frames),
+                        writer,
+                    ),
+                    entry.get(_GUARDS),
+                    entry,
+                    here,
                 )
                 # Only the members of a list it names are exempt from the path cap: the
                 # other name's alternative writes are alternatives here too (OI-517).
@@ -8447,35 +8144,92 @@ class _Walk:
                 # not count against the path cap (ruled 2026-11-23).
                 members += len(held)
                 reached.extend(held)
+            elif (
+                entry.get("kind") == "null"
+                and self._declared_types
+                and (entry.get(_GUARDS) is not None or flipped)
+            ):
+                # For the type reader a `None` written is `None` on this path, the value a
+                # receiver path ends at (ruling R18 (c): a known value, not an open path).
+                reached.append((here, Answer(kind=ABSENT, null=True)))
             else:
                 reached.append((here, _unresolved(NOT_READABLE)))
+            reached[mark:] = (
+                _narrowed(reached[mark:])
+                if flipped
+                else one_of_two(
+                    reached[mark:],
+                    writer,
+                    entry.get(_GUARDS),
+                    _others(entry.get(_GUARDS), entry, undecided),
+                    entry,
+                )
+            )
         for method, index in written:
             if len(reached) - members > PATH_CAP:
                 return _only(trail, _unresolved(NON_ENUMERABLE))
-            reached.extend(
-                on_own(self._resolve((_PARAMETER, method, index), trail, frames), method)
-            )
+            # A parameter written under a test of its own body is read where the test goes
+            # that way: a test decided the other way gives nothing on its path, one not
+            # decided is named on it, as a write of a value is (`_ran`, `_under`).
+            under = self._index.writers_under.get((symbol, method, index))
+            for ran, undecided in (
+                [(trail, ())]
+                if under is None
+                else self._ran_kept({_GUARDS: under}, method, trail, frames)
+            ):
+                here = ran if under is None else _under(ran, symbol, method, {_GUARDS: under})
+                # A plain parameter write its method writes again under a test (`self.url =
+                # base`, `if debug: self.url = LOCAL`) is read where that test goes the other
+                # way (`_replaced`), one of two values where it is not decided.
+                flipped = False
+                if under is None:
+                    replaced, flipped = self._replaced(
+                        here,
+                        symbol,
+                        method,
+                        {"kind": "parameter", "value": index},
+                        constants,
+                        replacing,
+                        frames,
+                    )
+                    if replaced is None:
+                        continue
+                    here = replaced
+                found_here = one_of_two(
+                    _taken(
+                        on_own(self._resolve((_PARAMETER, method, index), here, frames), method),
+                        under,
+                        {"kind": "parameter", "value": index},
+                        here,
+                    ),
+                    method,
+                    under,
+                    _others(under, {"kind": "parameter", "value": index}, undecided),
+                )
+                reached.extend(_narrowed(found_here) if flipped else found_here)
         for method, entry in produced:
             # The origin names the write and has no ordinal, so `_through`'s `escapes` window
             # is the whole of the writing method after the call: a call made on the stored
             # object anywhere there changes what every later reader of the field sees.
-            for ran in self._ran(entry, method, trail, frames):
-                kept = self._replaced(
+            for ran, undecided in self._ran_kept(entry, method, trail, frames):
+                kept, flipped = self._replaced(
                     _under(ran, symbol, method, entry),
                     symbol,
                     method,
                     entry,
                     constants,
-                    produced,
+                    replacing,
                     frames,
                 )
                 if kept is None:
                     continue  # replaced in both arms of one test: read on no path
+                found = on_own(
+                    self._entry(entry, method, (_BINDING, symbol, method), kept, frames), method
+                )
                 reached.extend(
-                    on_own(
-                        self._entry(entry, method, (_BINDING, symbol, method), kept, frames),
-                        method,
-                    )
+                    _narrowed(found)
+                    if flipped
+                    else one_of_two(found, method, entry.get(_GUARDS), undecided, entry)
                 )
         if len(reached) - members > PATH_CAP:
             return _only(trail, _unresolved(NON_ENUMERABLE))
@@ -8496,40 +8250,85 @@ class _Walk:
         constants: "tuple[tuple[str | None, Mapping[str, Any]], ...]",
         produced: "tuple[tuple[str, Mapping[str, Any]], ...]",
         frames: "_Frames",
-    ) -> _Trail | None:
+    ) -> tuple[_Trail | None, bool]:
         """`trail` for a write of `symbol` under no test that its method writes again under
         one (`prefix = ""`, then `if T: prefix = p`; ruled 2026-11-27): the value is read
         where each such test goes the other way, named as a write under a test is
-        (`Path.written_under`). None where both arms of one test write the name again.
+        (`Path.written_under`). None where both arms of one test write the name again, or
+        where the write that replaces it runs under tests decided true (ruling R22). With it,
+        whether such a write runs under a test not decided on the path: the plain write is
+        then one of two values (ruling R17), also where no list of tests can name it (`if X:
+        if Y:`).
 
         The facts give a method's writes no order: the plain write is taken to come first
         (the other order is a write that never has an effect). A write under a test that
         reads the name itself (`x += [...]`) replaces nothing, a test decided false replaces
-        nothing (`_ran`), and a write under two tests gives no condition (not "A and B" is
-        no list of tests)."""
+        nothing (`_ran`), and the writes under one outer test replace the plain write only
+        where the tests inside it cover both arms of one (`x = a or b`); a write under two
+        tests not so covered gives no condition (not "A and B" is no list of tests)."""
         if writer is None or entry.get(_GUARDS) is not None:
-            return trail
+            return trail, False
         flipped: dict[str, set[bool]] = {}
         found = trail
+        opened = False
+        # The outer tests and arms some path does not decide (the rest run on every path).
+        undecided: set[tuple[str, bool]] = set()
+        # The writes of one outer test and arm, with the tests inside it (`a or b` is two
+        # writes, each under the outer test and one test of its own): the arm writes the name
+        # where those inner tests cover both of theirs (`_covers`).
+        outer: dict[
+            tuple[str, bool], tuple[Mapping[str, Any], list[tuple[tuple[str, bool], ...]]]
+        ] = {}
         for by, held in (*constants, *produced):
             guards = held.get(_GUARDS)
-            if by != writer or guards is None or symbol in json.dumps(held, default=str):
+            # A class attribute is replaced by its class's constructor writing the name on
+            # the object (Python's lookup: the object's own name first, ruling R18 (c)).
+            constructor = (
+                writer is not None
+                and by is not None
+                and CLASS_BODY in writer
+                and method_name(bare_descriptor(by)) == _INIT
+                and owner_of(bare_descriptor(by)) == owner_of(bare_descriptor(writer))
+            )
+            if (
+                (by != writer and not constructor)
+                or guards is None
+                or symbol in json.dumps(held, default=str)
+            ):
                 continue
             tests = _guards(str(guards))
-            if len(tests) != 1 or not self._ran(held, by, trail, frames):
+            first = tests[0]
+            # The tests inside the outer one that this path does not decide: one decided true
+            # drops out (the arm always runs), one decided false is a write that does not run.
+            for _, kept in self._ran_kept(held, by, trail, frames):
+                opened = opened or bool(kept)
+                if 0 in kept:
+                    undecided.add((str(first.get("test")), bool(first["holds"])))
+                inner = tuple(
+                    (str(g["test"]), bool(g["holds"]))
+                    for position, g in enumerate(tests)
+                    if position > 0 and position in kept
+                )
+                outer.setdefault((str(first.get("test")), bool(first["holds"])), (first, []))[
+                    1
+                ].append(inner)
+        for key, (first, inside) in outer.items():
+            if not _covers(inside):
                 continue
-            other = {**tests[0], "holds": not tests[0]["holds"]}
+            if key not in undecided:
+                return None, False  # replaced on every path: the plain write is read on none
+            other = {**first, "holds": not first["holds"]}
             flipped.setdefault(str(other.get("test")), set()).add(bool(other["holds"]))
             step = _Step(
                 (_WRITTEN_UNDER, writer, json.dumps([other], sort_keys=True)),
                 # Not `_A_WRITE`: the name is written either way (`Path.writes_under`).
-                f"{symbol} not written again under a test",
+                f"{symbol}{_NOT_AGAIN}",
             )
             if step not in found:
                 found = (*found, step)
         if any(len(arms) == 2 for arms in flipped.values()):
-            return None
-        return found
+            return None, False
+        return found, opened
 
     def _names_a_list(self, symbol: str, seen: set[str]) -> bool:
         """Whether a write of the binding `symbol` is a list, or a name for one."""
