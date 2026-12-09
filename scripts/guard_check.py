@@ -1628,8 +1628,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values.py",
-                find='        if kind == "merge":\n            return self._merged(argument, method, origin, trail, frames)\n',
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n            return self._merged(argument, method, origin, trail, frames)\n",
+                find='        if kind == "merge":\n            return self.merges._merged(argument, method, origin, trail, frames)\n',
+                replace="        if False:  # guard disabled by scripts/guard_check.py\n            return self.merges._merged(argument, method, origin, trail, frames)\n",
             ),
         ),
     ),
@@ -1641,7 +1641,7 @@ GUARDS: dict[str, Guard] = {
         "wrong address at `resolved` — the one fabrication this whole work risks",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/merges.py",
                 find="    return None\n\n\ndef _is_a_call_on(\n",
                 replace="    return candidates[0]  # guard disabled by scripts/guard_check.py\n\n\ndef _is_a_call_on(\n",
             ),
@@ -1654,7 +1654,7 @@ GUARDS: dict[str, Guard] = {
         "checked — on Apollo, 68 rows asserting the slash the wrapper strips",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/merges.py",
                 find="                replace(answer, inexact=True) if answer.kind in (LITERAL, EXPRESSION) else answer,\n",
                 replace="                answer,  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1711,7 +1711,7 @@ GUARDS: dict[str, Guard] = {
         "states, and RuoYi's job-class ternary is exactly that set",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/merges.py",
                 find="            return self._branched(candidates, method, origin, trail, frames)\n",
                 replace="            return _only(trail, _unresolved(NON_ENUMERABLE))  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1724,7 +1724,7 @@ GUARDS: dict[str, Guard] = {
         "minted `/a/x/b`, which no execution builds; the path is the unit of resolution",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/merges.py",
                 find='            merged = _combine(trail, (_Step(branch, f"branch {index}"),))\n',
                 replace="            merged = trail  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1750,7 +1750,7 @@ GUARDS: dict[str, Guard] = {
         "carrying an unresolved member claims a set nobody read",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/merges.py",
                 find="        if any(answer.kind != LITERAL or crossed != trail for _, crossed, answer in reached):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1762,7 +1762,7 @@ GUARDS: dict[str, Guard] = {
         "several",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/merges.py",
                 find="        if len(distinct) == 1:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
