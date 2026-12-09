@@ -15,7 +15,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/bean_conditions.py::_presence_verdicts": 269,
     "src/sextant/application/resolve/engines/fluent.py::run": 258,
     "src/sextant/application/resolve/engines/combinator.py::_validate_matches": 250,
-    "src/sextant/application/resolve/values.py::_Walk._binding_writes": 248,
+    "src/sextant/application/resolve/values.py::_Walk._binding_writes": 244,
     "src/sextant/egress/render/document.py::assemble_module_document": 239,
     "src/sextant/ingress/extract/python/scanner.py::PythonScanner.scan": 217,
     "src/sextant/api.py::_enrich": 194,

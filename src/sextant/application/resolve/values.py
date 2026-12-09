@@ -4812,11 +4812,7 @@ class _Walk:
             classes = None if own_classes is None else _writes_on(self._index, writer, own_classes)
             if classes is None:
                 return list(found)
-            own_paths = [
-                (path, answer)
-                for path, answer in found
-                if _built_as(self._index, path, writer, classes)
-            ]
+            own_paths = [one for one in found if _built_as(self._index, one[0], writer, classes)]
             # Every call the walk read builds another object: this one was built by a call it
             # did not read (a class held in a value and called), so the value is from outside
             # (OI-222's answer), never nothing.
