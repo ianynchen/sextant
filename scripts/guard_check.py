@@ -4975,7 +4975,7 @@ GUARDS: dict[str, Guard] = {
         "the decorated function as a command's handler, a root no value model justifies",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/stated.py",
                 find="        if own is not None and own[0] == _RETURNS:\n"
                 "            element = self._index.stated_elements.get(",
                 replace="        if own is None or own[0] == _RETURNS:  # guard disabled by "

@@ -197,7 +197,6 @@ from sextant.application.resolve.value_walk.paths import (
     _combine,
     _entered,
     _only,
-    _passing,
     _path,
     _through_element,
     _under,
@@ -213,9 +212,7 @@ from sextant.application.resolve.value_walk.recipes import (
 )
 from sextant.application.resolve.value_walk.rows import (
     _call_of,
-    _callable,
     _constructs,
-    _is_tuple,
     _named,
     _slots_of,
     argument_reference,
@@ -229,6 +226,7 @@ from sextant.application.resolve.value_walk.splits import (
     inexact,
     split_sites,
 )
+from sextant.application.resolve.value_walk.stated import StatedValues
 from sextant.application.resolve.value_walk.terms import (
     _ALL_STRINGS,
     _ANEXT,
@@ -243,7 +241,6 @@ from sextant.application.resolve.value_walk.terms import (
     _FRAME,
     _FRAMEWORK_CALL,
     _HOLE,
-    _INHERITED_FORMS,
     _LAST,
     _LITERAL_KINDS,
     _NOT_AGAIN,
@@ -257,9 +254,6 @@ from sextant.application.resolve.value_walk.terms import (
     _RESULT_CALLS,
     _RESULT_RETURNS,
     _RETURN_OF,
-    _RETURNS,
-    _RETURNS_NEW,
-    _RETURNS_RECEIVER,
     _SLOT,
     _TEST_OF,
     _TUPLE,
@@ -348,6 +342,7 @@ __all__ = [
     "READ_CALLERS",
     "READ_REACHED",
     "RECEIVER",
+    "STRING",
     "_HOLE",
     "_PARAMETER",
     "_REASONS",
@@ -1106,6 +1101,7 @@ class _Walk:
         self.windows = Windows(self)
         self.elements = Elements(self)
         self.merges = Merges(self)
+        self.stated = StatedValues(self)
 
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[_Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
@@ -1586,7 +1582,7 @@ class _Walk:
             made = (method, min(producers))
             stated_row = self._index.sites.get(made)
             if stated_row is not None and self._index.stated_of(stated_row) is not None:
-                stated_first = self._stated_value(made, stated_row, trail, frames)
+                stated_first = self.stated._stated_value(made, stated_row, trail, frames)
                 if stated_first is not None:
                     return stated_first
         for ordinal, callee in self._index.returns.get((method, value), ()):
@@ -1660,12 +1656,12 @@ class _Walk:
             return self._resolve((_SLOT, site[0], site[1], RECEIVER), trail, frames)
         # **A stated library call hands back one of its arguments** (design
         # 2026-11-06-reading-decorators §3d, §3e): the value is that argument, read on.
-        stated = None if row is None else self._stated_value(site, row, trail, frames)
+        stated = None if row is None else self.stated._stated_value(site, row, trail, frames)
         if stated is not None:
             return stated
         # **A call that reads a deployment-set key by name is that key's expression**, never
         # the default it carries (plan 3 Task 3, N1).
-        read = None if row is None else self._environment_read(site, row, trail, frames)
+        read = None if row is None else self.stated._environment_read(site, row, trail, frames)
         if read is not None:
             return read
         # **The producer is a call, and this is where the walk used to be stuck** (§0b,
@@ -1798,341 +1794,6 @@ class _Walk:
         if site in self._index.reached:
             return _only(trail, _unresolved(NOT_READABLE))
         return _only(trail, replace(_unresolved(EXTERNAL), made_by=site))
-
-    def _stated_value(
-        self,
-        site: tuple[str, int],
-        row: Mapping[str, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
-        """The value a call a value model states makes (`ValueIndex.stated_returns`, design
-        2026-11-06-reading-decorators §3d and §3e), or None where no statement applies:
-
-        - `returns: N` on the call: the value is its argument N (`Objects.requireNonNull`);
-        - `returns_receiver` on the call: the value is its receiver (`Client.__enter__`);
-        - `result_returns: N` on the call that made this call's RECEIVER, in this method: this
-          call applies a decorator that hands its argument back, so the value is this call's
-          argument N (click's `option(...)` applied to a function is the function);
-        - `result_calls: N` on the call, for the reader asking what a CALL of the value runs
-          (`functions`): calling the wrapper runs the call's argument N, so the value stands
-          for that function (`functools.cache(f)` runs `f`). Only an answer naming a function
-          is kept: a factory spelling whose argument N is no function (`lru_cache(128)`)
-          states nothing here, and the call ends as any library call does.
-
-        Positions count positional arguments only (`argument_slot`); an argument the call does
-        not write, or one an unpacked value may be, is `not_readable`. The decorator's receiver
-        is matched in the same method because that is where a decorator stack is written: the
-        decorator expression is evaluated beside the `def`."""
-        stated = self._index.stated_returns
-        if not stated:
-            return None
-        method = site[0]
-        own = self._index.stated_of(row)
-        if own is None and row["name"] in self._index.stated_names:
-            inherited = self._stated_on_ancestor(site, row, trail, frames)
-            if inherited is not None:
-                return inherited
-        if own is not None and own[0] == _RETURNS_NEW:
-            # The call returns a new object of the stated type, as a construction of it does.
-            new = self._index.stated_new[(str(row.get("owner")), str(row["name"]))]
-            return _only(trail, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
-        if own is not None and own[0] == _RETURNS:
-            element = self._index.stated_elements.get((str(row.get("owner")), str(row["name"])))
-            return self._stated_slot(site, row, own[1], _passing(trail, site), frames, element)
-        if own is not None and own[0] == _RETURNS_RECEIVER:
-            # The call returns the object it is called on (`with httpx.Client() as c`: `c` is
-            # the client `__enter__` was called on, plan 3 R13): the value is its receiver,
-            # the call passed on the way (`as_view(http_method_names=...)` changes the view).
-            return self._resolve((_SLOT, site[0], site[1], RECEIVER), _passing(trail, site), frames)
-        if own is not None and own[0] == _RESULT_CALLS and self._functions:
-            # A path of the argument that was not read stays beside the functions read: the
-            # wrapper runs one of them, or what was not read. A class is called as a function
-            # is (`login_required(Items.as_view())`, the class a value model says `as_view`
-            # stands for), so it is kept as what the call of the class runs.
-            runs = tuple(
-                reached
-                for reached in self._stated_slot(site, row, own[1], _passing(trail, site), frames)
-                if _callable(reached[1]) or reached[1].kind == UNRESOLVED
-            )
-            return runs if any(_callable(answer) for _, answer in runs) else None
-        receiver = row.get("receiver")
-        # Whatever class the scanner typed the call on (`functools.wraps(f)(inner)` is a
-        # `functools/_Wrapper#__call__`), applying what a stated call made is read by it.
-        if row["name"] != _CALL or receiver is None:
-            return None
-        made = self._index.producers.get((method, int(str(receiver))))
-        maker = self._index.sites.get((method, min(made))) if made else None
-        applied = None if maker is None else self._index.stated_of(maker)
-        if maker is None or applied is None or applied[0] != _RESULT_RETURNS:
-            return self._applied_elsewhere(site, row, trail, frames)
-        passed = _passing(trail, (method, int(str(maker["ordinal"]))))
-        return self._stated_slot(site, row, applied[1], passed, frames)
-
-    def _applied_elsewhere(
-        self,
-        site: tuple[str, int],
-        row: Mapping[str, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
-        """`result_returns` where the decorator was made in ANOTHER method than the one that
-        applies it (`d = user_passes_test(test)` in a helper, `d(view)` in its caller): the
-        receiver, read on each path, ends at the library call that made it (`made_by`), and
-        where a value model states that call hands back what its result is applied to, the
-        value is this call's argument. None unless every path of the receiver ends at such a
-        call: any other receiver is read as it always has been."""
-        reached: list[_Reached] = []
-        for path, answer in self._resolve((_SLOT, site[0], site[1], RECEIVER), trail, frames):
-            made = answer.made_by if answer.kind == UNRESOLVED else None
-            maker = None if made is None else self._index.sites.get(made)
-            applied = None if maker is None else self._index.stated_of(maker)
-            if made is None or applied is None or applied[0] != _RESULT_RETURNS:
-                return None
-            reached.extend(self._stated_slot(site, row, applied[1], _passing(path, made), frames))
-        return tuple(reached) or None
-
-    def _environment_read(
-        self,
-        site: tuple[str, int],
-        row: Mapping[str, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
-        """`${KEY}` for a call `ValueIndex.environment_reads` states, KEY being the string its
-        key argument stands for; `non_enumerable` where that argument is anything else (an open
-        set of keys). The call's default argument is never read: a default the code carries is
-        not what a deployment has, so it cannot reach the answer (D00's `getenv ?: default`
-        war story). None where the call is no stated read."""
-        reads = self._index.environment_reads
-        if not reads:
-            return None
-        owner = row.get("owner")
-        if owner is None and row.get("receiver") is not None:
-            # A method on an object (`os.environ.get`): the facts name no owner, so the
-            # receiver, read on this path, names the type whose method runs (`bound_owner`).
-            reached: list[_Reached] = []
-            for path, answer in self._resolve((_SLOT, site[0], site[1], RECEIVER), trail, frames):
-                bound = bound_owner(answer)
-                stated = None if bound is None else reads.get((bound, str(row["name"])))
-                if stated is not None:
-                    reached.extend(self._environment_key(site, row, stated, path, frames))
-            return tuple(reached) or None
-        stated = reads.get((str(owner), str(row["name"])))
-        if stated is None:
-            return None
-        return self._environment_key(site, row, stated, trail, frames)
-
-    def _environment_key(
-        self,
-        site: tuple[str, int],
-        row: Mapping[str, Any],
-        stated: tuple[Any, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
-        """The expression of the key argument `stated[0]` names, or `non_enumerable` (see
-        `_environment_read`), a literal default at `stated[1]` rendered into it."""
-        arguments = row["arguments"] or []
-        slot = argument_slot(arguments, stated[0])
-        if slot is None or slot == UNPACKED_SLOT:
-            return _only(trail, _unresolved(NON_ENUMERABLE))
-        given = None if stated[1] is None else argument_slot(arguments, stated[1])
-        written = None if given is None or given == UNPACKED_SLOT else arguments[given]
-        default = (
-            written.get("value")
-            if written is not None and written.get("kind") in _LITERAL_KINDS
-            else None
-        )
-        # R25: where the module's config model is known, a literal default renders after its
-        # separator, as a settings field's does; the key alone otherwise.
-        marks = self._index.placeholders
-        rendered = (
-            "" if marks is None or default is None else marks["default_separator"] + str(default)
-        )
-        return tuple(
-            (
-                reached_trail,
-                Answer(
-                    kind=EXPRESSION,
-                    value="${" + str(answer.value) + rendered + "}",
-                    default_at=None
-                    if written is None or default is not None or given is None
-                    else (site[0], site[1], given),
-                )
-                if answer.kind == LITERAL and answer.literal_kind == STRING
-                else _unresolved(NON_ENUMERABLE),
-            )
-            for reached_trail, answer in self._resolve(
-                (_SLOT, site[0], site[1], slot), trail, frames
-            )
-        )
-
-    def _stated_on_ancestor(
-        self,
-        site: tuple[str, int],
-        row: Mapping[str, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
-        """A stated call made on a SUBCLASS of the class the value model names
-        (`Sub.as_view()` for an entry on `View`): the language's own lookup. The receiver, read
-        on each path, names the type; its lookup order (`Dispatch.order_through_headers`) is
-        searched for the first type the entry is stated on, and a type nearer in the order
-        that defines that method, its body read or its header listing it (OI-521), wins over
-        the entry (None: the call is followed as any call is). Where the order meets a type not read first, the one stated type among
-        the ancestors read beyond it, with no other body of the name there, gives the value,
-        `inexact`: the type not read may define the method (OI-541). `returns`,
-        `returns_receiver` and `returns_new` alone; None where no path's receiver reaches a stated type. Python modules only (`lookup` `c3`): the JVM's order is not
-        searched here."""
-        dispatch = self._index.dispatch
-        if dispatch is None or dispatch.lookup != "c3":
-            return None
-        if row.get("receiver") is None and row.get("owner") is None:
-            return None
-        stated, name = self._index.stated_returns, str(row["name"])
-        named, listed = self._index.named_functions, self._index.header_methods
-
-        def defined(key: tuple[str, str]) -> bool:
-            """Whether the type defines the method: a body read, or a header that lists it."""
-            return bool(named.get(key)) or key in listed
-
-        def entry_of(owner: str) -> tuple[str, tuple[str, int], bool] | None:
-            """The type the entry is stated on, the entry, and whether a type not read comes
-            before it in the order (it may define the method: OI-541); None where a body
-            wins."""
-            order, unread = dispatch.order_through_headers(owner)
-            for type_ in order:
-                own = stated.get((type_, name))
-                if own is not None:
-                    return (type_, own, False) if own[0] in _INHERITED_FORMS else None
-                if defined((type_, name)):
-                    return None
-            if unread is None:
-                return None
-            # Past the type not read, the order is not known: the ancestors read beyond it
-            # stand for it, one stated type among them and no other body of the name.
-            beyond: set[str] = set()
-            pending = [owner]
-            while pending:
-                for ancestor, _, _ in dispatch.ancestors.get(pending.pop(), ()):
-                    if ancestor not in beyond and ancestor not in order:
-                        beyond.add(ancestor)
-                        pending.append(ancestor)
-            found = {type_ for type_ in beyond if (type_, name) in stated}
-            if len(found) != 1 or any(
-                defined((type_, name)) for type_ in beyond if type_ not in found
-            ):
-                return None
-            (type_,) = found
-            own = stated[(type_, name)]
-            return (type_, own, True) if own[0] in _INHERITED_FORMS else None
-
-        def stated_slot(
-            found: tuple[str, tuple[str, int], bool], path: _Trail
-        ) -> tuple[_Reached, ...]:
-            element = self._index.stated_elements.get((found[0], name))
-            return self._stated_slot(site, row, found[1][1], path, frames, element)
-
-        def marked(
-            found: tuple[str, tuple[str, int], bool], reached: Sequence[_Reached]
-        ) -> tuple[_Reached, ...]:
-            return tuple(
-                (path, replace(answer, inexact=True) if found[2] else answer)
-                for path, answer in reached
-            )
-
-        def made(found: tuple[str, tuple[str, int], bool], path: _Trail) -> tuple[_Reached, ...]:
-            """`returns_new`: a new object of the stated type, on the path the call is on."""
-            new = self._index.stated_new[(found[0], name)]
-            return _only(path, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
-
-        if row.get("owner") is not None:
-            found = entry_of(str(row["owner"]))
-            if found is None:
-                return None
-            if found[1][0] == _RETURNS_NEW:
-                return marked(found, made(found, trail))
-            passed = _passing(trail, site)
-            if found[1][0] == _RETURNS:
-                return marked(found, stated_slot(found, passed))
-            if row.get("receiver") is None and site in self._index.class_receivers:
-                if any(
-                    full in self._index.instance_methods
-                    for method in named.get((found[0], name), ())
-                    for full in dispatch.bodies.get(method, ())
-                ):
-                    # Through the class to a method that takes `self` (`Api.__enter__(c)`):
-                    # its receiver is the first argument, as `call_slots` binds it (OI-522).
-                    return marked(found, self._stated_slot(site, row, 0, passed, frames))
-                # Called through the class (`Sub.as_view()`): its receiver is that class.
-                return marked(
-                    found,
-                    _only(
-                        passed,
-                        Answer(
-                            kind=LITERAL,
-                            value=str(row["owner"]),
-                            literal_kind=SYMBOL,
-                            class_object=True,
-                        ),
-                    ),
-                )
-            return marked(found, self._resolve((_SLOT, site[0], site[1], RECEIVER), passed, frames))
-        reached: list[_Reached] = []
-        matched = False
-        for path, answer in self._resolve((_SLOT, site[0], site[1], RECEIVER), trail, frames):
-            owner = bound_owner(answer)
-            if owner is None and answer.kind == _PRODUCED:
-                # The producer reader stopped at the construction that made the receiver
-                # (a declared stop): the class it constructs is the receiver's type.
-                maker = self._index.sites.get((answer.value.caller, answer.value.ordinal))
-                if maker is not None and maker["name"] == _INIT and maker.get("owner"):
-                    owner = str(maker["owner"])
-            found = None if owner is None else entry_of(owner)
-            if found is None:
-                return None
-            matched = True
-            if found[1][0] == _RETURNS_NEW:
-                reached.extend(marked(found, made(found, path)))
-            elif found[1][0] == _RETURNS:
-                reached.extend(marked(found, stated_slot(found, _passing(path, site))))
-            else:
-                reached.extend(marked(found, ((_passing(path, site), answer),)))
-        return tuple(reached) if matched else None
-
-    def _stated_slot(
-        self,
-        site: tuple[str, int],
-        row: Mapping[str, Any],
-        position: int,
-        trail: _Trail,
-        frames: "_Frames",
-        element: int | None = None,
-    ) -> tuple[_Reached, ...]:
-        """The value of `row`'s positional argument `position`, read on this path. With
-        `element`, where that argument is a written tuple, the value of that element of it;
-        so too where it is a name every write of which is a written tuple (`named = (patterns,
-        "app")`, `include(named)`: the shape Django's documentation shows)."""
-        slot = argument_slot(row["arguments"] or [], position)
-        if slot is None or slot == UNPACKED_SLOT:
-            return _only(trail, _unresolved(NOT_READABLE))
-        written = (row["arguments"] or [])[slot]
-        origin = (_SLOT, site[0], site[1], slot)
-        if element is not None and _is_tuple(written):
-            return self.elements._tuple_element(written, element, site[0], origin, trail, frames)
-        if element is not None and written.get("kind") == "field" and written.get("symbol"):
-            symbol = str(written["symbol"])
-            writes = self._index.constants.get(symbol, ())
-            if writes and all(by is not None and _is_tuple(entry) for by, entry in writes):
-                reached: list[_Reached] = []
-                for by, entry in writes:
-                    held = (_BINDING, symbol, by)
-                    reached.extend(
-                        self.elements._tuple_element(entry, element, str(by), held, trail, frames)
-                    )
-                return tuple(reached)
-        return self._resolve(origin, trail, frames)
 
     def _bound_returns(
         self,
