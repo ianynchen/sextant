@@ -101,25 +101,65 @@ def _classes(owner: object, module: str) -> list[type]:
     return found
 
 
-def _in_functions(tree: ast.AST, prefix: str = "", inside: bool = False) -> Iterator[ast.ClassDef]:
-    """Each class defined inside a function (no import makes it), with its qualified name
-    (`outer.<locals>.Local`) set as `qualname`."""
+def _in_functions(
+    tree: ast.AST, prefix: str = "", function: ast.AST | None = None
+) -> Iterator[tuple[ast.ClassDef, ast.AST]]:
+    """Each class defined inside a function (no import makes it), with the innermost function
+    that holds it, and its qualified name (`outer.<locals>.Local`) set as `qualname`."""
     for node in ast.iter_child_nodes(tree):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            yield from _in_functions(node, f"{prefix}{node.name}.<locals>.", True)
+            yield from _in_functions(node, f"{prefix}{node.name}.<locals>.", node)
         elif isinstance(node, ast.ClassDef):
-            if inside:
+            if function is not None:
                 node.qualname = f"{prefix}{node.name}"
-                yield node
-            yield from _in_functions(node, f"{prefix}{node.name}.", inside)
+                yield node, function
+            yield from _in_functions(node, f"{prefix}{node.name}.", function)
         else:
-            yield from _in_functions(node, prefix, inside)
+            yield from _in_functions(node, prefix, function)
+
+
+def _evaluated(written: ast.expr, module: ModuleType, label: str) -> object:
+    """What a base expression names in the module's namespace; None where it names nothing
+    there, or cannot run outside its function (`with_metaclass(...)` with local arguments)."""
+    try:
+        return eval(compile(ast.Expression(written), label, "eval"), vars(module))
+    except Exception:  # noqa: BLE001 - a base that does not evaluate is reported by its text
+        return None
+
+
+def _local_allowed(
+    name: str, written: ast.expr, function: ast.AST, module: ModuleType, label: str
+) -> bool:
+    """Whether a class defined in `function` may inherit the base `written`. A base that is
+    another class of the same function is judged by the same rules: it is no framework base
+    and in no sealed hierarchy, so it is allowed only as an exception."""
+    local = {node.name for node in ast.walk(function) if isinstance(node, ast.ClassDef)}
+    if isinstance(written, ast.Name) and written.id in local:
+        return _is_exception(written, function, module, label, frozenset())
+    base = _evaluated(written, module, label)
+    return base is not None and _allowed(name, base)
+
+
+def _is_exception(
+    written: ast.expr, function: ast.AST, module: ModuleType, label: str, seen: frozenset[str]
+) -> bool:
+    """Whether the base `written` is an exception: a `BaseException` subclass in the module's
+    namespace, or a class of the same function whose own base is one."""
+    local = {node.name: node for node in ast.walk(function) if isinstance(node, ast.ClassDef)}
+    if isinstance(written, ast.Name) and written.id in local:
+        return written.id not in seen and any(
+            _is_exception(one, function, module, label, seen | {written.id})
+            for one in local[written.id].bases
+        )
+    base = _evaluated(written, module, label)
+    return isinstance(base, type) and issubclass(base, BaseException)
 
 
 def _module_breaks(module: ModuleType, source: str, label: str) -> dict[str, str]:
     """The breaks of the classes `module` defines: read from the module where it is imported,
     and from its source for a class defined inside a function, whose bases are evaluated in
-    the module's namespace (a base no module-level name gives is a break by its text)."""
+    the module's namespace or found among the classes of the same function. A base that does
+    neither is a break by its text."""
     found = {}
     for cls in _classes(module, module.__name__):
         for base in getattr(cls, "__orig_bases__", cls.__bases__):
@@ -127,13 +167,10 @@ def _module_breaks(module: ModuleType, source: str, label: str) -> dict[str, str
                 found[f"{label}::{cls.__qualname__}"] = getattr(
                     typing.get_origin(base) or base, "__name__", str(base)
                 )
-    for local in _in_functions(ast.parse(source)):
+    for local, function in _in_functions(ast.parse(source)):
+        name = f"{module.__name__}.{local.qualname}"
         for written in local.bases:
-            try:
-                base = eval(compile(ast.Expression(written), label, "eval"), vars(module))
-            except (NameError, AttributeError):  # a name only the function binds
-                base = None
-            if base is None or not _allowed(f"{module.__name__}.{local.qualname}", base):
+            if not _local_allowed(name, written, function, module, label):
                 found[f"{label}::{local.qualname}"] = ast.unparse(written)
     return found
 
@@ -168,26 +205,48 @@ def test_a_class_of_a_sealed_hierarchy_may_inherit_another_of_the_same_hierarchy
     assert not _allowed(Outside, CallArgument)
 
 
-def test_a_class_defined_inside_a_function_is_checked(tmp_path, monkeypatch):
-    (tmp_path / "local_classes.py").write_text(
-        "from pydantic import BaseModel\n\n\n"
-        "def build():\n"
-        "    class Kept(BaseModel):\n"
-        "        pass\n\n"
-        "    class Mapping(dict):\n"
-        "        pass\n\n"
-        "    class Below(Kept):\n"
-        "        pass\n\n"
-        "    return Mapping\n"
-    )
+def _local_breaks(tmp_path, monkeypatch, name: str, body: str) -> dict[str, str]:
+    """The breaks of a module whose function `build` holds the classes `body` defines."""
+    source = "from pydantic import BaseModel\n\n\ndef build():\n" + body
+    (tmp_path / f"{name}.py").write_text(source)
     monkeypatch.syspath_prepend(str(tmp_path))
-    module = importlib.import_module("local_classes")
+    return _module_breaks(importlib.import_module(name), source, f"{name}.py")
 
-    assert _module_breaks(
-        module, (tmp_path / "local_classes.py").read_text(), "local_classes.py"
-    ) == {
+
+def test_a_class_defined_inside_a_function_is_checked(tmp_path, monkeypatch):
+    body = (
+        "    class Kept(BaseModel):\n        pass\n\n"
+        "    class Mapping(dict):\n        pass\n\n"
+        "    class Below(Kept):\n        pass\n"
+    )
+
+    assert _local_breaks(tmp_path, monkeypatch, "local_classes", body) == {
         "local_classes.py::build.<locals>.Mapping": "dict",
         "local_classes.py::build.<locals>.Below": "Kept",
+    }
+
+
+def test_a_local_exception_may_inherit_a_local_exception(tmp_path, monkeypatch):
+    """A base that is another class of the same function is judged by the same rules: an
+    exception it is, through its own base."""
+    body = (
+        "    class Failure(ValueError):\n        pass\n\n"
+        "    class Worse(Failure):\n        pass\n\n"
+        "    class Plain:\n        pass\n\n"
+        "    class Below(Plain):\n        pass\n"
+    )
+
+    assert _local_breaks(tmp_path, monkeypatch, "local_exceptions", body) == {
+        "local_exceptions.py::build.<locals>.Below": "Plain",
+    }
+
+
+def test_a_base_that_cannot_run_outside_its_function_is_a_break_by_its_text(tmp_path, monkeypatch):
+    """`dict(1)` raises TypeError where it is evaluated: the test reports it, never crashes."""
+    body = "    class Unrunnable(dict(1)):\n        pass\n"
+
+    assert _local_breaks(tmp_path, monkeypatch, "local_unrunnable", body) == {
+        "local_unrunnable.py::build.<locals>.Unrunnable": "dict(1)",
     }
 
 
