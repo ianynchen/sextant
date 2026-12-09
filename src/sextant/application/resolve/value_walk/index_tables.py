@@ -8,7 +8,7 @@ from dataclasses import field as dataclass_field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import Dispatch, dispatch_of
+from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
 from sextant.application.resolve.value_index import _INIT, _UNPACKED_SEQUENCE, UNFILLED, call_slots
 from sextant.application.resolve.value_walk.rows import _named, named_type
 from sextant.application.resolve.value_walk.terms import (
@@ -27,6 +27,7 @@ from sextant.domain.symbols import (
     returned_slot,
     returned_type,
     slot_of_type,
+    with_descriptor,
 )
 
 
@@ -550,3 +551,93 @@ def _captures(arguments: Any) -> list[Mapping[str, Any]]:
 
     walk(arguments)
     return found
+
+
+def bind_captures(
+    sites: dict[tuple[str, int], Mapping[str, Any]],
+    returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]],
+    producers: dict[tuple[str, int], list[int]],
+    parameters: dict[str, tuple[str | None, ...]],
+    callers: dict[tuple[str, int], list[tuple[str, int, int]]],
+    shapes: _Shapes,
+    by_name: bool,
+) -> None:
+    """Binds each parameter of a lambda body that holds a captured value to the call that
+    captured it (`callers`), and records where each was captured (`shapes.captured_as`)."""
+    # **The seventh edge: a lambda's CAPTURE** (`OI-150`). A lambda body is a synthetic
+    # method whose leading parameters are the values the enclosing method closed over, and
+    # nothing in `value_edges` binds them — `callers` held no entry for any lambda body's
+    # parameters, so the walk answered `external` for every captured value. Measured on a
+    # module shaped like `ruoyi`'s own declaration: the prefix (an argument) resolved to both
+    # its values and the pattern (captured) to nothing, so two controllers differing only by
+    # prefix collapsed onto one published path.
+    #
+    # The facts carry the whole edge already, which is why this is a fold and not a schema
+    # change: a `lambda` entry of the argument grammar names its body and how many values it
+    # captured, and the value it came from was PRODUCED by the capture site, whose arguments
+    # are those values in order. **The captures are the site's LAST `captures` arguments**
+    # (`OI-266`): an instance body's capture site hands `this` first, and `this` becomes the
+    # body's receiver rather than its parameter 0 — D00's `captures` is the site's argument
+    # count minus one for exactly that body. So body parameter *i* is argument
+    # *i + (arguments - captures)*: *i* for a static body, *i + 1* for an instance one. Taking
+    # *i* for both bound every value an instance lambda closed over to its neighbour's
+    # parameter; vertx-examples' `sqlclient` published `POST /products` as answered by
+    # `handleGetProduct`, at `resolved`.
+    #
+    # Parameters at or past the capture count are NOT bound here and must not be: those are
+    # the lambda's own arguments, handed in by whoever invokes it, and `external` is the true
+    # answer for them. A bound method reference (`captures` 0) binds none: its one argument
+    # is the receiver.
+    # A function made and returned (`def w(...): ...; return w`) is captured where it is made,
+    # as one handed to a call is.
+    # A Python function only called where it is made (`def w(...): ...; w(x)`) is in neither:
+    # the site that makes it names it (`implementation`, as a JVM lambda's does), and it
+    # captured every argument of that site.
+    made_in = [
+        *((method, site["arguments"]) for (method, _), site in sites.items()),
+        *((method, [entry for _, entry in entries]) for method, entries in returned_values.items()),
+        *(
+            (
+                method,
+                [
+                    {
+                        "kind": "lambda",
+                        "symbol": site["implementation"],
+                        "captures": len(site.get("arguments") or []),
+                        "source": site["result"],
+                    }
+                ],
+            )
+            for (method, _), site in sites.items()
+            if by_name
+            and site.get("invoke_kind") == DYNAMIC
+            and site.get("implementation")
+            and site.get("result") is not None
+        ),
+    ]
+    for method, arguments in made_in:
+        for captured in _captures(arguments):
+            # The entry names its body BARE, and every index here is keyed on full symbols.
+            # The body is declared in the same class as the method that captured it, so its
+            # coordinates are that method's — exact, where a bare-to-full map would be
+            # ambiguous the moment two modules declare the same descriptor.
+            body = with_descriptor(method, str(captured["symbol"]))
+            count = int(str(captured["captures"]))
+            source = captured.get("source")
+            if count <= 0 or source is None:
+                continue
+            for maker in producers.get((method, int(str(source))), ()):
+                bound = (sites.get((method, maker)) or {}).get("arguments") or []
+                receiver = max(len(bound) - count, 0)
+                # A body called by its written signature (Python) holds what it captured
+                # AFTER its written parameters, which keep their places (D00 §5 `captures`).
+                first = len(parameters.get(body, ())) if by_name else 0
+                for position in range(min(count, len(bound))):
+                    held = callers.setdefault((body, first + position), [])
+                    # One function both handed to a call and returned is one capture.
+                    if (method, maker, receiver + position) not in held:
+                        held.append((method, maker, receiver + position))
+                    shapes.captured_as[(method, maker, receiver + position)] = (
+                        body,
+                        first + position,
+                    )
