@@ -44,16 +44,13 @@ from sextant.ingress.extract.python.calls import (
     INIT,
     BodyReader,
     FileContext,
-    ModuleType,
     ParameterValues,
-    Scope,
-    arms,
     dict_construction,
-    function_type,
     is_stub_body,
-    known_type,
     own_return_type,
 )
+from sextant.ingress.extract.python.class_objects import function_type
+from sextant.ingress.extract.python.frames import ModuleType, Scope, known_type
 from sextant.ingress.extract.python.imports import (
     Binding,
     ModuleIndex,
@@ -68,6 +65,8 @@ from sextant.ingress.extract.python.imports import (
     live_arm,
     live_statements,
 )
+from sextant.ingress.extract.python.merging import arms
+from sextant.ingress.extract.python.narrowing import Narrowing
 from sextant.ingress.extract.python.typing_rules import (
     ANY,
     BUILTINS,
@@ -258,6 +257,9 @@ class _Writer(BodyReader):
         self.consulted = {}
         self._local_classes = {}
         self._hierarchy = Hierarchy(self._shape_or_none)
+        self._narrowing = Narrowing(
+            self._targets, self._is_self, lambda symbol: self._hierarchy.order(symbol)
+        )
         # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id,
         # and the fields only such a statement declared, to the index of their fact.
         self._never_runs: set[int] = set()
