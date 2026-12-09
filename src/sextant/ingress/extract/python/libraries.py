@@ -517,6 +517,21 @@ class Libraries:
             return None
         return found
 
+    def defines_coroutine(self, owner: str, name: str) -> bool:
+        """Whether `name` called on `owner` (the class of its lookup order that defines it,
+        or the module) is written `async def` in every definition (U9): its call gives a
+        coroutine, whose awaited value is the written return."""
+        defining = self._defining_class(owner, name, None, None)
+        if defining is None:
+            return False
+        key = (defining[0], name)
+        if key not in self._functions:
+            self._functions[key] = self._function(defining[0], name)
+        known = self._functions[key]
+        return known is not None and all(
+            isinstance(node, ast.AsyncFunctionDef) for node in known[2]
+        )
+
     def metaclass_call(
         self,
         metaclass: str,

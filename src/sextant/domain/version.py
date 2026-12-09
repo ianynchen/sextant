@@ -241,7 +241,8 @@ SEXTANT_VERSION = version("sextant")
 #             2026-12-07), a decorated name's `field` symbol carries in `signature.returns`
 #             the type its decorators' written signatures give it (`_lru_cache_wrapper[X]`);
 #             U8 (ruled 2026-12-08), a Python call site gains `awaited`, true where the code
-#             reads the call's result through `await`.
+#             reads the call's result through `await`; U9 (ruled 2026-12-08), a Python
+#             `async def` symbol's `modifiers` gain `async: true`.
 #             A fact set of the older vintage has none, so a reader would take a value that
 #             one test chose among several for one nothing chose between; it is refused and
 #             re-extracted.

@@ -334,6 +334,9 @@ class Body:
     # reads off the result through a library's signature (an element, a part, an entered
     # value), which nothing else can answer.
     declared: dict[int, TypeRef] = field(default_factory=dict)
+    # The `result` of each call of a library `async def` (U9): its written return is already
+    # what awaiting the call gives, so `await` reads it no further.
+    coroutines: set[int] = field(default_factory=set)
 
     def value_id(self) -> int:
         found = self.next_value
@@ -1916,6 +1919,8 @@ class BodyReader:
                 scope.body.callables[result] = returned
             elif returned is not None:
                 scope.body.returned[result] = returned
+                if self._coroutine(callee):
+                    scope.body.coroutines.add(result)
             else:
                 hinted = self._declared_result(callee)
                 if hinted is not None:
@@ -2172,6 +2177,19 @@ class BodyReader:
         if defined.member is None or "." in defined.member:
             return None
         return defined
+
+    def _coroutine(self, callee: Callee) -> bool:
+        """Whether the library function `callee` runs is written `async def` (U9): on its
+        owner, or on the class its receiver is typed with."""
+        libraries = self._context.index.libraries
+        owner = callee.target.owner or (None if callee.typed is None else callee.typed.symbol)
+        name = callee.target.name
+        return (
+            libraries is not None
+            and owner is not None
+            and name is not None
+            and libraries.defines_coroutine(str(owner), str(name))
+        )
 
     def _library_returns(
         self,
@@ -3282,11 +3300,13 @@ class BodyReader:
         `async for`'s step): a written `Awaitable[X]` or `Coroutine[..., X]`'s last argument,
         else what the class's `__await__`, found through its lookup order, writes its
         `Generator` to return. Never the awaitable class itself: where no such type is
-        written, the value has none. A class that defines no `__await__` keeps its type: it is
+        written, the value has none. A call of a library `async def` is not read again: its
+        written return is the awaited value (U9). A class that defines no `__await__` keeps its type: it is
         what the `async def` that gave it writes it returns, the facts' reading of `async
         def`; so does a class whose order is not read, as before."""
         typed = scope.body.returned.get(result)
-        if typed is None:
+        if typed is None or result in scope.body.coroutines:
+            # An `async def`'s call is already its written return, the awaited value (U9).
             return
         awaited: TypeRef | None = typed
         if typed.symbol in AWAITABLES:

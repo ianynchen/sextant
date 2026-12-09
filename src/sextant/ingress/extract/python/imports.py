@@ -126,6 +126,10 @@ class LibraryNames(Protocol):
         `self_type`: what `Self` is, where the receiver is a subclass's."""
         ...
 
+    def defines_coroutine(self, owner: str, name: str) -> bool:
+        """Whether `owner.name` is written `async def` in every definition (U9)."""
+        ...
+
     def construct(
         self,
         owner: str,

@@ -611,6 +611,9 @@ class _Writer(BodyReader):
                 "abstract": abstract,
                 "static": not receiver_taken or is_class_method,
                 "varargs": node.args.vararg is not None,
+                # An `async def` (U9): its call gives a coroutine whose awaited value is the
+                # written return.
+                **({"async": True} if isinstance(node, ast.AsyncFunctionDef) else {}),
             },
         )
         # A method's body reads the module's names, not its class body's.

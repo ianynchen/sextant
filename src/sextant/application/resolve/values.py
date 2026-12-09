@@ -1066,6 +1066,9 @@ class ValueIndex:
     # such a call to such a method hands `self` as its first argument (`call_slots`).
     instance_methods: frozenset[str] = frozenset()
     class_receivers: frozenset[tuple[str, int]] = frozenset()
+    # The functions written `async def` (`modifiers.async`, U9): a call of one already gives
+    # its written return as the awaited value.
+    coroutines: frozenset[str] = frozenset()
     # What a stated library call does with one of its arguments (`Catalog.returns_arguments`,
     # design 2026-11-06-reading-decorators §3d/§3e), `(owner, name)` -> `(form, position)`:
     # `returns`, `result_returns` or `result_calls` of its argument at that position. Read by
@@ -1747,10 +1750,13 @@ def value_index(
     instance_methods: set[str] = {
         str(row["symbol"]) for row in workspace.query("constructor_declarations")
     }
+    coroutines: set[str] = set()
     for row in workspace.query("method_declarations"):
         modifiers = row.get("modifiers")
         if isinstance(modifiers, dict) and modifiers.get("static") is False:
             instance_methods.add(str(row["symbol"]))
+        if isinstance(modifiers, dict) and modifiers.get("async"):
+            coroutines.add(str(row["symbol"]))
     declared_parameters: dict[tuple[str, int], Mapping[str, Any]] = {}
     evaluated: dict[tuple[str, int], tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]] = {}
     if by_name:
@@ -2127,6 +2133,7 @@ def value_index(
         by_name=by_name,
         call_parameters=call_parameters,
         instance_methods=frozenset(instance_methods),
+        coroutines=frozenset(coroutines),
         class_receivers=class_receivers,
         stated_returns={
             (str(entry["owner"]), str(entry["method"])): (str(entry["form"]), int(entry["arg"]))
@@ -6500,8 +6507,15 @@ class _Walk:
         gives (`_awaited`)."""
         reached = self._produced(method, value, trail, frames)
         producers = self._index.producers.get((method, value), ())
-        row = self._index.sites.get((method, min(producers))) if producers else None
-        if not self._declared_types or row is None or not row.get("awaited"):
+        site = (method, min(producers)) if producers else None
+        row = None if site is None else self._index.sites.get(site)
+        if not self._declared_types or site is None or row is None or not row.get("awaited"):
+            return reached
+        self._depends((READ_CALLEES, site))
+        callees = self._index.callees.get(site, ())
+        if callees and all(callee in self._index.coroutines for callee in callees):
+            # The call runs `async def`s (U9): each already gives its written return, the
+            # awaited value, so `await` reads nothing further.
             return reached
         return tuple((path, one) for path, answer in reached for one in self._awaited(row, answer))
 

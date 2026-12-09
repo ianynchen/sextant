@@ -428,7 +428,11 @@ stays off the wire", where the truth is that no source file contains it.
 
 **A method symbol carries the same `modifiers` slot with a different set of keys** —
 `modifiers.static` and `modifiers.synthetic`, and from W7 `abstract`, `varargs`, `final`,
-`native` and `synchronized`. Two of those answer questions nothing could ask before:
+`native` and `synchronized`. **A Python `async def` adds `async: true`** (fact schema 29, U9,
+ruled by the user 2026-12-08; the role of Kotlin's `suspend`): its call gives a coroutine, and
+the facts read that call as its written return, the value awaiting it gives, so `await` on it
+reads nothing further (`awaited` below); absent on every other method and on the JVM. Two of
+those answer questions nothing could ask before:
 `abstract` tells an interface's `default` method from its declared ones, which emitted
 IDENTICAL modifiers until it existed; and `varargs` is the only thing separating
 `f(String...)` from `f(String[])`, which compile to one descriptor — so a call passing three
@@ -1627,8 +1631,10 @@ above:
   `Generator` the class's `__await__` writes; `Awaitable[X]`'s and `Coroutine[..., X]`'s `X`),
   never the awaitable itself. A value the scanner types itself is typed so. Absent where the
   result is not awaited at the call (it may be awaited later, through a name: `t = f()`, then
-  `await t`), and on the JVM. An `async def`'s call is read as its written return, so a class
-  with no `__await__` is the awaited value as it is.
+  `await t`), and on the JVM. An `async def`'s call is read as its written return, the awaited
+  value: a call of a function `modifiers.async` marks (U9), or of a library `async def`, is
+  not read through `__await__` again, and a class with no `__await__` is the awaited value as
+  it is.
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

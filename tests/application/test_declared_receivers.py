@@ -1759,3 +1759,55 @@ def test_an_awaited_project_method_returning_a_future_is_never_the_future(tmp_pa
     assert "_asyncio/Future#" not in _owner_at(workspace, "app/b#k(sig_dd69782a).", "get")
     assert _owner_at(workspace, "app/b#m(sig_dd69782a).", "get") == [_SESSION]
     workspace.close()
+
+
+def test_an_awaited_async_function_call_is_its_written_return(tmp_path: Path):
+    """U9: an `async def`'s call is read as its written return (the facts' reading of
+    `async def`; its symbol is `modifiers.async`), so awaiting it is that return, never read
+    through `__await__` again: `t = await start()` with `async def start() ->
+    asyncio.Task[Session]` is a `Task`, in another file and in the same file. A library's
+    `async def` returning an awaitable is read so too. An awaited call of a plain `def` written
+    `-> Awaitable[Session]` is still a `Session`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "import asyncio\nfrom typing import Awaitable\n"
+            "async def job() -> Session:\n    return Session()\n"
+            "async def start() -> asyncio.Task[Session]:\n"
+            "    return asyncio.create_task(job())\n"
+            "def later() -> Awaitable[Session]:\n    return job()\n"
+            "async def here():\n    t = await start()\n    t.cancel()\n",
+            "b.py": "from app.a import start, later\n"
+            "async def g():\n    t = await start()\n    t.cancel()\n"
+            "async def k():\n    (await later()).get('u')\n",
+        },
+    )
+    task = "_asyncio/Task#"
+    assert _owner_at(workspace, _G, "cancel") == [task]
+    assert _owner_at(workspace, "app/a#here(sig_dd69782a).", "cancel") == [task]
+    assert _owner_at(workspace, "app/b#k(sig_dd69782a).", "get") == [_SESSION]
+    workspace.close()
+
+
+_AWAITED_LIBRARY = {
+    "starts/__init__.py": "import asyncio\n"
+    "class Session:\n    def get(self, u: str) -> str: ...\n"
+    "async def start() -> asyncio.Task[Session]: ...\n",
+    "starts/py.typed": "",
+}
+
+
+def test_an_awaited_library_async_function_is_its_written_return(tmp_path: Path):
+    """U9, the scanner's own typing: a library `async def start() -> asyncio.Task[Session]`
+    awaited is a `Task` (the scanner reads the library's `async def`)."""
+    library = _installed(tmp_path / "site", "starts", _AWAITED_LIBRARY)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from starts import start\nasync def g():\n    t = await start()\n    t.cancel()\n"
+        },
+        locked={"starts": "1.0"},
+    )
+    assert _owner_at(workspace, "app/a#g(sig_dd69782a).", "cancel") == ["_asyncio/Task#"]
+    workspace.close()
