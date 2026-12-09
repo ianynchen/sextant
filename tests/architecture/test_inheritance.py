@@ -15,12 +15,15 @@ it. The Java extractor is read from source: each `class ... extends` names an AS
 class (`org.objectweb.asm.*`) or an exception.
 """
 
+import ast
 import importlib
 import inspect
 import re
 import typing
+from collections.abc import Iterator
 from enum import StrEnum
 from pathlib import Path
+from types import ModuleType
 
 import yaml
 from pydantic import BaseModel
@@ -69,7 +72,9 @@ def _hierarchy(name: str) -> str | None:
     return next((root for root, rest in SEALED.items() if name == root or name in rest), None)
 
 
-def _allowed(cls: type, base: object) -> bool:
+def _allowed(cls: type | str, base: object) -> bool:
+    """Whether `cls` (a class, or the `module.Class` name of one defined in a function) may
+    inherit `base`."""
     base = typing.get_origin(base) or base
     if base in ALLOWED_BASES or base in _MARKERS:
         return True
@@ -77,7 +82,7 @@ def _allowed(cls: type, base: object) -> bool:
         return False
     if issubclass(base, BaseException):
         return True
-    home = _hierarchy(_name(cls))
+    home = _hierarchy(cls if isinstance(cls, str) else _name(cls))
     return home is not None and _hierarchy(_name(base)) == home
 
 
@@ -96,15 +101,52 @@ def _classes(owner: object, module: str) -> list[type]:
     return found
 
 
+def _in_functions(tree: ast.AST, prefix: str = "", inside: bool = False) -> Iterator[ast.ClassDef]:
+    """Each class defined inside a function (no import makes it), with its qualified name
+    (`outer.<locals>.Local`) set as `qualname`."""
+    for node in ast.iter_child_nodes(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            yield from _in_functions(node, f"{prefix}{node.name}.<locals>.", True)
+        elif isinstance(node, ast.ClassDef):
+            if inside:
+                node.qualname = f"{prefix}{node.name}"
+                yield node
+            yield from _in_functions(node, f"{prefix}{node.name}.", inside)
+        else:
+            yield from _in_functions(node, prefix, inside)
+
+
+def _module_breaks(module: ModuleType, source: str, label: str) -> dict[str, str]:
+    """The breaks of the classes `module` defines: read from the module where it is imported,
+    and from its source for a class defined inside a function, whose bases are evaluated in
+    the module's namespace (a base no module-level name gives is a break by its text)."""
+    found = {}
+    for cls in _classes(module, module.__name__):
+        for base in getattr(cls, "__orig_bases__", cls.__bases__):
+            if not _allowed(cls, base):
+                found[f"{label}::{cls.__qualname__}"] = getattr(
+                    typing.get_origin(base) or base, "__name__", str(base)
+                )
+    for local in _in_functions(ast.parse(source)):
+        for written in local.bases:
+            try:
+                base = eval(compile(ast.Expression(written), label, "eval"), vars(module))
+            except (NameError, AttributeError):  # a name only the function binds
+                base = None
+            if base is None or not _allowed(f"{module.__name__}.{local.qualname}", base):
+                found[f"{label}::{local.qualname}"] = ast.unparse(written)
+    return found
+
+
 def _breaks() -> dict[str, str]:
     found = {}
     for path in sorted((_SRC / "sextant").rglob("*.py")):
         name = ".".join(path.relative_to(_SRC).with_suffix("").parts).removesuffix(".__init__")
-        for cls in _classes(importlib.import_module(name), name):
-            for base in getattr(cls, "__orig_bases__", cls.__bases__):
-                if not _allowed(cls, base):
-                    key = f"{path.relative_to(_SRC / 'sextant').as_posix()}::{cls.__qualname__}"
-                    found[key] = getattr(typing.get_origin(base) or base, "__name__", str(base))
+        found |= _module_breaks(
+            importlib.import_module(name),
+            path.read_text(encoding="utf-8"),
+            path.relative_to(_SRC / "sextant").as_posix(),
+        )
     return found
 
 
@@ -124,6 +166,29 @@ def test_a_class_of_a_sealed_hierarchy_may_inherit_another_of_the_same_hierarchy
     assert _allowed(Part, CallArgument)
     assert not _allowed(Narrowed, TypeRef)
     assert not _allowed(Outside, CallArgument)
+
+
+def test_a_class_defined_inside_a_function_is_checked(tmp_path, monkeypatch):
+    (tmp_path / "local_classes.py").write_text(
+        "from pydantic import BaseModel\n\n\n"
+        "def build():\n"
+        "    class Kept(BaseModel):\n"
+        "        pass\n\n"
+        "    class Mapping(dict):\n"
+        "        pass\n\n"
+        "    class Below(Kept):\n"
+        "        pass\n\n"
+        "    return Mapping\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    module = importlib.import_module("local_classes")
+
+    assert _module_breaks(
+        module, (tmp_path / "local_classes.py").read_text(), "local_classes.py"
+    ) == {
+        "local_classes.py::build.<locals>.Mapping": "dict",
+        "local_classes.py::build.<locals>.Below": "Kept",
+    }
 
 
 # A string, a text block, a char literal or a comment: none of their text is code.

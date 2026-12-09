@@ -1,6 +1,7 @@
 """A test patches a module's name where that module's code reads it.
 
-`monkeypatch.setattr(module, "name", ...)` changes what `module`'s own code sees. When the name
+`monkeypatch.setattr(module, "name", ...)` (or `patch.object(module, "name", ...)`) changes
+what `module`'s own code sees. When the name
 is defined in `module`, or read by its code, the patch reaches the code under test. When
 `module` only imports the name and never reads it (a re-export, as an `__init__.py` makes), the
 patch changes nothing that runs: the code that reads the name holds its own binding, and the
@@ -23,6 +24,17 @@ from types import ModuleType
 
 _REPO = Path(__file__).resolve().parents[2]
 _TESTS = _REPO / "tests"
+
+# The calls that patch an attribute: pytest's `monkeypatch.setattr`, and `unittest.mock`'s
+# `patch.object`, as the tests spell them.
+_PATCHERS = frozenset(
+    {
+        ("setattr", "monkeypatch"),
+        ("object", "patch"),
+        ("object", "mock.patch"),
+        ("object", "unittest.mock.patch"),
+    }
+)
 
 
 def _bindings(tree: ast.Module) -> dict[str, tuple[str, str | None]]:
@@ -75,7 +87,8 @@ def _on_path(*folders: Path) -> Iterator[None]:
 
 
 def _patches() -> Iterator[tuple[Path, int, ast.expr, str, dict]]:
-    """Each `monkeypatch.setattr(<target>, "<name>", ...)` in the tests."""
+    """Each `monkeypatch.setattr(<target>, "<name>", ...)` and `patch.object(<target>,
+    "<name>", ...)` in the tests."""
     for path in sorted(_TESTS.rglob("test_*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         bindings = _bindings(tree)
@@ -91,8 +104,7 @@ def _patches() -> Iterator[tuple[Path, int, ast.expr, str, dict]]:
             if (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "setattr"
-                and ast.unparse(node.func.value) == "monkeypatch"
+                and (node.func.attr, ast.unparse(node.func.value)) in _PATCHERS
                 and len(node.args) >= 2
                 and isinstance(node.args[1], ast.Constant)
                 and isinstance(node.args[1].value, str)
