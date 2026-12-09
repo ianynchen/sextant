@@ -1,0 +1,184 @@
+"""The structure refactor's own tools: the code-line counter the size ratchet reads, the move
+check every pure move passes, and the guard re-pointer.
+
+Each split in the structure refactor is checked by these tools, so a tool that counts wrong or
+calls a changed body identical would let a split through unseen. These pin each one on input
+built here, where the answer is known.
+
+`scripts/` carries no package `__init__.py` and sits outside `pythonpath`, so each script is
+loaded from its file path, as `test_guard_check.py` loads its own.
+"""
+
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, _SCRIPTS / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+code_lines = _load("code_lines")
+compare_moves = _load("compare_moves")
+repoint_guards = _load("repoint_guards")
+
+
+def test_code_lines_skips_blank_comment_and_docstring(tmp_path):
+    python = tmp_path / "a.py"
+    python.write_text(
+        '"""Module docstring,\nover two lines."""\n'
+        "\n"
+        "# a comment\n"
+        "import os\n"
+        "\n"
+        "\n"
+        "def f(x):\n"
+        '    """Function docstring."""\n'
+        "    # another comment\n"
+        "    y = os.sep\n"
+        "    return x + y\n"
+    )
+    java = tmp_path / "A.java"
+    java.write_text(
+        "/** Javadoc,\n * over three lines.\n */\n"
+        "class A {\n"
+        "    // a line comment\n"
+        "    /* a block\n       comment */\n"
+        '    String s = "/* not a comment */"; // trailing\n'
+        "}\n"
+    )
+
+    assert code_lines.code_lines(python) == 4
+    assert code_lines.code_lines(java) == 3
+
+
+def test_function_code_lines_counts_nested_in_the_outer(tmp_path):
+    path = tmp_path / "a.py"
+    path.write_text(
+        "def f():\n"
+        "    x = 1\n"
+        "\n"
+        "    def g():\n"
+        '        """Doc."""\n'
+        "        return x\n"
+        "\n"
+        "    return g\n"
+        "\n"
+        "\n"
+        "class C:\n"
+        "    def m(self):\n"
+        "        return 1\n"
+    )
+
+    assert code_lines.function_code_lines(path) == {"f": 5, "f.g": 2, "C.m": 2}
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _two_commits(tmp_path: Path, head: dict[str, str]) -> tuple[Path, str, str]:
+    """A repository whose first commit holds `class W` with `m`, and whose second commit
+    writes `head` over it."""
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    _git(repo, "init", "-q")
+    (repo / "pkg" / "a.py").write_text(
+        'class W:\n    def m(self):\n        """Doc."""\n        return self.k(1)\n'
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    for name, text in head.items():
+        (repo / "pkg" / name).write_text(text)
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "head")
+    return repo, base, _git(repo, "rev-parse", "HEAD")
+
+
+_HELD = "class M:\n    def __init__(self, w):\n        self._w = w\n\n    def m(self):\n"
+_W_KEPT = "class W:\n    pass\n"
+
+
+@pytest.mark.parametrize(
+    "moved",
+    [
+        _HELD + "        return self._w.k(1)\n",
+        # The method as a function taking the former `self` state first.
+        "def _m(walk):\n    return walk.k(1)\n",
+    ],
+    ids=["a-class-holding-w", "a-function-taking-w"],
+)
+def test_compare_moves_sees_a_pure_move_as_identical(tmp_path, moved):
+    repo, base, head = _two_commits(tmp_path, {"a.py": _W_KEPT, "b.py": moved})
+
+    result = compare_moves.compare(repo, base, head, ["pkg/a.py"])
+
+    assert (result.identical, result.missing, result.differing) == (["W.m"], [], [])
+
+
+def test_compare_moves_reports_a_changed_body(tmp_path):
+    repo, base, head = _two_commits(
+        tmp_path, {"a.py": _W_KEPT, "b.py": _HELD + "        return self._w.k(2)\n"}
+    )
+
+    result = compare_moves.compare(repo, base, head, ["pkg/a.py"])
+
+    assert (result.identical, result.missing, result.differing) == ([], [], ["W.m"])
+
+
+def _guard_tree(tmp_path: Path, files: dict[str, str]) -> tuple[Path, Path]:
+    src = tmp_path / "src"
+    for name, text in files.items():
+        (src / name).parent.mkdir(parents=True, exist_ok=True)
+        (src / name).write_text(text)
+    registry = tmp_path / "guard_check.py"
+    registry.write_text(
+        "from dataclasses import dataclass\n\n\n"
+        "@dataclass(frozen=True)\n"
+        "class Edit:\n"
+        "    path: str\n"
+        "    find: str\n"
+        "    replace: str\n"
+        "    occurrences: int = 1\n\n\n"
+        '_OLD = "pkg/old.py"\n'
+        "class Guard:\n"
+        "    edits = (Edit(path=_OLD, find='ANCHOR = 1\\n', replace='ANCHOR = 2\\n'),)\n\n\n"
+        'GUARDS = {"a-guard": Guard()}\n'
+    )
+    return registry, src
+
+
+def test_repoint_guards_refuses_an_ambiguous_anchor(tmp_path, capsys):
+    registry, src = _guard_tree(
+        tmp_path, {"pkg/old.py": "", "pkg/one.py": "ANCHOR = 1\n", "pkg/two.py": "ANCHOR = 1\n"}
+    )
+    before = registry.read_text()
+
+    assert repoint_guards.repoint(registry, src) == 1
+    assert registry.read_text() == before
+    assert "a-guard" in capsys.readouterr().out
+
+
+def test_repoint_guards_rewrites_the_path_to_the_one_file_holding_the_anchor(tmp_path):
+    registry, src = _guard_tree(tmp_path, {"pkg/old.py": "", "pkg/new.py": "ANCHOR = 1\n"})
+
+    assert repoint_guards.repoint(registry, src) == 0
+    assert 'Edit(path="pkg/new.py", find=' in registry.read_text()
+    assert repoint_guards.repoint(registry, src) == 0
