@@ -18,6 +18,13 @@
 - Commands: suite `.venv/bin/python -m pytest tests -q -n 6 --dist loadfile -p no:cacheprovider`; lint `PATH=.venv/bin:$PATH scripts/check.sh --lint`; pins `.venv/bin/python scripts/field_check.py <pin>` on a frozen copy of the head (`git archive <sha> src | tar -x -C <dir>`).
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never commit `.serena/`. Never a bare `git stash`.
 
+## Principles check
+
+- **New concept:** none. R1, R2 and R4 move code and change no row. R3 makes the resolver use the overload rule that U1 names. It adds no fact key, word, reason or truth rule.
+- **Shapes:** no row of docs/value-reading-scenarios.md changes meaning. Row 188 is stale today and is corrected with the other missing rows after the user's decisions on the rules in `decisions-review.md`.
+- **Removing the cause beats detecting it:** R3 and R4 replace copies (overload choice, await rule, `type[X]` reader, the test-chose helper) with one rule each, and a text match (`detail.endswith`) with a field.
+- **The rules the user has not approved** (decisions-review.md A1–A11) are moved, not changed. Their fate is the user's.
+
 ## Review Focus
 
 1. A moved function that read walk state (`self._…` other than `self._index`) moved as if it were index-only. The result is a stale or missing memo, and rows differ on a pin, not in the suite.
