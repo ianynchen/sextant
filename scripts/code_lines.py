@@ -101,17 +101,17 @@ def code_lines(path: Path) -> int:
     return len(_python_lines(source, ast.parse(source)))
 
 
-_JAVA_TYPE = re.compile(r"\b(?:class|interface|enum|record)\s+(\w+)")
+_JAVA_TYPE = re.compile(r"\b(class|interface|enum|record)\s+(\w+)")
 _JAVA_METHOD = re.compile(r"(\w+)\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*(?:throws\s+[\w.,\s<>?]+)?$")
 
 
 def _java_function_lines(source: str) -> dict[str, int]:
-    """Each Java method's and constructor's code lines, from the line of its name to its
-    closing brace, keyed `Outer.Inner.method`. A lambda or an anonymous class counts in the
-    method that holds it. Overloads keep the largest."""
+    """Each Java method's and constructor's code lines (a record's compact constructor, `Foo {`,
+    too), from the line of its name to its closing brace, keyed `Outer.Inner.method`. A lambda
+    or an anonymous class counts in the method that holds it. Overloads keep the largest."""
     lines, masked = _java_scan(source)
     found: dict[str, int] = {}
-    # Each open brace: ("type", name), ("method", key, first line), or ("block",).
+    # Each open brace: ("type", name, kind), ("method", key, first line), or ("block",).
     stack: list[tuple] = []
     header_start = 0
     for i, char in enumerate(masked):
@@ -128,8 +128,11 @@ def _java_function_lines(source: str) -> dict[str, int]:
             in_type = not stack or stack[-1][0] == "type"
             typed = _JAVA_TYPE.search(header)
             method = _JAVA_METHOD.search(header.strip()) if in_type else None
+            if stack and in_type and stack[-1][2] == "record" and typed is None:
+                # A compact constructor: the record's own name and a body, no parameter list.
+                method = re.search(rf"\b({stack[-1][1]})$", header.strip()) or method
             if in_type and typed is not None:
-                stack.append(("type", typed.group(1)))
+                stack.append(("type", typed.group(2), typed.group(1)))
             elif method is not None and not re.search(r"\bnew\s|=", header):
                 names = [one[1] for one in stack if one[0] == "type"]
                 at = header_start + len(header) - len(header.lstrip()) + method.start(1)

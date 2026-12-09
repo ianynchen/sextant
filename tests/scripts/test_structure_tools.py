@@ -125,6 +125,28 @@ def test_function_code_lines_counts_java_methods_and_constructors(tmp_path):
     }
 
 
+def test_function_code_lines_counts_a_record_compact_constructor(tmp_path):
+    path = tmp_path / "Range.java"
+    path.write_text(
+        "record Range(int low, int high) {\n"
+        "    Range {\n"
+        "        if (low > high) {\n"
+        '            throw new IllegalArgumentException("low > high");\n'
+        "        }\n"
+        "    }\n"
+        "\n"
+        "    Range(int only) {\n"
+        "        this(only, only);\n"
+        "    }\n"
+        "\n"
+        "    int width() { return high - low; }\n"
+        "}\n"
+    )
+
+    # The compact constructor and the explicit one share the key; the larger is kept.
+    assert code_lines.function_code_lines(path) == {"Range.Range": 5, "Range.width": 1}
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
