@@ -6511,13 +6511,24 @@ class _Walk:
         row = None if site is None else self._index.sites.get(site)
         if not self._declared_types or site is None or row is None or not row.get("awaited"):
             return reached
-        self._depends((READ_CALLEES, site))
-        callees = self._index.callees.get(site, ())
-        if callees and all(callee in self._index.coroutines for callee in callees):
+        if str(row["name"]) == _AWAIT:
+            # `await <name>`: the protocol call stands for the await of its receiver's value,
+            # read as an awaited call's result is; the receiver's own producer decides U9.
+            reached = self._resolve((_SLOT, method, site[1], RECEIVER), trail, frames)
+            held = row.get("receiver")
+            inner = () if held is None else self._index.producers.get((method, int(held)), ())
+            site = (method, min(inner)) if inner else None
+        if site is not None and self._runs_coroutines(site):
             # The call runs `async def`s (U9): each already gives its written return, the
             # awaited value, so `await` reads nothing further.
             return reached
         return tuple((path, one) for path, answer in reached for one in self._awaited(row, answer))
+
+    def _runs_coroutines(self, site: tuple[str, int]) -> bool:
+        """Whether every callee of the call `site` is written `async def` (U9)."""
+        self._depends((READ_CALLEES, site))
+        callees = self._index.callees.get(site, ())
+        return bool(callees) and all(callee in self._index.coroutines for callee in callees)
 
     def _awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
         """What `await` gives on `answer`, from written signatures only (U8): what the

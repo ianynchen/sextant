@@ -1629,9 +1629,11 @@ above:
   result the code reads through `await` (`await c.get(u)`, `(await f()).x()`): the value is
   what awaiting the result gives, read from written signatures (the third argument of the
   `Generator` the class's `__await__` writes; `Awaitable[X]`'s and `Coroutine[..., X]`'s `X`),
-  never the awaitable itself. A value the scanner types itself is typed so. Absent where the
-  result is not awaited at the call (it may be awaited later, through a name: `t = f()`, then
-  `await t`), and on the JVM. An `async def`'s call is read as its written return, the awaited
+  never the awaitable itself. A value the scanner types itself is typed so. A value awaited
+  through a name or an attribute (`t = f()`, then `await t`; `await self.done`) is written as
+  the protocol call Python makes, `__await__` on that value, marked `awaited`: its result is
+  the value read through `await`, and the name itself keeps its value (`t.cancel()`; ruled
+  2026-12-08). Absent on every other call, and on the JVM. An `async def`'s call is read as its written return, the awaited
   value: a call of a function `modifiers.async` marks (U9), or of a library `async def`, is
   not read through `__await__` again, and a class with no `__await__` is the awaited value as
   it is.

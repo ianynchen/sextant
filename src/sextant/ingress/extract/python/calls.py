@@ -2753,7 +2753,9 @@ class BodyReader:
         if isinstance(node, ast.Await):
             written = len(self.facts)
             awaited = self._value(node.value, scope)
-            if isinstance(node.value, ast.Call) and awaited.source is not None:
+            if not isinstance(node.value, ast.Call):
+                return self._await_value(node.value, awaited, scope)
+            if awaited.source is not None:
                 self._awaited_call(awaited.source, written, scope)
             return awaited
         if isinstance(node, ast.Yield):
@@ -3294,6 +3296,29 @@ class BodyReader:
                 self.facts[at] = site.model_copy(update={"awaited": True})
                 self._await_type(result, scope)
                 return
+
+    def _await_value(self, node: ast.expr, value: CallArgument, scope: Scope) -> CallArgument:
+        """`await <name>` (`t = f(); await t`, inside U8): Python calls the value's
+        `__await__`, written as that protocol call (as `async for` writes `__anext__`), marked
+        `awaited`; its result is the value read through `await`, typed by `_await_type`. The
+        name itself keeps its value (`t.cancel()`)."""
+        typed = self._typed(node, value, scope)
+        written = len(self.facts)
+        result = self._invoke(self._on_value(value, AWAIT, scope, declared=typed), [], scope)
+        if result.source is None:
+            return result
+        for at in range(len(self.facts) - 1, written - 1, -1):
+            site = self.facts[at]
+            if isinstance(site, CallSiteFact) and site.result == result.source:
+                self.facts[at] = site.model_copy(update={"awaited": True})
+                break
+        scope.body.returned.pop(result.source, None)
+        if typed is not None:
+            scope.body.returned[result.source] = typed
+        if value.kind == "unresolved" and value.source in scope.body.coroutines:
+            scope.body.coroutines.add(result.source)
+        self._await_type(result.source, scope)
+        return result
 
     def _await_type(self, result: int, scope: Scope) -> None:
         """The type awaiting the value `result` gives, from written signatures only (U8, and

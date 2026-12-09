@@ -1811,3 +1811,29 @@ def test_an_awaited_library_async_function_is_its_written_return(tmp_path: Path)
     )
     assert _owner_at(workspace, "app/a#g(sig_dd69782a).", "cancel") == ["_asyncio/Task#"]
     workspace.close()
+
+
+def test_a_name_read_through_await_is_what_awaiting_it_gives(tmp_path: Path):
+    """`await <name>` (ruled 2026-12-08, inside U8): the name's value read through `await` is
+    what awaiting it gives, by the same reading as an awaited call. `r = await command` with
+    `command: Awaitable[Session]` is a `Session`, never the `Awaitable` (HA tessie
+    `handle_command`); the name itself stays the awaitable (`t.cancel()` on a `Task`); a name
+    holding an `async def`'s call is its written return once awaited (U9)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _A + "import asyncio\nfrom typing import Awaitable\n"
+            "async def job() -> Session:\n    return Session()\n"
+            "async def h(command: Awaitable[Session]):\n"
+            "    r = await command\n    r.get('u')\n"
+            "async def k():\n"
+            "    t = asyncio.create_task(job())\n    t.cancel()\n"
+            "    r = await t\n    r.get('u')\n"
+            "async def m():\n    c = job()\n    r = await c\n    r.get('u')\n"
+        },
+    )
+    assert _owner_at(workspace, "app/a#h(sig_dd69782a).", "get") == [_SESSION]
+    assert _owner_at(workspace, "app/a#k(sig_dd69782a).", "cancel") == ["_asyncio/Task#"]
+    assert "_asyncio/Task#" not in _owner_at(workspace, "app/a#k(sig_dd69782a).", "get")
+    assert _owner_at(workspace, "app/a#m(sig_dd69782a).", "get") == [_SESSION]
+    workspace.close()
