@@ -5,6 +5,7 @@ Every environment is a fake one built in `tmp_path`: a `site-packages` folder wi
 `*.dist-info` per distribution and the distribution's files. Nothing is installed,
 imported or run."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -1008,10 +1009,13 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
         [fact for fact in kept if bare_descriptor(fact.symbol) in whole_symbols],
         uncovered,
     ) == without_body(whole)
-    # 60 classes: the 6 R28 gave, and the closure through `typing`'s protocols and the
-    # classes the read functions return (U1), and the type a decorated name of a read body
-    # holds (U4: `enum.Enum`'s `@_magic_enum_attr def name` holds an `enum.property`).
-    assert {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols == {
+    # The closure through `typing`'s protocols and the classes the read functions return (U1),
+    # the 6 classes R28 gave, and the type a decorated name of a read body holds (U4:
+    # `enum.Enum`'s `@_magic_enum_attr def name` holds an `enum.property`). typeshed decides
+    # some names by `sys.version_info`, which is read for the Python running the scan, so the
+    # set has a part per Python: 3.12 takes `TypeVar`/`deprecated` from `typing_extensions`,
+    # and only 3.14's stubs reach the coroutine and generator classes.
+    common = {
         "_collections_abc/dict_items#",
         "_collections_abc/dict_keys#",
         "_collections_abc/dict_values#",
@@ -1035,20 +1039,15 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
         "enum/property#",
         "types/CodeType#",
         "types/DynamicClassAttribute#",
-        "types/CoroutineType#",
         "types/FrameType#",
-        "types/GeneratorType#",
         "types/GenericAlias#",
         "types/MappingProxyType#",
         "types/TracebackType#",
         "types/UnionType#",
         "typing/AbstractSet#",
         "typing/Any#",
-        "typing/Awaitable#",
         "typing/Collection#",
         "typing/Container#",
-        "typing/Coroutine#",
-        "typing/Generator#",
         "typing/ItemsView#",
         "typing/Iterable#",
         "typing/Iterator#",
@@ -1064,15 +1063,39 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
         "typing/Reversible#",
         "typing/Sequence#",
         "typing/Sized#",
-        "typing/TypeAliasType#",
         "typing/TypeVar#",
-        "typing/TypeVarTuple#",
         "typing/ValuesView#",
         "typing/_Final#",
         "typing/_SpecialForm#",
         "typing_extensions/TypeVarTuple#",
-        "warnings/deprecated#",
     }
+    by_python = {
+        (3, 12): {
+            "typing_extensions/ParamSpec#",
+            "typing_extensions/TypeAliasType#",
+            "typing_extensions/TypeVar#",
+            "typing_extensions/deprecated#",
+        },
+        (3, 13): {
+            "typing_extensions/TypeAliasType#",
+            "warnings/deprecated#",
+        },
+        (3, 14): {
+            "types/CoroutineType#",
+            "types/GeneratorType#",
+            "typing/Awaitable#",
+            "typing/Coroutine#",
+            "typing/Generator#",
+            "typing/TypeAliasType#",
+            "typing/TypeVarTuple#",
+            "warnings/deprecated#",
+        },
+    }
+    python = sys.version_info[:2]
+    if python not in by_python:
+        pytest.fail(f"record this closure for Python {python}: typeshed reads it by version")
+    extra = {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols
+    assert extra == common | by_python[python]
     assert all(fact.methods is None for fact in whole[1] if isinstance(fact, TypeHeaderFact))
     bodies = {
         bare_descriptor(fact.symbol): fact.methods
