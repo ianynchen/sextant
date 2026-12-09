@@ -196,6 +196,8 @@ class _Table:
     tree: ast.Module
     names: dict[str, tuple[_Entry, ...]] = field(default_factory=dict)
     stars: list[str] = field(default_factory=list)
+    # The submodules of this package its imports have loaded, read in order (`_bindings`).
+    loaded: set[str] = field(default_factory=set)
     exports: frozenset[str] | None = None
     values: dict[str, list[ast.expr]] = field(default_factory=dict)
     # Read on first use: the names as the scanner binds them, for a written type.
@@ -357,18 +359,32 @@ class Libraries:
             return None
         if target.member is None:
             submodule = f"{target.module}/{name}" if target.module else name
-            # The package's own binding of the name is its attribute: a `def retry` in
-            # `tenacity/__init__.py` overwrites the submodule `retry` its imports set
-            # (Python's import semantics). The submodule is the name only where the package
-            # binds none, or binds it by an assignment, whose value this read does not follow
-            # (`os`'s `path = _path` is the submodule itself).
+            # The package's attribute after its `__init__` ran is the name (Python's import
+            # semantics): its last binding, a submodule an import loads included (`_bindings`),
+            # so a `def retry` after `from .retry import ...` is the function and a `def late`
+            # before `from .late import y` the submodule; over a submodule of the same name, an
+            # assignment of a name is what that name is, read one step as `_alias` reads (`path
+            # = _path`); then a star import that gives it; the submodule only where the package
+            # binds none.
             table = self._table(target.module) if target.module else None
-            bound = table is not None and any(
-                entry != ("own", "variable") for entry in table.names.get(name, ())
-            )
-            if not bound and self._source(submodule) is not None:
+            entries = () if table is None else table.names.get(name, ())
+            values = [] if table is None else table.values.get(name, [])
+            if (
+                entries == (("own", "variable"),)
+                and len(values) == 1
+                and isinstance(values[0], ast.Name)
+                and self._source(submodule) is not None
+            ):
+                # Over a submodule of the same name, what the assigned name is decides
+                # whether the attribute is that module (`path = _path`) or another value.
+                return self._defining(target.module, values[0].id, set()) or None
+            if entries or (table is not None and table.stars):
+                found = self._defining(target.module, name, set())
+                if found or entries:
+                    return found or None
+            if self._source(submodule) is not None:
                 return (Target(submodule),)
-            return self._defining(target.module, name, set()) or None
+            return None
         if self._is_class(target.module, target.member):
             return (Target(target.module, f"{target.member}.{name}"),)
         return None
@@ -1875,6 +1891,14 @@ def _bindings(node: ast.stmt, table: _Table, package: str) -> list[tuple[str, _E
         if base is None:
             return []
         named: list[tuple[str, _Entry]] = []
+        if table.source.is_package and base.startswith(package + "/"):
+            # Loading a submodule the first time sets the package's attribute of its name, before
+            # the statement binds its own names (`from .late import y` makes `late` the module).
+            loaded = base[len(package) + 1 :].partition("/")[0]
+            if loaded not in table.loaded:
+                table.loaded.add(loaded)
+                if not any(alias.name == "*" for alias in node.names):
+                    named.append((loaded, ("module", f"{package}/{loaded}")))
         for alias in node.names:
             if alias.name == "*":
                 table.stars.append(base)

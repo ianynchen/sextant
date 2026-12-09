@@ -209,6 +209,51 @@ def test_a_name_the_package_binds_is_its_attribute_not_the_submodule(tmp_path: P
     ]
 
 
+def test_a_package_attribute_follows_pythons_order_of_bindings(tmp_path: Path):
+    """What `from pk import name` gives is the package's attribute after its `__init__` ran,
+    each shape checked against real Python 3: a `def late` followed by `from .late import y`
+    is the submodule (loading it sets the attribute last); a star import that exports `slug`
+    is the function; `cfg = Cfg()` over a submodule `cfg` is that value, never the submodule
+    (its type is not written, so its call names no owner); `path = _path`, `_path` the
+    submodule, is the submodule (the assigned name read one step, as an alias is)."""
+    pk = _install(
+        tmp_path / "site",
+        "pk",
+        "1.0.0",
+        {
+            "pk/__init__.py": "from . import cfg as _c\n"
+            "class Cfg:\n    def get(self):\n        return 1\n"
+            "def late():\n    return 1\n"
+            "from .late import y\n"
+            "from .slug import *\n"
+            "cfg = Cfg()\n"
+            "from . import path as _path\npath = _path\n",
+            "pk/late.py": "y = 1\ndef run():\n    return 1\n",
+            "pk/slug.py": "__all__ = ['slug']\ndef slug(t):\n    return t\n",
+            "pk/cfg.py": "def get():\n    return 1\n",
+            "pk/path.py": "def join(a):\n    return a\n",
+            "pk/py.typed": "",
+        },
+    )
+
+    _, tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "from pk import late, slug, cfg, path\n"
+            "def run():\n    late.run()\n    slug('t')\n    cfg.get()\n    path.join('a')\n"
+        },
+        (pk,),
+    )
+
+    calls = [(s.target.owner, s.target.name) for s in _sites(tree, "app/main#run")]
+    assert calls == [
+        ("pk/late#", "run"),
+        ("pk/slug#", "slug"),
+        (None, "get"),
+        ("pk/path#", "join"),
+    ]
+
+
 def test_uninstalled_library_has_no_symbols_and_is_reported(tmp_path: Path):
     """A declared library missing from the environment gives no symbols, so the name
     stays as its import line writes it, and the detector says why."""
