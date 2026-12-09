@@ -26,9 +26,10 @@ from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
-from sextant.application.resolve import parameter_markers, value_index, values, written_types
+import sextant.application.resolve
+from sextant.application.resolve import parameter_markers, value_index, written_types
 
-_RESOLVE = Path(values.__file__).parent
+_RESOLVE = Path(sextant.application.resolve.__file__).parent
 _WALK_CLASSES = frozenset({"_Walk", "Walk"})
 
 
@@ -165,16 +166,32 @@ def _functions(trees: dict[str, ast.Module]) -> dict[tuple[str, str], ast.Functi
     return found
 
 
-def _imported(tree: ast.AST) -> dict[str, str]:
-    """The names `tree` imports from one of the modules, to that module."""
+def _imported(tree: ast.AST, importer: str) -> dict[str, str]:
+    """The names `tree`, in the module `importer`, imports from one of the modules, to that
+    module: absolutely, or relatively (`from .core import x` in `values.walk`)."""
     found: dict[str, str] = {}
+    package = importer.split(".")
+    if Path(_MODULES[importer]).name != "__init__.py":
+        package = package[:-1]
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module is not None:
             module = node.module.removeprefix("sextant.application.resolve.")
+            if node.level:
+                above = package[: len(package) - (node.level - 1)]
+                module = ".".join([*above, node.module])
             if module in _MODULES:
                 for alias in node.names:
                     found[alias.asname or alias.name] = module
     return found
+
+
+def test_a_relative_import_is_read_as_the_module_it_names():
+    """A split that imports with `from .x import y` is read as `from
+    sextant.application.resolve.x import y`, so the rules above follow it."""
+    relative = ast.parse("from .value_index import Kept\nfrom ..elsewhere import Other\n")
+    absolute = ast.parse("from sextant.application.resolve.value_index import Kept\n")
+
+    assert _imported(relative, "values") == _imported(absolute, "values") == {"Kept": "value_index"}
 
 
 def _named(
@@ -184,7 +201,7 @@ def _named(
     functions: dict[tuple[str, str], ast.FunctionDef],
 ) -> Iterator[tuple[str, str]]:
     """The module functions `function` names, called or handed on as a value."""
-    imported = {**_imported(tree), **_imported(function)}
+    imported = {**_imported(tree, module), **_imported(function, module)}
     for node in ast.walk(function):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             home = imported.get(node.id, module)
@@ -256,7 +273,7 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
         module, name = key
         function = functions[key]
         in_walk = name.startswith("_Walk.")
-        imported = {**_imported(trees[module]), **_imported(function)}
+        imported = {**_imported(trees[module], module), **_imported(function, module)}
         # A function named under another name in this body (`start = producer_paths`).
         aliases = {
             target.id: node.value.id
