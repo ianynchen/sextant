@@ -4431,7 +4431,7 @@ GUARDS: dict[str, Guard] = {
         "values the field and `<init>` edges reach instead",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/index_build.py",
                 find="    for method, arguments in made_in:\n"
                 "        for captured in _captures(arguments):",
                 replace="    for method, arguments in made_in:\n"
@@ -4556,7 +4556,7 @@ GUARDS: dict[str, Guard] = {
         "lambda's captures — a topic, a path, a handler — is affected",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/index_build.py",
                 find="                receiver = max(len(bound) - count, 0)\n",
                 replace="                receiver = 0  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4712,7 +4712,7 @@ GUARDS: dict[str, Guard] = {
         "unscanned calls it, which is a different statement",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/index_build.py",
                 find="    dead = private - called",
                 replace="    dead = frozenset()  # guard disabled by scripts/guard_check.py",
             ),
@@ -4770,7 +4770,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/index_build.py",
                 find='        if entry.get("source") is not None and row.get("written_by") is not None:',
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
@@ -11406,7 +11406,7 @@ GUARDS: dict[str, Guard] = {
         "request a row with nothing read",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/index_tables.py",
                 find='    if owner in shapes.not_hand_offs or owner + str(row["name"]) in shapes.not_hand_offs:\n',
                 replace="    if owner in shapes.not_hand_offs:  # guard disabled\n",
             ),
@@ -11711,7 +11711,7 @@ GUARDS: dict[str, Guard] = {
         "`escapes`, a miss on every logged value the callee cannot change",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/index_tables.py",
                 find="        if slot < len(slots) and slots[slot] in _UNCHANGEABLE:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11768,7 +11768,7 @@ GUARDS: dict[str, Guard] = {
         "the walk follows resolves",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/index_tables.py",
                 find='    if owner in shapes.not_hand_offs or owner + str(row["name"]) in shapes.not_hand_offs:\n',
                 replace='    if owner + str(row["name"]) in shapes.not_hand_offs:  # guard disabled\n',
             ),
@@ -12255,7 +12255,7 @@ GUARDS: dict[str, Guard] = {
         "lands on the wrong parameter of the sibling and what the sibling does to it is missed",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/index_build.py",
                 find="    calls = effective_call_sites(workspace)\n",
                 replace='    calls = workspace.query("call_sites")  # guard disabled by '
                 "scripts/guard_check.py\n",
