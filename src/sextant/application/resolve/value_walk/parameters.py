@@ -110,7 +110,7 @@ class Parameters:
         self._walk._depends((READ_CALLERS, method))
         callers = self._index.callers.get((method, index), ())
         if not callers:
-            return self._walk._open_filled(
+            return self._walk.bindings._open_filled(
                 method,
                 index,
                 trail,
@@ -124,7 +124,7 @@ class Parameters:
             if len(reached) > terms.PATH_CAP:
                 # The cap bounds the work, not only the answer (R39): past it no more paths
                 # are enumerated, and the parameter is one path, `non_enumerable`.
-                return self._walk._open_filled(
+                return self._walk.bindings._open_filled(
                     method, index, trail, _only(trail, _unresolved(NON_ENUMERABLE))
                 )
             captured = self._index.captured_as.get((caller, ordinal, argument)) == (method, index)
@@ -146,10 +146,10 @@ class Parameters:
             reached.extend(self._walk._resolve((_SLOT, caller, ordinal, argument), merged, frames))
         reached.extend(recipe)
         if len(reached) > terms.PATH_CAP:
-            return self._walk._open_filled(
+            return self._walk.bindings._open_filled(
                 method, index, trail, _only(trail, _unresolved(NON_ENUMERABLE))
             )
-        return self._walk._open_filled(method, index, trail, tuple(reached))
+        return self._walk.bindings._open_filled(method, index, trail, tuple(reached))
 
     def _rest(
         self, method: str, index: int, call: tuple[str, int], trail: _Trail, frames: "_Frames"

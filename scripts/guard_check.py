@@ -4605,11 +4605,11 @@ GUARDS: dict[str, Guard] = {
         "`getAdminApi().getPrefix()` answered `/app-api` beside `/admin-api`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/bindings.py",
                 find="        if read_on is not None:\n"
-                "            scoped = self._object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._walk._object_writes(symbol, read_on, trail, frames)\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            scoped = self._object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._walk._object_writes(symbol, read_on, trail, frames)\n",
             ),
         ),
     ),
