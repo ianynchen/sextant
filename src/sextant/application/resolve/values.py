@@ -259,6 +259,9 @@ _ANY = "typing/Any#"
 _NONE = "builtins/None#"
 # A return written `Self` (D00 §5a): the class the call was made through.
 _SELF = "Self"
+# A type argument left open where the overloads Option A reads differ on it (`_agreed`): it
+# names no class, as a type variable nothing fills does.
+_OPEN = "?"
 # A descriptor's method (`_Walk._plain_attribute`).
 _GET = "__get__"
 # A class body's own method (D00 §5a): a write it makes puts the value on the class.
@@ -4087,6 +4090,27 @@ def _fits(argument: CallArgument, parameter: Any) -> bool | None:
     ):
         return None
     return fits_builtin(value, simple_name(symbol))
+
+
+def _agreed(written: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The type arguments every one of `written` (types of one class) agrees on, by position
+    (Option A per position): an argument written the same in all, or, where all name one
+    class, that class with the arguments they agree on; any other is `_OPEN`, an argument
+    that names no class. None at all where they write different numbers of arguments."""
+    lists = [list(one.get("arguments") or []) for one in written]
+    if not lists or any(len(held) != len(lists[0]) for held in lists):
+        return []
+    agreed: list[Mapping[str, Any]] = []
+    for position in zip(*lists, strict=True):
+        first = position[0]
+        symbols = {one.get("symbol") for one in position}
+        if all(_same_type(one, first) for one in position):
+            agreed.append(first)
+        elif len(symbols) == 1 and is_type_descriptor(str(first.get("symbol"))):
+            agreed.append({"symbol": first.get("symbol"), "arguments": _agreed(position)})
+        else:
+            agreed.append({"symbol": _OPEN})
+    return agreed
 
 
 def _same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
@@ -8499,10 +8523,14 @@ class _Walk:
     def _one_class(
         self, returns: list[Mapping[str, Any] | None], awaited: bool = False
     ) -> Mapping[str, Any] | None:
-        """The class every overload left returns, its type arguments open where they differ
-        (`datetime.now(tz=tz)`: a `datetime[None]` or a `datetime[tzinfo]` is a `datetime`):
-        each one is that class, and the class decides dispatch. None where two classes are
-        left, a return is not a class, or the class is awaitable (`_awaitable`)."""
+        """The class every overload left returns, with the type arguments they agree on by
+        position, and the same again inside an argument whose class they agree on; an argument
+        they differ on is left open (`_OPEN`; `datetime.now(tz=tz)`: a `datetime[None]` or a
+        `datetime[tzinfo]` is a `datetime[?]`; `ws_connect`'s `Manager[Response[Literal[True]]]`
+        and `Manager[Response[bool]]` are a `Manager[Response[?]]`): each one is that class, and
+        the class decides dispatch. None where two classes are left, a return is not a class,
+        or the class is awaitable (`_awaitable`) and the call is not `awaited`: an awaited one
+        is read on by `_awaited`, never answered as itself."""
         symbols = {(one or {}).get("symbol") for one in returns}
         if len(symbols) != 1 or any(one is None for one in returns):
             return None
@@ -8518,6 +8546,7 @@ class _Walk:
         return {
             "symbol": symbol,
             "nullable": any(bool((one or {}).get("nullable")) for one in returns),
+            "arguments": _agreed([one or {} for one in returns]),
         }
 
     def _awaitable(self, owner: str) -> bool | None:

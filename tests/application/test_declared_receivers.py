@@ -1837,3 +1837,27 @@ def test_a_name_read_through_await_is_what_awaiting_it_gives(tmp_path: Path):
     assert "_asyncio/Task#" not in _owner_at(workspace, "app/a#k(sig_dd69782a).", "get")
     assert _owner_at(workspace, "app/a#m(sig_dd69782a).", "get") == [_SESSION]
     workspace.close()
+
+
+def test_overloads_keep_the_type_arguments_they_agree_on(tmp_path: Path):
+    """Option A per position (ruled 2026-12-08): the overloads of `ws_connect` return
+    `Manager[Response[Literal[True]]]`, `Manager[Response[Literal[False]]]` and
+    `Manager[Response[bool]]`; they agree on `Manager[Response[...]]`, so the one class is
+    `Manager[Response]` (the last argument left open), and `await` reads `Manager.__await__`:
+    `websocket` is a `Response` (aiohttp `_BaseRequestContextManager`, HA voice_support)."""
+    library = _installed(tmp_path / "site", "wslib", _SOCKETS)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from wslib import Session\n"
+            "class Client:\n"
+            "    def __init__(self):\n        self.session: Session = make()\n"
+            "    async def run(self, url):\n"
+            "        websocket = await self.session.ws_connect(url, timeout=5)\n"
+            "        websocket.send_json({})\n"
+        },
+        locked={"wslib": "1.0"},
+    )
+    assert _owners(workspace, "app/a/Client#run(sig_dd69782a).", "send_json") == ["wslib/Response#"]
+    workspace.close()
