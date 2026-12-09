@@ -28,13 +28,50 @@ from pathlib import Path
 
 from sextant.application.resolve import parameter_markers, value_index, values, written_types
 
-# The modules a walk runs in: `values`, its index and written-type readers (`value_index`,
-# `written_types`), and `parameter_markers`, whose markers `_Walk` reads.
+_RESOLVE = Path(values.__file__).parent
+_WALK_CLASSES = frozenset({"_Walk", "Walk"})
+
+
+def _takes_the_walk(tree: ast.Module) -> bool:
+    """Whether the module defines a method of the walk, or a function with a parameter typed
+    as the walk (`walk: _Walk`)."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node.name in _WALK_CLASSES:
+            return True
+        if isinstance(node, ast.FunctionDef):
+            for argument in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+                annotation = argument.annotation
+                named = (
+                    annotation.id
+                    if isinstance(annotation, ast.Name)
+                    else annotation.attr
+                    if isinstance(annotation, ast.Attribute)
+                    else annotation.value
+                    if isinstance(annotation, ast.Constant)
+                    else None
+                )
+                if named in _WALK_CLASSES:
+                    return True
+    return False
+
+
+def _key(path: Path) -> str:
+    """A module's name under `application/resolve/` (`values`, `values.walk`)."""
+    return ".".join(path.relative_to(_RESOLVE).with_suffix("").parts).removesuffix(".__init__")
+
+
+# The modules a walk runs in: every module under `application/resolve/` that defines a method
+# taking the walk (today `values`, whose `_Walk` it is), its index and written-type readers
+# (`value_index`, `written_types`), and `parameter_markers`, whose markers `_Walk` reads.
 _MODULES = {
-    "values": values.__file__,
     "value_index": value_index.__file__,
     "written_types": written_types.__file__,
     "parameter_markers": parameter_markers.__file__,
+    **{
+        _key(path): str(path)
+        for path in sorted(_RESOLVE.rglob("*.py"))
+        if _takes_the_walk(ast.parse(path.read_text(encoding="utf-8")))
+    },
 }
 
 # The functions that start a walk of their own. Each is a leaf here: what it passes its own
@@ -133,7 +170,7 @@ def _imported(tree: ast.AST) -> dict[str, str]:
     found: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module is not None:
-            module = node.module.rsplit(".", 1)[-1]
+            module = node.module.removeprefix("sextant.application.resolve.")
             if module in _MODULES:
                 for alias in node.names:
                     found[alias.asname or alias.name] = module
@@ -159,7 +196,7 @@ def _reached_from_the_walk(
     trees: dict[str, ast.Module], functions: dict[tuple[str, str], ast.FunctionDef]
 ) -> set[tuple[str, str]]:
     """`_Walk`'s methods, and every function they reach by name, short of a walk start."""
-    pending = [key for key in functions if key[0] == "values" and key[1].startswith("_Walk.")]
+    pending = [key for key in functions if key[1].split(".")[0] in _WALK_CLASSES]
     seen = set(pending)
     while pending:
         key = pending.pop()
