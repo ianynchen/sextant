@@ -805,6 +805,20 @@ class ValueIndex:
         )
 
 
+def suffixes_kept(index: ValueIndex, changed: frozenset[Any]) -> Kept[Any, tuple["_Reached", ...]]:
+    """The shared upward paths (`ValueIndex.suffixes`) a binding round keeps, with their reads:
+    every entry that read none of `changed`, the round's new edges as reads (`(callers,
+    method)`, `(callees, site)`, `(reached, site)`, `(called_at, writer)`). An entry built on
+    another records that one's reads too, so a changed caller anywhere beneath drops it."""
+    return Kept(
+        {
+            key: held
+            for key, held in index.suffixes.held.items()
+            if all(reads.isdisjoint(changed) for _, reads in held)
+        }
+    )
+
+
 # A parameter no argument of a call can be said to fill (`ValueIndex.argument_slots`).
 UNFILLED = -1
 # The `keyword` D00 §5 writes on an argument unpacked from a mapping (`f(**options)`) and
