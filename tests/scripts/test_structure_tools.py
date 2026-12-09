@@ -312,7 +312,11 @@ def test_facts_diff_reports_a_table_row_the_resolve_wrote_differently(monkeypatc
 
     assert outcome == "differs"
     assert len(found) == 1
-    assert "workspace.duckdb/value_resolutions differs at line 2" in found[0]
+    assert found[0].endswith(
+        "workspace.duckdb/value_resolutions differs at a row\n"
+        "    old: ('b', '2')\n"
+        "    new: ('b', '3')"
+    )
 
 
 def test_facts_diff_reads_rows_in_a_sorted_order_and_skips_the_code_digest(monkeypatch, tmp_path):
