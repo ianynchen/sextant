@@ -162,8 +162,17 @@ from sextant.application.resolve.value_index import (
     _Step,
     _Trail,
     argument_slot,
-    object_of,
     suffixes_kept,
+)
+from sextant.application.resolve.value_walk.class_reads import (
+    _bound_functions,
+    _built_as,
+    _class_body_only,
+    _named_type,
+    _namespace,
+    _own_kept,
+    _own_object,
+    _writes_on,
 )
 from sextant.application.resolve.value_walk.guards import (
     _covers,
@@ -214,9 +223,7 @@ from sextant.application.resolve.value_walk.rows import (
     _slots_of,
     argument_reference,
     called_function,
-    defining_body,
     held_at_end,
-    named_type,
     unpacked_may_fill,
 )
 from sextant.application.resolve.value_walk.splits import (
@@ -1503,7 +1510,7 @@ class _Walk:
             return self._through_parameter(method, int(str(index)), _used_at(origin), trail, frames)
         if kind == "array":
             if self._declared_types and self._which_object and argument.get("elements"):
-                return self._aggregate(argument, method, trail)
+                return _aggregate(self._index, argument, method, trail)
             return self._elements(argument, method, origin, trail, frames)
         if kind == "merge":
             return self._merged(argument, method, origin, trail, frames)
@@ -1645,7 +1652,7 @@ class _Walk:
             return _only(trail, _unresolved(NON_ENUMERABLE))
         if any(candidate.get(_GUARDS) is not None for candidate in candidates):
             return self._chosen_under_tests(candidates, method, origin, trail, frames)
-        root = self._root_of(candidates, method)
+        root = _root_of(self._index, candidates, method)
         if root is None and self._declared_types:
             return self._typed_candidates(candidates, method, origin, trail, frames)
         if root is None:
@@ -1843,61 +1850,6 @@ class _Walk:
                 chosen.append((merged, replace(answer, narrowed=True)))
         return tuple(dict.fromkeys(chosen))
 
-    def _root_of(
-        self, candidates: "list[Mapping[str, Any]]", method: str
-    ) -> "Mapping[str, Any] | None":
-        """The candidate every other candidate is a call ON — or None.
-
-        `x` is a root when each other candidate `c` is either `x` spelled again or a value
-        some call in this method produced (`c.source`) whose receiver, or one of whose
-        arguments, is `x`. A root is a PARAMETER (matched by the site's `receiver_parameter`
-        or an argument naming the same index) or a value with its own id (matched by the
-        site's `receiver` or an argument carrying the same `source`); a bare literal has no
-        id to be matched on, and two different literals are no root at all — the extractor
-        already folds two identical ones.
-        """
-        for root in candidates:
-            if all(
-                other == root or self._is_a_call_on(other, root, method) for other in candidates
-            ):
-                return root
-        return None
-
-    def _is_a_call_on(
-        self, candidate: Mapping[str, Any], root: Mapping[str, Any], method: str
-    ) -> bool:
-        source = candidate.get("source")
-        if source is None:
-            return False
-        producers = self._index.producers.get((method, int(str(source))), ())
-        if not producers:
-            return False
-        site = self._index.sites.get((method, min(producers)))
-        if site is None:
-            return False
-        if root.get("kind") == _PARAMETER and root.get("value") is not None:
-            index = int(str(root["value"]))
-            if (
-                site.get("receiver_parameter") is not None
-                and int(str(site["receiver_parameter"])) == index
-            ):
-                return True
-            return any(
-                argument.get("kind") == _PARAMETER
-                and argument.get("value") is not None
-                and int(str(argument["value"])) == index
-                for argument in site.get("arguments") or []
-            )
-        if root.get("source") is not None:
-            root_id = int(str(root["source"]))
-            if site.get("receiver") is not None and int(str(site["receiver"])) == root_id:
-                return True
-            return any(
-                argument.get("source") is not None and int(str(argument["source"])) == root_id
-                for argument in site.get("arguments") or []
-            )
-        return False
-
     def _elements(
         self,
         argument: Mapping[str, Any],
@@ -1922,7 +1874,7 @@ class _Walk:
             return _only(trail, _unresolved(NON_ENUMERABLE))
         if not elements:
             return _only(trail, Answer(kind=ABSENT))
-        return self._enumerated(
+        return _enumerated(
             [
                 (
                     index,
@@ -1942,35 +1894,6 @@ class _Walk:
             trail,
             "element",
         )
-
-    def _aggregate(
-        self, argument: Mapping[str, Any], method: str, trail: _Trail
-    ) -> tuple[_Reached, ...]:
-        """For the receiver's type reader, a written list or tuple is ONE object, of its own
-        class (`builtins/tuple#`), with its element type where every element is of one class
-        (`_argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
-        `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
-        values of it for the value readers alone (`_elements`)."""
-        typed = _argument_type(self._index, method, argument)
-        written = (
-            typed.model_dump(exclude_none=True)
-            if typed is not None
-            else {"symbol": argument.get("symbol")}
-        )
-        answers = tuple(
-            (
-                trail,
-                Answer(
-                    kind=LITERAL,
-                    value=member,
-                    literal_kind=SYMBOL,
-                    class_object=of_class,
-                    arguments=given,
-                ),
-            )
-            for member, of_class, given in declared_classes_of(self._index, written)
-        )
-        return answers or _only(trail, _unresolved(NOT_READABLE))
 
     def _unpacked(
         self,
@@ -1993,70 +1916,6 @@ class _Walk:
             else (path, answer)
             for path, answer in reached
         )
-
-    def _enumerated(
-        self,
-        members: list[tuple[int, tuple[_Reached, ...]]],
-        origin: _Position,
-        trail: _Trail,
-        label: str,
-    ) -> tuple[_Reached, ...]:
-        """§1c's enumeration over an aggregate whose MEMBERSHIP is known, shared by the two
-        that have it — an array the scanner read, and a producing call's argument list.
-
-        **One `_ELEMENT_OF` step per member**, so several answers are several PATHS and the
-        memo cannot collapse them (§1c, ruling M-1).
-
-        **A member the walk cannot name costs ONE trailing unresolved, not the whole
-        aggregate** (ruled 2026-10-16). The line `non_enumerable` draws is about MEMBERSHIP,
-        not readability: where the scanner could not read an array's construction at all it
-        reports no `elements` and the caller above answers `non_enumerable`, and a
-        loop-built or branch-merged value never arrives as an aggregate in the first place —
-        the facts carry no "this was a loop" claim, so it is an unread argument and answers
-        `not_readable`. What reaches here is a known membership with a member that has no
-        name, and discarding its readable siblings would exclude destinations on inference,
-        which §8 forbids ("exclude only on proof") in the direction it says is hardest to
-        notice: an omission leaves no wrong row and a reader cannot tell it was ever there.
-
-        This is also what the consuming engines already do, so it makes the migration SAFER
-        rather than riskier: `shapes/arguments.channels_of` reads an array through
-        `_all_string_channels`, whose own contract is "one tuple per readable element, plus
-        one trailing unresolved tuple where any element could not be read, never one per
-        failure". The walk now says the same thing in the same cases.
-
-        The trailing answer carries the FIRST failing member's own reason in member order —
-        `no_writer` for a binding no writer edge reaches, `external` for an unscanned
-        producer — because `value_resolutions` has a reason column and "one more member,
-        and here is why it has no name" is the §8.1 rule 3 escape a reader can act on.
-        Taking the first in order keeps the answer stable rather than dependent on which
-        member the walk finished last.
-        """
-        reached: list[_Reached] = []
-        unread: str | None = None
-        made_by: tuple[str, int] | None = None
-        for index, answers in members:
-            step = _Step((_ELEMENT_OF, *origin), f"{label} {index}")
-            for path, answer in answers:
-                if answer.kind == UNRESOLVED:
-                    if unread is None:
-                        # The library call the first unread member ended at, for the producer
-                        # reader (`Answer.made_by`, OI-550).
-                        made_by = answer.made_by
-                    unread = unread or answer.reason or NOT_READABLE
-                    continue
-                merged = _combine(path, (step,))
-                if merged is not None:
-                    reached.append((merged, answer))
-        if unread is not None:
-            trailing = _Step((_ELEMENT_OF, *origin), f"unread {label}")
-            merged = _combine(trail, (trailing,))
-            reached.append(
-                (
-                    merged if merged is not None else trail,
-                    replace(_unresolved(unread), made_by=made_by),
-                )
-            )
-        return tuple(reached)
 
     def _joined(
         self,
@@ -2141,7 +2000,9 @@ class _Walk:
             # on `apollo-portal`: naming it turned four rows into
             # `{metaServerAddress}/services/admin`, which reads like a route variable and
             # answers nothing. The address layer prints `<host>` there instead.
-            _HOLE if at == 0 and template.startswith(_HOLE) else self._named_hole(operand, method)
+            _HOLE
+            if at == 0 and template.startswith(_HOLE)
+            else _named_hole(self._index, operand, method)
             for at, operand in enumerate(operands)
         ]
         for at, (operand, hole) in enumerate(zip(operands, unfilled, strict=True)):
@@ -2255,23 +2116,6 @@ class _Walk:
         # identical answers are one answer (§1c's own rule for distinct destinations).
         return tuple(dict.fromkeys(reached_out)) or None
 
-    def _named_hole(self, operand: Mapping[str, Any], method: str) -> str:
-        """What an unfilled hole PRINTS: `{name}` where the operand is a parameter the
-        facts name, `{}` otherwise.
-
-        The name is the declaration's, read off the signature the compiler recorded — never
-        synthesised. A jar built without parameter names, and an operand that is not a
-        parameter at all, both fall to the anonymous hole, which says exactly as much as it
-        did before: a runtime value belongs here.
-        """
-        if operand.get("kind") != _PARAMETER or operand.get("value") is None:
-            return _HOLE
-        declared = self._index.parameters.get(method, ())
-        position = int(str(operand["value"]))
-        if position >= len(declared) or declared[position] is None:
-            return _HOLE
-        return "{" + str(declared[position]) + "}"
-
     def _through(
         self, method: str, value: int, used_at: int | None, trail: _Trail, frames: "_Frames"
     ) -> tuple[_Reached, ...]:
@@ -2323,7 +2167,7 @@ class _Walk:
         folded into one.
         """
         produced = self._index.producers.get((method, value), ())
-        constructed = self._construction(method, value)
+        constructed = _construction(self._index, method, value)
         produced_at = min(produced) if produced else (-1 if constructed is None else constructed)
         return self._windowed(
             method, (_VALUE, value), produced_at, used_at, (_VALUE, method, value), trail, frames
@@ -2495,7 +2339,7 @@ class _Walk:
 
         The object reader (`which_object`) reads no window: no call changes which construction
         an object IS."""
-        if self._which_object or self._type_of(method, held) in _UNCHANGEABLE:
+        if self._which_object or _type_of(self._index, method, held) in _UNCHANGEABLE:
             return (((), ()),)
         return self._flow.paths(
             method,
@@ -2564,7 +2408,7 @@ class _Walk:
         else:
             handed = self._index.handed_parameters.get((method, key), ())
             nested = self._index.nested_parameters.get((method, key), ())
-        held_type = self._type_of(method, held)
+        held_type = _type_of(self._index, method, held)
         unread = (
             () if held_type is None else self._index.unread_receivers.get((method, held_type), ())
         )
@@ -2687,17 +2531,6 @@ class _Walk:
         events = self._events(body, (_PARAMETER, parameter), -1, None, True)
         return (ESCAPES if events else None), True
 
-    def _type_of(self, method: str, held: tuple[str, int]) -> str | None:
-        """`held`'s own type, in a descriptor's spelling, where the facts state it: what its
-        producer is declared to return or the type a construction built, or a parameter's
-        declared type."""
-        kind, key = held
-        if kind == _VALUE:
-            return self._index.value_types.get((method, key))
-        declared = self._index.parameter_types.get(method, ())
-        erased = declared[key] if key < len(declared) else None
-        return None if erased is None else slot_of_type(erased)
-
     def _entered_window(self, callee: str, parameter: int) -> tuple[_Window, ...]:
         """What `callee` does to its `parameter` over its whole body — the window of a value
         handed to it, since the body runs to its end before the caller's next call. Entering
@@ -2780,58 +2613,6 @@ class _Walk:
                     frontier.append(parent)
         return returned not in seen
 
-    def _construction(self, method: str, value: int) -> int | None:
-        """The ordinal of the call that CONSTRUCTED `value` in `method`, or None where
-        nothing in this method did.
-
-        The facts say it without this module naming a language's constructor spelling, and
-        **it is an APPROXIMATION of one — stated as such, because it over-accepts and the
-        size of that is measured** (review round 2). Three conjuncts:
-
-        * **no `produced_by` edge.** A value a call handed back is that edge's business, and
-          its earliest receiver-site is an ordinary call ON it (`x = foo(); x.bar()`).
-          MEASURED: dropping this conjunct changes **0 of 98,454** ceiling positions across
-          all 27 corpora, so it is a boundary against `produced_by` rather than something
-          this estate exercises.
-        * **the site is the EARLIEST the value is the receiver of.** Nothing can be invoked
-          on a value before it exists, so if it was constructed here that call is first. A
-          later one is a call on an already-built value and says nothing about what it is.
-        * **that site produced no value of its own** — D00 §5's "result is null for a void
-          one", which is why `produced_by` carries no edge for a construction and why
-          `_linked_constructor` has always joined an initialiser on `receiver` instead.
-
-        **What the third conjunct excludes is a call that HANDS SOMETHING BACK, and that is
-        narrower than "is an initialiser".** It is what stops a fabrication, found by
-        measuring rather than by reading: without it,
-        `session.createProducer(session.createQueue("raw-audit"))` — where `session` is a
-        FIELD, so it has no producer edge either — made `createQueue` the "construction" of
-        the SESSION, and the identity entry for `Session.createQueue` answered `raw-audit`
-        as what the session is. A queue name published as the identity of a connection: a
-        wrong answer at `resolved`, which is §7's one failure. `createQueue` hands back a
-        `Queue`, so it is excluded.
-
-        **A VOID ORDINARY METHOD is not excluded, and that is an open gap** (`OI-133`). A
-        field- or parameter-held value whose first call happens to return nothing —
-        a logger call, a cache clear, a repository delete, a void setter — is read here as a
-        construction. MEASURED over all 27 corpora: of **3,283** values this rule names,
-        **395 are not initialisers** (`clear` 159, `debug` 65, `info` 22, `remove`, `error`,
-        `warn`, `delete`, `persist`, `save`, `convertAndSend`...). Nothing acts on them TODAY
-        and the whole of why is the catalog side: every shipped non-initialiser identity
-        entry has a non-null result at every site it matches in every corpus, and the one
-        entry naming a setter matches no site at all. MEASURED both ways — answering only an
-        initialiser here changes **0 of 98,454** ceiling positions, so neither an identity
-        answer nor the `escapes` window below moves for any of the 395. The day a
-        `channel_via` is hoisted onto a void sender or setter, it does: `OI-133` carries the
-        demonstration and the measurement that closes it.
-        """
-        if self._index.producers.get((method, value)):
-            return None
-        ordinals = self._index.receivers.get((method, value), ())
-        if not ordinals:
-            return None
-        site = self._index.sites.get((method, min(ordinals)))
-        return None if site is None or site.get("result") is not None else min(ordinals)
-
     def _identified_construction(self, argument: Mapping[str, Any], method: str) -> int | None:
         """The VALUE ID where this argument is one built here by a producer the identity
         table names, and None otherwise.
@@ -2846,7 +2627,7 @@ class _Walk:
         if source is None:
             return None
         value = int(str(source))
-        constructed = self._construction(method, value)
+        constructed = _construction(self._index, method, value)
         if constructed is None:
             return None
         site = (method, constructed)
@@ -2975,7 +2756,7 @@ class _Walk:
             # construction the answer is exactly what it was before: this branch exists to
             # reach a MEASURED claim about one producer, not to give constructed values a
             # second reading of their own.
-            constructed = self._construction(method, value)
+            constructed = _construction(self._index, method, value)
             if constructed is not None:
                 stopped = self._declared_producer((method, constructed))
                 if stopped is not None and self._along_receivers:
@@ -3127,7 +2908,7 @@ class _Walk:
             and row.get("invoke_kind") == "virtual"
             and row.get("owner") is not None
         ):
-            return self._constructed_through(str(row["owner"]), trail)
+            return _constructed_through(self._index, str(row["owner"]), trail)
         # **A call whose owner the facts left to the resolver returns what the method its
         # receiver's type runs returns**, on each path the receiver is read by.
         if row is not None and row.get("owner") is None and row.get("invoke_kind") != DYNAMIC:
@@ -3500,19 +3281,6 @@ class _Walk:
             return _only(trail, _unresolved(NOT_READABLE))
         return self._entry(members[element], method, origin, trail, frames)
 
-    def _constructed_through(self, owner: str, trail: _Trail) -> tuple[_Reached, ...]:
-        """The classes a call of the class object `owner` may construct: `owner` and each of
-        its subtypes, one answer each, and `external` where one of their lookup orders left
-        the scanned code."""
-        dispatch = self._index.dispatch
-        types = [owner, *(() if dispatch is None else dispatch.subtypes.get(owner, ()))]
-        reached: list[_Reached] = [
-            (trail, Answer(kind=LITERAL, value=type_, literal_kind=SYMBOL)) for type_ in types
-        ]
-        if dispatch is not None and any(dispatch.order_boundary(t) is not None for t in types):
-            reached.append((trail, _unresolved(EXTERNAL)))
-        return tuple(reached)
-
     def _bound_returns(
         self,
         site: tuple[str, int],
@@ -3565,7 +3333,7 @@ class _Walk:
                             # for it (`result_calls`: `contextmanager`'s call is the manager).
                             reached.extend(
                                 read
-                                if self._wrapped(path)
+                                if _wrapped(self._index, path)
                                 else self._typed_returns(read, site, callee, through_value=True)
                             )
                 if not entered:
@@ -3657,21 +3425,9 @@ class _Walk:
         ):
             return tuple(
                 replace(answer, declared=True) if answer.kind == LITERAL else answer
-                for _, answer in self._constructed_through(named, ())
+                for _, answer in _constructed_through(self._index, named, ())
             )
         return (Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, declared=True),)
-
-    def _wrapped(self, path: _Trail) -> bool:
-        """Whether `path` read its function value through a call a value model states runs
-        its argument (`result_calls`): the value stands for a wrapper, not the `def`."""
-        for step in path:
-            if step.context[0] != _PASSED:
-                continue
-            row = self._index.sites.get((str(step.context[1]), int(str(step.context[2]))))
-            stated = None if row is None else self._index.stated_of(row)
-            if stated is not None and stated[0] == _RESULT_CALLS:
-                return True
-        return False
 
     def _typed_returns(
         self,
@@ -3786,7 +3542,7 @@ class _Walk:
             else:
                 # No body read: the return a library's type header writes (ruled 2026-12-02,
                 # a written return is the result's type).
-                listed = self._listed(owner, name)
+                listed = _listed(self._index, owner, name)
                 if listed is None:
                     return ()
                 declaring, name = listed
@@ -3835,28 +3591,6 @@ class _Walk:
             )
             for member, of_class, given in declared_classes_of(self._index, written)
         )
-
-    def _listed(self, owner: str, name: str) -> tuple[str, str] | None:
-        """The function a call of `name` on `owner` runs where no body of it is read: the
-        first type in `owner`'s lookup order whose header lists `name`, or whose class
-        attribute `name` holds one function (`b = a`: the attribute is that function). None
-        where no type read in the order has it, or the attribute holds anything else."""
-        assert self._index.dispatch is not None
-        order, _ = self._index.dispatch.order_through_headers(owner)
-        for type_ in order:
-            if (type_, name) in self._index.header_methods:
-                return type_, name
-            attribute = f"{type_}{name}."
-            if self._index.writers.get(attribute) or self._index.produced.get(attribute):
-                return None
-            held = self._index.constants.get(attribute, ())
-            if not held:
-                continue
-            functions = {str(entry.get("symbol")) for _, entry in held}
-            if len(functions) != 1 or any(entry.get("kind") != "lambda" for _, entry in held):
-                return None
-            return _named(bare_descriptor(functions.pop()))
-        return None
 
     def _keeps_type(self, decorated: str) -> bool:
         """Whether every write of the decorated name `decorated` is a decorator call whose
@@ -3992,7 +3726,7 @@ class _Walk:
         arguments = (row["arguments"] or []) if row is not None else []
         if not arguments:
             return _only(trail, Answer(kind=ABSENT))
-        return self._enumerated(
+        return _enumerated(
             [
                 (index, self._resolve((_SLOT, site[0], site[1], index), trail, frames))
                 for index in range(len(arguments))
@@ -4439,20 +4173,13 @@ class _Walk:
         may fill the parameter (`unpacked_may_fill`): then no default is passed for certain."""
         held = self._index.parameter_values.get((method, index))
         if held is None or held.default is None or held.body is None:
-            return _only(trail, self._unfilled(method, index))
+            return _only(trail, _unfilled(method, index))
         site = self._index.sites.get(call)
         declared = self._index.call_parameters.get(method, ())
         kind = declared[index][1] if index < len(declared) else None
         if site is None or unpacked_may_fill(site.get("arguments") or [], kind):
-            return _only(trail, self._unfilled(method, index))
+            return _only(trail, _unfilled(method, index))
         return self._entry(held.default, held.body, (_PARAMETER, method, index), trail, frames)
-
-    @staticmethod
-    def _unfilled(method: str, index: int) -> Answer:
-        """A parameter a caller's call fills with nothing that can be named (R2): its default,
-        a `**` mapping, or a place the facts do not decide. `not_readable`, naming the
-        parameter, so a reader can say which one."""
-        return Answer(kind=UNRESOLVED, reason=NOT_READABLE, parameter=(method, index))
 
     def _filled_by(
         self, method: str, index: int, recipe: str, trail: _Trail, frames: "_Frames"
@@ -4608,7 +4335,7 @@ class _Walk:
         inside the declaration that introduced it, so handing `frames` on unchanged is what
         lets a nested descent stay correct.
         """
-        namespace, beyond = self._namespace(symbol)
+        namespace, beyond = _namespace(self._index, symbol)
         written_ones = [
             one
             for one in namespace
@@ -4622,7 +4349,7 @@ class _Walk:
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
         declared = self._declared_field(
-            namespace, bool(written_ones) and not self._class_body_only(written_ones)
+            namespace, bool(written_ones) and not _class_body_only(self._index, written_ones)
         )
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
@@ -4633,13 +4360,13 @@ class _Walk:
             # file importing it reads it as a field, which nothing writes because the `def` is
             # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
             # function of the name, as a `lambda` entry names its body.
-            named_functions = self._bound_functions(symbol) if self._functions else ()
+            named_functions = _bound_functions(self._index, symbol) if self._functions else ()
             if named_functions:
                 return tuple(
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
                     for function in named_functions
                 )
-            named = self._named_type(symbol)
+            named = _named_type(self._index, symbol)
             if named is not None:
                 return _only(
                     trail,
@@ -4657,9 +4384,9 @@ class _Walk:
         if (
             self._index.descriptors
             and owner_of(bare_descriptor(symbol)) not in self._index.module_types
-            and self._class_body_only(written_ones)
+            and _class_body_only(self._index, written_ones)
         ):
-            reached = self._through_descriptors(written_ones, reached)
+            reached = _through_descriptors(self._index, written_ones, reached)
         if declared:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
@@ -4724,130 +4451,6 @@ class _Walk:
             if answer.kind != UNRESOLVED or answer.reason == ESCAPES
         )
         return (*kept, *((trail, one) for one in declared))
-
-    def _through_descriptors(
-        self, written_ones: list[str], reached: list[_Reached]
-    ) -> list[_Reached]:
-        """A class attribute's answers read as Python's attribute lookup reads them (task 9c
-        re-review N1): an object whose class (by its ancestors, nearest first) declares
-        `__get__` gives what `__get__` is written to return where that names a class; where
-        it names a type variable and the class's constructor takes a callable (a decorator
-        wrapping a function, pydantic's `deprecated_instance_property`), what the wrapped
-        function is written to return; else, or where that is a descriptor in turn, nothing
-        read. Never a descriptor class."""
-        found: list[_Reached] = []
-        for path, answer in reached:
-            held = (
-                answer.value
-                if answer.kind == LITERAL
-                and answer.literal_kind == SYMBOL
-                and not answer.class_object
-                and isinstance(answer.value, str)
-                else None
-            )
-            descriptor = None if held is None else _descriptor_of(self._index, held)
-            if descriptor is None:
-                found.append((path, answer))
-                continue
-            written, takes_callable = descriptor
-            if written is not None and written.get("symbol") == _SELF:
-                # `__get__` hands back the descriptor object itself.
-                found.append((path, answer))
-                continue
-            classes = () if written is None else declared_classes_of(self._index, written)
-            if not classes and takes_callable and written is not None:
-                wrapped = self._wrapped_return(written_ones)
-                classes = () if wrapped is None else declared_classes_of(self._index, wrapped)
-            if any(
-                not of_class and _descriptor_of(self._index, one) is not None
-                for one, of_class, _ in classes
-            ):
-                # What `__get__` gives is a descriptor in turn, whose own read is another
-                # lookup's: not this value.
-                classes = ()
-            if classes:
-                found.extend(
-                    (
-                        path,
-                        Answer(
-                            kind=LITERAL,
-                            value=one,
-                            literal_kind=SYMBOL,
-                            declared=True,
-                            class_object=of_class,
-                            arguments=given,
-                        ),
-                    )
-                    for one, of_class, given in classes
-                )
-            else:
-                found.append((path, _unresolved(NOT_READABLE)))
-        return found
-
-    def _class_body_only(self, written_ones: list[str]) -> bool:
-        """Whether every write of the attribute is made by its own class's body, so the object
-        is found on the class, where Python runs `__get__` (review R2-2); an object an instance
-        holds (`self.tool = Tool()`) is read as itself."""
-        for one in written_ones:
-            body = f"{owner_of(one)}{CLASS_BODY}"
-            writers = [
-                *(method for method, _ in self._index.writers.get(one, ())),
-                *(method for method, _ in self._index.produced.get(one, ())),
-                *(method for method, _ in self._index.constants.get(one, ())),
-            ]
-            if any(
-                writer is None or not bare_descriptor(writer).startswith(body) for writer in writers
-            ):
-                return False
-        return True
-
-    def _wrapped_return(self, written_ones: list[str]) -> Mapping[str, Any] | None:
-        """What the function a decorator wraps is written to return: through each call-result
-        write of the attribute, the first positional argument of the call that made it, and of
-        any call that made that argument (a decorator below it), to the function itself. None
-        where the writes disagree or reach no function."""
-        found: list[Mapping[str, Any] | None] = []
-        for one in written_ones:
-            for method, entry in self._index.produced.get(one, ()):
-                current: Mapping[str, Any] | None = entry
-                answer: Mapping[str, Any] | None = None
-                for _ in range(_WRAPPING_DEPTH):
-                    if current is None:
-                        break
-                    if current.get("kind") == "lambda" and current.get("symbol") is not None:
-                        answer = self._index.function_returns.get(
-                            _named(bare_descriptor(str(current["symbol"])))
-                        )
-                        break
-                    source = current.get("source")
-                    site = None if source is None else self._made(method, int(source))
-                    if site is None:
-                        break
-                    positional = [
-                        argument
-                        for argument in site.get("arguments") or []
-                        if argument.get("keyword") is None
-                    ]
-                    current = positional[0] if positional else None
-                found.append(answer)
-        if not found or any(one != found[0] for one in found[1:]):
-            return None
-        return found[0]
-
-    def _made(self, method: str, value: int) -> Mapping[str, Any] | None:
-        """The call in `method` that made value `value`: the call whose result it is, or the
-        construction whose object it is (its own receiver)."""
-        for ordinal in (
-            *self._index.producers.get((method, value), ()),
-            *self._index.receivers.get((method, value), ()),
-        ):
-            site = self._index.sites.get((method, ordinal))
-            if site is not None and (
-                site.get("result") == value
-                or (site.get("name") == _INIT and site.get("receiver") == value)
-            ):
-                return site
-        return None
 
     def _declared_field(
         self, namespace: tuple[str, ...], on_instance: bool = False
@@ -4936,7 +4539,7 @@ class _Walk:
             self._index.constants.get(symbol, ()),
             self._index.produced.get(symbol, ()),
         )
-        kept_written, kept_constants, kept_produced = self._own_kept(symbol, own)
+        kept_written, kept_constants, kept_produced = _own_kept(self._index, symbol, own)
         return self._binding_writes(
             tuple(written[at] for at in kept_written),
             tuple(constants[at] for at in kept_constants),
@@ -4946,221 +4549,6 @@ class _Walk:
             frames,
             own,
         )
-
-    def _own_kept(
-        self, symbol: str, own: frozenset[str]
-    ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
-        """`_own_writes`' writes of `symbol`, as their places in the index's parameter
-        writes, constants and call-result writes of it."""
-        owner = owner_of(bare_descriptor(symbol))
-        looked_up = self._class_values(bare_descriptor(symbol)[len(owner or "") :], own)
-
-        def on_own(by: str | None) -> bool:
-            if by is not None and CLASS_BODY in by:
-                return owner_of(bare_descriptor(by)) in looked_up
-            return self._writes_on(by, own) is not None
-
-        return (
-            tuple(
-                at
-                for at, (by, _) in enumerate(self._index.writers.get(symbol, ()))
-                if self._writes_on(by, own) is not None
-            ),
-            tuple(
-                at for at, (by, _) in enumerate(self._index.constants.get(symbol, ())) if on_own(by)
-            ),
-            tuple(
-                at for at, (by, _) in enumerate(self._index.produced.get(symbol, ())) if on_own(by)
-            ),
-        )
-
-    def _class_values(self, name: str, own: frozenset[str]) -> frozenset[str]:
-        """The classes whose class attribute `name` an object of one of `own` reads (Python's
-        rule): for each class, the first in its lookup order whose body writes `name`, unless a
-        constructor that runs on its objects writes `name` on the object on every path (under no
-        test, or in both arms of one, `_covers`), which then shadows every class attribute."""
-        key = (name, own)
-        found = self._index.class_values.get(key)
-        if found is not None:
-            return found
-        dispatch = self._index.dispatch
-        looked_up: set[str] = set()
-        for type_ in own:
-            if dispatch is None or self._shadowed(type_, name):
-                continue
-            for each in dispatch.lookup_order(type_):
-                written = (
-                    *self._index.constants.get(each + name, ()),
-                    *self._index.produced.get(each + name, ()),
-                )
-                if any(by is not None and CLASS_BODY in by for by, _ in written):
-                    looked_up.add(each)
-                    break
-        found = self._index.class_values[key] = frozenset(looked_up)
-        return found
-
-    def _shadowed(self, type_: str, name: str) -> bool:
-        """Whether every object of `type_` holds `name` itself: the constructor its lookup
-        order runs, or one that constructor's `super().__init__(...)` runs (each on every path: under no test or in both arms of one), writes it."""
-        seen: set[str] = set()
-        current: str | None = self._constructor_of(type_)
-        while current is not None and current not in seen:
-            seen.add(current)
-            if (current + name, current) in self._index.init_writes:
-                return True
-            parent = self._index.init_supers.get(current)
-            current = None if parent is None else self._constructor_of(parent)
-        return False
-
-    def _constructor_of(self, type_: str) -> str | None:
-        """The first class in `type_`'s lookup order that declares a constructor."""
-        dispatch = self._index.dispatch
-        if dispatch is None:
-            return None
-        for each in dispatch.lookup_order(type_):
-            if _INIT in dispatch.declared_names.get(each, ()):
-                return each
-        return None
-
-    def _writes_on(self, writer: str | None, own: frozenset[str]) -> frozenset[str] | None:
-        """The classes of `own` an object `writer` runs on can be: all of `own` where the
-        writer is no method of an object (a class body, a module), and None where it is a
-        method of a class none of whose objects is one of `own`."""
-        if writer is None or writer not in self._index.instance_methods:
-            return own
-        classes = own & self._class_and_below(writer)
-        return classes or None
-
-    def _class_and_below(self, method: str) -> frozenset[str]:
-        """The class declaring `method` and each of its subtypes: the classes an object a
-        method runs on can be, whatever overrides it (`super().m()` runs it below them too)."""
-        owner = owner_of(bare_descriptor(method))
-        return frozenset() if owner is None else self._type_and_below(owner)
-
-    def _type_and_below(self, type_: str) -> frozenset[str]:
-        found = self._index.types_below.get(type_)
-        if found is None:
-            dispatch = self._index.dispatch
-            below = () if dispatch is None else dispatch.subtypes.get(type_, ())
-            found = self._index.types_below[type_] = frozenset((type_, *below))
-        return found
-
-    def _built_as(self, path: _Trail, writer: str, classes: frozenset[str]) -> bool:
-        """Whether the object the parameter write of `writer` was made on, followed up the
-        calls `path` crossed out through, can be of one of `classes`. A `special` call with no
-        receiver in the facts (`super().__init__(...)`, a JVM `super(...)` or private call on
-        `this`) is made on the caller's own object, which is then also of the caller's class or
-        below; a construction is an object of the class it names (a class object called,
-        `cls()`, of that class or below). Anything else is not told apart: True. A `virtual`
-        call with no receiver is not proven to be on `this`: the JVM writes none for a receiver
-        with two producers (`r = c != null ? c : new Row(); r.set(...)`), and a call on another
-        object, or no crossing, is the same."""
-        chosen = Path(path).calls_into()
-        method = writer
-        while True:
-            call = chosen.get(method)
-            row = None if call is None else self._index.sites.get(call)
-            if call is None or row is None:
-                return True
-            if row["name"] == _INIT and object_of(row) is not None:
-                owner = row.get("owner")
-                if owner is None:
-                    return True
-                built = (
-                    frozenset((str(owner),))
-                    if row.get("invoke_kind") == "special"
-                    else self._type_and_below(str(owner))
-                )
-                return bool(classes & built)
-            if (
-                row.get("invoke_kind") == "special"
-                and row.get("receiver") is None
-                and row.get("receiver_parameter") is None
-                and row.get("receiver_field") is None
-                and call[0] in self._index.instance_methods
-            ):
-                classes = classes & self._class_and_below(call[0])
-                if not classes:
-                    return False
-                method = call[0]
-                continue
-            return True
-
-    def _namespace(self, symbol: str) -> tuple[tuple[str, ...], bool]:
-        """The bindings a read of `symbol` takes the writes of, and whether code nothing
-        scanned may write it too (ruling R33).
-
-        **In Python an object's attributes are one namespace**, whichever class's code wrote
-        them: `self.d` read in `B` is what `B.__init__` wrote on a `B`, and what `D.__init__`
-        wrote over it on a `D(B)`; a class attribute `D` overrides is `D`'s on a `D`. The
-        scanner names each write after the class whose body makes it, so a read in `C` takes
-        the writes of the same name on every type in the lookup order of `C` and of each of
-        its subtypes: `C`, its ancestors, its subtypes, and their other parents. Several are a
-        closed list, one answer each. A type in one of those orders that was not read (a
-        library parent, `parents_unread`) may write it as well: `external` beside them.
-
-        Only for a `c3` module, and only for a field of a class: javac names the field a JVM
-        read resolves to, and a module-level name has no other class. Everywhere else, the
-        symbol alone."""
-        dispatch = self._index.dispatch
-        if dispatch is None or dispatch.lookup != "c3":
-            return (symbol,), False
-        cached = self._index.namespaces.get(symbol)
-        if cached is not None:
-            return cached
-        owner = owner_of(symbol)
-        found: tuple[tuple[str, ...], bool] = ((symbol,), False)
-        if owner is not None and (owner in dispatch.ancestors or owner in dispatch.subtypes):
-            name = symbol[len(owner) :]
-            types: dict[str, None] = {}
-            beyond = False
-            for type_ in (owner, *dispatch.subtypes.get(owner, ())):
-                for each in dispatch.lookup_order(type_):
-                    if each != dispatch.root:
-                        types[each] = None
-                beyond = beyond or dispatch.order_boundary(type_) is not None
-            found = (tuple(type_ + name for type_ in types), beyond)
-        self._index.namespaces[symbol] = found
-        return found
-
-    def _bound_functions(self, symbol: str) -> tuple[str, ...]:
-        """The functions a read of `symbol` that nothing writes names: the `def` the name binds
-        on its class and, on each subtype, the first class of its lookup order that defines it
-        (an object read as the class may be any subtype, so a handler runs the override, as a
-        method reference on a declared type does). The name alone where no class is read."""
-        cached = self._index.bound_functions.get(symbol)
-        if cached is not None:
-            return cached
-        bare = bare_descriptor(symbol)
-        found = self._index.named_functions
-        dispatch = self._index.dispatch
-        owner, name = _named(bare)
-        if (
-            dispatch is None
-            or dispatch.lookup != "c3"
-            or not (owner in dispatch.ancestors or owner in dispatch.subtypes)
-        ):
-            return found.get((owner, name), ())
-        methods: dict[str, None] = {}
-        for type_ in (owner, *dispatch.subtypes.get(owner, ())):
-            for each in dispatch.lookup_order(type_):
-                if (each, name) in found:
-                    methods.update(dict.fromkeys(found[(each, name)]))
-                    break
-        self._index.bound_functions[symbol] = answer = tuple(methods)
-        return answer
-
-    def _named_type(self, symbol: str) -> str | None:
-        """The type a binding nothing writes IS, where it is one (spec 2026-11-06 §3b): a
-        name a file imports from another and uses as a value is read as that module's field
-        (`app/a#Session.`), because the file cannot see that the name is a class, and no field
-        of that name exists. So a binding with no write, declared as no field, whose name is
-        a type of its owner's module (`field_type`) that the workspace declares or holds a
-        header for, is that type — the answer a `class` entry gives. None anywhere else, so
-        `no_writer` keeps its meaning: a declared field, or a name that is no type. On the JVM
-        a read field is declared wherever its class was read, and no type is named after a
-        member of a class (`member_type`), so nothing there reaches this."""
-        return named_type(symbol, self._index.dispatch)
 
     def _from_outside(self, symbol: str, trail: _Trail, frames: "_Frames") -> tuple[_Reached, ...]:
         """**A field read on an object from outside what was scanned borrows no other
@@ -5421,11 +4809,13 @@ class _Walk:
         members = 0
 
         def on_own(found: "Sequence[_Reached]", writer: str) -> "list[_Reached]":
-            classes = None if own_classes is None else self._writes_on(writer, own_classes)
+            classes = None if own_classes is None else _writes_on(self._index, writer, own_classes)
             if classes is None:
                 return list(found)
             own_paths = [
-                (path, answer) for path, answer in found if self._built_as(path, writer, classes)
+                (path, answer)
+                for path, answer in found
+                if _built_as(self._index, path, writer, classes)
             ]
             # Every call the walk read builds another object: this one was built by a call it
             # did not read (a class held in a value and called), so the value is from outside
@@ -5545,7 +4935,7 @@ class _Walk:
             # branch, `try: from a import Session as S`) is that type, the answer its read
             # would give.
             named = (
-                self._named_type(str(entry["symbol"]))
+                _named_type(self._index, str(entry["symbol"]))
                 if entry.get("kind") == "field" and entry.get("symbol") is not None
                 else None
             )
@@ -5573,8 +4963,8 @@ class _Walk:
             ):
                 # `urlpatterns = real_patterns`: a name for another name's list. A call made
                 # on THIS name changes that list too (`VERBS = BASE`, `VERBS.remove(v)`).
-                if symbol in self._index.changed_lists and self._names_a_list(
-                    str(entry["symbol"]), {symbol}
+                if symbol in self._index.changed_lists and _names_a_list(
+                    self._index, str(entry["symbol"]), {symbol}
                 ):
                     reached.append((here, _unresolved(ESCAPES)))
                     continue
@@ -5809,21 +5199,6 @@ class _Walk:
             return None, False
         return found, opened
 
-    def _names_a_list(self, symbol: str, seen: set[str]) -> bool:
-        """Whether a write of the binding `symbol` is a list, or a name for one."""
-        if symbol in seen:
-            return False
-        seen.add(symbol)
-        return any(
-            entry.get("kind") == "array"
-            or (
-                entry.get("kind") == "field"
-                and entry.get("symbol") is not None
-                and self._names_a_list(str(entry["symbol"]), seen)
-            )
-            for _, entry in self._index.constants.get(symbol, ())
-        )
-
     def _object_site(
         self, symbol: str, frames: "_Frames", reader: str | None
     ) -> tuple[str, int] | None:
@@ -5848,13 +5223,6 @@ class _Walk:
             return None
         return (caller, ordinal)
 
-    def _plain_read(self, symbol: str, reader: str) -> _Position:
-        """The position of a read of `symbol` in `reader` that is not placed on an object:
-        on the reading method's own object, its writes narrowed to that object's classes
-        (`_own_object`), where it is one."""
-        own = self._own_object(symbol, reader)
-        return (_BINDING, symbol) if own is None else (_BINDING, symbol, own)
-
     def _own_read(
         self, symbol: str, reader: str, trail: _Trail, frames: "_Frames"
     ) -> tuple[_Reached, ...]:
@@ -5869,7 +5237,7 @@ class _Walk:
         those reads taken per class of the object (`_object_groups`): one path each, on a step
         naming the class, so one class's value never pairs with another's. One read alone
         needs no such step. More classes than the path cap is `non_enumerable`."""
-        position = self._plain_read(symbol, reader)
+        position = _plain_read(self._index, symbol, reader)
         if len(position) == 2:
             return self._resolve(position, trail, frames)
         key = (reader, _frame_of(frames, reader))
@@ -5899,10 +5267,10 @@ class _Walk:
         found = self._groups.get(key)
         if found is not None:
             return found
-        names = [one for symbol in sorted(symbols) for one in self._namespace(symbol)[0]]
+        names = [one for symbol in sorted(symbols) for one in _namespace(self._index, symbol)[0]]
         by_kept: dict[tuple[Any, ...], set[str]] = {}
         for type_ in own:
-            kept = tuple(self._own_kept(one, frozenset((type_,))) for one in names)
+            kept = tuple(_own_kept(self._index, one, frozenset((type_,))) for one in names)
             by_kept.setdefault(kept, set()).add(type_)
         found = self._groups[key] = tuple(
             sorted((min(classes), frozenset(classes)) for classes in by_kept.values())
@@ -5913,75 +5281,6 @@ class _Walk:
         """The executions of a method this walk read two or more own-object fields in
         (`_own_read`), with those fields."""
         return {key: frozenset(read) for key, read in self._own_reads.items() if len(read) > 1}
-
-    def _own_object(self, symbol: str, reader: str) -> frozenset[str] | None:
-        """The classes the object a read of `symbol` in the method `reader` is made on can
-        be, where the read is of the reading method's own object (`self.f`, `this.f`: a field
-        of an instance of the reading method's own class): that class and each subtype that
-        runs `reader` (`Dispatch.heirs`), never one whose override replaces it (rule 6, "a
-        field is read per object"; follow-the-object ruling 1). Every subtype where some
-        `super().m()` calls a method of `reader`'s name. None where the read is not on an
-        object of that class: a static field, a method with no `self`, a field of another
-        class."""
-        if reader in self._index.own_objects:
-            found = self._index.own_objects[reader]
-        else:
-            found = self._own_classes(reader)
-            self._index.own_objects[reader] = found
-        dispatch = self._index.dispatch
-        if (
-            found is None
-            or (
-                symbol in self._index.static_fields
-                and (dispatch is None or dispatch.lookup != "c3")
-            )
-            or owner_of(bare_descriptor(symbol)) != owner_of(bare_descriptor(reader))
-        ):
-            return None
-        return found
-
-    def _own_classes(self, reader: str) -> frozenset[str] | None:
-        """`_own_object`'s classes for any field of `reader`'s own class. A Python function
-        nested in a method (or a lambda in it) closes over that method's `self`: its own
-        object is that method's."""
-        dispatch = self._index.dispatch
-        bare = bare_descriptor(reader)
-        owner, name = owner_of(bare), method_name(bare)
-        if (
-            dispatch is not None
-            and dispatch.lookup == "c3"
-            and "$" in name
-            and reader not in self._index.instance_methods
-        ):
-            outer = defining_body(reader, self._index.parameters.keys())
-            return None if outer is None else self._own_classes(outer)
-        if (
-            dispatch is None
-            or owner is None
-            or reader not in self._index.instance_methods
-            or name not in dispatch.declared_names.get(owner, ())
-        ):
-            return None
-        below = self._type_and_below(owner)
-        # A constructor runs below its class through every `super().__init__(...)`, and an
-        # override that calls its parent's method runs that method too.
-        if name == _INIT or name in self._index.super_called:
-            return below
-        member = bare[len(owner) :]
-        return frozenset(type_ for type_ in below if self._runs(type_, owner, member))
-
-    def _runs(self, type_: str, owner: str, member: str) -> bool:
-        """Whether an object of `type_` runs `owner`'s `member`: no type before `owner` in
-        `type_`'s lookup order declares it. True where the order leaves the workspace first
-        (a type not read may override it or not)."""
-        dispatch = self._index.dispatch
-        assert dispatch is not None
-        for each in dispatch.lookup_order(type_):
-            if each == owner:
-                return True
-            if each + member in dispatch.declared:
-                return False
-        return True
 
     def _unseen_object(self, symbol: str, frames: "_Frames", reader: str | None) -> bool:
         """Whether the instance field `symbol` is read on an object that arrives from no code
@@ -6079,8 +5378,8 @@ class _Walk:
             # (final review, Important 1): the cut path may have led to one construction, so
             # every writer's value would be a guess published `resolved`.
             return _only(trail, _unresolved(NON_ENUMERABLE)) if cut else None
-        receiver = self._receiver_of(self._index.sites[site], outer)
-        groups = self._writes_by(symbol)
+        receiver = _receiver_of(self._index.sites[site], outer)
+        groups = _writes_by(self._index, symbol)
         calls = self._setter_calls_of(symbol, asking)
         reached: list[_Reached] = []
         for built, crossed, entered, subtype in read:
@@ -6194,19 +5493,6 @@ class _Walk:
         entered = frames if entered_by is None else frames + (entered_by,)
         return self._binding_writes(written, constants, produced, symbol, merged, entered)
 
-    def _receiver_of(self, row: Mapping[str, Any], frames: "_Frames") -> tuple[Any, ...]:
-        """The receiver of a getter call as the reading method holds it, in this calling
-        context of that method: a value id, a parameter, or a static field. Two reads on one
-        such receiver read one object."""
-        caller = str(row["caller"])
-        if row.get("receiver") is not None:
-            held: tuple[str, Any] = ("value", int(str(row["receiver"])))
-        elif row.get("receiver_parameter") is not None:
-            held = ("parameter", int(str(row["receiver_parameter"])))
-        else:
-            held = ("field", row.get("receiver_field"))
-        return (caller, _frame_of(frames, caller), held)
-
     def _objects(
         self,
         symbol: str,
@@ -6301,21 +5587,6 @@ class _Walk:
             self._reads.append((_FRAME, method, found))
         return found
 
-    def _writes_by(self, symbol: str) -> "dict[str | None, _Writes]":
-        """Every write of `symbol`, by the method that made it (None for a write naming no
-        method), in the three shapes `_binding_writes` answers."""
-        groups: dict[str | None, tuple[list[Any], list[Any], list[Any]]] = {}
-        for method, index in self._index.writers.get(symbol, ()):
-            groups.setdefault(method, ([], [], []))[0].append((method, index))
-        for writer, entry in self._index.constants.get(symbol, ()):
-            groups.setdefault(writer, ([], [], []))[1].append((writer, entry))
-        for method, entry in self._index.produced.get(symbol, ()):
-            groups.setdefault(method, ([], [], []))[2].append((method, entry))
-        return {
-            writer: (tuple(written), tuple(constants), tuple(produced))
-            for writer, (written, constants, produced) in groups.items()
-        }
-
     def _setter_calls_of(
         self, symbol: str, asking: frozenset[tuple[str, tuple[str, int]]]
     ) -> tuple["_SetterCall", ...]:
@@ -6335,7 +5606,7 @@ class _Walk:
         """`_setter_calls_of`' reading of `symbol`'s writers."""
         writing = sorted(
             writer
-            for writer in self._writes_by(symbol)
+            for writer in _writes_by(self._index, symbol)
             if writer is not None and not _constructs(writer, symbol)
         )
         calls: list[_SetterCall] = []
@@ -6345,6 +5616,458 @@ class _Walk:
                 if call in self._index.sites:
                     calls.append((writer, call, self._objects(symbol, call, (), asking)[0]))
         return tuple(calls), True
+
+
+def _root_of(
+    index: ValueIndex, candidates: "list[Mapping[str, Any]]", method: str
+) -> "Mapping[str, Any] | None":
+    """The candidate every other candidate is a call ON — or None.
+
+    `x` is a root when each other candidate `c` is either `x` spelled again or a value
+    some call in this method produced (`c.source`) whose receiver, or one of whose
+    arguments, is `x`. A root is a PARAMETER (matched by the site's `receiver_parameter`
+    or an argument naming the same index) or a value with its own id (matched by the
+    site's `receiver` or an argument carrying the same `source`); a bare literal has no
+    id to be matched on, and two different literals are no root at all — the extractor
+    already folds two identical ones.
+    """
+    for root in candidates:
+        if all(other == root or _is_a_call_on(index, other, root, method) for other in candidates):
+            return root
+    return None
+
+
+def _is_a_call_on(
+    index: ValueIndex, candidate: Mapping[str, Any], root: Mapping[str, Any], method: str
+) -> bool:
+    source = candidate.get("source")
+    if source is None:
+        return False
+    producers = index.producers.get((method, int(str(source))), ())
+    if not producers:
+        return False
+    site = index.sites.get((method, min(producers)))
+    if site is None:
+        return False
+    if root.get("kind") == _PARAMETER and root.get("value") is not None:
+        parameter = int(str(root["value"]))
+        if (
+            site.get("receiver_parameter") is not None
+            and int(str(site["receiver_parameter"])) == parameter
+        ):
+            return True
+        return any(
+            argument.get("kind") == _PARAMETER
+            and argument.get("value") is not None
+            and int(str(argument["value"])) == parameter
+            for argument in site.get("arguments") or []
+        )
+    if root.get("source") is not None:
+        root_id = int(str(root["source"]))
+        if site.get("receiver") is not None and int(str(site["receiver"])) == root_id:
+            return True
+        return any(
+            argument.get("source") is not None and int(str(argument["source"])) == root_id
+            for argument in site.get("arguments") or []
+        )
+    return False
+
+
+def _aggregate(
+    index: ValueIndex, argument: Mapping[str, Any], method: str, trail: _Trail
+) -> tuple[_Reached, ...]:
+    """For the receiver's type reader, a written list or tuple is ONE object, of its own
+    class (`builtins/tuple#`), with its element type where every element is of one class
+    (`_argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
+    `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
+    values of it for the value readers alone (`_elements`)."""
+    typed = _argument_type(index, method, argument)
+    written = (
+        typed.model_dump(exclude_none=True)
+        if typed is not None
+        else {"symbol": argument.get("symbol")}
+    )
+    answers = tuple(
+        (
+            trail,
+            Answer(
+                kind=LITERAL,
+                value=member,
+                literal_kind=SYMBOL,
+                class_object=of_class,
+                arguments=given,
+            ),
+        )
+        for member, of_class, given in declared_classes_of(index, written)
+    )
+    return answers or _only(trail, _unresolved(NOT_READABLE))
+
+
+def _enumerated(
+    members: list[tuple[int, tuple[_Reached, ...]]],
+    origin: _Position,
+    trail: _Trail,
+    label: str,
+) -> tuple[_Reached, ...]:
+    """§1c's enumeration over an aggregate whose MEMBERSHIP is known, shared by the two
+    that have it — an array the scanner read, and a producing call's argument list.
+
+    **One `_ELEMENT_OF` step per member**, so several answers are several PATHS and the
+    memo cannot collapse them (§1c, ruling M-1).
+
+    **A member the walk cannot name costs ONE trailing unresolved, not the whole
+    aggregate** (ruled 2026-10-16). The line `non_enumerable` draws is about MEMBERSHIP,
+    not readability: where the scanner could not read an array's construction at all it
+    reports no `elements` and the caller above answers `non_enumerable`, and a
+    loop-built or branch-merged value never arrives as an aggregate in the first place —
+    the facts carry no "this was a loop" claim, so it is an unread argument and answers
+    `not_readable`. What reaches here is a known membership with a member that has no
+    name, and discarding its readable siblings would exclude destinations on inference,
+    which §8 forbids ("exclude only on proof") in the direction it says is hardest to
+    notice: an omission leaves no wrong row and a reader cannot tell it was ever there.
+
+    This is also what the consuming engines already do, so it makes the migration SAFER
+    rather than riskier: `shapes/arguments.channels_of` reads an array through
+    `_all_string_channels`, whose own contract is "one tuple per readable element, plus
+    one trailing unresolved tuple where any element could not be read, never one per
+    failure". The walk now says the same thing in the same cases.
+
+    The trailing answer carries the FIRST failing member's own reason in member order —
+    `no_writer` for a binding no writer edge reaches, `external` for an unscanned
+    producer — because `value_resolutions` has a reason column and "one more member,
+    and here is why it has no name" is the §8.1 rule 3 escape a reader can act on.
+    Taking the first in order keeps the answer stable rather than dependent on which
+    member the walk finished last.
+    """
+    reached: list[_Reached] = []
+    unread: str | None = None
+    made_by: tuple[str, int] | None = None
+    for index, answers in members:
+        step = _Step((_ELEMENT_OF, *origin), f"{label} {index}")
+        for path, answer in answers:
+            if answer.kind == UNRESOLVED:
+                if unread is None:
+                    # The library call the first unread member ended at, for the producer
+                    # reader (`Answer.made_by`, OI-550).
+                    made_by = answer.made_by
+                unread = unread or answer.reason or NOT_READABLE
+                continue
+            merged = _combine(path, (step,))
+            if merged is not None:
+                reached.append((merged, answer))
+    if unread is not None:
+        trailing = _Step((_ELEMENT_OF, *origin), f"unread {label}")
+        merged = _combine(trail, (trailing,))
+        reached.append(
+            (
+                merged if merged is not None else trail,
+                replace(_unresolved(unread), made_by=made_by),
+            )
+        )
+    return tuple(reached)
+
+
+def _named_hole(index: ValueIndex, operand: Mapping[str, Any], method: str) -> str:
+    """What an unfilled hole PRINTS: `{name}` where the operand is a parameter the
+    facts name, `{}` otherwise.
+
+    The name is the declaration's, read off the signature the compiler recorded — never
+    synthesised. A jar built without parameter names, and an operand that is not a
+    parameter at all, both fall to the anonymous hole, which says exactly as much as it
+    did before: a runtime value belongs here.
+    """
+    if operand.get("kind") != _PARAMETER or operand.get("value") is None:
+        return _HOLE
+    declared = index.parameters.get(method, ())
+    position = int(str(operand["value"]))
+    if position >= len(declared) or declared[position] is None:
+        return _HOLE
+    return "{" + str(declared[position]) + "}"
+
+
+def _type_of(index: ValueIndex, method: str, held: tuple[str, int]) -> str | None:
+    """`held`'s own type, in a descriptor's spelling, where the facts state it: what its
+    producer is declared to return or the type a construction built, or a parameter's
+    declared type."""
+    kind, key = held
+    if kind == _VALUE:
+        return index.value_types.get((method, key))
+    declared = index.parameter_types.get(method, ())
+    erased = declared[key] if key < len(declared) else None
+    return None if erased is None else slot_of_type(erased)
+
+
+def _construction(index: ValueIndex, method: str, value: int) -> int | None:
+    """The ordinal of the call that CONSTRUCTED `value` in `method`, or None where
+    nothing in this method did.
+
+    The facts say it without this module naming a language's constructor spelling, and
+    **it is an APPROXIMATION of one — stated as such, because it over-accepts and the
+    size of that is measured** (review round 2). Three conjuncts:
+
+    * **no `produced_by` edge.** A value a call handed back is that edge's business, and
+      its earliest receiver-site is an ordinary call ON it (`x = foo(); x.bar()`).
+      MEASURED: dropping this conjunct changes **0 of 98,454** ceiling positions across
+      all 27 corpora, so it is a boundary against `produced_by` rather than something
+      this estate exercises.
+    * **the site is the EARLIEST the value is the receiver of.** Nothing can be invoked
+      on a value before it exists, so if it was constructed here that call is first. A
+      later one is a call on an already-built value and says nothing about what it is.
+    * **that site produced no value of its own** — D00 §5's "result is null for a void
+      one", which is why `produced_by` carries no edge for a construction and why
+      `_linked_constructor` has always joined an initialiser on `receiver` instead.
+
+    **What the third conjunct excludes is a call that HANDS SOMETHING BACK, and that is
+    narrower than "is an initialiser".** It is what stops a fabrication, found by
+    measuring rather than by reading: without it,
+    `session.createProducer(session.createQueue("raw-audit"))` — where `session` is a
+    FIELD, so it has no producer edge either — made `createQueue` the "construction" of
+    the SESSION, and the identity entry for `Session.createQueue` answered `raw-audit`
+    as what the session is. A queue name published as the identity of a connection: a
+    wrong answer at `resolved`, which is §7's one failure. `createQueue` hands back a
+    `Queue`, so it is excluded.
+
+    **A VOID ORDINARY METHOD is not excluded, and that is an open gap** (`OI-133`). A
+    field- or parameter-held value whose first call happens to return nothing —
+    a logger call, a cache clear, a repository delete, a void setter — is read here as a
+    construction. MEASURED over all 27 corpora: of **3,283** values this rule names,
+    **395 are not initialisers** (`clear` 159, `debug` 65, `info` 22, `remove`, `error`,
+    `warn`, `delete`, `persist`, `save`, `convertAndSend`...). Nothing acts on them TODAY
+    and the whole of why is the catalog side: every shipped non-initialiser identity
+    entry has a non-null result at every site it matches in every corpus, and the one
+    entry naming a setter matches no site at all. MEASURED both ways — answering only an
+    initialiser here changes **0 of 98,454** ceiling positions, so neither an identity
+    answer nor the `escapes` window below moves for any of the 395. The day a
+    `channel_via` is hoisted onto a void sender or setter, it does: `OI-133` carries the
+    demonstration and the measurement that closes it.
+    """
+    if index.producers.get((method, value)):
+        return None
+    ordinals = index.receivers.get((method, value), ())
+    if not ordinals:
+        return None
+    site = index.sites.get((method, min(ordinals)))
+    return None if site is None or site.get("result") is not None else min(ordinals)
+
+
+def _constructed_through(index: ValueIndex, owner: str, trail: _Trail) -> tuple[_Reached, ...]:
+    """The classes a call of the class object `owner` may construct: `owner` and each of
+    its subtypes, one answer each, and `external` where one of their lookup orders left
+    the scanned code."""
+    dispatch = index.dispatch
+    types = [owner, *(() if dispatch is None else dispatch.subtypes.get(owner, ()))]
+    reached: list[_Reached] = [
+        (trail, Answer(kind=LITERAL, value=type_, literal_kind=SYMBOL)) for type_ in types
+    ]
+    if dispatch is not None and any(dispatch.order_boundary(t) is not None for t in types):
+        reached.append((trail, _unresolved(EXTERNAL)))
+    return tuple(reached)
+
+
+def _wrapped(index: ValueIndex, path: _Trail) -> bool:
+    """Whether `path` read its function value through a call a value model states runs
+    its argument (`result_calls`): the value stands for a wrapper, not the `def`."""
+    for step in path:
+        if step.context[0] != _PASSED:
+            continue
+        row = index.sites.get((str(step.context[1]), int(str(step.context[2]))))
+        stated = None if row is None else index.stated_of(row)
+        if stated is not None and stated[0] == _RESULT_CALLS:
+            return True
+    return False
+
+
+def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
+    """The function a call of `name` on `owner` runs where no body of it is read: the
+    first type in `owner`'s lookup order whose header lists `name`, or whose class
+    attribute `name` holds one function (`b = a`: the attribute is that function). None
+    where no type read in the order has it, or the attribute holds anything else."""
+    assert index.dispatch is not None
+    order, _ = index.dispatch.order_through_headers(owner)
+    for type_ in order:
+        if (type_, name) in index.header_methods:
+            return type_, name
+        attribute = f"{type_}{name}."
+        if index.writers.get(attribute) or index.produced.get(attribute):
+            return None
+        held = index.constants.get(attribute, ())
+        if not held:
+            continue
+        functions = {str(entry.get("symbol")) for _, entry in held}
+        if len(functions) != 1 or any(entry.get("kind") != "lambda" for _, entry in held):
+            return None
+        return _named(bare_descriptor(functions.pop()))
+    return None
+
+
+def _unfilled(method: str, index: int) -> Answer:
+    """A parameter a caller's call fills with nothing that can be named (R2): its default,
+    a `**` mapping, or a place the facts do not decide. `not_readable`, naming the
+    parameter, so a reader can say which one."""
+    return Answer(kind=UNRESOLVED, reason=NOT_READABLE, parameter=(method, index))
+
+
+def _through_descriptors(
+    index: ValueIndex, written_ones: list[str], reached: list[_Reached]
+) -> list[_Reached]:
+    """A class attribute's answers read as Python's attribute lookup reads them (task 9c
+    re-review N1): an object whose class (by its ancestors, nearest first) declares
+    `__get__` gives what `__get__` is written to return where that names a class; where
+    it names a type variable and the class's constructor takes a callable (a decorator
+    wrapping a function, pydantic's `deprecated_instance_property`), what the wrapped
+    function is written to return; else, or where that is a descriptor in turn, nothing
+    read. Never a descriptor class."""
+    found: list[_Reached] = []
+    for path, answer in reached:
+        held = (
+            answer.value
+            if answer.kind == LITERAL
+            and answer.literal_kind == SYMBOL
+            and not answer.class_object
+            and isinstance(answer.value, str)
+            else None
+        )
+        descriptor = None if held is None else _descriptor_of(index, held)
+        if descriptor is None:
+            found.append((path, answer))
+            continue
+        written, takes_callable = descriptor
+        if written is not None and written.get("symbol") == _SELF:
+            # `__get__` hands back the descriptor object itself.
+            found.append((path, answer))
+            continue
+        classes = () if written is None else declared_classes_of(index, written)
+        if not classes and takes_callable and written is not None:
+            wrapped = _wrapped_return(index, written_ones)
+            classes = () if wrapped is None else declared_classes_of(index, wrapped)
+        if any(
+            not of_class and _descriptor_of(index, one) is not None for one, of_class, _ in classes
+        ):
+            # What `__get__` gives is a descriptor in turn, whose own read is another
+            # lookup's: not this value.
+            classes = ()
+        if classes:
+            found.extend(
+                (
+                    path,
+                    Answer(
+                        kind=LITERAL,
+                        value=one,
+                        literal_kind=SYMBOL,
+                        declared=True,
+                        class_object=of_class,
+                        arguments=given,
+                    ),
+                )
+                for one, of_class, given in classes
+            )
+        else:
+            found.append((path, _unresolved(NOT_READABLE)))
+    return found
+
+
+def _wrapped_return(index: ValueIndex, written_ones: list[str]) -> Mapping[str, Any] | None:
+    """What the function a decorator wraps is written to return: through each call-result
+    write of the attribute, the first positional argument of the call that made it, and of
+    any call that made that argument (a decorator below it), to the function itself. None
+    where the writes disagree or reach no function."""
+    found: list[Mapping[str, Any] | None] = []
+    for one in written_ones:
+        for method, entry in index.produced.get(one, ()):
+            current: Mapping[str, Any] | None = entry
+            answer: Mapping[str, Any] | None = None
+            for _ in range(_WRAPPING_DEPTH):
+                if current is None:
+                    break
+                if current.get("kind") == "lambda" and current.get("symbol") is not None:
+                    answer = index.function_returns.get(
+                        _named(bare_descriptor(str(current["symbol"])))
+                    )
+                    break
+                source = current.get("source")
+                site = None if source is None else _made(index, method, int(source))
+                if site is None:
+                    break
+                positional = [
+                    argument
+                    for argument in site.get("arguments") or []
+                    if argument.get("keyword") is None
+                ]
+                current = positional[0] if positional else None
+            found.append(answer)
+    if not found or any(one != found[0] for one in found[1:]):
+        return None
+    return found[0]
+
+
+def _made(index: ValueIndex, method: str, value: int) -> Mapping[str, Any] | None:
+    """The call in `method` that made value `value`: the call whose result it is, or the
+    construction whose object it is (its own receiver)."""
+    for ordinal in (
+        *index.producers.get((method, value), ()),
+        *index.receivers.get((method, value), ()),
+    ):
+        site = index.sites.get((method, ordinal))
+        if site is not None and (
+            site.get("result") == value
+            or (site.get("name") == _INIT and site.get("receiver") == value)
+        ):
+            return site
+    return None
+
+
+def _names_a_list(index: ValueIndex, symbol: str, seen: set[str]) -> bool:
+    """Whether a write of the binding `symbol` is a list, or a name for one."""
+    if symbol in seen:
+        return False
+    seen.add(symbol)
+    return any(
+        entry.get("kind") == "array"
+        or (
+            entry.get("kind") == "field"
+            and entry.get("symbol") is not None
+            and _names_a_list(index, str(entry["symbol"]), seen)
+        )
+        for _, entry in index.constants.get(symbol, ())
+    )
+
+
+def _plain_read(index: ValueIndex, symbol: str, reader: str) -> _Position:
+    """The position of a read of `symbol` in `reader` that is not placed on an object:
+    on the reading method's own object, its writes narrowed to that object's classes
+    (`_own_object`), where it is one."""
+    own = _own_object(index, symbol, reader)
+    return (_BINDING, symbol) if own is None else (_BINDING, symbol, own)
+
+
+def _receiver_of(row: Mapping[str, Any], frames: "_Frames") -> tuple[Any, ...]:
+    """The receiver of a getter call as the reading method holds it, in this calling
+    context of that method: a value id, a parameter, or a static field. Two reads on one
+    such receiver read one object."""
+    caller = str(row["caller"])
+    if row.get("receiver") is not None:
+        held: tuple[str, Any] = ("value", int(str(row["receiver"])))
+    elif row.get("receiver_parameter") is not None:
+        held = ("parameter", int(str(row["receiver_parameter"])))
+    else:
+        held = ("field", row.get("receiver_field"))
+    return (caller, _frame_of(frames, caller), held)
+
+
+def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, _Writes]":
+    """Every write of `symbol`, by the method that made it (None for a write naming no
+    method), in the three shapes `_binding_writes` answers."""
+    groups: dict[str | None, tuple[list[Any], list[Any], list[Any]]] = {}
+    for method, ordinal in index.writers.get(symbol, ()):
+        groups.setdefault(method, ([], [], []))[0].append((method, ordinal))
+    for writer, entry in index.constants.get(symbol, ()):
+        groups.setdefault(writer, ([], [], []))[1].append((writer, entry))
+    for method, entry in index.produced.get(symbol, ()):
+        groups.setdefault(method, ([], [], []))[2].append((method, entry))
+    return {
+        writer: (tuple(written), tuple(constants), tuple(produced))
+        for writer, (written, constants, produced) in groups.items()
+    }
 
 
 def _none_kept() -> tuple[tuple[Any, ...], bool]:

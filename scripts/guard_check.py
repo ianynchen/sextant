@@ -612,10 +612,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_VALUES,
-                find="        site = self._index.sites.get((method, min(ordinals)))\n"
-                '        return None if site is None or site.get("result") is not None '
+                find="    site = index.sites.get((method, min(ordinals)))\n"
+                '    return None if site is None or site.get("result") is not None '
                 "else min(ordinals)",
-                replace="        return min(ordinals)",
+                replace="    return min(ordinals)",
             ),
         ),
     ),
@@ -768,10 +768,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_VALUES,
-                find='        if operand.get("kind") != _PARAMETER or operand.get("value") is None:\n'
-                "            return _HOLE",
-                replace="        if True:  # guard disabled by scripts/guard_check.py\n"
-                "            return _HOLE",
+                find='    if operand.get("kind") != _PARAMETER or operand.get("value") is None:\n'
+                "        return _HOLE",
+                replace="    if True:  # guard disabled by scripts/guard_check.py\n"
+                "        return _HOLE",
             ),
         ),
     ),
@@ -1642,8 +1642,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values.py",
-                find="        return None\n\n    def _is_a_call_on(\n",
-                replace="        return candidates[0]  # guard disabled by scripts/guard_check.py\n\n    def _is_a_call_on(\n",
+                find="    return None\n\n\ndef _is_a_call_on(\n",
+                replace="    return candidates[0]  # guard disabled by scripts/guard_check.py\n\n\ndef _is_a_call_on(\n",
             ),
         ),
     ),
@@ -12198,7 +12198,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_VALUES,
-                find="        if self._which_object or self._type_of(method, held) in _UNCHANGEABLE:\n",
+                find="        if self._which_object or _type_of(self._index, method, held) in _UNCHANGEABLE:\n",
                 replace="        if self._which_object:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

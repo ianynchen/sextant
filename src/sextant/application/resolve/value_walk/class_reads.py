@@ -1,0 +1,316 @@
+"""Reads the class model the value index holds."""
+
+from sextant.application.resolve.value_index import _INIT, ValueIndex, _Trail, object_of
+from sextant.application.resolve.value_walk.paths import Path
+from sextant.application.resolve.value_walk.rows import _named, defining_body, named_type
+from sextant.application.resolve.value_walk.terms import CLASS_BODY
+from sextant.domain.symbols import bare_descriptor, method_name, owner_of
+
+
+def _class_body_only(index: ValueIndex, written_ones: list[str]) -> bool:
+    """Whether every write of the attribute is made by its own class's body, so the object
+    is found on the class, where Python runs `__get__` (review R2-2); an object an instance
+    holds (`self.tool = Tool()`) is read as itself."""
+    for one in written_ones:
+        body = f"{owner_of(one)}{CLASS_BODY}"
+        writers = [
+            *(method for method, _ in index.writers.get(one, ())),
+            *(method for method, _ in index.produced.get(one, ())),
+            *(method for method, _ in index.constants.get(one, ())),
+        ]
+        if any(
+            writer is None or not bare_descriptor(writer).startswith(body) for writer in writers
+        ):
+            return False
+    return True
+
+
+def _own_kept(
+    index: ValueIndex, symbol: str, own: frozenset[str]
+) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+    """`_own_writes`' writes of `symbol`, as their places in the index's parameter
+    writes, constants and call-result writes of it."""
+    owner = owner_of(bare_descriptor(symbol))
+    looked_up = _class_values(index, bare_descriptor(symbol)[len(owner or "") :], own)
+
+    def on_own(by: str | None) -> bool:
+        if by is not None and CLASS_BODY in by:
+            return owner_of(bare_descriptor(by)) in looked_up
+        return _writes_on(index, by, own) is not None
+
+    return (
+        tuple(
+            at
+            for at, (by, _) in enumerate(index.writers.get(symbol, ()))
+            if _writes_on(index, by, own) is not None
+        ),
+        tuple(at for at, (by, _) in enumerate(index.constants.get(symbol, ())) if on_own(by)),
+        tuple(at for at, (by, _) in enumerate(index.produced.get(symbol, ())) if on_own(by)),
+    )
+
+
+def _class_values(index: ValueIndex, name: str, own: frozenset[str]) -> frozenset[str]:
+    """The classes whose class attribute `name` an object of one of `own` reads (Python's
+    rule): for each class, the first in its lookup order whose body writes `name`, unless a
+    constructor that runs on its objects writes `name` on the object on every path (under no
+    test, or in both arms of one, `_covers`), which then shadows every class attribute."""
+    key = (name, own)
+    found = index.class_values.get(key)
+    if found is not None:
+        return found
+    dispatch = index.dispatch
+    looked_up: set[str] = set()
+    for type_ in own:
+        if dispatch is None or _shadowed(index, type_, name):
+            continue
+        for each in dispatch.lookup_order(type_):
+            written = (
+                *index.constants.get(each + name, ()),
+                *index.produced.get(each + name, ()),
+            )
+            if any(by is not None and CLASS_BODY in by for by, _ in written):
+                looked_up.add(each)
+                break
+    found = index.class_values[key] = frozenset(looked_up)
+    return found
+
+
+def _shadowed(index: ValueIndex, type_: str, name: str) -> bool:
+    """Whether every object of `type_` holds `name` itself: the constructor its lookup
+    order runs, or one that constructor's `super().__init__(...)` runs (each on every path: under no test or in both arms of one), writes it."""
+    seen: set[str] = set()
+    current: str | None = _constructor_of(index, type_)
+    while current is not None and current not in seen:
+        seen.add(current)
+        if (current + name, current) in index.init_writes:
+            return True
+        parent = index.init_supers.get(current)
+        current = None if parent is None else _constructor_of(index, parent)
+    return False
+
+
+def _constructor_of(index: ValueIndex, type_: str) -> str | None:
+    """The first class in `type_`'s lookup order that declares a constructor."""
+    dispatch = index.dispatch
+    if dispatch is None:
+        return None
+    for each in dispatch.lookup_order(type_):
+        if _INIT in dispatch.declared_names.get(each, ()):
+            return each
+    return None
+
+
+def _writes_on(index: ValueIndex, writer: str | None, own: frozenset[str]) -> frozenset[str] | None:
+    """The classes of `own` an object `writer` runs on can be: all of `own` where the
+    writer is no method of an object (a class body, a module), and None where it is a
+    method of a class none of whose objects is one of `own`."""
+    if writer is None or writer not in index.instance_methods:
+        return own
+    classes = own & _class_and_below(index, writer)
+    return classes or None
+
+
+def _class_and_below(index: ValueIndex, method: str) -> frozenset[str]:
+    """The class declaring `method` and each of its subtypes: the classes an object a
+    method runs on can be, whatever overrides it (`super().m()` runs it below them too)."""
+    owner = owner_of(bare_descriptor(method))
+    return frozenset() if owner is None else _type_and_below(index, owner)
+
+
+def _type_and_below(index: ValueIndex, type_: str) -> frozenset[str]:
+    found = index.types_below.get(type_)
+    if found is None:
+        dispatch = index.dispatch
+        below = () if dispatch is None else dispatch.subtypes.get(type_, ())
+        found = index.types_below[type_] = frozenset((type_, *below))
+    return found
+
+
+def _built_as(index: ValueIndex, path: _Trail, writer: str, classes: frozenset[str]) -> bool:
+    """Whether the object the parameter write of `writer` was made on, followed up the
+    calls `path` crossed out through, can be of one of `classes`. A `special` call with no
+    receiver in the facts (`super().__init__(...)`, a JVM `super(...)` or private call on
+    `this`) is made on the caller's own object, which is then also of the caller's class or
+    below; a construction is an object of the class it names (a class object called,
+    `cls()`, of that class or below). Anything else is not told apart: True. A `virtual`
+    call with no receiver is not proven to be on `this`: the JVM writes none for a receiver
+    with two producers (`r = c != null ? c : new Row(); r.set(...)`), and a call on another
+    object, or no crossing, is the same."""
+    chosen = Path(path).calls_into()
+    method = writer
+    while True:
+        call = chosen.get(method)
+        row = None if call is None else index.sites.get(call)
+        if call is None or row is None:
+            return True
+        if row["name"] == _INIT and object_of(row) is not None:
+            owner = row.get("owner")
+            if owner is None:
+                return True
+            built = (
+                frozenset((str(owner),))
+                if row.get("invoke_kind") == "special"
+                else _type_and_below(index, str(owner))
+            )
+            return bool(classes & built)
+        if (
+            row.get("invoke_kind") == "special"
+            and row.get("receiver") is None
+            and row.get("receiver_parameter") is None
+            and row.get("receiver_field") is None
+            and call[0] in index.instance_methods
+        ):
+            classes = classes & _class_and_below(index, call[0])
+            if not classes:
+                return False
+            method = call[0]
+            continue
+        return True
+
+
+def _namespace(index: ValueIndex, symbol: str) -> tuple[tuple[str, ...], bool]:
+    """The bindings a read of `symbol` takes the writes of, and whether code nothing
+    scanned may write it too (ruling R33).
+
+    **In Python an object's attributes are one namespace**, whichever class's code wrote
+    them: `self.d` read in `B` is what `B.__init__` wrote on a `B`, and what `D.__init__`
+    wrote over it on a `D(B)`; a class attribute `D` overrides is `D`'s on a `D`. The
+    scanner names each write after the class whose body makes it, so a read in `C` takes
+    the writes of the same name on every type in the lookup order of `C` and of each of
+    its subtypes: `C`, its ancestors, its subtypes, and their other parents. Several are a
+    closed list, one answer each. A type in one of those orders that was not read (a
+    library parent, `parents_unread`) may write it as well: `external` beside them.
+
+    Only for a `c3` module, and only for a field of a class: javac names the field a JVM
+    read resolves to, and a module-level name has no other class. Everywhere else, the
+    symbol alone."""
+    dispatch = index.dispatch
+    if dispatch is None or dispatch.lookup != "c3":
+        return (symbol,), False
+    cached = index.namespaces.get(symbol)
+    if cached is not None:
+        return cached
+    owner = owner_of(symbol)
+    found: tuple[tuple[str, ...], bool] = ((symbol,), False)
+    if owner is not None and (owner in dispatch.ancestors or owner in dispatch.subtypes):
+        name = symbol[len(owner) :]
+        types: dict[str, None] = {}
+        beyond = False
+        for type_ in (owner, *dispatch.subtypes.get(owner, ())):
+            for each in dispatch.lookup_order(type_):
+                if each != dispatch.root:
+                    types[each] = None
+            beyond = beyond or dispatch.order_boundary(type_) is not None
+        found = (tuple(type_ + name for type_ in types), beyond)
+    index.namespaces[symbol] = found
+    return found
+
+
+def _bound_functions(index: ValueIndex, symbol: str) -> tuple[str, ...]:
+    """The functions a read of `symbol` that nothing writes names: the `def` the name binds
+    on its class and, on each subtype, the first class of its lookup order that defines it
+    (an object read as the class may be any subtype, so a handler runs the override, as a
+    method reference on a declared type does). The name alone where no class is read."""
+    cached = index.bound_functions.get(symbol)
+    if cached is not None:
+        return cached
+    bare = bare_descriptor(symbol)
+    found = index.named_functions
+    dispatch = index.dispatch
+    owner, name = _named(bare)
+    if (
+        dispatch is None
+        or dispatch.lookup != "c3"
+        or not (owner in dispatch.ancestors or owner in dispatch.subtypes)
+    ):
+        return found.get((owner, name), ())
+    methods: dict[str, None] = {}
+    for type_ in (owner, *dispatch.subtypes.get(owner, ())):
+        for each in dispatch.lookup_order(type_):
+            if (each, name) in found:
+                methods.update(dict.fromkeys(found[(each, name)]))
+                break
+    index.bound_functions[symbol] = answer = tuple(methods)
+    return answer
+
+
+def _named_type(index: ValueIndex, symbol: str) -> str | None:
+    """The type a binding nothing writes IS, where it is one (spec 2026-11-06 §3b): a
+    name a file imports from another and uses as a value is read as that module's field
+    (`app/a#Session.`), because the file cannot see that the name is a class, and no field
+    of that name exists. So a binding with no write, declared as no field, whose name is
+    a type of its owner's module (`field_type`) that the workspace declares or holds a
+    header for, is that type — the answer a `class` entry gives. None anywhere else, so
+    `no_writer` keeps its meaning: a declared field, or a name that is no type. On the JVM
+    a read field is declared wherever its class was read, and no type is named after a
+    member of a class (`member_type`), so nothing there reaches this."""
+    return named_type(symbol, index.dispatch)
+
+
+def _own_object(index: ValueIndex, symbol: str, reader: str) -> frozenset[str] | None:
+    """The classes the object a read of `symbol` in the method `reader` is made on can
+    be, where the read is of the reading method's own object (`self.f`, `this.f`: a field
+    of an instance of the reading method's own class): that class and each subtype that
+    runs `reader` (`Dispatch.heirs`), never one whose override replaces it (rule 6, "a
+    field is read per object"; follow-the-object ruling 1). Every subtype where some
+    `super().m()` calls a method of `reader`'s name. None where the read is not on an
+    object of that class: a static field, a method with no `self`, a field of another
+    class."""
+    if reader in index.own_objects:
+        found = index.own_objects[reader]
+    else:
+        found = _own_classes(index, reader)
+        index.own_objects[reader] = found
+    dispatch = index.dispatch
+    if (
+        found is None
+        or (symbol in index.static_fields and (dispatch is None or dispatch.lookup != "c3"))
+        or owner_of(bare_descriptor(symbol)) != owner_of(bare_descriptor(reader))
+    ):
+        return None
+    return found
+
+
+def _own_classes(index: ValueIndex, reader: str) -> frozenset[str] | None:
+    """`_own_object`'s classes for any field of `reader`'s own class. A Python function
+    nested in a method (or a lambda in it) closes over that method's `self`: its own
+    object is that method's."""
+    dispatch = index.dispatch
+    bare = bare_descriptor(reader)
+    owner, name = owner_of(bare), method_name(bare)
+    if (
+        dispatch is not None
+        and dispatch.lookup == "c3"
+        and "$" in name
+        and reader not in index.instance_methods
+    ):
+        outer = defining_body(reader, index.parameters.keys())
+        return None if outer is None else _own_classes(index, outer)
+    if (
+        dispatch is None
+        or owner is None
+        or reader not in index.instance_methods
+        or name not in dispatch.declared_names.get(owner, ())
+    ):
+        return None
+    below = _type_and_below(index, owner)
+    # A constructor runs below its class through every `super().__init__(...)`, and an
+    # override that calls its parent's method runs that method too.
+    if name == _INIT or name in index.super_called:
+        return below
+    member = bare[len(owner) :]
+    return frozenset(type_ for type_ in below if _runs(index, type_, owner, member))
+
+
+def _runs(index: ValueIndex, type_: str, owner: str, member: str) -> bool:
+    """Whether an object of `type_` runs `owner`'s `member`: no type before `owner` in
+    `type_`'s lookup order declares it. True where the order leaves the workspace first
+    (a type not read may override it or not)."""
+    dispatch = index.dispatch
+    assert dispatch is not None
+    for each in dispatch.lookup_order(type_):
+        if each == owner:
+            return True
+        if each + member in dispatch.declared:
+            return False
+    return True
