@@ -62,8 +62,9 @@ def _key(path: Path) -> str:
 
 
 # The modules a walk runs in: every module under `application/resolve/` that defines a method
-# taking the walk (today `values`, whose `_Walk` it is), its index and written-type readers
-# (`value_index`, `written_types`), and `parameter_markers`, whose markers `_Walk` reads.
+# taking the walk (today `values`, whose `_Walk` it is), every module of the `value_walk`
+# package the walk is split into, its index and written-type readers (`value_index`,
+# `written_types`), and `parameter_markers`, whose markers `_Walk` reads.
 _MODULES = {
     "value_index": value_index.__file__,
     "written_types": written_types.__file__,
@@ -71,7 +72,8 @@ _MODULES = {
     **{
         _key(path): str(path)
         for path in sorted(_RESOLVE.rglob("*.py"))
-        if _takes_the_walk(ast.parse(path.read_text(encoding="utf-8")))
+        if path.relative_to(_RESOLVE).parts[0] == "value_walk"
+        or _takes_the_walk(ast.parse(path.read_text(encoding="utf-8")))
     },
 }
 
