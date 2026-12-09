@@ -5,11 +5,14 @@
 It runs `sextant module analyze` with `PYTHONPATH=OLD_SRC`, then with `NEW_SRC`, each into a
 fresh workspace, over every directory `fixtures/` tracks and every `--repo` (the 13 Python pin
 repositories). It compares every facts `.jsonl` file (`<workspace>/facts/`, where
-`application/stages/analyze.py` writes them) byte for byte, and prints the first differing line
-of each file that differs. Exit 1 on any difference; where an analysis fails with one tree and
-not the other, or with both but with different messages (elapsed times aside); and where an
-analysis succeeds and writes no facts file. An analysis that fails with both trees alike is
-printed and is no difference.
+`application/stages/analyze.py` writes them) byte for byte, then every table of the workspace
+database (`<workspace>/workspace.duckdb`), which holds what `resolve` derives after the facts
+are written: every column, the rows in a sorted order. It prints the first differing line of
+each file, and the first differing row of each table, that differs. Exit 1 on any difference;
+where an analysis fails with one tree and not the other, or with both but with different
+messages (elapsed times aside); and where an analysis succeeds and writes no facts file or no
+workspace database. An analysis that fails with both trees alike is printed and is no
+difference.
 
 Each source tree needs its own extractor at `sextant/extractor-jvm/sextant-extractor.jar`
 (git-ignored, so `git archive` leaves it out): a frozen copy without one is refused rather than
@@ -26,8 +29,15 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import duckdb
+
 _REPO = Path(__file__).resolve().parent.parent
 _JAR = Path("sextant") / "extractor-jvm" / "sextant-extractor.jar"
+_DATABASE = "workspace.duckdb"
+# The columns that hold a digest of Sextant's own code (`resources.code_identity`, OI-325): the
+# key a re-run reuses a resolve or a scanned document by. Two trees differ there by design,
+# whatever they derive, so these alone are not compared.
+_CODE_DIGESTS = {"resolve_stamp": "key", "scan_reuse": "key"}
 
 
 def _fixtures() -> list[Path]:
@@ -74,6 +84,28 @@ def _facts(root: Path) -> dict[str, bytes]:
     }
 
 
+def _tables(database: Path) -> dict[str, bytes]:
+    """Each table of one workspace database, by `workspace.duckdb/<table>`: its rows, one per
+    line, sorted, every column but a code digest."""
+    found = {}
+    with duckdb.connect(str(database), read_only=True) as connection:
+        for (table,) in connection.execute("SHOW TABLES").fetchall():
+            columns = [
+                f'"{column}"'
+                for column, *_ in connection.execute(f'DESCRIBE "{table}"').fetchall()
+                if column != _CODE_DIGESTS.get(table)
+            ]
+            rows = connection.execute(f'SELECT {", ".join(columns)} FROM "{table}"').fetchall()
+            found[f"{_DATABASE}/{table}"] = "\n".join(sorted(map(repr, rows))).encode()
+    return found
+
+
+def _results(root: Path) -> dict[str, bytes]:
+    """The facts files and the database tables one analysis wrote under `root`."""
+    database = root / _DATABASE
+    return _facts(root) | (_tables(database) if database.is_file() else {})
+
+
 def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes], str | None]:
     """The facts `src` writes for `repo`, and its failure output. A multi-module root takes no
     `--workspace` (each module writes its own `.sextant/`), so it is analysed in a copy, whose
@@ -82,7 +114,7 @@ def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes], s
     shutil.rmtree(workspace, ignore_errors=True)
     failure = _analyze(src, repo, workspace)
     if failure is None:
-        return _facts(workspace), None
+        return _results(workspace), None
     if "multi-module root" not in failure:
         return {}, failure
     # A fixture's build names its siblings (`<module>../orders-service</module>`), so the
@@ -102,7 +134,7 @@ def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes], s
     found: dict[str, bytes] = {}
     for results in copy.parent.rglob(".sextant"):
         prefix = results.relative_to(copy.parent).as_posix()
-        found |= {f"{prefix}/{name}": data for name, data in _facts(results).items()}
+        found |= {f"{prefix}/{name}": data for name, data in _results(results).items()}
     return found, failure
 
 
@@ -118,13 +150,17 @@ def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[s
     succeeded and wrote no facts file, so that there is nothing to compare."""
     old, old_failure = _one_side(old_src, repo, scratch)
     new, new_failure = _one_side(new_src, repo, scratch)
-    empty = [
-        label
-        for label, facts, failure in (("old", old, old_failure), ("new", new, new_failure))
-        if failure is None and not facts
-    ]
-    if empty:
-        return "error", [f"{repo}: the {' and '.join(empty)} analysis wrote no facts file"]
+    for missing, written in (
+        ("facts file", lambda name: name.endswith(".jsonl")),
+        ("workspace database", lambda name: f"{_DATABASE}/" in name),
+    ):
+        empty = [
+            label
+            for label, facts, failure in (("old", old, old_failure), ("new", new, new_failure))
+            if failure is None and not any(map(written, facts))
+        ]
+        if empty:
+            return "error", [f"{repo}: the {' and '.join(empty)} analysis wrote no {missing}"]
     if old_failure is not None and new_failure is not None:
         if _without_times(old_failure) != _without_times(new_failure):
             return "differs", [
@@ -176,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
             outcomes.append(outcome)
     print(
         f"{len(repos)} repositories, {outcomes.count('differs')} differ, "
-        f"{outcomes.count('error')} wrote no facts, "
+        f"{outcomes.count('error')} wrote no facts or no database, "
         f"{outcomes.count('fails')} fail with both trees alike"
     )
     return 1 if "differs" in outcomes or "error" in outcomes else 0
