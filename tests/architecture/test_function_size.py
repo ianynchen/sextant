@@ -3,7 +3,8 @@
 A ratchet over `scripts/code_lines.py`'s `function_code_lines`, keyed `path::qualname`: a
 function over 100 is in `FUNCTIONS` with its size today, may shrink and never grow, and leaves
 the list once it is at or under 100. A nested function counts in its outer function too.
-Python only: the Java extractor is held to the file limit (`test_file_size.py`).
+Java methods and constructors are measured in the same way (`Outer.Inner.method`, a lambda
+or an anonymous class counting in its method).
 """
 
 from ratchet import REPO, code_lines, ratchet
@@ -23,6 +24,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/ingress/catalogs/yaml_source.py::_check_shape_model": 183,
     "src/sextant/ingress/extract/python/calls.py::BodyReader._value": 180,
     "src/sextant/application/resolve/shapes/chains.py::chain_ends": 172,
+    "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java::ClassScanner.Visitor.visitMethod": 160,
     "src/sextant/ingress/extract/python/calls.py::BodyReader._statement": 158,
     "src/sextant/application/resolve/engines/single_call.py::_validate_methods": 157,
     "src/sextant/application/resolve/bean_conditions.py::_routes": 146,
@@ -52,7 +54,10 @@ FUNCTIONS: dict[str, int] = {
 def test_no_function_grows_past_its_listed_size():
     sizes = {
         f"{path.relative_to(REPO).as_posix()}::{name}": size
-        for path in (REPO / "src" / "sextant").rglob("*.py")
+        for path in [
+            *(REPO / "src" / "sextant").rglob("*.py"),
+            *(REPO / "extractor-jvm" / "src" / "main" / "java").rglob("*.java"),
+        ]
         for name, size in code_lines.function_code_lines(path).items()
     }
 

@@ -83,6 +83,47 @@ def test_function_code_lines_counts_nested_in_the_outer(tmp_path):
     assert code_lines.function_code_lines(path) == {"f": 5, "f.g": 2, "C.m": 2}
 
 
+def test_function_code_lines_counts_java_methods_and_constructors(tmp_path):
+    """Keyed `Outer.Inner.method`; a lambda and an anonymous class count in their method; a
+    brace in a comment or a string is no brace."""
+    path = tmp_path / "Outer.java"
+    path.write_text(
+        "/** Javadoc { */\n"
+        "class Outer {\n"
+        "    private final int x;\n"
+        "\n"
+        "    Outer(int x) {\n"
+        "        this.x = x; // a comment {\n"
+        "    }\n"
+        "\n"
+        "    @Override\n"
+        "    public String toString() {\n"
+        "        Runnable r = () -> {\n"
+        '            System.out.println("{");\n'
+        "        };\n"
+        "        Object o = new Object() {\n"
+        "            int y() { return 1; }\n"
+        "        };\n"
+        '        return "}";\n'
+        "    }\n"
+        "\n"
+        "    static final class Inner {\n"
+        "        void run(java.util.List<String> names)\n"
+        "                throws Exception {\n"
+        "            /* block } */\n"
+        "            names.forEach(name -> {});\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+    )
+
+    assert code_lines.function_code_lines(path) == {
+        "Outer.Outer": 3,
+        "Outer.toString": 9,
+        "Outer.Inner.run": 4,
+    }
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
