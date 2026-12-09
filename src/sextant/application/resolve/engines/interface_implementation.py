@@ -35,11 +35,8 @@ from sextant.application.resolve.shapes.arguments import (
     valid_via_arity,
 )
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.application.resolve.values import (
-    ValueIndex,
-    cached_value_index,
-    resolve_site,
-)
+from sextant.application.resolve.value_index import ValueIndex
+from sextant.application.resolve.values import cached_value_index, resolve_site
 from sextant.domain.symbols import (
     bare_descriptor,
     method_name,

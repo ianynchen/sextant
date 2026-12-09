@@ -170,7 +170,8 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.shapes.rooting import catalog_symbols, names_a_type
-from sextant.application.resolve.values import UNRESOLVED, resolve_site, value_index
+from sextant.application.resolve.value_index import UNRESOLVED
+from sextant.application.resolve.values import resolve_site, value_index
 
 # `outcome`, and the two words are the review question rather than the walk's vocabulary
 # (§1b's answer kinds are carried beside them, in `answer_kind`). A reviewer reading this

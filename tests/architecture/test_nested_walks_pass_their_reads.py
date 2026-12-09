@@ -12,7 +12,7 @@ it was worked out. Two things can lose one, and each rule below guards one of th
   itself handed.
 - **A cache** (task 8 re-review R3-1): an answer worked out once and taken by a later asker
   without the reads it was worked out with. Every cache in the walk's modules is a
-  `values.Kept`, which keeps each answer with its reads and replays them on a hit. A container
+  `value_index.Kept`, which keeps each answer with its reads and replays them on a hit. A container
   written any other way is either no cache (a stack or a guard, named below with why), or a
   cache whose computing reads nothing a binding round changes, which is checked. A container
   held by a module-level or enclosing-function name is no exception (re-review round 4).
@@ -26,11 +26,14 @@ from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
-from sextant.application.resolve import parameter_markers, values
+from sextant.application.resolve import parameter_markers, value_index, values, written_types
 
-# The modules a walk runs in: `values`, and `parameter_markers`, whose markers `_Walk` reads.
+# The modules a walk runs in: `values`, its index and written-type readers (`value_index`,
+# `written_types`), and `parameter_markers`, whose markers `_Walk` reads.
 _MODULES = {
     "values": values.__file__,
+    "value_index": value_index.__file__,
+    "written_types": written_types.__file__,
     "parameter_markers": parameter_markers.__file__,
 }
 

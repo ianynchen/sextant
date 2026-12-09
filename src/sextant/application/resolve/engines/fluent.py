@@ -198,28 +198,29 @@ from sextant.application.resolve.shapes.rooting import (
     router_object_of,
 )
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION, paths_of
-from sextant.application.resolve.values import (
+from sextant.application.resolve.value_index import (
     ABSENT,
-    CLASS_BODY,
     EXPRESSION,
-    EXTERNAL,
     INT,
     LITERAL,
-    NO_WRITER,
-    NON_ENUMERABLE,
-    NOT_READABLE,
-    RECEIVER,
     STRING,
     SYMBOL,
     UNPACKED_SLOT,
     Answer,
+    ValueIndex,
+    argument_slot,
+)
+from sextant.application.resolve.values import (
+    CLASS_BODY,
+    EXTERNAL,
+    NO_WRITER,
+    NON_ENUMERABLE,
+    NOT_READABLE,
+    RECEIVER,
     Path,
     Producer,
     Tests,
-    ValueIndex,
     argument_reference,
-    argument_slot,
-    bound_owner,
     cached_value_index,
     called_function,
     decorators_passed,
@@ -230,6 +231,7 @@ from sextant.application.resolve.values import (
     resolve_positions_on_paths,
     undecorated_maker,
 )
+from sextant.application.resolve.written_types import bound_owner
 from sextant.domain.closed_sets import (
     PATH_KIND_PATTERN,
     Direction,

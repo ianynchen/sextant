@@ -36,15 +36,11 @@ from sextant.application.resolve.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.shapes.arguments import _string_value, _walked_with, split_url
 from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.application.resolve.shapes.mounts import weaker
+from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer, ValueIndex
 from sextant.application.resolve.values import (
     CYCLE,
-    EXPRESSION,
-    LITERAL,
     RECEIVER,
-    STRING,
-    Answer,
     Path,
-    ValueIndex,
     cached_value_index,
     producer_paths,
 )

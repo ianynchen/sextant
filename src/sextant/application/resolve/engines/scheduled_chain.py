@@ -108,21 +108,23 @@ from sextant.application.resolve.shapes.arguments import (
 from sextant.application.resolve.shapes.chain_text import chain_text
 from sextant.application.resolve.shapes.chains import ChainEnd, chain_ends, configuring_calls
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.application.resolve.values import (
-    CYCLE,
-    ESCAPES,
+from sextant.application.resolve.value_index import (
     EXPRESSION,
     LITERAL,
-    NON_ENUMERABLE,
-    RECEIVER,
     STRING,
     SYMBOL,
     Answer,
-    Path,
     ValueIndex,
+    object_of,
+)
+from sextant.application.resolve.values import (
+    CYCLE,
+    ESCAPES,
+    NON_ENUMERABLE,
+    RECEIVER,
+    Path,
     cached_value_index,
     entered_position,
-    object_of,
     producer_paths,
     producers_of,
     resolve_positions,
@@ -1618,7 +1620,7 @@ def _reading_calls(
 def _effective(caller: str, context: _Context) -> dict[Any, Mapping[str, Any]]:
     """`caller`'s call sites by the value id each one produces, for `chain_text`'s nested
     arguments: a constructor's value is its `receiver` (CP-3; its `result` for a virtual `<init>`), every
-    other call's its `result` (`values.object_of`)."""
+    other call's its `result` (`value_index.object_of`)."""
     sites = context.workspace.once(call_site_index).by_caller.get(caller, [])
     return {object_of(site): site for site in sites if object_of(site) is not None}
 

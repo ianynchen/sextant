@@ -68,14 +68,8 @@ from sextant.application.resolve.shapes.rooting import (
     catalog_symbols,
     names_a_type,
 )
-from sextant.application.resolve.values import (
-    RECEIVER,
-    UNPACKED_SLOT,
-    ValueIndex,
-    argument_slot,
-    cached_value_index,
-    resolve_site,
-)
+from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
+from sextant.application.resolve.values import RECEIVER, cached_value_index, resolve_site
 from sextant.domain.closed_sets import Direction, Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import Redactor
@@ -2136,7 +2130,7 @@ def _conforms(got: str, want: str, conformance: list[dict[str, Any]]) -> bool:
 
 def _written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
     """The written argument a catalog's `*_arg` reference names at `site`, the index the walk's
-    slots are keyed by (`values.argument_slot`: a position counts positional arguments, a
+    slots are keyed by (`value_index.argument_slot`: a position counts positional arguments, a
     keyword form is read by name), or None where the call writes none or an unpacked value may
     be it."""
     if reference is None:

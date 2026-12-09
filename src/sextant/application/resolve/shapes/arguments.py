@@ -30,24 +30,26 @@ from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.expansion import _Rules
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.values import (
+from sextant.application.resolve.value_index import (
     EXPRESSION,
     LITERAL,
-    RECEIVER,
     STRING,
     SYMBOL,
     UNPACKED_DETAIL,
     UNPACKED_SLOT,
     Answer,
-    Path,
     ValueIndex,
     argument_slot,
-    implementations,
     object_of,
+)
+from sextant.application.resolve.values import (
+    RECEIVER,
+    Path,
     producer_paths,
     resolve_positions,
     resolve_site,
 )
+from sextant.application.resolve.written_types import implementations
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.config_keys import _PLACEHOLDER, carries_expression, normalize_key
 from sextant.domain.redaction import authority_without_userinfo
@@ -530,7 +532,7 @@ def _arg_at(arguments: list[dict[str, Any]], index: Any) -> dict[str, Any] | Non
 
     `index` is a catalog's argument reference (design 2026-11-06-reading-decorators §3a):
     a position, which counts the positional arguments only, or a keyword form
-    (`values.argument_slot`). Where an unpacked `*`/`**` value may be the argument, the
+    (`value_index.argument_slot`). Where an unpacked `*`/`**` value may be the argument, the
     answer is an `unresolved` argument with no `source`, which every reader reads as
     `not_readable`, its `detail` saying why."""
     if index is None:

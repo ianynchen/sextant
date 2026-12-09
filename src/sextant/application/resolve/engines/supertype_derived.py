@@ -129,7 +129,8 @@ from sextant.application.resolve.shapes.identity_calls import (
     split_call,
 )
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.values import SYMBOL, cached_value_index, resolve_site
+from sextant.application.resolve.value_index import SYMBOL
+from sextant.application.resolve.values import cached_value_index, resolve_site
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_parameter_types,

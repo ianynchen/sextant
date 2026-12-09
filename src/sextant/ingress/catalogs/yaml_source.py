@@ -938,7 +938,7 @@ def _hoisted(node: Any, path: Path, into: list[dict[str, Any]]) -> None:
 def _check_class_arg(entry: dict[str, Any], key: str, path: Path) -> None:
     """A `channel_via` entry's optional `class_arg` (spec 2026-11-05 §2): the argument of the
     same producing call holding the class literal of what the value (a key) addresses, read
-    by the walk beside the value (`values.Answer.carried_class`). An argument index, and only
+    by the walk beside the value (`value_index.Answer.carried_class`). An argument index, and only
     on `channel_via`, the one hop key whose value a key is."""
     if "class_arg" not in entry:
         return
@@ -2308,7 +2308,7 @@ def _environment_read(entry: Any, path: Path) -> dict[str, Any]:
 
 # The styles whose engines read an argument written in a keyword form (`{keyword: name}`,
 # `{arg: N, keyword: name}`, design 2026-11-06-reading-decorators §3a), and the keys whose
-# every reader there takes such a reference (`values.argument_slot`, `_arg_at`): `single_call`'s
+# every reader there takes such a reference (`value_index.argument_slot`, `_arg_at`): `single_call`'s
 # own `methods` positions, a `mount`'s four (`router_arg`, `prefix_arg`, `dependencies_arg`,
 # `host_arg`),
 # a `router_holds` entry's two, a call-naming `request_params` entry's, and `request_body`'s

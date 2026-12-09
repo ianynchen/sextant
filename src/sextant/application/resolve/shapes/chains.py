@@ -76,6 +76,12 @@ from sextant.application.resolve.shapes.rooting import (
     catalog_symbols,
     router_object_of,
 )
+from sextant.application.resolve.value_index import (
+    UNPACKED_SLOT,
+    ValueIndex,
+    argument_slot,
+    object_of,
+)
 from sextant.application.resolve.values import (
     CYCLE,
     ESCAPES,
@@ -83,19 +89,15 @@ from sextant.application.resolve.values import (
     NON_ENUMERABLE,
     NOT_READABLE,
     RECEIVER,
-    UNPACKED_SLOT,
     Counting,
     Flow,
     HandOffs,
     Path,
     Producer,
-    ValueIndex,
     argument_reference,
-    argument_slot,
     cached_value_index,
     counts_split,
     inexact,
-    object_of,
     producer_paths,
     producers_of,
     read_through_hand_off,

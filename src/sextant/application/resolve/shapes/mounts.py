@@ -97,20 +97,22 @@ from sextant.application.resolve.shapes.rooting import (
     router_object_of,
 )
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION, paths_of
-from sextant.application.resolve.values import (
+from sextant.application.resolve.value_index import (
     EXPRESSION,
-    EXTERNAL,
     LITERAL,
-    RECEIVER,
     STRING,
     SYMBOL,
     UNPACKED_SLOT,
     Answer,
+    ValueIndex,
+    argument_slot,
+)
+from sextant.application.resolve.values import (
+    EXTERNAL,
+    RECEIVER,
     Path,
     Producer,
-    ValueIndex,
     argument_reference,
-    argument_slot,
     producer_paths,
     resolve_positions,
     resolve_positions_on_paths,

@@ -34,7 +34,7 @@ only once `r` is bound, and `Runner.run`'s parameter has a caller only then. So 
 in rounds until one binds no new owner (`bind_until_settled`), at most `ROUNDS`. After the
 first round only a site whose walk read something a new edge changes is walked again (R25):
 the callers of a method a newly bound call reaches, or the callees of a newly bound call, as
-the walk records reading them, its nested walks' reads included (`values.Kept`). The new
+the walk records reading them, its nested walks' reads included (`value_index.Kept`). The new
 callers are added to the walk's index directly, from the same dispatch answer `call_edges`
 draws, so the edges are drawn once, after the last round. Where the last round still bound
 something, every receiver it left unbound says so: it may be bound by a round not run.
@@ -51,8 +51,8 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.effective_calls import forget_bound_positions
+from sextant.application.resolve.value_index import ABSENT, Kept, ValueIndex
 from sextant.application.resolve.values import (
-    ABSENT,
     ESCAPES,
     EXTERNAL,
     NOT_READABLE,
@@ -61,17 +61,14 @@ from sextant.application.resolve.values import (
     READ_CALLERS,
     READ_REACHED,
     RECEIVER,
-    Kept,
-    ValueIndex,
     bind_by_name,
-    bound_owner,
     called_function,
     producer_paths,
     reset_value_index,
     suffixes_kept,
     value_index,
-    written_parameter_types,
 )
+from sextant.application.resolve.written_types import bound_owner, written_parameter_types
 from sextant.domain.closed_sets import Evidence, Resolution
 from sextant.domain.symbols import (
     ANY_TYPE,
@@ -120,7 +117,7 @@ _Union = tuple[tuple[tuple[str, bool], ...], bool]
 @dataclass(frozen=True)
 class _Walked:
     """One site's walk: its ends, and what the walk read that a binding round can change, as
-    the walk records it (`values.Kept`): a method's callers, a site's callees, whether a site
+    the walk records it (`value_index.Kept`): a method's callers, a site's callees, whether a site
     reached a body, a writer's calls — every read, by the site's own positions and by every
     walk inside its walk, the reads `suffixes_kept` keeps an upward path on. None where that
     is not known (a path the walk could not hold), and the site is walked again every round.

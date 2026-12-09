@@ -571,7 +571,7 @@ has more than one way: `positional_only`, `positional` (by place or by name),
 `var_positional` (the positional arguments left over, `*args`), `keyword_only`, or
 `var_keyword` (the keyword arguments left over, `**kwargs`). The Python scanner writes it on
 every parameter, in Python's own order of the list (`self` or `cls` taken by the receiver is
-not one); the resolver binds a call's arguments by it (`values.parameter_slots`). Optional
+not one); the resolver binds a call's arguments by it (`value_index.parameter_slots`). Optional
 and absent on every JVM parameter, which a call fills by place. Strictly additive, as
 `keyword` was, so the fact schema version did not move.
 
@@ -1415,7 +1415,7 @@ other entry and on every JVM argument.
 on an entry of `arguments` only, written exactly as the call writes it, whatever the scanner
 knows of the callee (ruling R27, 2026-11-06, which amends R2): argument positions are the
 order the call is written in, and the resolver binds every call's arguments to parameters by
-one calling rule (`values.parameter_slots`, over each parameter's `kind`). `**` marks keyword
+one calling rule (`value_index.parameter_slots`, over each parameter's `kind`). `**` marks keyword
 arguments unpacked from a mapping (`f(**options)`), whose names are not written, and `*` a
 positional argument unpacked from a sequence (`f(*items)`), whose entry is `unresolved` (a
 `field` where the sequence is one, a module-level name or an attribute, fact schema 19: which

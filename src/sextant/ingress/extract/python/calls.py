@@ -1871,7 +1871,7 @@ class BodyReader:
         """The arguments as written (ruling R27): the positional ones in order, then each
         keyword one with its name in `keyword` (`**` for a mapping unpacked into them). The
         resolver binds them to the callee's parameters, by one calling rule for every call
-        (`values.parameter_slots`)."""
+        (`value_index.parameter_slots`)."""
         return positional + [
             value.model_copy(update={"keyword": name or _UNPACKED}) for name, value in keywords
         ]

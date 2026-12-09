@@ -42,20 +42,22 @@ from sextant.application.resolve.registration_conditions import (
     Conjunction,
     conditions_of,
 )
-from sextant.application.resolve.values import (
+from sextant.application.resolve.value_index import (
     ABSENT,
     EXPRESSION,
-    EXTERNAL,
     LITERAL,
-    NOT_READABLE,
     SYMBOL,
     UNPACKED_SLOT,
     UNRESOLVED,
     Answer,
-    Path,
-    Tests,
     ValueIndex,
     argument_slot,
+)
+from sextant.application.resolve.values import (
+    EXTERNAL,
+    NOT_READABLE,
+    Path,
+    Tests,
     cached_value_index,
     resolve_positions_on_paths,
 )

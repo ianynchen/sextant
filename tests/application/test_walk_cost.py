@@ -6,7 +6,7 @@ A walk that keeps no answer resting on a position still being worked out (`_Walk
 recomputes per path inside a region. Measured 2026-11-20 on the code before the fix,
 classes=8 and calls_per_method=3: more than 2_000_000 computes (the ceiling below stops
 it after about 9 s; the true count is far larger). After the fix, which keeps such answers
-for an asker that would work them out the same (`values.Kept`): 139 computes. The question
+for an asker that would work them out the same (`value_index.Kept`): 139 computes. The question
 is a Flask route whose path is parameter `d` of the first class's method, so the walk goes
 up through the ring's callers.
 """

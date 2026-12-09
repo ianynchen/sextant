@@ -1,5 +1,5 @@
 """An answer worked out while a back edge was open is reused only where a fresh compute would
-work out the same answer (`values.Kept`): every back edge it rested on still pending, and none
+work out the same answer (`value_index.Kept`): every back edge it rested on still pending, and none
 of the positions it entered pending now.
 
 Each test drives a real `_Walk` over a hand-built graph of positions: the walk's own `_compute`

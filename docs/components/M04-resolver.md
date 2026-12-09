@@ -248,7 +248,7 @@ workspace knows (a class of the module or a type header): `Any`, the root type, 
 variable left unfilled, an alias another file assigns or a re-export path is no answer. A
 type variable of the class that declares the method is filled through the receiver's class:
 its written parents' type arguments (`supertype`, `generic_interfaces`) map each generic
-ancestor's `type_parameters`, up every parent (`_Walk._mapping`); two parents giving one
+ancestor's `type_parameters`, up every parent (`written_types._mapping`); two parents giving one
 class two different arguments fill nothing. A call syntax makes (`__call__`, `__getitem__`,
 `__iter__`, `__next__`, `__aiter__`, `__anext__`) on a declared value is read as on any value
 (A11, ruled 2026-12-02: the written type is the type): the facts keep `type[X]` in the
@@ -291,7 +291,7 @@ read: the call is that type's `__call__`, its written return filled by the type'
 (`_Walk._declared_answers`, U4); no type there, no return (`-> Callable[..., Any]`, an untyped
 decorator); a function's own type variables are filled by the call's arguments as they
 are written there (an object built, a class the same file binds, a function as `Callable[R]`, a
-list display of one class; another file's class named fills nothing; `_Walk._solved`, A5) by the one rule the scanner fills a library call's by
+list display of one class; another file's class named fills nothing; `written_types._solved`, A5) by the one rule the scanner fills a library call's by
 (`domain/type_solving.py`); a call of a function value (R29) takes the written return of the
 `def` it reaches, except where a value model's `result_calls` wrapper stands for it
 (`contextmanager`'s call gives the manager; `_Walk._wrapped`, A4); and a `merge` with no root
@@ -347,7 +347,7 @@ same reasons on fewer path rows.
 positional parameters in order and the rest go to `*args`; a keyword fills the positional or
 keyword-only parameter of its name and the rest go to `**kwargs`; after a `*` argument no
 later positional's place is known, and a `**` argument may fill any parameter left
-(`values.parameter_slots`), the one calling rule: the scanner writes arguments as written
+(`value_index.parameter_slots`), the one calling rule: the scanner writes arguments as written
 (R27). **A call that fills no argument for a parameter passes its `default`** (Python's
 rule, plan 2026-11-08-python-fastapi-inbound Task 4, rulings R15 and R16), on that caller's
 path: the parameter's `default` (D00 §5a) is resolved in the frame of the body that runs the
@@ -407,7 +407,7 @@ pass's own walks see no recipe: they stop at calls, so a recipe is no part of wh
 Dagger's and Spring's `injected` recipes are read before callers, as before. A constructor is bound by its `__init__`'s parameters, as any callee. A method called
 through its class — a `static` call on a class, or a call whose receiver is a name that is a
 class (`Base.__init__(self, x)`, `H.use(h, x)`) — to a method that takes `self` is handed
-`self` as its first positional argument (`values.call_slots`); a classmethod or staticmethod
+`self` as its first positional argument (`value_index.call_slots`); a classmethod or staticmethod
 takes none. A parameter no edge binds is `external` only where no call in the module names its
 method; a method that never returns normally has no body the edges reach, and its parameter is
 `not_readable`, saying so. Every JVM argument is positional, slot for slot.

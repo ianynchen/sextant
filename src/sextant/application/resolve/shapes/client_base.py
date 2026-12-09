@@ -40,23 +40,25 @@ from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.shapes.arguments import call_site_index, carries_expression
 from sextant.application.resolve.shapes.member_values import static_field_value
-from sextant.application.resolve.values import (
-    CYCLE,
+from sextant.application.resolve.value_index import (
     EXPRESSION,
     INT,
     LITERAL,
-    NON_ENUMERABLE,
-    NOT_READABLE,
-    RECEIVER,
     STRING,
     UNPACKED_SLOT,
     UNRESOLVED,
-    Path,
     ValueIndex,
-    argument_reference,
     argument_slot,
-    inexact,
     object_of,
+)
+from sextant.application.resolve.values import (
+    CYCLE,
+    NON_ENUMERABLE,
+    NOT_READABLE,
+    RECEIVER,
+    Path,
+    argument_reference,
+    inexact,
     producer_paths,
     producers_of,
     read_through_hand_off,
@@ -87,7 +89,7 @@ _LADDER_JOINS = (REPLACE_LAST_SEGMENT, APPEND_TO_BASE)
 _KEYS = {"client_arg", "ladder", "setter", "join", "may_set_base"}
 # THE ARGUMENT RUNG (plan 3 ruling R8): a client handed its base as an argument of the call
 # that builds it — `httpx.Client(base_url="…")` — rather than set inside a block. The rung
-# names that argument (`base_arg`, an argument reference, `values.argument_slot`), and a
+# names that argument (`base_arg`, an argument reference, `value_index.argument_slot`), and a
 # ladder of argument rungs has no block to hold a setter, so `setter` and `may_set_base`
 # are not declared.
 _BASE_ARG = "base_arg"
