@@ -132,7 +132,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from functools import lru_cache
-from itertools import pairwise, product
+from itertools import product
 from typing import Any, cast
 from weakref import WeakKeyDictionary
 
@@ -173,6 +173,23 @@ from sextant.application.resolve.value_index import (
     call_slots,
     object_of,
 )
+from sextant.application.resolve.value_walk.paths import (
+    Path,
+    _an_arm_of_a_write,
+    _combine,
+    _entered,
+    _entered_through,
+    _gathered_steps,
+    _only,
+    _passing,
+    _path,
+    _through_element,
+    _under,
+    _unresolved,
+    entered_position,
+    read_through_hand_off,
+    write_path,
+)
 from sextant.application.resolve.value_walk.rows import (
     _call_of,
     _callable,
@@ -187,8 +204,14 @@ from sextant.application.resolve.value_walk.rows import (
     named_type,
     unpacked_may_fill,
 )
+from sextant.application.resolve.value_walk.splits import (
+    Flow,
+    _unsure,
+    counts_split,
+    inexact,
+    split_sites,
+)
 from sextant.application.resolve.value_walk.terms import (
-    _A_WRITE,
     _ALL_STRINGS,
     _ANEXT,
     _ANY_ARGUMENTS,
@@ -206,7 +229,6 @@ from sextant.application.resolve.value_walk.terms import (
     _FRAME,
     _FRAMEWORK_CALL,
     _FROM_RECEIVER,
-    _GATHERED,
     _HANDED_TO,
     _HOLE,
     _INHERITED_FORMS,
@@ -217,7 +239,6 @@ from sextant.application.resolve.value_walk.terms import (
     _PARAMETER,
     _PASSED,
     _PRODUCED,
-    _RAN,
     _REASONS,
     _RECIPE_PATHS,
     _RECIPE_READER,
@@ -230,16 +251,11 @@ from sextant.application.resolve.value_walk.terms import (
     _RETURNS_RECEIVER,
     _ROLE,
     _RUNS_THROUGH,
-    _SEVERAL,
-    _SKIPPED,
     _SLOT,
-    _SPLIT,
     _STATED,
-    _STATED_KINDS,
     _TEST_OF,
     _TUPLE,
     _UNCHANGEABLE,
-    _UNPROVEN,
     _UNSEEN,
     _VALUE,
     _WHEN,
@@ -341,9 +357,17 @@ __all__ = [
     "_SLOT",
     "Binding",
     "Counting",
+    "Flow",
+    "Path",
     "argument_reference",
     "called_function",
+    "counts_split",
+    "entered_position",
     "held_at_end",
+    "inexact",
+    "read_through_hand_off",
+    "split_sites",
+    "write_path",
 ]
 
 
@@ -1807,285 +1831,6 @@ def producers_of(
     return tuple(dict.fromkeys(found))
 
 
-@dataclass(frozen=True)
-class Path:
-    """One path a read took, as the coherence rule compares paths (`_combine`) — opaque to
-    a caller, which only joins two (`joined`) or reads further within one
-    (`resolve_positions(..., within=...)`)."""
-
-    trail: "_Trail" = ()
-    # The steps written for a call the path ENTERED a helper through (`_entered`), as
-    # against a caller it crossed out to. Empty for every path but `producer_paths`'.
-    entered: "frozenset[_Step]" = frozenset()
-
-    def joined(self, other: "Path") -> "Path | None":
-        """Both paths as one, or None where they made different choices somewhere."""
-        merged = _combine(self.trail, other.trail)
-        return None if merged is None else Path(merged, self.entered | other.entered)
-
-    def entering(self, callee: str, caller: str, ordinal: int) -> "Path | None":
-        """This path with one more choice made: that `callee` was run by the call at
-        `(caller, ordinal)` — the step a descent into that call's return writes (`_entered`).
-        None where the path already chose another call of `callee`."""
-        step = _Step((_CALLER_OF, callee), f"{caller}@{ordinal}")
-        merged = _combine(self.trail, (step,))
-        return None if merged is None else Path(merged, self.entered | {step})
-
-    def ran_through(self) -> tuple[str, ...]:
-        """The bodies this path ran through to the function it reached, where a function value
-        stood for the function its body hands the request on to (`_Walk._runs_captured`)."""
-        return tuple(step.label for step in self.trail if step.context[0] == _RUNS_THROUGH)
-
-    def passed(self) -> tuple[tuple[str, int], ...]:
-        """The calls a value model states hand their argument on that this path passed through
-        to the value, `(method, ordinal)`, in the order passed (`_PASSED`): for a decorator a
-        `result_returns` call made, the call that made it."""
-        return tuple(
-            (str(step.context[1]), int(step.context[2]))
-            for step in self.trail
-            if step.context[0] == _PASSED
-        )
-
-    def members(self) -> tuple[int | None, ...] | None:
-        """The member of a written list this path read, as its index at each depth, outermost
-        first (`K[0][1]` is `(0, 1)`), None in the place of a member that was not read; `()`
-        for a value that is no member. None where the path read members of two lists (a list
-        held by name inside another)."""
-        steps = sorted(
-            (step for step in self.trail if step.context[0] == _ELEMENT_OF),
-            key=lambda step: len(step.context),
-        )
-        if any(b.context[: len(a.context)] != a.context for a, b in pairwise(steps)):
-            return None
-        return tuple(
-            int(index) if (index := step.label.split()[-1]).isdigit() else None for step in steps
-        )
-
-    def written_under(self) -> tuple[tuple[str, str], ...]:
-        """The writes under a test this path read a value through (`_WRITTEN_UNDER`), each as
-        `(writing method, its tests)`, the tests as `field_writes.guards` spells them; and the
-        returns under tests not decided it read one through, each as `(returning method, the
-        tests still open)`."""
-        return tuple(
-            (str(step.context[1]), str(step.context[2]))
-            for step in self.trail
-            if step.context[0] == _WRITTEN_UNDER
-        )
-
-    def writes_under(self) -> tuple[tuple[str, str], ...]:
-        """`written_under`, the writes alone: a `return` under a test inside a helper changes
-        the value a name is written with, never whether the name is written (the reader of a
-        configuration row's existence, ruled 2026-11-27)."""
-        return tuple(
-            (str(step.context[1]), str(step.context[2]))
-            for step in self.trail
-            if step.context[0] == _WRITTEN_UNDER and step.label.endswith(_A_WRITE)
-        )
-
-    def entered_twice(self) -> frozenset[str]:
-        """The callees this path descended into the return of on two calls (`log(log(v))`).
-        `_entered` holds the first call of each (OI-537), so a value read through one of them
-        on this path is not read (`resolve_positions_on_paths`)."""
-        seen: dict[str, set[Any]] = {}
-        for step in self.trail:
-            if step.context[0] == _RETURN_OF:
-                seen.setdefault(step.label.rsplit(" returns ", 1)[0], set()).add(step.context)
-        return frozenset(callee for callee, contexts in seen.items() if len(contexts) > 1)
-
-    def calls_into(self) -> dict[str, tuple[str, int]]:
-        """The call this path chose for each method it crossed into or out of, `{method:
-        (caller, ordinal)}`: the calling context it was read in (task 10b review, Major 1). A
-        method it chose no call of is absent, as is a call the framework makes. Where the path
-        reached a method both through a call and through the place that made it (a captured
-        value, `_CAPTURED`), the call is the one."""
-        chosen: dict[str, tuple[str, int]] = {}
-        for step in self.trail:
-            if step.context[0] != _CALLER_OF or "@" not in step.label:
-                continue
-            caller, _, ordinal = step.label.rpartition("@")
-            if ordinal.isdigit() and (len(step.context) == 2 or step.context[1] not in chosen):
-                chosen[str(step.context[1])] = (caller, int(ordinal))
-        return chosen
-
-    def stated_by_frame(
-        self,
-    ) -> tuple[tuple[tuple[str, int, int, tuple[tuple[str, int], ...]], ...], ...]:
-        """The hand-offs this path passed whose effect a catalog states (spec 2026-11-02
-        rule 7, `ValueIndex.stated`), as `(caller, ordinal, slot, entered)`, grouped by the
-        FRAME whose window met them, frames in the order the walk met them (review 2, N1).
-
-        The walk runs backward: from the use it reads the use's own frame first, then the
-        frame it crosses out to (a caller, through a parameter) or descends into (a call that
-        returned the value), each of which RAN before the frame met just before it. Within a
-        frame the window's calls are in their run order, a body a hand-off entered included.
-        Which call ran first is the reader's to decide from this; the walk names no order.
-        `entered` is the calls that entered the body the stated call is in, innermost first
-        (review 2, C1): the frame its arguments are read in."""
-        frames: list[list[tuple[str, int, int, tuple[tuple[str, int], ...]]]] = [[]]
-        for step in self.trail:
-            # A recipe's return the container hands a parameter (`_FILLED_BY`) is a frame of
-            # its own, as a caller's or a callee's is.
-            if step.context[0] in (_CALLER_OF, _RETURN_OF, _FILLED_BY):
-                if frames[-1]:
-                    frames.append([])
-                continue
-            if step.context[0] == _STATED:
-                frames[-1].append(
-                    (
-                        str(step.context[1]),
-                        int(step.context[2]),
-                        int(step.context[3]),
-                        tuple(step.context[4:]),
-                    )
-                )
-        return tuple(tuple(frame) for frame in frames if frame)
-
-    def entered_into(self, caller: str, ordinal: int) -> tuple[tuple[tuple[str, int], ...], ...]:
-        """For a configuring call at `(caller, ordinal)` that this path gathered inside a body a
-        hand-off entered, the calls that entered that body, innermost first — one tuple per
-        time the path gathered it (a helper handed the value twice gathers its call twice).
-        Empty where the path gathered it in no entered body. `entered_position` reads the
-        call's argument through them (item 1's review, concern 6)."""
-        return tuple(
-            dict.fromkeys(
-                tuple(step.context[3:])
-                for step in self.trail
-                if step.context[0] == _GATHERED and step.context[1:3] == (caller, ordinal)
-            )
-        )
-
-    def ran_before(
-        self,
-        index: "ValueIndex",
-        stated: tuple[str, int, int, tuple[tuple[str, int], ...]],
-        use: tuple[str, int],
-    ) -> bool:
-        """Whether the stated call `stated` (`stated_by_frame`'s form) ran before the call at
-        `use` on every path that reaches both, by the control-flow fact (spec 2026-11-02 rule
-        9). False is undecided, never "after".
-
-        - **In one method**, exactly when the call is on `use`'s `dominator` chain.
-        - **Inside a body a hand-off entered** (`entered`), where it is `on_every_exit` there,
-          and so on out to the hand-off in the frame this path read it in.
-        - **In a caller this path crossed out to**, where it is on the `dominator` chain of
-          the call that entered the method the use is in, or one enclosing it: everything that
-          call ran comes after.
-        - **Inside a callee whose return this path read**, where it is `on_every_exit` there
-          and that callee's call ran before the use by these same rules.
-
-        Anything else is undecided."""
-        caller, ordinal, _, entered = stated
-        point = (caller, ordinal)
-        for outer in entered:
-            if not _on_every_exit(index, *point):
-                return False
-            point = outer
-        entering: dict[str, tuple[str, int]] = {}
-        returned: dict[str, list[tuple[str, int]]] = {}
-        for step in self.trail:
-            if step.context[0] == _CALLER_OF and (
-                len(step.context) == 2 or step.context[1] not in entering
-            ):
-                by, at = step.label.rsplit("@", 1)
-                entering[str(step.context[1])] = (by, int(at))
-            elif step.context[0] == _RETURN_OF:
-                method, value = str(step.context[1]), int(step.context[2])
-                callee = step.label.rsplit(" returns ", 1)[0]
-                returned.setdefault(callee, []).extend(
-                    (method, at)
-                    for at, by in index.returns.get((method, value), ())
-                    if by == callee
-                )
-        return _ran_before_use(index, point, use, entering, returned, set())
-
-    def calls_out_of(self, method: str) -> tuple[int, ...]:
-        """The ordinals of the calls in `method` that this path crossed into a callee through:
-        where `method` hands the value on toward the end of the path. Empty where the path
-        leaves `method` by no call (it reached the value through a return, or not at all)."""
-        found: list[int] = []
-        for step in self.trail:
-            if step.context[0] != _CALLER_OF:
-                continue
-            by, at = step.label.rsplit("@", 1)
-            if by == method and int(at) not in found:
-                found.append(int(at))
-        return tuple(found)
-
-    def labels(self) -> tuple[str, ...]:
-        """The path as `Binding.path` carries one: each crossing's label, outermost first."""
-        return _path(self.trail)
-
-    def crossed_out_of(self) -> tuple[str, ...]:
-        """The methods this path crossed out of to one of their callers (`_Walk._parameter`),
-        nearest first — never a helper it descended into, whose call is written as one
-        (`entered`), and never the place that made a function, for what it captured: only that
-        place fills it, whoever calls the function. A reader asking whether a calling context
-        the module does not show could have run a method reads them
-        (`resolve/receiver_binding.py`)."""
-        return tuple(
-            dict.fromkeys(
-                str(step.context[1])
-                for step in self.trail
-                if step.context[0] == _CALLER_OF
-                and len(step.context) == 2
-                and step not in self.entered
-                and step.label != _FRAMEWORK_CALL
-            )
-        )
-
-    def two_calls_of_one_helper(self, other: "Path") -> bool:
-        """Whether the two paths disagree ONLY on which call entered a helper — each value
-        handed back by its own call of one helper (`id(job)` beside `id(trigger)`), which one
-        binding cannot hold (the M-1 bound) — rather than on a caller either crossed out
-        to, which says they come from two different executions. False where they agree
-        everywhere (`joined` answers then)."""
-        chosen = {step.context: step for step in self.trail}
-        clashes = [
-            (chosen[step.context], step)
-            for step in other.trail
-            if step.context in chosen and chosen[step.context].label != step.label
-        ]
-        return bool(clashes) and all(
-            mine in self.entered and theirs in other.entered for mine, theirs in clashes
-        )
-
-
-def _ran_before_use(
-    index: "ValueIndex",
-    point: tuple[str, int],
-    use: tuple[str, int],
-    entering: Mapping[str, tuple[str, int]],
-    returned: Mapping[str, list[tuple[str, int]]],
-    seen: set[tuple[str, int]],
-) -> bool:
-    """`Path.ran_before`'s rules for a call at `point`, given the calls that entered each
-    method the path crossed out of (`entering`) and the calls whose return it read
-    (`returned`, by callee)."""
-    if point in seen:
-        return False
-    seen.add(point)
-    method, ordinal = point
-    if method == use[0]:
-        chain = _dominators(index, *use)
-        return chain is not None and ordinal in chain
-    inner, crossed = use[0], {use[0]}
-    while inner in entering:
-        by, at = entering[inner]
-        if by == method:
-            chain = _dominators(index, by, at)
-            return chain is not None and ordinal in chain
-        if by in crossed:
-            break
-        inner = by
-        crossed.add(by)
-    calls = returned.get(method, [])
-    return (
-        len(set(calls)) == 1
-        and _on_every_exit(index, *point)
-        and _ran_before_use(index, calls[0], use, entering, returned, seen)
-    )
-
-
 def producer_paths(
     index: ValueIndex,
     site: Mapping[str, Any],
@@ -2247,318 +1992,6 @@ def _stated_decorators(
     return tuple(found), held
 
 
-def _entered(trail: "_Trail", index: ValueIndex) -> "_Trail":
-    """`trail` with each descent into a callee's return also written as the caller crossing
-    that call is (`producer_paths`). A callee entered on two calls keeps the first crossing;
-    the second is on the path as its own return step (OI-537)."""
-    entered: _Trail = trail
-    for step in trail:
-        if step.context[0] != _RETURN_OF:
-            continue
-        method, value = step.context[1], step.context[2]
-        callee = step.label.rsplit(" returns ", 1)[0]
-        for ordinal, returned_by in index.returns.get((method, value), ()):
-            if returned_by != callee:
-                continue
-            merged = _combine(entered, (_Step((_CALLER_OF, callee), f"{method}@{ordinal}"),))
-            if merged is None:
-                # Entered again through another call (`log(log(view))`, OI-537): its own return
-                # step names that call; the crossing the path holds stays the first.
-                continue
-            entered = merged
-    return entered
-
-
-def _entered_through(steps: _Trail, method: str, ordinal: int) -> _Trail:
-    """`steps`, read in a body a hand-off at `(method, ordinal)` entered, with that call
-    added to each stated step's frame (`Path.stated`'s `entered`), outermost last — and to
-    each split's (rule 9), so two calls of one helper choose apart whether its call ran, and to
-    each gathered call's (`_GATHERED`), so its arguments are read through this call."""
-    return tuple(
-        _Step((*step.context, (method, ordinal)), step.label)
-        if step.context[0] in (_STATED, _SPLIT, _GATHERED)
-        else step
-        for step in steps
-    )
-
-
-def _gathered_steps(body: str, outcome: tuple[tuple[str, int], ...] | str) -> _Trail:
-    """A `_GATHERED` step for each call `body` itself gathered on one path through it, for
-    `_entered_through` to name the call that entered `body`. A call gathered deeper already has
-    its step, written where the hand-off into that deeper body was read."""
-    if isinstance(outcome, str):
-        return ()
-    return tuple(
-        _Step((_GATHERED, made_in, at), _GATHERED) for made_in, at in outcome if made_in == body
-    )
-
-
-def entered_position(
-    index: ValueIndex,
-    site: Mapping[str, Any],
-    slot: int,
-    entered: tuple[tuple[str, int], ...],
-) -> tuple[Mapping[str, Any], int]:
-    """Where a call's argument at `slot` is read when the call is inside a body a hand-off
-    entered: at the call itself, or — while that argument is a parameter of the body the call
-    is in, and the path records which call entered that body (`entered`, innermost first) — at
-    that entering call's own argument, in ITS frame (review 2, C1; item 1's review, concern 6).
-    So a helper called twice reads each call's own value. A stated call's `entered` comes from
-    `Path.stated_by_frame`, a gathered call's from `Path.entered_into`."""
-    for outer in entered:
-        arguments = site["arguments"] or []
-        argument = arguments[slot] if slot < len(arguments) else None
-        if not isinstance(argument, Mapping) or argument.get("kind") != "parameter":
-            break
-        entering = index.sites.get(outer)
-        if entering is None:
-            break
-        # The body's parameter, as the slot of the entering call that fills it (R2).
-        filled = index.argument_slot(
-            outer[0], outer[1], str(site["caller"]), int(argument["value"])
-        )
-        if filled == UNFILLED:
-            break
-        site, slot = entering, filled
-    return site, slot
-
-
-def read_through_hand_off(
-    index: ValueIndex, path: "Path", site: Mapping[str, Any], slot: int
-) -> tuple[Mapping[str, Any], int] | None:
-    """Where argument `slot` of a call `path` gathered is read (item 1's review, concern 6; the
-    one rule both the options reader and the forward chain walk read, item 2 re-review): at the
-    call itself where the path gathered it in no entered body; else at the argument the call
-    that entered the body handed in (`entered_position`). Where the path entered the body more
-    than once and the entries hand the call different arguments, which one this call ran with is
-    not known: None, the argument unread. Entries handing it one stated value alike are one."""
-    caller, ordinal = str(site["caller"]), int(str(site["ordinal"]))
-    found: dict[tuple[str, str | None], tuple[Mapping[str, Any], int]] = {}
-    for entered in path.entered_into(caller, ordinal) or ((),):
-        at, at_slot = entered_position(index, site, slot, entered)
-        arguments = at["arguments"] or []
-        argument = arguments[at_slot] if at_slot < len(arguments) else None
-        stated = (
-            isinstance(argument, Mapping)
-            and argument.get("kind") in _STATED_KINDS
-            and argument.get("source") is None
-        )
-        key = (
-            json.dumps(argument, sort_keys=True, default=str),
-            None if stated else f"{at['caller']}@{at['ordinal']}",
-        )
-        found.setdefault(key, (at, at_slot))
-    return next(iter(found.values())) if len(found) == 1 else None
-
-
-def _dominators(index: ValueIndex, method: str, ordinal: int) -> frozenset[int] | None:
-    """Every call in `method` that ran before the call at `ordinal` on EVERY path to it —
-    its `dominator` chain (spec 2026-11-02 rule 9, D00 §5) — or None where the facts do not
-    compute the call's position (no `on_every_exit`): undecided, never "every path"."""
-    row = index.sites.get((method, ordinal))
-    if row is None or row.get("on_every_exit") is None:
-        return None
-    chain: list[int] = []
-    above = row.get("dominator")
-    while above is not None:
-        chain.append(int(str(above)))
-        row = index.sites.get((method, chain[-1]))
-        above = None if row is None else row.get("dominator")
-    return frozenset(chain)
-
-
-def several_or_unproven(splits: int, unproven: bool) -> bool:
-    """Rule 9's "not claimed" (ruled by the user 2026-11-03, "A: every row partial"): a path
-    with two or more calls on branches, or a side of a split no fact proves, is inexact
-    (`partial`). The one statement of the rule, for the value walk (`_unsure`) and the forward
-    chain walk (`shapes.chains`) alike."""
-    return splits > 1 or unproven
-
-
-def counts_split(parts: AbstractSet[str] | None, published: AbstractSet[str] | None) -> bool:
-    """Whether a split whose call sets `parts` counts for a row publishing `published` (the
-    user's ruling of 2026-11-03, option A): it does where it sets a part the row shows. Where
-    either is not known — a reader that states no published parts, a call whose parts are not
-    read — it counts, the conservative default."""
-    return published is None or parts is None or bool(set(parts) & set(published))
-
-
-def path_splits(path: "Path") -> int:
-    """How many calls on branches a value walk's `path` split at that count for the reader it
-    was walked for (`_counted`, decided at each split), a window that held two or more such
-    (`_SEVERAL`) counting as two — for a reader adding its own splits to the path's.
-    `split_sites` lists them all."""
-    return _split_count(path.trail, counted_only=True)
-
-
-def split_sites(path: "Path") -> int:
-    """How many calls on branches a value walk's `path` split at, whatever they set — the
-    count the path cap bounds."""
-    return _split_count(path.trail, counted_only=False)
-
-
-def inexact(path: "Path") -> bool:
-    """Whether an answer on `path` is inexact by rule 9 (`_unsure`) — for a reader holding a
-    path of its own, such as the forward chain walk's (`shapes.chains`)."""
-    return _unsure(path.trail)
-
-
-def _split_count(trail: _Trail, counted_only: bool) -> int:
-    splits = len(
-        {
-            step.context
-            for step in trail
-            if step.context[0] == _SPLIT and (not counted_only or step.context[3])
-        }
-    )
-    return splits + (2 if any(step.context[0] == _SEVERAL for step in trail) else 0)
-
-
-def _counted(method: str, outcomes: "tuple[_Window, ...]", counting: Counting) -> bool:
-    """Whether a split in `method` whose sides are `outcomes` counts for the reader's row (the
-    user's ruling of 2026-11-03, option A; review 3 re-review 2, C-1): where the reader states
-    no parts (`counting` None), always; else where some outcome gathers a call that sets a part
-    the row shows, or ends in a reason (`escapes`, `cycle`, the cap), whose parts are not known.
-    A hand-off into a body the walk read is so judged by the calls the body makes on the value,
-    in whichever `method` they are, and one into code we do not have by its `escapes`."""
-    if counting is None:
-        return True
-    return any(
-        isinstance(gathered, str)
-        or any(counting(made_in, ordinal) for made_in, ordinal in gathered)
-        for _, gathered in outcomes
-    )
-
-
-def _unsure(path: _Trail) -> bool:
-    """Whether an answer on `path` is inexact by rule 9 (`_Walk._window`).
-
-    - **Two or more calls on branches anywhere on the PATH** (ruled by the user 2026-11-03,
-      "A: every row partial", per path from the producer to the use — review 3, C1): the
-      facts say whether a call is on every path, never which branch it is on, so the splits
-      give every combination, including ones no run makes, whichever PUBLISHED parts the calls
-      set (narrowed by the user's ruling of 2026-11-03, option A: a split that sets no part the
-      reader's row publishes does not count, `_counted`) and whichever frames they are in. A
-      window that held two or more counted splits itself is marked once (`_SEVERAL`).
-    - **A side of a split the facts do not prove a run takes to the use** (`_UNPROVEN`)."""
-    # One pass over the path: `_split_count(path, counted_only=True)` and the unproven test.
-    splits: set[Any] = set()
-    several = unproven = False
-    for step in path:
-        kind = step.context[0]
-        if kind == _SPLIT:
-            if step.context[3]:
-                splits.add(step.context)
-        elif kind == _SEVERAL:
-            several = True
-        elif kind == _UNPROVEN:
-            unproven = True
-    return several_or_unproven(len(splits) + (2 if several else 0), unproven)
-
-
-def _post_dominators(index: ValueIndex, method: str, ordinal: int) -> list[int] | None:
-    """Every call in `method` that runs after the call at `ordinal` on EVERY path from it to
-    a normal return, nearest first — its `post_dominator` chain (rule 9, ruled by the user
-    2026-11-03) — or None where the facts do not compute the call's position."""
-    row = index.sites.get((method, ordinal))
-    if row is None or row.get("on_every_exit") is None:
-        return None
-    chain: list[int] = []
-    below = row.get("post_dominator")
-    while below is not None:
-        chain.append(int(str(below)))
-        row = index.sites.get((method, chain[-1]))
-        below = None if row is None else row.get("post_dominator")
-    return chain
-
-
-def _never_returns(index: ValueIndex, method: str, ordinal: int) -> bool:
-    """Whether the call at `(method, ordinal)` names a body this workspace read that has no
-    normal return (review 3, m2): its static target, as the call site spells it. A virtual
-    call whose override does return is read the same way, which errs towards `partial`."""
-    row = index.sites.get((method, ordinal))
-    if row is None or not row.get("name") or not row.get("descriptor") or row["owner"] is None:
-        return False
-    target = method_descriptor(str(row["owner"]), str(row["name"]), str(row["descriptor"]))
-    return target in index.never_return
-
-
-def _reaches_return(index: ValueIndex, method: str, ordinal: int) -> bool:
-    """Whether every path from the call at `(method, ordinal)` ends at a normal return (rule 9,
-    ruled by the user 2026-11-03, option A); False where the facts do not say."""
-    row = index.sites.get((method, ordinal))
-    return row is not None and row.get("reaches_return") is True
-
-
-def _on_every_exit(index: ValueIndex, method: str, ordinal: int) -> bool:
-    """Whether the call at `(method, ordinal)` runs on every path to a normal return (rule 9);
-    False where the facts do not say."""
-    row = index.sites.get((method, ordinal))
-    return row is not None and row.get("on_every_exit") is True
-
-
-def _combine(left: _Trail, right: _Trail) -> _Trail | None:
-    """The two paths as one, or None where they disagree — the coherence rule.
-
-    Disagreement is per CONTEXT: two slots that both crossed out of `register` must have
-    crossed through the same call. A context only one of them visited constrains nothing.
-    """
-    if not right:
-        return left
-    chosen = {step.context: step.label for step in left}
-    visited = set(chosen)
-    for step in right:
-        if chosen.setdefault(step.context, step.label) != step.label:
-            return None
-    if not left:
-        return right
-    return left + tuple(step for step in right if step.context not in visited)
-
-
-def _passing(trail: _Trail, site: tuple[str, int]) -> _Trail:
-    """`trail` with the stated call at `site` passed (`Path.passed`): one context per call,
-    so two paths through one call agree and two calls never conflict."""
-    step = _Step((_PASSED, *site), _PASSED)
-    return trail if step in trail else (*trail, step)
-
-
-def _under(trail: _Trail, symbol: str, writer: str | None, entry: Mapping[str, Any]) -> _Trail:
-    """`trail` with the write `entry` of `symbol` read through, where that write runs under
-    tests of its own body (`Path.written_under`); `trail` itself where it runs under none."""
-    guards = entry.get(_GUARDS)
-    if guards is None or writer is None:
-        return trail
-    step = _Step((_WRITTEN_UNDER, writer, str(guards)), f"{symbol}{_A_WRITE}")
-    return trail if step in trail else (*trail, step)
-
-
-def _an_arm_of_a_write(trail: _Trail, callee: str) -> bool:
-    """Whether `trail`, inside the last return of `callee` it read, read its value through a
-    write of a name under a test (`_under`) or a plain write such a write replaces
-    (`_Walk._replaced`): the arm of a field ruling R21 names, not a value a caller chose."""
-    for step in reversed(trail):
-        if step.context[0] == _RETURN_OF and step.label.startswith(f"{callee} returns "):
-            return False
-        if step.context[0] == _WRITTEN_UNDER and step.label.endswith((_A_WRITE, _NOT_AGAIN)):
-            return True
-    return False
-
-
-def write_path(
-    symbol: str, writer: str | None, entry: Mapping[str, Any], stated: str | None = None
-) -> "Path | None":
-    """The path of a reader that takes the write `entry` of `symbol` straight off
-    `ValueIndex.constants`: the write under its tests (`Path.written_under`), None where it
-    runs under none. `stated` is one more record of tests, in the facts' own spelling, that
-    the reader states the value is taken under (a root setting's value is the root where the
-    setting has that value); it is named first, as the outermost."""
-    trail: _Trail = ()
-    if stated is not None and writer is not None:
-        trail = (_Step((_WRITTEN_UNDER, writer, stated), f"{symbol} read as a condition"),)
-    trail = _under(trail, symbol, writer, entry)
-    return Path(trail) if trail else None
-
-
 def _covers(rows: "list[tuple[tuple[str, bool], ...]]") -> bool:
     """Whether writes under these tests (each the tests outermost first) run on every path:
     one under none, or the rows under the first test of some pair split by it hold, per arm,
@@ -2667,19 +2100,6 @@ class Tests:
         )
 
 
-def _path(trail: _Trail) -> tuple[str, ...]:
-    """The path a binding carries: the crossings, OUTERMOST FIRST. The walk discovers the
-    nearest crossing first and the furthest last, so the record reads the way a reader
-    follows it — from the call that started the chain down to the site in hand."""
-    return tuple(step.label for step in reversed(trail))
-
-
-def _through_element(path: _Trail, trail: _Trail) -> bool:
-    """Whether `path`, read on from `trail`, chose an element of a list or a tuple."""
-    known = set(trail)
-    return any(step.context[0] == _ELEMENT_OF and step not in known for step in path)
-
-
 def _on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) -> list[bool]:
     """For each test of `guards`, whether it tests `value` itself (`a` of `a or b`, `a and
     b`: D00 §5 `guards[].value`), the facts' None keys aside."""
@@ -2766,14 +2186,6 @@ def _narrowed(found: "Sequence[_Reached]") -> "list[_Reached]":
         else (path, answer)
         for path, answer in found
     ]
-
-
-def _only(trail: _Trail, answer: Answer) -> tuple[_Reached, ...]:
-    return ((trail, answer),)
-
-
-def _unresolved(reason: str) -> Answer:
-    return Answer(kind=UNRESOLVED, reason=reason)
 
 
 def suffixes_kept(index: ValueIndex, changed: frozenset[Any]) -> Kept[Any, tuple["_Reached", ...]]:
@@ -2923,239 +2335,6 @@ def _fills(answer: Answer) -> bool:
     if answer.kind == LITERAL:
         return answer.literal_kind == STRING
     return answer.kind == EXPRESSION and carries_expression(str(answer.value))
-
-
-class Flow:
-    """Rule 9's split and proof (spec 2026-11-02 rule 9, the user's rulings of 2026-11-02 and
-    2026-11-03): the ONE place a reader asks whether a call on a value runs on every path to
-    its use, whether it is in the use's window at all, and whether the facts prove a run takes
-    each side of a split to the use. The value walk (`_Walk._window`) and the forward chain
-    walk (`shapes.chains`) both call it; neither carries a copy (review 3, the forward walk's
-    branch blindness).
-
-    Built once per walk or per chain run over one `ValueIndex`; it keeps each use's
-    `dominator` chain it has read."""
-
-    def __init__(self, index: "ValueIndex") -> None:
-        self._index = index
-        self._chains: dict[tuple[str, int], frozenset[int] | None] = {}
-
-    def reaches_use(
-        self,
-        method: str,
-        held: tuple[str, int] | None,
-        ordinal: int,
-        used_at: int | None,
-        in_body: bool,
-    ) -> tuple[bool, bool]:
-        """Whether the facts prove a run takes each side of a split at `ordinal` to the use:
-        `(with the call, without it)` (rule 9, ruled by the user 2026-11-03, "A: add
-        post_dominator"). The call is not on every path to the use, so a run reaches the use
-        without it wherever the use is one place — a call (`used_at`) or the end of a body a
-        hand-off entered, whose every normal return is the caller's next step. A run reaches it
-        WITH the call only where every path from the call to a normal return passes the use:
-
-        - **a call in this frame** (`used_at`): the use is on the call's `post_dominator` chain.
-          `if (tls) { o.setPort(443); return; } use(o)` fails it, so that path is `partial`;
-        - **the end of an entered body** (`in_body`): a normal return follows the call — proven
-          by a `post_dominator` (a return is reachable and every such path passes it) or by
-          `reaches_return` (every path ends at one; ruled by the user 2026-11-03, option A),
-          which is what a setter with no call after it has;
-        - **a call that never returns** (a body this workspace read with no normal return) on
-          the way, before the use or anywhere on the chain, fails either: the method's own facts
-          read it as a call that returns (review 3, m2);
-        - **a RETURN of the value** (`used_at` None otherwise): that, and every normal return of
-          the method returns the held value, so whichever return a run reaches is its use; the
-          path without the call needs the second half too.
-
-        - **a call AFTER the use by ordinal** (in the window only by the loop it shares with the
-          use, `inside`) is never proven WITH: the ordinal order the window gathers in is not
-          the run order across the back edge, so no proof read off it holds (review 3
-          re-review, C-A).
-
-        Where the facts do not compute the call's position, neither side is proven. `held` is
-        what a RETURN use hands back; a reader whose use is always a call passes None."""
-        if used_at is not None and ordinal > used_at:
-            return False, True
-        chain = _post_dominators(self._index, method, ordinal)
-        # A call on the way that never returns (its body has no normal return) is a throw the
-        # method's own facts cannot see (review 3, m2): no run gets past it.
-        if used_at is not None:
-            if chain is None or used_at not in chain:
-                return False, True
-            passed = chain[: chain.index(used_at)]
-            return not any(_never_returns(self._index, method, at) for at in passed), True
-        returns = (bool(chain) or _reaches_return(self._index, method, ordinal)) and not any(
-            _never_returns(self._index, method, at) for at in chain or ()
-        )
-        if in_body or held is None:
-            return returns, True
-        every = self.returned_everywhere(method, held)
-        return returns and every, every
-
-    def returned_everywhere(self, method: str, held: tuple[str, int]) -> bool:
-        """Whether every return of `method` hands back `held` — a value id, or a parameter."""
-        kind, key = held
-        entries = self._index.returned_values.get(method, ())
-        return bool(entries) and all(
-            (entry.get("source") == key and entry.get("kind") != "parameter")
-            if kind == _VALUE
-            else (entry.get("kind") == "parameter" and entry.get("value") == key)
-            for _, entry in entries
-        )
-
-    def always(self, method: str, used_at: int | None) -> Callable[[int], bool]:
-        """Whether a call at an ordinal of `method` runs on every path to the use (spec
-        2026-11-02 rule 9): on the use's `dominator` chain, or, where the window runs to the
-        end of the body (`used_at` None), `on_every_exit`. Undecided where the facts do not
-        compute the position, which is "not on every path"."""
-        if used_at is None:
-            return lambda ordinal: _on_every_exit(self._index, method, ordinal)
-        key = (method, used_at)
-        if key not in self._chains:
-            self._chains[key] = _dominators(self._index, method, used_at)
-        chain = self._chains[key]
-        return lambda ordinal: chain is not None and ordinal in chain
-
-    def inside(self, method: str, after: int, used_at: int | None) -> Callable[[int], bool]:
-        """Whether a call at an ordinal of `method` is in the window from after `after` to the
-        use at `used_at` (None: the end of the body).
-
-        **Ordinal order, and the loop** (rule 9, ruled by the user 2026-11-03, option A for
-        review 3's M1). Between the producer and the use by ordinal is in the window. A call
-        AFTER the use by ordinal is too where it shares the use's `loop_group`: it can run before
-        a later run of the use — `for (…) { use(o); o.setPort(443); }` — so it is one more call
-        on a branch for that use (it is never on the use's `dominator` chain, so it splits), and
-        a path that ran it is never exact (`reaches_use`). **Also where the value is produced in
-        that loop group** (review 3 re-review, M-A): nested loops are ONE group, so a producer in
-        the outer loop shares the group with an inner loop whose later call reaches the next use
-        on the same object, and the five facts cannot tell that from a value built again each
-        time round — so the call stays in, its path `partial`, and nothing is dropped."""
-        group = None if used_at is None else self.loop_group(method, used_at)
-
-        def inside(ordinal: int) -> bool:
-            if ordinal <= after:
-                return False
-            if used_at is None or ordinal < used_at:
-                return True
-            return (
-                ordinal != used_at
-                and group is not None
-                and self.loop_group(method, ordinal) == group
-            )
-
-        return inside
-
-    def loop_group(self, method: str, ordinal: int) -> int | None:
-        """The `loop_group` of the call at `(method, ordinal)`, None where it is in no loop."""
-        row = self._index.sites.get((method, ordinal))
-        group = None if row is None else row.get("loop_group")
-        return None if group is None else int(str(group))
-
-    def paths(
-        self,
-        method: str,
-        held: tuple[str, int] | None,
-        events: "Sequence[_Event]",
-        used_at: int | None,
-        in_body: bool,
-        counting: Counting = None,
-        width: int = 1,
-    ) -> "tuple[_Window, ...]":
-        """Every path through `events` — what happens to one value in `method` between its
-        producer and its use at `used_at` (None: the end of the body), in run order, each event
-        `(ordinal, outcomes, parent)` — as `(choices, gathered calls or the reason it ended)`.
-        The one enumeration of rule 9 (spec 2026-11-02), for the value walk's window
-        (`_Walk._window`) and the forward chain walk's forks (`shapes.chains`) alike (review 3
-        re-review 2, check 4):
-
-        - **A call not on every path to the use** (`always`) SPLITS the path: one where it ran,
-          one where it did not, the choice recorded (`_SPLIT`, with whether it counts for the
-          reader, `_counted`), each side proven or marked `_UNPROVEN` (`reaches_use`). An event
-          that changes nothing on any path (`(((), ()),)`) is no split.
-        - **A call made on a configuring call's result** (`parent`) runs only where that call
-          did, and where it is on that call's `post_dominator` chain BEFORE the use it runs
-          wherever that call does: it is no split of its own (review 3 re-review 2, m-1,
-          accepted by the user 2026-11-03). `if (x) b.setUri("/b").setUri("/c")` is ONE split.
-          A child after the use in its loop keeps its own split (re-review 3, N-1).
-        - **Two or more counted splits** make every path inexact whatever each call did
-          (`_unsure`), so the choices are not recorded one by one: one `_SEVERAL` mark, and
-          paths that gather the same calls are one (review 3, M2).
-        - **The path cap** (`PATH_CAP`) counts the paths the reader already holds beside this
-          window's (`width`, 1 for a window read on its own): past it, one path ending
-          `non_enumerable`, the parts unknown, stated, never dropped."""
-        always = self.always(method, used_at)
-
-        def follows(parent: int | None, ordinal: int) -> bool:
-            # Only BEFORE the use (review 3 re-review 3, N-1): a child after the use by ordinal
-            # reaches it only on a later pass of a loop, so it keeps its own split, never
-            # proven (`reaches_use`, C-A), however surely it follows its parent.
-            if parent is None or (used_at is not None and ordinal > used_at):
-                return False
-            chain = _post_dominators(self._index, method, parent)
-            return chain is not None and ordinal in chain
-
-        splitting = {
-            ordinal
-            for ordinal, outcomes, parent in events
-            if ordinal != _END_OF_BODY
-            and outcomes != (((), ()),)
-            and not always(ordinal)
-            and not follows(parent, ordinal)
-        }
-        counted = {
-            ordinal
-            for ordinal, outcomes, _ in events
-            if ordinal in splitting and _counted(method, outcomes, counting)
-        }
-        several = len(counted) > 1
-        # Which ordinals a later event is made on the result of: only those need remembering
-        # as skipped, so two paths differing only in a skip nothing reads are one.
-        parents = {parent for _, _, parent in events if parent is not None}
-        # Each path, with the events it did NOT run.
-        start: _Trail = (_Step((_SEVERAL,), _SEVERAL),) if several else ()
-        paths: list[tuple[_Trail, tuple[tuple[str, int], ...] | str, frozenset[int]]] = [
-            (start, (), frozenset())
-        ]
-        for ordinal, outcomes, parent in events:
-            skip: _Trail | None = None
-            if ordinal in splitting:
-                skip = ()
-                if not several:
-                    ran_proven, skip_proven = self.reaches_use(
-                        method, held, ordinal, used_at, in_body
-                    )
-                    split = (_SPLIT, method, ordinal, ordinal in counted)
-                    ran: _Trail = (_Step(split, _RAN),)
-                    if not ran_proven:
-                        ran += (_Step((_UNPROVEN, method, ordinal, used_at, _RAN), _UNPROVEN),)
-                    outcomes = tuple(((*ran, *more_steps), more) for more_steps, more in outcomes)
-                    skip = (_Step(split, _SKIPPED),)
-                    if not skip_proven:
-                        skip += (_Step((_UNPROVEN, method, ordinal, used_at, _SKIPPED), _UNPROVEN),)
-            remembered = frozenset({ordinal}) if ordinal in parents else frozenset()
-            following: list[tuple[_Trail, tuple[tuple[str, int], ...] | str, frozenset[int]]] = []
-            for steps, gathered, skipped in paths:
-                if isinstance(gathered, str):
-                    following.append((steps, gathered, skipped))
-                    continue
-                if parent in skipped:
-                    following.append((steps, gathered, skipped | remembered))
-                    continue
-                for more_steps, more in outcomes:
-                    merged = _combine(steps, more_steps)
-                    if merged is not None:
-                        following.append(
-                            (merged, more if isinstance(more, str) else (*gathered, *more), skipped)
-                        )
-                if skip is not None and (merged := _combine(steps, skip)) is not None:
-                    following.append((merged, gathered, skipped | remembered))
-            paths = list(dict.fromkeys(following))
-            if len(paths) * width > PATH_CAP:
-                # Past the bound: one path, the parts this window sets unknown, the reason
-                # stated (review 3, M2). Never dropped.
-                return (((), NON_ENUMERABLE),)
-        return tuple(dict.fromkeys((steps, gathered) for steps, gathered, _ in paths))
 
 
 class HandOffs:
