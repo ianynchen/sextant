@@ -33,11 +33,13 @@ from sextant.application.resolve.value_walk.index_reads import (
 )
 from sextant.application.resolve.value_walk.index_tables import (
     _changed_lists,
+    _class_receivers,
     _descriptor_tables,
     _hands_on,
     _named_functions,
     _Shapes,
     _stated_hands,
+    bind_by_name,
     bind_captures,
 )
 from sextant.application.resolve.value_walk.paths import _unresolved
@@ -158,7 +160,21 @@ def value_index(
     )
     writes = read_field_writes(workspace, by_name)
     yielded_values = read_method_yields(workspace)
-    call_edges = read_call_edges(workspace, sites, dispatch, value_edges, declared, writes, by_name)
+    call_edges = read_call_edges(workspace, value_edges, writes)
+    class_receivers = (
+        _class_receivers(sites, dispatch, value_edges.writers, writes.constants, writes.produced)
+        if by_name
+        else frozenset()
+    )
+    if by_name:
+        bind_by_name(
+            value_edges.callers,
+            call_edges.edges,
+            sites,
+            declared.call_parameters,
+            declared.instance_methods,
+            class_receivers,
+        )
     static_fields, declared_fields = read_declared_fields(workspace, writes.field_rows, by_name)
     reached = call_edges.reached
     unscanned = frozenset(
@@ -176,6 +192,7 @@ def value_index(
             declared,
             writes,
             call_edges,
+            class_receivers,
             shapes,
             returned_values,
             returning,
@@ -194,7 +211,7 @@ def value_index(
             calls,
             by_name,
             declared,
-            call_edges.class_receivers,
+            class_receivers,
             model,
         ),
         declared_returns={key: value for key, value in declared.declared_returns.items() if value},
@@ -220,6 +237,7 @@ def _fact_tables(
     declared: Declarations,
     writes: FieldWrites,
     call_edges: CallEdges,
+    class_receivers: frozenset[tuple[str, int]],
     shapes: _Shapes,
     returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]],
     returning: set[str],
@@ -228,13 +246,17 @@ def _fact_tables(
     by_name: bool,
 ) -> dict[str, Any]:
     """The index's tables read off the facts, each as the walk asks for it."""
-    sites, receivers, parameter_receivers, _ = call_sites
-    producers, returns, callers, writers = value_edges
-    parameters, parameter_types, call_parameters, instance_methods, *_ = declared
-    constants, produced, stored, stored_parameters, _, replaceable, init_writes, parameter_tests = (
-        writes
-    )
-    class_receivers, reached, called_at, callees = call_edges
+    sites, receivers = call_sites.sites, call_sites.receivers
+    parameter_receivers = call_sites.parameter_receivers
+    producers, returns = value_edges.producers, value_edges.returns
+    callers, writers = value_edges.callers, value_edges.writers
+    parameters, parameter_types = declared.parameters, declared.parameter_types
+    call_parameters, instance_methods = declared.call_parameters, declared.instance_methods
+    constants, produced = writes.constants, writes.produced
+    stored, stored_parameters = writes.stored, writes.stored_parameters
+    replaceable, init_writes = writes.replaceable, writes.init_writes
+    parameter_tests = writes.parameter_tests
+    reached, called_at, callees = call_edges.reached, call_edges.called_at, call_edges.callees
     return {
         "sites": sites,
         "receivers": {key: tuple(value) for key, value in receivers.items()},

@@ -5,16 +5,13 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import Dispatch
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.value_index import _GUARDS, _INIT
 from sextant.application.resolve.value_walk.guards import _covers, _guards
 from sextant.application.resolve.value_walk.index_tables import (
-    _class_receivers,
     _record_hand_offs,
     _record_store,
     _Shapes,
-    bind_by_name,
 )
 from sextant.application.resolve.value_walk.terms import CLASS_BODY
 from sextant.application.resolve.written_types import implementations, written_parameter_types
@@ -375,32 +372,20 @@ def read_method_yields(
 class CallEdges(NamedTuple):
     """The `call_edges` the walk crosses, by caller and by callee."""
 
-    class_receivers: frozenset[tuple[str, int]]
+    edges: list[dict[str, object]]
     reached: frozenset[tuple[str, int]]
     called_at: dict[str, list[tuple[str, int]]]
     callees: dict[tuple[str, int], list[str]]
 
 
 def read_call_edges(
-    workspace: Workspace,
-    sites: dict[tuple[str, int], Mapping[str, Any]],
-    dispatch: Dispatch,
-    value_edges: ValueEdges,
-    declared: Declarations,
-    writes: FieldWrites,
-    by_name: bool,
+    workspace: Workspace, value_edges: ValueEdges, writes: FieldWrites
 ) -> CallEdges:
-    """The callees of each call site, the calls of each writing method, and the calls made
-    through a class; where arguments bind by name, the parameters each call fills."""
-    callers, writers = value_edges.callers, value_edges.writers
-    call_parameters, instance_methods = declared.call_parameters, declared.instance_methods
+    """The call edges that name a callee, the callees of each call site, and the calls of each
+    writing method."""
+    writers = value_edges.writers
     constants, produced = writes.constants, writes.produced
     edges = [row for row in workspace.query("call_edges") if row["callee"] is not None]
-    class_receivers = (
-        _class_receivers(sites, dispatch, writers, constants, produced) if by_name else frozenset()
-    )
-    if by_name:
-        bind_by_name(callers, edges, sites, call_parameters, instance_methods, class_receivers)
     reached = frozenset((str(row["caller"]), int(str(row["ordinal"]))) for row in edges)
     writing = (
         {method for entries in writers.values() for method, _ in entries}
@@ -417,7 +402,7 @@ def read_call_edges(
             called_at.setdefault(str(row["callee"]), []).append(
                 (str(row["caller"]), int(str(row["ordinal"])))
             )
-    return CallEdges(class_receivers, reached, called_at, callees)
+    return CallEdges(edges, reached, called_at, callees)
 
 
 def read_declared_fields(
