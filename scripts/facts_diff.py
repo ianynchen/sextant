@@ -6,8 +6,10 @@ It runs `sextant module analyze` with `PYTHONPATH=OLD_SRC`, then with `NEW_SRC`,
 fresh workspace, over every directory `fixtures/` tracks and every `--repo` (the 13 Python pin
 repositories). It compares every facts `.jsonl` file (`<workspace>/facts/`, where
 `application/stages/analyze.py` writes them) byte for byte, and prints the first differing line
-of each file that differs. Exit 1 on any difference, or where an analysis fails with one tree
-and not the other; an analysis that fails with both is printed and is no difference.
+of each file that differs. Exit 1 on any difference; where an analysis fails with one tree and
+not the other, or with both but with different messages (elapsed times aside); and where an
+analysis succeeds and writes no facts file. An analysis that fails with both trees alike is
+printed and is no difference.
 
 Each source tree needs its own extractor at `sextant/extractor-jvm/sextant-extractor.jar`
 (git-ignored, so `git archive` leaves it out): a frozen copy without one is refused rather than
@@ -16,6 +18,7 @@ run against another tree's.
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -103,12 +106,32 @@ def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes], s
     return found, failure
 
 
+def _without_times(failure: str) -> str:
+    """A failure's text without the elapsed times a build prints (`BUILD FAILED in 357ms`),
+    which differ from run to run."""
+    return re.sub(r"\b\d+(?:\.\d+)?\s*(?:ms|s|m|h)\b", "<time>", failure)
+
+
 def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[str, list[str]]:
-    """One repository's outcome (`same`, `differs`, or `fails` with both trees, which is no
-    difference) and the lines that show it."""
+    """One repository's outcome and the lines that show it: `same`; `differs`; `fails` with
+    both trees with the same failure, which is no difference; or `error`, an analysis that
+    succeeded and wrote no facts file, so that there is nothing to compare."""
     old, old_failure = _one_side(old_src, repo, scratch)
     new, new_failure = _one_side(new_src, repo, scratch)
+    empty = [
+        label
+        for label, facts, failure in (("old", old, old_failure), ("new", new, new_failure))
+        if failure is None and not facts
+    ]
+    if empty:
+        return "error", [f"{repo}: the {' and '.join(empty)} analysis wrote no facts file"]
     if old_failure is not None and new_failure is not None:
+        if _without_times(old_failure) != _without_times(new_failure):
+            return "differs", [
+                f"{repo}: the analysis fails with both trees, differently:",
+                f"old: {old_failure}",
+                f"new: {new_failure}",
+            ]
         return "fails", [f"{repo}: {new_failure.strip().splitlines()[-1]}"]
     if old_failure is not None or new_failure is not None:
         label = "old" if old_failure is not None else "new"
@@ -145,15 +168,18 @@ def main(argv: list[str] | None = None) -> int:
             ),
             range(len(repos)),
         )
-        differing = failing = 0
+        outcomes = []
         for repo, (outcome, found) in zip(repos, results):
             print(f"{outcome:7}  {repo}", flush=True)
             for line in found:
                 print(f"  {line}")
-            differing += outcome == "differs"
-            failing += outcome == "fails"
-    print(f"{len(repos)} repositories, {differing} differ, {failing} fail with both trees")
-    return 1 if differing else 0
+            outcomes.append(outcome)
+    print(
+        f"{len(repos)} repositories, {outcomes.count('differs')} differ, "
+        f"{outcomes.count('error')} wrote no facts, "
+        f"{outcomes.count('fails')} fail with both trees alike"
+    )
+    return 1 if "differs" in outcomes or "error" in outcomes else 0
 
 
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ def _load(name: str):
 
 code_lines = _load("code_lines")
 compare_moves = _load("compare_moves")
+facts_diff = _load("facts_diff")
 repoint_guards = _load("repoint_guards")
 
 
@@ -225,6 +226,24 @@ def test_compare_moves_reports_a_method_deleted_beside_an_identical_twin_as_miss
     result = compare_moves.compare(repo, base, head)
 
     assert (result.identical, result.missing, result.differing) == (["V.m"], ["W.m"], [])
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "outcome"),
+    [
+        (({}, None), ({"facts/a.jsonl": b"x"}, None), "error"),
+        (({}, None), ({}, None), "error"),
+        (({}, "Error: BUILD FAILED in 357ms"), ({}, "Error: BUILD FAILED in 566ms"), "fails"),
+        (({}, "Error: no scanner"), ({}, "Error: unreadable pom"), "differs"),
+        (({"facts/a.jsonl": b"x"}, None), ({"facts/a.jsonl": b"x"}, None), "same"),
+    ],
+    ids=["one-side-no-facts", "both-no-facts", "same-failure", "other-failure", "same"],
+)
+def test_facts_diff_outcomes(monkeypatch, tmp_path, old, new, outcome):
+    sides = {"old": old, "new": new}
+    monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
+
+    assert facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)[0] == outcome
 
 
 def _guard_tree(tmp_path: Path, files: dict[str, str]) -> tuple[Path, Path]:
