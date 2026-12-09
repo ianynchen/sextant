@@ -166,23 +166,41 @@ def _functions(trees: dict[str, ast.Module]) -> dict[tuple[str, str], ast.Functi
     return found
 
 
-def _imported(tree: ast.AST, importer: str) -> dict[str, str]:
-    """The names `tree`, in the module `importer`, imports from one of the modules, to that
-    module: absolutely, or relatively (`from .core import x` in `values.walk`)."""
-    found: dict[str, str] = {}
+def _from_imports(tree: ast.AST, importer: str) -> Iterator[tuple[str, str, bool]]:
+    """Each name `tree`, in the module `importer`, binds by importing from the modules, as
+    (the name, the module, whether the name is that module itself): absolutely, or relatively
+    (`from .core import x`, `from . import core` in `values.walk`)."""
     package = importer.split(".")
     if Path(_MODULES[importer]).name != "__init__.py":
         package = package[:-1]
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module is not None:
-            module = node.module.removeprefix("sextant.application.resolve.")
-            if node.level:
-                above = package[: len(package) - (node.level - 1)]
-                module = ".".join([*above, node.module])
-            if module in _MODULES:
-                for alias in node.names:
-                    found[alias.asname or alias.name] = module
-    return found
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        if node.level:
+            above = package[: len(package) - (node.level - 1)]
+            module = ".".join([*above, *([node.module] if node.module else [])])
+        elif node.module is not None and node.module.startswith("sextant.application.resolve"):
+            module = node.module.removeprefix("sextant.application.resolve").removeprefix(".")
+        else:
+            continue
+        for alias in node.names:
+            submodule = f"{module}.{alias.name}" if module else alias.name
+            if submodule in _MODULES:
+                yield alias.asname or alias.name, submodule, True
+            elif module in _MODULES:
+                yield alias.asname or alias.name, module, False
+
+
+def _imported(tree: ast.AST, importer: str) -> dict[str, str]:
+    """The names `tree`, in the module `importer`, imports from one of the modules, to that
+    module."""
+    return {name: module for name, module, whole in _from_imports(tree, importer) if not whole}
+
+
+def _module_aliases(tree: ast.AST, importer: str) -> dict[str, str]:
+    """The names `tree`, in the module `importer`, binds to one of the modules itself (`from .
+    import core`), to that module."""
+    return {name: module for name, module, whole in _from_imports(tree, importer) if whole}
 
 
 def test_a_relative_import_is_read_as_the_module_it_names():
@@ -194,6 +212,23 @@ def test_a_relative_import_is_read_as_the_module_it_names():
     assert _imported(relative, "values") == _imported(absolute, "values") == {"Kept": "value_index"}
 
 
+def test_a_module_imported_from_its_package_is_read_as_that_module(monkeypatch):
+    """`from . import core` in `values.walk` binds the module `values.core`, and `from ..
+    import value_index` the module `value_index`; a function named through one is followed."""
+    for name in ("values.walk", "values.core"):
+        monkeypatch.setitem(_MODULES, name, f"{name.replace('.', '/')}.py")
+    tree = ast.parse(
+        "from . import core\nfrom .. import value_index\n\n\ndef f():\n    return core.g()\n"
+    )
+    functions = {("values.core", "g"): ast.parse("def g(): pass").body[0]}
+
+    assert _module_aliases(tree, "values.walk") == {
+        "core": "values.core",
+        "value_index": "value_index",
+    }
+    assert list(_named("values.walk", tree.body[2], tree, functions)) == [("values.core", "g")]
+
+
 def _named(
     module: str,
     function: ast.FunctionDef,
@@ -202,11 +237,20 @@ def _named(
 ) -> Iterator[tuple[str, str]]:
     """The module functions `function` names, called or handed on as a value."""
     imported = {**_imported(tree, module), **_imported(function, module)}
+    held = {**_module_aliases(tree, module), **_module_aliases(function, module)}
     for node in ast.walk(function):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             home = imported.get(node.id, module)
             if (home, node.id) in functions:
                 yield (home, node.id)
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and (node.value.id in held)
+            and (held[node.value.id], node.attr) in functions
+        ):
+            # A function named through its module (`core.f` after `from . import core`).
+            yield (held[node.value.id], node.attr)
 
 
 def _reached_from_the_walk(
