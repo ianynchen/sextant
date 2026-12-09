@@ -767,7 +767,7 @@ GUARDS: dict[str, Guard] = {
         "guard disables the NAMING rather than the hole",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/elements.py",
                 find='    if operand.get("kind") != _PARAMETER or operand.get("value") is None:\n'
                 "        return _HOLE",
                 replace="    if True:  # guard disabled by scripts/guard_check.py\n"
@@ -1736,7 +1736,7 @@ GUARDS: dict[str, Guard] = {
         "templates; unmarked it is a whole literal the url reader publishes at `resolved`",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/value_walk/elements.py",
                 find="            narrowed = any(narrowed for _, _, _, _, narrowed, _ in combination)\n",
                 replace="            narrowed = False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4093,7 +4093,7 @@ GUARDS: dict[str, Guard] = {
         "checks that the `preserves` arm above feeds",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/elements.py",
                 find="                for crossed, answer in reached\n            )\n"
                 "            per_hole.append(settled or",
                 replace="                for crossed, answer in reached\n"
@@ -4110,7 +4110,7 @@ GUARDS: dict[str, Guard] = {
         "as a destination by a messaging catalog",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/elements.py",
                 find="            whole = all(value is not None for _, value, _, _, _, _ in combination) and not any(\n"
                 "                keyed for _, _, _, _, _, keyed in combination\n            )\n",
                 replace="            whole = all(value is not None for _, value, _, _, _, _ in combination)\n",
@@ -12269,7 +12269,7 @@ GUARDS: dict[str, Guard] = {
         "operand after the string was built hides an address the code states",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/elements.py",
                 find='            used = (_SLOT, method, int(str(site["ordinal"])), at)\n',
                 replace="            used = (_SLOT, method, 2**62, at)  # guard disabled by "
                 "scripts/guard_check.py\n",
