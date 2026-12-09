@@ -4574,7 +4574,7 @@ GUARDS: dict[str, Guard] = {
         "leaves the sixth edge working, so no other fixture notices",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/writes.py",
                 find="            for by, held in constants\n",
                 replace="            for by, held in ()  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4729,7 +4729,7 @@ GUARDS: dict[str, Guard] = {
         "`private Class<X> t = X.class`, ordinary code, and the loss is silent",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/writes.py",
                 find="            else:\n"
                 "                reached.append((here, _unresolved(NOT_READABLE)))",
                 replace="            elif False:  # guard disabled by scripts/guard_check.py\n"
@@ -4749,7 +4749,7 @@ GUARDS: dict[str, Guard] = {
         "the suite cannot tell the edge from its absence without this guard",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/value_walk/writes.py",
                 find="        for method, index in written:\n"
                 "            if len(reached) - members > terms.PATH_CAP:\n",
                 replace="        for method, index in ():  # guard disabled by guard_check.py\n"
