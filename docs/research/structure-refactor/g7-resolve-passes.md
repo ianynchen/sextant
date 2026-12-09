@@ -44,6 +44,7 @@ passed as arguments.
 | `effective_beans.py` | Indexes the beans a type can stand for. | D | 130 |
 | `condition_evidence.py` | Judges one condition and words its evidence. | E | 150 |
 | `active_profiles.py` | Reads the active profiles per environment. | F | 150 |
+
 Sum about 1240 (dataclasses and constants shared by import count once each). `_presence_verdicts` is one
 327-line function with 6 closures; as a pure move it becomes one 250-line module with one big function.
 Splitting the function itself (a `_Verdicts` object holding `exists/judge/waits_on/closed_loops/deciders`
@@ -118,6 +119,7 @@ No cycle. State: none (functions, frozen dataclasses).
 | `request_param_vocabulary.py` | Reads and checks the catalog's request-parameter vocabulary. | 300 |
 | `parameter_rules.py` | Reads parameter rules and dependants into rows. | 230 |
 | `request_read_rows.py` | Reads required-ness from mapping attributes and body reads. | 290 |
+
 Sum about 1170. Check: C is the biggest (about 310 with constants); if over 350 split off the
 marker checks (769-833, `_check_*`) into `request_param_checks.py` (about 60).
 
@@ -174,6 +176,7 @@ other than `_log`. Per-round scope must stay: `_context` is built once per round
 | `receiver_paths.py` | Walks one site's receiver paths and names where each ends. | 300 |
 | `receiver_rows.py` | Adds new callers and writes the binding rows. | 190 |
 | `handed_on_values.py` | Finds values handed on to sites the reader did not read. | 240 |
+
 Sum about 960 (types counted in A before).
 
 **Import cycles.** The types go to `receiver_types.py` (leaf). `_Context` is built in A but used in B; B imports
@@ -221,6 +224,7 @@ keep it constructed once per catalog in A.
 | `dispatch_registrations.py` (stays) | Records the registration rows. | 330 |
 | `dispatch_cases.py` | Answers which handlers a dispatch reaches. | 120 |
 | `dispatch_object_keys.py` | Resolves the key of the object a registration is made on. | 100 |
+
 Only just over 500 now, so one split suffices to reach about 440: move B or C (C is the larger value,
 and C is tied to `_Declarations`). B is public and imported by `dispatch_hops.py`; moving B makes
 `dispatch_hops` import `dispatch_cases` (cleaner). Recommend moving both; if the user wants fewer files,
@@ -266,6 +270,7 @@ No rest.
 | `prefix_installers.py` | Finds where a prefix is installed. | 190 |
 | `prefix_matching.py` | Matches versions and package patterns. | 70 |
 | `prefix_questions.py` | Asks the open question when the prefix is not measured. | 80 |
+
 Sum about 540. If the user wants fewer files: only D + C out (stays about 390).
 
 **Import cycles.** None (C leaf, B imports C, A imports all).
@@ -310,6 +315,7 @@ with C without changing their construction.
 |---|---|---|
 | `beans.py` (stays) | Looks up the bean for an injection point. | 360 |
 | `bean_recipes.py` | Picks the one recipe among candidate beans. | 120 (D, plus E helpers it uses) |
+
 Importers of A-C stay on `beans.py` (11 importers listed: `shapes/chains.py`, `engines/scheduled_chain.py`,
 `engines/annotation_driven.py`, `values.py:141`, `value_index.py:13`, `bean_conditions.py:129`, tests). Only D
 needs a new home; `_Ladder` is used by `_Fold`/C so `beans.py` imports `bean_recipes.py`, which must not import
