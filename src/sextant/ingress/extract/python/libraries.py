@@ -360,9 +360,12 @@ class Libraries:
             # The package's own binding of the name is its attribute: a `def retry` in
             # `tenacity/__init__.py` overwrites the submodule `retry` its imports set
             # (Python's import semantics). The submodule is the name only where the package
-            # binds none.
+            # binds none, or binds it by an assignment, whose value this read does not follow
+            # (`os`'s `path = _path` is the submodule itself).
             table = self._table(target.module) if target.module else None
-            bound = table is not None and name in table.names
+            bound = table is not None and any(
+                entry != ("own", "variable") for entry in table.names.get(name, ())
+            )
             if not bound and self._source(submodule) is not None:
                 return (Target(submodule),)
             return self._defining(target.module, name, set()) or None

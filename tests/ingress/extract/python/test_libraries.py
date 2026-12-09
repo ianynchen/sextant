@@ -174,15 +174,16 @@ def test_a_reexported_class_named_as_a_package_in_another_case_is_the_class(tmp_
 def test_a_name_the_package_binds_is_its_attribute_not_the_submodule(tmp_path: Path):
     """`from tenacity import retry`: `tenacity/__init__.py` imports from its submodule
     `retry` and then defines `def retry`, which overwrites the submodule attribute Python set
-    (Python's import semantics): the name is the function. A package that binds no such name
-    (`from waitish import wait`, no binding of `wait`) or binds the submodule itself
-    (`from . import stop`) gives the submodule."""
+    (Python's import semantics): the name is the function. A package that binds the submodule
+    itself (`from . import stop`), or assigns it (`wait = _wait`, `os`'s `path = _path`; the
+    value is not followed) gives the submodule."""
     retryish = _install(
         tmp_path / "site",
         "retryish",
         "1.0.0",
         {
             "retryish/__init__.py": "from .retry import retry_base\nfrom . import stop\n"
+            "from . import wait as _wait\nwait = _wait\n"
             "def retry(*a):\n    return a\n",
             "retryish/retry.py": "class retry_base:\n    pass\n",
             "retryish/stop.py": "def never():\n    return 1\n",

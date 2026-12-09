@@ -27,6 +27,7 @@ from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
+from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
@@ -63,6 +64,8 @@ _SPECIAL = "special"
 _CALL = "__call__"
 _VIRTUAL = "virtual"
 _INSTANCE = "instance"
+# A library module's construct kind (D00 §5 `type_header`).
+_MODULE = ConstructKind.MODULE.value
 _BOXING: dict[str, tuple[str, ...]] = {
     "(Z)Ljava/lang/Boolean;": ("boolean",),
     "(B)Ljava/lang/Byte;": ("int",),
@@ -260,8 +263,12 @@ def _class_calls(workspace: Workspace, sites: list[dict[str, Any]]) -> dict[tupl
     if not named:
         return {}
     declared = {bare_descriptor(str(row["symbol"])) for row in workspace.query("declared_symbols")}
+    # A library module's header is a type (ruling R4) that no call constructs: a module is
+    # not callable, so `tenacity.retry(...)` is the function, never the submodule `retry`.
     types = {symbol for symbol in declared if is_type_descriptor(symbol)} | {
-        bare_descriptor(str(row["symbol"])) for row in workspace.query("type_headers")
+        bare_descriptor(str(row["symbol"]))
+        for row in workspace.query("type_headers")
+        if row["construct_kind"] != _MODULE
     }
     # A name the module writes, or declares as a field, is a variable, whatever it held
     # first: `Session = Client` after `class Session` makes `Session()` a call of its value.

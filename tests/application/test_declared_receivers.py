@@ -918,8 +918,10 @@ def test_another_files_call_of_a_library_decorated_name_keeps_the_return(tmp_pat
 # tenacity's own written signatures (9.x `tenacity/__init__.py`), the parts a call reads; its
 # `__init__` imports from its submodule `retry` before it defines `def retry`.
 _TENACITY = {
-    "tenacity/retry.py": "class retry_base:\n    pass\n",
-    "tenacity/__init__.py": "import typing as t\nfrom .retry import retry_base\n"
+    "tenacity/retry.py": "class retry_base:\n    pass\n"
+    "def retry_if_exception_type() -> retry_base:\n    return retry_base()\n",
+    "tenacity/__init__.py": "import typing as t\n"
+    "from .retry import retry_base, retry_if_exception_type\n"
     "P = t.ParamSpec('P')\nR = t.TypeVar('R')\n"
     "class stop_after_attempt:\n    def __init__(self, max_attempt_number: int) -> None: ...\n"
     "class _RetryDecorated(t.Protocol[P, R]):\n"
@@ -941,13 +943,15 @@ def test_another_files_call_of_a_tenacity_retried_name_keeps_the_return(tmp_path
     """U4: tenacity writes `retry(stop=...) -> Callable[[Callable[P, R]], _RetryDecorated[P,
     R]]` and `_RetryDecorated.__call__ -> R`: the decorated `make_call`'s written
     `-> Session` fills `R` (the `ParamSpec` `P` nothing fills stays open), so another file's
-    `make_call(...)` is a `Session`; so is a retried method's call, and the same file's call."""
+    `make_call(...)` is a `Session`; so is a retried method's call, and the same file's call.
+    tenacity's `__init__` imports from its submodule `retry` before it defines `def retry`."""
     library = _installed(tmp_path / "site", "tenacity", _TENACITY)
     workspace = _resolved_with(
         tmp_path,
         (library,),
         {
-            "a.py": _A + "from tenacity import retry, stop_after_attempt\n"
+            "a.py": _A + "from tenacity import retry, retry_if_exception_type, stop_after_attempt\n"
+            "RETRIED = retry_if_exception_type()\n"
             "@retry(stop=stop_after_attempt(3))\n"
             "def make_call(endpoint: str) -> Session:\n    return unknown(endpoint)\n"
             "def h():\n    make_call('e').get('u')\n"
@@ -959,6 +963,9 @@ def test_another_files_call_of_a_tenacity_retried_name_keeps_the_return(tmp_path
         },
         locked={"tenacity": "1.0"},
     )
+    # `retry(...)` is the function `__init__` defines, never the submodule `tenacity/retry`,
+    # whose header (the module is a type) no call constructs.
+    assert "tenacity/retry#" not in {row["owner"] for row in workspace.query("bound_receivers")}
     for caller in (_G, "app/b#k(sig_dd69782a).", "app/a#h(sig_dd69782a)."):
         site = _site(workspace, caller, "get")
         assert [str(e["callee"]) for e in _edges(workspace, site)] == [

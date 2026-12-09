@@ -529,7 +529,7 @@ _NAMED_QUERIES = {
     # Read by the bean ladder, which must tell a type it read and found unrelated from a
     # type it never read (spec 2026-11-05 di-recipe-hop, Task 4 review).
     "type_headers": """
-        SELECT payload ->> 'symbol' AS symbol
+        SELECT payload ->> 'symbol' AS symbol, payload ->> 'construct_kind' AS construct_kind
         FROM raw_facts
         WHERE kind = 'type_header'
         ORDER BY symbol
