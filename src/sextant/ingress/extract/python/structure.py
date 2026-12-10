@@ -46,7 +46,6 @@ from sextant.ingress.extract.python.calls import (
     FileContext,
     ParameterValues,
     dict_construction,
-    is_stub_body,
     own_return_type,
 )
 from sextant.ingress.extract.python.class_objects import function_type
@@ -67,6 +66,7 @@ from sextant.ingress.extract.python.imports import (
 )
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.narrowing import Narrowing
+from sextant.ingress.extract.python.reachability import is_stub_body
 from sextant.ingress.extract.python.typing_rules import (
     ANY,
     BUILTINS,

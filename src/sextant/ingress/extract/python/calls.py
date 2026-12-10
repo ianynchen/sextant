@@ -66,7 +66,7 @@ A call's owner is the type the code writes for its receiver (design
 import ast
 import builtins
 import string
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -108,7 +108,7 @@ from sextant.ingress.extract.python.class_objects import (
     type_of,
 )
 from sextant.ingress.extract.python.frames import (
-    _SELF,
+    RECEIVER,
     UNKNOWN,
     Body,
     Frame,
@@ -116,8 +116,9 @@ from sextant.ingress.extract.python.frames import (
     ModuleType,
     Part,
     Scope,
-    _part,
+    hinted,
     known_type,
+    part,
 )
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -125,7 +126,6 @@ from sextant.ingress.extract.python.imports import (
     ModuleIndex,
     Target,
     bind_names,
-    every_statement,
     is_typing,
     live_arm,
     makes_a_class,
@@ -136,11 +136,27 @@ from sextant.ingress.extract.python.merging import arms, join, merge, one_of, un
 from sextant.ingress.extract.python.narrowing import (
     Narrowed,
     Narrowing,
-    _kept,
-    _narrowed,
     classes_of_union,
+    kept,
+    narrowed,
     unended,
     unnarrow,
+)
+from sextant.ingress.extract.python.reachability import (
+    always_raises,
+    falls_through,
+    is_stub_body,
+    only_a_call,
+    raises_nothing,
+)
+from sextant.ingress.extract.python.scope_nodes import (
+    COMPREHENSIONS,
+    assigned,
+    captures,
+    held,
+    own_nodes,
+    reads_within,
+    rebound_nonlocal,
 )
 from sextant.ingress.extract.python.typing_rules import (
     ANY,
@@ -223,8 +239,6 @@ _OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
 
 # A literal a local holds that the code it is handed to can change: read once as written.
 _MUTABLE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
-_NESTED_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
-_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
 @dataclass(frozen=True)
@@ -412,7 +426,7 @@ class BodyReader:
             # A type file's `...` body never runs, so it hands back no `None` (fix round 2): what
             # it gives is not written here, and the function's written return answers for it.
             self._return(UNKNOWN, inner)
-        elif _falls_through(node.body):
+        elif falls_through(node.body):
             self._return(CallArgument(kind="null"), inner)
         self._positions(inner)
 
@@ -445,7 +459,7 @@ class BodyReader:
             for written in (_declared_type(a.annotation, types),)
             if written is not None
         }
-        own = list(_own_nodes(body))
+        own = list(own_nodes(body))
         for node in own:
             if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                 annotated = _declared_type(node.annotation, types)
@@ -453,8 +467,8 @@ class BodyReader:
                     declared[node.target.id] = annotated
         global_names = {n for node in own if isinstance(node, ast.Global) for n in node.names}
         outer = {n for node in own if isinstance(node, ast.Nonlocal) for n in node.names}
-        local_names = (_assigned(own) | set(values)) - global_names - outer
-        rebound = _rebound_nonlocal(body) & local_names
+        local_names = (assigned(own) | set(values)) - global_names - outer
+        rebound = rebound_nonlocal(body) & local_names
         last_write: dict[str, int] = {}
         for node in own:
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store | ast.Del):
@@ -462,7 +476,7 @@ class BodyReader:
         for shared in rebound & set(values):
             values[shared] = UNKNOWN
         if self_name is not None:
-            values[self_name] = _SELF
+            values[self_name] = RECEIVER
             local_names.add(self_name)
         return Frame(
             values=values,
@@ -530,8 +544,8 @@ class BodyReader:
         if frame is None:
             return []
         body = [node.body] if isinstance(node, ast.Lambda) else node.body
-        own = _held(node)
-        loads = sorted((each.lineno, each.col_offset, each.id) for each in _reads_within(body))
+        own = held(node)
+        loads = sorted((each.lineno, each.col_offset, each.id) for each in reads_within(body))
         found: list[str] = []
         for _, _, name in loads:
             if name in own or name in found or name == getattr(node, "name", None):
@@ -543,7 +557,7 @@ class BodyReader:
                 if name in current.local_names:
                     value = current.values.get(name, UNKNOWN)
                     direct = value.kind in ("class", "lambda")
-                    if value is not _SELF and not direct:
+                    if value is not RECEIVER and not direct:
                         found.append(name)
                     break
                 current = current.enclosing
@@ -716,10 +730,10 @@ class BodyReader:
         describe (ruled 2026-11-07)."""
         if not isinstance(node, ast.If):
             return None
-        body, orelse = _falls_through(node.body), _falls_through(node.orelse)
+        body, orelse = falls_through(node.body), falls_through(node.orelse)
         if body == orelse or live_arm(node, self._context.index, self._context.here) is not None:
             return None
-        if _always_raises(node.orelse if body else node.body):
+        if always_raises(node.orelse if body else node.body):
             return None
         return self._guard(node.test, body, scope)
 
@@ -727,8 +741,8 @@ class BodyReader:
         """The guard each arm of an undecided `if` puts on its calls: none on an arm whose
         other arm always raises, for the reason `_guard_after` gives."""
         return [
-            None if _always_raises(node.orelse) else self._guard(node.test, True, scope),
-            None if _always_raises(node.body) else self._guard(node.test, False, scope),
+            None if always_raises(node.orelse) else self._guard(node.test, True, scope),
+            None if always_raises(node.body) else self._guard(node.test, False, scope),
         ]
 
     def _statement(self, node: ast.stmt, scope: Scope) -> None:
@@ -738,7 +752,7 @@ class BodyReader:
             # result to `X`. Python evaluates `v` when it is first asked for (`__value__`, as
             # FastAPI reads it), which changes when it runs, not what it is.
             node = ast.copy_location(ast.Assign(targets=[node.name], value=node.value), node)
-        if not _raises_nothing(node):
+        if not raises_nothing(node):
             scope.flow.statement()
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             self._function(node, scope)
@@ -756,13 +770,13 @@ class BodyReader:
                         frame.mutable.add(target.id)
             if frame is not None and isinstance(node, ast.AnnAssign):
                 self._method_field(node, scope)
-            if _only_a_call(node):
+            if only_a_call(node):
                 scope.flow.quiet()
         elif isinstance(node, ast.AugAssign):
             self._augmented(node, scope)
         elif isinstance(node, ast.Expr):
             self._value(node.value, scope)
-            if _only_a_call(node):
+            if only_a_call(node):
                 scope.flow.quiet()
         elif isinstance(node, ast.Return):
             value = (
@@ -770,7 +784,7 @@ class BodyReader:
             )
             if frame is not None and not frame.generator:
                 self._return(value, scope)
-            if _only_a_call(node):
+            if only_a_call(node):
                 scope.flow.quiet()
             scope.flow.jump("return")
         elif isinstance(node, ast.Break | ast.Continue):
@@ -838,7 +852,7 @@ class BodyReader:
             if frame is not None and swallowed is not None:
                 ended = [frame.values] if scope.flow.here() is not None else []
                 frame.values = join([swallowed, *ended])
-                frame.fields = _kept(frame, fields_before)
+                frame.fields = kept(frame, fields_before)
         elif isinstance(node, ast.Try | ast.TryStar):
             self._try(node, scope)
         elif isinstance(node, ast.Match):
@@ -848,9 +862,9 @@ class BodyReader:
             # it matched, so its guard and its body read them.
             flow = scope.flow
             starts: list[int | None] = []
-            captures = [_captures(case.pattern, subject) for case in node.cases]
+            bound = [captures(case.pattern, subject) for case in node.cases]
             untried = flow.here()
-            for case, captured in zip(node.cases, captures, strict=True):
+            for case, captured in zip(node.cases, bound, strict=True):
                 flow.at(untried)
                 if case.guard is not None:
                     held = None if frame is None else dict(frame.values)
@@ -870,7 +884,7 @@ class BodyReader:
                 [case.body for case in node.cases] + [[]],
                 scope,
                 [*starts, untried],
-                [*captures, []],
+                [*bound, []],
             )
         elif isinstance(node, ast.Raise):
             for part in (node.exc, node.cause):
@@ -893,8 +907,8 @@ class BodyReader:
                     local = frame.values.get(name)
                     if "." in name:
                         frame.fields[name.partition(".")[2]] = typed
-                    elif local is not None and local is not _SELF:
-                        frame.values[name] = _narrowed(local, typed)
+                    elif local is not None and local is not RECEIVER:
+                        frame.values[name] = narrowed(local, typed)
         elif isinstance(node, ast.Delete):
             for target in _deleted(node.targets):
                 if isinstance(target, ast.Subscript):
@@ -916,16 +930,16 @@ class BodyReader:
                 [index.lower, index.upper, index.step] if isinstance(index, ast.Slice) else [index]
             )
             parts = [target.value, *(b for b in bounds if b is not None)]
-        for part in parts:
-            self._read_once[id(part)] = self._value(part, scope)
+        for piece in parts:
+            self._read_once[id(piece)] = self._value(piece, scope)
         loaded = _as_load(target)
         value = self._value(ast.BinOp(left=loaded, op=node.op, right=node.value), scope)
         if scope.frame is None and isinstance(target, ast.Name):
             self._write_field(f"{scope.owner}{target.id}.", value, scope)
         else:
             self._store(target, value, scope, evaluate=False)
-        for part in parts:
-            self._read_once.pop(id(part), None)
+        for piece in parts:
+            self._read_once.pop(id(piece), None)
 
     def _import(self, node: ast.Import | ast.ImportFrom, scope: Scope) -> None:
         """An import inside a function binds a local name. A module-level name that
@@ -1094,7 +1108,7 @@ class BodyReader:
         ends = []
         end_fields: list[dict[str, TypeRef]] = []
         end_guards: list[CallGuard | None] = []
-        narrowed: list[tuple[str, CallArgument, CallArgument]] = []
+        typed_names: list[tuple[str, CallArgument, CallArgument]] = []
         for position, (body, start, captured) in enumerate(
             zip(bodies, starts, captures, strict=True)
         ):
@@ -1106,9 +1120,9 @@ class BodyReader:
                 held = frame.values.get(name)
                 if "." in name:
                     frame.fields[name.partition(".")[2]] = typed
-                elif held is not None and held is not _SELF:
-                    frame.values[name] = _narrowed(held, typed)
-                    narrowed.append((name, frame.values[name], held))
+                elif held is not None and held is not RECEIVER:
+                    frame.values[name] = narrowed(held, typed)
+                    typed_names.append((name, frame.values[name], held))
             self._capture(captured, scope)
             self._statements(body, scope)
             points.append(flow.here())
@@ -1122,7 +1136,7 @@ class BodyReader:
             # A narrowed type holds only on its own body's paths: where another body reaches
             # the join too, the name holds the value it had, untyped by the test.
             for end in ends:
-                for name, made, held in narrowed:
+                for name, made, held in typed_names:
                     if end.get(name) is made:
                         end[name] = held
         frame.values = join(ends, end_guards) if ends else dict(before)
@@ -1162,12 +1176,12 @@ class BodyReader:
         before = dict(frame.values) if frame is not None else {}
         jumps = LoopJumps(
             written=frozenset(
-                _assigned(_own_nodes(body))
+                assigned(own_nodes(body))
                 | ({n.id for n in ast.walk(target) if isinstance(n, ast.Name)} if target else set())
             )
         )
         if frame is not None:
-            for name in _assigned(_own_nodes(body)) & set(frame.values):
+            for name in assigned(own_nodes(body)) & set(frame.values):
                 frame.values[name] = UNKNOWN
             frame.jumps.append(jumps)
             # The body runs again after what it ends (`Frame.fields`).
@@ -1191,7 +1205,7 @@ class BodyReader:
             ended = [frame.values] if flow.here() is not None else []
             if jumps.breaks or ended:
                 frame.values = join([*jumps.breaks, *ended])
-            frame.fields = _kept(frame, fields_before)
+            frame.fields = kept(frame, fields_before)
         flow.loop_end(loop)
 
     def _try(self, node: ast.Try | ast.TryStar, scope: Scope) -> None:
@@ -1212,7 +1226,7 @@ class BodyReader:
             flow.handler(attempt)
             if frame is not None and handled is not None:
                 frame.values = dict(handled)
-                frame.fields = _kept(frame, fields_before)
+                frame.fields = kept(frame, fields_before)
             if handler.type is not None:
                 self._value(handler.type, scope)
             flow.handler_matched(attempt, catches_all=handler.type is None)
@@ -1226,7 +1240,7 @@ class BodyReader:
         # a `continue`, from any point of the body, the `else` and the handlers.
         raised = self._raised(before, scope)
         if frame is not None and before is not None:
-            frame.fields = _kept(frame, fields_before)
+            frame.fields = kept(frame, fields_before)
             normal = join(ends) if ends else dict(before)
             if node.finalbody and raised is not None:
                 frame.values = join([*ends, raised])
@@ -1238,15 +1252,15 @@ class BodyReader:
         if frame is not None and before is not None and node.finalbody:
             # After it, only the normal way out goes on; the names the `finally` sets have
             # the values it gave them.
-            assigned = _assigned(_own_nodes(node.finalbody))
+            settled = assigned(own_nodes(node.finalbody))
             finished = frame.values
             frame.values = {
                 **normal,
-                **{name: finished.get(name, UNKNOWN) for name in assigned},
+                **{name: finished.get(name, UNKNOWN) for name in settled},
             }
             for jumps, (breaks, continues) in zip(frame.jumps, jumped, strict=False):
                 for state in [*jumps.breaks[breaks:], *jumps.continues[continues:]]:
-                    state.update({name: UNKNOWN for name in assigned})
+                    state.update({name: UNKNOWN for name in settled})
 
     def _protect(self, scope: Scope) -> dict[str, CallArgument] | None:
         """Start a block an exception may leave from any point: the names now, and a
@@ -1304,8 +1318,8 @@ class BodyReader:
             # as many (`tuple[A, B]`), else a part this scanner does not split.
             parts = _parts(value, target.elts, scope)
             for position, element in enumerate(target.elts):
-                part = UNKNOWN if parts is None else _part(parts[position])
-                self._store(element, part, scope, evaluate=evaluate)
+                piece = UNKNOWN if parts is None else part(parts[position])
+                self._store(element, piece, scope, evaluate=evaluate)
         elif isinstance(target, ast.Starred):
             self._store(target.value, UNKNOWN, scope, evaluate=evaluate)
         elif isinstance(target, ast.Attribute):
@@ -2166,16 +2180,16 @@ class BodyReader:
             declared = known_type(value, scope)
         # What a function of this file declares the value is: it names no owner (the body's
         # returns run, and the resolver follows them), and types only what is read off it.
-        hinted = False
+        by_hint = False
         if declared is None:
-            declared = _hinted(value, scope)
+            declared = hinted(value, scope)
             if declared is None and value.kind == "field" and on_self and value.symbol:
                 # `self.client`: what the class declares the attribute holds. Its writes, which
                 # the resolver follows (ruling R33), are what the object holds.
                 declared = self._declared_field_on(
                     TypeRef(symbol=scope.owner), member_name(str(value.symbol))
                 )
-            hinted = declared is not None
+            by_hint = declared is not None
         held = class_object_held(declared)
         if protocol and held is not None:
             declared = None
@@ -2183,11 +2197,11 @@ class BodyReader:
             # Calling a class object constructs it (R37): `X` or a subclass, as `cls()` is.
             name = INIT
             declared = held
-            hinted = False
-        owner = None if hinted else class_of(declared)
+            by_hint = False
+        owner = None if by_hint else class_of(declared)
         narrowed = classes_of_union(tested) if owner is None and tested is declared else None
         exact = tuple(getattr(tested, "_exact", ())) if tested is declared else ()
-        if exact and not hinted:
+        if exact and not by_hint:
             # Past an exact-type test the resolver decides whether the class it ruled out
             # comes back (a subclass of it fails the test): no owner here (U7).
             owner = None
@@ -2214,7 +2228,7 @@ class BodyReader:
                 receiver_field=value.symbol,
                 receiver_field_kind="instance" if on_self else None,
                 typed=declared,
-                hinted=hinted,
+                hinted=by_hint,
                 narrowed=narrowed,
                 narrowed_exact=exact or None,
             )
@@ -2223,7 +2237,7 @@ class BodyReader:
             "virtual",
             receiver,
             typed=declared,
-            hinted=hinted,
+            hinted=by_hint,
             narrowed=narrowed,
             narrowed_exact=exact or None,
         )
@@ -2297,7 +2311,7 @@ class BodyReader:
             # for it (`client: HttpClient` in its body, PEP 526), where the value's class is
             # known; else a value this scanner does not follow.
             base = self._value(node.value, scope)
-            held = self._typed(node.value, base, scope) or _hinted(base, scope)
+            held = self._typed(node.value, base, scope) or hinted(base, scope)
             defining = None if held is None else self._defining_field(held, node.attr)
             if defining is None:
                 opened = self._parameter_read(node, scope) or UNKNOWN
@@ -2326,7 +2340,7 @@ class BodyReader:
             if isinstance(node, ast.Tuple) and any(
                 isinstance(element, ast.Starred) for element in node.elts
             ):
-                return _part(typed)
+                return part(typed)
             found = Part(kind="array", elements=elements, symbol=_LITERAL_CLASSES[type(node)])
             found._typed = typed
             return found
@@ -2334,11 +2348,11 @@ class BodyReader:
             children = [c for c in ast.iter_child_nodes(node) if isinstance(c, ast.expr)]
             read = {id(child): self._value(child, scope) for child in children}
             if isinstance(node, ast.Set):
-                return _part(
+                return part(
                     self._literal_type(node, node.elts, [read[id(e)] for e in node.elts], scope)
                 )
             keys = [None if k is None else read[id(k)] for k in node.keys]
-            return _part(self._dict_type(node, keys, [read[id(v)] for v in node.values], scope))
+            return part(self._dict_type(node, keys, [read[id(v)] for v in node.values], scope))
         if isinstance(node, ast.Lambda):
             return self._lambda(node, scope)
         if isinstance(node, ast.IfExp):
@@ -2399,7 +2413,7 @@ class BodyReader:
             value = self._value(node.value, scope)
             self._store(node.target, value, scope)
             return value
-        if isinstance(node, _COMPREHENSIONS):
+        if isinstance(node, COMPREHENSIONS):
             return self._comprehension(node, scope)
         if isinstance(node, ast.Subscript):
             return self._subscript(node, scope)
@@ -2503,8 +2517,8 @@ class BodyReader:
         text holds `{}` beside a value, the template cannot tell it from a hole: unread."""
         template: list[str] = []
         operands: list[CallArgument] = []
-        for part in parts:
-            pieces = part.values if isinstance(part, ast.JoinedStr) else [part]
+        for term in parts:
+            pieces = term.values if isinstance(term, ast.JoinedStr) else [term]
             for piece in pieces:
                 if isinstance(piece, ast.Constant) and isinstance(piece.value, str):
                     template.append(piece.value)
@@ -2589,12 +2603,12 @@ class BodyReader:
         is: `list.__add__` takes a list alone, so code where one is not raises. The value is
         then the list it makes (D00 §5 `array`): a written list's elements in place, each
         other operand as its own entry marked `*`, unpacked there. Any other sum is unread."""
-        values = [self._value(part, scope) for part in parts]
+        values = [self._value(term, scope) for term in parts]
         if not any(self._is_list(value, scope) for value in values):
             return UNKNOWN
         elements: list[CallArgument] = []
-        for part, value in zip(parts, values, strict=True):
-            if isinstance(part, ast.List) and value.kind == "array":
+        for term, value in zip(parts, values, strict=True):
+            if isinstance(term, ast.List) and value.kind == "array":
                 elements.extend(value.elements or [])
             else:
                 elements.append(value.model_copy(update={"keyword": _UNPACKED_POSITIONAL}))
@@ -2692,8 +2706,8 @@ class BodyReader:
         # The object it builds is its class, with the type of what each pass adds.
         symbol = _COMPREHENSION_CLASSES[type(node)]
         if any(part is None for part in typed):
-            return _part(TypeRef(symbol=symbol))
-        return _part(TypeRef(symbol=symbol, arguments=[p for p in typed if p is not None]))
+            return part(TypeRef(symbol=symbol))
+        return part(TypeRef(symbol=symbol, arguments=[p for p in typed if p is not None]))
 
     # -- container literals (OI-324 part 2) ----------------------------------------------
 
@@ -2771,7 +2785,7 @@ class BodyReader:
             if node.id in current.global_names:
                 return False
             if node.id in current.local_names:
-                return node.id == current.self_name and current.values.get(node.id) is _SELF
+                return node.id == current.self_name and current.values.get(node.id) is RECEIVER
             current = current.enclosing
         return False
 
@@ -2794,7 +2808,7 @@ class BodyReader:
                 return None
             if name in current.local_names:
                 value = current.values.get(name, UNKNOWN)
-                if value is _SELF:
+                if value is RECEIVER:
                     return UNKNOWN
                 if nested and frame is not None and name in frame.captured:
                     return CallArgument(kind="parameter", value=frame.captured[name])
@@ -2812,7 +2826,7 @@ class BodyReader:
                     # Its class does not change; what it holds may have (OI-324 part 2).
                     typed = value._typed if isinstance(value, Part) else None
                     current.values[name] = (
-                        UNKNOWN if typed is None else _part(TypeRef(symbol=typed.symbol))
+                        UNKNOWN if typed is None else part(TypeRef(symbol=typed.symbol))
                     )
                 return value
             current, nested = current.enclosing, True
@@ -3387,13 +3401,6 @@ def own_return_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     return found
 
 
-def _hinted(value: CallArgument, scope: Scope) -> TypeRef | None:
-    """What a function of this file declares a call result is (`Body.declared`)."""
-    if value.kind == "unresolved" and value.source is not None:
-        return scope.body.declared.get(value.source)
-    return None
-
-
 def _builtin(name: str) -> object:
     return getattr(builtins, name, None)
 
@@ -3420,27 +3427,6 @@ def _entry_point_test(test: ast.expr) -> bool:
     return any(isinstance(side, ast.Name) and side.id == "__name__" for side in sides) and any(
         isinstance(side, ast.Constant) and side.value == "__main__" for side in sides
     )
-
-
-def _always_raises(body: list[ast.stmt]) -> bool:
-    """Whether every way through `body` ends in a raise: its end is not reached
-    (`_falls_through`, which reads `with`, `try`, `finally` and `match` as the flow does), and
-    nothing in it leaves otherwise (a `return`, or a `break` or `continue` of an enclosing
-    loop). Review Minor 8: one reading of the statements, not a second."""
-    return not _falls_through(body) and not any(_leaves_otherwise(node) for node in body)
-
-
-def _leaves_otherwise(node: ast.AST, in_loop: bool = False) -> bool:
-    """Whether `node` holds a `return`, or a `break`/`continue` not of a loop inside it; a
-    nested function or class is its own body."""
-    if isinstance(node, ast.Return):
-        return True
-    if isinstance(node, ast.Break | ast.Continue):
-        return not in_loop
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda):
-        return False
-    inner = in_loop or isinstance(node, ast.For | ast.AsyncFor | ast.While)
-    return any(_leaves_otherwise(child, inner) for child in ast.iter_child_nodes(node))
 
 
 def _reads(test: ast.expr) -> list[str]:
@@ -3524,200 +3510,3 @@ def _as_load(node: ast.expr) -> ast.expr:
     if isinstance(node, ast.Subscript):
         return ast.Subscript(value=node.value, slice=node.slice, ctx=ast.Load())
     return node
-
-
-def _held(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> set[str]:
-    """The names a function holds itself: its parameters and what its own scope writes, but a
-    name it declares `global` or `nonlocal`."""
-    body = [node.body] if isinstance(node, ast.Lambda) else node.body
-    written = node.args
-    own = _assigned(_own_nodes(body)) | {
-        a.arg
-        for a in (
-            *written.posonlyargs,
-            *written.args,
-            *written.kwonlyargs,
-            *(x for x in (written.vararg, written.kwarg) if x is not None),
-        )
-    }
-    declared = {
-        n
-        for each in _own_nodes(body)
-        if isinstance(each, ast.Global | ast.Nonlocal)
-        for n in each.names
-    }
-    return own - declared
-
-
-def _reads_within(nodes: Iterable[ast.AST]) -> Iterator[ast.Name]:
-    """Every name read in `nodes`, in the functions nested in them too, but a nested function's
-    or `lambda`'s reads of the names it holds itself (`_held`, OI-536)."""
-    stack = list(nodes)
-    while stack:
-        node = stack.pop()
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-            yield node
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
-            inner = [node.body] if isinstance(node, ast.Lambda) else node.body
-            held = _held(node)
-            yield from (read for read in _reads_within(inner) if read.id not in held)
-            # Its decorators, defaults and annotations are read where it is made.
-            stack.extend(child for child in ast.iter_child_nodes(node) if child not in inner)
-            continue
-        stack.extend(ast.iter_child_nodes(node))
-
-
-def _own_nodes(body: Iterable[ast.AST]) -> Iterator[ast.AST]:
-    """Every node of one function's own scope: not inside a nested function, class,
-    `lambda` or comprehension, whose names are their own."""
-    stack = list(body)
-    while stack:
-        node = stack.pop()
-        yield node
-        if isinstance(node, _NESTED_SCOPES):
-            # The name it binds, its decorators and its defaults are in this scope.
-            if not isinstance(node, ast.Lambda):
-                stack.extend(node.decorator_list)
-            continue
-        if isinstance(node, _COMPREHENSIONS):
-            stack.append(node.generators[0].iter)
-            continue
-        stack.extend(ast.iter_child_nodes(node))
-
-
-def _rebound_nonlocal(body: list[ast.stmt]) -> set[str]:
-    """The names a function nested at any depth in `body` declares `nonlocal` and writes:
-    it may run at any time the enclosing body hands it on to, so that body cannot order
-    those writes against its own reads. A name of a deeper function bound again between
-    is counted too, which can only leave a value unknown."""
-    found: set[str] = set()
-    for node in every_statement(body):
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            own = list(_own_nodes(node.body))
-            declared = {n for each in own if isinstance(each, ast.Nonlocal) for n in each.names}
-            found |= declared & _assigned(own)
-    return found
-
-
-def _captures(pattern: ast.pattern, subject: CallArgument) -> list[tuple[str, CallArgument]]:
-    """The names a `match` case's pattern binds, each with its value: the subject itself for
-    a capture of the whole (`case Client() as s`, `case s`), and a part of it, which this
-    scanner does not split, for every other (`case [s, *rest]`, `case {"k": s, **rest}`)."""
-    found: list[tuple[str, CallArgument]] = []
-    for node in ast.walk(pattern):
-        if isinstance(node, ast.MatchAs | ast.MatchStar) and node.name:
-            found.append((node.name, subject if node is pattern else UNKNOWN))
-        elif isinstance(node, ast.MatchMapping) and node.rest:
-            found.append((node.rest, UNKNOWN))
-    return found
-
-
-def _assigned(nodes: Iterable[ast.AST]) -> set[str]:
-    """The names nodes of one scope write: Python makes each of them local."""
-    found: set[str] = set()
-    for node in nodes:
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store | ast.Del):
-            found.add(node.id)
-        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            found.add(node.name)
-        elif isinstance(node, ast.Import | ast.ImportFrom):
-            found.update(
-                (alias.asname or alias.name).partition(".")[0]
-                for alias in node.names
-                if alias.name != "*"
-            )
-        elif isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar) and node.name:
-            found.add(node.name)
-        elif isinstance(node, ast.MatchMapping) and node.rest:
-            found.add(node.rest)
-    return found
-
-
-def is_stub_body(body: list[ast.stmt]) -> bool:
-    """Whether a body is only `...`, `pass` and a docstring: no code to run."""
-    return all(
-        isinstance(node, ast.Pass)
-        or (
-            isinstance(node, ast.Expr)
-            and isinstance(node.value, ast.Constant)
-            and (node.value.value is Ellipsis or isinstance(node.value.value, str))
-        )
-        for node in body
-    )
-
-
-def _falls_through(body: list[ast.stmt]) -> bool:
-    """Whether the end of `body` is reachable: no `return` or `raise` on every path."""
-    return all(_statement_falls_through(node) for node in body)
-
-
-def _statement_falls_through(node: ast.stmt) -> bool:
-    if isinstance(node, ast.Return | ast.Raise):
-        return False
-    if isinstance(node, ast.If):
-        return _falls_through(node.body) or _falls_through(node.orelse)
-    if isinstance(node, ast.While):
-        endless = isinstance(node.test, ast.Constant) and node.test.value is True
-        return not endless or _breaks(node.body)
-    if isinstance(node, ast.With | ast.AsyncWith):
-        return _falls_through(node.body)
-    if isinstance(node, ast.Try | ast.TryStar):
-        tried = _falls_through(node.body + node.orelse) or any(
-            _falls_through(handler.body) for handler in node.handlers
-        )
-        return tried and _falls_through(node.finalbody)
-    if isinstance(node, ast.Match):
-        irrefutable = any(
-            isinstance(case.pattern, ast.MatchAs)
-            and case.pattern.pattern is None
-            and case.guard is None
-            for case in node.cases
-        )
-        return not irrefutable or any(_falls_through(case.body) for case in node.cases)
-    return True
-
-
-def _breaks(body: list[ast.stmt]) -> bool:
-    """Whether a `break` of this loop is in `body`: anywhere in it but a nested function,
-    a class, or the body of a nested loop (whose `break`s are its own; its `else` is
-    this loop's)."""
-    for node in body:
-        if isinstance(node, ast.Break):
-            return True
-        inner: list[ast.stmt] = []
-        if isinstance(node, ast.If):
-            inner = [*node.body, *node.orelse]
-        elif isinstance(node, ast.For | ast.AsyncFor | ast.While):
-            inner = node.orelse
-        elif isinstance(node, ast.Try | ast.TryStar):
-            handlers = [s for handler in node.handlers for s in handler.body]
-            inner = [*node.body, *handlers, *node.orelse, *node.finalbody]
-        elif isinstance(node, ast.With | ast.AsyncWith):
-            inner = node.body
-        elif isinstance(node, ast.Match):
-            inner = [s for case in node.cases for s in case.body]
-        if _breaks(inner):
-            return True
-    return False
-
-
-def _raises_nothing(node: ast.stmt) -> bool:
-    """Whether a statement can raise nothing of its own: `pass`, a jump, `global`, a
-    docstring, or a `return` of a name or a constant."""
-    if isinstance(node, ast.Pass | ast.Break | ast.Continue | ast.Global | ast.Nonlocal):
-        return True
-    if isinstance(node, ast.Expr):
-        return isinstance(node.value, ast.Constant)
-    if isinstance(node, ast.Return):
-        return node.value is None or isinstance(node.value, ast.Constant | ast.Name)
-    return False
-
-
-def _only_a_call(node: ast.Expr | ast.Assign | ast.AnnAssign | ast.Return) -> bool:
-    """Whether the statement is one call and nothing that may raise after it: `a()`,
-    `x = a()`, `return a()`."""
-    if isinstance(node, ast.Assign | ast.AnnAssign):
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        if not all(isinstance(target, ast.Name) for target in targets):
-            return False
-    return isinstance(node.value, ast.Call)

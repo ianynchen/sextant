@@ -9,7 +9,7 @@ from pydantic import PrivateAttr
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.ingress.extract.python.class_objects import class_of
-from sextant.ingress.extract.python.frames import _SELF, Frame, Part, Scope, known_type
+from sextant.ingress.extract.python.frames import RECEIVER, Frame, Part, Scope, known_type
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.typing_rules import (
     BUILTINS,
@@ -27,7 +27,7 @@ class Narrowed(Part):
     _base: CallArgument | None = PrivateAttr(default=None)
 
 
-def _narrowed(value: CallArgument, typed: TypeRef) -> CallArgument:
+def narrowed(value: CallArgument, typed: TypeRef) -> CallArgument:
     found = Narrowed(**dict(value))
     found._typed = typed
     found._base = value
@@ -47,7 +47,7 @@ def unnarrow(scope: "Scope") -> None:
         scope.frame.fields = {}
 
 
-def _kept(frame: "Frame", before: dict[str, TypeRef]) -> dict[str, TypeRef]:
+def kept(frame: "Frame", before: dict[str, TypeRef]) -> dict[str, TypeRef]:
     """The attribute types of `before` the frame still holds: a block that may end anywhere
     (a handler, a loop's last pass) keeps only what held before it and was not ended."""
     return {name: typed for name, typed in before.items() if frame.fields.get(name) == typed}
@@ -197,7 +197,7 @@ class Narrowing:
                 held._typed
                 if isinstance(held, Narrowed)
                 else frame.declared.get(name)
-                or (None if held is None or held is _SELF else known_type(held, scope))
+                or (None if held is None or held is RECEIVER else known_type(held, scope))
             )
         members = classes_of_union(current)
         classes = (
@@ -312,9 +312,9 @@ class Narrowing:
             frame.fields[attribute] = typed
             return [(name, held_field, typed)]
         held = frame.values.get(name)
-        if held is None or held is _SELF:
+        if held is None or held is RECEIVER:
             return []
-        made = _narrowed(held, typed)
+        made = narrowed(held, typed)
         frame.values[name] = made
         return [(name, held, made)]
 

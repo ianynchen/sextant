@@ -368,7 +368,7 @@ def every_statement(
     and `case`s that hold some; with `index`, not those of an arm of a version test the read
     does not run (`live_arm`). No expression holds a statement, so the walk never goes into
     one (plan 2 task 9b: walking every node was most of what `version_tests`,
-    `structure._rebound_names` and `calls._rebound_nonlocal` cost)."""
+    `structure._rebound_names` and `scope_nodes.rebound_nonlocal` cost)."""
     pending: list[ast.AST] = list(body)
     while pending:
         node = pending.pop()
