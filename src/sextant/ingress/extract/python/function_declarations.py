@@ -92,7 +92,7 @@ class FunctionDeclarations:
         if not nested and not in_class:
             self._reader.module_write(node.name, applied, scope)
         receiver_taken = in_class and not is_static
-        self._reader.symbol(
+        self._reader.declarations.symbol(
             descriptor,
             kind,
             scope.owner,
@@ -133,7 +133,7 @@ class FunctionDeclarations:
             # (`functools/_lru_cache_wrapper[Session]`, U4): another file's call of the name
             # reads its `__call__`.
             held = known_type(applied, scope)
-            self._reader.symbol(
+            self._reader.declarations.symbol(
                 descriptor,
                 ConstructKind.FIELD,
                 scope.owner,

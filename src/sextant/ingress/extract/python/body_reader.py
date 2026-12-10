@@ -78,8 +78,6 @@ from sextant.domain.facts import (
     FieldWriteFact,
     GuardWhen,
     MethodReturnFact,
-    Signature,
-    TypeParameter,
     TypeRef,
 )
 from sextant.domain.symbols import (
@@ -112,6 +110,7 @@ from sextant.ingress.extract.python.class_objects import (
     function_type,
     type_of,
 )
+from sextant.ingress.extract.python.declarations import Declarations
 from sextant.ingress.extract.python.frames import (
     RECEIVER,
     UNKNOWN,
@@ -125,7 +124,6 @@ from sextant.ingress.extract.python.frames import (
     known_type,
     part,
 )
-from sextant.ingress.extract.python.function_declarations import FunctionDeclarations
 from sextant.ingress.extract.python.generic_classes import (
     ClassShape,
     Hierarchy,
@@ -243,93 +241,77 @@ _MUTABLE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp
 
 class BodyReader:
     """Reads the statements and expressions of every body of one file. The declarations
-    (symbols, signatures, class parents) are written by the subclass."""
+    (symbols, signatures, class parents) are written by `declarations.Declarations`."""
 
-    context: FileContext
-    facts: list[Fact]
-    # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id.
-    never_runs: set[int]
-    # A nested function's or a lambda's bare descriptor, to its owner and name.
-    _methods: dict[str, tuple[str, str]]
-    # One counter set per method symbol: a name defined twice is one method with two
-    # bodies, whose call ordinals, value ids and returns continue across both.
-    _bodies: dict[str, Body]
-    # The names each nested function or `lambda` captured, by the id of its node.
-    _closures: dict[int, list[str]]
-    # The module-level names of this file the body last wrote as a list, each with the
-    # elements it holds at the line being read, where the body has written it in order;
-    # None where it has no one value (`in_order`).
-    _lists: dict[str, list[CallArgument] | None]
-    # The parts of an augmented element store's target, already read, by node id: the store
-    # takes the object and the index its read took (`_augmented`).
-    _read_once: dict[int, CallArgument]
-    # Whether the names the module's star imports bind are written (`_starred_variables`).
-    _stars_written: bool
-    # The arms of an `if` whose star imports are written (`ProjectNames.star_arms`).
-    _arms_written: set[int]
-    # The type of each module-level name, a class or a callable, by every write to it in
-    # this file, as the previous reading of the file found them (`structure.file_facts`).
-    # None on a first reading, which answers from the writes read so far and is kept only
-    # where every answer it gave is the one all the file's writes give.
-    _module_types: dict[str, "ModuleType"] | None
-    # The module-level names some statement binds to a value that is not read as a write
-    # (a loop, an import, `global`): their writes are not all known, so they have no type.
-    _rebound: set[str]
-    # Each module-level name's writes in this reading: the type of each value, None where
-    # it is not known.
-    _module_writes: dict[str, list["ModuleType | None"]]
-    # Each module-level name this reading asked about, with every answer it gave.
-    consulted: dict[str, list["ModuleType | None"]]
-    # The type parameters, written bases and members of each class this file defines, and
-    # the lookup orders they and the libraries' classes give (`generic_classes.Hierarchy`).
-    local_classes: dict[str, ClassShape]
-    hierarchy: Hierarchy
-    _narrowing: Narrowing
-    # The return type each function and method of this file declares, by bare descriptor,
-    # type variables kept (`own_return_type`); a name defined twice with two different
-    # declared returns has none.
-    own_returns: dict[str, TypeRef]
-    # The type each class of this file declares for an attribute in its body (`client:
-    # HttpClient`, PEP 526), by bare field symbol (`app/m/C#client.`).
-    own_fields: dict[str, TypeRef]
-    # Set while a guard's dotted reads are typed again (`_fields`): reading them writes no call.
-    _rereading: bool = False
-    # What each test read (`_tested`), by the id of its node.
-    _tests: dict[int, tuple[CallArgument | None, GuardWhen | None]]
-    # Each comparison whose read carries `compared_with`, to that read's ordinal.
-    _compared: dict[int, int]
-    functions: FunctionDeclarations
+    def __init__(
+        self,
+        context: FileContext,
+        rebound: set[str],
+        module_types: dict[str, ModuleType] | None,
+    ) -> None:
+        self.context = context
+        self.facts: list[Fact] = []
+        # A nested function's or a lambda's bare descriptor, to its owner and name.
+        self._methods: dict[str, tuple[str, str]] = {}
+        # One counter set per method symbol: a name defined twice is one method with two
+        # bodies, whose call ordinals, value ids and returns continue across both.
+        self._bodies: dict[str, Body] = {}
+        # The names each nested function or `lambda` captured, by the id of its node.
+        self._closures: dict[int, list[str]] = {}
+        # The module-level names of this file the body last wrote as a list, each with the
+        # elements it holds at the line being read, where the body has written it in order;
+        # None where it has no one value (`in_order`).
+        self._lists: dict[str, list[CallArgument] | None] = {}
+        # The parts of an augmented element store's target, already read, by node id: the store
+        # takes the object and the index its read took (`_augmented`).
+        self._read_once: dict[int, CallArgument] = {}
+        # Whether the names the module's star imports bind are written (`_starred_variables`).
+        self._stars_written = False
+        # The arms of an `if` whose star imports are written (`ProjectNames.star_arms`).
+        self._arms_written: set[int] = set()
+        # The module-level names some statement binds to a value that is not read as a write
+        # (a loop, an import, `global`): their writes are not all known, so they have no type.
+        self._rebound = rebound
+        # The type of each module-level name, a class or a callable, by every write to it in
+        # this file, as the previous reading of the file found them (`structure.file_facts`).
+        # None on a first reading, which answers from the writes read so far and is kept only
+        # where every answer it gave is the one all the file's writes give.
+        self._module_types = module_types
+        # Each module-level name's writes in this reading: the type of each value, None where
+        # it is not known.
+        self._module_writes: dict[str, list[ModuleType | None]] = {}
+        # Each module-level name this reading asked about, with every answer it gave.
+        self.consulted: dict[str, list[ModuleType | None]] = {}
+        # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id.
+        self.never_runs: set[int] = set()
+        # What each test read (`_tested`), by the id of its node.
+        self._tests: dict[int, tuple[CallArgument | None, GuardWhen | None]] = {}
+        # Each comparison whose read carries `compared_with`, to that read's ordinal.
+        self._compared: dict[int, int] = {}
+        # Set while a guard's dotted reads are typed again (`_fields`): reading them writes no
+        # call.
+        self._rereading = False
+        # The return type each function and method of this file declares, by bare descriptor,
+        # type variables kept (`own_return_type`); a name defined twice with two different
+        # declared returns has none.
+        self.own_returns: dict[str, TypeRef] = {}
+        # The type each class of this file declares for an attribute in its body (`client:
+        # HttpClient`, PEP 526), by bare field symbol (`app/m/C#client.`).
+        self.own_fields: dict[str, TypeRef] = {}
+        # The type parameters, written bases and members of each class this file defines, and
+        # the lookup orders they and the libraries' classes give (`generic_classes.Hierarchy`).
+        self.local_classes: dict[str, ClassShape] = {}
+        self.declarations = Declarations(self)
+        self.hierarchy = Hierarchy(self.declarations.shape_or_none)
+        self._narrowing = Narrowing(
+            self._targets, self._is_self, lambda symbol: self.hierarchy.order(symbol)
+        )
 
     def body(self, caller: str) -> Body:
         return self._bodies.setdefault(caller, Body(caller))
 
-    # -- declarations, written by the subclass ----------------------------------------
-
-    def _class(self, node: ast.ClassDef, scope: Scope) -> None:
-        raise NotImplementedError
-
-    def _assignment(self, node: ast.Assign | ast.AnnAssign, scope: Scope) -> None:
-        raise NotImplementedError
-
-    def _method_field(self, node: ast.AnnAssign, scope: Scope) -> None:
-        raise NotImplementedError
-
     def full(self, descriptor: str) -> str:
-        raise NotImplementedError
-
-    def symbol(
-        self,
-        descriptor: str,
-        kind: ConstructKind,
-        enclosing: str | None,
-        start: int,
-        end: int,
-        *,
-        signature: Signature | None = None,
-        modifiers: dict[str, bool] | None = None,
-        type_parameters: list[TypeParameter] | None = None,
-    ) -> None:
-        raise NotImplementedError
+        return self.context.prefix + descriptor
 
     # -- function bodies ---------------------------------------------------------------
 
@@ -696,12 +678,12 @@ class BodyReader:
         if not raises_nothing(node):
             scope.flow.statement()
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            self.functions.function(node, scope)
+            self.declarations.functions.function(node, scope)
         elif isinstance(node, ast.ClassDef):
-            self._class(node, scope)
+            self.declarations.class_(node, scope)
         elif isinstance(node, ast.Assign | ast.AnnAssign):
             if frame is None:
-                self._assignment(node, scope)
+                self.declarations.assignment(node, scope)
             elif node.value is not None:
                 value = self.value(node.value, scope)
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -710,7 +692,7 @@ class BodyReader:
                     if isinstance(node.value, _MUTABLE) and isinstance(target, ast.Name):
                         frame.mutable.add(target.id)
             if frame is not None and isinstance(node, ast.AnnAssign):
-                self._method_field(node, scope)
+                self.declarations.method_field(node, scope)
             if only_a_call(node):
                 scope.flow.quiet()
         elif isinstance(node, ast.AugAssign):
@@ -916,7 +898,7 @@ class BodyReader:
             descriptor = f"{scope.owner}{name}."
             if descriptor not in scope.fields:
                 scope.fields.add(descriptor)
-                self.symbol(
+                self.declarations.symbol(
                     descriptor,
                     ConstructKind.FIELD,
                     scope.owner,
@@ -979,7 +961,7 @@ class BodyReader:
         descriptor = f"{scope.owner}{name}."
         if descriptor not in scope.fields:
             scope.fields.add(descriptor)
-            self.symbol(
+            self.declarations.symbol(
                 descriptor,
                 ConstructKind.FIELD,
                 scope.owner,
@@ -2575,13 +2557,15 @@ class BodyReader:
         scope.body.lambdas += 1
         descriptor = method_descriptor(scope.owner, name, PY_SIGNATURE)
         self.method_known(descriptor, scope.owner, name)
-        self.symbol(
+        self.declarations.symbol(
             descriptor,
             ConstructKind.METHOD,
             scope.owner,
             node.lineno,
             node.end_lineno or node.lineno,
-            signature=self.functions.signature(node, scope.types, skip_first=False, values=values),
+            signature=self.declarations.functions.signature(
+                node, scope.types, skip_first=False, values=values
+            ),
             modifiers={"abstract": False, "static": True, "varargs": node.args.vararg is not None},
         )
         made = self.closure(node, descriptor, scope)
@@ -3251,25 +3235,6 @@ def _call_gives(
         if parameter.symbol == result:
             return type_of(argument, scope)
     return None
-
-
-def dict_construction(node: ast.expr | None) -> ast.expr | None:
-    """A dict display whose every key is text, `{"a": x}`, as the `dict(a=x)` it builds (task
-    9c): the same object, written as a call a reader of call arguments reads. Any other value
-    as it is."""
-    if not isinstance(node, ast.Dict) or not node.keys:
-        return node
-    if not all(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys):
-        return node
-    call = ast.Call(
-        func=ast.Name(id="dict", ctx=ast.Load()),
-        args=[],
-        keywords=[
-            ast.keyword(arg=key.value, value=value)  # type: ignore[union-attr]
-            for key, value in zip(node.keys, node.values, strict=True)
-        ],
-    )
-    return ast.fix_missing_locations(ast.copy_location(call, node))
 
 
 def _split(target: Target) -> tuple[str, str]:

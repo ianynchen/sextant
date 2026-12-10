@@ -126,8 +126,8 @@ def classes_of_union(typed: TypeRef | None) -> tuple[str, ...] | None:
 
 
 class Narrowing:
-    """The narrowing `calls.BodyReader` holds. The reader answers what a name targets, whether
-    it is the receiver, and a class's lookup order (its `Hierarchy` changes per file)."""
+    """The narrowing `body_reader.BodyReader` holds. The reader answers what a name targets,
+    whether it is the receiver, and a class's lookup order (its `Hierarchy` changes per file)."""
 
     def __init__(
         self,
