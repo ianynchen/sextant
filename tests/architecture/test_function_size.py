@@ -43,7 +43,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/engines/fluent/entry_points.py::_run_entry_points": 107,
     "src/sextant/application/resolve/receiver_binding.py::_with_new_callers": 106,
     "src/sextant/application/resolve/engines/fluent/parameters.py::_row_parameters": 105,
-    "src/sextant/application/resolve/engines/supertype_derived/engine.py::_matches": 105,
+    "src/sextant/application/resolve/engines/supertype_derived/matching.py::_matches": 105,
     "src/sextant/application/resolve/values/stated.py::StatedValues._stated_on_ancestor": 104,
     "src/sextant/application/resolve/engines/fluent/catalog_words.py::_class_dispatch": 103,
     "src/sextant/ingress/extract/python/libraries.py::Libraries._class_bodies": 102,
