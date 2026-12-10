@@ -131,7 +131,7 @@ class _Writer(BodyReader):
         rebound: set[str],
         module_types: dict[str, ModuleType] | None,
     ) -> None:
-        self._context = context
+        self.context = context
         self.facts: list[Fact] = []
         self.not_read: list[str] = []
         self._methods = {}
@@ -145,65 +145,65 @@ class _Writer(BodyReader):
         self._module_types = module_types
         self._module_writes = {}
         self.consulted = {}
-        self._local_classes = {}
-        self._hierarchy = Hierarchy(self._shape_or_none)
+        self.local_classes = {}
+        self.hierarchy = Hierarchy(self._shape_or_none)
         self._narrowing = Narrowing(
-            self._targets, self._is_self, lambda symbol: self._hierarchy.order(symbol)
+            self._targets, self._is_self, lambda symbol: self.hierarchy.order(symbol)
         )
         # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id,
         # and the fields only such a statement declared, to the index of their fact.
-        self._never_runs: set[int] = set()
+        self.never_runs: set[int] = set()
         self._tests = {}
         self._compared = {}
         self._dead_fields: dict[str, int] = {}
-        self._own_returns = {}
-        self._own_fields = {}
+        self.own_returns = {}
+        self.own_fields = {}
         # The attributes a method declares (`self.client: HttpClient = ...`) whose field
         # symbol is written.
         self._method_fields: set[str] = set()
 
-    def _full(self, descriptor: str) -> str:
-        return self._context.prefix + descriptor
+    def full(self, descriptor: str) -> str:
+        return self.context.prefix + descriptor
 
     # -- types -------------------------------------------------------------------------
 
     def module(self, tree: ast.Module, last_line: int) -> None:
-        here = self._context.here
+        here = self.context.here
         owner = f"{here}#"
         names = bind_names(
-            tree.body, here, is_package=self._context.is_package, index=self._context.index
+            tree.body, here, is_package=self.context.is_package, index=self.context.index
         )
-        types = TypeScope(names=names, here=here, index=self._context.index)
-        self._local_classes = class_shapes(tree.body, here, names, types)
-        self._own_returns, self._own_fields = declared_types(
-            tree.body, here, types, is_package=self._context.is_package, index=self._context.index
+        types = TypeScope(names=names, here=here, index=self.context.index)
+        self.local_classes = class_shapes(tree.body, here, names, types)
+        self.own_returns, self.own_fields = declared_types(
+            tree.body, here, types, is_package=self.context.is_package, index=self.context.index
         )
-        libraries = self._context.index.libraries
-        self._hierarchy = Hierarchy(
+        libraries = self.context.index.libraries
+        self.hierarchy = Hierarchy(
             self._shape_or_none,
             None if libraries is None else libraries.hierarchy,
-            _ModuleClasses(self._local_classes, self._context.index.headers),
+            _ModuleClasses(self.local_classes, self.context.index.headers),
         )
         self._symbol(owner, ConstructKind.MODULE, None, 1, last_line)
         clinit = self._clinit(owner, 1, last_line)
-        scope = Scope(owner, types, self._body(clinit))
-        self._statements(tree.body, scope)
-        self._positions(scope)
+        scope = Scope(owner, types, self.body(clinit))
+        self.statements(tree.body, scope)
+        self.positions(scope)
 
     def _generic_parameters(self, owner: str) -> list[TypeParameter]:
         """A class's type parameters where it declares them without PEP 695's list: its
         `Generic[...]` or `Protocol[...]` list, else the type variables of its written bases
         in order, by the typing specification (`class_shape`). Each by name: a variable
         declared by `TypeVar(...)` elsewhere has a bound this file does not read."""
-        shape = self._local_classes.get(owner)
+        shape = self.local_classes.get(owner)
         return [] if shape is None else [TypeParameter(name=name) for name in shape.parameters]
 
     def _shape_or_none(self, symbol: str) -> ClassShape | None:
-        found = self._local_classes.get(symbol)
-        headers = self._context.index.headers
+        found = self.local_classes.get(symbol)
+        headers = self.context.index.headers
         if found is None and headers is not None:
             found = headers.shape_of(symbol)
-        libraries = self._context.index.libraries
+        libraries = self.context.index.libraries
         if found is None and libraries is not None:
             found = libraries.shape_of(symbol)
         return found
@@ -218,7 +218,7 @@ class _Writer(BodyReader):
             end,
             modifiers={"abstract": False, "static": True, "varargs": False},
         )
-        return self._full(descriptor)
+        return self.full(descriptor)
 
     def _class(self, node: ast.ClassDef, scope: Scope) -> None:
         """A class. One defined inside a function is named after the function that holds
@@ -227,7 +227,7 @@ class _Writer(BodyReader):
         if scope.frame is not None:
             base = f"{base}.{scope.frame.prefix}" if base else scope.frame.prefix
         path = f"{base}.{node.name}" if base else node.name
-        owner = type_symbol(Target(self._context.here, path))
+        owner = type_symbol(Target(self.context.here, path))
         generic = scope.types.with_type_parameters(node.type_params)
         unread = len(self.not_read)
         written, parents_unread, line = parents(node, generic)
@@ -250,25 +250,25 @@ class _Writer(BodyReader):
             next((typed for typed in subscripted if typed.symbol == parent), None)
             for parent in written
         ]
-        callees = self._decorators(node, scope)
+        callees = self.decorators(node, scope)
         # The bases and the class keywords are read where the class is defined.
         for written_base in node.bases:
-            self._type_form(written_base, scope)
+            self.type_form(written_base, scope)
         keywords: list[CallArgument] = []
         for keyword in node.keywords:
-            value = self._value(keyword.value, scope)
+            value = self.value(keyword.value, scope)
             if keyword.arg != "metaclass":
                 keywords.append(value.model_copy(update={"keyword": keyword.arg or "**"}))
         self.facts.append(
             SymbolFact(
-                document_id=self._context.document_id,
-                symbol=self._full(owner),
+                document_id=self.context.document_id,
+                symbol=self.full(owner),
                 construct_kind=kind,
-                enclosing=self._full(scope.owner),
+                enclosing=self.full(scope.owner),
                 line_start=node.lineno,
                 line_end=node.end_lineno or node.lineno,
-                superclass=self._full(written[0]) if written else None,
-                interfaces=[self._full(parent) for parent in written[1:]],
+                superclass=self.full(written[0]) if written else None,
+                interfaces=[self.full(parent) for parent in written[1:]],
                 parents_unread=parents_unread,
                 type_parameters=type_parameters(node.type_params, generic)
                 or self._generic_parameters(owner),
@@ -284,9 +284,9 @@ class _Writer(BodyReader):
         )
         class_names = bind_names(
             node.body,
-            self._context.here,
-            is_package=self._context.is_package,
-            index=self._context.index,
+            self.context.here,
+            is_package=self.context.is_package,
+            index=self.context.index,
             owner=path,
         )
         types = replace(generic, class_names=class_names, self_type=owner)
@@ -294,7 +294,7 @@ class _Writer(BodyReader):
         body = Scope(
             owner,
             types,
-            self._body(clinit),
+            self.body(clinit),
             path,
             protocol=kind == ConstructKind.PROTOCOL,
             # `class C(TypedDict, total=False)`: the keys it declares may be left out.
@@ -310,12 +310,12 @@ class _Writer(BodyReader):
             if written
             else (None if len(self.not_read) > unread else type_symbol(Target(BUILTINS, "object"))),
         )
-        self._statements(node.body, body)
-        self._positions(body)
-        applied = self._apply(callees, CallArgument(kind="class", symbol=owner), scope)
-        self._bind_nested(node.name, applied, scope)
+        self.statements(node.body, body)
+        self.positions(body)
+        applied = self.apply(callees, CallArgument(kind="class", symbol=owner), scope)
+        self.bind_nested(node.name, applied, scope)
         if scope.frame is None and scope.class_path is None:
-            self._module_write(node.name, applied, scope)
+            self.module_write(node.name, applied, scope)
 
     # -- module and class names ----------------------------------------------------------
 
@@ -326,7 +326,7 @@ class _Writer(BodyReader):
             # A class body's dict display with text keys is the `dict(key=...)` it builds
             # (task 9c): written so, a reader of a class's configuration reads it as a call.
             held = dict_construction(held)
-        value = None if held is None else self._value(held, scope)
+        value = None if held is None else self.value(held, scope)
         written = None
         instance = False
         annotated = None
@@ -338,21 +338,21 @@ class _Writer(BodyReader):
                 # A class body evaluates a field's annotation after its value (PEP 526), so
                 # an `Annotated[T, Field(...)]`'s calls are the class body's; the field keeps
                 # the annotation's value where it is not a plain type, as a parameter does.
-                annotated = self._annotation_value(node.annotation, scope)
+                annotated = self.annotation_value(node.annotation, scope)
                 optional_key = is_not_required(node.annotation, scope.types, total=scope.total)
         for target in targets:
             if value is not None and isinstance(target, ast.Attribute | ast.Subscript):
-                self._store(target, value, scope)
+                self.store(target, value, scope)
                 continue
             named = target if isinstance(target, ast.Name) else None
             if value is not None:
                 # An element or an attribute inside an unpacking takes a part of the value
                 # this scanner does not split, stored as a target of its own is (OI-515).
                 for part in _parts_stored(target):
-                    self._store(part, CallArgument(kind="unresolved"), scope)
+                    self.store(part, CallArgument(kind="unresolved"), scope)
             for name in names(target):
                 descriptor = f"{scope.owner}{name}."
-                dead = id(node) in self._never_runs
+                dead = id(node) in self.never_runs
                 if descriptor in self._dead_fields and not dead:
                     # Declared again where the code runs: a field after all.
                     at = self._dead_fields.pop(descriptor)
@@ -390,7 +390,7 @@ class _Writer(BodyReader):
                 if value is None:
                     continue
                 if scope.class_path is None:
-                    self._module_write(
+                    self.module_write(
                         name, value if named is not None else CallArgument(kind="unresolved"), scope
                     )
                 for arm, guards in arms(
@@ -398,14 +398,14 @@ class _Writer(BodyReader):
                 ):
                     self.facts.append(
                         FieldWriteFact(
-                            document_id=self._context.document_id,
+                            document_id=self.context.document_id,
                             field=descriptor,
                             # One name takes the value; a name inside an unpacking takes a
                             # part of it this scanner does not split.
-                            value=self._in_order(descriptor, arm, scope),
+                            value=self.in_order(descriptor, arm, scope),
                             written_by=scope.body.caller,
                             guards=list(guards) or None,
-                            replaceable=self._replaceable(descriptor),
+                            replaceable=self.replaceable(descriptor),
                         )
                     )
 
@@ -426,11 +426,11 @@ class _Writer(BodyReader):
         written = written_type(node.annotation, scope.types)
         name = target.attr
         descriptor = f"{scope.owner}{name}."
-        shape = self._local_classes.get(scope.owner)
+        shape = self.local_classes.get(scope.owner)
         if (
             written is None
             or descriptor in self._method_fields
-            or self._own_fields.get(descriptor) is None
+            or self.own_fields.get(descriptor) is None
             or (shape is not None and name in shape.members)
         ):
             return
@@ -439,7 +439,7 @@ class _Writer(BodyReader):
             descriptor,
             ConstructKind.FIELD,
             # Declared in the method, not in the type's body (ruling R27): no wire field.
-            scope.body.caller.removeprefix(self._context.prefix),
+            scope.body.caller.removeprefix(self.context.prefix),
             node.lineno,
             node.end_lineno or node.lineno,
             signature=Signature(returns=wire_projected(written, scope.types)),
@@ -452,7 +452,7 @@ class _Writer(BodyReader):
         nested = scope.frame is not None
         in_class = scope.class_path is not None and not nested
         decorators = [
-            binds_as(target, self._context.index)
+            binds_as(target, self.context.index)
             for decorator in node.decorator_list
             for target in scope.types.lookup(decorator)
         ]
@@ -465,29 +465,29 @@ class _Writer(BodyReader):
         name = node.name
         kind = ConstructKind.METHOD
         if nested:
-            name = self._nested_name(node, scope)
+            name = self.nested_name(node, scope)
         elif in_class and name == "__init__":
             name, kind = INIT, ConstructKind.CONSTRUCTOR
         elif in_class and is_setter(node):
             name = name + SETTER_SUFFIX
         descriptor = method_descriptor(scope.owner, name, PY_SIGNATURE)
-        callees = self._decorators(node, scope)
+        callees = self.decorators(node, scope)
         # The defaults, then the annotations that are not a plain type, are read where the
         # function is defined, before it is decorated.
-        values = self._parameter_values(node.args, scope)
+        values = self.parameter_values(node.args, scope)
         if nested:
-            self._method_known(descriptor, scope.owner, name)
-        made_function = self._closure(node, descriptor, scope)
+            self.method_known(descriptor, scope.owner, name)
+        made_function = self.closure(node, descriptor, scope)
         generic = scope.types.with_type_parameters(node.type_params)
         written = None if node.returns is None else own_return_type(node.returns, generic)
-        applied = self._apply(callees, made_function, scope, function_type(written))
-        self._bind_nested(node.name, applied, scope)
-        if not nested and holds_decorated_value(node, scope.types.lookup, self._context.index):
+        applied = self.apply(callees, made_function, scope, function_type(written))
+        self.bind_nested(node.name, applied, scope)
+        if not nested and holds_decorated_value(node, scope.types.lookup, self.context.index):
             # `f = dec(f)` (design 2026-11-06-reading-decorators §3e): the name is a field of
             # the module or the class, written from the outermost decorator's result.
             self._decorated_name(node, applied, scope)
         if not nested and not in_class:
-            self._module_write(node.name, applied, scope)
+            self.module_write(node.name, applied, scope)
         receiver_taken = in_class and not is_static
         self._symbol(
             descriptor,
@@ -509,7 +509,7 @@ class _Writer(BodyReader):
             },
         )
         # A method's body reads the module's names, not its class body's.
-        self._read_function(
+        self.read_function(
             node,
             descriptor,
             scope,
@@ -543,12 +543,12 @@ class _Writer(BodyReader):
             )
         self.facts.append(
             FieldWriteFact(
-                document_id=self._context.document_id,
+                document_id=self.context.document_id,
                 field=descriptor,
                 value=applied,
                 written_by=scope.body.caller,
                 guards=list(scope.guards) or None,
-                replaceable=self._replaceable(descriptor),
+                replaceable=self.replaceable(descriptor),
             )
         )
 
@@ -626,10 +626,10 @@ class _Writer(BodyReader):
     ) -> None:
         self.facts.append(
             SymbolFact(
-                document_id=self._context.document_id,
-                symbol=self._full(descriptor),
+                document_id=self.context.document_id,
+                symbol=self.full(descriptor),
                 construct_kind=kind,
-                enclosing=None if enclosing is None else self._full(enclosing),
+                enclosing=None if enclosing is None else self.full(enclosing),
                 signature=signature,
                 line_start=start,
                 line_end=end,

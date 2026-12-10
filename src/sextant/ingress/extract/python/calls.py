@@ -37,7 +37,7 @@ class FileContext:
     prefix: str
     document_id: str
     # A type file (`.pyi`): its functions' `...` bodies are written types, never code that
-    # runs, so none of them returns `None` (fix round 2, `_read_function`).
+    # runs, so none of them returns `None` (fix round 2, `read_function`).
     stub: bool = False
 
 

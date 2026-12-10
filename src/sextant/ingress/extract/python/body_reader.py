@@ -243,10 +243,10 @@ class BodyReader:
     """Reads the statements and expressions of every body of one file. The declarations
     (symbols, signatures, class parents) are written by the subclass."""
 
-    _context: FileContext
+    context: FileContext
     facts: list[Fact]
     # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id.
-    _never_runs: set[int]
+    never_runs: set[int]
     # A nested function's or a lambda's bare descriptor, to its owner and name.
     _methods: dict[str, tuple[str, str]]
     # One counter set per method symbol: a name defined twice is one method with two
@@ -256,7 +256,7 @@ class BodyReader:
     _closures: dict[int, list[str]]
     # The module-level names of this file the body last wrote as a list, each with the
     # elements it holds at the line being read, where the body has written it in order;
-    # None where it has no one value (`_in_order`).
+    # None where it has no one value (`in_order`).
     _lists: dict[str, list[CallArgument] | None]
     # The parts of an augmented element store's target, already read, by node id: the store
     # takes the object and the index its read took (`_augmented`).
@@ -280,16 +280,16 @@ class BodyReader:
     consulted: dict[str, list["ModuleType | None"]]
     # The type parameters, written bases and members of each class this file defines, and
     # the lookup orders they and the libraries' classes give (`generic_classes.Hierarchy`).
-    _local_classes: dict[str, ClassShape]
-    _hierarchy: Hierarchy
+    local_classes: dict[str, ClassShape]
+    hierarchy: Hierarchy
     _narrowing: Narrowing
     # The return type each function and method of this file declares, by bare descriptor,
     # type variables kept (`own_return_type`); a name defined twice with two different
     # declared returns has none.
-    _own_returns: dict[str, TypeRef]
+    own_returns: dict[str, TypeRef]
     # The type each class of this file declares for an attribute in its body (`client:
     # HttpClient`, PEP 526), by bare field symbol (`app/m/C#client.`).
-    _own_fields: dict[str, TypeRef]
+    own_fields: dict[str, TypeRef]
     # Set while a guard's dotted reads are typed again (`_fields`): reading them writes no call.
     _rereading: bool = False
     # What each test read (`_tested`), by the id of its node.
@@ -297,7 +297,7 @@ class BodyReader:
     # Each comparison whose read carries `compared_with`, to that read's ordinal.
     _compared: dict[int, int]
 
-    def _body(self, caller: str) -> Body:
+    def body(self, caller: str) -> Body:
         return self._bodies.setdefault(caller, Body(caller))
 
     # -- declarations, written by the subclass ----------------------------------------
@@ -314,7 +314,7 @@ class BodyReader:
     def _method_field(self, node: ast.AnnAssign, scope: Scope) -> None:
         raise NotImplementedError
 
-    def _full(self, descriptor: str) -> str:
+    def full(self, descriptor: str) -> str:
         raise NotImplementedError
 
     def _signature(
@@ -342,7 +342,7 @@ class BodyReader:
 
     # -- function bodies ---------------------------------------------------------------
 
-    def _read_function(
+    def read_function(
         self,
         node: ast.FunctionDef | ast.AsyncFunctionDef,
         descriptor: str,
@@ -364,23 +364,23 @@ class BodyReader:
         inner = Scope(
             owner=scope.owner,
             types=types,
-            body=self._body(self._full(descriptor)),
+            body=self.body(self.full(descriptor)),
             class_path=scope.class_path,
             frame=frame,
             super_owner=scope.super_owner if receiver_taken else None,
         )
-        self._statements(node.body, inner)
+        self.statements(node.body, inner)
         if frame.generator:
             self._return(UNKNOWN, inner)
-        elif self._context.stub and is_stub_body(node.body):
+        elif self.context.stub and is_stub_body(node.body):
             # A type file's `...` body never runs, so it hands back no `None` (fix round 2): what
             # it gives is not written here, and the function's written return answers for it.
             self._return(UNKNOWN, inner)
         elif falls_through(node.body):
             self._return(CallArgument(kind="null"), inner)
-        self._positions(inner)
+        self.positions(inner)
 
-    def _positions(self, scope: Scope) -> None:
+    def positions(self, scope: Scope) -> None:
         """Each call of the body read, with its place in the body's control flow."""
         for index, fields in scope.flow.positions():
             self.facts[index] = self.facts[index].model_copy(update=fields)
@@ -447,10 +447,10 @@ class BodyReader:
     def _import_bindings(self, body: list[ast.stmt], own: list[ast.AST]) -> dict[str, Binding]:
         if not any(isinstance(node, ast.Import | ast.ImportFrom) for node in own):
             return {}
-        context = self._context
+        context = self.context
         return bind_names(body, context.here, is_package=context.is_package, index=context.index)
 
-    def _closure(
+    def closure(
         self,
         node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda,
         descriptor: str,
@@ -520,26 +520,26 @@ class BodyReader:
         names = self._closures.get(id(node), [])
         frame.captured = {name: frame.parameter_count + at for at, name in enumerate(names)}
 
-    def _nested_name(self, node: ast.FunctionDef | ast.AsyncFunctionDef, scope: Scope) -> str:
+    def nested_name(self, node: ast.FunctionDef | ast.AsyncFunctionDef, scope: Scope) -> str:
         """A function defined inside a function is a method of the same owner, named
         after the function that holds it (`outer$inner`), as kotlinc names a local
         function."""
         assert scope.frame is not None
         return f"{scope.frame.prefix}${node.name}"
 
-    def _bind_nested(self, name: str, value: CallArgument, scope: Scope) -> None:
+    def bind_nested(self, name: str, value: CallArgument, scope: Scope) -> None:
         """A `def` or `class` inside a function binds its name there."""
         if scope.frame is not None:
-            self._store(ast.Name(id=name, ctx=ast.Store()), value, scope)
+            self.store(ast.Name(id=name, ctx=ast.Store()), value, scope)
 
-    def _method_known(self, descriptor: str, owner: str, name: str) -> None:
+    def method_known(self, descriptor: str, owner: str, name: str) -> None:
         self._methods[descriptor] = (owner, name)
 
     def _return(self, value: CallArgument, scope: Scope, yielded: bool = False) -> None:
         for arm, guards in arms(value, scope.guards):
             self.facts.append(
                 MethodReturnFact(
-                    document_id=self._context.document_id,
+                    document_id=self.context.document_id,
                     method=scope.body.caller,
                     ordinal=scope.body.returns,
                     value=arm,
@@ -566,7 +566,7 @@ class BodyReader:
                 return False
         return None
 
-    def _statements(self, body: Iterable[ast.stmt], scope: Scope) -> None:
+    def statements(self, body: Iterable[ast.stmt], scope: Scope) -> None:
         held = scope.guards
         for node in body:
             self._statement(node, scope)
@@ -647,7 +647,7 @@ class BodyReader:
         if _is_dotted(operand):
             self._rereading, held = True, self._rereading
             try:
-                value = self._value(operand, scope)
+                value = self.value(operand, scope)
             finally:
                 self._rereading = held
             if value.kind != UNKNOWN.kind:
@@ -657,7 +657,7 @@ class BodyReader:
 
     def _fields(self, reads: list[str], scope: Scope) -> dict[str, str]:
         """Each dotted read of a test that is a read of a field, to that field's symbol, as the
-        same text would be as a call argument (`_value`, R23; ruling R27). A read it cannot type
+        same text would be as a call argument (`value`, R23; ruling R27). A read it cannot type
         is left out. A dotted name holds no call, so reading it writes none."""
         found: dict[str, str] = {}
         self._rereading = True
@@ -665,7 +665,7 @@ class BodyReader:
             for text in reads:
                 node = ast.parse(text, mode="eval").body
                 if isinstance(node, ast.Attribute):
-                    value = self._value(node, scope)
+                    value = self.value(node, scope)
                     if value.kind == "field" and value.symbol:
                         found[text] = value.symbol
         finally:
@@ -681,7 +681,7 @@ class BodyReader:
         if not isinstance(node, ast.If):
             return None
         body, orelse = falls_through(node.body), falls_through(node.orelse)
-        if body == orelse or live_arm(node, self._context.index, self._context.here) is not None:
+        if body == orelse or live_arm(node, self.context.index, self.context.here) is not None:
             return None
         if always_raises(node.orelse if body else node.body):
             return None
@@ -712,10 +712,10 @@ class BodyReader:
             if frame is None:
                 self._assignment(node, scope)
             elif node.value is not None:
-                value = self._value(node.value, scope)
+                value = self.value(node.value, scope)
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                 for target in targets:
-                    self._store(target, value, scope)
+                    self.store(target, value, scope)
                     if isinstance(node.value, _MUTABLE) and isinstance(target, ast.Name):
                         frame.mutable.add(target.id)
             if frame is not None and isinstance(node, ast.AnnAssign):
@@ -725,12 +725,12 @@ class BodyReader:
         elif isinstance(node, ast.AugAssign):
             self._augmented(node, scope)
         elif isinstance(node, ast.Expr):
-            self._value(node.value, scope)
+            self.value(node.value, scope)
             if only_a_call(node):
                 scope.flow.quiet()
         elif isinstance(node, ast.Return):
             value = (
-                CallArgument(kind="null") if node.value is None else self._value(node.value, scope)
+                CallArgument(kind="null") if node.value is None else self.value(node.value, scope)
             )
             if frame is not None and not frame.generator:
                 self._return(value, scope)
@@ -744,8 +744,8 @@ class BodyReader:
                 taken.append(dict(frame.values))
             scope.flow.jump("break" if isinstance(node, ast.Break) else "continue")
         elif isinstance(node, ast.If):
-            self._value(node.test, scope)
-            live = live_arm(node, self._context.index, self._context.here)
+            self.value(node.test, scope)
+            live = live_arm(node, self.context.index, self.context.here)
             runs = (
                 self._runs(node.test, scope)
                 if scope.class_path is not None and frame is None
@@ -758,7 +758,7 @@ class BodyReader:
                 dead_arm = node.orelse if runs else node.body
                 for dead in ast.walk(ast.Module(body=dead_arm, type_ignores=[])):
                     if isinstance(dead, ast.stmt):
-                        self._never_runs.add(id(dead))
+                        self.never_runs.add(id(dead))
             if live is not None:
                 # A library read for a known Python runs one arm of a version test.
                 self._branches([live], scope)
@@ -788,12 +788,12 @@ class BodyReader:
             before = self._protect(scope)
             fields_before = {} if frame is None else dict(frame.fields)
             for item in node.items:
-                manager = self._value(item.context_expr, scope)
+                manager = self.value(item.context_expr, scope)
                 entered = self._invoke(self._on_value(manager, enter, scope), [], scope)
                 if item.optional_vars is not None:
-                    self._store(item.optional_vars, entered, scope)
+                    self.store(item.optional_vars, entered, scope)
                 managers.append(scope.flow.with_block())
-            self._statements(node.body, scope)
+            self.statements(node.body, scope)
             # A manager may swallow what the block raised, and the code after the block
             # then runs with any value the block gave a name before it raised.
             swallowed = self._raised(before, scope)
@@ -806,7 +806,7 @@ class BodyReader:
         elif isinstance(node, ast.Try | ast.TryStar):
             self._try(node, scope)
         elif isinstance(node, ast.Match):
-            subject = self._value(node.subject, scope)
+            subject = self.value(node.subject, scope)
             # A case's guard runs where its pattern matched; where the pattern or the guard
             # fails, the next case is tried. The names a pattern captures are written where
             # it matched, so its guard and its body read them.
@@ -819,7 +819,7 @@ class BodyReader:
                 if case.guard is not None:
                     held = None if frame is None else dict(frame.values)
                     self._capture(captured, scope)
-                    self._value(case.guard, scope)
+                    self.value(case.guard, scope)
                     if frame is not None and held is not None:
                         frame.values = held
                 starts.append(flow.here())
@@ -839,15 +839,15 @@ class BodyReader:
         elif isinstance(node, ast.Raise):
             for part in (node.exc, node.cause):
                 if part is not None:
-                    self._value(part, scope)
+                    self.value(part, scope)
             scope.flow.raises()
         elif isinstance(node, ast.Assert):
             # `python -O` drops it; else a false test raises.
             skipped = scope.flow.here()
-            self._value(node.test, scope)
+            self.value(node.test, scope)
             passed = scope.flow.here()
             if node.msg is not None:
-                self._value(node.msg, scope)
+                self.value(node.msg, scope)
             scope.flow.raises()
             scope.flow.join([skipped, passed])
             # Past it the test held (`if not t: raise`); `python -O` drops only the check.
@@ -864,7 +864,7 @@ class BodyReader:
                 if isinstance(target, ast.Subscript):
                     self._subscript(target, scope, _DELITEM)
                 else:
-                    self._store(target, UNKNOWN, scope)
+                    self.store(target, UNKNOWN, scope)
         elif isinstance(node, ast.Import | ast.ImportFrom):
             self._import(node, scope)
 
@@ -881,13 +881,13 @@ class BodyReader:
             )
             parts = [target.value, *(b for b in bounds if b is not None)]
         for piece in parts:
-            self._read_once[id(piece)] = self._value(piece, scope)
+            self._read_once[id(piece)] = self.value(piece, scope)
         loaded = _as_load(target)
-        value = self._value(ast.BinOp(left=loaded, op=node.op, right=node.value), scope)
+        value = self.value(ast.BinOp(left=loaded, op=node.op, right=node.value), scope)
         if scope.frame is None and isinstance(target, ast.Name):
             self._write_field(f"{scope.owner}{target.id}.", value, scope)
         else:
-            self._store(target, value, scope, evaluate=False)
+            self.store(target, value, scope, evaluate=False)
         for piece in parts:
             self._read_once.pop(id(piece), None)
 
@@ -898,7 +898,7 @@ class BodyReader:
         call on it names the field as its receiver and the resolver follows each write. So is
         a module-level import of one variable another file of the module defines (`from
         app.other import urlpatterns`): the name is that value, written once (ruling R9)."""
-        context = self._context
+        context = self.context
         bound = bind_names([node], context.here, is_package=context.is_package, index=context.index)
         if scope.frame is not None:
             for name, binding in bound.items():
@@ -941,12 +941,12 @@ class BodyReader:
         value, written once, for every name the module's read stars take and no statement of
         its own binds (`ProjectHeaders.starred_names`; the last star that takes a name gives
         it, `member`). Written at the first star no test is over, for every such star."""
-        headers = self._context.index.headers
-        here = self._context.here
+        headers = self.context.index.headers
+        here = self.context.here
         if headers is not None and scope.guards and isinstance(node, ast.ImportFrom):
             # A star in an arm of an `if` is a write under the arm's test of each variable
             # it gives (zulip's `configured_settings`), written once for the arm.
-            base = star_base(node, here, is_package=self._context.is_package)
+            base = star_base(node, here, is_package=self.context.is_package)
             arms = headers.star_arms(here)
             arm = next(
                 (
@@ -1002,7 +1002,7 @@ class BodyReader:
         """Whether one import target is a variable another file of this module defines."""
         if len(targets) != 1:
             return False
-        index, target = self._context.index, targets[0]
+        index, target = self.context.index, targets[0]
         return (
             target.member is not None
             and index.headers is not None
@@ -1048,7 +1048,7 @@ class BodyReader:
                 flow.at(start)
                 enter(position)
                 self._capture(captured, scope)
-                self._statements(body, scope)
+                self.statements(body, scope)
                 points.append(flow.here())
             scope.guards = outside
             flow.join(points)
@@ -1074,7 +1074,7 @@ class BodyReader:
                     frame.values[name] = narrowed(held, typed)
                     typed_names.append((name, frame.values[name], held))
             self._capture(captured, scope)
-            self._statements(body, scope)
+            self.statements(body, scope)
             points.append(flow.here())
             if flow.here() is not None:
                 ends.append(frame.values)
@@ -1104,7 +1104,7 @@ class BodyReader:
     def _capture(self, captured: list[tuple[str, CallArgument]], scope: Scope) -> None:
         """Write each name a `match` pattern captured."""
         for name, value in captured:
-            self._store(ast.Name(id=name, ctx=ast.Store()), value, scope)
+            self.store(ast.Name(id=name, ctx=ast.Store()), value, scope)
 
     def _loop(
         self,
@@ -1139,18 +1139,18 @@ class BodyReader:
             fields_before = dict(frame.fields)
         loop = flow.loop()
         if test is not None:
-            self._value(test, scope)
+            self.value(test, scope)
         element = UNKNOWN if iterator is None else self._step(iterator, scope, asynchronous)
         flow.loop_tested(loop, endless=isinstance(test, ast.Constant) and bool(test.value))
         if target is not None:
-            self._store(target, element, scope)
-        self._statements(body, scope)
+            self.store(target, element, scope)
+        self.statements(body, scope)
         if frame is not None:
             frame.jumps.pop()
             ended = [frame.values] if flow.here() is not None else []
             frame.values = join([before, *jumps.continues, *ended])
         flow.loop_body_end(loop)
-        self._statements(orelse, scope)
+        self.statements(orelse, scope)
         if frame is not None:
             ended = [frame.values] if flow.here() is not None else []
             if jumps.breaks or ended:
@@ -1165,11 +1165,11 @@ class BodyReader:
         fields_before = {} if frame is None else dict(frame.fields)
         jumped = [(len(j.breaks), len(j.continues)) for j in frame.jumps] if frame else []
         attempt = flow.try_body(has_finally=bool(node.finalbody))
-        self._statements(node.body, scope)
+        self.statements(node.body, scope)
         # A handler starts from any point of the body.
         handled = self._raised(before, scope, keep=True)
         flow.try_else(attempt)
-        self._statements(node.orelse, scope)
+        self.statements(node.orelse, scope)
         flow.try_handlers(attempt)
         ends = [frame.values] if frame is not None and flow.here() is not None else []
         for handler in node.handlers:
@@ -1178,11 +1178,11 @@ class BodyReader:
                 frame.values = dict(handled)
                 frame.fields = kept(frame, fields_before)
             if handler.type is not None:
-                self._value(handler.type, scope)
+                self.value(handler.type, scope)
             flow.handler_matched(attempt, catches_all=handler.type is None)
             if handler.name is not None:
-                self._store(ast.Name(id=handler.name, ctx=ast.Store()), UNKNOWN, scope)
-            self._statements(handler.body, scope)
+                self.store(ast.Name(id=handler.name, ctx=ast.Store()), UNKNOWN, scope)
+            self.statements(handler.body, scope)
             if frame is not None and flow.here() is not None:
                 ends.append(frame.values)
             flow.handler_end(attempt)
@@ -1197,7 +1197,7 @@ class BodyReader:
             else:
                 frame.values = normal
         flow.try_finally(attempt)
-        self._statements(node.finalbody, scope)
+        self.statements(node.finalbody, scope)
         flow.try_end(attempt)
         if frame is not None and before is not None and node.finalbody:
             # After it, only the normal way out goes on; the names the `finally` sets have
@@ -1241,7 +1241,7 @@ class BodyReader:
             state[name] = one_of([before[name], *values] if name in before else values)
         return state
 
-    def _store(
+    def store(
         self, target: ast.expr, value: CallArgument, scope: Scope, *, evaluate: bool = True
     ) -> None:
         """Write `value` to `target`: a local name, a field, or a part this scanner does
@@ -1251,7 +1251,7 @@ class BodyReader:
             if frame is None:
                 return
             if target.id in frame.global_names:
-                self._write_field(f"{self._context.here}#{target.id}.", value, scope)
+                self._write_field(f"{self.context.here}#{target.id}.", value, scope)
                 return
             frame.local_names.add(target.id)
             frame.imported.pop(target.id, None)
@@ -1269,9 +1269,9 @@ class BodyReader:
             parts = _parts(value, target.elts, scope)
             for position, element in enumerate(target.elts):
                 piece = UNKNOWN if parts is None else part(parts[position])
-                self._store(element, piece, scope, evaluate=evaluate)
+                self.store(element, piece, scope, evaluate=evaluate)
         elif isinstance(target, ast.Starred):
-            self._store(target.value, UNKNOWN, scope, evaluate=evaluate)
+            self.store(target.value, UNKNOWN, scope, evaluate=evaluate)
         elif isinstance(target, ast.Attribute):
             if frame is not None and self._is_self(target.value, scope):
                 frame.fields.pop(target.attr, None)
@@ -1279,7 +1279,7 @@ class BodyReader:
             if written is not None:
                 self._write_field(written, value, scope)
             elif evaluate:
-                self._value(target.value, scope)
+                self.value(target.value, scope)
         elif isinstance(target, ast.Subscript):
             # `x[i] = v` is `x.__setitem__(i, v)`; after `x[i] += v`'s read, its object and
             # index are the ones that read took (`_augmented`).
@@ -1299,29 +1299,29 @@ class BodyReader:
 
     def _write_field(self, written: str, value: CallArgument, scope: Scope) -> None:
         for arm, guards in arms(value, scope.guards):
-            arm = self._in_order(written, arm, scope)
+            arm = self.in_order(written, arm, scope)
             parameter = arm.value if arm.kind == "parameter" else None
             self.facts.append(
                 FieldWriteFact(
-                    document_id=self._context.document_id,
+                    document_id=self.context.document_id,
                     field=written,
                     from_parameter=parameter if isinstance(parameter, int) else None,
                     value=None if isinstance(parameter, int) else arm,
                     written_by=scope.body.caller,
                     guards=list(guards) or None,
-                    replaceable=self._replaceable(written),
+                    replaceable=self.replaceable(written),
                 )
             )
 
-    def _replaceable(self, written: str) -> bool | None:
+    def replaceable(self, written: str) -> bool | None:
         """`field_write.replaceable` of a write to the field `written`: true for a name of a
         module that a star import of that module can replace (ruling R10 of 2026-11-25)."""
-        headers, owner = self._context.index.headers, owner_of(written)
+        headers, owner = self.context.index.headers, owner_of(written)
         if headers is None or owner is None:
             return None
         return headers.replaceable_field(owner, member_name(written)) or None
 
-    def _in_order(self, written: str, value: CallArgument, scope: Scope) -> CallArgument:
+    def in_order(self, written: str, value: CallArgument, scope: Scope) -> CallArgument:
         """A write to a module-level name, read in the order the body runs: the name is a
         list from here on where the value is a list (`_is_list`, `_added`), and is not where
         it is anything else, a tuple too. A list is written with each `*name` in it replaced
@@ -1366,7 +1366,7 @@ class BodyReader:
         ):
             return False
         symbol = f"{scope.owner}{func.value.id}."
-        added = self._value(node.args[0], scope)
+        added = self.value(node.args[0], scope)
         if func.attr == "append":
             new = [added]
         elif isinstance(node.args[0], ast.List) and added.kind == "array":
@@ -1381,13 +1381,13 @@ class BodyReader:
 
     # -- decorators ----------------------------------------------------------------------
 
-    def _decorators(
+    def decorators(
         self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, scope: Scope
     ) -> list[Callee]:
         """Python reads every decorator expression top to bottom before the definition."""
         return [self._decorator(decorator, scope) for decorator in node.decorator_list]
 
-    def _apply(
+    def apply(
         self,
         callees: list[Callee],
         decorated: CallArgument,
@@ -1406,7 +1406,7 @@ class BodyReader:
     def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:
         if isinstance(decorator, ast.Name | ast.Attribute):
             return self._callee(decorator, scope)
-        return self._on_value(self._value(decorator, scope), CALL, scope)
+        return self._on_value(self.value(decorator, scope), CALL, scope)
 
     # -- calls ---------------------------------------------------------------------------
 
@@ -1419,21 +1419,21 @@ class BodyReader:
         if self._names_a_new_type(node.func, scope) and len(node.args) == 1 and not node.keywords:
             # Calling a `NewType` hands its argument back (the typing specification): no call
             # runs that the facts could name, and the value is the argument.
-            return self._value(node.args[0], scope)
+            return self.value(node.args[0], scope)
         callee = self._callee(node.func, scope)
         positional = []
         types: list[TypeRef | None] = []
         type_at = _TYPE_ARGUMENTS.get((str(callee.target.owner), str(callee.target.name)))
         for position, argument in enumerate(node.args):
             if position == type_at:
-                positional.append(self._type_form(argument, scope))
+                positional.append(self.type_form(argument, scope))
                 types.append(class_object_form(argument, scope))
             elif isinstance(argument, ast.Starred):
                 # Unpacked into the positional arguments (D00 §5 `keyword: "*"`): how many it
                 # fills, and so where every later one lands, is not known. A name keeps its
                 # `field` or its `parameter` (which value is unpacked, ruling R9); anything
                 # else is `unresolved`.
-                unpacked = self._value(argument.value, scope)
+                unpacked = self.value(argument.value, scope)
                 positional.append(
                     (unpacked if unpacked.kind in ("field", "parameter") else UNKNOWN).model_copy(
                         update={"keyword": UNPACKED_POSITIONAL}
@@ -1441,11 +1441,11 @@ class BodyReader:
                 )
                 types.append(None)
             else:
-                positional.append(self._value(argument, scope))
+                positional.append(self.value(argument, scope))
                 types.append(self._typed(argument, positional[-1], scope))
         keywords = []
         for keyword in node.keywords:
-            keywords.append((keyword.arg, self._value(keyword.value, scope)))
+            keywords.append((keyword.arg, self.value(keyword.value, scope)))
             types.append(self._typed(keyword.value, keywords[-1][1], scope))
         return self._invoke(
             callee,
@@ -1485,7 +1485,7 @@ class BodyReader:
         scope.flow.site(scope.body.ordinal, len(self.facts))
         self.facts.append(
             CallSiteFact(
-                document_id=self._context.document_id,
+                document_id=self.context.document_id,
                 caller=scope.body.caller,
                 target=callee.target,
                 invoke_kind=callee.invoke_kind,
@@ -1518,7 +1518,7 @@ class BodyReader:
                 if hinted is not None:
                     scope.body.declared[result] = hinted
             return CallArgument(kind="unresolved", source=result)
-        libraries = self._context.index.libraries
+        libraries = self.context.index.libraries
         if callee.receiver is not None and libraries is not None and not unpacked:
             made = libraries.construct(str(callee.target.owner), arguments, types or [])
             if made is not None:
@@ -1579,7 +1579,7 @@ class BodyReader:
                     scope.body.value_id(),
                     receiver_field=self._closed_list_field(func.value, scope),
                 )
-            value = self._value(func.value, scope)
+            value = self.value(func.value, scope)
             on_self = isinstance(func.value, ast.Attribute) and self._is_self(
                 func.value.value, scope
             )
@@ -1671,7 +1671,7 @@ class BodyReader:
                     scope.body.value_id(),
                     receiver_field=self._closed_list_field(func, scope),
                 )
-        return self._on_value(self._value(func, scope), CALL, scope)
+        return self._on_value(self.value(func, scope), CALL, scope)
 
     def _names_a_new_type(self, func: ast.expr, scope: Scope) -> bool:
         """Whether `func` names a `NewType` (`imports.py`), on every binding it has."""
@@ -1686,7 +1686,7 @@ class BodyReader:
         class that DEFINES the attribute, named as the attribute, which gives that type — as
         a getter call is on the JVM, so a call made on the result has a receiver to follow.
         None where the value's class or the attribute's type is not known."""
-        libraries = self._context.index.libraries
+        libraries = self.context.index.libraries
         if libraries is None or not isinstance(node.value, ast.Name | ast.Attribute):
             return None
         held = self._declared(node.value, scope)
@@ -1716,8 +1716,8 @@ class BodyReader:
             defining_entry = next(
                 (
                     entry
-                    for entry in self._hierarchy.order(held.symbol) or ()
-                    if node.attr in _members(self._hierarchy.shape_of(entry.symbol))
+                    for entry in self.hierarchy.order(held.symbol) or ()
+                    if node.attr in _members(self.hierarchy.shape_of(entry.symbol))
                 ),
                 None,
             )
@@ -1729,7 +1729,7 @@ class BodyReader:
         if self._rereading:
             # A test read again for its guard (`_fields`) wrote its calls the first time.
             return UNKNOWN
-        callee = self._on_value(self._value(node.value, scope), node.attr, scope, declared=held)
+        callee = self._on_value(self.value(node.value, scope), node.attr, scope, declared=held)
         made = self._invoke(replace(callee, target=target(defining, node.attr)), [], scope)
         if made.source is not None and typed is not None:
             scope.body.returned[made.source] = typed
@@ -1757,7 +1757,7 @@ class BodyReader:
     def _library_member(self, owner: Target, name: str) -> Target | None:
         """`module.name` for a library module, as the library defines it: a re-export is
         its defining module's (`requests.get` is `requests.api.get`)."""
-        index = self._context.index
+        index = self.context.index
         if owner.member is not None or index.libraries is None or index.owns(owner.module):
             return None
         found = index.libraries.member(owner, name)
@@ -1773,7 +1773,7 @@ class BodyReader:
     def _coroutine(self, callee: Callee) -> bool:
         """Whether the library function `callee` runs is written `async def` (U9): on its
         owner, or on the class its receiver is typed with."""
-        libraries = self._context.index.libraries
+        libraries = self.context.index.libraries
         owner = callee.target.owner or (None if callee.typed is None else callee.typed.symbol)
         name = callee.target.name
         return (
@@ -1796,7 +1796,7 @@ class BodyReader:
         the callable it returns; and the type a call of such a callable gives. On a union
         receiver, the one type every member gives, else none: several types are never
         one."""
-        libraries = self._context.index.libraries
+        libraries = self.context.index.libraries
         owner = callee.target.owner
         if callee.target.name == INIT and callee.invoke_kind == "virtual" and owner is not None:
             # A class object called: an instance of its class (a subclass's, maybe).
@@ -1852,13 +1852,13 @@ class BodyReader:
             # The call names the module that defines the class (`ProjectHeaders.member`), and
             # is a construction only where that module binds the name to the class alone, as
             # the resolver reads it (`effective_calls._class_calls`).
-            headers = self._context.index.headers
-            if module != self._context.here and (
+            headers = self.context.index.headers
+            if module != self.context.here and (
                 headers is None or not headers.binds_class(module, name)
             ):
                 return None
             return TypeRef(symbol=named)
-        libraries = self._context.index.libraries
+        libraries = self.context.index.libraries
         if libraries is None or libraries.shape_of(named) is None:
             return None
         return self._metaclass_made(named, arguments, types, unpacked=unpacked)
@@ -1875,7 +1875,7 @@ class BodyReader:
         instance of it, unless a metaclass (its own, or a base's) defines a `__call__` that
         gives something else (`Libraries.metaclass_call`): another class, or a new class
         with no class symbol (`Enum("Color", "RED GREEN")`), which has no type."""
-        libraries = self._context.index.libraries
+        libraries = self.context.index.libraries
         assert libraries is not None
         metaclass = next(
             (
@@ -1908,15 +1908,15 @@ class BodyReader:
         looked up through its written bases (C3): a method it or a base of this file defines
         is a body, which the resolver follows; one a library class defines is read there,
         with what the receiver's type arguments give that class's type parameters."""
-        libraries = self._context.index.libraries
+        libraries = self.context.index.libraries
         assert libraries is not None
         owner = receiver.symbol
         shape = self._project_shape(owner)
         if shape is not None:
-            order = self._hierarchy.order(owner)
+            order = self.hierarchy.order(owner)
             entries = [] if order is None else order
             defining = next(
-                (e for e in entries if name in _members(self._hierarchy.shape_of(e.symbol))),
+                (e for e in entries if name in _members(self.hierarchy.shape_of(e.symbol))),
                 None,
             )
             if defining is None or self._project_shape(defining.symbol) is not None:
@@ -1974,10 +1974,10 @@ class BodyReader:
         shape = self._project_shape(owner)
         if shape is None:
             return None
-        order = self._hierarchy.order(owner)
+        order = self.hierarchy.order(owner)
         entries = [TypeRef(symbol=owner)] if order is None else order
         defining = next(
-            (e for e in entries if name in _members(self._hierarchy.shape_of(e.symbol))), None
+            (e for e in entries if name in _members(self.hierarchy.shape_of(e.symbol))), None
         )
         defining_shape = None if defining is None else self._project_shape(defining.symbol)
         if defining is None or defining_shape is None:
@@ -2007,10 +2007,10 @@ class BodyReader:
         shape = self._project_shape(owner)
         if shape is None:
             return None
-        order = self._hierarchy.order(owner)
+        order = self.hierarchy.order(owner)
         entries = [TypeRef(symbol=owner)] if order is None else order
         defining = next(
-            (e for e in entries if name in _members(self._hierarchy.shape_of(e.symbol))), None
+            (e for e in entries if name in _members(self.hierarchy.shape_of(e.symbol))), None
         )
         defining_shape = None if defining is None else self._project_shape(defining.symbol)
         if defining is None or defining_shape is None:
@@ -2038,7 +2038,7 @@ class BodyReader:
         members = list(declared.arguments) if declared.symbol == UNION else [declared]
         if not any(self._is_descriptor(member) for member in members):
             return declared
-        if declared.symbol == UNION or self._context.index.libraries is None:
+        if declared.symbol == UNION or self.context.index.libraries is None:
             return None
         got = self._returns_on(
             declared, "__get__", [UNKNOWN, UNKNOWN], [receiver, None], unpacked=False
@@ -2051,33 +2051,33 @@ class BodyReader:
         owner = class_of(typed)
         if owner is None:
             return False
-        order = self._hierarchy.order(owner)
+        order = self.hierarchy.order(owner)
         if order is None:
-            return self._hierarchy.shape_of(owner) is None or _GET in _members(
-                self._hierarchy.shape_of(owner)
+            return self.hierarchy.shape_of(owner) is None or _GET in _members(
+                self.hierarchy.shape_of(owner)
             )
-        return any(_GET in _members(self._hierarchy.shape_of(entry.symbol)) for entry in order)
+        return any(_GET in _members(self.hierarchy.shape_of(entry.symbol)) for entry in order)
 
     def _project_shape(self, symbol: str) -> ClassShape | None:
         """A class of the module: this file's, else another file's by its header."""
-        found = self._local_classes.get(symbol)
-        headers = self._context.index.headers
+        found = self.local_classes.get(symbol)
+        headers = self.context.index.headers
         if found is None and headers is not None:
             found = headers.shape_of(symbol)
         return found
 
     def _project_return(self, descriptor: str) -> TypeRef | None:
         """The return a `def` of the module declares: this file's, else by its header."""
-        found = self._own_returns.get(descriptor)
-        headers = self._context.index.headers
+        found = self.own_returns.get(descriptor)
+        headers = self.context.index.headers
         if found is None and headers is not None:
             found = headers.returns(descriptor)
         return found
 
     def _project_field(self, field: str) -> TypeRef | None:
         """The type a class body of the module declares for an attribute."""
-        found = self._own_fields.get(field)
-        headers = self._context.index.headers
+        found = self.own_fields.get(field)
+        headers = self.context.index.headers
         if found is None and headers is not None:
             found = headers.field(field)
         return found
@@ -2199,12 +2199,12 @@ class BodyReader:
             and scope.types.names.get(node.id) is not None
             and (scope.frame is None or self._local(node.id, scope.frame) is None)
         ):
-            return f"{self._context.here}#{node.id}."
+            return f"{self.context.here}#{node.id}."
         return None
 
     # -- values --------------------------------------------------------------------------
 
-    def _value(self, node: ast.expr, scope: Scope) -> CallArgument:
+    def value(self, node: ast.expr, scope: Scope) -> CallArgument:
         """One value as D00 §5's argument grammar, writing every call in it."""
         if id(node) in self._read_once:
             return self._read_once[id(node)]
@@ -2220,9 +2220,7 @@ class BodyReader:
         ):
             # `list(x)` makes a new list of `x`'s elements: `[*x]` (ruled 2026-11-23).
             star = ast.copy_location(ast.Starred(value=node.args[0], ctx=ast.Load()), node)
-            return self._value(
-                ast.copy_location(ast.List(elts=[star], ctx=ast.Load()), node), scope
-            )
+            return self.value(ast.copy_location(ast.List(elts=[star], ctx=ast.Load()), node), scope)
         if isinstance(node, ast.Call):
             return self._call(node, scope)
         if isinstance(node, ast.JoinedStr):
@@ -2260,7 +2258,7 @@ class BodyReader:
             # An attribute of a value (`obj.client`): the type a class of this file declares
             # for it (`client: HttpClient` in its body, PEP 526), where the value's class is
             # known; else a value this scanner does not follow.
-            base = self._value(node.value, scope)
+            base = self.value(node.value, scope)
             held = self._typed(node.value, base, scope) or hinted(base, scope)
             defining = None if held is None else self._defining_field(held, node.attr)
             if defining is None:
@@ -2279,11 +2277,9 @@ class BodyReader:
         if isinstance(node, ast.List | ast.Tuple):
             # A list's `*x` element is every element of `x`, unpacked there (D00 §5 `array`).
             elements = [
-                self._value(element.value, scope).model_copy(
-                    update={"keyword": UNPACKED_POSITIONAL}
-                )
+                self.value(element.value, scope).model_copy(update={"keyword": UNPACKED_POSITIONAL})
                 if isinstance(element, ast.Starred) and isinstance(node, ast.List)
-                else self._value(element, scope)
+                else self.value(element, scope)
                 for element in node.elts
             ]
             typed = self._literal_type(node, node.elts, elements, scope)
@@ -2296,7 +2292,7 @@ class BodyReader:
             return found
         if isinstance(node, ast.Dict | ast.Set):
             children = [c for c in ast.iter_child_nodes(node) if isinstance(c, ast.expr)]
-            read = {id(child): self._value(child, scope) for child in children}
+            read = {id(child): self.value(child, scope) for child in children}
             if isinstance(node, ast.Set):
                 return part(
                     self._literal_type(node, node.elts, [read[id(e)] for e in node.elts], scope)
@@ -2306,16 +2302,16 @@ class BodyReader:
         if isinstance(node, ast.Lambda):
             return self._lambda(node, scope)
         if isinstance(node, ast.IfExp):
-            self._value(node.test, scope)
+            self.value(node.test, scope)
             tested = scope.flow.here()
             outside = scope.guards
             arms = [self._guard(node.test, holds, scope) for holds in (True, False)]
             scope.guards = outside if arms[0] is None else (*outside, arms[0])
-            chosen = self._value(node.body, scope)
+            chosen = self.value(node.body, scope)
             ends = [scope.flow.here()]
             scope.flow.at(tested)
             scope.guards = outside if arms[1] is None else (*outside, arms[1])
-            other = self._value(node.orelse, scope)
+            other = self.value(node.orelse, scope)
             scope.guards = outside
             scope.flow.join([*ends, scope.flow.here()])
             return merge([under(chosen, arms[0]), under(other, arms[1])])
@@ -2328,7 +2324,7 @@ class BodyReader:
             # An `isinstance` operand of an `and` narrows the operands after it (R33).
             narrowed: list[tuple[str, CallArgument | TypeRef | None, CallArgument | TypeRef]] = []
             for position, operand in enumerate(node.values):
-                value = self._value(operand, scope)
+                value = self.value(operand, scope)
                 last = position == len(node.values) - 1
                 # The operand is the result where the ones before it did not decide, and it
                 # decided itself (not the last one, which is the result either way).
@@ -2344,7 +2340,7 @@ class BodyReader:
             return merge(values)
         if isinstance(node, ast.Await):
             written = len(self.facts)
-            awaited = self._value(node.value, scope)
+            awaited = self.value(node.value, scope)
             if not isinstance(node.value, ast.Call):
                 return self._await_value(node.value, awaited, scope)
             if awaited.source is not None:
@@ -2354,14 +2350,14 @@ class BodyReader:
             # What the generator hands out (N10); the expression's own value is what the
             # caller sends back in, which no fact names.
             yielded = (
-                CallArgument(kind="null") if node.value is None else self._value(node.value, scope)
+                CallArgument(kind="null") if node.value is None else self.value(node.value, scope)
             )
             if scope.frame is not None and scope.frame.generator:
                 self._return(yielded, scope, yielded=True)
             return UNKNOWN
         if isinstance(node, ast.NamedExpr):
-            value = self._value(node.value, scope)
-            self._store(node.target, value, scope)
+            value = self.value(node.value, scope)
+            self.store(node.target, value, scope)
             return value
         if isinstance(node, COMPREHENSIONS):
             return self._comprehension(node, scope)
@@ -2370,10 +2366,10 @@ class BodyReader:
         if isinstance(node, ast.Compare) and isinstance(node.left, ast.Attribute):
             texts = _compared_texts(node)
             written = len(self.facts)
-            left = self._value(node.left, scope)
+            left = self.value(node.left, scope)
             at = len(self.facts) - 1 if len(self.facts) > written else None
             site = None if at is None else self.facts[at]
-            others = [self._value(comparator, scope) for comparator in node.comparators]
+            others = [self.value(comparator, scope) for comparator in node.comparators]
             if (
                 at is not None
                 and isinstance(site, CallSiteFact)
@@ -2399,13 +2395,13 @@ class BodyReader:
             return UNKNOWN
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.expr):
-                self._value(child, scope)
+                self.value(child, scope)
         return UNKNOWN
 
-    def _parameter_values(self, written: ast.arguments, scope: Scope) -> ParameterValues:
+    def parameter_values(self, written: ast.arguments, scope: Scope) -> ParameterValues:
         """What a `def` or a `lambda` evaluates for its parameters where it is defined, in
         `scope`, the body that runs it (plan 2026-11-08 N1): each default, then each
-        annotation that is not a plain type (`_annotation_value`), in Python's order. Every
+        annotation that is not a plain type (`annotation_value`), in Python's order. Every
         call in them is written there, and each parameter's value names it."""
         positional = [*written.posonlyargs, *written.args]
         defaults: dict[str, CallArgument] = {}
@@ -2414,20 +2410,20 @@ class BodyReader:
         for argument, default in zip(
             positional[len(positional) - len(written.defaults) :], written.defaults, strict=True
         ):
-            defaults[argument.arg] = self._value(default, scope)
+            defaults[argument.arg] = self.value(default, scope)
         for keyword, given in zip(written.kwonlyargs, written.kw_defaults, strict=True):
             if given is not None:
-                defaults[keyword.arg] = self._value(given, scope)
+                defaults[keyword.arg] = self.value(given, scope)
         annotated: dict[str, CallArgument] = {}
         everyone = [*positional, written.vararg, *written.kwonlyargs, written.kwarg]
         for parameter in everyone:
             if parameter is not None and parameter.annotation is not None:
-                value = self._annotation_value(parameter.annotation, scope)
+                value = self.annotation_value(parameter.annotation, scope)
                 if value is not None:
                     annotated[parameter.arg] = value
         return ParameterValues(defaults, annotated)
 
-    def _annotation_value(self, annotation: ast.expr, scope: Scope) -> CallArgument | None:
+    def annotation_value(self, annotation: ast.expr, scope: Scope) -> CallArgument | None:
         """An annotation's value where it is not a plain type (N2): an `Annotated[...]` is the
         `__class_getitem__` call that makes it; a name bound to a module-level type alias, of
         this file or another file of the module (`DbSession`), is that alias's `field`. None
@@ -2437,7 +2433,7 @@ class BodyReader:
         ):
             targets = self._targets(annotation.value, scope)
             if targets is not None and len(targets) == 1 and is_typing(targets[0], "Annotated"):
-                return self._type_form(annotation, scope)
+                return self.type_form(annotation, scope)
             return None
         if not isinstance(annotation, ast.Name | ast.Attribute):
             return None
@@ -2450,11 +2446,11 @@ class BodyReader:
             return None
         if target.kind == "type_alias":
             return _reference(target)
-        headers = self._context.index.headers
+        headers = self.context.index.headers
         if (
             target.kind is None
             and headers is not None
-            and self._context.index.owns(target.module)
+            and self.context.index.owns(target.module)
             and headers.names_an_alias(target.module, member)
         ):
             return _reference(target)
@@ -2474,7 +2470,7 @@ class BodyReader:
                     template.append(piece.value)
                     continue
                 written = piece.value if isinstance(piece, ast.FormattedValue) else piece
-                operands.append(self._value(written, scope))
+                operands.append(self.value(written, scope))
                 template.append(_HOLE)
         text = "".join(template)
         if not operands:
@@ -2538,7 +2534,7 @@ class BodyReader:
             # The text holds a `{}` (`{{}}`), which the template cannot tell from a hole.
             return None
         # Python evaluates every argument, in the order written, before it formats.
-        values = {id(a): self._value(a, scope) for a in [*node.args, *named.values()]}
+        values = {id(a): self.value(a, scope) for a in [*node.args, *named.values()]}
         text = "".join(template)
         if not holes:
             return CallArgument(kind="string", value=text)
@@ -2553,7 +2549,7 @@ class BodyReader:
         is: `list.__add__` takes a list alone, so code where one is not raises. The value is
         then the list it makes (D00 §5 `array`): a written list's elements in place, each
         other operand as its own entry marked `*`, unpacked there. Any other sum is unread."""
-        values = [self._value(term, scope) for term in parts]
+        values = [self.value(term, scope) for term in parts]
         if not any(self._is_list(value, scope) for value in values):
             return UNKNOWN
         elements: list[CallArgument] = []
@@ -2573,7 +2569,7 @@ class BodyReader:
             if read in self._lists:
                 # The module-level name was last written as a list in this body.
                 return True
-            if owner_of(read) == type_symbol(Target(self._context.here)):
+            if owner_of(read) == type_symbol(Target(self.context.here)):
                 typed = self._module_answer(member_name(read))
         if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
             typed = typed.symbol
@@ -2582,12 +2578,12 @@ class BodyReader:
     def _lambda(self, node: ast.Lambda, scope: Scope) -> CallArgument:
         """A `lambda` is a method of its own, named as javac names a lambda body
         (`lambda$<method>$<n>`, numbered per method); its value is its one return."""
-        values = self._parameter_values(node.args, scope)
+        values = self.parameter_values(node.args, scope)
         prefix = scope.frame.prefix if scope.frame is not None else _PREFIXES[CLINIT]
         name = f"lambda${prefix}${scope.body.lambdas}"
         scope.body.lambdas += 1
         descriptor = method_descriptor(scope.owner, name, PY_SIGNATURE)
-        self._method_known(descriptor, scope.owner, name)
+        self.method_known(descriptor, scope.owner, name)
         self._symbol(
             descriptor,
             ConstructKind.METHOD,
@@ -2597,18 +2593,18 @@ class BodyReader:
             signature=self._signature(node, scope.types, skip_first=False, values=values),
             modifiers={"abstract": False, "static": True, "varargs": node.args.vararg is not None},
         )
-        made = self._closure(node, descriptor, scope)
+        made = self.closure(node, descriptor, scope)
         frame = self._frame(node.args, [], scope, scope.types, name, receiver_taken=False)
         self._hold_captured(node, frame)
         inner = Scope(
             owner=scope.owner,
             types=scope.types,
-            body=self._body(self._full(descriptor)),
+            body=self.body(self.full(descriptor)),
             class_path=scope.class_path,
             frame=frame,
         )
-        self._return(self._value(node.body, inner), inner)
-        self._positions(inner)
+        self._return(self.value(node.body, inner), inner)
+        self.positions(inner)
         return made
 
     def _comprehension(
@@ -2636,12 +2632,12 @@ class BodyReader:
             else:
                 element = self._step(iterator, scope, asynchronous)
                 flow.loop_tested(loops[-1])
-            self._store(generator.target, element, scope, evaluate=False)
+            self.store(generator.target, element, scope, evaluate=False)
             for condition in generator.ifs:
-                self._value(condition, scope)
+                self.value(condition, scope)
                 flow.loop_test(loops[-1])
         parts = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
-        made = [(part, self._value(part, scope)) for part in parts]
+        made = [(part, self.value(part, scope)) for part in parts]
         typed = [self._element_type(part, value, scope) for part, value in made]
         if lazy:
             flow.defer(False)
@@ -2750,7 +2746,7 @@ class BodyReader:
 
     def _local(self, name: str, frame: Frame | None) -> CallArgument | None:
         """The value of a function's own name, or None where `name` is not one. A name
-        of an enclosing function is the parameter that holds it (`_closure`), except a
+        of an enclosing function is the parameter that holds it (`closure`), except a
         function with no capture or a class it defines, which is named directly."""
         current, nested = frame, False
         while current is not None:
@@ -2802,7 +2798,7 @@ class BodyReader:
                 break
             if head.id in current.imported:
                 local = {head.id: Binding(current.imported[head.id])}
-                return resolve(node, local, self._context.index)
+                return resolve(node, local, self.context.index)
             if head.id in current.local_names:
                 return None
             current = current.enclosing
@@ -2816,7 +2812,7 @@ class BodyReader:
             target.member is None
             or target.kind == "class"
             or _is_builtin_class(target)
-            or (target.kind is None and not self._context.index.owns(target.module))
+            or (target.kind is None and not self.context.index.owns(target.module))
         )
 
     def _declared(self, node: ast.expr, scope: Scope) -> TypeRef | None:
@@ -2866,7 +2862,7 @@ class BodyReader:
 
     def _iterate(self, iterable: ast.expr, scope: Scope, *, asynchronous: bool) -> CallArgument:
         """`iter(xs)`: the value, then `type(xs).__iter__(xs)`; the iterator it gives."""
-        value = self._value(iterable, scope)
+        value = self.value(iterable, scope)
         name = _ASYNC_ITER if asynchronous else _ITER
         return self._invoke(self._protocol(value, name, iterable, scope), [], scope)
 
@@ -2930,8 +2926,8 @@ class BodyReader:
         if typed.symbol in AWAITABLES:
             awaited = typed.arguments[-1] if typed.arguments else None
         else:
-            order = self._hierarchy.order(typed.symbol)
-            shapes = None if order is None else [self._hierarchy.shape_of(e.symbol) for e in order]
+            order = self.hierarchy.order(typed.symbol)
+            shapes = None if order is None else [self.hierarchy.shape_of(e.symbol) for e in order]
             if step and (shapes is None or not all(shapes)):
                 awaited = None
             elif shapes is not None and all(shapes) and any(AWAIT in _members(s) for s in shapes):
@@ -2982,20 +2978,20 @@ class BodyReader:
             form = self._form(node.value, scope)
             if form is not None:
                 return self._class_getitem(form, node, scope)
-            self._value(node.value, scope)
-            self._value(node.slice, scope)
+            self.value(node.value, scope)
+            self.value(node.slice, scope)
             return UNKNOWN
-        container = self._value(node.value, scope)
+        container = self.value(node.value, scope)
         if name == _GETITEM and container.kind == "class" and container.symbol is not None:
             return self._class_getitem(container.symbol, node, scope)
         if isinstance(node.slice, ast.Slice):
             for bound in (node.slice.lower, node.slice.upper, node.slice.step):
                 if bound is not None:
-                    self._value(bound, scope)
+                    self.value(bound, scope)
             index: CallArgument = UNKNOWN
             index_type: TypeRef | None = _SLICE
         else:
-            index = self._value(node.slice, scope)
+            index = self.value(node.slice, scope)
             index_type = self._typed(node.slice, index, scope)
         callee = self._protocol(container, name, node.value, scope)
         arguments = [index] if stored is None else [index, stored]
@@ -3013,7 +3009,7 @@ class BodyReader:
             scope.body.returned[result.source] = held.arguments[index.value]
         return result
 
-    def _type_form(self, node: ast.expr, scope: Scope) -> CallArgument:
+    def type_form(self, node: ast.expr, scope: Scope) -> CallArgument:
         """A type expression (ruling R37): a class base, `cast`'s type, `isinstance`'s
         class. A subscript in it makes a type (`__class_getitem__`), whatever its name
         binds to, so it is no `__getitem__` call: it is the form's `__class_getitem__` where the
@@ -3023,16 +3019,16 @@ class BodyReader:
             form = self._form(node.value, scope)
             if form is not None:
                 return self._class_getitem(form, node, scope)
-            self._type_form(node.value, scope)
-            self._type_form(node.slice, scope)
+            self.type_form(node.value, scope)
+            self.type_form(node.slice, scope)
             return UNKNOWN
         if isinstance(node, ast.Tuple) or (
             isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr)
         ):
             for part in node.elts if isinstance(node, ast.Tuple) else [node.left, node.right]:
-                self._type_form(part, scope)
+                self.type_form(part, scope)
             return UNKNOWN
-        return self._value(node, scope)
+        return self.value(node, scope)
 
     def _class_getitem(self, form: str, node: ast.Subscript, scope: Scope) -> CallArgument:
         """`form[a, b]` evaluated: the static call `<form>#__class_getitem__` (plan 2026-11-08
@@ -3040,7 +3036,7 @@ class BodyReader:
         is (`Annotated[int, Depends(f)]` writes `Depends(f)` and hands its result on). Its
         result is the type form."""
         written = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
-        arguments = [self._type_form(element, scope) for element in written]
+        arguments = [self.type_form(element, scope) for element in written]
         return self._invoke(Callee(target(form, _CLASS_GETITEM), "static"), arguments, scope)
 
     def _form(self, node: ast.expr, scope: Scope) -> str | None:
@@ -3069,7 +3065,7 @@ class BodyReader:
         )
 
     def _library_class(self, target: Target) -> bool:
-        index = self._context.index
+        index = self.context.index
         return (
             target.kind is None
             and target.member is not None
@@ -3093,12 +3089,12 @@ class BodyReader:
         write in that file gives it a written `type[X]` (`project.ProjectHeaders`). A write
         in a third file is not seen (design 2026-11-06-reading-decorators §3b): the resolver
         follows the name's writes."""
-        headers = self._context.index.headers
+        headers = self.context.index.headers
         if (
             headers is None
             or target.member is None
             or "." in target.member
-            or target.module == self._context.here
+            or target.module == self.context.here
         ):
             return None
         return headers.class_object(target.module, target.member)
@@ -3107,8 +3103,8 @@ class BodyReader:
         """The class a variable of a LIBRARY module is written to hold, as its own file writes
         it (R16): the question `_module_type` answers for this file's names, answered for
         another module's from that module's text."""
-        libraries = self._context.index.libraries
-        if libraries is None or self._context.index.owns(target.module):
+        libraries = self.context.index.libraries
+        if libraries is None or self.context.index.owns(target.module):
             return None
         return libraries.variable_type(target)
 
@@ -3116,12 +3112,12 @@ class BodyReader:
         """The class a module-level name of ANOTHER file of the module holds, where that file
         writes it from one construction of one class (`settings = Settings()`, ruling R23):
         the question `_library_variable` answers for a library's names."""
-        headers = self._context.index.headers
+        headers = self.context.index.headers
         if (
             headers is None
             or target.member is None
             or "." in target.member
-            or target.module == self._context.here
+            or target.module == self.context.here
             or target.kind not in (None, "variable")
         ):
             return None
@@ -3132,7 +3128,7 @@ class BodyReader:
         """The type every write in this file gives the module-level name `target`, where
         it is one of this file's own names; None for any other target."""
         if (
-            target.module != self._context.here
+            target.module != self.context.here
             or target.member is None
             or "." in target.member
             or target.kind not in ("variable", "function")
@@ -3152,7 +3148,7 @@ class BodyReader:
             answers.append(answer)
         return answer
 
-    def _module_write(self, name: str, value: CallArgument, scope: Scope) -> None:
+    def module_write(self, name: str, value: CallArgument, scope: Scope) -> None:
         """A module-level name written in this file, with the type of the value. A value
         read from another module-level name of this file (`alias = module`) has that name's
         type, settled by the same readings."""
@@ -3167,7 +3163,7 @@ class BodyReader:
             typed = class_of(scope.body.declared.get(value.source))
         if typed is None and value.kind == "field" and value.symbol is not None:
             read = str(value.symbol)
-            if owner_of(read) == type_symbol(Target(self._context.here)):
+            if owner_of(read) == type_symbol(Target(self.context.here)):
                 typed = self._module_answer(member_name(read))
         self._module_writes.setdefault(name, []).append(typed)
 
