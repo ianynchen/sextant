@@ -3336,17 +3336,6 @@ def _declared_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     return found
 
 
-def own_return_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
-    """The type a function of this file declares it returns, as the scanner reads it off a
-    call's result: the written type, type variables kept for the receiver's type arguments to
-    fill, and `type[X]` the class object (`typing_rules`). None where the file does not
-    name it, or it is `Any`."""
-    found = type_ref(annotation, types)
-    if found is None or found.symbol == ANY:
-        return None
-    return found
-
-
 def _builtin(name: str) -> object:
     return getattr(builtins, name, None)
 

@@ -36,11 +36,7 @@ from sextant.domain.facts import (
     TypeRef,
 )
 from sextant.domain.symbols import PY_SIGNATURE, TYPE_OF_TYPE, method_descriptor, names_a_type
-from sextant.ingress.extract.python.body_reader import (
-    BodyReader,
-    dict_construction,
-    own_return_type,
-)
+from sextant.ingress.extract.python.body_reader import BodyReader, dict_construction
 from sextant.ingress.extract.python.calls import CLINIT, INIT, FileContext, ParameterValues
 from sextant.ingress.extract.python.class_heads import (
     class_kind,
@@ -72,6 +68,7 @@ from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
     is_class_variable,
     is_not_required,
+    own_return_type,
     type_ref,
     type_symbol,
     wire_projected,
