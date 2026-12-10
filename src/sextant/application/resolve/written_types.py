@@ -637,7 +637,7 @@ def descriptor_of(index: ValueIndex, held: str) -> tuple[Mapping[str, Any] | Non
 
 def plain_attribute(index: ValueIndex, declared: str) -> bool:
     """Whether reading an attribute declared `declared` gives a `declared`, by the
-    scanner's rule on a direct read (`calls._is_descriptor`): every type of its lookup
+    scanner's rule on a direct read (`WrittenReturns._is_descriptor`): every type of its lookup
     order, placed through the type headers, had what it declares read (a class of the
     module, or a library class whose header read its body), and none defines `__get__`.
     A descriptor's read runs `__get__` (SQLAlchemy's `Mapped[T]` gives a `T`), and a type
