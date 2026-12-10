@@ -1,5 +1,6 @@
-"""Writes the symbol fact of a function.
+"""Writes the symbol facts of what a `def` defines.
 
+- A `def` defines a method; where a decorator's result replaces it, its name is a field too.
 - A property's getter and setter are two members, `x` and `x=`. An `@overload` stub is
   type information with no body (`abstract`). Two real definitions of one name are two
   facts with one symbol, one row each.
@@ -44,12 +45,14 @@ if TYPE_CHECKING:
 
 
 class FunctionDeclarations:
-    """Writes the symbol fact of each function of one file's reading."""
+    """Writes the symbol facts of what each `def` of one file's reading defines: its method, with
+    the field its name is where that name holds a decorator's result (`_decorated_name`)."""
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
 
     def function(self, node: ast.FunctionDef | ast.AsyncFunctionDef, scope: Scope) -> None:
+        """Everything a `def` writes: its decorators' calls, its symbol, then its body."""
         nested = scope.frame is not None
         in_class = scope.class_path is not None and not nested
         decorators = [
@@ -90,7 +93,7 @@ class FunctionDeclarations:
             # the module or the class, written from the outermost decorator's result.
             self._decorated_name(node, applied, scope)
         if not nested and not in_class:
-            self._reader.module_write(node.name, applied, scope)
+            self._reader.module_types.module_write(node.name, applied, scope)
         receiver_taken = in_class and not is_static
         self._reader.declarations.symbol(
             descriptor,
@@ -163,6 +166,7 @@ class FunctionDeclarations:
         skip_first: bool,
         values: ParameterValues | None = None,
     ) -> Signature:
+        """The signature a `def` or a `lambda` is written with."""
         written = node.args
         # Each parameter with how a call fills it (D00 §5a `kind`), in the order Python lists
         # them: `self` (or `cls`) taken by the receiver is not one.

@@ -35,16 +35,16 @@ def file_facts(tree: ast.Module, context: FileContext, last_line: int) -> FileFa
     rebound = rebound_names(tree, context.index, context.here)
     reader = BodyReader(context, rebound, None)
     reader.declarations.module(tree, last_line)
-    if reader.agrees(reader.module_types()):
+    if reader.module_types.agrees(reader.module_types.collect()):
         return FileFacts(reader.facts, reader.declarations.not_read)
     known: dict[str, ModuleType] = {}
     # Each reading that does not end adds a type to at least one name.
-    limit = len(reader.written_names()) + 1
+    limit = len(reader.module_types.written_names()) + 1
     for _ in range(limit):
         reader = BodyReader(context, rebound, known)
         reader.declarations.module(tree, last_line)
-        found = reader.module_types()
-        if reader.agrees(found):
+        found = reader.module_types.collect()
+        if reader.module_types.agrees(found):
             return FileFacts(reader.facts, reader.declarations.not_read)
         known = found
     # A defect in the rule (it only ever adds a type): the file keeps a reading with no

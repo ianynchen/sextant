@@ -11,7 +11,7 @@ as D00 facts (spec 2026-11-06 §3a, ruling R4).
 - A name assigned in a module or class body is a static field, written there by
   `field_write`. It is not a `constant`: a Python global can be rebound.
 
-A function's symbol is written by `function_declarations.py`. The calls, values, returns and
+What a `def` defines is written by `function_declarations.py`. The calls, values, returns and
 field writes of every body are read by `body_reader.py`; the control-flow fields are read by a
 later part of this scanner.
 """
@@ -78,6 +78,7 @@ class Declarations:
     # -- types -------------------------------------------------------------------------
 
     def module(self, tree: ast.Module, last_line: int) -> None:
+        """The module's own symbol, then everything its body declares."""
         here = self._reader.context.here
         owner = f"{here}#"
         names = bind_names(
@@ -232,11 +233,12 @@ class Declarations:
         applied = self._reader.apply(callees, CallArgument(kind="class", symbol=owner), scope)
         self._reader.bind_nested(node.name, applied, scope)
         if scope.frame is None and scope.class_path is None:
-            self._reader.module_write(node.name, applied, scope)
+            self._reader.module_types.module_write(node.name, applied, scope)
 
     # -- module and class names ----------------------------------------------------------
 
     def assignment(self, node: ast.Assign | ast.AnnAssign, scope: Scope) -> None:
+        """The field of each name a module or a class body assigns or annotates."""
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         held = node.value
         if scope.class_path is not None and scope.frame is None:
@@ -307,7 +309,7 @@ class Declarations:
                 if value is None:
                     continue
                 if scope.class_path is None:
-                    self._reader.module_write(
+                    self._reader.module_types.module_write(
                         name, value if named is not None else CallArgument(kind="unresolved"), scope
                     )
                 for arm, guards in arms(
@@ -375,6 +377,7 @@ class Declarations:
         modifiers: dict[str, bool] | None = None,
         type_parameters: list[TypeParameter] | None = None,
     ) -> None:
+        """Write one `symbol` fact."""
         self._reader.facts.append(
             SymbolFact(
                 document_id=self._reader.context.document_id,

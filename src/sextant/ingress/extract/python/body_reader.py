@@ -141,6 +141,7 @@ from sextant.ingress.extract.python.imports import (
     star_base,
 )
 from sextant.ingress.extract.python.merging import arms, join, merge, one_of, under
+from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.names import is_builtin_class, is_dotted, reference, split
 from sextant.ingress.extract.python.narrowing import (
     Narrowed,
@@ -269,19 +270,6 @@ class BodyReader:
         self._stars_written = False
         # The arms of an `if` whose star imports are written (`ProjectNames.star_arms`).
         self._arms_written: set[int] = set()
-        # The module-level names some statement binds to a value that is not read as a write
-        # (a loop, an import, `global`): their writes are not all known, so they have no type.
-        self._rebound = rebound
-        # The type of each module-level name, a class or a callable, by every write to it in
-        # this file, as the previous reading of the file found them (`structure.file_facts`).
-        # None on a first reading, which answers from the writes read so far and is kept only
-        # where every answer it gave is the one all the file's writes give.
-        self._module_types = module_types
-        # Each module-level name's writes in this reading: the type of each value, None where
-        # it is not known.
-        self._module_writes: dict[str, list[ModuleType | None]] = {}
-        # Each module-level name this reading asked about, with every answer it gave.
-        self.consulted: dict[str, list[ModuleType | None]] = {}
         # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id.
         self.never_runs: set[int] = set()
         # What each test read (`_tested`), by the id of its node.
@@ -303,6 +291,7 @@ class BodyReader:
         self.local_classes: dict[str, ClassShape] = {}
         self.declarations = Declarations(self)
         self.hierarchy = Hierarchy(self.declarations.shape_or_none)
+        self.module_types = ModuleTypes(self, rebound, module_types)
         self._narrowing = Narrowing(
             self._targets, self._is_self, lambda symbol: self.hierarchy.order(symbol)
         )
@@ -1594,7 +1583,7 @@ class BodyReader:
                         target(type_symbol(named), INIT), "special", scope.body.value_id()
                     )
                 if named.kind == "variable":
-                    typed = self._module_type(named)
+                    typed = self.module_types.module_type(named)
                     receiver = scope.body.value_id()
                     if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
                         # The name holds an instance of a generic class: its `__call__`,
@@ -2543,7 +2532,7 @@ class BodyReader:
                 # The module-level name was last written as a list in this body.
                 return True
             if owner_of(read) == type_symbol(Target(self.context.here)):
-                typed = self._module_answer(member_name(read))
+                typed = self.module_types.module_answer(member_name(read))
         if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
             typed = typed.symbol
         return typed == _LITERAL_CLASSES[ast.List]
@@ -2810,7 +2799,7 @@ class BodyReader:
         if isinstance(node, ast.Name):
             targets = self._targets(node, scope)
             if targets is not None and len(targets) == 1:
-                typed = self._module_type(targets[0])
+                typed = self.module_types.module_type(targets[0])
                 if isinstance(typed, TypeRef):
                     return typed
                 if isinstance(typed, str):
@@ -3052,7 +3041,7 @@ class BodyReader:
     def _module_class(self, target: Target) -> str | None:
         """The class whose instance (or, for a class object, whose class) a module-level
         name of this file holds: the owner of a call made on the name."""
-        typed = self._module_type(target)
+        typed = self.module_types.module_type(target)
         if typed is None:
             typed = self._library_variable(target)
         if isinstance(typed, TypeRef):
@@ -3076,7 +3065,7 @@ class BodyReader:
 
     def _library_variable(self, target: Target) -> TypeRef | None:
         """The class a variable of a LIBRARY module is written to hold, as its own file writes
-        it (R16): the question `_module_type` answers for this file's names, answered for
+        it (R16): the question `ModuleTypes.module_type` answers for this file's names, answered for
         another module's from that module's text."""
         libraries = self.context.index.libraries
         if libraries is None or self.context.index.owns(target.module):
@@ -3098,82 +3087,6 @@ class BodyReader:
             return None
         held = headers.variable_class(target.module, target.member)
         return None if held is None else TypeRef(symbol=held)
-
-    def _module_type(self, target: Target) -> "ModuleType | None":
-        """The type every write in this file gives the module-level name `target`, where
-        it is one of this file's own names; None for any other target."""
-        if (
-            target.module != self.context.here
-            or target.member is None
-            or "." in target.member
-            or target.kind not in ("variable", "function")
-        ):
-            return None
-        return self._module_answer(target.member)
-
-    def _module_answer(self, name: str) -> "ModuleType | None":
-        """The type of this file's module-level `name`, as this reading answers it, and
-        recorded as asked."""
-        if self._module_types is not None:
-            answer = self._module_types.get(name)
-        else:
-            answer = self._one_type(name, self._module_writes.get(name, []))
-        answers = self.consulted.setdefault(name, [])
-        if answer not in answers:
-            answers.append(answer)
-        return answer
-
-    def module_write(self, name: str, value: CallArgument, scope: Scope) -> None:
-        """A module-level name written in this file, with the type of the value. A value
-        read from another module-level name of this file (`alias = module`) has that name's
-        type, settled by the same readings."""
-        typed = type_of(value, scope)
-        known = known_type(value, scope)
-        if isinstance(typed, str) and known is not None and known.symbol == typed:
-            # A generic instance keeps its type arguments (`_lru_cache_wrapper[Session]`): a
-            # call on the name fills the class's type variables with them.
-            typed = known if known.arguments else typed
-        if typed is None and value.kind == "unresolved" and value.source is not None:
-            # A call of a `def` that declares `-> X` gives an `X` (OI-444).
-            typed = class_of(scope.body.declared.get(value.source))
-        if typed is None and value.kind == "field" and value.symbol is not None:
-            read = str(value.symbol)
-            if owner_of(read) == type_symbol(Target(self.context.here)):
-                typed = self._module_answer(member_name(read))
-        self._module_writes.setdefault(name, []).append(typed)
-
-    def _one_type(self, name: str, written: list["ModuleType | None"]) -> "ModuleType | None":
-        """The one type every write gives; None where there is none, where a write's type
-        is not known, or where writes give two (a closed list is never narrowed). Writes of
-        one class with other type arguments (`[User()]` and `[]`) give that class."""
-        if name in self._rebound or not written or written[0] is None:
-            return None
-        if all(t == written[0] for t in written):
-            return written[0]
-        names = [t.symbol if isinstance(t, TypeRef) and t.symbol != TYPE_OF else t for t in written]
-        first = names[0]
-        return first if isinstance(first, str) and all(n == first for n in names) else None
-
-    def module_types(self) -> dict[str, "ModuleType"]:
-        """Each module-level name whose every write in this reading gives one type."""
-        found: dict[str, ModuleType] = {}
-        for name, written in self._module_writes.items():
-            typed = self._one_type(name, written)
-            if typed is not None:
-                found[name] = typed
-        return found
-
-    def written_names(self) -> list[str]:
-        """The module-level names this reading saw written."""
-        return list(self._module_writes)
-
-    def agrees(self, found: dict[str, "ModuleType"]) -> bool:
-        """Whether every answer this reading gave is the type all the file's writes give."""
-        return all(
-            answer == found.get(name)
-            for name, answers in self.consulted.items()
-            for answer in answers
-        )
 
 
 # -- helpers -------------------------------------------------------------------------------
