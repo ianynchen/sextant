@@ -64,7 +64,6 @@ A call's owner is the type the code writes for its receiver (design
 """
 
 import ast
-import builtins
 import string
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
@@ -142,6 +141,7 @@ from sextant.ingress.extract.python.imports import (
     star_base,
 )
 from sextant.ingress.extract.python.merging import arms, join, merge, one_of, under
+from sextant.ingress.extract.python.names import is_builtin_class, is_dotted, reference, split
 from sextant.ingress.extract.python.narrowing import (
     Narrowed,
     Narrowing,
@@ -617,7 +617,7 @@ class BodyReader:
             is_none = isinstance(operand.ops[0], ast.Is) == (when == "true")
             operand, when = operand.left, "null" if is_none else "not_null"
         found: tuple[CallArgument | None, GuardWhen | None] = (None, None)
-        if _is_dotted(operand):
+        if is_dotted(operand):
             self._rereading, held = True, self._rereading
             try:
                 value = self.value(operand, scope)
@@ -906,7 +906,7 @@ class BodyReader:
                     node.end_lineno or node.lineno,
                     modifiers={"static": True},
                 )
-            self._write_field(descriptor, _reference(binding.targets[0]), scope)
+            self._write_field(descriptor, reference(binding.targets[0]), scope)
 
     def _starred_variables(self, node: ast.ImportFrom | ast.Import, scope: Scope) -> None:
         """A module-level `from m import *` of a file of the module binds each variable it
@@ -969,7 +969,7 @@ class BodyReader:
                 node.end_lineno or node.lineno,
                 modifiers={"static": True},
             )
-        self._write_field(descriptor, _reference(target), scope)
+        self._write_field(descriptor, reference(target), scope)
 
     def _a_variable(self, targets: tuple[Target, ...] | list[Target]) -> bool:
         """Whether one import target is a variable another file of this module defines."""
@@ -1518,12 +1518,12 @@ class BodyReader:
                 read = self._attribute_read(func.value, scope)
                 if read is not None:
                     return self._on_value(read, attr, scope)
-            owners = self._targets(func.value, scope) if _is_dotted(func.value) else None
+            owners = self._targets(func.value, scope) if is_dotted(func.value) else None
             if owners is not None and len(owners) == 1:
                 owner = owners[0]
                 defined = self._library_member(owner, attr)
                 if defined is not None:
-                    method_owner, method_name = _split(defined)
+                    method_owner, method_name = split(defined)
                     return Callee(target(method_owner, method_name), "static")
                 held = (
                     self._held_class(Target(owner.module, attr)) if owner.member is None else None
@@ -1536,7 +1536,7 @@ class BodyReader:
                         scope.body.value_id(),
                         receiver_field=_field_of(Target(owner.module, attr)),
                     )
-                if owner.member is None or owner.kind == "class" or _is_builtin_class(owner):
+                if owner.member is None or owner.kind == "class" or is_builtin_class(owner):
                     return Callee(target(type_symbol(owner), attr), "static")
                 if owner.kind in (None, "variable"):
                     return Callee(
@@ -1589,7 +1589,7 @@ class BodyReader:
                 )
             if len(targets) == 1:
                 named = targets[0]
-                if named.kind == "class" or _is_builtin_class(named):
+                if named.kind == "class" or is_builtin_class(named):
                     return Callee(
                         target(type_symbol(named), INIT), "special", scope.body.value_id()
                     )
@@ -1635,7 +1635,7 @@ class BodyReader:
                         receiver_field=_field_of(named),
                     )
                 if named.member is not None and named.kind in (None, "function"):
-                    method_owner, method_name = _split(named)
+                    method_owner, method_name = split(named)
                     return Callee(target(method_owner, method_name), "static")
             if len(targets) > 1:
                 return Callee(
@@ -1673,7 +1673,7 @@ class BodyReader:
             # (`sub = web.Application()`), as a call made on the name has that owner.
             made = scope.frame.values.get(node.value.id)
             held = None if made is None else known_type(made, scope)
-        if held is None and _is_dotted(node.value):
+        if held is None and is_dotted(node.value):
             targets = self._targets(node.value, scope)
             if targets is not None and len(targets) == 1 and targets[0].kind in (None, "variable"):
                 # A library's variable, or a name another file of the module writes from one
@@ -2221,12 +2221,12 @@ class BodyReader:
             attribute = self._attribute_read(node, scope)
             if attribute is not None:
                 return attribute
-        if isinstance(node, ast.Name | ast.Attribute) and _is_dotted(node):
+        if isinstance(node, ast.Name | ast.Attribute) and is_dotted(node):
             targets = self._targets(node, scope)
             if targets:
                 if len(targets) == 1:
-                    return _reference(targets[0])
-                return CallArgument(kind="merge", candidates=[_reference(t) for t in targets])
+                    return reference(targets[0])
+                return CallArgument(kind="merge", candidates=[reference(t) for t in targets])
         if isinstance(node, ast.Attribute):
             # An attribute of a value (`obj.client`): the type a class of this file declares
             # for it (`client: HttpClient` in its body, PEP 526), where the value's class is
@@ -2358,7 +2358,7 @@ class BodyReader:
                 elif (
                     len(node.ops) == 1
                     and isinstance(node.ops[0], ast.Eq | ast.NotEq | ast.In | ast.NotIn)
-                    and _is_dotted(node.comparators[0])
+                    and is_dotted(node.comparators[0])
                     and others[0].kind != UNKNOWN.kind
                 ):
                     self.facts[at] = site.model_copy(
@@ -2418,7 +2418,7 @@ class BodyReader:
         if member is None:
             return None
         if target.kind == "type_alias":
-            return _reference(target)
+            return reference(target)
         headers = self.context.index.headers
         if (
             target.kind is None
@@ -2426,7 +2426,7 @@ class BodyReader:
             and self.context.index.owns(target.module)
             and headers.names_an_alias(target.module, member)
         ):
-            return _reference(target)
+            return reference(target)
         return None
 
     def _concat(self, parts: list[ast.expr], scope: Scope) -> CallArgument:
@@ -2786,7 +2786,7 @@ class BodyReader:
         return (
             target.member is None
             or target.kind == "class"
-            or _is_builtin_class(target)
+            or is_builtin_class(target)
             or (target.kind is None and not self.context.index.owns(target.module))
         )
 
@@ -2816,7 +2816,7 @@ class BodyReader:
                 if isinstance(typed, str):
                     return TypeRef(symbol=typed)
                 return self._project_variable(targets[0])
-        if isinstance(node, ast.Attribute) and _is_dotted(node):
+        if isinstance(node, ast.Attribute) and is_dotted(node):
             # `os.environ[...]`: a variable of a library module, typed by its own file.
             targets = self._targets(node, scope)
             if targets is not None and len(targets) == 1 and targets[0].kind in (None, "variable"):
@@ -3033,7 +3033,7 @@ class BodyReader:
         targets = self._targets(node, scope)
         return bool(targets) and all(
             t.kind == "class"
-            or _is_builtin_class(t)
+            or is_builtin_class(t)
             or t.module in _TYPING_MODULES
             or self._library_class(t)
             for t in targets or ()
@@ -3237,32 +3237,11 @@ def _call_gives(
     return None
 
 
-def _split(target: Target) -> tuple[str, str]:
-    """A member target as its owning type and its own name: `app/m#` and `x` for the
-    module-level `x`, `app/m/C#` and `x` for the class attribute `C.x`."""
-    assert target.member is not None
-    path, _, name = target.member.rpartition(".")
-    return type_symbol(Target(target.module, path or None)), name
-
-
 def _field_of(target: Target) -> str | None:
     if target.member is None:
         return None
-    owner, name = _split(target)
+    owner, name = split(target)
     return f"{owner}{name}."
-
-
-def _reference(target: Target) -> CallArgument:
-    """A name used as a value: a module or class is a `class` reference, a function a
-    function reference (`lambda`), anything else a static `field`."""
-    if target.member is None or target.kind == "class" or _is_builtin_class(target):
-        return CallArgument(kind="class", symbol=type_symbol(target))
-    owner, name = _split(target)
-    if target.kind == "function" or (target.module == BUILTINS and callable(_builtin(name))):
-        return CallArgument(
-            kind="lambda", symbol=method_descriptor(owner, name, PY_SIGNATURE), captures=0
-        )
-    return CallArgument(kind="field", symbol=f"{owner}{name}.")
 
 
 def _constant(value: object) -> CallArgument:
@@ -3288,18 +3267,6 @@ def _declared_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     return found
 
 
-def _builtin(name: str) -> object:
-    return getattr(builtins, name, None)
-
-
-def _is_builtin_class(target: Target) -> bool:
-    return (
-        target.module == BUILTINS
-        and target.member is not None
-        and isinstance(_builtin(target.member), type)
-    )
-
-
 def _entry_point_test(test: ast.expr) -> bool:
     """`__name__ == "__main__"` (either way round, or `!=`): whether the module runs as the
     program. Ruled 2026-11-09 (task 10b review, Major 2): an entry point, not a condition on what
@@ -3322,7 +3289,7 @@ def _reads(test: ast.expr) -> list[str]:
     found: list[str] = []
 
     def visit(node: ast.AST) -> None:
-        if isinstance(node, ast.expr) and _is_dotted(node):
+        if isinstance(node, ast.expr) and is_dotted(node):
             found.append(ast.unparse(node))
             return
         for child in ast.iter_child_nodes(node):
@@ -3348,12 +3315,6 @@ def _compared_texts(node: ast.Compare) -> list[str] | None:
         return None
     texts = [m.value for m in members if isinstance(m, ast.Constant) and isinstance(m.value, str)]
     return texts if texts and len(texts) == len(members) else None
-
-
-def _is_dotted(node: ast.expr) -> bool:
-    while isinstance(node, ast.Attribute):
-        node = node.value
-    return isinstance(node, ast.Name)
 
 
 def _is_super(node: ast.expr, scope: Scope) -> bool:
