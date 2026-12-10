@@ -14,11 +14,8 @@ resolved here off a captured step argument rather than a `methods` row's
 positional slot.
 """
 
-from sextant.application.resolve.engines.fluent.engine import (
-    PUBLISHED_PARTS,
-    UNPUBLISHED_PARTS,
-    run,
-)
+from sextant.application.resolve.engines.fluent.engine import run
+from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS, UNPUBLISHED_PARTS
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = ["PUBLISHED_PARTS", "UNPUBLISHED_PARTS", "run"]

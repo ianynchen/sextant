@@ -11090,7 +11090,7 @@ GUARDS: dict[str, Guard] = {
         "carrying a header one run does not send",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/context.py",
                 find="        if published != self.published:\n            self.differs = True\n",
                 replace="        if False:  # guard disabled\n            self.differs = True\n",
             ),
@@ -11103,7 +11103,7 @@ GUARDS: dict[str, Guard] = {
         "request to `/b` came first",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/context.py",
                 find='                row["resolution"] = resolution\n',
                 replace="                pass  # guard disabled\n",
             ),

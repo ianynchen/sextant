@@ -3166,8 +3166,8 @@ def _handed_before_use(
     hand-off into code we do not have (`escapes`, `cycle`), or into a body that does anything to
     it. Read per consumer (re-review, minor): a hand-off after the first execute leaves that
     execute's request as built, and the one row of one identity keeps the most exact reading
-    (`fluent.engine._Kept`), so only a hand-off before the first consumer makes the row `partial`. A
-    call the catalog itself reads (`_declared_use`: a step, a consumer) is read by its words,
+    (`fluent.context._Kept`), so only a hand-off before the first consumer makes the row `partial`.
+    A call the catalog itself reads (`_declared_use`: a step, a consumer) is read by its words,
     not here."""
     if context.hand_offs is None:
         return False

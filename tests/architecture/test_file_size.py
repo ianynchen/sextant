@@ -14,7 +14,7 @@ from ratchet import REPO, code_lines, ratchet
 _NOT_YET = "not yet split (structure refactor)"
 
 HARD: dict[str, int] = {
-    "src/sextant/application/resolve/engines/fluent/engine.py": 4064,
+    "src/sextant/application/resolve/engines/fluent/engine.py": 3924,
     "src/sextant/egress/render/document.py": 2233,
     "src/sextant/application/resolve/shapes/chains.py": 2059,
     "src/sextant/ingress/catalogs/yaml_source.py": 1959,

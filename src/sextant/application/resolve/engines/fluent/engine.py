@@ -11,6 +11,30 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
+from sextant.application.resolve.engines.fluent.context import (
+    _REFUSED_RESPONSE,
+    _Candidate,
+    _ClassDispatch,
+    _DeriveContext,
+    _EntryPoints,
+    _Judged,
+    _Kept,
+    _RequestFlow,
+    _Response,
+    _ResponseFallback,
+)
+from sextant.application.resolve.engines.fluent.parts import (
+    _ADDRESS_FIELDS,
+    _DESTINATION,
+    _LAST,
+    _OPTIONS,
+    _ORDER,
+    _SERVES,
+    _UNREAD_DESTINATION,
+    _URL_IS,
+    PATH_TAIL,
+    PUBLISHED_PARTS,
+)
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.parameter_markers import (
     parameter_markers,
@@ -46,7 +70,6 @@ from sextant.application.resolve.shapes.arguments import (
     TYPE_FORM,
     CallFacts,
     CarrierRules,
-    FieldFacts,
     _address_read,
     _arg_at,
     _capture_resolved,
@@ -112,12 +135,7 @@ from sextant.application.resolve.shapes.contracts import (
     is_scalar,
     payload_descriptor,
 )
-from sextant.application.resolve.shapes.expansion import (
-    ModelFields,
-    _enum_symbols,
-    _rules_of,
-    model_fields,
-)
+from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of, model_fields
 from sextant.application.resolve.shapes.inbound_routes import (
     CONCATENATE,
     EMPTY_PATH,
@@ -269,102 +287,12 @@ _DIRECTIONS = sorted(member.value for member in Direction)
 # a repository adding a pattern for a header name of its own gets no masking from it.
 _REDACTOR = Redactor.from_rules()
 
-# The captures that are parts of one address (2F design §4's base
-# composition; `host` and `port`, Vert.x spec §3d) — `channel`'s alternative, and what
-# `_validate_url_channel_exclusivity` weighs against it as a group.
-_ADDRESS_FIELDS = ("base", "url", "host", "port", "options")
-# The capture naming an options object a request is made FROM (Vert.x's `request(m,
-# RequestOptions)`, spec §3d): read by the catalog's `client_base` setters, as the client's
-# own options are, into the request's own parts.
-_OPTIONS = "options"
 # The parts of an options object that name a request's address, and the capture each fills
 # where the chain captured none of its own.
 _OPTION_CAPTURES = {"uri": "url", "host": "host", "port": "port"}
 
-# A root's literal word saying where its chain is sent is not read here (`destination: unread`):
-# the framework sends the request to an address the code hands it apart from the URL, so the
-# row has no peer (Vert.x's `SocketAddress` forms, CP-56 rows 325-326).
-_DESTINATION = "destination"
-_UNREAD_DESTINATION = "unread"
-# What a captured address IS (`url_is`, Vert.x spec §3a), a literal capture beside `url`, last
-# wins: a regular expression the framework matches (`pattern`, the row's `path_kind`), or an
-# address (`address`, the default), which a later step declares to undo an earlier pattern.
-# A route expression (`expression`, D02) is read by its structural reads (`paths_of`) per
-# destination: its exact paths are addresses, anything else the text as a pattern.
-_URL_IS = {PATH_KIND_PATTERN: PATH_KIND_PATTERN, "address": None, URL_IS_EXPRESSION: None}
-# A literal capture saying whether the chain serves at all (`serves`, Vert.x spec §3a): a
-# step declaring `serves: false` (`disable()`) makes the chain derive nothing until a later
-# step declares `serves: true`. A `poisons: [serves]` step ends it for good.
-_SERVES = "serves"
-# Which of several routes on one verb and path is tried first (Vert.x spec §3b): `order: argN`
-# reads the literal order a route was given, `order: last` says it goes after every other.
-_ORDER = "order"
-_LAST = "last"
 # An order the chain set that could not be read: it orders against nothing.
 _UNREAD_ORDER = "unread"
-
-
-# The capture names this engine's rows SHOW (the user's ruling of 2026-11-03, option A: a call on
-# a branch that sets none of them is no split for the several-splits rule, `chain_ends`). Each is
-# read into a column of `endpoints` or `endpoint_metadata` in `_derive`: the verb (`method`), the
-# address (`path`, `peer`, `path_kind`, from the url, its parts, the options object a client was
-# built from and the channel a messaging chain names), the payloads (`request_shape`,
-# `response_shape`), the handler and its media (`consumes`, `produces`), whether and in which order
-# the chain derives a row at all (`serves`, `order`), what a `collects` step gathers
-# (`collected`, the metadata), and the recipes a route runs before its handler (`dependencies`,
-# their parameters the metadata, plan 2026-11-08 N6). A column added to the row adds its
-# capture here.
-PUBLISHED_PARTS = frozenset(
-    {
-        "http_method",
-        "url",
-        "url_is",
-        "base",
-        "host",
-        "port",
-        "destination",
-        "options",
-        "channel",
-        "channel_link",
-        "channel_source",
-        "routing_key",
-        "exchange",
-        "body",
-        "response",
-        "response_is",
-        "handler",
-        "consumes",
-        "produces",
-        "serves",
-        "order",
-        "collected",
-        "dependencies",
-    }
-)
-# The capture names a fluent step may carry that are no part of a row (review 3 re-review 2,
-# m-3: every capture a step sets is in one set or the other, `tests/architecture/
-# test_published_parts_are_complete.py`). Each says why:
-# The capture key of the path parts a class row adds below the registered path.
-PATH_TAIL = "\x00path_tail"
-UNPUBLISHED_PARTS = frozenset(
-    {
-        # The ladder a `url` capture is read through where its argument is a call
-        # (`chains._VIA_KEYS`): an instruction for reading the `url` part, which the same entry
-        # captures, never a value of its own.
-        "url_via",
-        # The same ladder for the `channel` part.
-        "channel_via",
-        # The catalog's `supertype` beside a step's `handler` capture: an instruction for
-        # reading the `handler` part as a class, never a value of its own.
-        HANDLER_THROUGH,
-        # The template a class in the `url` position is read by (`_class_paths`): an
-        # instruction for reading the `url` part, never a value of its own.
-        CLASS_PATH,
-        # The path parts a class row adds below the registered path (`_with_tail`): a part of
-        # the row's `url`, never a value of its own.
-        PATH_TAIL,
-    }
-)
 
 
 def run(workspace: Workspace, catalog: Catalog) -> None:
@@ -745,28 +673,6 @@ def _own_candidates[K](
     return kept
 
 
-@dataclass(frozen=True)
-class _EntryPoints:
-    """What a `root_kind: entry_point` catalog's chains read beside the walk (design
-    2026-11-06-reading-decorators §3c, §4): the catalog's `path_fallback` and each root's
-    own, the method symbols a handler's bare name joins to, and the programs the module's
-    build names (`programs_of`)."""
-
-    fallback: dict[str, Any] | None
-    # `(owners, method, fallback)` of each root entry declaring a `path_fallback` of its own.
-    root_fallbacks: tuple[tuple[tuple[str, ...], str, dict[str, Any]], ...]
-    method_symbols: Mapping[str, str]
-    programs: Mapping[tuple[str, int], str]
-
-    def fallback_of(self, root: Mapping[str, Any]) -> dict[str, Any] | None:
-        """The `path_fallback` of the first root entry the call `root` matches, where that
-        entry declares one, else the catalog's."""
-        for owners, method, fallback in self.root_fallbacks:
-            if root.get("owner") in owners and root.get("name") == method:
-                return fallback
-        return self.fallback
-
-
 def _run_entry_points(
     workspace: Workspace,
     catalog: Catalog,
@@ -910,29 +816,6 @@ def _run_entry_points(
         workspace.derive("roots_insert", rows=rows)
     if metadata:
         workspace.derive("endpoint_metadata_insert", rows=metadata)
-
-
-@dataclass(frozen=True)
-class _RequestFlow:
-    """Per method and parameter: whether the method is read off it there, the module methods
-    and parameters it is handed to, and whether it is handed to a value that is called and is
-    no parameter of the method (`View.as_view()(request)`: another handler)."""
-
-    # Each with the first call that does it (its ordinal), for the question that names it.
-    reads: Mapping[tuple[str, int], int]
-    hands: Mapping[tuple[str, int], tuple[tuple[str, int], ...]]
-    calls: Mapping[tuple[str, int], int]
-    # A read whose value is only compared with written texts (`call_site.compared_with`): a
-    # doubt on a wrapper's side of the path alone (`_any_method_doubted`).
-    compared: Mapping[tuple[str, int], int]
-    # Every compared read of the method, by its body and ordinal, with the parameter it is
-    # made on and the texts it is compared with (`_wrapper_methods`).
-    texts: Mapping[tuple[str, int], tuple[int, tuple[str, ...]]]
-    # The same for a read compared with one value that is no written text
-    # (`call_site.compared_to`), with that value; and the parameters the method is read off in
-    # any other way.
-    named: Mapping[tuple[str, int], tuple[int, Mapping[str, Any]]]
-    plain: frozenset[tuple[str, int]]
 
 
 def _request_flow(
@@ -1380,134 +1263,6 @@ def _fallback_word(end: ChainEnd, entry_points: _EntryPoints) -> str | None:
     if fallback is None or handler is None:
         return None
     return fallback_word(fallback, method_name(bare_descriptor(handler)))
-
-
-@dataclass(frozen=True)
-class _DeriveContext:
-    """Everything deriving one caller's chain ends shares — the endpoint half of what the
-    walk's own context held before the walk moved to `shapes/chains.py`."""
-
-    caller: str
-    catalog: Catalog
-    facts: CallFacts
-    carrier_rules: CarrierRules
-    field_sources: FieldFacts | None
-    rows: list[dict[str, Any]]
-    seen: dict[tuple[str, str, str, str, str | None, str | None, str | None], "_Kept"]
-    # The rows of no identity `seen` holds, by the call each came from (`_derive_captured`).
-    exact: dict[tuple[Any, ...], "_Kept"]
-    # F5 §6.2 (W29). One entry per metadata item the chains carried — a header, a query
-    # parameter — already redacted. Separate from `rows` because it is per ENTRY and a
-    # chain may carry any number, which is why D01 gives it a side table rather than
-    # columns.
-    metadata: list[dict[str, Any]]
-    # Spec 2026-09-21 §3c: the module's method symbols by bare descriptor, what a
-    # captured `handler` lambda's body name is joined to — empty for a catalog declaring
-    # no `handler` capture, which never reads it.
-    method_symbols: dict[str, str]
-    # §3b: the `fed_by` edges this run's chains wrote, one per chain that captured a
-    # readable `channel_link`; inserted once by `run`, the `rows` discipline.
-    bindings: list[dict[str, Any]]
-    # Spec 2026-10-26 §3a: the static fields that name a verb (`verb_values.fields`),
-    # keyed on `(owner, field name)` — what an `http_method: argN` capture reads when
-    # its argument is a static field (`enum`- or `field`-kind, D00 §5). Empty for a
-    # catalog declaring none.
-    verb_fields: dict[tuple[str, str], str]
-    # Spec 2026-10-26 §3c: where the executing CLIENT's base address is set
-    # (`matches.client_base`, read by `shapes.client_base.client_base_of`) — a relative address is
-    # relative to it. None for every catalog not declaring it, whose relative address reads
-    # as it always has.
-    client_base: Mapping[str, Any] | None = None
-    # DR-6 (Vert.x spec §3a). `matches.refuses_unrooted_path`: the framework THROWS on a
-    # served path that is empty or has no leading `/`, where another repairs it, so a
-    # resolved path of that shape is filed in `refusals` and derives no row. False for
-    # every catalog not declaring it, whose paths are repaired as they always were.
-    refuses_unrooted: bool = False
-    refusals: dict[tuple[str, str | None, str | None], dict[str, Any]] | None = None
-    # The catalog's roots, so a refusal is filed under the verb its ROOT named
-    # (`_root_verb`): the framework throws when the route is made, before any later step.
-    roots: Sequence[dict[str, Any]] = ()
-    # Vert.x spec §3a. `matches.verbless_serves`: what a chain that never captured a verb
-    # serves — `any` (`ANY_METHOD`) for a framework whose route with no verb answers every
-    # verb, written on the row as `method_kind` beside its NULL method. None for every
-    # catalog not declaring it, whose verbless row says nothing about verbs.
-    verbless_serves: str | None = None
-    # `matches.pathless_serves`: the path a chain that never captured an address serves, in
-    # the framework's own spelling (`/*`). None for every catalog not declaring it, whose
-    # address-less chain reads as an unread address.
-    pathless_serves: str | None = None
-    # `matches.path_prefix` (the `annotation_driven` word, plan 2026-11-22 Task 2): a literal
-    # in front of every inbound address, outermost mount prefix included, joined by the
-    # catalog's `path_join`. None for every catalog not declaring it.
-    path_prefix: str | None = None
-    # `matches.dispatch` and `matches.bypassed_by` (the `supertype_dispatch` words, plan
-    # 2026-11-22 Task 5), for a root whose handler is a class below the catalog's `supertype`
-    # (`HANDLER_THROUGH`). None for every catalog declaring none.
-    class_dispatch: "_ClassDispatch | None" = None
-    # The workspace and the walk's index, for the hop ladders (Task 9), shared with the
-    # walk (`index_build.cached_value_index`).
-    workspace: "Workspace | None" = None
-    values: "ValueIndex | None" = None
-    # The path the end being derived was walked back across methods by (`ChainEnd.path`,
-    # ruling 5, spec 2026-10-30): its captures are read on that path alone, so each caller
-    # of a shared helper reads its own arguments. None for a chain walked from its root.
-    path: Path | None = None
-    # The end is being derived for one caller's values (`_callers_of_url`): not split again.
-    per_caller: bool = False
-    # Vert.x spec §3b, for a catalog declaring `passes_on`: each handler argument's outcome
-    # (`_judge`), the inbound rows held back until every chain is read so that the routes on
-    # one verb and path are ordered (`_settle`), and the `handler_pass_through` questions of
-    # the rows whose handler is not readable here. None, None and None for every other
-    # catalog, whose rows are written as they are derived, the first handler answering.
-    judged: "dict[Any, _Judged] | None" = None
-    candidates: "list[_Candidate] | None" = None
-    unread: dict[tuple[str, str | None, str | None], dict[str, Any]] | None = None
-    # Vert.x spec §3c, for a catalog declaring `mount`: the prefixes each route's router is
-    # served under (`shapes.mounts`). None for every other catalog, and for a module with no
-    # mount, whose routes serve at their root as read.
-    mounts: MountReader | None = None
-    # Which router a held-back route is made on and through which mounts it is served
-    # (`Prefix.places`), for `_settle`: the mount reader where there is one, one reading
-    # routers alone otherwise. None for a catalog declaring no `mount`, whose routes are
-    # ordered as if on one router.
-    routers: MountReader | None = None
-    unread_prefixes: dict[tuple[str, str | None, str], dict[str, Any]] | None = None
-    # Why a row's method or path was not read (`not_read`, ruled 2026-11-25), filed for the
-    # rows the run keeps. None for a caller that files none.
-    not_read: dict[tuple[str, str | None, str | None], dict[str, Any]] | None = None
-    # The root call of the end being derived (`ChainEnd.root`), for a `client_base` whose client
-    # is that call's receiver (`client_arg: receiver`, Vert.x spec §3d). None otherwise.
-    root: Mapping[str, Any] | None = None
-    # `matches.response_fallback` (N9): where an inbound chain's `response` capture writes no
-    # argument, the response is read from the handler. None for every catalog not declaring
-    # it, whose unwritten response capture reads as unread, as it always has.
-    response_fallback: "_ResponseFallback | None" = None
-    # The prefixes the end being derived serves under, read once (`_derive`); None until then.
-    prefixes: tuple[Prefix, ...] | None = None
-    # `matches.request_params` on an inbound catalog whose entries name the marker calls a
-    # handler's parameters carry (plan 2026-11-08-python-fastapi-inbound N3, N4), read on each
-    # row with the request body (`_row_parameters`). None for every other catalog.
-    parameter_rules: ParameterRules | None = None
-    # The recipes the rows' framework runs before their handlers (`_row_parameters`), as
-    # `roots` rows to write (N11), and the recipe calls a `dependencies=` position names,
-    # read once (`_dependency_calls`). None for a catalog that reads no parameters.
-    recipe_roots: (
-        dict[tuple[str, str | None, str | None, str | None, str | None, str | None], None] | None
-    ) = None
-    dependency_calls: dict[Any, tuple[Mapping[str, Any], ...]] | None = None
-    # A model's fields as its shape model names them, for a model marked as a set of request
-    # parameters (R25, `expansion.ModelFields`). None where the catalog reads no parameters or
-    # its shape model reads no names off calls.
-    model_fields: "ModelFields | None" = None
-    # OI-368: where the calls that register a row run (`registration_conditions`), and each
-    # inbound row with the alternatives of the calls that made it, written to
-    # `endpoint_existence` once the rows are. None where no call of the module is under a test.
-    conditions: Conditions | None = None
-    registrations: list[tuple[dict[str, Any], Existence]] | None = None
-    # Where a request flows in the module's code, read once per run (`_request_flow`), for an
-    # inbound catalog declaring a `kind: method` read; None for every other catalog, whose
-    # any-method rows nothing doubts.
-    request_flow: "_RequestFlow | None" = None
 
 
 def _derive(end: ChainEnd, context: "_DeriveContext") -> None:
@@ -2545,65 +2300,6 @@ def _verb_of(argument: Any, context: "_DeriveContext") -> str | None:
     if isinstance(argument, str):
         return argument
     return _string_value(argument) or static_field_value(argument, context.verb_fields)
-
-
-class _Kept:
-    """The row(s) one identity published (`_derive`'s dedup key), with what the first chain to
-    reach it published beside the key: a later chain of the same identity changes their
-    resolution, never adds a row (review 3 re-review 2, m-2)."""
-
-    def __init__(self, published: tuple[Any, ...]) -> None:
-        self.published = published
-        self.differs = False
-        self.rows: list[dict[str, Any]] = []
-
-    def merged(self, published: tuple[Any, ...], resolution: str) -> None:
-        """Another chain of this identity: equal in every published column, a row keeps the
-        more exact resolution of the two (a row one of several handlers answers stays
-        `narrowed`); different in any, every row is no surer than `partial`."""
-        if published != self.published:
-            self.differs = True
-        for row in self.rows:
-            if self.differs:
-                row["resolution"] = weaker(row["resolution"], str(Resolution.PARTIAL))
-            elif (
-                row["resolution"] != str(Resolution.NARROWED)
-                and weaker(resolution, row["resolution"]) == row["resolution"]
-            ):
-                row["resolution"] = resolution
-
-
-@dataclass(frozen=True)
-class _Judged:
-    """One handler argument's outcome (Vert.x spec §3b) and the handler a row names for it:
-    the method the framework runs, or None for an object nothing in the module runs."""
-
-    symbol: str | None
-    outcome: str
-    # Why an `unreadable` handler is, `(reason, detail)` each (`pass_through.Unread`), for
-    # its question.
-    unread: tuple[tuple[str, str], ...] = ()
-    # Where dispatch can run several bodies and none passes on: each answering body, judged
-    # on its own. One row each, `narrowed` (`_settle`) — the case several handlers on one
-    # route already are. Empty where one body runs.
-    alternatives: tuple["_Judged", ...] = ()
-
-
-@dataclass(frozen=True)
-class _Candidate:
-    """An inbound row held back until every chain is read (`_settle`), with what orders it
-    against the other routes on its verb and path."""
-
-    row: dict[str, Any]
-    metadata: list[dict[str, Any]]
-    # The root call that made the route, `(method, ordinal)`: Vert.x numbers its routes as
-    # they are made, so within one method the ordinal order IS the registration order.
-    registered: tuple[str, int]
-    unread: tuple[tuple[str, str], ...] | None
-    # Where the route stands (`Place`): each router it is served from, outermost first, with
-    # the mount route's place there, and its own `(registered, order)` last. Vert.x orders
-    # routes within one router only (`OI-263`), and a mounted router's at its mount route.
-    places: frozenset[Place] = frozenset({ANY_ROUTER})
 
 
 def _judge(
@@ -4331,33 +4027,6 @@ def _response_descriptor(
     return json.dumps(wrapped, sort_keys=True, separators=(",", ":"))
 
 
-@dataclass(frozen=True)
-class _Response:
-    """What a row's response capture read: its descriptor (None for no response), whether the
-    capture was read at all (`read`: checkpoint ruling I1, False drops the row to `unresolved`),
-    and whether it named one type (`whole`: N9, False leaves the row no surer than `partial`)."""
-
-    shape: str | None
-    read: bool
-    whole: bool = True
-
-
-# A response type the framework refuses to build a response from (N9): the route is refused.
-_REFUSED_RESPONSE = _Response(None, False)
-
-
-@dataclass(frozen=True)
-class _ResponseFallback:
-    """`matches.response_fallback` (N9): the response of a route whose response capture writes
-    nothing is read from the handler's return (`from: handler_return`). `none_types` are the
-    types that are no response model, each with its subtypes; `ancestors` the module's type
-    hierarchy they are looked up in, and `returns` each method's declared return type."""
-
-    none_types: frozenset[str]
-    ancestors: Mapping[str, Sequence[tuple[str, str, bool]]]
-    returns: Mapping[str, Any]
-
-
 # A construction's name at a call site (D00 §5).
 _INIT = "<init>"
 # `response_fallback.from`'s one word: the handler's own return.
@@ -4754,31 +4423,6 @@ def _blocked(stack: _Stack, context: "_DeriveContext") -> "_Judged | None":
             ),
         ),
     )
-
-
-@dataclass(frozen=True)
-class _ClassDispatch:
-    """`matches.dispatch` (`{name, method}`, a method of the class and the verb it serves) and
-    `matches.bypassed_by` (`{name}`), read for a handler that is a class below `supertype`."""
-
-    # `(name, method, item, path)`: no name is a route no method of the class answers (its row
-    # names no handler); no method is a route that serves as the catalog's verbless row does;
-    # `path` is a fixed part after the item part (approved 2026-11-30).
-    verbs: tuple[tuple[str | None, str | None, bool, str | None], ...]
-    bypassed: tuple[str, ...]
-    # `item_segment`: the path part of one item, put after the registered path for a
-    # `dispatch` entry or a `member_routes` row that serves an item (`item: true`); and
-    # `path_suffix`, the text the framework puts after every path it builds. None where the
-    # catalog declares neither: the registered path is the route's.
-    item_segment: str | None = None
-    path_suffix: str | None = None
-    # `member_routes` (`{fqn, method_from, path_from, item_from}`): a decorator on a method of
-    # the class that makes the method a route of its own below the registered path.
-    members: tuple[Mapping[str, Any], ...] = ()
-    # `changed_by` (`{name}`): a method that builds the routes of the class. Where a class of
-    # the module defines one, the table is changed in a way not read: no row is surer than
-    # `partial` (approved 2026-12-01).
-    changed: tuple[str, ...] = ()
 
 
 def _class_dispatch(
