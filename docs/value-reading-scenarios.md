@@ -70,7 +70,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
    call alone, so a value read through that helper on that path is `not_readable`, for every
    reader (the walk's guard, `resolve_positions_on_paths`; ruled 2026-11-25; the exact
    answer is OI-558).
-   `values/readers.py` module docstring, "The unit of resolution is the PATH"; `TV:1953`; mounts `TM:223`; Python `FP:313`.
+   `values/__init__.py` module docstring, "The unit of resolution is the PATH"; `TV:1953`; mounts `TM:223`; Python `FP:313`.
 2. **Follow the value through all code we have**: parameters to callers, returns to callees,
    fields to their writes, a hand-off into module code. Unknown starts only where code is
    absent (`external`).
@@ -426,7 +426,7 @@ table; they are ruled and built now (rows in "Lists and arrays" and "Constants a
 
 ## Known disagreements in the code's own text
 
-- The `values/readers.py` module docstring says "There is no cap" ("Termination is the path, not a budget");
+- The `values/__init__.py` module docstring says "There is no cap" ("Termination is the path, not a budget");
   `terms.PATH_CAP`, `core.WALK_BUDGET` and `core.DEPTH_CAP` are three caps.
 - `StatedValues.environment_read`'s docstring (the value walk) says an environment read's default is never read;
   `tests/application/test_environment_reads.py:1-4` says it renders as `${KEY:-default}`.
