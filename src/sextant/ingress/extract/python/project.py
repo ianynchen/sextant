@@ -35,6 +35,7 @@ from sextant.domain.symbols import (
     without_type_marker,
 )
 from sextant.ingress.extract.python.class_objects import TYPE_OF
+from sextant.ingress.extract.python.generic_classes import ClassShape
 from sextant.ingress.extract.python.imports import (
     Binding,
     ModuleIndex,
@@ -45,13 +46,22 @@ from sextant.ingress.extract.python.imports import (
     star_exports,
     tested_star_bases,
 )
-from sextant.ingress.extract.python.typing_rules import ClassShape, TypeScope, type_symbol
+from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
 
 # The question a file asks the module index for another file's header (`ModuleIndex.asked`).
 HEADER = "header"
 # A bound on how many aliases of other files one type is followed through, so an alias that
 # names itself ends.
 _ALIAS_DEPTH = 32
+# What a header says (`headers.header_types`): class shapes, declared returns, declared
+# attributes, type aliases, and the function each module-level name is written from.
+HeaderTypes = tuple[
+    dict[str, ClassShape],
+    dict[str, TypeRef],
+    dict[str, TypeRef],
+    dict[str, TypeRef],
+    dict[str, tuple[Target, ...]],
+]
 
 
 @dataclass(frozen=True)
@@ -180,16 +190,7 @@ class ProjectHeaders:
         files: Mapping[str, tuple[Path, bool]],
         previous: Mapping[str, tuple[str, str]],
         plain: ModuleIndex,
-        read: Callable[
-            [ast.Module, str, TypeScope, bool],
-            tuple[
-                dict[str, ClassShape],
-                dict[str, TypeRef],
-                dict[str, TypeRef],
-                dict[str, TypeRef],
-                dict[str, tuple[Target, ...]],
-            ],
-        ],
+        read: Callable[[ast.Module, str, TypeScope, bool], HeaderTypes],
     ) -> None:
         self._files = files
         self._previous = previous

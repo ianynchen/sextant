@@ -4,12 +4,11 @@ import ast
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import ParentsUnread, TypeParameter
+from sextant.ingress.extract.python.generic_classes import ClassShape, class_shape
 from sextant.ingress.extract.python.imports import Binding, Target, is_typing, live_statements
 from sextant.ingress.extract.python.typing_rules import (
     BUILTINS,
-    ClassShape,
     TypeScope,
-    class_shape,
     type_parameter_name,
     type_symbol,
     wire_projected,

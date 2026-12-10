@@ -97,6 +97,14 @@ from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import bind_arguments, solve_type_variables
 from sextant.domain.type_solving import fits_builtin as _fits_builtin
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
+from sextant.ingress.extract.python.generic_classes import (
+    ClassShape,
+    Hierarchy,
+    class_shape,
+    is_property,
+    parameter_mapping,
+    substitute,
+)
 from sextant.ingress.extract.python.headers import class_header, header_body_tree, single_classes
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -116,14 +124,8 @@ from sextant.ingress.extract.python.typing_rules import (
     NONE,
     SELF,
     UNION,
-    ClassShape,
-    Hierarchy,
     TypeScope,
-    class_shape,
     is_class_object,
-    is_property,
-    parameter_mapping,
-    substitute,
     type_ref,
     type_symbol,
     written_type,

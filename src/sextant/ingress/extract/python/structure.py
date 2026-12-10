@@ -54,6 +54,7 @@ from sextant.ingress.extract.python.class_heads import (
 from sextant.ingress.extract.python.class_objects import function_type
 from sextant.ingress.extract.python.declared_types import SETTER_SUFFIX, declared_types, is_setter
 from sextant.ingress.extract.python.frames import ModuleType, Scope, known_type
+from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy
 from sextant.ingress.extract.python.imports import (
     ProjectNames,
     Target,
@@ -71,8 +72,6 @@ from sextant.ingress.extract.python.typing_rules import (
     BUILTINS,
     SELF,
     UNANNOTATED,
-    ClassShape,
-    Hierarchy,
     TypeScope,
     is_class_variable,
     is_not_required,

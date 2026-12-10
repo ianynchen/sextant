@@ -92,12 +92,7 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
-from sextant.domain.type_solving import (
-    AWAIT,
-    AWAITABLES,
-    GENERATOR,
-    solve_type_variables,
-)
+from sextant.domain.type_solving import AWAIT, AWAITABLES, GENERATOR, solve_type_variables
 from sextant.ingress.extract.python.class_objects import (
     TYPE_OF,
     a_class,
@@ -119,6 +114,12 @@ from sextant.ingress.extract.python.frames import (
     hinted,
     known_type,
     part,
+)
+from sextant.ingress.extract.python.generic_classes import (
+    ClassShape,
+    Hierarchy,
+    parameter_mapping,
+    substitute,
 )
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -164,11 +165,7 @@ from sextant.ingress.extract.python.typing_rules import (
     SELF,
     TUPLE,
     UNION,
-    ClassShape,
-    Hierarchy,
     TypeScope,
-    parameter_mapping,
-    substitute,
     type_ref,
     type_symbol,
     union_of,
@@ -329,7 +326,7 @@ class BodyReader:
     # Each module-level name this reading asked about, with every answer it gave.
     consulted: dict[str, list["ModuleType | None"]]
     # The type parameters, written bases and members of each class this file defines, and
-    # the lookup orders they and the libraries' classes give (`typing_rules.Hierarchy`).
+    # the lookup orders they and the libraries' classes give (`generic_classes.Hierarchy`).
     _local_classes: dict[str, ClassShape]
     _hierarchy: Hierarchy
     _narrowing: Narrowing

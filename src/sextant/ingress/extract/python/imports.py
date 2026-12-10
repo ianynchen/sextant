@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 from sextant.domain.facts import CallArgument, TypeRef
 
 if TYPE_CHECKING:
-    from sextant.ingress.extract.python.typing_rules import ClassShape, Hierarchy
+    from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy
 
 # What a name of THIS file is, where the file can tell. An imported name has no kind:
 # whether `fastapi.FastAPI` is a class or a function is in a file this scanner does not

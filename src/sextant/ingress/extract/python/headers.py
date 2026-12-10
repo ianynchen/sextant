@@ -17,18 +17,11 @@ from sextant.ingress.extract.python.imports import (
     live_arm,
 )
 from sextant.ingress.extract.python.module_names import names
-from sextant.ingress.extract.python.typing_rules import ClassShape, TypeScope, type_ref, type_symbol
+from sextant.ingress.extract.python.project import HeaderTypes
+from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref, type_symbol
 
 
-def header_types(
-    tree: ast.Module, module: str, types: TypeScope, is_package: bool
-) -> tuple[
-    dict[str, ClassShape],
-    dict[str, TypeRef],
-    dict[str, TypeRef],
-    dict[str, TypeRef],
-    dict[str, tuple[Target, ...]],
-]:
+def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bool) -> HeaderTypes:
     """What another file's header says (`project.ProjectHeaders`): its class shapes, the
     returns its `def`s declare, the attributes its class bodies declare, the type each
     module-level type alias is and the function each module-level name is written from
