@@ -86,6 +86,7 @@ from sextant.domain.symbols import (
     owner_of,
 )
 from sextant.ingress.extract.python.awaits import Awaits
+from sextant.ingress.extract.python.body_imports import BodyImports
 from sextant.ingress.extract.python.calls import (
     CALL,
     CLINIT,
@@ -129,7 +130,6 @@ from sextant.ingress.extract.python.imports import (
     is_typing,
     live_arm,
     resolve,
-    star_base,
 )
 from sextant.ingress.extract.python.merging import arms, join, merge, one_of, under
 from sextant.ingress.extract.python.module_types import ModuleTypes
@@ -225,10 +225,6 @@ class BodyReader:
         # The parts of an augmented element store's target, already read, by node id: the store
         # takes the object and the index its read took (`_augmented`).
         self._read_once: dict[int, CallArgument] = {}
-        # Whether the names the module's star imports bind are written (`_starred_variables`).
-        self._stars_written = False
-        # The arms of an `if` whose star imports are written (`ProjectNames.star_arms`).
-        self._arms_written: set[int] = set()
         # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id.
         self.never_runs: set[int] = set()
         # Each comparison whose read carries `compared_with`, to that read's ordinal.
@@ -254,6 +250,7 @@ class BodyReader:
         self.protocols = Protocols(self)
         self.containers = Containers(self)
         self.guards = Guards(self)
+        self.imports = BodyImports(self)
         self._narrowing = Narrowing(
             self.targets, self.is_self, lambda symbol: self.hierarchy.order(symbol)
         )
@@ -657,7 +654,7 @@ class BodyReader:
                 else:
                     self.store(target, UNKNOWN, scope)
         elif isinstance(node, ast.Import | ast.ImportFrom):
-            self._import(node, scope)
+            self.imports.bind(node, scope)
 
     def _augmented(self, node: ast.AugAssign, scope: Scope) -> None:
         """`x += v` is `x = x + v`, with the target's object read once. A module or class
@@ -676,130 +673,11 @@ class BodyReader:
         loaded = _as_load(target)
         value = self.value(ast.BinOp(left=loaded, op=node.op, right=node.value), scope)
         if scope.frame is None and isinstance(target, ast.Name):
-            self._write_field(f"{scope.owner}{target.id}.", value, scope)
+            self.write_field(f"{scope.owner}{target.id}.", value, scope)
         else:
             self.store(target, value, scope, evaluate=False)
         for piece in parts:
             self._read_once.pop(id(piece), None)
-
-    def _import(self, node: ast.Import | ast.ImportFrom, scope: Scope) -> None:
-        """An import inside a function binds a local name. A module-level name that
-        branches bind to several things (`try: import ujson as json` / `except
-        ImportError: import json`) is read as a static field, one write per binding, so a
-        call on it names the field as its receiver and the resolver follows each write. So is
-        a module-level import of one variable another file of the module defines (`from
-        app.other import urlpatterns`): the name is that value, written once (ruling R9)."""
-        context = self.context
-        bound = bind_names([node], context.here, is_package=context.is_package, index=context.index)
-        if scope.frame is not None:
-            for name, binding in bound.items():
-                # Branches that import one name differently give the closed list, as at
-                # module level, never the import read last.
-                final = scope.frame.bindings.get(name)
-                closed = final is not None and all(t.kind is None for t in final.targets)
-                scope.frame.imported[name] = final.targets if final and closed else binding.targets
-                scope.frame.values.pop(name, None)
-            return
-        if scope.class_path is not None:
-            return
-        if any(alias.name == "*" for alias in node.names):
-            self._starred_variables(node, scope)
-        for name, binding in bound.items():
-            final = scope.types.names.get(name)
-            # An import of one project variable is that value, decided by the import's own
-            # targets; a name the file rebinds is the file's own variable (fix round 3).
-            if final is None or (
-                len(final.targets) < 2
-                and not (final.targets == binding.targets and self._a_variable(binding.targets))
-            ):
-                continue
-            descriptor = f"{scope.owner}{name}."
-            if descriptor not in scope.fields:
-                scope.fields.add(descriptor)
-                self.declarations.symbol(
-                    descriptor,
-                    ConstructKind.FIELD,
-                    scope.owner,
-                    node.lineno,
-                    node.end_lineno or node.lineno,
-                    modifiers={"static": True},
-                )
-            self._write_field(descriptor, reference(binding.targets[0]), scope)
-
-    def _starred_variables(self, node: ast.ImportFrom | ast.Import, scope: Scope) -> None:
-        """A module-level `from m import *` of a file of the module binds each variable it
-        takes to this module's name, as an import of one variable does (ruling R9): that
-        value, written once, for every name the module's read stars take and no statement of
-        its own binds (`ProjectHeaders.starred_names`; the last star that takes a name gives
-        it, `member`). Written at the first star no test is over, for every such star."""
-        headers = self.context.index.headers
-        here = self.context.here
-        if headers is not None and scope.guards and isinstance(node, ast.ImportFrom):
-            # A star in an arm of an `if` is a write under the arm's test of each variable
-            # it gives (zulip's `configured_settings`), written once for the arm.
-            base = star_base(node, here, is_package=self.context.is_package)
-            arms = headers.star_arms(here)
-            arm = next(
-                (
-                    at
-                    for at, bases in enumerate(arms)
-                    if base in bases and at not in self._arms_written
-                ),
-                None,
-            )
-            if arm is not None:
-                self._arms_written.add(arm)
-                for name, target in headers.arm_gives(here, arm).items():
-                    self._starred_variable(name, target, node, scope)
-            return
-        if headers is None or scope.guards or self._stars_written:
-            return
-        self._stars_written = True
-        for name in headers.starred_names(here):
-            held = headers.star_binds(here, name)
-            if held is not None:
-                # A star under a test gives the source the name: the source's own name.
-                if self._a_variable((held,)):
-                    self._starred_variable(name, held, node, scope)
-                continue
-            targets = headers.plain_starred(here, name) or ()
-            if len(targets) > 1 and all(self._a_variable((one,)) for one in targets):
-                # The source binds the name on several statements (an import of it, then
-                # a write under a test): its own name holds every one of them.
-                giver = headers.star_giver(here, name)
-                targets = (Target(giver, name),) if giver is not None else targets
-            if not self._a_variable(targets):
-                continue
-            self._starred_variable(name, targets[0], node, scope)
-
-    def _starred_variable(
-        self, name: str, target: Target, node: ast.ImportFrom | ast.Import, scope: Scope
-    ) -> None:
-        """One name a star import binds: this module's field, written from `target`."""
-        descriptor = f"{scope.owner}{name}."
-        if descriptor not in scope.fields:
-            scope.fields.add(descriptor)
-            self.declarations.symbol(
-                descriptor,
-                ConstructKind.FIELD,
-                scope.owner,
-                node.lineno,
-                node.end_lineno or node.lineno,
-                modifiers={"static": True},
-            )
-        self._write_field(descriptor, reference(target), scope)
-
-    def _a_variable(self, targets: tuple[Target, ...] | list[Target]) -> bool:
-        """Whether one import target is a variable another file of this module defines."""
-        if len(targets) != 1:
-            return False
-        index, target = self.context.index, targets[0]
-        return (
-            target.member is not None
-            and index.headers is not None
-            and index.owns(target.module)
-            and index.headers.names_a_variable(target.module, target.member)
-        )
 
     def _branches(
         self,
@@ -1044,7 +922,7 @@ class BodyReader:
             if frame is None:
                 return
             if target.id in frame.global_names:
-                self._write_field(f"{self.context.here}#{target.id}.", value, scope)
+                self.write_field(f"{self.context.here}#{target.id}.", value, scope)
                 return
             frame.local_names.add(target.id)
             frame.imported.pop(target.id, None)
@@ -1070,7 +948,7 @@ class BodyReader:
                 frame.fields.pop(target.attr, None)
             written = self._field_target(target, scope)
             if written is not None:
-                self._write_field(written, value, scope)
+                self.write_field(written, value, scope)
             elif evaluate:
                 self.value(target.value, scope)
         elif isinstance(target, ast.Subscript):
@@ -1090,7 +968,7 @@ class BodyReader:
                 return f"{type_symbol(found)}{target.attr}."
         return None
 
-    def _write_field(self, written: str, value: CallArgument, scope: Scope) -> None:
+    def write_field(self, written: str, value: CallArgument, scope: Scope) -> None:
         for arm, guards in arms(value, scope.guards):
             arm = self.in_order(written, arm, scope)
             parameter = arm.value if arm.kind == "parameter" else None
@@ -1169,7 +1047,7 @@ class BodyReader:
         own = CallArgument(kind="field", symbol=symbol, keyword=UNPACKED_POSITIONAL)
         made = Part(kind="array", elements=[own, *new], symbol=LITERAL_CLASSES[ast.List])
         made._typed = TypeRef(symbol=LITERAL_CLASSES[ast.List])
-        self._write_field(symbol, made, scope)
+        self.write_field(symbol, made, scope)
         return True
 
     # -- decorators ----------------------------------------------------------------------

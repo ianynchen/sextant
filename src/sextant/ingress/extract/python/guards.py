@@ -21,7 +21,7 @@ class Guards:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
-        # What each test read (`Guards._tested`), by the id of its node.
+        # What each test read (`_tested`), by the id of its node.
         self._tests: dict[int, tuple[CallArgument | None, GuardWhen | None]] = {}
 
     def runs(self, test: ast.expr, scope: Scope) -> bool | None:
