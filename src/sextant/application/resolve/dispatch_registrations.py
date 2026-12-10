@@ -661,7 +661,7 @@ class ObjectKeys:
     `Preconditions.checkNotNull`) still ends the walk: one queue becomes two keys, a missing
     hop.
 
-    **A path that comes back to where it started adds no object** (`values.CYCLE`): a field
+    **A path that comes back to where it started adds no object** (`terms.CYCLE`): a field
     copied back into itself — a compiled closure copying its captured value into a fresh
     instance of its own class, a copy constructor — carries only the values the other paths reaching
     that field bring, so it is skipped rather than read as an object not read. Where every path

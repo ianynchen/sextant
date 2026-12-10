@@ -1465,7 +1465,7 @@ class _DeriveContext:
     # (`HANDLER_THROUGH`). None for every catalog declaring none.
     class_dispatch: "_ClassDispatch | None" = None
     # The workspace and the walk's index, for the hop ladders (Task 9), shared with the
-    # walk (`values.cached_value_index`).
+    # walk (`index_build.cached_value_index`).
     workspace: "Workspace | None" = None
     values: "ValueIndex | None" = None
     # The path the end being derived was walked back across methods by (`ChainEnd.path`,
@@ -1832,7 +1832,7 @@ def _derive_captured(
             # **The position comes from `_captured_at`**, because a capture folds up out of
             # a chain and loses its site, and the walk names a position by
             # `(caller, ordinal, slot)` — the ordinal being what bounds the `escapes`
-            # window (`values._used_at`). Resolving in the wrong method would read a
+            # window (`core._used_at`). Resolving in the wrong method would read a
             # same-numbered value of another method and fabricate; `test_fluent_
             # registrations.py`'s negative half pins exactly that.
             destinations = (

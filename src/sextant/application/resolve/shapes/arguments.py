@@ -62,7 +62,7 @@ from sextant.domain.symbols import (
     parameter_types,
 )
 
-# `carries_expression` is defined in `domain/config_keys.py` (values.py reads it too, and this
+# `carries_expression` is defined in `domain/config_keys.py` (values/ reads it too, and this
 # module imports values); it is re-exported here so its callers keep this import.
 __all__ = ["carries_expression"]
 
@@ -164,7 +164,7 @@ def url_of(argument: dict[str, Any] | None) -> tuple[str | None, str | None, str
             # anything, which is why the ruling was to say WHICH half is missing.
             #
             # An INTERIOR hole is named too, but after the VALUE that fills it
-            # (`/owners/{ownerId}/pets` — `OI-153`, `values._named_hole`), because there the
+            # (`/owners/{ownerId}/pets` — `OI-153`, `elements._named_hole`), because there the
             # name is the route's own variable and makes the caller's row comparable with the
             # server's. In the authority position a local name says nothing about WHO is
             # called, which is why the walk leaves a leading hole anonymous and this renames
@@ -193,7 +193,7 @@ def url_of(argument: dict[str, Any] | None) -> tuple[str | None, str | None, str
     return None, None, str(Resolution.UNRESOLVED)
 
 
-# The walk's own spelling for a hole nothing filled (`values._HOLE`), which is what the
+# The walk's own spelling for a hole nothing filled (`terms.HOLE`), which is what the
 # recipe's `\u0001` prints as. Compared here rather than imported so that the two layers
 # stay separable; `test_a_hole_is_spelled_the_way_the_walk_spells_it` is the gate
 # that keeps the two spellings one.
@@ -422,7 +422,7 @@ def with_authority(
 
 
 # A hole the walk left in a template: anonymous (`{}`) or NAMED after the parameter that
-# fills it (`{ownerId}` — ruled by the user 2026-10-18, `values._named_hole`). Both are
+# fills it (`{ownerId}` — ruled by the user 2026-10-18, `elements._named_hole`). Both are
 # holes, and the distinction that matters here is against a CONFIGURATION placeholder:
 # `${billing.host}` also ends in `}` and is NOT a hole but a deployment value the config
 # join resolves per environment. So the `$` is excluded rather than matched, which is

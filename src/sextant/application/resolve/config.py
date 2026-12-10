@@ -56,7 +56,7 @@ declare something pass 2 has nothing to interpret otherwise; Spring's own 2F mod
 declares none, so an absent reference is `external` with no finer reading.
 
 **Every unresolved row has two parts** (spec 2026-11-05-one-reason-list §2): `reason`,
-one word of the general list (`values._REASONS`), and `detail`, text for a person that
+one word of the general list (`terms.REASONS`), and `detail`, text for a person that
 names the key and the place. No code branches on the detail.
 """
 
@@ -85,7 +85,7 @@ def not_set(key: str) -> str:
 
 class Unresolved(NamedTuple):
     """Why a placeholder could not be filled: a `reason` from the general list
-    (`values._REASONS`) and a `detail` for a person."""
+    (`terms.REASONS`) and a `detail` for a person."""
 
     reason: str
     detail: str

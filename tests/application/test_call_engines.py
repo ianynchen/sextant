@@ -27,7 +27,7 @@ from sextant.application.resolve.shapes.chains import (
     chain_ends,
     configuring_calls,
 )
-from sextant.application.resolve.values import EXPRESSION, LITERAL, STRING, Answer
+from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -1441,10 +1441,10 @@ def test_a_hole_is_spelled_the_way_the_walk_spells_it():
     recognises one — and a drift between them would silently stop every partly-known
     address publishing. Compared rather than imported so the two layers stay separable
     (`arguments.py`'s own note at `_HOLE`)."""
-    from sextant.application.resolve import values
     from sextant.application.resolve.shapes import arguments
+    from sextant.application.resolve.values import terms
 
-    assert arguments._HOLE == values._HOLE
+    assert arguments._HOLE == terms.HOLE
 
 
 def test_url_of_answer_reads_the_walk_s_two_url_kinds_and_refuses_the_rest():

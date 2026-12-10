@@ -17,10 +17,10 @@ from typing import Any
 
 import pytest
 
-from sextant.application.resolve import values
-from sextant.application.resolve.values import CYCLE, Answer, ValueIndex
+from sextant.application.resolve.value_index import Answer, Kept, ValueIndex
+from sextant.application.resolve.values import CYCLE, core, terms
 
-_LAYERS = [values._SLOT, values._PARAMETER]
+_LAYERS = [terms.SLOT, terms.PARAMETER]
 
 
 def _index() -> ValueIndex:
@@ -49,20 +49,20 @@ class _Graph:
         self.edges = edges
         self.leaf = leaf
         self.computed: list[str] = []
-        self.walk = values._Walk(_index(), deps=[])
+        self.walk = core.Walk(_index(), deps=[])
         self.walk._compute = self._compute  # type: ignore[method-assign]
 
     def at(self, name: str) -> tuple[Any, ...]:
-        if self.kind == values._SLOT:
-            return (values._SLOT, name, 0, 0)
-        return (values._PARAMETER, name, 0)
+        if self.kind == terms.SLOT:
+            return (terms.SLOT, name, 0, 0)
+        return (terms.PARAMETER, name, 0)
 
     def ask(self, name: str) -> list[Any]:
         """`name`'s answer on the empty path, each path as its literal or its reason."""
         return [answer.value or answer.reason for _, answer in self._ask(name)]
 
     def _ask(self, name: str) -> tuple[Any, ...]:
-        return self.walk._resolve(self.at(name), (), ())
+        return self.walk.resolve(self.at(name), (), ())
 
     def _compute(self, position: Any, trail: Any, frames: Any) -> tuple[Any, ...]:
         name = position[1]
@@ -117,7 +117,7 @@ def test_provisional_entries_die_with_their_back_edges(kind):
 def test_a_provisional_answer_is_reused_only_while_its_back_edges_are_pending():
     # The `B` condition alone, on the store itself: no release runs here, as none would for a
     # store another walk shares, or for a walk that stopped before X completed.
-    kept: values.Kept[str, str] = values.Kept()
+    kept: Kept[str, str] = Kept()
     computed: list[str] = []
 
     def compute() -> tuple[str, tuple[frozenset[str], frozenset[str]]]:

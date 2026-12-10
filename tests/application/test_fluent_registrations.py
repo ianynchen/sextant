@@ -3813,7 +3813,7 @@ def test_a_base_composed_with_an_inexact_url_publishes_partial_never_resolved():
 
 
 def test_an_inexact_literal_is_assembled_at_partial():
-    from sextant.application.resolve.values import LITERAL, STRING, Answer
+    from sextant.application.resolve.value_index import LITERAL, STRING, Answer
 
     answer = Answer(kind=LITERAL, literal_kind=STRING, value="/x", inexact=True)
     assert fluent._assembled_text(answer) == (None, "/x", "partial")
@@ -3869,7 +3869,7 @@ def test_an_inexact_template_never_publishes_resolved_on_the_fluent_path():
     published one with only named holes at `resolved`. The flag now travels to `url_of`; the
     SAME template read exactly on another path stays `resolved` (the exact path proves it)."""
     from sextant.application.resolve.shapes.arguments import url_of
-    from sextant.application.resolve.values import EXPRESSION, Answer
+    from sextant.application.resolve.value_index import EXPRESSION, Answer
 
     exact = fluent._assembled_text(Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets"))
     inexact = fluent._assembled_text(

@@ -295,7 +295,7 @@ class _Config:
 @dataclass
 class ModelNames:
     """Every field name a shape model reads off calls, read on first ask and kept for the pass
-    (module docstring). `index` is the walk's index (`values.cached_value_index`)."""
+    (module docstring). `index` is the walk's index (`index_build.cached_value_index`)."""
 
     workspace: Workspace
     naming: Naming

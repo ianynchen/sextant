@@ -293,7 +293,7 @@ class Catalog:
     # and writes no hop declaration.
     #
     # Carried whole and unread here, like every block above: the entries are interpreted
-    # by the walk (`resolve/values.py`), which is where a non-integer `arg` and a roled
+    # by the walk (`resolve/values/`), which is where a non-integer `arg` and a roled
     # entry are passed over and where the reason for each is stated.
     value_model: list[dict[str, Any]] = field(default_factory=list)
 

@@ -232,7 +232,7 @@ _EXECUTED_BY = "\x00executed_by"
 # its value, with the paths the value walk reads each to take (review 3 re-review 2, C-2) — each
 # with the call whose result it was made on (or None) and the captures as they stood before it,
 # so a fork can rebuild the captures on each path (`_forked`); the choices this path made
-# (`values.Path`'s trail, read by the value walk's own rules); whether a part on it was not read
+# (`paths.Path`'s trail, read by the value walk's own rules); whether a part on it was not read
 # (a hand-off into code we do not have, the cap); and how many paths the chain has split into so
 # far, which the cap bounds. None of the four reaches a row.
 _FOLDS = "\x00folds"
@@ -388,7 +388,7 @@ def chain_ends(
     # `referenced` accumulator is one.
     referenced: list[str] = []
     # The walk's index, SHARED across every catalog in this resolve
-    # (`values.cached_value_index`). `_ChainContext` is frozen and rebuilt per caller, so
+    # (`index_build.cached_value_index`). `_ChainContext` is frozen and rebuilt per caller, so
     # a lazily-built index would either mutate a frozen dataclass or pay the fold once per
     # METHOD rather than once per module — hence built here, once, at the top.
     #
@@ -912,7 +912,7 @@ class _ChainContext:
     # The path a chain walked back across methods took (`ChainEnd.path`); None on a chain
     # walked from its root.
     path: Path | None = None
-    # Rule 9's split and proof, the value walk's own (`values.Flow`), one per run.
+    # Rule 9's split and proof, the value walk's own (`splits.Flow`), one per run.
     flow: Flow | None = None
     # Which splits count for the caller's rows (`chain_ends`' `published`); None, every one.
     counting: Counting = None
@@ -1430,7 +1430,7 @@ def _fold_or_fork(
     configuration after a build never reaches the request already built.
 
     **A call folded in place is one the chain may not have run** (spec 2026-11-02 rule 9, the
-    value walk's rule, `values.Flow`): `if (x) b.setUri(u)` is folded here in ordinal order and
+    value walk's rule, `splits.Flow`): `if (x) b.setUri(u)` is folded here in ordinal order and
     LOGGED (`_FOLDS`); the next fork, or the chain's end, decides it (`_forked`), forking the
     chain where it is not on every path to that point.
 
@@ -1589,8 +1589,8 @@ def _apply(
 
     **A call gathered inside a body a hand-off entered reads its arguments through that
     hand-off** (item 2 review, C2; concern 6): `trail` is the path's, and where it names the
-    call that entered the body (`values.Path.entered_into`), a parameter argument of the call is
-    read at the entering call's own argument, in its frame (`values.entered_position`) — the one
+    call that entered the body (`paths.Path.entered_into`), a parameter argument of the call is
+    read at the entering call's own argument, in its frame (`paths.entered_position`) — the one
     rule the options reader and the Quartz binder read. So `setU(b, "/one")` and `setU(b,
     "/two")` from two callers each set their own uri, never both each. A body entered twice on
     one path whose entries hand the call different arguments, so that which one this call ran
@@ -1625,7 +1625,7 @@ def _read_through(
     site: dict[str, Any], path: Path, context: _ChainContext
 ) -> dict[str, Any] | None:
     """`site` with each argument that is a parameter of the body it is in read where
-    `values.read_through_hand_off` says — at the argument the call that entered the body handed
+    `paths.read_through_hand_off` says — at the argument the call that entered the body handed
     in, stamped with that call's method and position, so it is read in the frame that handed it
     in — or None where that rule leaves an argument unread (the body entered twice with
     different arguments)."""
@@ -1640,7 +1640,7 @@ def _read_through(
         outer, outer_slot = position
         if outer is site:
             continue
-        # `outer_slot` is the index of a WRITTEN argument (`values.argument_slots`), not a
+        # `outer_slot` is the index of a WRITTEN argument (`ValueIndex.argument_slots`), not a
         # catalog's position, so it is read as an index.
         outer_arguments = outer["arguments"] or []
         held = outer_arguments[outer_slot] if 0 <= outer_slot < len(outer_arguments) else None
@@ -1668,7 +1668,7 @@ def _forked(
     """The captures a chain carries on to `use` (a fork, a consumer it is handed to, the call
     that sends the chain's request at its end (`_sends`), or None: the chain's end with no such
     call, whose use is the method's exit), one per path: rule 9 (spec 2026-11-02),
-    by the value walk's own enumeration (`values.Flow.paths`), never a copy of it.
+    by the value walk's own enumeration (`splits.Flow.paths`), never a copy of it.
 
     Each call folded in place since the last fork (`_FOLDS`), and each hand-off of the value with
     the paths its body takes, is one event; a configuring call AFTER the use by ordinal that
@@ -1773,7 +1773,7 @@ def _parts_of(
 def _unsure(captures: Mapping[str, Any], context: _ChainContext) -> bool:
     """Whether a chain end is inexact by rule 9: the choices its own walk made (`_TRAIL`), with
     the value walk's back to its root where it walked back, counted by the value walk's one
-    rule (`values.inexact`), or a part on its path not read (`_UNPROVEN`)."""
+    rule (`splits.inexact`), or a part on its path not read (`_UNPROVEN`)."""
     trail = (*captures.get(_TRAIL, ()), *(() if context.path is None else context.path.trail))
     return inexact(Path(trail)) or bool(captures.get(_UNPROVEN))
 
@@ -1786,12 +1786,12 @@ def _counts(
     undeclared_poisons: tuple[str, ...],
 ) -> bool:
     """Whether a call `site` a split gathered counts for rows showing `published`
-    (`values.counts_split`): the parts it sets are the capture names its step declares
+    (`splits.counts_split`): the parts it sets are the capture names its step declares
     (`collects` as `collected`), or the poisons an undeclared member sets — the same data the
     walk folds; a call no step names passes through uncaptured (D02 §4) and sets none. A site
     this run cannot read sets parts not known, so it counts. A split is judged by every call
     its paths gather, and one whose path ends at a reason (a hand-off into code we do not have)
-    counts whatever this says: its parts are not known (`values._counted`, review 3 re-review
+    counts whatever this says: its parts are not known (`splits._counted`, review 3 re-review
     2, C-1)."""
     if site is None:
         return True
@@ -2524,7 +2524,7 @@ def _fold_bean_captures(captures: dict[str, Any], context: _ChainContext) -> Non
 
 
 # Why the bean table did not name one bean, as the value walk's reason (ruling 2026-11-05: one
-# reason list, `values._REASONS`). `none`: no recipe of the module answers, so the container
+# reason list, `terms.REASONS`). `none`: no recipe of the module answers, so the container
 # makes the value — what the walk answers for a container-filled parameter with no recipe.
 # `UNREAD`: the one candidate's hierarchy goes into code that is not scanned.
 _BEAN_REASONS = {"none": EXTERNAL, "ambiguous": NON_ENUMERABLE, UNREAD: EXTERNAL}
@@ -3716,11 +3716,11 @@ def _captured_at(
 ) -> dict[str, Any] | None:
     """The site and slot a capture was READ AT, carried with the capture (Task 9).
 
-    **The walk names a position by `(caller, ordinal, slot)`** — `values._of_site` builds
-    exactly that origin — and the ordinal is not decoration: `values._used_at` reads it as
+    **The walk names a position by `(caller, ordinal, slot)`** — `Walk.of_site` builds
+    exactly that origin — and the ordinal is not decoration: `core._used_at` reads it as
     "where a value is USED", which is what bounds the `escapes` window. A capture folds up
     out of a chain and loses the site it came from, so without this a hop could only be
-    resolved with no ordinal at all, and `_through` reads that as the whole tail of the
+    resolved with no ordinal at all, and `through` reads that as the whole tail of the
     method: every value's escape window widens and destinations that resolve today answer
     `escapes` instead.
 

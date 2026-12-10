@@ -176,7 +176,7 @@ holds (two callers, the pipeline's first draw and the binder's, the binder's las
 
 **A library call a value model states hands back an argument** (`returns_argument`, D02 §1f,
 design 2026-11-06-reading-decorators §3d/§3e, task 9b). The walk reads it where a value's
-producer is that call (`values._Walk._stated_value`): `returns: N` is the call's argument N;
+producer is that call (`StatedValues.stated_value`): `returns: N` is the call's argument N;
 the result of a `__call__` whose receiver a `result_returns: N` call made, in the same method,
 is that `__call__`'s argument N (a decorator stack: `@click.option(...)` applied to a function
 is the function); and, for the call reader only, a value a `result_calls: N` call made stands
@@ -192,7 +192,7 @@ Three readings the walk applies for a call one file cannot know, all inert on th
   writes `Session()` for a class imported from another cannot see it is a class, so the call
   `app/a#Session` reads as `special` `<init>` on `app/a/Session#` where the workspace holds
   that type, and its `result` is an instance of it;
-- **a binding nothing writes that names a type is that type** (`values._Walk._named_type`):
+- **a binding nothing writes that names a type is that type** (`class_reads.named_type_in`):
   an imported class used as a value is read as a module field (`app/a#Session.`), declared as
   no field.
 - **a call of an attribute on the method's own object is a call of its value**
@@ -204,7 +204,7 @@ Three readings the walk applies for a call one file cannot know, all inert on th
   `type[A] | type[B]` constructs each).
 
 A call whose owner the facts leave out returns, on each path, what the method its bound type
-runs returns (`values._Walk._bound_returns`), so a chain through such calls binds in one walk.
+runs returns (`Returns.bound_returns`), so a chain through such calls binds in one walk.
 A receiver that is a parameter whose written type is a union (`Session | Client`) is each
 member, one row each, `narrowed`; a `None` member is left out and the detail says so, and a
 union holding the unknown type or the root type is no closed list.
@@ -212,7 +212,7 @@ union holding the unknown type or the root type is no closed list.
 **An environment read is a deployment-set key, and a settings field is its key** (plan 3
 Tasks 3 and 5; D02 §1f `environment_reads`, §2i `settings_form`). The walk reads a call matching
 an `environment_reads` entry as the expression `${KEY}`, or `${KEY:-default}` where the call
-carries a literal default (`values._Walk._environment_read`); `resolved_peers` fills the default
+carries a literal default (`StatedValues.environment_read`); `resolved_peers` fills the default
 only in an environment where nothing sets the key. A `field` argument whose symbol
 is a settings field answers `${KEY:-default}` (the settings rung, `resolve/settings_fields.py`),
 the key from the field's name or alias, the class's prefix and case rule; it runs before any write
@@ -283,21 +283,21 @@ types a direct read of the parameter; a written return replaces every path the b
 no type, `external` (OI-222's object from outside) included, and holds through a decorator
 whose written signature, its type variables filled by the function it takes, gives a callable
 whose call gives that return (`def d[F](f: F) -> F`, `(f: Callable[P, T]) -> Callable[P, T]`,
-a factory's `singleton(key)(f)` whose call returns such a `d`; `_Walk._kept_return`, design
+a factory's `singleton(key)(f)` whose call returns such a `d`; `Returns._kept_return`, design
 2026-12-03 A3 (b)); where no decorator call of the name keeps the return so, the type the
 scanner solved for what the name holds (its field's `signature.returns`,
 `functools/_lru_cache_wrapper[Session]`, tenacity's `_RetryDecorated[P, SlackResponse]`) is
 read: the call is that type's `__call__`, its written return filled by the type's arguments
-(`_Walk._declared_answers`, U4); no type there, no return (`-> Callable[..., Any]`, an untyped
+(`Returns.declared_answers`, U4); no type there, no return (`-> Callable[..., Any]`, an untyped
 decorator); a function's own type variables are filled by the call's arguments as they
 are written there (an object built, a class the same file binds, a function as `Callable[R]`, a
-list display of one class; another file's class named fills nothing; `written_types._solved`, A5) by the one rule the scanner fills a library call's by
+list display of one class; another file's class named fills nothing; `written_types.solved`, A5) by the one rule the scanner fills a library call's by
 (`domain/type_solving.py`); a call of a function value (R29) takes the written return of the
 `def` it reaches, except where a value model's `result_calls` wrapper stands for it
-(`contextmanager`'s call gives the manager; `_Walk._wrapped`, A4); and a `merge` with no root
+(`contextmanager`'s call gives the manager; `returns._wrapped`, A4); and a `merge` with no root
 holds what each candidate holds. **A merge a Python test chose between** (`a or b`, `a and b`, `x if c else
 y`, a name set in both arms of an `if`; D00 §5 `candidates[].guards`, design 2026-12-03 §4c.1,
-`_Walk._chosen_under_tests`) is read per candidate for every reader, values and owners alike:
+`Merges._chosen_under_tests`) is read per candidate for every reader, values and owners alike:
 each candidate on its own path where its tests hold (ruling R2 per caller path, `_tested`), a
 test on the candidate's own value (`a` of `a or b`) decided on the answer the walk gives that
 value on the path (`_truth`: `None`, `False`, `0`, `""` and an empty written list are false),
@@ -311,7 +311,7 @@ for the type reader `_typed_candidates`, which still leaves out a `None` candida
 gives a value). An attribute's declaration answers only where its
 class is one of the module whose lookup order is read and defines no `__get__` (a descriptor's
 read runs `__get__`, and a library class's methods are not read here). **A class attribute's
-written value is read the same way** (task 9c re-review N1, `_Walk._through_descriptors`): an
+written value is read the same way** (task 9c re-review N1, `bindings._through_descriptors`): an
 object whose class, nearest ancestor first, declares `__get__` (a module class's method facts,
 or a header-read library class's `methods`) gives what `__get__` is written to return where that
 names a class; where it names a type variable and the constructor takes a callable (a decorator
@@ -351,11 +351,11 @@ later positional's place is known, and a `**` argument may fill any parameter le
 (R27). **A call that fills no argument for a parameter passes its `default`** (Python's
 rule, plan 2026-11-08-python-fastapi-inbound Task 4, rulings R15 and R16), on that caller's
 path: the parameter's `default` (D00 §5a) is resolved in the frame of the body that runs the
-`def` (`values.defining_body`), with the rest of that body as its `escapes` window. `= None`
+`def` (`rows.defining_body`), with the rest of that body as its `escapes` window. `= None`
 is `absent`, so the type reader adds no declared type beside it (R40 adds one only beside an
 open path); the answer carries `null`, so a receiver read there says the value is None, where
 an empty collection (`()`, `[]`, also `absent`) says it is one. A parameter a call's unpacked argument may fill is not left to its default
-(`values.unpacked_may_fill`): a `*` value may fill a `positional_only` or `positional`
+(`rows.unpacked_may_fill`): a `*` value may fill a `positional_only` or `positional`
 parameter, a `**` mapping a `positional` or `keyword_only` one. That path, a parameter with no
 default and a `*args`/`**kwargs` parameter are `not_readable` on that caller's path, naming
 the parameter. No JVM parameter has a `default`.
@@ -386,7 +386,7 @@ exists. It names no framework; which marker calls mean what is catalog data.
 **A parameter that names its recipe** (plan 2026-11-08-python-fastapi-inbound N5, ruling R14;
 [D02](D02-catalog-schema.md) §1c `injection: names_recipe`): where one of a parameter's markers
 is a recipe call a bean model names (the last in its `Annotated` metadata on each path, else
-its default's), `values._Walk._parameter` reads one more path BESIDE the parameter's callers
+its default's), `Parameters.parameter` reads one more path BESIDE the parameter's callers
 — never before them, so a direct call's argument stays that caller's own path, and with no
 caller it is the only path, the framework's fill being no longer outside the code. The recipe
 is the call's `recipe_arg`, read by the call reader (`recipe_values`, once per call and
@@ -418,7 +418,7 @@ something is `not_readable "receiver of <name> not followed after 8 rounds"`. Af
 round only a site whose walk read the callers of a method a newly bound call reaches is walked
 again (R25), over the walk's index with those callers added from the same dispatch answer;
 `call_edges` is drawn once more after the last round. **A round keeps every shared upward path
-its new edges cannot change** (`values.suffixes_kept`): each path records what it read that a
+its new edges cannot change** (`value_index.suffixes_kept`): each path records what it read that a
 round changes — a method's callers, a site's callees, whether a site reached a body, a writer's
 calls — the reads of every path it was built on included, and a round drops only the paths that
 read one of the parts its edges changed. The table is the one a whole re-walk

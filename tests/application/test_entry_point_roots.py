@@ -23,7 +23,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     fallback_word,
     validated_word_fallback,
 )
-from sextant.application.resolve.values import UNFILLED, UNPACKED_SLOT, argument_slot
+from sextant.application.resolve.value_index import UNFILLED, UNPACKED_SLOT, argument_slot
 from sextant.domain.closed_sets import RootKind
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact

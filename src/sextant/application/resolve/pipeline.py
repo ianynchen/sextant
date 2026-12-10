@@ -169,7 +169,7 @@ def resolve(
     on names (M04)."""
     # Before anything can ask for it: the walk's index is cached per workspace for the
     # duration of ONE resolve, and clearing it here is what bounds that lifetime (see
-    # `values.cached_value_index`). A resolve that reused a previous one's index would
+    # `index_build.cached_value_index`). A resolve that reused a previous one's index would
     # answer from facts this run has not loaded yet.
     reset_value_index()
     with _timed("load_facts"):

@@ -20,14 +20,13 @@ from click.testing import CliRunner
 from fixture_build import FIXTURES, compile_fixture
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve import values
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import scheduled_chain
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.roots import record_roots
 from sextant.application.resolve.shapes.chains import configuring_calls
-from sextant.application.resolve.values import producers_of, value_index
+from sextant.application.resolve.values import producers_of, terms, value_index
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -3643,7 +3642,7 @@ def test_a_walk_past_the_path_cap_keeps_the_last_calls_row(
     and `cycle`, that is a part not read on the path, never a reason to drop a row. With the cap
     lowered to one path, the last call's trigger window (two branched calls before it) passes
     it: its job is still read, so CJob keeps its row, the trigger unknown, `partial`."""
-    monkeypatch.setattr(values, "PATH_CAP", 1)
+    monkeypatch.setattr(terms, "PATH_CAP", 1)
     rows = _scheduled(tmp_path, _scheduled_on_many_branches(2))
     assert ("CJob#execute", "None", "partial", "None") in _refused_rows(rows), _refused_rows(rows)
 

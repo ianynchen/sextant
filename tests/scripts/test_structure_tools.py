@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import duckdb
 import pytest
 
 _SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
@@ -32,6 +33,8 @@ code_lines = _load("code_lines")
 compare_moves = _load("compare_moves")
 facts_diff = _load("facts_diff")
 repoint_guards = _load("repoint_guards")
+
+_TABLE = "workspace.duckdb/value_resolutions"
 
 
 def test_code_lines_skips_blank_comment_and_docstring(tmp_path):
@@ -257,15 +260,84 @@ def test_compare_moves_reports_a_method_deleted_beside_an_identical_twin_as_miss
         (({}, None), ({}, None), "error"),
         (({}, "Error: BUILD FAILED in 357ms"), ({}, "Error: BUILD FAILED in 566ms"), "fails"),
         (({}, "Error: no scanner"), ({}, "Error: unreadable pom"), "differs"),
-        (({"facts/a.jsonl": b"x"}, None), ({"facts/a.jsonl": b"x"}, None), "same"),
+        (({"facts/a.jsonl": b"x"}, None), ({"facts/a.jsonl": b"x"}, None), "error"),
+        (
+            ({"facts/a.jsonl": b"x", _TABLE: b"r"}, None),
+            ({"facts/a.jsonl": b"x", _TABLE: b"r"}, None),
+            "same",
+        ),
     ],
-    ids=["one-side-no-facts", "both-no-facts", "same-failure", "other-failure", "same"],
+    ids=[
+        "one-side-no-facts",
+        "both-no-facts",
+        "same-failure",
+        "other-failure",
+        "no-database",
+        "same",
+    ],
 )
 def test_facts_diff_outcomes(monkeypatch, tmp_path, old, new, outcome):
     sides = {"old": old, "new": new}
     monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
 
     assert facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)[0] == outcome
+
+
+def _workspace(root: Path, statements: list[str]) -> Path:
+    """An analysis's output folder: one facts file and a workspace database."""
+    (root / "facts").mkdir(parents=True)
+    (root / "facts" / "a.jsonl").write_bytes(b"x")
+    with duckdb.connect(str(root / "workspace.duckdb")) as connection:
+        for statement in statements:
+            connection.execute(statement)
+    return root
+
+
+def _compared_databases(monkeypatch, tmp_path, old: list[str], new: list[str]):
+    sides = {
+        "old": (facts_diff._results(_workspace(tmp_path / "old", old)), None),
+        "new": (facts_diff._results(_workspace(tmp_path / "new", new)), None),
+    }
+    monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
+    return facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)
+
+
+def test_facts_diff_reports_a_table_row_the_resolve_wrote_differently(monkeypatch, tmp_path):
+    """The facts are written before `resolve` runs; what it derives is in the database."""
+    table = "CREATE TABLE value_resolutions (site VARCHAR, value VARCHAR)"
+    old = [table, "INSERT INTO value_resolutions VALUES ('a', '1'), ('b', '2')"]
+    new = [table, "INSERT INTO value_resolutions VALUES ('a', '1'), ('b', '3')"]
+
+    outcome, found = _compared_databases(monkeypatch, tmp_path, old, new)
+
+    assert outcome == "differs"
+    assert len(found) == 1
+    assert found[0].endswith(
+        "workspace.duckdb/value_resolutions differs at a row\n"
+        "    old: ('b', '2')\n"
+        "    new: ('b', '3')"
+    )
+
+
+def test_facts_diff_reads_rows_in_a_sorted_order_and_skips_the_code_digest(monkeypatch, tmp_path):
+    """Rows written in another order are the same table; the resolve stamp's key is a digest of
+    Sextant's own code, which differs between two trees by design."""
+    tables = [
+        "CREATE TABLE value_resolutions (site VARCHAR, value VARCHAR)",
+        "CREATE TABLE resolve_stamp (key VARCHAR, report VARCHAR)",
+    ]
+    old = [
+        *tables,
+        "INSERT INTO value_resolutions VALUES ('a', '1'), ('b', '2')",
+        "INSERT INTO resolve_stamp VALUES ('sha256:old', '{}')",
+    ]
+    new = [
+        *tables,
+        "INSERT INTO value_resolutions VALUES ('b', '2'), ('a', '1')",
+        "INSERT INTO resolve_stamp VALUES ('sha256:new', '{}')",
+    ]
+
+    assert _compared_databases(monkeypatch, tmp_path, old, new) == ("same", [])
 
 
 def _guard_tree(tmp_path: Path, files: dict[str, str]) -> tuple[Path, Path]:

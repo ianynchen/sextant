@@ -57,7 +57,7 @@
 -- reading raw `call_sites` beside a projected callee does not miss an answer,
 -- it gives a WRONG one — measured on the canonical bridge shape, the sibling's
 -- parameter 0 came back as the bridge's leading receiver, a type symbol where a
--- string belongs, in range so nothing caught it. `resolve/values.py` reads the
+-- string belongs, in range so nothing caught it. `resolve/values/` reads the
 -- projection instead, which makes the callee and the argument list one row
 -- again; the `to_index` below then selects WHICH site binds a parameter and is
 -- never used to index into anything (its module docstring states the invariant).
@@ -85,7 +85,7 @@
 -- differ by the leading receiver, and the trailing mask and marker are indices
 -- the callee has no parameter for at all. So this column SELECTS which sites
 -- bind a parameter; it must never be used to index into a row. The arm below
--- has the whole statement, and `resolve/values.py` is the reader that honours
+-- has the whole statement, and `resolve/values/` is the reader that honours
 -- it (fix round, 2026-09-23 — the mis-pairing this table used to read as an
 -- invitation produced a wrong answer at `resolved`).
 --
@@ -277,7 +277,7 @@ UNION ALL
 --     are different positions, not merely a longer list.
 -- A consumer must therefore read a slot off the PROJECTION, where the callee
 -- and the arguments are one row and parameter *i* is slot *i*, and use this
--- index only to select which sites bind a parameter. `resolve/values.py` does,
+-- index only to select which sites bind a parameter. `resolve/values/` does,
 -- and says so; reading raw `call_sites` beside this `to_symbol` answers the
 -- receiver where a parameter belongs, which is a wrong row rather than a gap.
 SELECT 'bound_to_parameter'        AS kind,

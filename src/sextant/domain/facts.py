@@ -300,7 +300,7 @@ class ModuleFact(BaseModel):
 
 class ParentsUnread(BaseModel):
     """Why a class's parents were not all read: a `reason`, one word of the general reason
-    list (`application/resolve/values.py` `_REASONS`), and a `detail`, text for a person.
+    list (`application/resolve/values/terms.py` `REASONS`), and a `detail`, text for a person.
     No code branches on the detail. The domain layer cannot import that list, so the
     word is not checked here; the scanner that writes it uses the list's own words."""
 
@@ -804,7 +804,7 @@ class FieldWriteFact(BaseModel):
     # Ruling R10 of 2026-11-25 (fact schema 25): a star import of the written name's module
     # can replace this name, so the value written here is not the one value the name holds
     # (`DOCS = False`, then `from .local_config import *`). True or absent; absent on every
-    # JVM write. Read by the step that decides a test alone (`values._Walk._decided`).
+    # JVM write. Read by the step that decides a test alone (`Decided.decided`).
     replaceable: bool | None = None
 
     @model_validator(mode="after")

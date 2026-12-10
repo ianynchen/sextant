@@ -2,7 +2,7 @@
 (spec 2026-09-22 §3a, Task 4).
 
 §3a's ruling is **no cap in v1, measure first**, and this file is what makes that safe:
-`resolve/values.py` ships with no `fan_out` and no `depth` in its reason vocabulary, and
+`resolve/values/` ships with no `fan_out` and no `depth` in its reason vocabulary, and
 nothing in `src/` calls it until these numbers exist. A cap added on judgement would settle
 by default the question the measurement exists to answer, so the harness lives here, outside
 the package, and the walk stays unwired.
@@ -161,14 +161,8 @@ from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import Position, asks_of, positions_asked
-from sextant.application.resolve.values import (
-    RECEIVER,
-    UNRESOLVED,
-    ValueIndex,
-    _Walk,
-    resolve_site,
-    value_index,
-)
+from sextant.application.resolve.value_index import UNRESOLVED, ValueIndex
+from sextant.application.resolve.values import RECEIVER, Walk, resolve_site, value_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.jvm.scanner import AsmScanner
 from sextant.resources import extractor_jar
@@ -239,12 +233,12 @@ def corpora() -> tuple[list[tuple[str, Path]], list[str]]:
 # ---------------------------------------------------------------------------
 
 
-class _Counting(_Walk):
+class _Counting(Walk):
     """The walk, counting the `(position, path)` pairs it computes.
 
     The count is the work a `fan_out` or `depth` cap would bound, and it is not the path
     count: a position reached twice on two paths is two computations and may still be one
-    answer. Subclassed here rather than instrumented in `values.py` — §3a's gate is that
+    answer. Subclassed here rather than instrumented in `values/core.py` — §3a's gate is that
     nothing in `src/` changes for this."""
 
     def __init__(self, index: ValueIndex) -> None:

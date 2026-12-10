@@ -41,14 +41,14 @@ Sextant reads code. It does not run it. Each answer below is what the engine say
 the test that proves it. A row marked † cites a test whose name and docstring were read, not
 its full body. Surveyed on `main` at 75d0018d (2026-11-23).
 
-Short names: `values.py` = `src/sextant/application/resolve/values.py`;
+Short names: `values/` = `src/sextant/application/resolve/values/`;
 `TV` = `tests/application/test_values.py`; `TM` = `tests/application/test_mounts.py`;
 `FR` = `tests/application/test_fastapi_routes.py`; `FP` = `tests/application/test_fastapi_prefixes.py`.
 
 ## The answer vocabulary
 
 A value answers as `literal`, `expression` (a template with holes), `absent` (the code states
-there is no value), or `unresolved` with exactly one of six reasons (`values.py:172-184`):
+there is no value), or `unresolved` with exactly one of six reasons (`terms.REASONS`, `values/terms.py`):
 
 | Reason | Meaning |
 |---|---|
@@ -70,18 +70,18 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
    call alone, so a value read through that helper on that path is `not_readable`, for every
    reader (the walk's guard, `resolve_positions_on_paths`; ruled 2026-11-25; the exact
    answer is OI-558).
-   `values.py:16-28`; `TV:1953`; mounts `TM:223`; Python `FP:313`.
+   `values/__init__.py` module docstring, "The unit of resolution is the PATH"; `TV:1953`; mounts `TM:223`; Python `FP:313`.
 2. **Follow the value through all code we have**: parameters to callers, returns to callees,
    fields to their writes, a hand-off into module code. Unknown starts only where code is
    absent (`external`).
 3. **Enumerable is exact.** Members that are written constants give one path each. A set that
    cannot be listed gives ONE `unresolved`, stated, never dropped and never guessed.
 4. **No model of a library method's semantics.** Nothing knows what `substring`, `trim` or
-   `format` does. `x` merged with `f(x)` answers the root `x`, `inexact` (`values.py:4137-4150`;
+   `format` does. `x` merged with `f(x)` answers the root `x`, `inexact` (`Merges.merged`, the value walk;
    `TV:3346`). The declared exceptions are data: `identified_by` entries in
    `catalogs/value-models/` (which argument of a producing call carries the value).
 5. **A call on a branch is not a call on every path.** One branch call gives two exact rows;
-   two or more make every row `partial` (`values.py:3505-3535`; `TV:6364`, `TV:6382`).
+   two or more make every row `partial` (`Flow.paths`; `TV:6364`, `TV:6382`).
 6. **A field is read per object and per write** (`TV:4428`, `TV:4441`).
 7. **A value handed to code we do not have `escapes`.** An immutable value (a string) is never
    a hand-off (`TV:5562`, `TV:5599`). In Python too (ruled 2026-11-26): a parameter written
@@ -94,7 +94,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
    not something a deployment can change: it is decided (ruled 2026-11-25, row in "Branches").
 9. **Framework behaviour is mirrored, measured by a probe** (a refused mount gives no row).
 10. **Caps answer `non_enumerable`**: 256 paths in one window, 25,000 computes per root, depth
-    80 (`values.py:349-371`; `TV:6558`; `tests/application/test_walk_cost.py:170`, `:237`).
+    80 (`terms.PATH_CAP`, `core.WALK_BUDGET`, `core.DEPTH_CAP`; `TV:6558`; `tests/application/test_walk_cost.py:170`, `:237`).
 
 ## Scenarios
 
@@ -172,7 +172,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
 
 | Scenario | Answer | Evidence |
 |---|---|---|
-| A value built in a loop | `not_readable`; the facts carry no "this was a loop" claim | rule at `values.py:4337-4341`; **no test** |
+| A value built in a loop | `not_readable`; the facts carry no "this was a loop" claim | rule at `elements.enumerated` (the value walk); **no test** |
 | A setter after the use, in the same loop | two rows: unset `resolved`, set `partial` | `TV:6581` |
 | A comprehension | recorded as a loop (flow only) | `tests/ingress/extract/python/test_flow.py:303` |
 
@@ -261,7 +261,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
 | A send helper that sets the address itself | row `partial` | `tests/application/test_call_engines.py:9259` |
 | A value stored in a field inside the body, or captured by a lambda that acts | `escapes` | `TV:5592` |
 | A producer the identity table names (`URI.create(..)`) | the producer's own argument is the value | `TV:2598`, `TV:2618` |
-| A value behind an inherited or field-held producer call (`topic_path(...)` called on `PublisherClient`, a subclass of the stated owner; on a client held in a field, `self.publisher.topic_path(...)`; on the class, `PublisherClient.topic_path(...)`) | the producer is matched by the rule the call match uses (2026-12-02, `values.py::_identity_matches`): the call's owner, or the owner the receiver binding gives where the facts write none, is the entry's owner or one of its heirs for the method; before, only the exact owner the facts write. For every `url_via`, `channel_via` and `identified_by` entry | `tests/application/test_python_pubsub.py::test_a_topic_built_by_topic_path_is_its_second_argument`, `::test_a_topic_built_on_a_client_held_in_a_field_is_read`, `::test_a_topic_built_by_a_call_on_the_class_is_read`, `::test_a_subscription_built_in_a_with_block_is_read` |
+| A value behind an inherited or field-held producer call (`topic_path(...)` called on `PublisherClient`, a subclass of the stated owner; on a client held in a field, `self.publisher.topic_path(...)`; on the class, `PublisherClient.topic_path(...)`) | the producer is matched by the rule the call match uses (2026-12-02, `values/identity.py::CallIdentity._identity_matches`): the call's owner, or the owner the receiver binding gives where the facts write none, is the entry's owner or one of its heirs for the method; before, only the exact owner the facts write. For every `url_via`, `channel_via` and `identified_by` entry | `tests/application/test_python_pubsub.py::test_a_topic_built_by_topic_path_is_its_second_argument`, `::test_a_topic_built_on_a_client_held_in_a_field_is_read`, `::test_a_topic_built_by_a_call_on_the_class_is_read`, `::test_a_subscription_built_in_a_with_block_is_read` |
 | A handler object whose class is not scanned | `external`; scanned with no handler: `not_readable` | `tests/application/test_pass_through.py:564`† |
 | A lambda as the VALUE of an argument | `not_readable` | `TV:2937` |
 | A bound method reference | the target's parameter is `external`, never the captured receiver | `TV:2295` |
@@ -426,8 +426,9 @@ table; they are ruled and built now (rows in "Lists and arrays" and "Constants a
 
 ## Known disagreements in the code's own text
 
-- `values.py:38-43` says "There is no cap"; `values.py:349-371` defines three caps.
-- `values.py:5463-5466` says an environment read's default is never read;
+- The `values/__init__.py` module docstring says "There is no cap" ("Termination is the path, not a budget");
+  `terms.PATH_CAP`, `core.WALK_BUDGET` and `core.DEPTH_CAP` are three caps.
+- `StatedValues.environment_read`'s docstring (the value walk) says an environment read's default is never read;
   `tests/application/test_environment_reads.py:1-4` says it renders as `${KEY:-default}`.
 - A hand-off into a library named in `extract_libraries` is stated as followed
   (`docs/superpowers/specs/2026-11-02-per-path-truth-design.md` rule 1); no walk-level test

@@ -287,7 +287,7 @@ def _class_calls(workspace: Workspace, sites: list[dict[str, Any]]) -> dict[tupl
 def _as_construction(row: dict[str, Any], classes: dict[tuple[str, str], str]) -> dict[str, Any]:
     """`row` read as the construction it is where it is a static call naming a type
     (`_class_calls`): `special` `<init>` on that type, its `result` the constructed object,
-    as `resolve/values.py` reads a construction with a result. `row` itself otherwise."""
+    as `resolve/values/` reads a construction with a result. `row` itself otherwise."""
     if row["invoke_kind"] != _STATIC or row["owner"] is None:
         return row
     constructed = classes.get((str(row["owner"]), str(row["name"])))

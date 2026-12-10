@@ -502,7 +502,7 @@ def _from_parameter(
         site = index.sites.get((caller, ordinal))
         arguments = (site or {}).get("arguments") or []
         if 0 <= argument < len(arguments):
-            # The walk's own convention (`_Walk._parameter`): parameter N is the argument the
+            # The walk's own convention (`Parameters.parameter`): parameter N is the argument the
             # binding names at the site that bound it.
             found |= _origins(index, caller, arguments[argument], seen)
     return frozenset(found)

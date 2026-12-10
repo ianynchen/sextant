@@ -488,7 +488,7 @@ jar (`by:`):
 | `presence` | `@ConditionalOnMissingBean` / `@ConditionalOnBean`: `missing`, `present`, `type_attrs` (`value` and `type`, one set), `name_attrs`, `annotation_attrs` (a separate criterion), `order_reason` (what a loop holding a `missing` condition says), `present_cycle_reason` (what a loop of `present` conditions alone says) | CP-44 rows 1-3 |
 | `qualifier_meta_annotations` | the annotations that make another annotation a QUALIFIER (JSR-330's `@Qualifier`, Jakarta and javax). Read by the dispatch registration reader: an observer whose event parameter also carries a qualifier is kept with no key (§2m). Declared in `catalogs/bean-models/cdi.yml`, which the two CDI event catalogs name; a non-empty list of names, refused at load otherwise | CDI's observer resolution (stated, not probed: CP-59 bounds it) |
 | `injection` | how the container matches a parameter to a recipe (spec 2026-11-05 di-recipe-hop §2c): `exact_key` — Dagger's key, the qualifier annotation with all its attributes plus the full type with its type arguments, an unqualified parameter matching an unqualified recipe only, no name rung and no primary; or `candidates` — Spring's ladder (`qualifier_annotation`, the only bean of the type, `primary_annotation`, the name). Required on a model that declares `declaring_annotation`. The ladder keys are required for `candidates` only; `exact_key` requires `qualifier_meta_annotations`. Refused at load otherwise | Dagger: measured on a kapt probe (investigation `oi-304-investigation.md` §2); Spring: CP-27 row 15 |
-| `injection: names_recipe` | the third mode (plan 2026-11-08-python-fastapi-inbound N5): a parameter NAMES its recipe, the value a marker call is handed, so there is no key and no candidate. `recipe_calls: [{owner, method, recipe_arg}, …]` names the calls (`owner` dotted, `method` as a call site spells it, `<init>` for a construction) and the argument holding the recipe (a position, `{keyword: name}` or `{arg: N, keyword: name}`); `empty_recipe: parameter_type` makes the parameter's written type the recipe where the call is handed none or `None`. The value walk reads it at walk time (`values._Walk._parameter`, ruling R14): the parameter's markers (`parameter_markers`) name the call — the last in its `Annotated` metadata on each path, else its default's — and the recipe, read by the call reader, is called by the call-of-a-value rules: a function's returns (a generator's yields, D00 §5), a class's construction, an instance's class `__call__` return. That is one more path BESIDE the parameter's callers in the module, never before them (a direct call passing an argument stays its own path), and with no caller the only one. The recipe's own parameters are filled the same way. Declares no `declaring_annotation`; refused at load otherwise. In `catalogs/bean-models/fastapi.yml` (`Depends`, `Security`) | FastAPI 0.162.0 `dependencies/utils.py` (`analyze_param`, `solve_dependencies`) |
+| `injection: names_recipe` | the third mode (plan 2026-11-08-python-fastapi-inbound N5): a parameter NAMES its recipe, the value a marker call is handed, so there is no key and no candidate. `recipe_calls: [{owner, method, recipe_arg}, …]` names the calls (`owner` dotted, `method` as a call site spells it, `<init>` for a construction) and the argument holding the recipe (a position, `{keyword: name}` or `{arg: N, keyword: name}`); `empty_recipe: parameter_type` makes the parameter's written type the recipe where the call is handed none or `None`. The value walk reads it at walk time (`Parameters.parameter`, ruling R14): the parameter's markers (`parameter_markers`) name the call — the last in its `Annotated` metadata on each path, else its default's — and the recipe, read by the call reader, is called by the call-of-a-value rules: a function's returns (a generator's yields, D00 §5), a class's construction, an instance's class `__call__` return. That is one more path BESIDE the parameter's callers in the module, never before them (a direct call passing an argument stays its own path), and with no caller the only one. The recipe's own parameters are filled the same way. Declares no `declaring_annotation`; refused at load otherwise. In `catalogs/bean-models/fastapi.yml` (`Depends`, `Security`) | FastAPI 0.162.0 `dependencies/utils.py` (`analyze_param`, `solve_dependencies`) |
 | `multibinding_annotations` | the annotations that make a recipe add to a collection (`@IntoSet`, `@IntoMap`, `@ElementsIntoSet`). Such a recipe is never a candidate for `T` itself. In `catalogs/bean-models/dagger.yml` | Dagger's multibinding rule (stated) |
 | `injecting_annotations` | the annotations marking a constructor whose parameters the container fills (`javax.inject.Inject`, `jakarta.inject.Inject`). In `catalogs/bean-models/dagger.yml` | JSR-330 (stated) |
 | `interface_registrations` | a list of `{supertypes, annotation, excluded_by, by}`: an interface assignable to a listed supertype, or carrying `annotation` (itself, a meta-annotation, or an interface it extends), and not carrying `excluded_by` itself, is a bean the framework implements at run time (Spring Data repositories) | CP-46 |
@@ -686,7 +686,7 @@ calls, and each only checks and throws — and the JDK's own null checks
 `nonNull`; measured with `javap`), never the class's `equals`, `hashCode`, `hash`,
 `toString` or `compare`, which call the value's own methods. `by` is required, as for `identified_by`. The loader
 reads it into `Catalog.not_hand_offs` (every catalog of a source carries the same tuple) and
-each engine hands it to `values.cached_value_index`.
+each engine hands it to `index_build.cached_value_index`.
 
 **`hand_off_effects` — what a declared call does to a value handed to it** (spec
 2026-11-02 rule 7, ruled by the user that day: "predict the framework's behavior exactly,
@@ -710,7 +710,7 @@ argument written `argN`:
 An entry with neither `binds` nor `refuses` states that the call changes nothing of the
 value. The loader refuses any other key, an `arg` not written `argN`, a malformed `hands_to`,
 and a `refuses` outside the set, naming the file, and reads the entries into `Catalog.hand_off_effects` (every catalog of
-a source carries the same tuple); each engine hands them to `values.cached_value_index`. The
+a source carries the same tuple); each engine hands them to `index_build.cached_value_index`. The
 value walk reads a hand-off one entry states as a step of its path (`Path.stated`), never
 `escapes`: the parts the call does not bind are as they were. A reader of the part it binds
 applies the statement on that path — the Quartz reader marks a pairing call `refused`
@@ -723,7 +723,7 @@ of the job, hands it to `SchedulerListener.jobAdded`; rows 27, 32, 35, 49-73).
 **What reads it is the walk, not any engine's own rule.** `resolve/values.resolve_site`
 takes the table as data and uses it where a value's producer is a call this module could not
 read through. The walk has found the call (distance); the table says which of its arguments
-is the value (meaning). Two kinds of entry are passed over there, and `values._identified`
+is the value (meaning). Two kinds of entry are passed over there, and `CallIdentity.identified`
 states both — a ROLED entry, which says something narrower than "this argument IS the value"
 and would answer one value twice, and an entry whose `arg` is a rule (`all_strings`, `last`)
 rather than a slot, which resolves per site and is not a position a slot-resolving walk can
@@ -806,7 +806,7 @@ call on a SUBCLASS is as before: a nearer body wins (below).
 facts' `click/decorators#`). `by` is required, as `identified_by`'s is; a call stated in two
 files, a missing or second form, an unknown key or a form not spelled `argN` is refused naming
 the file (`YamlCatalogSource.returns_arguments`, into `Catalog.returns_arguments`, the same on
-every catalog). **What reads it is the value walk** (`values._Walk._stated_value`): a value a
+every catalog). **What reads it is the value walk** (`StatedValues.stated_value`): a value a
 stated `returns` call made is that argument; the result of a `__call__` whose receiver a
 `result_returns` call made in the same method is that `__call__`'s argument N — a decorator
 stack is written beside its `def`, so the receiver is matched there; and for the reader asking
@@ -817,7 +817,7 @@ value whose type the facts name and whose `__call__` no body here has (typeshed 
 `@functools.cache`'s name as `_lru_cache_wrapper`), for the functions its receiver is, and the
 edge to each is drawn beside the library edge. A position counts positional arguments only.
 **A `returns` or `returns_receiver` entry also applies to a call on a SUBCLASS of its owner**
-(plan 2026-11-23-python-django-redesign Task 5; `values._Walk._stated_on_ancestor`): the type
+(plan 2026-11-23-python-django-redesign Task 5; `StatedValues._stated_on_ancestor`): the type
 the call is made on — its owner, or its receiver read on each path — is searched in its lookup
 order (`Dispatch.order_through_headers`) for the first type the entry is stated on, and a type
 nearer in that order whose own body of the method was read wins over the entry: that body is
@@ -836,7 +836,7 @@ only in an environment where nothing sets the key, the rule the JVM applies to S
 `__getitem__` and `get`, the typeshed symbols; `os.environ`'s owner is the class its header writes
 (`environ: _Environ[str]`, ruling R16: a library module's variable is typed from that module's
 own text, as plan 2's R17 types a project module's). The entries ride the stated-call table
-(`Catalog.returns_arguments`, form `environment_read`) to `values._Walk._environment_read`, which
+(`Catalog.returns_arguments`, form `environment_read`) to `StatedValues.environment_read`, which
 runs where `_stated_value` does. Refused naming the file: a missing `key_arg` or `by`, an
 unknown key, an argument that is no reference, and one call stated twice.
 
@@ -850,7 +850,7 @@ expression `${NAME}`, read before any write of the name, as a settings field is 
 from it keeps the hole (`https://${API_HOST}/pay`). No settings module's literal is the answer,
 because the deployment selects the module; what each one sets is `resolved_config`, per
 environment (§2i `from_module_holding`). The entries ride the stated-call table
-(`Catalog.returns_arguments`, form `key_read`) to `values._Walk._value`. Not read:
+(`Catalog.returns_arguments`, form `key_read`) to `Producers.value`. Not read:
 `getattr(settings, 'NAME', default)`. A settings module imported directly (`from proj import
 settings`) is an ordinary module name to the value walk: a value read of `settings.NAME` is
 what that one module writes, and a test the code fixes is decided on it (OI-563 (1)). In a
@@ -2168,7 +2168,7 @@ directly** — `session.createProducer(session.createQueue("raw-audit"))`'s topi
 > **WHAT THIS KEY MEANS SINCE 2026-10-17, and it is no longer a one-hop follow.** The
 > paragraphs below describe the mechanism as it shipped: one `source` link, to a call whose
 > `owner`+`method` a form names. Tasks 8 and 9 of the value-resolution work replaced that
-> follow with the backward value walk (`resolve/values.py`), which crosses as many links as
+> follow with the backward value walk (`resolve/values/`), which crosses as many links as
 > the code does and has no cap. **The ladder's ORDER is unchanged** — the literal argument
 > is still read first and the declaration is consulted only when that read did not resolve —
 > and so is the syntax, which is why this note exists rather than a rewrite.
@@ -3186,7 +3186,7 @@ options argument by the chain reader, every call `configures` names — a call o
 declared to return one of `returns` (an inherited setter returns a supertype) — gathered as the
 object configured rather than escaping (ruling 4). Each setter's value is traced by the value
 walk on the path the object was reached by — a setter gathered inside a body a hand-off entered
-reads a parameter of that body at the call that entered it on that path (`values.Path.entered_into`,
+reads a parameter of that body at the call that entered it on that path (`paths.Path.entered_into`,
 `entered_position`) — as a string or integer literal, or a configuration expression; any other
 answer, or several values, leaves that part set and unread.
 
@@ -3511,7 +3511,7 @@ matches:
   is `unresolved`; ONE hop — a `bean_via` met inside the collecting walk is a poison there.
   An unresolved bean reference is the reader's own failure, overwritable by a later literal
   (Spring's setters are last-wins), never a catalog poison. The reason travels, and it is
-  one of the value walk's reasons (`values._REASONS`; ruling 2026-11-05: no reason word of
+  one of the value walk's reasons (`terms.REASONS`; ruling 2026-11-05: no reason word of
   the bean fold's own): `external` where no recipe of the module answers (the container
   makes the value), where the one candidate's hierarchy goes into code that is not scanned,
   and for a channel the container makes under its name; `non_enumerable` where several

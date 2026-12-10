@@ -1056,7 +1056,7 @@ def _refusal(
 
     **An earlier call's arguments are read in the frame that ran it** (review 2, C1): a
     stated call inside a helper the trigger was handed to is read through the call that
-    ENTERED the helper (`Path.stated`'s `entered`, `values.entered_position`), so two calls of one
+    ENTERED the helper (`Path.stated`'s `entered`, `paths.entered_position`), so two calls of one
     helper are two executions. **One `build()` is one job only in one execution** (C2,
     `_same_job`). That the earlier call runs first is `_ran_before`'s.
 

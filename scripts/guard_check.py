@@ -192,7 +192,6 @@ _TRACE = "sextant/application/query/trace.py"
 _API = "sextant/api.py"
 _INDEX = "sextant/egress/export/index.py"
 _DOCUMENT = "sextant/egress/render/document.py"
-_VALUES = "sextant/application/resolve/values.py"
 _VALUE_INDEX = "sextant/application/resolve/value_index.py"
 _VOCABULARY = "sextant/application/boundary/vocabulary.py"
 _DIFF = "sextant/application/boundary/diff.py"
@@ -210,8 +209,8 @@ GUARDS: dict[str, Guard] = {
         "walk stops at the branch and the trigger names no source for its runtime cron",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if not self._along_receivers:\n            return None\n",
+                path="sextant/application/resolve/values/producers.py",
+                find="        if not self._walk.along_receivers:\n            return None\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n"
                 "            return None\n",
             ),
@@ -225,9 +224,9 @@ GUARDS: dict[str, Guard] = {
         "trigger's schedule would be attached to the new trigger's entry",
         edits=(
             Edit(
-                path=_VALUES,
-                find="                (_SLOT, sites[0][0], sites[0][1], RECEIVER), trail, frames\n",
-                replace="                (_SLOT, sites[0][0], sites[0][1], RECEIVER), (), ()\n",
+                path="sextant/application/resolve/values/producers.py",
+                find="                (SLOT, sites[0][0], sites[0][1], RECEIVER), trail, frames\n",
+                replace="                (SLOT, sites[0][0], sites[0][1], RECEIVER), (), ()\n",
             ),
         ),
     ),
@@ -611,11 +610,11 @@ GUARDS: dict[str, Guard] = {
         "gap with its own measurement; this guard is the half that is closed",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        site = self._index.sites.get((method, min(ordinals)))\n"
-                '        return None if site is None or site.get("result") is not None '
+                path="sextant/application/resolve/values/windows.py",
+                find="    site = index.sites.get((method, min(ordinals)))\n"
+                '    return None if site is None or site.get("result") is not None '
                 "else min(ordinals)",
-                replace="        return min(ordinals)",
+                replace="    return min(ordinals)",
             ),
         ),
     ),
@@ -629,7 +628,7 @@ GUARDS: dict[str, Guard] = {
         "NULL on 3 of the 6 real corpora measured (Quartz Task 11, finding F1)",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            if self._accessor((method, ordinal)):\n"
                 "                continue\n",
                 replace="",
@@ -646,9 +645,9 @@ GUARDS: dict[str, Guard] = {
         "it cannot change which call BUILT the value, and it can change what it HOLDS",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        ancestors = self._past_accessors\n",
-                replace="        ancestors = self._past_accessors if self._past_accessors is not None "
+                path="sextant/application/resolve/values/windows.py",
+                find="        ancestors = self._walk.past_accessors\n",
+                replace="        ancestors = self._walk.past_accessors if self._walk.past_accessors is not None "
                 "else {}\n",
             ),
         ),
@@ -661,7 +660,7 @@ GUARDS: dict[str, Guard] = {
         "owner's own type was excluded before (Quartz fix round 3)",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            for parent, _, _ in ancestors.get(frontier.pop(), ()):\n",
                 replace="            for parent, _, _ in ancestors.get(frontier.pop() + '!', ()):\n",
             ),
@@ -678,13 +677,13 @@ GUARDS: dict[str, Guard] = {
         "whole work risks and which a migration diff cannot tell from a right one",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/identity.py",
                 # Re-anchored when the matching predicate moved into `_identity_matches`
                 # so the two `arg` readers could share it. The mutation is now NARROWER
                 # and the guard is stronger for it: the old anchor bundled the role skip
                 # with the integer-slot skip, so disabling it removed both and a test
                 # could have caught either. This one removes the role skip ALONE.
-                find="            if entry.get(_ROLE) is not None:",
+                find="            if entry.get(ROLE) is not None:",
                 replace="            if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -705,14 +704,14 @@ GUARDS: dict[str, Guard] = {
         "shipped table all three enumerating entries are topic lists",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/producers.py",
                 # Two lines, because `_joined` carries the SAME count check for its own
                 # operands and a one-line anchor matched both. Anchoring on the refusal
                 # too keeps the mutation to this arm, which is what the guard is about.
                 find="        if len(reached) != 1:\n"
-                "            return _only(trail, _unresolved(NOT_READABLE))",
+                "            return only(trail, unresolved(NOT_READABLE))",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            return _only(trail, _unresolved(NOT_READABLE))",
+                "            return only(trail, unresolved(NOT_READABLE))",
             ),
         ),
     ),
@@ -767,11 +766,11 @@ GUARDS: dict[str, Guard] = {
         "guard disables the NAMING rather than the hole",
         edits=(
             Edit(
-                path=_VALUES,
-                find='        if operand.get("kind") != _PARAMETER or operand.get("value") is None:\n'
-                "            return _HOLE",
-                replace="        if True:  # guard disabled by scripts/guard_check.py\n"
-                "            return _HOLE",
+                path="sextant/application/resolve/values/elements.py",
+                find='    if operand.get("kind") != PARAMETER or operand.get("value") is None:\n'
+                "        return HOLE",
+                replace="    if True:  # guard disabled by scripts/guard_check.py\n"
+                "        return HOLE",
             ),
         ),
     ),
@@ -1627,9 +1626,9 @@ GUARDS: dict[str, Guard] = {
         "destinations — OI-143 as it stood for a month",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
-                find='        if kind == "merge":\n            return self._merged(argument, method, origin, trail, frames)\n',
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n            return self._merged(argument, method, origin, trail, frames)\n",
+                path="sextant/application/resolve/values/core.py",
+                find='        if kind == "merge":\n            return self.merges.merged(argument, method, origin, trail, frames)\n',
+                replace="        if False:  # guard disabled by scripts/guard_check.py\n            return self.merges.merged(argument, method, origin, trail, frames)\n",
             ),
         ),
     ),
@@ -1641,9 +1640,9 @@ GUARDS: dict[str, Guard] = {
         "wrong address at `resolved` — the one fabrication this whole work risks",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
-                find="        return None\n\n    def _is_a_call_on(\n",
-                replace="        return candidates[0]  # guard disabled by scripts/guard_check.py\n\n    def _is_a_call_on(\n",
+                path="sextant/application/resolve/values/merges.py",
+                find="    return None\n\n\ndef _is_a_call_on(\n",
+                replace="    return candidates[0]  # guard disabled by scripts/guard_check.py\n\n\ndef _is_a_call_on(\n",
             ),
         ),
     ),
@@ -1654,7 +1653,7 @@ GUARDS: dict[str, Guard] = {
         "checked — on Apollo, 68 rows asserting the slash the wrapper strips",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/values/merges.py",
                 find="                replace(answer, inexact=True) if answer.kind in (LITERAL, EXPRESSION) else answer,\n",
                 replace="                answer,  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1711,9 +1710,9 @@ GUARDS: dict[str, Guard] = {
         "states, and RuoYi's job-class ternary is exactly that set",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/values/merges.py",
                 find="            return self._branched(candidates, method, origin, trail, frames)\n",
-                replace="            return _only(trail, _unresolved(NON_ENUMERABLE))  # guard disabled by scripts/guard_check.py\n",
+                replace="            return only(trail, unresolved(NON_ENUMERABLE))  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1724,8 +1723,8 @@ GUARDS: dict[str, Guard] = {
         "minted `/a/x/b`, which no execution builds; the path is the unit of resolution",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
-                find='            merged = _combine(trail, (_Step(branch, f"branch {index}"),))\n',
+                path="sextant/application/resolve/values/merges.py",
+                find='            merged = combine(trail, (Step(branch, f"branch {index}"),))\n',
                 replace="            merged = trail  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -1736,7 +1735,7 @@ GUARDS: dict[str, Guard] = {
         "templates; unmarked it is a whole literal the url reader publishes at `resolved`",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/values/elements.py",
                 find="            narrowed = any(narrowed for _, _, _, _, narrowed, _ in combination)\n",
                 replace="            narrowed = False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1750,7 +1749,7 @@ GUARDS: dict[str, Guard] = {
         "carrying an unresolved member claims a set nobody read",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/values/merges.py",
                 find="        if any(answer.kind != LITERAL or crossed != trail for _, crossed, answer in reached):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1762,7 +1761,7 @@ GUARDS: dict[str, Guard] = {
         "several",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/values/merges.py",
                 find="        if len(distinct) == 1:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2132,9 +2131,9 @@ GUARDS: dict[str, Guard] = {
         "handed to receives no router this module builds",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if self._which_object and row is not None and _call_of(row) in "
-                "self._configuring:\n",
+                path="sextant/application/resolve/values/producers.py",
+                find="        if walk.which_object and row is not None and call_of(row) in "
+                "walk.configuring:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2464,7 +2463,7 @@ GUARDS: dict[str, Guard] = {
         "the mount, and no route on it takes the prefix",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/readers.py",
                 find="        which_object=which_object,\n",
                 replace="        which_object=False,  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4093,7 +4092,7 @@ GUARDS: dict[str, Guard] = {
         "checks that the `preserves` arm above feeds",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/elements.py",
                 find="                for crossed, answer in reached\n            )\n"
                 "            per_hole.append(settled or",
                 replace="                for crossed, answer in reached\n"
@@ -4110,7 +4109,7 @@ GUARDS: dict[str, Guard] = {
         "as a destination by a messaging catalog",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/elements.py",
                 find="            whole = all(value is not None for _, value, _, _, _, _ in combination) and not any(\n"
                 "                keyed for _, _, _, _, _, keyed in combination\n            )\n",
                 replace="            whole = all(value is not None for _, value, _, _, _, _ in combination)\n",
@@ -4126,7 +4125,7 @@ GUARDS: dict[str, Guard] = {
         "this one return ALL of `identified` for the same reason",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/producers.py",
                 find="                    (crossed, answer if answer.yields == preserved else unreadable)\n"
                 "                    for crossed, answer in identified\n",
                 replace="                    (crossed, answer)  # guard disabled\n"
@@ -4149,8 +4148,8 @@ GUARDS: dict[str, Guard] = {
         "that was refused",
         edits=(
             Edit(
-                path=_VALUES,
-                find="            preserved = self._preserved_kind(site)",
+                path="sextant/application/resolve/values/producers.py",
+                find="            preserved = walk.identity.preserved_kind(site)",
                 replace="            preserved = None  # guard disabled by guard_check.py",
             ),
         ),
@@ -4431,7 +4430,7 @@ GUARDS: dict[str, Guard] = {
         "values the field and `<init>` edges reach instead",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/index_tables.py",
                 find="    for method, arguments in made_in:\n"
                 "        for captured in _captures(arguments):",
                 replace="    for method, arguments in made_in:\n"
@@ -4556,7 +4555,7 @@ GUARDS: dict[str, Guard] = {
         "lambda's captures — a topic, a path, a handler — is affected",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/index_tables.py",
                 find="                receiver = max(len(bound) - count, 0)\n",
                 replace="                receiver = 0  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4574,7 +4573,7 @@ GUARDS: dict[str, Guard] = {
         "leaves the sixth edge working, so no other fixture notices",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/writes.py",
                 find="            for by, held in constants\n",
                 replace="            for by, held in ()  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4590,8 +4589,8 @@ GUARDS: dict[str, Guard] = {
         "`resolved`",
         edits=(
             Edit(
-                path=_VALUES,
-                find="            if self._unseen_object(str(symbol), frames, method):\n",
+                path="sextant/application/resolve/values/core.py",
+                find="            if self.objects.unseen_object(str(symbol), frames, method):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4605,11 +4604,11 @@ GUARDS: dict[str, Guard] = {
         "`getAdminApi().getPrefix()` answered `/app-api` beside `/admin-api`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/bindings.py",
                 find="        if read_on is not None:\n"
-                "            scoped = self._object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            scoped = self._object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)\n",
             ),
         ),
     ),
@@ -4622,7 +4621,7 @@ GUARDS: dict[str, Guard] = {
         "`getAdminApi().getPrefix()` answered `/app-api` beside `/admin-api`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/objects.py",
                 find="        if all(built is None for built, _, _, _ in read):\n",
                 replace="        if any(built is None for built, _, _, _ in read):"
                 "  # guard disabled by scripts/guard_check.py\n",
@@ -4637,7 +4636,7 @@ GUARDS: dict[str, Guard] = {
         "hand the second caller the first caller's object if frames were ignored",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/objects.py",
                 find='    """Whether `frames` read as `held` did, at every read an object walk made of '
                 '`held`."""\n',
                 replace='    """Whether `frames` read as `held` did, at every read an object walk made of '
@@ -4652,8 +4651,8 @@ GUARDS: dict[str, Guard] = {
         "twice paired `(h1, h2)`, a value the object never held at once",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        merged = _combine(trail, (step,))\n        if merged is None:\n"
+                path="sextant/application/resolve/values/objects.py",
+                find="        merged = combine(trail, (step,))\n        if merged is None:\n"
                 "            return ()\n",
                 replace="        merged = trail  # guard disabled by scripts/guard_check.py\n"
                 "        if merged is None:\n            return ()\n",
@@ -4669,7 +4668,7 @@ GUARDS: dict[str, Guard] = {
         "through two fields did the same: a RecursionError, not an answer",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/objects.py",
                 find="        asking = self._asking | {(symbol, site)}\n",
                 replace="        asking = self._asking  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4682,7 +4681,7 @@ GUARDS: dict[str, Guard] = {
         "cron its own code set, because `List.get`'s body was not scanned",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/objects.py",
                 find="                self._index.unscanned,\n                which_object=True,\n",
                 replace="                frozenset(),  # guard disabled\n                which_object=True,\n",
             ),
@@ -4694,7 +4693,7 @@ GUARDS: dict[str, Guard] = {
         "through an instance getter lost the value every reader shares",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/objects.py",
                 find="        if not frames or reader is None or symbol in self._index.static_fields:\n",
                 replace="        if not frames or reader is None:  # guard disabled\n",
             ),
@@ -4712,7 +4711,7 @@ GUARDS: dict[str, Guard] = {
         "unscanned calls it, which is a different statement",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/index_reads.py",
                 find="    dead = private - called",
                 replace="    dead = frozenset()  # guard disabled by scripts/guard_check.py",
             ),
@@ -4729,11 +4728,11 @@ GUARDS: dict[str, Guard] = {
         "`private Class<X> t = X.class`, ordinary code, and the loss is silent",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/writes.py",
                 find="            else:\n"
-                "                reached.append((here, _unresolved(NOT_READABLE)))",
+                "                reached.append((here, unresolved(NOT_READABLE)))",
                 replace="            elif False:  # guard disabled by scripts/guard_check.py\n"
-                "                reached.append((here, _unresolved(NOT_READABLE)))",
+                "                reached.append((here, unresolved(NOT_READABLE)))",
             ),
         ),
     ),
@@ -4749,11 +4748,11 @@ GUARDS: dict[str, Guard] = {
         "the suite cannot tell the edge from its absence without this guard",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/writes.py",
                 find="        for method, index in written:\n"
-                "            if len(reached) - members > PATH_CAP:\n",
+                "            if len(reached) - members > terms.PATH_CAP:\n",
                 replace="        for method, index in ():  # guard disabled by guard_check.py\n"
-                "            if len(reached) - members > PATH_CAP:\n",
+                "            if len(reached) - members > terms.PATH_CAP:\n",
             ),
         ),
     ),
@@ -4770,7 +4769,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/index_reads.py",
                 find='        if entry.get("source") is not None and row.get("written_by") is not None:',
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
@@ -4786,8 +4785,8 @@ GUARDS: dict[str, Guard] = {
         "a client whose construction is a fact, and the base its block sets is never read",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if identity not in self._declared and site not in self._declared_sites:",
+                path="sextant/application/resolve/values/identity.py",
+                find="        if identity not in self._walk.declared and site not in self._walk.declared_sites:",
                 replace="        if True:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -4800,7 +4799,7 @@ GUARDS: dict[str, Guard] = {
         "derived client's relative call loses the base Ktor sends it to (CP-54 row 80)",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/core.py",
                 find='            field = site.get("receiver_field")\n',
                 replace="            field = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4816,21 +4815,21 @@ GUARDS: dict[str, Guard] = {
         "would silently never match",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if self._identified(site) is None and self._declared_producer(site) "
-                "is None:",
-                replace="        if self._identified(site) is None:  "
-                "# guard disabled by scripts/guard_check.py",
+                path="sextant/application/resolve/values/windows.py",
+                find="            self._walk.identity.identified(site) is None\n"
+                "            and self._walk.identity.declared_producer(site) is None\n",
+                replace="            self._walk.identity.identified(site) is None\n"
+                "            # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/producers.py",
                 find="""            if constructed is not None:
-                stopped = self._declared_producer((method, constructed))
-                if stopped is not None and self._along_receivers:
+                stopped = walk.identity.declared_producer((method, constructed))
+                if stopped is not None and walk.along_receivers:
 """,
                 replace="""            if False:  # guard disabled by scripts/guard_check.py
-                stopped = self._declared_producer((method, constructed))
-                if stopped is not None and self._along_receivers:
+                stopped = walk.identity.declared_producer((method, constructed))
+                if stopped is not None and walk.along_receivers:
 """,
             ),
         ),
@@ -4843,17 +4842,17 @@ GUARDS: dict[str, Guard] = {
         "one it asked about, and the block that set the client's base is not the one read",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/producers.py",
                 find="""        if producers:
-            stopped = self._declared_producer((method, min(producers)))
+            stopped = walk.identity.declared_producer((method, min(producers)))
             if stopped is not None:
                 return self._along(stopped, trail, frames)
-        reached: list[_Reached] = []
+        reached: list[Reached] = []
 """,
-                replace="        reached: list[_Reached] = []\n",
+                replace="        reached: list[Reached] = []\n",
             ),
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/producers.py",
                 find="""        if reached:
             return tuple(reached)
         if not producers:
@@ -4861,9 +4860,9 @@ GUARDS: dict[str, Guard] = {
                 replace="""        if reached:
             return tuple(reached)
         if producers:  # guard disabled by scripts/guard_check.py: the stop moved down
-            stopped = self._declared_producer((method, min(producers)))
+            stopped = self._walk.identity.declared_producer((method, min(producers)))
             if stopped is not None:
-                return _only(trail, stopped)
+                return only(trail, stopped)
         if not producers:
 """,
             ),
@@ -4878,10 +4877,10 @@ GUARDS: dict[str, Guard] = {
         "wrong address at `resolved`",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if identity not in self._declared and site not in self._declared_sites:",
-                replace='        if row["name"] not in {name for _, name in self._declared} and site '
-                "not in self._declared_sites:  # guard disabled by scripts/guard_check.py",
+                path="sextant/application/resolve/values/identity.py",
+                find="        if identity not in self._walk.declared and site not in self._walk.declared_sites:",
+                replace='        if row["name"] not in {name for _, name in self._walk.declared} and site '
+                "not in self._walk.declared_sites:  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
@@ -4895,10 +4894,10 @@ GUARDS: dict[str, Guard] = {
         "`next()` on some other context would count as passing on",
         edits=(
             Edit(
-                path=_VALUES,
-                find="                    trail, Answer(kind=UNRESOLVED, reason=EXTERNAL, "
-                "parameter=(method, index))\n",
-                replace="                    trail, _unresolved(EXTERNAL)\n",
+                path="sextant/application/resolve/values/parameters.py",
+                find="                or only(trail, Answer(kind=UNRESOLVED, reason=EXTERNAL, "
+                "parameter=(method, index))),\n",
+                replace="                or only(trail, unresolved(EXTERNAL)),\n",
             ),
         ),
     ),
@@ -4911,8 +4910,8 @@ GUARDS: dict[str, Guard] = {
         "read as answering, which publishes a route row for middleware",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if method in self._stop_at_parameters_of:",
+                path="sextant/application/resolve/values/parameters.py",
+                find="        if method in self._walk.stop_at_parameters_of:",
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -4926,12 +4925,12 @@ GUARDS: dict[str, Guard] = {
         "handler for the route",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        frame = self._frame_in(frames, method)\n"
+                path="sextant/application/resolve/values/parameters.py",
+                find="        frame = self._walk.objects.frame_in(frames, method)\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
-                replace="        frame = None if method in self._stop_at_parameters_of else "
-                "self._frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
+                replace="        frame = None if method in self._walk.stop_at_parameters_of else "
+                "self._walk.objects.frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
             ),
@@ -4945,8 +4944,8 @@ GUARDS: dict[str, Guard] = {
         "name one handler, and the other's `next()` would read as coming from nowhere it owns",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if not self._parameters_apart:\n",
+                path="sextant/application/resolve/values/identity.py",
+                find="        if not self._walk.parameters_apart:\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4975,12 +4974,12 @@ GUARDS: dict[str, Guard] = {
         "the decorated function as a command's handler, a root no value model justifies",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if own is not None and own[0] == _RETURNS:\n"
+                path="sextant/application/resolve/values/stated.py",
+                find="        if own is not None and own[0] == RETURNS:\n"
                 "            element = self._index.stated_elements.get(",
-                replace="        if own is None or own[0] == _RETURNS:  # guard disabled by "
+                replace="        if own is None or own[0] == RETURNS:  # guard disabled by "
                 "scripts/guard_check.py\n"
-                "            own = own or (_RETURNS, 0)\n"
+                "            own = own or (RETURNS, 0)\n"
                 "            element = self._index.stated_elements.get(",
             ),
         ),
@@ -5207,8 +5206,8 @@ GUARDS: dict[str, Guard] = {
         "(ruling 5, spec 2026-10-30)",
         edits=(
             Edit(
-                path=_VALUES,
-                find="                if stopped is not None and self._along_receivers:\n",
+                path="sextant/application/resolve/values/producers.py",
+                find="                if stopped is not None and walk.along_receivers:\n",
                 replace="                if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5296,7 +5295,7 @@ GUARDS: dict[str, Guard] = {
         "value, for an object the module builds",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/objects.py",
                 find="            if subtype:\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -5362,7 +5361,7 @@ GUARDS: dict[str, Guard] = {
                 # how this was noticed. What refuses `Urls.create` for a form naming
                 # `java.net.URI` now is `_identity_matches`' own owner check, so the
                 # guard follows the enforcement.
-                path=_VALUES,
+                path="sextant/application/resolve/values/identity.py",
                 # Spec 2026-12-02 §4a widened the check to the call match's rule (the
                 # binding's owner, `Dispatch.heirs`); the mutation still turns it off whole.
                 find="                owner is not None\n                and called != owner\n",
@@ -8220,7 +8219,7 @@ GUARDS: dict[str, Guard] = {
         "row loses its handlers",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/values/identity.py",
                 find="        class_slot = self._identified_class(site, slot)\n",
                 replace="        class_slot = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8234,9 +8233,9 @@ GUARDS: dict[str, Guard] = {
         "caller's, and each key row names the other key's handlers",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
-                find="        classes = self._resolve((_SLOT, site[0], site[1], class_slot), trail, frames)\n",
-                replace="        classes = self._resolve((_SLOT, site[0], site[1], class_slot), (), ())  # guard disabled\n",
+                path="sextant/application/resolve/values/identity.py",
+                find="        classes = self._walk.resolve((SLOT, site[0], site[1], class_slot), trail, frames)\n",
+                replace="        classes = self._walk.resolve((SLOT, site[0], site[1], class_slot), (), ())  # guard disabled\n",
             ),
         ),
     ),
@@ -8591,7 +8590,7 @@ GUARDS: dict[str, Guard] = {
         "through `@Provides` never gets its server address (OI-304)",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/values/parameters.py",
                 find="        if isinstance(injected, ProvidedBy):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8604,7 +8603,7 @@ GUARDS: dict[str, Guard] = {
         "caller and reads its value as the one the container injects",
         edits=(
             Edit(
-                path="sextant/application/resolve/values.py",
+                path="sextant/application/resolve/values/parameters.py",
                 find="        if isinstance(injected, Ambiguous):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10366,8 +10365,8 @@ GUARDS: dict[str, Guard] = {
         "and published at `partial`",
         edits=(
             Edit(
-                path=_VALUES,
-                find="            if (method, ordinal) in self._read_sites:\n"
+                path="sextant/application/resolve/values/windows.py",
+                find="            if (method, ordinal) in self._walk.read_sites:\n"
                 "                continue\n",
                 replace="",
             ),
@@ -10817,8 +10816,8 @@ GUARDS: dict[str, Guard] = {
         "cron and the row drops to `partial`, for a trigger whose cron the code states",
         edits=(
             Edit(
-                path=_VALUES,
-                find="            if row is None or _call_of(row) not in self._configuring:\n",
+                path="sextant/application/resolve/values/windows.py",
+                find="            if row is None or call_of(row) not in self._walk.configuring:\n",
                 replace="            if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -10832,7 +10831,7 @@ GUARDS: dict[str, Guard] = {
         "code changed before it was used",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            events.append((ordinal, self._handed_to(method, ordinal, slot), None))\n",
                 replace="            continue  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10847,7 +10846,7 @@ GUARDS: dict[str, Guard] = {
         "whenever `tls` is false (review 2, M4)",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="            and not always(ordinal)\n",
                 replace="            and False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10861,8 +10860,8 @@ GUARDS: dict[str, Guard] = {
         "`resolved`, combinations no run makes",
         edits=(
             Edit(
-                path=_VALUES,
-                find="    return splits + (2 if any(step.context[0] == _SEVERAL for step in trail) else 0)\n",
+                path="sextant/application/resolve/values/splits.py",
+                find="    return splits + (2 if any(step.context[0] == SEVERAL for step in trail) else 0)\n",
                 replace="    return splits  # guard disabled\n",
             ),
         ),
@@ -10875,7 +10874,7 @@ GUARDS: dict[str, Guard] = {
         'use(o); }` publishes "port without host" `resolved`, a run nobody makes',
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="    splits = len(\n        {\n            step.context\n            for step in trail\n",
                 replace="    splits = 0 * len(  # guard disabled\n        {\n            step.context\n"
                 "            for step in trail\n",
@@ -10890,7 +10889,7 @@ GUARDS: dict[str, Guard] = {
         "false whenever `x` is false",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="            and not always(ordinal)\n",
                 replace="            and False  # guard disabled\n",
             ),
@@ -10931,7 +10930,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved`, though no run sends there",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="                    if not ran_proven:\n",
                 replace="                    if False:  # guard disabled\n",
             ),
@@ -10955,7 +10954,7 @@ GUARDS: dict[str, Guard] = {
         "one real split",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="    if counting is None:\n        return True\n    return any(\n",
                 replace="    if True:  # guard disabled\n        return True\n    return any(\n",
             ),
@@ -10967,7 +10966,7 @@ GUARDS: dict[str, Guard] = {
         why="one published split beside an unpublished one is marked several, every row `partial`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="        several = len(counted) > 1\n",
                 replace="        several = len(splitting) > 1  # guard disabled\n",
             ),
@@ -11019,7 +11018,7 @@ GUARDS: dict[str, Guard] = {
         "beside a call that may have changed the url",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="        isinstance(gathered, str)\n        or any(",
                 replace="        False  # guard disabled\n        or any(",
             ),
@@ -11032,7 +11031,7 @@ GUARDS: dict[str, Guard] = {
         "`/acme/helper` `resolved`, a queue no run sends to",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="        or any(counting(made_in, ordinal) for made_in, ordinal in gathered)\n",
                 replace="        or any(counting(made_in, ordinal) for made_in, ordinal in gathered "
                 "if made_in == method)  # guard disabled\n",
@@ -11046,8 +11045,8 @@ GUARDS: dict[str, Guard] = {
         "every row `partial`",
         edits=(
             Edit(
-                path=_VALUES,
-                find="            chain = _post_dominators(self._index, method, parent)\n"
+                path="sextant/application/resolve/values/splits.py",
+                find="            chain = post_dominators(self._index, method, parent)\n"
                 "            return chain is not None and ordinal in chain\n",
                 replace="            return False  # guard disabled\n",
             ),
@@ -11118,7 +11117,7 @@ GUARDS: dict[str, Guard] = {
         "`/c` `resolved` and drops `/b`, which every request is sent to",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="            if parent is None or (used_at is not None and ordinal > used_at):\n",
                 replace="            if parent is None:  # guard disabled\n",
             ),
@@ -11235,7 +11234,7 @@ GUARDS: dict[str, Guard] = {
         "callers, which disagree, and each row loses its peer",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/paths.py",
                 find="    for entered in path.entered_into(caller, ordinal) or ((),):\n",
                 replace="    for entered in ((),):  # guard disabled\n",
             ),
@@ -11248,9 +11247,9 @@ GUARDS: dict[str, Guard] = {
         "and a helper's setter crosses to every caller of the helper",
         edits=(
             Edit(
-                path=_VALUES,
-                find="                _entered_through((*steps, *_gathered_steps(callee, outcome)), method, ordinal),\n",
-                replace="                _entered_through(steps, method, ordinal),  # guard disabled\n",
+                path="sextant/application/resolve/values/windows.py",
+                find="                entered_through((*steps, *gathered_steps(callee, outcome)), method, ordinal),\n",
+                replace="                entered_through(steps, method, ordinal),  # guard disabled\n",
             ),
         ),
     ),
@@ -11406,7 +11405,7 @@ GUARDS: dict[str, Guard] = {
         "request a row with nothing read",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/index_tables.py",
                 find='    if owner in shapes.not_hand_offs or owner + str(row["name"]) in shapes.not_hand_offs:\n',
                 replace="    if owner in shapes.not_hand_offs:  # guard disabled\n",
             ),
@@ -11458,7 +11457,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved` and drops the 443 every later run sends",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="                and self.loop_group(method, ordinal) == group\n",
                 replace="                and False  # guard disabled\n",
             ),
@@ -11470,7 +11469,7 @@ GUARDS: dict[str, Guard] = {
         why="`for (…) { use(o); } for (…) { o.setPort(443); }` publishes a 443 row no run sends",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="                and self.loop_group(method, ordinal) == group\n",
                 replace="                and self.loop_group(method, ordinal) is not None  # guard "
                 "disabled\n",
@@ -11485,7 +11484,7 @@ GUARDS: dict[str, Guard] = {
         "every later inner run sends",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="                and group is not None\n",
                 replace="                and group is not None\n"
                 "                and group != self.loop_group(method, after)  # guard disabled\n",
@@ -11500,7 +11499,7 @@ GUARDS: dict[str, Guard] = {
         "publishes port 443 `resolved`, though every use sees 80",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="        if used_at is not None and ordinal > used_at:\n            return False, True\n",
                 replace="        # guard disabled\n",
             ),
@@ -11513,16 +11512,16 @@ GUARDS: dict[str, Guard] = {
         "third frame gives 16.7 million",
         edits=(
             Edit(
-                path=_VALUES,
-                find="            if len(reached) > PATH_CAP:\n"
+                path="sextant/application/resolve/values/windows.py",
+                find="            if len(reached) > terms.PATH_CAP:\n"
                 "                # The cap counts the WHOLE path",
                 replace="            if False:  # guard disabled\n"
                 "                # The cap counts the WHOLE path",
             ),
             Edit(
-                path=_VALUES,
-                find="        if len(reached) > PATH_CAP:\n"
-                "            return ((trail, _unresolved(NON_ENUMERABLE)),)\n"
+                path="sextant/application/resolve/values/windows.py",
+                find="        if len(reached) > terms.PATH_CAP:\n"
+                "            return ((trail, unresolved(NON_ENUMERABLE)),)\n"
                 "        return tuple(reached)\n",
                 replace="        return tuple(reached)  # guard disabled\n",
             ),
@@ -11535,7 +11534,7 @@ GUARDS: dict[str, Guard] = {
         "distinct outcome says everything; the count doubles with each setter",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="        several = len(counted) > 1\n",
                 replace="        several = len(counted) > 99  # guard disabled\n",
             ),
@@ -11547,7 +11546,7 @@ GUARDS: dict[str, Guard] = {
         why="twenty guarded setters on one object took 30.9 s and 2.15 GB for one site",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="            if len(paths) * width > PATH_CAP:\n",
                 replace="            if False:  # guard disabled\n",
             ),
@@ -11561,7 +11560,7 @@ GUARDS: dict[str, Guard] = {
         "publishes port 443 `resolved`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/control_flow.py",
                 find="    return target in index.never_return\n",
                 replace="    return False  # guard disabled\n",
             ),
@@ -11575,7 +11574,7 @@ GUARDS: dict[str, Guard] = {
         "though no run connects with it",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="            if chain is None or used_at not in chain:\n",
                 replace="            if chain is None or used_at not in chain:\n"
                 "                return True, True  # guard disabled\n"
@@ -11590,7 +11589,7 @@ GUARDS: dict[str, Guard] = {
         "set part `resolved` for a caller no run reaches with it",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="            return returns, True\n",
                 replace="            return True, True  # guard disabled\n",
             ),
@@ -11603,7 +11602,7 @@ GUARDS: dict[str, Guard] = {
         "value no run returns",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="        return returns and every, every\n",
                 replace="        return every, every  # guard disabled\n",
             ),
@@ -11616,10 +11615,10 @@ GUARDS: dict[str, Guard] = {
         "ssl row `partial` though every run with the setter returns `o`",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        returns = (bool(chain) or _reaches_return(self._index, method, "
+                path="sextant/application/resolve/values/splits.py",
+                find="        returns = (bool(chain) or reaches_return(self._index, method, "
                 "ordinal)) and not any(\n",
-                replace="        returns = (bool(chain) or False and _reaches_return(self._index, method, "
+                replace="        returns = (bool(chain) or False and reaches_return(self._index, method, "
                 "ordinal)) and not any(  # guard disabled\n",
             ),
         ),
@@ -11630,7 +11629,7 @@ GUARDS: dict[str, Guard] = {
         "value no run returns",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/control_flow.py",
                 find='    return row is not None and row.get("reaches_return") is True\n',
                 replace="    return row is not None  # guard disabled\n",
             ),
@@ -11643,7 +11642,7 @@ GUARDS: dict[str, Guard] = {
         "another value",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="        return returns and every, every\n",
                 replace="        return returns, True  # guard disabled\n",
             ),
@@ -11656,7 +11655,7 @@ GUARDS: dict[str, Guard] = {
         "not, which no run makes",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/splits.py",
                 find="                if parent in skipped:\n",
                 replace="                if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11669,7 +11668,7 @@ GUARDS: dict[str, Guard] = {
         "address composed from it is published at `resolved` for a value the code never sent",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="        if row is None or not callees:\n            return (((), ESCAPES),)\n",
                 replace="        if row is None or not callees:\n"
                 "            return (((), ()),)  # guard disabled by scripts/guard_check.py\n",
@@ -11684,7 +11683,7 @@ GUARDS: dict[str, Guard] = {
         "before the use",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="        touched = self._touched_in(*mapped)\n        if touched is not None:\n",
                 replace="        touched = self._touched_in(*mapped)\n"
                 "        if False:  # guard disabled by scripts/guard_check.py\n",
@@ -11698,7 +11697,7 @@ GUARDS: dict[str, Guard] = {
         "and reading it as untouched publishes what it held before at `resolved`",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="        if stored and in_body:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11711,8 +11710,8 @@ GUARDS: dict[str, Guard] = {
         "`escapes`, a miss on every logged value the callee cannot change",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if slot < len(slots) and slots[slot] in _UNCHANGEABLE:\n",
+                path="sextant/application/resolve/values/index_tables.py",
+                find="        if slot < len(slots) and slots[slot] in UNCHANGEABLE:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -11724,7 +11723,7 @@ GUARDS: dict[str, Guard] = {
         "as the effect of every call, at `resolved`, on the path where the other one runs",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            for callee in callees\n",
                 replace="            for callee in callees[:1]  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11737,7 +11736,7 @@ GUARDS: dict[str, Guard] = {
         "value the recursion may change any number of times",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/core.py",
                 find="            cycle=((((), CYCLE),),),\n",
                 replace="            cycle=((((), ()),),),  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11751,7 +11750,7 @@ GUARDS: dict[str, Guard] = {
         "captured by one route handler loses its address in the next",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            return (((), touched),)\n        return (((), ()),)\n\n"
                 "    def _touched_in(",
                 replace="            return (((), touched),)\n"
@@ -11768,7 +11767,7 @@ GUARDS: dict[str, Guard] = {
         "the walk follows resolves",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/index_tables.py",
                 find='    if owner in shapes.not_hand_offs or owner + str(row["name"]) in shapes.not_hand_offs:\n',
                 replace='    if owner + str(row["name"]) in shapes.not_hand_offs:  # guard disabled\n',
             ),
@@ -11840,10 +11839,10 @@ GUARDS: dict[str, Guard] = {
         "on every path — apollo-portal's 51 outbound rows without a verb",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="                reached.extend(self._identities_past(gathered, position, "
                 "crossed, frames))\n",
-                replace="                reached.append((crossed, _unresolved(gathered)))  "
+                replace="                reached.append((crossed, unresolved(gathered)))  "
                 "# guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -11855,7 +11854,7 @@ GUARDS: dict[str, Guard] = {
         "producer's contents as though nothing had changed them",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            if answer.kind == LITERAL and answer.literal_kind == SYMBOL:\n",
                 replace="            if True:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11869,8 +11868,8 @@ GUARDS: dict[str, Guard] = {
         "measured `scheduleJob` changes only which job it names",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if row is not None and (*_call_of(row), slot) in self._index.stated:\n",
+                path="sextant/application/resolve/values/windows.py",
+                find="        if row is not None and (*call_of(row), slot) in self._index.stated:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -11996,7 +11995,7 @@ GUARDS: dict[str, Guard] = {
         "job is published as the class the code built",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            if stated in self._index.stated_hands:\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12009,7 +12008,7 @@ GUARDS: dict[str, Guard] = {
         "call's job as CJob and publishes CJob as running, though Quartz refuses it",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/paths.py",
                 find='    for outer in entered:\n        arguments = site["arguments"] or []\n',
                 replace="    for outer in ():  # guard disabled by scripts/guard_check.py\n"
                 '        arguments = site["arguments"] or []\n',
@@ -12037,8 +12036,8 @@ GUARDS: dict[str, Guard] = {
         "refused, though the first call may not have bound the trigger",
         edits=(
             Edit(
-                path=_VALUES,
-                find="            if not _on_every_exit(index, *point):\n",
+                path="sextant/application/resolve/values/paths.py",
+                find="            if not on_every_exit(index, *point):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12050,7 +12049,7 @@ GUARDS: dict[str, Guard] = {
         "as undecided and publishes C as running, though Quartz refuses it",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/paths.py",
                 find="        len(set(calls)) == 1\n",
                 replace="        False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12139,7 +12138,7 @@ GUARDS: dict[str, Guard] = {
         "the module's analysis fails",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="self._touching, body, parameter, cycle=(CYCLE,)\n",
                 replace="self._touching, body, parameter, cycle=None  # guard disabled by "
                 "scripts/guard_check.py\n",
@@ -12180,11 +12179,11 @@ GUARDS: dict[str, Guard] = {
         "options as the client's, at `resolved`, though `configure` changed them first",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="        return self._windowed(\n"
-                "            method, (_PARAMETER, index), -1, used_at, (_PARAMETER, method, index), "
+                "            method, (PARAMETER, index), -1, used_at, (PARAMETER, method, index), "
                 "trail, frames\n        )\n",
-                replace="        return self._resolve((_PARAMETER, method, index), trail, frames)"
+                replace="        return self._walk.resolve((PARAMETER, method, index), trail, frames)"
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12197,9 +12196,9 @@ GUARDS: dict[str, Guard] = {
         "`client.get(url)` turns the commonest readable address into `escapes`",
         edits=(
             Edit(
-                path=_VALUES,
-                find="        if self._which_object or self._type_of(method, held) in _UNCHANGEABLE:\n",
-                replace="        if self._which_object:  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/values/windows.py",
+                find="        if self._walk.which_object or _type_of(self._index, method, held) in UNCHANGEABLE:\n",
+                replace="        if self._walk.which_object:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -12210,12 +12209,12 @@ GUARDS: dict[str, Guard] = {
         "options are published at `resolved` though the callee may have changed them",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            nested = self._index.nested.get((method, key), ())\n",
                 replace="            nested = ()  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            nested = self._index.nested_parameters.get((method, key), ())\n",
                 replace="            nested = ()  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12228,7 +12227,7 @@ GUARDS: dict[str, Guard] = {
         "the receiver, so the body reads as doing nothing and the caller's port is published",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find="            () if held_type is None else self._index.unread_receivers.get("
                 "(method, held_type), ())\n",
                 replace="            ()  # guard disabled by scripts/guard_check.py\n",
@@ -12242,7 +12241,7 @@ GUARDS: dict[str, Guard] = {
         "read as the whole story, and a lambda that sets the port is never seen",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/windows.py",
                 find='        if str(row.get("owner")) in self._index.lambda_types:\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12255,7 +12254,7 @@ GUARDS: dict[str, Guard] = {
         "lands on the wrong parameter of the sibling and what the sibling does to it is missed",
         edits=(
             Edit(
-                path=_VALUES,
+                path="sextant/application/resolve/values/index_reads.py",
                 find="    calls = effective_call_sites(workspace)\n",
                 replace='    calls = workspace.query("call_sites")  # guard disabled by '
                 "scripts/guard_check.py\n",
@@ -12269,9 +12268,9 @@ GUARDS: dict[str, Guard] = {
         "operand after the string was built hides an address the code states",
         edits=(
             Edit(
-                path=_VALUES,
-                find='            used = (_SLOT, method, int(str(site["ordinal"])), at)\n',
-                replace="            used = (_SLOT, method, 2**62, at)  # guard disabled by "
+                path="sextant/application/resolve/values/elements.py",
+                find='            used = (SLOT, method, int(str(site["ordinal"])), at)\n',
+                replace="            used = (SLOT, method, 2**62, at)  # guard disabled by "
                 "scripts/guard_check.py\n",
             ),
         ),

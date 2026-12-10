@@ -412,7 +412,7 @@ def positions_asked(sites: Sequence[dict[str, Any]], asks: Sequence[Ask]) -> lis
     **Against the PROJECTED sites only** — `effective_call_sites`, the rows the engines
     see. A `$default` bridge site matched on its raw argument list would hand the walk the
     bridge's receiver, its mask and its marker as though they were the callee's arguments,
-    which is a wrong answer rather than a miss (`values.py`'s own measurement).
+    which is a wrong answer rather than a miss (`values/__init__.py`'s own measurement).
     """
     by_name: dict[str, list[Ask]] = {}
     for ask in asks:

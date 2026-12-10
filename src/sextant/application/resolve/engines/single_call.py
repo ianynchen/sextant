@@ -752,7 +752,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             # `catalog.type_model` carries the conformance facts a repository cannot read
             # for itself, each measured by `javap`.
             #
-            # Checked BEFORE the walk and not inside it: `resolve/values.py` names no
+            # Checked BEFORE the walk and not inside it: `resolve/values/` names no
             # language by architecture test, and type conformance is language knowledge. The
             # immediate producer is the only one that matters — it is what hands the value
             # to the declared slot — so one look at the argument's own `source` settles it

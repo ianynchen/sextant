@@ -2,9 +2,9 @@
 
 A Python call on a value names its receiver's value id and the method name, and leaves the
 owner out (D00 §5): the type of the value is decided in another file, by what produced it.
-This pass follows the receiver back on the EXISTING value walk (`resolve/values.py`,
+This pass follows the receiver back on the EXISTING value walk (`resolve/values/`,
 `producer_paths`) — a construction to its class, a call to its callee's returns
-(`return_flows`, and `_Walk._bound_returns` for a callee bound here), a parameter to the
+(`return_flows`, and `Returns.bound_returns` for a callee bound here), a parameter to the
 arguments at its callers, a field to its `field_write`s — and writes the type it reaches on
 each path into `bound_receivers`. It never writes a fact: `call_edges` reads a site's owner
 as the fact's where it names one and as these rows' where it does not, one edge per owner.
@@ -51,7 +51,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.effective_calls import forget_bound_positions
-from sextant.application.resolve.value_index import ABSENT, Kept, ValueIndex
+from sextant.application.resolve.value_index import ABSENT, Kept, ValueIndex, suffixes_kept
 from sextant.application.resolve.values import (
     ESCAPES,
     EXTERNAL,
@@ -65,7 +65,6 @@ from sextant.application.resolve.values import (
     called_function,
     producer_paths,
     reset_value_index,
-    suffixes_kept,
     value_index,
 )
 from sextant.application.resolve.written_types import bound_owner, written_parameter_types
@@ -419,7 +418,7 @@ def _with_new_callers(
     new_callees = {key: tuple(value) for key, value in callees.items()}
     new_called_at = {key: tuple(value) for key, value in called_at.items()}
     reached = index.reached | {(str(e["caller"]), int(str(e["ordinal"]))) for e in edges}
-    # What the round changed, as a walk records reading it (`values.suffixes_kept`): an upward
+    # What the round changed, as a walk records reading it (`value_index.suffixes_kept`): an upward
     # path that read none of it is what it was, and is kept rather than walked again.
     changed = frozenset(
         {

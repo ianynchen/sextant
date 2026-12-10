@@ -787,7 +787,7 @@ because an SSE stream really is a route a client GETs; only its protocol changed
 `value`, `source` — the file that won precedence for that key in that profile's layering
 ([D02](D02-catalog-schema.md)'s `config_model`) — and `environment`. An unresolved row
 carries the same `key` and `environment` with `value` NULL, an `unresolved_reason` — one
-word of the general reason list (`values._REASONS`: `external`, `non_enumerable`,
+word of the general reason list (`terms.REASONS`: `external`, `non_enumerable`,
 `not_readable`, `escapes`, `no_writer`, `cycle`) — and an `unresolved_detail`, text for a
 person that names the key and the place (`orders.url is not set`; no code branches
 on it). **`resolution` (since 19)** says which of the three a row is: `resolved` (a value, no reason), `unresolved` (a reason, no value) or `partial` — a `value` that holds a named hole for a part that was not read (`<not read>/accounts/login/`; `${KEY:-<default>}` for an environment read whose default was not read), with the reason and the detail of that part. A reader that takes only rows with no reason keeps taking exact values only. A row whose value was read through a write under a test not decided has `config_existence` rows. A key the deployment sets (absent from the files, an environment variable, a
@@ -1150,7 +1150,7 @@ whose body is in another jar, or stores it in a field or hands it to a construct
 walk cannot follow it, or is an object another jar builds whose declared type is not one of
 the framework's own handlers), the row's handler (NULL for such an object), the method that
 registered it and where the context went unfollowed (empty where nothing names it), each
-entry `{reason, detail}`: `reason` one word of the general list (`values._REASONS`) —
+entry `{reason, detail}`: `reason` one word of the general list (`terms.REASONS`) —
 `escapes` where the context is handed to a method or constructor, or stored in a field, that
 the walk does not follow; `external` or `not_readable` where a handler object or method is not
 read, by whether the body that would answer is in the scanned code (the same search as
@@ -1166,7 +1166,7 @@ the call holding it, what that argument read as, and the method that registered 
 on ONE row per `(protocol, method, path)` of the rows it explains; a `not_read` candidate
 holds `column`, `reason`, `at`, `ordinal`, `caller` and `handler` — an inbound row one of whose
 columns was not read whole, where nothing on the row says why (ruled 2026-11-25): `column` is
-`method` or `path`, `reason` one word of the general list (`values._REASONS`), `at` the code
+`method` or `path`, `reason` one word of the general list (`terms.REASONS`), `at` the code
 that decides it with the call in it (`ordinal`, NULL where it is a whole body), `caller` the
 method that registered the route and `handler` the row's. Filed for a row serving any method
 that the code a request runs through gives a reason to doubt (`method`: `not_readable` at the

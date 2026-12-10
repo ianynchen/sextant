@@ -21,8 +21,9 @@ import fixture_python
 from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve import values
 from sextant.application.resolve.pipeline import resolve
+from sextant.application.resolve.value_index import Answer, ValueIndex
+from sextant.application.resolve.values import core, terms
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -84,7 +85,7 @@ def count_computes(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
     """Count every position compute (`_Walk._guarded`); raise past the ceiling so a walk that
     explodes fails in seconds."""
     seen = [0]
-    guarded = values._Walk._guarded
+    guarded = core.Walk._guarded
 
     def counted(self, position, trail, frames):  # type: ignore[no-untyped-def]
         seen[0] += 1
@@ -92,7 +93,7 @@ def count_computes(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
             raise AssertionError(f"walk exceeded {_CEILING} computes")
         return guarded(self, position, trail, frames)
 
-    monkeypatch.setattr(values._Walk, "_guarded", counted)
+    monkeypatch.setattr(core.Walk, "_guarded", counted)
     return lambda: seen[0]
 
 
@@ -171,7 +172,7 @@ def test_budget_exhaustion_is_an_honest_unresolved(tmp_path, monkeypatch, librar
     module = make_ring_module(tmp_path / "real", classes=8, calls_per_method=3)
     analyze(module, libraries)
     uncut = repr(rows_of(module)).count("non_enumerable")
-    monkeypatch.setattr(values, "WALK_BUDGET", 20)
+    monkeypatch.setattr(core, "WALK_BUDGET", 20)
     module = make_ring_module(tmp_path / "cut", classes=8, calls_per_method=3)
     analyze(module, libraries)
     assert repr(rows_of(module)).count("non_enumerable") > uncut
@@ -180,12 +181,12 @@ def test_budget_exhaustion_is_an_honest_unresolved(tmp_path, monkeypatch, librar
 def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
     """Roots A and B share position P. A's budget runs out inside P; B, with a fresh budget,
     must get what a run of B alone gets."""
-    monkeypatch.setattr(values, "WALK_BUDGET", 5)
+    monkeypatch.setattr(core, "WALK_BUDGET", 5)
     edges = {"A": ["x1", "P"], "B": ["P"], "P": ["y1", "y2", "S"]}
 
-    def fresh() -> values._Walk:
-        walk = values._Walk(
-            values.ValueIndex(
+    def fresh() -> core.Walk:
+        walk = core.Walk(
+            ValueIndex(
                 sites={},
                 receivers={},
                 producers={},
@@ -204,17 +205,17 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
         def compute(position, trail, frames):  # type: ignore[no-untyped-def]
             found = []
             for child in edges.get(position[1], []):
-                found.extend(walk._resolve((values._SLOT, child, 0, 0), (), ()))
+                found.extend(walk.resolve((terms.SLOT, child, 0, 0), (), ()))
             if position[1] == "S":
-                found.append(((), values.Answer(kind="literal", value="S")))
+                found.append(((), Answer(kind="literal", value="S")))
             return tuple(found)
 
         walk._compute = compute  # type: ignore[method-assign]
         return walk
 
-    def ask(walk: values._Walk, root: str) -> list[str]:
-        walk._computes = 0
-        return [a.value or a.reason for _, a in walk._resolve((values._SLOT, root, 0, 0), (), ())]
+    def ask(walk: core.Walk, root: str) -> list[str]:
+        walk.computes = 0
+        return [a.value or a.reason for _, a in walk.resolve((terms.SLOT, root, 0, 0), (), ())]
 
     alone = ask(fresh(), "B")
     shared = fresh()
@@ -223,7 +224,7 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
 
 
 def test_budget_is_deterministic(tmp_path, monkeypatch, libraries):
-    monkeypatch.setattr(values, "WALK_BUDGET", 20)
+    monkeypatch.setattr(core, "WALK_BUDGET", 20)
     runs = []
     for _ in range(2):
         shutil.rmtree(tmp_path, ignore_errors=True)
@@ -235,7 +236,7 @@ def test_budget_is_deterministic(tmp_path, monkeypatch, libraries):
 
 
 def test_depth_cap_is_an_honest_unresolved(tmp_path, monkeypatch, libraries):
-    monkeypatch.setattr(values, "DEPTH_CAP", 3)
+    monkeypatch.setattr(core, "DEPTH_CAP", 3)
     module = make_ring_module(tmp_path, classes=8, calls_per_method=1)
     analyze(module, libraries)
     assert "non_enumerable" in repr(rows_of(module))
@@ -266,7 +267,7 @@ def test_a_window_chain_past_the_depth_cap_is_an_honest_unresolved(tmp_path, lib
     short = make_chain_module(tmp_path / "short", length=3)
     analyze(short, libraries)
     assert endpoint_paths(short) == [("/x", "resolved")]
-    deep = make_chain_module(tmp_path / "deep", length=values.DEPTH_CAP + 120)
+    deep = make_chain_module(tmp_path / "deep", length=core.DEPTH_CAP + 120)
     analyze(deep, libraries)
     assert endpoint_paths(deep) == [(None, "unresolved")]
 
@@ -286,10 +287,10 @@ def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
     cap of 3, the chain is cut at `h3`: `non_enumerable`, and no window above the cut is kept,
     since a kept answer would carry the cut to an asker with room to spare. Read from `h3`,
     the same walk reaches `h5`."""
-    monkeypatch.setattr(values, "DEPTH_CAP", 3)
+    monkeypatch.setattr(core, "DEPTH_CAP", 3)
     following = {f"h{k}": f"h{k + 1}" for k in range(5)}
-    walk = values._Walk(
-        values.ValueIndex(
+    walk = core.Walk(
+        ValueIndex(
             sites={},
             receivers={},
             producers={},
@@ -308,12 +309,12 @@ def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
     def window(method, held, after, used_at, in_body=False):  # type: ignore[no-untyped-def]
         if method not in following:
             return (((), ()),)
-        return walk._entered_window(following[method], 0)
+        return walk.entered_window(following[method], 0)
 
-    walk._window = window  # type: ignore[method-assign]
-    assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
+    walk.windows.window = window  # type: ignore[method-assign]
+    assert walk.entered_window("h0", 0) == (((), "non_enumerable"),)
     assert not walk._windows.held
-    assert walk._entered_window("h3", 0) == (((), ()),)
+    assert walk.entered_window("h3", 0) == (((), ()),)
 
 
 def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
@@ -321,11 +322,11 @@ def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
     cut at the depth cap, and a window above a cut is not kept, so each ask works the chain
     below it out again: 2^12 windows under a cap of 12. Window computes count in the walk's
     budget as position computes do, so the root ends at the budget, `non_enumerable`."""
-    monkeypatch.setattr(values, "DEPTH_CAP", 12)
-    monkeypatch.setattr(values, "WALK_BUDGET", 50)
+    monkeypatch.setattr(core, "DEPTH_CAP", 12)
+    monkeypatch.setattr(core, "WALK_BUDGET", 50)
     following = {f"h{k}": f"h{k + 1}" for k in range(30)}
-    walk = values._Walk(
-        values.ValueIndex(
+    walk = core.Walk(
+        ValueIndex(
             sites={},
             receivers={},
             producers={},
@@ -348,11 +349,11 @@ def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
             return (((), ()),)
         return tuple(
             dict.fromkeys(
-                found for _ in range(2) for found in walk._entered_window(following[method], 0)
+                found for _ in range(2) for found in walk.entered_window(following[method], 0)
             )
         )
 
-    walk._window = window  # type: ignore[method-assign]
-    walk._computes = 0
-    assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
-    assert read[0] <= values.WALK_BUDGET
+    walk.windows.window = window  # type: ignore[method-assign]
+    walk.computes = 0
+    assert walk.entered_window("h0", 0) == (((), "non_enumerable"),)
+    assert read[0] <= core.WALK_BUDGET

@@ -1,4 +1,4 @@
-"""Tests for the backward value walk (`resolve/values.py`, spec 2026-09-22 §1b–§1d).
+"""Tests for the backward value walk (`resolve/values/`, spec 2026-09-22 §1b–§1d).
 
 **Hand-built facts, MODULE-PREFIXED, for OI-4's reason** — the one
 `test_return_flow.py` and `test_call_edges.py` both state at length: one identity
@@ -35,15 +35,18 @@ from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import record_value_resolutions
 from sextant.application.resolve.shapes.arguments import channel_of_answer, url_of_answer
+from sextant.application.resolve.value_index import LITERAL, UNRESOLVED, Answer
 from sextant.application.resolve.values import (
-    _REASONS,
+    REASONS,
     RECEIVER,
-    Answer,
     Binding,
     Producer,
+    called_function,
+    core,
     producer_paths,
     producers_of,
     resolve_site,
+    terms,
     value_index,
 )
 from sextant.domain.closed_sets import ConstructKind, OriginTier
@@ -2378,7 +2381,7 @@ def _registered(
     for row in rows:
         runs = []
         for producer, _ in producer_paths(index, dict(row), 0, frozenset(), functions=True):
-            body = None if producer.ended_at is None else values.called_function(producer.ended_at)
+            body = None if producer.ended_at is None else called_function(producer.ended_at)
             runs.append(
                 str(producer.reason) if body is None else body.split("#", 1)[1].split("(")[0]
             )
@@ -3407,7 +3410,7 @@ def test_the_reasons_are_the_closed_set_the_design_declares(walked):
     """§1d is a CLOSED vocabulary, and §3a keeps `fan_out` and `depth` out of it until a
     measurement asks for them. A seventh word added here without that ruling is the thing
     this test exists to fail on."""
-    assert set(_REASONS) == {
+    assert set(REASONS) == {
         "not_readable",
         "non_enumerable",
         "escapes",
@@ -4737,7 +4740,7 @@ def test_an_object_walk_cut_before_any_construction_answers_non_enumerable(objec
     depth cap the read itself fits in but the object walk does not, the walk is cut before it
     reaches `new Row()`: the read answers `non_enumerable`, never every writer's `A` and `B`
     at `resolved`."""
-    monkeypatch.setattr(values, "DEPTH_CAP", 8)
+    monkeypatch.setattr(core, "DEPTH_CAP", 8)
     assert set(_values_and_reasons(objects, _PASSED, 9)) == {("None", "non_enumerable")}
 
 
@@ -6794,8 +6797,8 @@ def test_a_window_stops_enumerating_at_the_cap(branches):
     `_windowed` gives the same row, but only after the window has built every path — 2^N of
     them. So the window itself, nine guarded setters on one object, is one path ending
     `non_enumerable`, never 512 built first."""
-    walk = values._Walk(value_index(branches), configuring=_OPTIONS_SETTERS, deps=[])
-    assert walk._window(_symbol(_USES, "many9", "()V"), ("value", 1), 0, 10) == (
+    walk = core.Walk(value_index(branches), configuring=_OPTIONS_SETTERS, deps=[])
+    assert walk.windows.window(_symbol(_USES, "many9", "()V"), ("value", 1), 0, 10) == (
         ((), "non_enumerable"),
     )
 
@@ -7373,7 +7376,7 @@ def test_a_list_changed_through_a_second_name_is_not_known_by_its_first(held_py)
 def test_the_members_of_one_held_list_do_not_count_against_the_path_cap(held_py):
     """One written list of more members than `PATH_CAP` is one value: every member is read
     (Task 2's `members`), never `non_enumerable`."""
-    assert _MANY_MEMBERS > values.PATH_CAP
+    assert _MANY_MEMBERS > terms.PATH_CAP
     answers = _held_answers(held_py, "long")
     assert len(answers) == _MANY_MEMBERS
     assert all(reason is None for _, reason in answers)
@@ -7390,7 +7393,7 @@ def test_the_alternatives_a_second_name_reads_count_against_the_path_cap(held_py
     """`Y = X` where `X` has alternative writes under the cap, and `Y` as many more of its
     own: the alternatives `X` gives are no members of one list, so the sum is past the cap
     (OI-517)."""
-    assert 2 * _FEW_WRITES > values.PATH_CAP >= _FEW_WRITES
+    assert 2 * _FEW_WRITES > terms.PATH_CAP >= _FEW_WRITES
     assert len(_held_answers(held_py, "half")) == _FEW_WRITES
     assert _held_answers(held_py, "doubled") == [(None, "non_enumerable")]
 
@@ -7516,10 +7519,10 @@ def test_one_decorator_factory_applied_twice_stands_for_the_view(tmp_path: Path)
 @pytest.mark.parametrize(
     ("registered", "read"),
     [
-        ("register(only(['GET'])(page))\n", [(values.LITERAL, "GET")]),
+        ("register(only(['GET'])(page))\n", [(LITERAL, "GET")]),
         (
             "register(only(['GET'])(only(['POST'])(page)))\n",
-            [(values.UNRESOLVED, values.NOT_READABLE)],
+            [(UNRESOLVED, terms.NOT_READABLE)],
         ),
     ],
     ids=["one-call", "two-calls"],

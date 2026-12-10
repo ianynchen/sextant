@@ -11,12 +11,11 @@ from ratchet import REPO, code_lines, ratchet
 
 FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/engines/fluent.py::_derive_captured": 545,
-    "src/sextant/application/resolve/values.py::value_index": 428,
     "src/sextant/application/resolve/engines/single_call.py::run": 405,
     "src/sextant/application/resolve/bean_conditions.py::_presence_verdicts": 269,
     "src/sextant/application/resolve/engines/fluent.py::run": 258,
     "src/sextant/application/resolve/engines/combinator.py::_validate_matches": 250,
-    "src/sextant/application/resolve/values.py::_Walk._binding_writes": 246,
+    "src/sextant/application/resolve/values/writes.py::BindingWrites.binding_writes": 242,
     "src/sextant/egress/render/document.py::assemble_module_document": 239,
     "src/sextant/ingress/extract/python/scanner.py::PythonScanner.scan": 217,
     "src/sextant/api.py::_enrich": 194,
@@ -31,7 +30,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/ingress/extract/python/calls.py::BodyReader._callee": 130,
     "src/sextant/api.py::system_analyze": 128,
     "src/sextant/application/resolve/shapes/mounts.py::MountReader._list_tree": 127,
-    "src/sextant/application/resolve/values.py::_Walk._produced": 127,
+    "src/sextant/application/resolve/values/producers.py::Producers._produced": 126,
     "src/sextant/application/resolve/engines/annotation_driven.py::_validate_naming": 123,
     "src/sextant/application/resolve/engines/fluent.py::_mounts": 123,
     "src/sextant/application/stitch/links.py::_one": 118,
@@ -45,7 +44,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/receiver_binding.py::_with_new_callers": 106,
     "src/sextant/application/resolve/engines/fluent.py::_row_parameters": 105,
     "src/sextant/application/resolve/engines/supertype_derived.py::_matches": 105,
-    "src/sextant/application/resolve/values.py::_Walk._stated_on_ancestor": 104,
+    "src/sextant/application/resolve/values/stated.py::StatedValues._stated_on_ancestor": 104,
     "src/sextant/application/resolve/engines/fluent.py::_class_dispatch": 103,
     "src/sextant/ingress/extract/python/libraries.py::Libraries._class_bodies": 102,
 }

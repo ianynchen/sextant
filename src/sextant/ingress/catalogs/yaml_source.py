@@ -2270,9 +2270,9 @@ def _returns_argument(entry: Any, path: Path) -> dict[str, Any]:
     }
 
 
-# The `returns_arguments` form an `environment_reads` entry is read as (`values.ENVIRONMENT_READ`).
+# The `returns_arguments` form an `environment_reads` entry is read as (`terms.ENVIRONMENT_READ`).
 ENVIRONMENT_READ = "environment_read"
-# The `returns_arguments` form a `key_reads` entry is read as (`values._KEY_READ`).
+# The `returns_arguments` form a `key_reads` entry is read as (`terms.KEY_READ`).
 KEY_READ = "key_read"
 
 

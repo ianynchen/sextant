@@ -514,10 +514,10 @@ def test_a_class_with_every_base_named_has_no_parents_unread(tmp_path: Path):
 
 
 def test_the_two_reason_words_are_words_of_the_general_list():
-    from sextant.application.resolve import values
+    from sextant.application.resolve.values import terms
     from sextant.ingress.extract.python import structure
 
-    assert {structure._NOT_READABLE, structure._EXTERNAL} <= set(values._REASONS)
+    assert {structure._NOT_READABLE, structure._EXTERNAL} <= set(terms.REASONS)
 
 
 # `except A, B:` without brackets is Python 3.14 syntax (PEP 758). The scanner reads with the

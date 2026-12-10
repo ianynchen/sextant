@@ -319,7 +319,7 @@ def _without_excluded(
 def _model_names(workspace: Workspace, catalog: Catalog, rules: "_Rules") -> ModelNames | None:
     """The catalog's shape model's call-read naming (N12), None where it has none: each field's
     value is read through the walk's index, the one the engines built
-    (`values.cached_value_index`)."""
+    (`index_build.cached_value_index`)."""
     if rules.naming is None:
         return None
     index = cached_value_index(

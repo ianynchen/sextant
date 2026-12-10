@@ -5,11 +5,15 @@
 It runs `sextant module analyze` with `PYTHONPATH=OLD_SRC`, then with `NEW_SRC`, each into a
 fresh workspace, over every directory `fixtures/` tracks and every `--repo` (the 13 Python pin
 repositories). It compares every facts `.jsonl` file (`<workspace>/facts/`, where
-`application/stages/analyze.py` writes them) byte for byte, and prints the first differing line
-of each file that differs. Exit 1 on any difference; where an analysis fails with one tree and
-not the other, or with both but with different messages (elapsed times aside); and where an
-analysis succeeds and writes no facts file. An analysis that fails with both trees alike is
-printed and is no difference.
+`application/stages/analyze.py` writes them) byte for byte, then every table of the workspace
+database (`<workspace>/workspace.duckdb`), which holds what `resolve` derives after the facts
+are written: every column, the rows in any order. DuckDB compares one table at a time
+(`EXCEPT ALL` both ways), so no table is held in this process. It prints the first differing
+line of each file, and a row only one side holds of each table, that differs. Exit 1 on any
+difference; where an analysis fails with one tree and not the other, or with both but with
+different messages (elapsed times aside); and where an analysis succeeds and writes no facts
+file or no workspace database. An analysis that fails with both trees alike is printed and is
+no difference.
 
 Each source tree needs its own extractor at `sextant/extractor-jvm/sextant-extractor.jar`
 (git-ignored, so `git archive` leaves it out): a frozen copy without one is refused rather than
@@ -26,8 +30,18 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import duckdb
+
 _REPO = Path(__file__).resolve().parent.parent
 _JAR = Path("sextant") / "extractor-jvm" / "sextant-extractor.jar"
+_DATABASE = "workspace.duckdb"
+# What DuckDB may hold while it compares two databases; past it, it spills to disk. Measured on
+# Home Assistant's 3.2 GB workspace: 1 GB is enough (1.25 GB peak, 12 s), 512 MB is not.
+_DUCKDB_MEMORY = "2GB"
+# The columns that hold a digest of Sextant's own code (`resources.code_identity`, OI-325): the
+# key a re-run reuses a resolve or a scanned document by. Two trees differ there by design,
+# whatever they derive, so these alone are not compared.
+_CODE_DIGESTS = {"resolve_stamp": "key", "scan_reuse": "key"}
 
 
 def _fixtures() -> list[Path]:
@@ -65,16 +79,89 @@ def _analyze(src: Path, repo: Path, workspace: Path | None) -> str | None:
     return None if done.returncode == 0 else (done.stdout + done.stderr)[-2000:]
 
 
-def _facts(root: Path) -> dict[str, bytes]:
-    """Each facts file under `root`, by its path there."""
+def _facts(root: Path) -> dict[str, Path]:
+    """Each facts file under `root`, by its path there. Read one pair at a time when compared,
+    so no repository's facts are held whole."""
     return {
-        path.relative_to(root).as_posix(): path.read_bytes()
+        path.relative_to(root).as_posix(): path
         for path in root.rglob("*.jsonl")
         if "facts" in path.relative_to(root).parts
     }
 
 
-def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes], str | None]:
+def _columns(connection: duckdb.DuckDBPyConnection, database: str) -> dict[str, list[tuple]]:
+    """Each table of one attached database, to its columns and their types, in order."""
+    found: dict[str, list[tuple]] = {}
+    for table, column, kind in connection.execute(
+        "SELECT table_name, column_name, data_type FROM duckdb_columns() "
+        "WHERE database_name = ? AND schema_name = 'main' ORDER BY table_name, column_index",
+        [database],
+    ).fetchall():
+        found.setdefault(table, []).append((column, kind))
+    return found
+
+
+def _table_differences(old: Path, new: Path) -> list[tuple[str, str]]:
+    """Each table of two workspace databases that differs, with what shows it: a row one side
+    holds and the other does not, every column but a code digest, rows in any order. DuckDB
+    compares one table at a time (`EXCEPT ALL` both ways), so no table is held here, within
+    `_DUCKDB_MEMORY`, spilling past it into a folder beside the old database."""
+    found = []
+    with duckdb.connect() as connection:
+        connection.execute(f"SET memory_limit = '{_DUCKDB_MEMORY}'")
+        spill = str(old.parent / "duckdb-spill").replace("'", "''")
+        connection.execute(f"SET temp_directory = '{spill}'")
+        for name, database in (("older", old), ("newer", new)):
+            path = str(database).replace("'", "''")
+            connection.execute(f"ATTACH '{path}' AS {name} (READ_ONLY)")
+        older, newer = _columns(connection, "older"), _columns(connection, "newer")
+        for table in sorted(older.keys() | newer.keys()):
+            if older.get(table) != newer.get(table):
+                found.append(
+                    (
+                        table,
+                        f"its columns\n    old: {older.get(table)}\n    new: {newer.get(table)}",
+                    )
+                )
+                continue
+            columns = ", ".join(
+                f'"{column}"' for column, _ in older[table] if column != _CODE_DIGESTS.get(table)
+            )
+            only = [
+                connection.execute(
+                    f'SELECT {columns} FROM {one}.main."{table}" EXCEPT ALL '
+                    f'SELECT {columns} FROM {other}.main."{table}" LIMIT 1'
+                ).fetchone()
+                for one, other in (("older", "newer"), ("newer", "older"))
+            ]
+            if only != [None, None]:
+                found.append((table, f"a row\n    old: {only[0]}\n    new: {only[1]}"))
+    return found
+
+
+def _results(root: Path) -> dict[str, bytes | Path]:
+    """The facts files and the workspace database one analysis wrote under `root`, each by
+    its path: each is compared where it lies."""
+    database = root / _DATABASE
+    return {**_facts(root), **({_DATABASE: database} if database.is_file() else {})}
+
+
+def _read(held: bytes | Path) -> bytes:
+    return held.read_bytes() if isinstance(held, Path) else held
+
+
+def _set_aside(found: dict[str, bytes | Path], folder: Path) -> dict[str, bytes | Path]:
+    """`found`, each file in it moved under `folder`, at its name there."""
+    moved: dict[str, bytes | Path] = {}
+    for name, value in found.items():
+        if isinstance(value, Path):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            value = Path(shutil.move(value, folder / name))
+        moved[name] = value
+    return moved
+
+
+def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes | Path], str | None]:
     """The facts `src` writes for `repo`, and its failure output. A multi-module root takes no
     `--workspace` (each module writes its own `.sextant/`), so it is analysed in a copy, whose
     results are removed before each side's run, so each side starts fresh."""
@@ -82,7 +169,7 @@ def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes], s
     shutil.rmtree(workspace, ignore_errors=True)
     failure = _analyze(src, repo, workspace)
     if failure is None:
-        return _facts(workspace), None
+        return _results(workspace), None
     if "multi-module root" not in failure:
         return {}, failure
     # A fixture's build names its siblings (`<module>../orders-service</module>`), so the
@@ -99,10 +186,10 @@ def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes], s
     for results in list(copy.parent.rglob(".sextant")):
         shutil.rmtree(results)
     failure = _analyze(src, copy, None)
-    found: dict[str, bytes] = {}
+    found: dict[str, bytes | Path] = {}
     for results in copy.parent.rglob(".sextant"):
         prefix = results.relative_to(copy.parent).as_posix()
-        found |= {f"{prefix}/{name}": data for name, data in _facts(results).items()}
+        found |= {f"{prefix}/{name}": data for name, data in _results(results).items()}
     return found, failure
 
 
@@ -117,14 +204,21 @@ def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[s
     both trees with the same failure, which is no difference; or `error`, an analysis that
     succeeded and wrote no facts file, so that there is nothing to compare."""
     old, old_failure = _one_side(old_src, repo, scratch)
+    # Both sides analyse at the same paths, which the facts and tables hold; so the old side's
+    # files are moved aside before the new side's run empties those paths.
+    old = _set_aside(old, scratch / "old")
     new, new_failure = _one_side(new_src, repo, scratch)
-    empty = [
-        label
-        for label, facts, failure in (("old", old, old_failure), ("new", new, new_failure))
-        if failure is None and not facts
-    ]
-    if empty:
-        return "error", [f"{repo}: the {' and '.join(empty)} analysis wrote no facts file"]
+    for missing, written in (
+        ("facts file", lambda name: name.endswith(".jsonl")),
+        ("workspace database", lambda name: _DATABASE in name),
+    ):
+        empty = [
+            label
+            for label, facts, failure in (("old", old, old_failure), ("new", new, new_failure))
+            if failure is None and not any(map(written, facts))
+        ]
+        if empty:
+            return "error", [f"{repo}: the {' and '.join(empty)} analysis wrote no {missing}"]
     if old_failure is not None and new_failure is not None:
         if _without_times(old_failure) != _without_times(new_failure):
             return "differs", [
@@ -141,8 +235,16 @@ def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[s
         for name in sorted(old.keys() ^ new.keys())
     ]
     for name in sorted(old.keys() & new.keys()):
-        if old[name] != new[name]:
-            found.append(f"{repo}: {name} differs at {_first_difference(old[name], new[name])}")
+        one, other = old[name], new[name]
+        if name.endswith(_DATABASE) and isinstance(one, Path) and isinstance(other, Path):
+            found += [
+                f"{repo}: {name}/{table} differs at {shown}"
+                for table, shown in _table_differences(one, other)
+            ]
+            continue
+        old_bytes, new_bytes = _read(one), _read(other)
+        if old_bytes != new_bytes:
+            found.append(f"{repo}: {name} differs at {_first_difference(old_bytes, new_bytes)}")
     return ("differs" if found else "same"), found
 
 
@@ -176,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
             outcomes.append(outcome)
     print(
         f"{len(repos)} repositories, {outcomes.count('differs')} differ, "
-        f"{outcomes.count('error')} wrote no facts, "
+        f"{outcomes.count('error')} wrote no facts or no database, "
         f"{outcomes.count('fails')} fail with both trees alike"
     )
     return 1 if "differs" in outcomes or "error" in outcomes else 0

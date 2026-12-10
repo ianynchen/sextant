@@ -24,7 +24,7 @@ from sextant.application.resolve.path_prefix import (
     _version_admits,
     apply_path_prefixes,
 )
-from sextant.application.resolve.values import ValueIndex
+from sextant.application.resolve.value_index import ValueIndex
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
