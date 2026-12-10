@@ -1847,9 +1847,9 @@ GUARDS: dict[str, Guard] = {
         "`resolved`, asserting a dispatch outcome nothing read",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="        if unreadable and resolution == str(Resolution.RESOLVED):\n",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/engines/fluent/row_parts.py",
+                find="    if unreadable and resolution == str(Resolution.RESOLVED):\n",
+                replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -11171,9 +11171,9 @@ GUARDS: dict[str, Guard] = {
         "makes at `resolved`",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="        if columns.end.inexact and resolution == str(Resolution.RESOLVED):\n",
-                replace="        if False:  # guard disabled\n",
+                path="sextant/application/resolve/engines/fluent/row_parts.py",
+                find="    if columns.end.inexact and resolution == str(Resolution.RESOLVED):\n",
+                replace="    if False:  # guard disabled\n",
             ),
         ),
     ),

@@ -14,30 +14,23 @@ from sextant.application.resolve.engines.fluent.context import (
     _Kept,
 )
 from sextant.application.resolve.engines.fluent.handlers import _handler_paths
-from sextant.application.resolve.engines.fluent.parameters import _row_parameters
 from sextant.application.resolve.engines.fluent.parts import _ORDER
 from sextant.application.resolve.engines.fluent.request_flow import _wrapper_methods
 from sextant.application.resolve.engines.fluent.responses import _handler_response
 from sextant.application.resolve.engines.fluent.route_order import _order_of, _placed
+from sextant.application.resolve.engines.fluent.row_parts import _row_parts
 from sextant.application.resolve.engines.fluent.served_paths import _accepted_path, _served_path
 from sextant.application.resolve.engines.fluent.side_rows import (
     _edge,
     _existence,
-    _host_entries,
-    _metadata_row,
     _recipe_roots,
     _registered,
     _registered_at,
 )
 from sextant.application.resolve.engines.fluent.verbs import _narrowed_verbs, _verb_of
 from sextant.application.resolve.registration_conditions import Existence
-from sextant.application.resolve.shapes.arguments import (
-    QUERY_KIND,
-    _capture_resolved,
-    _string_value,
-)
+from sextant.application.resolve.shapes.arguments import _string_value
 from sextant.application.resolve.shapes.chains import (
-    _COLLECTED,
     _DIRECTION,
     _LINK_SENDER,
     _READS_LINK,
@@ -46,7 +39,7 @@ from sextant.application.resolve.shapes.chains import (
     ChainEnd,
     _site_key,
 )
-from sextant.application.resolve.shapes.inbound_routes import file_not_read, file_refusal
+from sextant.application.resolve.shapes.inbound_routes import file_not_read
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE, file_unread
 from sextant.application.resolve.values import NON_ENUMERABLE
 from sextant.domain.closed_sets import Resolution
@@ -256,126 +249,21 @@ def _derive_captured(
         if served is None:
             continue
         path, query, url_resolution = served
-        # Checkpoint ruling I1, folded in from single_call: a capture that
-        # WAS reached but which the scanner could not read drops the row's
-        # resolution; a capture never reached at all is simply not part of
-        # this chain's declaration and cannot fail it. Presence of the key
-        # is what separates the two — a reached step always writes its
-        # declared field, even when the slot it addresses is empty (I4), so
-        # `None` under a key that exists is a read failure while an absent
-        # key is no claim at all. `verb is not None or verbless` is
-        # single_call's own rule (`_verb_of` callers): the missing verb
-        # narrows a verbless row's resolution only when a verb was declared
-        # but unreadable, never when none was ever declared at all — "this
-        # method calls something over a channel" stays true and useful on
-        # its own.
-        # **THE ROW CARRIES THE ADDRESS'S OWN WORD**, which is `single_call`'s rule
-        # verbatim (`engines/single_call.py`, spec 2026-10-18 §5) and the other half of
-        # `OI-144`. Recomputing `resolved`/`unresolved` from it threw away the third word
-        # the address reader can answer: `partial`, for an address the walk assembled and
-        # read part of. Measured on `fixtures/orders-fluentaddress`: the path reached this
-        # line as `<host>/owners` with `partial` beside it, and the row published the path
-        # at `unresolved` — denying the half that WAS read, one engine disagreeing with the
-        # other about one piece of evidence.
-        #
-        # I1's rule is untouched and is the other half of the condition: every declared
-        # capture must still have read, so `partial` is a statement about the ADDRESS and
-        # never a licence for an unread body.
-        # What the handler's parameters demand of a request on THIS row's path (N3, N4), and the
-        # body among them: read per row, since a path variable a prefix adds is the path's.
-        row_request_shape = columns.request_shape
-        parameter_entries: list[dict[str, Any]] = []
-        recipes: tuple[str, ...] = ()
-        if (
-            context.parameter_rules is not None
-            and direction == "inbound"
-            and columns.handler is not None
-        ):
-            refused_by, row_request_shape, parameter_entries, recipes = _row_parameters(
-                columns.handler,
-                verb,
-                path,
-                url_resolution,
-                context.parameter_rules,
-                context,
-                captures.get("dependencies"),
-                prefix,
-            )
-            # A refused route is never published, whether or not this run files questions.
-            if refused_by is not None:
-                if context.refusals is not None:
-                    file_refusal(
-                        context.refusals,
-                        protocol=context.catalog.protocol,
-                        method=verb,
-                        method_kind=columns.method_kind,
-                        path=path,
-                        reason=refused_by,
-                        caller=context.caller,
-                        handler=columns.handler,
-                    )
-                continue
-        captures_read = (
-            (verb is not None or columns.verbless)
-            # What the captures PRODUCED, the `single_call` change one engine along
-            # (`OI-77`, W43's review): a body capture that filled its column did not fail.
-            and _capture_resolved("body" in captures, columns.body_argument, columns.request_shape)
-            and columns.response.read
+        parts = _row_parts(
+            columns,
+            captures,
+            context,
+            direction,
+            answering,
+            verb,
+            path,
+            url_resolution,
+            query,
+            prefix,
         )
-        resolution = (
-            url_resolution
-            if captures_read and url_resolution != str(Resolution.UNRESOLVED)
-            else str(Resolution.UNRESOLVED)
-        )
-        # N9: a response read from the handler that names no one type leaves the row's address
-        # read and its response not, so the row is no surer than `partial`.
-        if not columns.response.whole and resolution == str(Resolution.RESOLVED):
-            resolution = str(Resolution.PARTIAL)
-        # A handler not readable here (spec §3b): its identity is read, whether it passes the
-        # request on is decided in code this analysis does not read, so the row is `partial`
-        # and a `handler_pass_through` question names that code.
-        # A chain the walk back reached on an inexact path (spec 2026-11-02 rule 9, review 3
-        # re-review M-B) is kept, never surer than `partial`.
-        if columns.end.inexact and resolution == str(Resolution.RESOLVED):
-            resolution = str(Resolution.PARTIAL)
-        read_resolution = resolution
-        unreadable = answering.outcome == UNREADABLE
-        if unreadable and resolution == str(Resolution.RESOLVED):
-            resolution = str(Resolution.PARTIAL)
-        # An inbound row of a catalog declaring `passes_on` is held back (`_settle`): which of
-        # the routes on its verb and path answers is decided once every chain is read, and the
-        # dedup key below is applied there, among the routes that answer.
-        ranked = (
-            context.candidates is not None
-            and direction == "inbound"
-            and path is not None
-            and (verb is not None or columns.verbless)
-        )
-        # Through `_metadata_row` like every other entry this engine writes, so the value is
-        # masked by the same redactor on the same rule — a query parameter named
-        # `access_token` is exactly the shape that matters.
-        entries = [
-            *(
-                _metadata_row(entry, context, direction, verb, path)
-                for entry in captures.get(_COLLECTED) or ()
-            ),
-            *(
-                _metadata_row(
-                    {
-                        "kind": QUERY_KIND,
-                        "name": {"kind": "string", "value": name},
-                        "value": None if value is None else {"kind": "string", "value": value},
-                    },
-                    context,
-                    direction,
-                    verb,
-                    path,
-                )
-                for name, value in query
-            ),
-            *parameter_entries,
-            *_host_entries(prefix, context, direction, verb, path, columns.handler),
-        ]
+        if parts is None:
+            continue
+        row_request_shape, recipes, resolution, read_resolution, ranked, entries = parts
         kept: _Kept | None = None
         if path is not None and (verb is not None or columns.verbless) and not ranked:
             # `verb or ""` — single_call's own dedup key (`_matching_method`'s
