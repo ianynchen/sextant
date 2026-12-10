@@ -35,14 +35,14 @@ _LAST = "last"
 
 # The capture names this engine's rows SHOW (the user's ruling of 2026-11-03, option A: a call on
 # a branch that sets none of them is no split for the several-splits rule, `chain_ends`). Each is
-# read into a column of `endpoints` or `endpoint_metadata` in `_derive`: the verb (`method`), the
-# address (`path`, `peer`, `path_kind`, from the url, its parts, the options object a client was
-# built from and the channel a messaging chain names), the payloads (`request_shape`,
-# `response_shape`), the handler and its media (`consumes`, `produces`), whether and in which order
-# the chain derives a row at all (`serves`, `order`), what a `collects` step gathers
-# (`collected`, the metadata), and the recipes a route runs before its handler (`dependencies`,
-# their parameters the metadata, plan 2026-11-08 N6). A column added to the row adds its
-# capture here.
+# read into a column of `endpoints` or `endpoint_metadata` in `_derive_captured` (`rows.py`): the
+# verb (`method`), the address (`path`, `peer`, `path_kind`, from the url, its parts, the options
+# object a client was built from and the channel a messaging chain names), the payloads
+# (`request_shape`, `response_shape`), the handler and its media (`consumes`, `produces`), whether
+# and in which order the chain derives a row at all (`serves`, `order`), what a `collects` step
+# gathers (`collected`, the metadata), and the recipes a route runs before its handler
+# (`dependencies`, their parameters the metadata, plan 2026-11-08 N6). A column added to the row
+# adds its capture here.
 PUBLISHED_PARTS = frozenset(
     {
         "http_method",
@@ -70,11 +70,11 @@ PUBLISHED_PARTS = frozenset(
         "dependencies",
     }
 )
+# The capture key of the path parts a class row adds below the registered path.
+PATH_TAIL = "\x00path_tail"
 # The capture names a fluent step may carry that are no part of a row (review 3 re-review 2,
 # m-3: every capture a step sets is in one set or the other, `tests/architecture/
 # test_published_parts_are_complete.py`). Each says why:
-# The capture key of the path parts a class row adds below the registered path.
-PATH_TAIL = "\x00path_tail"
 UNPUBLISHED_PARTS = frozenset(
     {
         # The ladder a `url` capture is read through where its argument is a call
