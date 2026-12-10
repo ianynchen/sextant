@@ -5,7 +5,7 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from itertools import product
-from typing import Any, cast
+from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
@@ -33,6 +33,7 @@ from sextant.application.resolve.engines.fluent.handlers import (
     _decorator_stack,
     _handler_paths,
 )
+from sextant.application.resolve.engines.fluent.parameters import _row_parameters
 from sextant.application.resolve.engines.fluent.parts import (
     _ADDRESS_FIELDS,
     _DESTINATION,
@@ -45,12 +46,27 @@ from sextant.application.resolve.engines.fluent.parts import (
     PATH_TAIL,
     PUBLISHED_PARTS,
 )
+from sextant.application.resolve.engines.fluent.responses import (
+    _class_named,
+    _declared_returns,
+    _handler_response,
+    _response_descriptor,
+)
 from sextant.application.resolve.engines.fluent.route_order import _order_of, _placed, _settle
 from sextant.application.resolve.engines.fluent.routers import (
     _bound_owners,
     _mounts,
     _router_reader,
     _unread_router,
+)
+from sextant.application.resolve.engines.fluent.side_rows import (
+    _edge,
+    _existence,
+    _host_entries,
+    _metadata_row,
+    _recipe_roots,
+    _registered,
+    _registered_at,
 )
 from sextant.application.resolve.engines.fluent.verbs import (
     _narrowed_verbs,
@@ -61,36 +77,20 @@ from sextant.application.resolve.engines.fluent.verbs import (
     _walked_verbs,
 )
 from sextant.application.resolve.open_questions import record_open_questions
-from sextant.application.resolve.parameter_markers import (
-    parameter_markers,
-    producing_calls,
-    recipe_sites,
-)
 from sextant.application.resolve.registration_conditions import (
     Conditions,
-    Conjunction,
     Existence,
-    Site,
     conditions_of,
     environments_of,
     existence_rows,
     settings_reads_of,
 )
-from sextant.application.resolve.request_requirements import (
-    ParameterReading,
-    ParameterRules,
-    body_field_requirement,
-    method_reads,
-    parameter_rules,
-    read_dependant,
-    read_parameters,
-)
+from sextant.application.resolve.request_requirements import method_reads, parameter_rules
 from sextant.application.resolve.shapes.arguments import (
     _CAPTURED_AT,
     _HOLE,
     _UNREADABLE_HOST,
     QUERY_KIND,
-    TYPE_FORM,
     CallFacts,
     CarrierRules,
     _address_read,
@@ -109,7 +109,6 @@ from sextant.application.resolve.shapes.arguments import (
     query_entries,
     split_url,
     supertypes_of,
-    type_form_reference,
     url_of,
     with_authority,
 )
@@ -146,13 +145,6 @@ from sextant.application.resolve.shapes.client_base import (
     client_defaults,
     options_parts,
 )
-from sextant.application.resolve.shapes.contracts import (
-    _body_type,
-    _path_variables,
-    body_calls_of,
-    is_scalar,
-    payload_descriptor,
-)
 from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of, model_fields
 from sextant.application.resolve.shapes.inbound_routes import (
     CONCATENATE,
@@ -172,7 +164,6 @@ from sextant.application.resolve.shapes.inbound_routes import (
 )
 from sextant.application.resolve.shapes.member_values import member_table, names_members
 from sextant.application.resolve.shapes.mounts import (
-    ANY_ROUTER,
     ROOT,
     Mount,
     MountReader,
@@ -222,17 +213,12 @@ from sextant.application.resolve.values import (
     cached_value_index,
     held_at_end,
     producer_paths,
-    recipe_bodies,
-    resolve_positions,
     resolve_positions_on_paths,
 )
-from sextant.domain.closed_sets import PATH_KIND_PATTERN, Direction, Evidence, Resolution, RootKind
+from sextant.domain.closed_sets import PATH_KIND_PATTERN, Direction, Resolution, RootKind
 from sextant.domain.paths import canonical_http_path, serves_urls
-from sextant.domain.redaction import REDACTED, Redactor
 from sextant.domain.symbols import (
-    ANY_TYPE,
     PY_SIGNATURE,
-    UNION_TYPE,
     bare_descriptor,
     field_type,
     method_descriptor,
@@ -261,20 +247,6 @@ _READ_BY = "read_by"
 _SENDS_TO = "sends_to"
 
 _DIRECTIONS = sorted(member.value for member in Direction)
-
-# F5 §6.2 (W29): the BUILT-IN rule set, used where a metadata value is read.
-#
-# The built-ins are the credential names — `authorization`, `token`, `secret`, `apikey`,
-# `credential`, `password`, `passphrase`, `privatekey` — and the design's own position is
-# that they are "exactly this table's shape", so nothing needed adding.
-#
-# **A module's own `.sextant.yml` `redact:` additions do NOT widen this** (`OI-71`), and
-# that is a real limit rather than a decision: those additions reach the export's redactor
-# through the composition root, and no redactor reaches a resolve engine. Threading one
-# would widen all thirteen engines' signature for one engine's need. The direction of the
-# gap is the safe one only because the built-ins already cover credential-named headers;
-# a repository adding a pattern for a header name of its own gets no masking from it.
-_REDACTOR = Redactor.from_rules()
 
 # The parts of an options object that name a request's address, and the capture each fills
 # where the chain captured none of its own.
@@ -1878,484 +1850,6 @@ def _derive_captured(
                 file_unread(context.unread, variant_row, variant_unread)
 
 
-def _existence(
-    end: ChainEnd,
-    prefix: Prefix,
-    direction: str,
-    context: "_DeriveContext",
-    through: tuple[tuple[tuple[str, str], ...], ...] = ((),),
-) -> Existence | None:
-    """Where the calls making an inbound row run (OI-368, `registration_conditions`): every
-    include or mount on one serving place of `prefix`, outermost first, then the route's root
-    and terminal calls — OR-ed across the places. Each place is read in the calling context
-    the row was derived in: the calls its own path and its routers' paths chose (review Major
-    1), and the paths its prefix's words were read on (re-review R1-1). A place whose router
-    was reached on a path that disagrees with the row's is not one the row was served
-    through. `through` holds the writes under a test another value of the row was read
-    through (a verb list), one entry per path that read it: each is one more way the row is
-    served. None for an outbound row, and where no call of the module is
-    under a test."""
-    if context.conditions is None or direction != "inbound":
-        return None
-    own = [_site_key(site) for site in (end.root, end.terminal) if site]
-    walked = context.path or end.path
-    found: set[Conjunction] = set()
-    untied: set[Conjunction] = set()
-    places = prefix.places or (ANY_ROUTER,)
-    read = False
-    for place in places:
-        paths = [router[1] for router, _ in place if router is not None]
-        joined = walked
-        for path in paths:
-            joined = path if joined is None else joined.joined(path)
-            if joined is None:
-                break
-        if paths and joined is None:
-            continue
-        mounts = [at[0] for _, at in place if at is not None]
-        # The calls that gave the prefix its words count too (re-review R1-1): a helper called
-        # with two prefix values is two calls, each its own row's.
-        contexts = [joined]
-        if prefix.chosen_on:
-            contexts = [
-                on if joined is None else joined.joined(on)
-                for on in sorted(prefix.chosen_on, key=repr)
-            ]
-            contexts = [one for one in contexts if one is not None]
-        for context_path in contexts:
-            chosen = context_path.calls_into() if context_path is not None else {}
-            # A write under a test the row's lists were read through (`field_write.guards`,
-            # ruling R1 of 2026-11-25) is one more thing its registration ran through.
-            writes = context_path.written_under() if context_path is not None else ()
-            for more in through:
-                sites: list[Site] = [*mounts, *writes, *more, *own]
-                read = True
-                found |= context.conditions.of_sites(sites, chosen, on=context_path)
-                untied |= context.conditions.of_sites(sites, chosen, untied=True, on=context_path)
-    if not read:
-        # Every place disagreed with the row's path: read them in no calling context.
-        for place in places:
-            mounts = [at[0] for _, at in place if at is not None]
-            for more in through:
-                found |= context.conditions.of_sites([*mounts, *more, *own])
-                untied |= context.conditions.of_sites([*mounts, *more, *own], untied=True)
-    return Existence(frozenset(found), frozenset(untied), tuple(own))
-
-
-def _registered(
-    context: "_DeriveContext", rows: Iterable[dict[str, Any]], existence: Existence | None
-) -> None:
-    """Each of `rows` made by calls that run where `existence` says (`_existence`)."""
-    if existence is None or context.registrations is None:
-        return
-    context.registrations.extend((row, existence) for row in rows)
-
-
-def _registered_at(end: ChainEnd) -> tuple[str, int]:
-    root = end.root
-    return (str(root["caller"]), int(str(root["ordinal"]))) if root else (end.caller, -1)
-
-
-def _edge(
-    role: str,
-    channel: str,
-    symbol: str,
-    context: _DeriveContext,
-    direction: str,
-    destination: str | None = None,
-    resolution: str = "resolved",
-    *,
-    protocol: str | None = "",
-) -> dict[str, Any]:
-    """One `channel_bindings` row (spec 2026-09-21 §3b): `fed_by` carries the
-    wire (this catalog's protocol, the destination, the row's own resolution
-    — the edge stands in for the row); `read_by` carries the reader and
-    nothing about the wire (`protocol=None`, no destination — a reader knows
-    only the channel's name); `sends_to` the sender under this catalog's
-    protocol, the wire it hands on being the sender's own concern (no
-    destination)."""
-    return {
-        "channel": channel,
-        "role": role,
-        "symbol": symbol,
-        "protocol": context.catalog.protocol if protocol == "" else protocol,
-        "direction": direction,
-        "destination": destination,
-        "catalog_id": context.catalog.id,
-        "resolution": resolution,
-    }
-
-
-def _metadata_row(
-    entry: dict[str, Any],
-    context: "_DeriveContext",
-    direction: str,
-    verb: str | None,
-    path: str | None,
-) -> dict[str, Any]:
-    """One `endpoint_metadata` row, keyed to the endpoint this chain just derived and
-    **redacted here, where the value is read** (F5 §6.2, W29).
-
-    Nothing in this system reads a metadata value — no pass substitutes one into an
-    address the way `resolved_config.value` is substituted into a peer — so masking at the
-    origin costs no analysis and there is no export query to add for THIS column. A
-    compiled-in `Authorization: Bearer …` is realistic and the bundle is the trust
-    boundary.
-
-    **It is not the only place the value is written down**, and saying so here was wrong
-    until `redact_json` gained its paired rule. The same literal is a `call_site` fact,
-    and therefore also `call_sites.arguments` and `raw_facts.payload`; measured on this
-    repo's own fixture, `Bearer sk-live-fixture-secret` shipped verbatim in two
-    `graph/*.parquet` files of a bundle whose `endpoint_metadata` said `«redacted»`. The
-    mask that closes it is the export exit's, keyed on the same name by the same rule —
-    so the two agree because they ask the same redactor the same question, not because
-    this row is the only copy.
-
-    The redactor keys on the entry's own NAME, which is exactly the shape it was built for
-    (`redact_value(key, value)`): `BUILTIN_KEY_PATTERNS` already holds `authorization`,
-    `token`, `secret`, `apikey`, `credential`, `password`, `passphrase` and `privatekey`.
-
-    A value that is not a literal — a variable, a field, a method result — resolves to
-    None and the row is `unresolved`. That is the distinction the trust columns exist for:
-    *this call sends an `Authorization` header whose value we could not read* is a
-    materially different statement from *this call sends no such header*, and a table
-    that recorded only readable values could not tell them apart.
-    """
-    name = _string_value(entry["name"]) if entry["name"] is not None else None
-    literal = _string_value(entry["value"])
-    return {
-        "protocol": context.catalog.protocol,
-        "direction": direction,
-        "method": verb,
-        "path": path,
-        "caller": context.caller,
-        "kind": entry["kind"],
-        "name": name,
-        # A value whose NAME could not be read is masked WHOLE. The rule keys on the
-        # name, so an unread name is an unanswerable question — and `redact_value("")`
-        # answers it "not a secret", which is the one direction this module refuses to
-        # guess in: a header assembled from a constant field is exactly where a
-        # compiled-in credential hides. No live instance on the fixture or the corpora
-        # (zero rows carry a value with no name), so this closes a hole rather than
-        # changing an answer.
-        "value": None
-        if literal is None
-        else (REDACTED if name is None else _REDACTOR.redact_value(name, literal)),
-        "resolution": "resolved" if literal is not None else "unresolved",
-        "evidence": "compiler",
-        # An entry a call SENDS has no requirement (spec 2026-09-19 §5a) — stated on the
-        # row, because a row missing a declared struct key takes the statement's
-        # per-value retry route (`workspace.derive`), which the pipeline test forbids.
-        "requirement": None,
-    }
-
-
-def _host_entries(
-    prefix: Prefix,
-    context: "_DeriveContext",
-    direction: str,
-    verb: str | None,
-    path: str | None,
-    handler: str | None,
-) -> list[dict[str, Any]]:
-    """The `host` entry of a row served through a mount with a host (`host_arg`, OI-368): kind
-    `host`, named for the header it matches, as vertx-web's `virtualHost` writes one, valued
-    with the host the walk read and that read's own word. Its `caller` is the row's handler,
-    as on every inbound entry, so the entry is bound to its row."""
-    if prefix.host is None:
-        return []
-    text, resolution = prefix.host
-    row = _metadata_row(
-        {
-            "kind": "host",
-            "name": {"kind": "string", "value": "Host"},
-            "value": None if text is None else {"kind": "string", "value": text},
-        },
-        context,
-        direction,
-        verb,
-        path,
-    )
-    return [{**row, "caller": handler, "resolution": resolution}]
-
-
-def _row_parameters(
-    handler: str,
-    verb: str | None,
-    path: str | None,
-    address: str,
-    rules: ParameterRules,
-    context: "_DeriveContext",
-    dependencies: Any = None,
-    prefix: Prefix = ROOT,
-) -> tuple[str | None, str | None, list[dict[str, Any]], tuple[str, ...]]:
-    """What the handler's parameters demand of a request on one row (plan
-    2026-11-08-python-fastapi-inbound N3, N4): the reason the framework refuses the registration
-    (None where it does not), the request body's descriptor, and one `endpoint_metadata` entry
-    per request parameter (`request_requirements.read_parameters`), `caller` the handler as on
-    every inbound entry. The body is the parameter the catalog's `request_body` rule picks with
-    each parameter's marker call and kind beside its signature (`contracts._body_parameter`).
-    A handler whose parameters were not read demands nothing that can be said.
-
-    **The recipes the framework runs first** (N5, N6), last: each a handler parameter's marker
-    names, and each the row's `dependencies=` name (the route's own, `dependencies`, and every
-    router's and include's it is served through, `MountReader.dependencies_of` on `prefix`).
-    Their own parameters join the row's, recursively (`request_requirements.read_dependant`),
-    and the bodies that run are returned for the row's `roots` (N11)."""
-    workspace, index = context.workspace, context.values
-    if workspace is None or index is None:
-        return None, None, [], ()
-    declared = workspace.once(declared_parameters_of)
-    parameters = declared.get(handler)
-    if parameters is None:
-        return None, None, [], ()
-    markers = parameter_markers(index)
-    carrier = context.carrier_rules
-    dispatch = workspace.once(dispatch_of)
-
-    def kind_of(reference: Mapping[str, Any]) -> bool | None:
-        return is_scalar(
-            reference,
-            carrier.rules.known_types,
-            carrier.enums,
-            lambda symbol: symbol in dispatch.scanned or symbol in dispatch.headers,
-        )
-
-    variables = _path_variables(frozenset() if path is None else frozenset({path}))
-    models = None if context.model_fields is None else context.model_fields.of
-    reading = read_parameters(
-        rules,
-        parameters,
-        lambda position: markers.get((handler, position), ()),
-        variables,
-        kind_of,
-        weaker(str(Resolution.RESOLVED), address),
-        models,
-    )
-    if reading.refused is not None:
-        return reading.refused, None, [], ()
-    recipe_calls = index.recipes.calls
-    rows = list(reading.rows)
-    recipes: tuple[str, ...] = ()
-    if recipe_calls:
-        calls: list[tuple[Mapping[str, Any], tuple[str, int] | None]] = [
-            (site, (handler, position))
-            for position in range(len(parameters))
-            for site in recipe_sites(markers.get((handler, position), ()), recipe_calls)
-        ]
-        calls.extend((site, None) for site in _dependency_calls(dependencies, prefix, context))
-        dependant = read_dependant(
-            rules,
-            calls,
-            lambda call, parameter: recipe_bodies(index, call, parameter),
-            declared.get,
-            lambda method, position: markers.get((method, position), ()),
-            lambda found: recipe_sites(found, recipe_calls),
-            variables,
-            kind_of,
-            weaker(str(Resolution.RESOLVED), address),
-            models,
-        )
-        rows.extend(row for row in dependant.rows if row not in reading.rows)
-        recipes = dependant.recipes
-    every: list[tuple[int, dict[str, Any]]] = []
-    body = _body_type(
-        {"parameters": list(parameters)},
-        context.catalog,
-        owner=handler,
-        paths=frozenset() if path is None else frozenset({path}),
-        index={},
-        members={},
-        calls=reading.calls,
-        scalars={
-            position: kind_of(parameter["type"]) for position, parameter in enumerate(parameters)
-        },
-        every=every,
-    )
-    declared_body = context.catalog.matches.get("request_body") or {}
-    shape: str | None
-    if len(every) > 1 or (
-        len(every) == 1 and _embeds_one(every[0][0], every[0][1], reading, declared_body, context)
-    ):
-        shape = _embedded_body(every, reading, declared_body, context)
-    else:
-        shape = payload_descriptor(
-            body, carrier.rules, carrier.enums, context.facts.referenced, carrier.rules.wrappers
-        )
-    entries = [
-        {
-            "protocol": context.catalog.protocol,
-            "direction": "inbound",
-            "method": verb,
-            "path": path,
-            "caller": handler,
-            "kind": kind,
-            "name": name,
-            "value": None,
-            "resolution": resolution,
-            "evidence": str(Evidence.DECLARED),
-            "requirement": requirement,
-        }
-        for kind, name, requirement, resolution in rows
-    ]
-    return None, shape, entries, recipes
-
-
-def _dependency_calls(
-    dependencies: Any, prefix: Prefix, context: "_DeriveContext"
-) -> tuple[Mapping[str, Any], ...]:
-    """The recipe calls the `dependencies=` a row runs name (N6): the route's own captured
-    argument, read on the row's path, then every router's and include's it is served through
-    (`MountReader.dependencies_of`), each element of a list its own call, each position read
-    once per path (`_DeriveContext.dependency_calls`)."""
-    index = context.values
-    if index is None:
-        return ()
-    positions: list[tuple[Mapping[str, Any], int, Path | None]] = []
-    at = dependencies.get(_CAPTURED_AT) if isinstance(dependencies, dict) else None
-    site = None if at is None else index.sites.get((str(at[0]), int(str(at[1]))))
-    if site is not None and at is not None:
-        positions.append((site, int(at[2]), context.path))
-    reader = context.mounts or context.routers
-    if reader is not None:
-        positions.extend(reader.dependencies_of(prefix))
-    found: dict[tuple[str, int], Mapping[str, Any]] = {}
-    cache = context.dependency_calls if context.dependency_calls is not None else {}
-    for written, slot, path in positions:
-        key = (str(written["caller"]), int(str(written["ordinal"])), slot, path)
-        if key not in cache:
-            cache[key] = tuple(
-                call
-                for call in producing_calls(index, written, slot, within=path)
-                if (str(call.get("owner")), str(call["name"])) in index.recipes.calls
-            )
-        for call in cache[key]:
-            found.setdefault((str(call["caller"]), int(str(call["ordinal"]))), call)
-    return tuple(found.values())
-
-
-def _recipe_roots(
-    context: "_DeriveContext",
-    recipes: Sequence[str],
-    verb: str | None,
-    path: str | None,
-    method_kind: str | None,
-    path_kind: str | None,
-) -> None:
-    """One `roots` row per recipe the row's framework runs before its handler (N11): at the
-    row's own address, `inbound_endpoint`, so the trace from that address starts at each."""
-    if context.recipe_roots is None:
-        return
-    for recipe in recipes:
-        context.recipe_roots.setdefault(
-            (
-                recipe,
-                context.catalog.protocol,
-                verb,
-                path,
-                method_kind,
-                path_kind if path is not None else None,
-            )
-        )
-
-
-def _embeds_one(
-    position: int,
-    parameter: Mapping[str, Any],
-    reading: ParameterReading,
-    declared: Mapping[str, Any],
-    context: "_DeriveContext",
-) -> bool:
-    """Whether the framework embeds its ONE body parameter in an object (FastAPI's
-    `_should_embed_body_fields`): its marker writes `request_body.embed_arg` as the literal
-    `True` (`Body(embed=True)`), or its marker is one of `embed_markers.calls` (`Form`, `File`)
-    and its type is no subtype of an `embed_markers.unless_subtype_of` type (a model is read
-    whole; a form field is a key of the form) by the module's type hierarchy."""
-    marker = reading.marked.get(position)
-    if marker is None:
-        return False
-    arguments = list(marker.site.get("arguments") or [])
-    reference = declared.get("embed_arg")
-    written = None if reference is None else _arg_at(arguments, reference)
-    if written is not None and written.get("kind") == "boolean" and written.get("value") is True:
-        return True
-    markers = declared.get("embed_markers")
-    if markers is None or (str(marker.site.get("owner")), str(marker.site["name"])) not in (
-        body_calls_of(markers["calls"])
-    ):
-        return False
-    if context.workspace is None:
-        return False
-    ancestors = context.workspace.once(dispatch_of).ancestors
-    models = frozenset(_catalog_symbol(name) for name in markers["unless_subtype_of"])
-    return not _subtype_of(str(parameter["type"].get("symbol")), models, ancestors)
-
-
-def _embedded_body(
-    every: list[tuple[int, dict[str, Any]]],
-    reading: ParameterReading,
-    declared: Mapping[str, Any],
-    context: "_DeriveContext",
-) -> str:
-    """The body a framework assembles from its body parameters (FastAPI's
-    `_should_embed_body_fields`: several, or one it embeds, `_embeds_one`): an object with one
-    field per parameter, in declared order, named by the string its marker writes at
-    `request_body.name_arg` (the alias; NULL where written as anything but a string) else by the
-    parameter's own name, typed by the descriptor its type roots at (NULL for none), and
-    required as `body_field_requirement` reads it."""
-    carrier = context.carrier_rules
-    fields: list[dict[str, Any]] = []
-    for position, parameter in every:
-        marker = reading.marked.get(position)
-        written = (
-            None
-            if marker is None or declared.get("name_arg") is None
-            else _arg_at(list(marker.site.get("arguments") or []), declared["name_arg"])
-        )
-        name = (
-            str(parameter["name"])
-            if written is None
-            else (written.get("value") if written.get("kind") == "string" else None)
-        )
-        described = payload_descriptor(
-            parameter["type"],
-            carrier.rules,
-            carrier.enums,
-            context.facts.referenced,
-            carrier.rules.wrappers,
-        )
-        fields.append(
-            {
-                "name": name,
-                "required": body_field_requirement(declared, marker, parameter),
-                "type": None if described is None else json.loads(described),
-            }
-        )
-    return json.dumps(
-        {"wire_type": "object", "wire_format": None, "nullable": False, "fields": fields},
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-
-
-def _subtype_of(
-    symbol: str, types: frozenset[str], ancestors: Mapping[str, Sequence[tuple[str, str, bool]]]
-) -> bool:
-    """Whether `symbol` is one of `types` or a subtype of one, by the module's type hierarchy
-    (a type whose supertypes were not read is neither)."""
-    seen: set[str] = set()
-    pending = [symbol]
-    while pending:
-        current = pending.pop()
-        if current in types:
-            return True
-        if current in seen:
-            continue
-        seen.add(current)
-        pending.extend(ancestor for ancestor, _, _ in ancestors.get(current, ()))
-    return False
-
-
 def _declares_a_hop(matches: dict[str, Any]) -> bool:
     """Whether this catalog names a `channel_via` or `url_via` anywhere in `matches`.
 
@@ -3158,31 +2652,6 @@ def _composed_field(
     return {"kind": "string", "value": join.join(str(part) for part in parts)}
 
 
-def _response_descriptor(
-    argument: dict[str, Any] | None,
-    response_is: str | None,
-    facts: CallFacts,
-    carrier_rules: CarrierRules,
-) -> str | None:
-    """`response_is: array` (a `bodyToFlux`-shaped step) wraps the argument's
-    own descriptor in a collection envelope — the same `{wire_type: array,
-    item: …}` grammar `_described` builds for a declared `List<T>` field —
-    rather than describing `argument_descriptor`'s own (scalar) answer for
-    the element type alone."""
-    descriptor_json = argument_descriptor(argument, facts, carrier_rules)
-    if descriptor_json is None or response_is != "array":
-        return descriptor_json
-    wrapped = {
-        "wire_type": "array",
-        "wire_format": "",
-        "nullable": True,
-        "item": json.loads(descriptor_json),
-    }
-    return json.dumps(wrapped, sort_keys=True, separators=(",", ":"))
-
-
-# A construction's name at a call site (D00 §5).
-_INIT = "<init>"
 # `response_fallback.from`'s one word: the handler's own return.
 _HANDLER_RETURN = "handler_return"
 
@@ -3215,146 +2684,6 @@ def _response_fallback_of(
         ancestors=workspace.once(dispatch_of).ancestors,
         returns=workspace.once(_declared_returns),
     )
-
-
-def _declared_returns(workspace: Workspace) -> dict[str, Any]:
-    """Each declared method's written return type (D00 §5a), by full symbol; None where the
-    method writes none. The `Workspace.once` builder `_handler_response` reads."""
-    return {
-        str(row["symbol"]): cast(dict[str, Any], row["signature"] or {}).get("returns")
-        for row in workspace.query("method_declarations")
-    }
-
-
-def _handler_response(
-    answering: _Judged | None, fallback: _ResponseFallback, context: "_DeriveContext"
-) -> _Response:
-    """The response of a route whose response capture writes nothing (N9), from the handler:
-    - its written return type: none for a `none_types` type or a subtype of one, refused for a
-      union naming one beside other types, unread for a union or the unknown type (several
-      types, or any), and otherwise the descriptor the type roots at (none for a type that
-      reaches no wire: `None`, a generator's iterator);
-    - with none written, the one type every value it returns is (`return_flow`'s values):
-      unread where they are several types or one is not read.
-    A handler that is not read reads no response."""
-    handler = None if answering is None else answering.symbol
-    if handler is None:
-        return _Response(None, True, whole=False)
-    written = fallback.returns.get(handler)
-    if isinstance(written, dict):
-        symbol = str(written.get("symbol"))
-        if symbol == UNION_TYPE:
-            members = [str(member.get("symbol")) for member in written.get("arguments") or ()]
-            if any(_is_none_type(member, fallback) for member in members):
-                return _REFUSED_RESPONSE
-            return _Response(None, True, whole=False)
-        if symbol == ANY_TYPE:
-            return _Response(None, True, whole=False)
-        if _is_none_type(symbol, fallback):
-            return _Response(None, True)
-        rules = context.carrier_rules
-        return _Response(
-            payload_descriptor(
-                written, rules.rules, rules.enums, context.facts.referenced, rules.rules.wrappers
-            ),
-            True,
-        )
-    returned = () if context.values is None else context.values.returned_values.get(handler, ())
-    typed = [_constructed(handler, entry, context.values) for _, entry in returned]
-    # A returned value of a `none_types` class (a `RedirectResponse`) is no response model, as
-    # the annotation of one is: every value one gives no response; some one and some another
-    # name no one type.
-    none = [
-        entry.get("kind") == "instance" and _is_none_type(str(entry.get("symbol")), fallback)
-        for entry in typed
-    ]
-    if none and all(none):
-        return _Response(None, True)
-    if any(none):
-        return _Response(None, True, whole=False)
-    shapes = {argument_descriptor(entry, context.facts, context.carrier_rules) for entry in typed}
-    if len(shapes) != 1 or None in shapes:
-        return _Response(None, True, whole=False)
-    return _Response(shapes.pop(), True)
-
-
-def _constructed(
-    method: str, entry: Mapping[str, Any], index: "ValueIndex | None"
-) -> dict[str, Any]:
-    """A value `method` returns, as an `instance` of its class where a construction in the
-    method made it (`<init>`, D00 §5), which is the value's type; the value as written
-    otherwise."""
-    source = entry.get("source")
-    if index is None or entry.get("kind") != "unresolved" or source is None:
-        return dict(entry)
-    made = index.producers.get((method, int(str(source))))
-    site = index.sites.get((method, min(made))) if made else None
-    if site is None or site["name"] != _INIT or site.get("owner") is None:
-        return dict(entry)
-    return {**entry, "kind": "instance", "symbol": str(site["owner"])}
-
-
-def _is_none_type(symbol: str, fallback: _ResponseFallback) -> bool:
-    """Whether `symbol` is one of the `none_types` or a subtype of one, by the module's type
-    hierarchy (a type whose supertypes were not read is neither)."""
-    return _subtype_of(symbol, fallback.none_types, fallback.ancestors)
-
-
-def _class_named(argument: Any, context: "_DeriveContext") -> Any:
-    """A captured argument that is a module name (`field`) holding a class, as that class
-    (`class`): the value walk reads the name on the chain's own path, and only where every
-    path answers the same type is it that type. A value a call made, where it is a type form
-    (`ListResource[Order]`, `list[Order]`), is the type it names, with its arguments (R24,
-    `type_form_reference`). Every other argument is returned as it is."""
-    if (
-        isinstance(argument, dict)
-        and argument.get("kind") == "unresolved"
-        and argument.get("source") is not None
-        and context.values is not None
-    ):
-        at = argument.get(_CAPTURED_AT)
-        site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
-        if site is None or at is None:
-            return argument
-        dispatch = context.workspace.once(dispatch_of) if context.workspace is not None else None
-        known = context.carrier_rules.rules.known_types
-
-        def is_class(symbol: str) -> bool:
-            return (dispatch is not None and symbol in dispatch.scanned) or symbol in known
-
-        reference = type_form_reference(
-            context.values, site, int(at[2]), is_class, within=context.path
-        )
-        return (
-            argument
-            if reference is None
-            else {**argument, "kind": TYPE_FORM, "reference": reference}
-        )
-    if (
-        not isinstance(argument, dict)
-        or argument.get("kind") != "field"
-        or context.workspace is None
-        or context.values is None
-    ):
-        return argument
-    at = argument.get(_CAPTURED_AT)
-    site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
-    if site is None or at is None:
-        return argument
-    named = {
-        answers["type"].value
-        if answers["type"].kind == LITERAL and answers["type"].literal_kind == SYMBOL
-        else None
-        for answers in resolve_positions(
-            context.workspace, {"type": (site, int(at[2]))}, context.values, within=context.path
-        )
-    }
-    if len(named) != 1:
-        return argument
-    (symbol,) = named
-    if symbol is None or not names_a_type(str(symbol)):
-        return argument
-    return {**argument, "kind": "class", "symbol": str(symbol)}
 
 
 def _class_dispatch(

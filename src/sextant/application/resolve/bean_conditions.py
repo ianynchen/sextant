@@ -189,7 +189,7 @@ _CONSTRUCTOR = "<init>"
 # (spec 2026-10-23-deployment-set-conditions §3b): so the value is masked HERE, by its own
 # key, as every origin writer of a configured value masks it — the built-ins alone, because
 # no redactor reaches a resolve pass from the composition root (`OI-71`, stated on
-# `engines/fluent/engine.py`). The module's OWN rules are applied at every exit, by
+# `engines/fluent/side_rows.py`). The module's OWN rules are applied at every exit, by
 # `redact_condition_evidence`, which reads the format below back.
 _REDACTOR = Redactor.from_rules()
 # The format of one key's sentence in a property condition's evidence — ONE owner, written

@@ -53,7 +53,7 @@ from sextant.domain.redaction import REDACTED, Redactor
 from sextant.domain.symbols import bare_descriptor, names_a_type
 
 # The redactor every ORIGIN writer of `endpoint_metadata` holds, built as
-# `engines/fluent/engine.py` and `resolve/endpoint_attributes.py` build theirs: the built-ins
+# `engines/fluent/side_rows.py` and `resolve/endpoint_attributes.py` build theirs: the built-ins
 # alone, because no redactor reaches a resolve pass from the composition root (`OI-71`,
 # stated on `fluent`).
 #
@@ -109,7 +109,7 @@ def _entry(
     `redact_value` was written for. `X-Api-Key` normalizes to `xapikey`, which carries the
     built-in `apikey`, so the value masks whole.
 
-    **A value whose NAME could not be read is masked WHOLE**, `engines/fluent/engine.py`'s rule
+    **A value whose NAME could not be read is masked WHOLE**, `engines/fluent/side_rows.py`'s rule
     verbatim and for its reason, which holds here for the same mechanical cause: the
     combinator's stash reads both literals off a CALL ARGUMENT (`_Requirement`: `name` NULL
     where the name was not a literal), so an unread name is an unanswerable question, and
