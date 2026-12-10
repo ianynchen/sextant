@@ -36,7 +36,7 @@ class Awaits:
         typed = self._reader.typed(node, value, scope)
         written = len(self._reader.facts)
         result = self._reader.calls.invoke(
-            self._reader.on_value(value, AWAIT, scope, declared=typed), [], scope
+            self._reader.callees.on_value(value, AWAIT, scope, declared=typed), [], scope
         )
         if result.source is None:
             return result

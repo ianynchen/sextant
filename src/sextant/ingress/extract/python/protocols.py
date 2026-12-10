@@ -42,7 +42,9 @@ class Protocols:
         """`next(it)`, at the head of each pass: the element. `async for` awaits what
         `__anext__` returns, so the element has the awaited type."""
         name = _ASYNC_NEXT if asynchronous else _NEXT
-        element = self._reader.calls.invoke(self._reader.on_value(iterator, name, scope), [], scope)
+        element = self._reader.calls.invoke(
+            self._reader.callees.on_value(iterator, name, scope), [], scope
+        )
         if asynchronous and element.source is not None:
             self._reader.awaits.await_type(element.source, scope, step=True)
         return element
@@ -54,7 +56,7 @@ class Protocols:
         if value.kind == "class":
             return Callee(target(None, name), "virtual", scope.body.value_id())
         on_self = isinstance(node, ast.Attribute) and self._reader.is_self(node.value, scope)
-        return self._reader.on_value(
+        return self._reader.callees.on_value(
             value,
             name,
             scope,

@@ -1,0 +1,306 @@
+"""Names the target a call calls."""
+
+import ast
+from typing import TYPE_CHECKING
+
+from sextant.domain.facts import CallArgument, TypeRef
+from sextant.domain.symbols import member_name
+from sextant.ingress.extract.python.calls import CALL, INIT, STRING, Callee, target
+from sextant.ingress.extract.python.class_objects import TYPE_OF, class_object_held, class_of
+from sextant.ingress.extract.python.frames import UNKNOWN, Scope, hinted, known_type
+from sextant.ingress.extract.python.imports import CallableType, Target
+from sextant.ingress.extract.python.names import is_builtin_class, is_dotted, split
+from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union, unnarrow
+from sextant.ingress.extract.python.typing_rules import BUILTINS, type_symbol
+
+if TYPE_CHECKING:
+    from sextant.ingress.extract.python.body_reader import BodyReader
+
+
+class Callees:
+    """Names the target of each call of one file's reading."""
+
+    def __init__(self, reader: "BodyReader") -> None:
+        self._reader = reader
+
+    def callee(self, func: ast.expr, scope: Scope) -> Callee:
+        """What `func(...)` calls. A name this file binds to a class is that class's
+        `<init>`; to a function, or to a member of another module, a static call on its
+        module type — whether that member is a class is in a file this scanner does not
+        read, so the resolver decides. A call on a value names its receiver."""
+        reader = self._reader
+        if isinstance(func, ast.Attribute):
+            if _is_super(func.value, scope):
+                unnarrow(scope)
+                return self._super(func.attr, scope)
+            # `Base.__init__(self, …)` calls the method this scanner names `<init>`.
+            attr = INIT if func.attr == "__init__" else func.attr
+            if reader.is_self(func.value, scope):
+                unnarrow(scope)
+                return Callee(target(scope.owner, attr), "virtual")
+            if isinstance(func.value, ast.Attribute):
+                read = reader.attribute_read(func.value, scope)
+                if read is not None:
+                    return self.on_value(read, attr, scope)
+            owners = reader.targets(func.value, scope) if is_dotted(func.value) else None
+            if owners is not None and len(owners) == 1:
+                owner = owners[0]
+                defined = reader.library_member(owner, attr)
+                if defined is not None:
+                    return Callee(target(*split(defined)), "static")
+                held = (
+                    reader.held_class(Target(owner.module, attr)) if owner.member is None else None
+                )
+                if held is not None:
+                    # `routing.APIRouter(...)`, the name holding the class `X`: its construction.
+                    return Callee(
+                        target(held, INIT),
+                        "virtual",
+                        scope.body.value_id(),
+                        receiver_field=_field_of(Target(owner.module, attr)),
+                    )
+                if owner.member is None or owner.kind == "class" or is_builtin_class(owner):
+                    return Callee(target(type_symbol(owner), attr), "static")
+                if owner.kind in (None, "variable"):
+                    return Callee(
+                        target(reader.module_class(owner), attr),
+                        "virtual",
+                        scope.body.value_id(),
+                        receiver_field=_field_of(owner),
+                    )
+            if owners is not None and len(owners) > 1:
+                return Callee(
+                    target(None, attr),
+                    "virtual",
+                    scope.body.value_id(),
+                    receiver_field=self._closed_list_field(func.value, scope),
+                )
+            value = reader.value(func.value, scope)
+            on_self = isinstance(func.value, ast.Attribute) and reader.is_self(
+                func.value.value, scope
+            )
+            declared = reader.declared(func.value, scope)
+            tested = (
+                declared
+                if on_self
+                and isinstance(func.value, ast.Attribute)
+                and scope.frame is not None
+                and scope.frame.fields.get(func.value.attr) is declared
+                else None
+            )
+            return self.on_value(
+                value, attr, scope, declared=declared, on_self=on_self, tested=tested
+            )
+        if isinstance(func, ast.Name):
+            if reader.is_self(func, scope):
+                unnarrow(scope)
+                if reader.class_receiver(func, scope):
+                    # `cls()` constructs the class the method was called through: this
+                    # class or a subclass, the closed list a virtual `<init>` reads (R37).
+                    return Callee(target(scope.owner, INIT), "virtual")
+                return Callee(target(scope.owner, CALL), "virtual")
+            targets = reader.targets(func, scope)
+            if targets is None:
+                local = reader.local(func.id, scope.frame)
+                if local is not None and local.kind == "lambda" and local.symbol in reader.methods:
+                    method_owner, method_name = reader.methods[str(local.symbol)]
+                    return Callee(target(method_owner, method_name), "static")
+                if local is not None and local.kind == "class" and local.symbol is not None:
+                    return Callee(target(local.symbol, INIT), "special", scope.body.value_id())
+                return self.on_value(
+                    local or UNKNOWN, CALL, scope, declared=reader.declared(func, scope)
+                )
+            if len(targets) == 1:
+                named = targets[0]
+                if named.kind == "class" or is_builtin_class(named):
+                    return Callee(
+                        target(type_symbol(named), INIT), "special", scope.body.value_id()
+                    )
+                if named.kind == "variable":
+                    typed = reader.module_types.module_type(named)
+                    receiver = scope.body.value_id()
+                    if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
+                        # The name holds an instance of a generic class: its `__call__`,
+                        # with the instance's type arguments.
+                        return Callee(
+                            target(typed.symbol, CALL),
+                            "virtual",
+                            receiver,
+                            receiver_field=_field_of(named),
+                            typed=typed,
+                        )
+                    if isinstance(typed, TypeRef):
+                        # The name holds the class `X` (a written `type[X]`): calling it
+                        # constructs `X` or a subclass, as `cls()` does (R37).
+                        return Callee(
+                            target(class_of(typed), INIT),
+                            "virtual",
+                            receiver,
+                            receiver_field=_field_of(named),
+                        )
+                    if isinstance(typed, CallableType):
+                        # The name holds a callable: what calling it gives is read with
+                        # its arguments, as for a call's own result.
+                        scope.body.callables[receiver] = typed
+                    return Callee(
+                        target(typed if isinstance(typed, str) else None, CALL),
+                        "virtual",
+                        receiver,
+                        receiver_field=_field_of(named),
+                    )
+                held = reader.held_class(named)
+                if held is not None:
+                    # Another file's name that holds the class `X`: the same construction.
+                    return Callee(
+                        target(held, INIT),
+                        "virtual",
+                        scope.body.value_id(),
+                        receiver_field=_field_of(named),
+                    )
+                if named.member is not None and named.kind in (None, "function"):
+                    method_owner, method_name = split(named)
+                    return Callee(target(method_owner, method_name), "static")
+            if len(targets) > 1:
+                return Callee(
+                    target(None, CALL),
+                    "virtual",
+                    scope.body.value_id(),
+                    receiver_field=self._closed_list_field(func, scope),
+                )
+        return self.on_value(reader.value(func, scope), CALL, scope)
+
+    def _super(self, name: str, scope: Scope) -> Callee:
+        """`super().m()` from a method: `special` on the class's first written parent, as
+        the JVM's `super.m()` names the direct superclass. The `super()` call itself is
+        the receiver, as `aload_0` is, and is not written."""
+        method = INIT if name == "__init__" else name
+        if scope.super_owner is not None:
+            return Callee(target(scope.super_owner, method), "special")
+        return Callee(target(None, method), "virtual", scope.body.value_id())
+
+    def on_value(
+        self,
+        value: CallArgument,
+        name: str,
+        scope: Scope,
+        *,
+        declared: TypeRef | None = None,
+        on_self: bool = False,
+        protocol: bool = False,
+        tested: TypeRef | None = None,
+    ) -> Callee:
+        """A call named `name` on `value`. The owner is the type written for it where
+        there is one; else it is left to the resolver, and the receiver is named. A
+        `protocol` call (one syntax makes, `xs[i]`, `for x in xs`) on a value of type
+        `type[X]` runs on the class object, never on an `X`: no owner, and the resolver
+        reads the class (ruling R37). `tested` is the type an `isinstance` test gives an
+        attribute of the receiver (`self.s`); where a test narrows to several classes, the
+        call names them (`narrowed`, U6)."""
+        if value.kind == "class" and value.symbol is not None:
+            return Callee(target(value.symbol, name), "static")
+        if value.kind == "instance" and value.symbol is not None:
+            made = None if value.source is None else scope.body.returned.get(value.source)
+            return Callee(
+                target(value.symbol, name),
+                "virtual",
+                value.source,
+                typed=made or TypeRef(symbol=value.symbol),
+            )
+        if value.kind in ("string", "concat"):
+            declared = TypeRef(symbol=STRING)
+        if isinstance(value, Narrowed):
+            # The `isinstance` test chose this branch: the value is that class here, whatever
+            # its annotation says it may be.
+            declared = value._typed
+            tested = declared
+        if declared is None:
+            declared = known_type(value, scope)
+        # What a function of this file declares the value is: it names no owner (the body's
+        # returns run, and the resolver follows them), and types only what is read off it.
+        by_hint = False
+        if declared is None:
+            declared = hinted(value, scope)
+            if declared is None and value.kind == "field" and on_self and value.symbol:
+                # `self.client`: what the class declares the attribute holds. Its writes, which
+                # the resolver follows (ruling R33), are what the object holds.
+                declared = self._reader.returns.declared_field_on(
+                    TypeRef(symbol=scope.owner), member_name(str(value.symbol))
+                )
+            by_hint = declared is not None
+        held = class_object_held(declared)
+        if protocol and held is not None:
+            declared = None
+        elif name == CALL and held is not None:
+            # Calling a class object constructs it (R37): `X` or a subclass, as `cls()` is.
+            name = INIT
+            declared = held
+            by_hint = False
+        owner = None if by_hint else class_of(declared)
+        narrowed = classes_of_union(tested) if owner is None and tested is declared else None
+        exact = tuple(getattr(tested, "_exact", ())) if tested is declared else ()
+        if exact and not by_hint:
+            # Past an exact-type test the resolver decides whether the class it ruled out
+            # comes back (a subclass of it fails the test): no owner here (U7).
+            owner = None
+            narrowed = classes_of_union(tested) or (
+                (str(class_of(tested)),) if class_of(tested) else None
+            )
+        exact = exact if narrowed else ()
+        if value.kind == "parameter" and isinstance(value.value, int):
+            return Callee(
+                target(owner, name),
+                "virtual",
+                None if owner is not None else scope.body.value_id(),
+                receiver_parameter=value.value,
+                typed=declared,
+                narrowed=narrowed,
+                narrowed_exact=exact or None,
+            )
+        receiver = value.source if value.source is not None else scope.body.value_id()
+        if value.kind == "field":
+            return Callee(
+                target(owner, name),
+                "virtual",
+                receiver,
+                receiver_field=value.symbol,
+                receiver_field_kind="instance" if on_self else None,
+                typed=declared,
+                hinted=by_hint,
+                narrowed=narrowed,
+                narrowed_exact=exact or None,
+            )
+        return Callee(
+            target(owner, name),
+            "virtual",
+            receiver,
+            typed=declared,
+            hinted=by_hint,
+            narrowed=narrowed,
+            narrowed_exact=exact or None,
+        )
+
+    def _closed_list_field(self, node: ast.expr, scope: Scope) -> str | None:
+        """The static field a module-level name bound to a closed list is read as."""
+        if (
+            isinstance(node, ast.Name)
+            and scope.types.names.get(node.id) is not None
+            and (scope.frame is None or self._reader.local(node.id, scope.frame) is None)
+        ):
+            return f"{self._reader.context.here}#{node.id}."
+        return None
+
+
+def _field_of(target: Target) -> str | None:
+    if target.member is None:
+        return None
+    owner, name = split(target)
+    return f"{owner}{name}."
+
+
+def _is_super(node: ast.expr, scope: Scope) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "super"
+        and scope.types.lookup(node.func) == (Target(BUILTINS, "super"),)
+    )

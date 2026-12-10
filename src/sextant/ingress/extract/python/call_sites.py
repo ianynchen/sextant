@@ -54,8 +54,8 @@ class CallSites:
 
     def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:
         if isinstance(decorator, ast.Name | ast.Attribute):
-            return self._reader.callee(decorator, scope)
-        return self._reader.on_value(self._reader.value(decorator, scope), CALL, scope)
+            return self._reader.callees.callee(decorator, scope)
+        return self._reader.callees.on_value(self._reader.value(decorator, scope), CALL, scope)
 
     def call(self, node: ast.Call, scope: Scope) -> CallArgument:
         """A call expression: its target, then its arguments as written, then its value."""
@@ -68,7 +68,7 @@ class CallSites:
             # Calling a `NewType` hands its argument back (the typing specification): no call
             # runs that the facts could name, and the value is the argument.
             return self._reader.value(node.args[0], scope)
-        callee = self._reader.callee(node.func, scope)
+        callee = self._reader.callees.callee(node.func, scope)
         positional = []
         types: list[TypeRef | None] = []
         type_at = _TYPE_ARGUMENTS.get((str(callee.target.owner), str(callee.target.name)))
