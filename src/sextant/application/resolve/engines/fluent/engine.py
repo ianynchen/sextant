@@ -3,7 +3,7 @@
 import itertools
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from itertools import product
 from typing import Any, cast
 
@@ -11,6 +11,11 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
+from sextant.application.resolve.engines.fluent.answering import (
+    _answering,
+    _answering_symbol,
+    _judge,
+)
 from sextant.application.resolve.engines.fluent.context import (
     _REFUSED_RESPONSE,
     _Candidate,
@@ -23,6 +28,14 @@ from sextant.application.resolve.engines.fluent.context import (
     _Response,
     _ResponseFallback,
 )
+from sextant.application.resolve.engines.fluent.handlers import (
+    _blocked,
+    _decorator_stack,
+    _entry_handlers,
+    _handed_back,
+    _handler_paths,
+    _handler_symbol,
+)
 from sextant.application.resolve.engines.fluent.parts import (
     _ADDRESS_FIELDS,
     _DESTINATION,
@@ -34,6 +47,14 @@ from sextant.application.resolve.engines.fluent.parts import (
     _URL_IS,
     PATH_TAIL,
     PUBLISHED_PARTS,
+)
+from sextant.application.resolve.engines.fluent.verbs import (
+    _narrowed_verbs,
+    _root_method_kind,
+    _root_verb,
+    _unread_verbs,
+    _verb_of,
+    _walked_verbs,
 )
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.parameter_markers import (
@@ -102,7 +123,6 @@ from sextant.application.resolve.shapes.chains import (
     CLASS_PATH,
     HANDLER_THROUGH,
     NARROWED_BY,
-    VERBS_TO_READ,
     ChainEnd,
     HandlerClass,
     _captured_at,
@@ -110,14 +130,12 @@ from sextant.application.resolve.shapes.chains import (
     _listed_verbs,
     _matching_root,
     _method_symbols,
-    _resolve_captures,
     _resolves_beans,
     _site_key,
     _valid_verb_list,
     chain_ends,
     class_field,
     configuring_calls,
-    respell_verb,
 )
 from sextant.application.resolve.shapes.class_paths import class_label_rules, class_path
 from sextant.application.resolve.shapes.client_base import (
@@ -156,11 +174,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     validated_verbless_serves,
     validated_word_fallback,
 )
-from sextant.application.resolve.shapes.member_values import (
-    member_table,
-    names_members,
-    static_field_value,
-)
+from sextant.application.resolve.shapes.member_values import member_table, names_members
 from sextant.application.resolve.shapes.mounts import (
     ANY_ROUTER,
     CHAIN_RESULT,
@@ -185,14 +199,8 @@ from sextant.application.resolve.shapes.mounts import (
 )
 from sextant.application.resolve.shapes.pass_through import (
     ANSWERS,
-    PASSES_ON,
     UNREADABLE,
-    Handler,
-    HandlerReader,
-    PassThroughRule,
-    exact_methods,
     file_unread,
-    handler_outcomes,
     pass_through_of,
     unread_rows,
 )
@@ -226,16 +234,13 @@ from sextant.application.resolve.values import (
     Tests,
     argument_reference,
     cached_value_index,
-    called_function,
     decorators_passed,
     held_at_end,
     producer_paths,
     recipe_bodies,
     resolve_positions,
     resolve_positions_on_paths,
-    undecorated_maker,
 )
-from sextant.application.resolve.written_types import bound_owner
 from sextant.domain.closed_sets import PATH_KIND_PATTERN, Direction, Evidence, Resolution, RootKind
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import REDACTED, Redactor
@@ -245,7 +250,6 @@ from sextant.domain.symbols import (
     UNION_TYPE,
     bare_descriptor,
     field_type,
-    member_name,
     method_descriptor,
     method_name,
     names_a_type,
@@ -1103,70 +1107,6 @@ def _any_method_doubted(
                 if at_body in kind:
                     return NOT_READABLE, at_body[0], kind[at_body]
             pending.extend(flow.hands.get(at_body, ()))
-    return None
-
-
-def _handler_paths(handler: Any, context: "_DeriveContext") -> tuple[tuple[Producer, Path], ...]:
-    """Every path of a handler argument, read as a call of it is (`producer_paths(...,
-    functions=True)`); none where the argument names no site the walk can be asked about."""
-    argument = handler[0] if isinstance(handler, tuple) and handler else handler
-    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
-    index = context.values
-    site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
-    if site is None or at is None or index is None:
-        return ()
-    return producer_paths(index, site, int(at[2]), frozenset(), functions=True)
-
-
-def _entry_handlers(
-    index: ValueIndex,
-    site: Mapping[str, Any],
-    slot: int,
-    method_symbols: Mapping[str, str],
-    within: Path | None = None,
-    unread: list[str] | None = None,
-    through: list[str] | None = None,
-) -> tuple[str, ...]:
-    """The function each path of the handler argument at `site`'s `slot` reaches, as a call of
-    it would (`producer_paths(..., functions=True)`), joined to its full method symbol; in
-    path order, each once. Only the paths agreeing with `within`, where one is given: the
-    handler one call hands a factory, read on that call (M-1). The reason of each path that
-    reached no function is added to `unread`, and the module wrappers it ran through
-    (`Path.ran_through`) to `through`, where one is given."""
-    found: list[str] = []
-    for producer, path in producer_paths(index, site, slot, frozenset(), functions=True):
-        if within is not None and path.joined(within) is None:
-            continue
-        body = (
-            None
-            if producer.ended_at is None
-            else called_function(producer.ended_at) or _called_object(index, producer.ended_at)
-        )
-        symbol = None if body is None else method_symbols.get(body)
-        if symbol is not None and symbol not in found:
-            found.append(symbol)
-        elif symbol is None and unread is not None:
-            unread.append(str(producer.reason or NOT_READABLE))
-            if through is not None:
-                through.extend(path.ran_through())
-    return tuple(found)
-
-
-def _called_object(index: ValueIndex, answer: Answer) -> str | None:
-    """The body a call of an OBJECT runs (design 2026-11-23 §4d, OI-539): its class's
-    `__call__`, the first in the class's lookup order (`Dispatch.order_through_headers`), a
-    library base's whose body was read too, bare. None for anything else, a class among them,
-    and where the order meets a type whose methods were not read before it finds one."""
-    dispatch = index.dispatch
-    owner = bound_owner(answer)
-    if owner is None or answer.class_object or dispatch is None:
-        return None
-    for type_ in dispatch.order_through_headers(owner)[0]:
-        body = method_descriptor(type_, "__call__", PY_SIGNATURE)
-        if body in dispatch.declared:
-            return body
-        if type_ not in dispatch.scanned and not dispatch.declared_names.get(type_):
-            return None
     return None
 
 
@@ -2269,76 +2209,6 @@ def _registered(
     context.registrations.extend((row, existence) for row in rows)
 
 
-def _root_verb(end: ChainEnd, context: "_DeriveContext") -> str | None:
-    """The verb the chain's ROOT call named — `get("bad")`'s GET, `route(PUT, "bad")`'s PUT —
-    or None for a root naming none (`route("bad")`), read as the root walk read it."""
-    root = _matching_root(dict(end.root), context.roots) if end.root else None
-    if root is None or "http_method" not in root["captures"]:
-        return None
-    captured = _resolve_captures({"http_method": root["captures"]["http_method"]}, dict(end.root))
-    verb = captured["http_method"]
-    # A verb list (N8) names the root's verb only where it holds exactly one.
-    if isinstance(verb, tuple):
-        verb = verb[0] if len(verb) == 1 else None
-    return _verb_of(verb, context)
-
-
-def _root_method_kind(end: ChainEnd, context: "_DeriveContext") -> str | None:
-    """`_root_verb`'s marker (Vert.x spec §3a): `verbless_serves` for a root that names no verb
-    (`route("bad")` answers every verb), None for one that names a verb, read or not, and for
-    a root the catalog's roots do not match, whose verb nobody read."""
-    root = _matching_root(dict(end.root), context.roots) if end.root else None
-    if root is None or "http_method" in root["captures"]:
-        return None
-    return context.verbless_serves
-
-
-def _verb_of(argument: Any, context: "_DeriveContext") -> str | None:
-    """One verb a chain captured: a literal the catalog spelled is that literal; one read off
-    an argument (`A-C2`) is the string it reads as, or the static field `verb_values` names,
-    and None where nothing could read it — the honest gap, not the root's default."""
-    if isinstance(argument, str):
-        return argument
-    return _string_value(argument) or static_field_value(argument, context.verb_fields)
-
-
-def _judge(
-    ends: Sequence[ChainEnd],
-    rule: PassThroughRule,
-    index: ValueIndex,
-    method_symbols: dict[str, str],
-    workspace: Workspace,
-) -> dict[Any, _Judged]:
-    """Every handler argument the chains name, judged once (Vert.x spec §3b): what it runs
-    (`HandlerReader`, one producer read per argument that is not a lambda, and its declared
-    static type where that read reaches no construction) and then whether that passes the
-    request on (`handler_outcomes`, one backward walk per `passes_on` call)."""
-    arguments: dict[Any, dict[str, Any]] = {}
-    for end in ends:
-        captured = end.captures.get("handler")
-        for argument in captured if isinstance(captured, tuple) else (captured,):
-            if isinstance(argument, dict):
-                arguments.setdefault(_handler_key(argument), argument)
-    # A module with the framework on its classpath and no route reads nothing more.
-    if not arguments:
-        return {}
-    reader = HandlerReader(
-        index,
-        rule,
-        method_symbols,
-        workspace.once(declared_parameters_of),
-        lambda: workspace.once(_field_types),
-        workspace.once(dispatch_of),
-        workspace.once(exact_methods),
-    )
-    read = {
-        key: reader.of(argument, argument.get(_CAPTURED_AT)) for key, argument in arguments.items()
-    }
-    contexts = {symbol: handler.context for handler in read.values() for symbol in handler.symbols}
-    outcomes, unread = handler_outcomes(index, rule.calls, contexts)
-    return {key: _judged_of(handler, outcomes, unread) for key, handler in read.items()}
-
-
 def _mounts(
     ends: Sequence[ChainEnd],
     rules: MountRules,
@@ -2563,94 +2433,6 @@ def _router_reader(
         dispatch if rules.holds else None,
         owners,
     )
-
-
-def _judged_of(
-    handler: Handler,
-    outcomes: Mapping[str, str],
-    unread: Mapping[str, tuple[tuple[str, str], ...]],
-) -> _Judged:
-    """One handler argument's outcome from its methods' (`handler_outcomes`): it passes on if
-    any of them does, is not readable here if any is (a method with no body among them
-    included), and answers otherwise. Where dispatch can run several bodies, each is judged
-    on its own as an alternative, with its own reasons alone."""
-    if handler.outcome is not None:
-        return _Judged(None, handler.outcome, (handler.unread,) if handler.unread else ())
-    found = {outcomes[symbol] for symbol in handler.symbols}
-    names = {entry for symbol in handler.symbols for entry in unread.get(symbol, ())}
-    # A handler method with no body among them (`HandlerReader._runs`) is not readable here
-    # unless another of them passes on.
-    if handler.unread is not None:
-        found.add(UNREADABLE)
-        names.add(handler.unread)
-    alternatives: tuple[_Judged, ...] = ()
-    if len(handler.alternatives) > 1:
-        # The no-body reason belongs to the method that has no body, never to an alternative
-        # whose own body was read.
-        bodiless = handler.bodiless
-        alternatives = tuple(
-            _Judged(
-                symbol,
-                UNREADABLE if symbol == bodiless else outcomes[symbol],
-                tuple(
-                    sorted(
-                        {
-                            *unread.get(symbol, ()),
-                            *((handler.unread,) if symbol == bodiless and handler.unread else ()),
-                        }
-                    )
-                ),
-            )
-            for symbol in handler.alternatives
-        )
-    return _Judged(
-        handler.symbols[0],
-        next(o for o in (PASSES_ON, UNREADABLE, ANSWERS) if o in found),
-        tuple(sorted(names)),
-        alternatives,
-    )
-
-
-def _field_types(workspace: Workspace) -> dict[str, str]:
-    """Each field's declared type, by bare field descriptor — the `Workspace.once` builder the
-    pass-through reader asks only where a handler comes from a field."""
-    found: dict[str, str] = {}
-    for row in workspace.query("fields"):
-        returns = row.get("returns")
-        declared = json.loads(returns) if isinstance(returns, str) else returns
-        if isinstance(declared, dict) and declared.get("symbol"):
-            found[bare_descriptor(str(row["symbol"]))] = str(declared["symbol"])
-    return found
-
-
-def _handler_key(argument: dict[str, Any]) -> tuple[Any, ...]:
-    """A handler argument's identity: what it names and the site and slot it was read at."""
-    return (argument.get("kind"), str(argument.get("symbol")), argument.get(_CAPTURED_AT))
-
-
-def _answering(captured: Any, context: "_DeriveContext") -> _Judged | None:
-    """The handler a chain's row names (Vert.x spec §3b): the first of its handlers, in call
-    order, that does not pass the request on, or None where every one does. A catalog
-    declaring no `passes_on` has none that passes on, so its first handler answers."""
-    arguments = captured if isinstance(captured, tuple) else (captured,)
-    if context.judged is None:
-        first = arguments[0] if arguments else None
-        walked = _walked_handler(first, context)
-        if walked is not None:
-            return walked
-        return _Judged(_handler_symbol(first, context.method_symbols), ANSWERS)
-    for argument in arguments:
-        judged = context.judged.get(_handler_key(argument)) if isinstance(argument, dict) else None
-        if judged is None:
-            return _Judged(_handler_symbol(argument, context.method_symbols), ANSWERS)
-        if judged.outcome != PASSES_ON:
-            return judged
-    return None
-
-
-def _answering_symbol(captured: Any, context: "_DeriveContext") -> str | None:
-    answering = _answering(captured, context)
-    return answering.symbol if answering is not None else None
 
 
 def _registered_at(end: ChainEnd) -> tuple[str, int]:
@@ -3988,22 +3770,6 @@ def _composed_field(
     return {"kind": "string", "value": join.join(str(part) for part in parts)}
 
 
-def _handler_symbol(argument: Any, method_symbols: dict[str, str]) -> str | None:
-    """The full method symbol a captured `handler` names (spec 2026-09-21
-    §3c), or None. Only a `lambda` argument is read here — a bound method
-    reference names the real method, an inline block the synthetic body the
-    compiler emitted for it (D00 §5a), and a class-compiled lambda already
-    arrives as one through `effective_call_sites` — and only where its bare
-    name joins to a symbol fact: a handler nothing else in the graph could
-    follow is no handler. `combinator._handler_of`, restated for a capture
-    rather than a position. Everything else reads None and moves nothing (the
-    `_derive` docstring)."""
-    if not isinstance(argument, dict) or argument.get("kind") != "lambda":
-        return None
-    symbol = argument.get("symbol")
-    return method_symbols.get(str(symbol)) if symbol is not None else None
-
-
 def _response_descriptor(
     argument: dict[str, Any] | None,
     response_is: str | None,
@@ -4201,228 +3967,6 @@ def _class_named(argument: Any, context: "_DeriveContext") -> Any:
     if symbol is None or not names_a_type(str(symbol)):
         return argument
     return {**argument, "kind": "class", "symbol": str(symbol)}
-
-
-def _walked_handler(argument: Any, context: "_DeriveContext") -> "_Judged | None":
-    """The function a handler argument that is not itself a function names (design
-    2026-11-06-reading-decorators §3d): followed back as a call of it would be, through each
-    decorator a value model states hands the function back and into module code, to each
-    function a path reaches — one answering handler, or one alternative each. Where no path
-    reaches a function because a library call no value model states made the value, the
-    handler is not read here (`external`, the call named). The same where the argument is
-    made through calls (`_decorator_stack`, a name a decorated `def` binds entered once) of
-    which one no value model states, down to a function the module defines, whether that call
-    is a decorator on the def or a wrapper the registration writes (ruling R13): `_blocked`,
-    `external` or `not_readable`. None otherwise, and for an argument the walk cannot be asked
-    about, which reads as it always has."""
-    if not isinstance(argument, dict) or argument.get("kind") == "lambda" or context.values is None:
-        return None
-    at = argument.get(_CAPTURED_AT)
-    site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
-    if site is None or at is None:
-        return None
-    slot = int(at[2])
-    unread: list[str] = []
-    through: list[str] = []
-    handlers = _entry_handlers(
-        context.values, site, slot, context.method_symbols, context.path, unread, through
-    )
-    if not handlers and through:
-        # A module wrapper hands the request on, and what it hands it to is not read: never the
-        # wrapper (design 2026-11-23 §9a).
-        return _Judged(
-            None,
-            UNREADABLE,
-            (
-                (
-                    unread[0],
-                    (
-                        f"the handler is what the module wrapper {through[0]} hands the "
-                        "request on to, which is not read"
-                    ),
-                ),
-            ),
-        )
-    if handlers and unread:
-        # One path names a function and another was not read: the handler is one of those
-        # read, or one that was not. No function is named as the one that answers.
-        return _Judged(
-            None,
-            UNREADABLE,
-            (
-                (
-                    unread[0],
-                    "the handler is read on one path ("
-                    + ", ".join(handlers)
-                    + ") and not on another",
-                ),
-            ),
-        )
-    handlers = handlers or (_bound_methods(argument, context))
-    if handlers:
-        alternatives = tuple(_Judged(symbol, ANSWERS) for symbol in handlers)
-        return _Judged(handlers[0], ANSWERS, (), alternatives if len(handlers) > 1 else ())
-    stack = _decorator_stack(context.values, str(at[0]), argument, context.method_symbols)
-    # Only a value a library call made OF a function the module defines (a decorator applied to
-    # it, a wrapper handed it): any other object a library builds is no function at all, and
-    # its handler reads as it always has.
-    if argument.get("kind") == "unresolved" and argument.get("source") is None:
-        # A value the facts state nothing about (an attribute of a local object, `s.h`):
-        # which function it is, is not read here.
-        return _Judged(
-            None,
-            UNREADABLE,
-            ((NOT_READABLE, "the handler is a value whose source the scanned facts do not state"),),
-        )
-    if argument.get("kind") == "field" and not _written(argument, context.values):
-        return _Judged(
-            None,
-            UNREADABLE,
-            (
-                (
-                    NOT_READABLE,
-                    (
-                        f"the handler is {argument.get('symbol')}, which nothing writes and no "
-                        "class of its namespace defines as a method"
-                    ),
-                ),
-            ),
-        )
-    made = undecorated_maker(context.values, site, slot)
-    if made is None:
-        return _blocked(stack, context)
-    made_with, maker = made
-    if maker.get("owner") is None or not any(
-        argument.get("kind") == "lambda" for argument in made_with["arguments"] or ()
-    ):
-        return _blocked(stack, context)
-    ended = {
-        producer.reason
-        for producer, _ in producer_paths(context.values, site, slot, frozenset(), functions=True)
-    }
-    if ended != {EXTERNAL}:
-        return None
-    return _Judged(
-        None,
-        UNREADABLE,
-        (
-            (
-                EXTERNAL,
-                (
-                    f"the function is what the library call {maker['owner']}{maker['name']} "
-                    "returns, which no value model states"
-                ),
-            ),
-        ),
-    )
-
-
-@dataclass(frozen=True)
-class _Stack:
-    """The calls a handler argument was made through, outermost first (`_decorator_stack`),
-    each with the method it is in; the first of them no value model states, None where every
-    one is stated; and whether the walk ended at a function the module defines."""
-
-    calls: tuple[tuple[str, Mapping[str, Any]], ...] = ()
-    blocked: tuple[str, Mapping[str, Any]] | None = None
-    reaches_function: bool = False
-
-
-def _names_function(name: str, symbol: str) -> bool:
-    """Whether the method `symbol` is the function a module name `name` (`pkg/m#f.`) names:
-    the same owner and name, any signature."""
-    return symbol.startswith(name.removesuffix(".") + "(")
-
-
-def _decorator_stack(
-    index: "ValueIndex", method: str, held: Mapping[str, Any], functions: Iterable[str]
-) -> _Stack:
-    """The calls between a handler argument and the function it names, read as decorators
-    are applied: each call's first positional argument is what it wraps, stated or not. A name
-    read on the way is entered once, where one written value binds it (a decorated `def`'s name
-    holds what its decorators made), down to the def itself, which is the function only where
-    it has the name's own owner and name. A name no value binds is the function `functions`
-    (the module's methods) names, if any."""
-    calls: list[tuple[str, Mapping[str, Any]]] = []
-    blocked: tuple[str, Mapping[str, Any]] | None = None
-    bound: str | None = None
-    while True:
-        kind = held.get("kind")
-        symbol = held.get("symbol")
-        if kind == "lambda":
-            reaches = symbol is not None and (bound is None or _names_function(bound, str(symbol)))
-            return _Stack(tuple(calls), blocked, reaches)
-        if kind == "field" and bound is None and symbol is not None:
-            writes = index.produced.get(str(symbol), ())
-            if len(writes) != 1:
-                reaches = not writes and any(_names_function(str(symbol), f) for f in functions)
-                return _Stack(tuple(calls), blocked, reaches)
-            bound = str(symbol)
-            method, held = writes[0]
-            continue
-        source = held.get("source")
-        made = index.producers.get((method, int(str(source)))) if source is not None else None
-        row = index.sites.get((method, min(made))) if made else None
-        if row is None:
-            return _Stack(tuple(calls), blocked)
-        position = _handed_back(index, method, row)
-        if blocked is None and position is None:
-            blocked = (method, row)
-        calls.append((method, row))
-        arguments = row["arguments"] or []
-        slot = argument_slot(arguments, 0 if position is None else position)
-        if slot is None or slot == UNPACKED_SLOT:
-            return _Stack(tuple(calls), blocked)
-        held = arguments[slot]
-
-
-def _handed_back(index: "ValueIndex", method: str, row: Mapping[str, Any]) -> int | None:
-    """The position of the argument a value model states `row` hands on (`returns_argument`),
-    in the spelling the call is written in: a `__call__` whose receiver a `result_returns`
-    call made, or a call stated `returns` or `result_calls` itself. None for any other call,
-    a stated one written in the other spelling among them (`lru_cache(maxsize=8)`, stated for
-    `lru_cache(f)`, makes a decorator nothing states). An entry of two uses is read by the
-    spelling the call is written in (`ValueIndex.stated_of`)."""
-    if row["name"] == "__call__":
-        maker = _maker(index, method, row)
-        stated = None if maker is None else index.stated_of(maker)
-        return stated[1] if stated is not None and stated[0] == "result_returns" else None
-    stated = index.stated_of(row)
-    return stated[1] if stated is not None and stated[0] in ("returns", "result_calls") else None
-
-
-def _maker(index: "ValueIndex", method: str, row: Mapping[str, Any]) -> Mapping[str, Any] | None:
-    """The call in `method` that made what `row` is called on; None where none did."""
-    receiver = row.get("receiver")
-    made = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
-    return index.sites.get((method, min(made))) if made else None
-
-
-def _blocked(stack: _Stack, context: "_DeriveContext") -> "_Judged | None":
-    """The handler of a function the module defines, reached through a call no value model
-    states (`_Stack.blocked`): which function runs is not read here, `external` where the
-    call's body is not in the scanned code and `not_readable` where it is. None where nothing
-    blocked the walk, or it reached no function the module defines (a spec object, a value of
-    its own): that argument reads as it always has."""
-    index = context.values
-    if stack.blocked is None or not stack.reaches_function or index is None:
-        return None
-    method, row = stack.blocked
-    call = row if row["name"] != "__call__" else (_maker(index, method, row) or row)
-    outside = (method, int(str(row["ordinal"]))) not in index.reached
-    return _Judged(
-        None,
-        UNREADABLE,
-        (
-            (
-                EXTERNAL if outside else NOT_READABLE,
-                (
-                    f"the function is what the call {call.get('owner') or ''}{call['name']} "
-                    "returns, which no value model states"
-                ),
-            ),
-        ),
-    )
 
 
 def _class_dispatch(
@@ -5229,178 +4773,6 @@ def _class_members(
         frozenset(read),
         fields,
     )
-
-
-def _narrowed_verbs(
-    handler: Any,
-    narrowing: Sequence[Mapping[str, Any]],
-    context: "_DeriveContext",
-    paths: Sequence[tuple[Producer, Path]],
-) -> tuple[tuple[str | None, ...] | None, bool]:
-    """The methods a handler serves where it passed a call `annotations` names (D02 §2's
-    `fluent` style), read on each path of the handler value (`paths`, `_handler_paths`): the
-    stated calls the value walk passed through on that path (`Path.passed`), and on a path the
-    walk read to no function, the calls written between the registration and the def as well
-    (`_decorator_stack`), which the walk did not reach. On one path, each such call's methods,
-    intersected where several apply (each allows a method or refuses it), in the order of the
-    outermost; an unread method list is no method at all (one row, `unresolved`). None where no
-    path passed such a call: the route stays as its root declared it.
-
-    Where the paths give different methods (a decorator that applies `require_POST` on one
-    branch only), every method of every path, or None, the any-method row, where a path passed
-    no such call; and True: no row is surer than `partial`, as a path of a class view's handler
-    value that names no class leaves every row unsure (`_class_view`)."""
-    argument = handler[0] if isinstance(handler, tuple) and handler else handler
-    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
-    index = context.values
-    if at is None or index is None:
-        return None, False
-    written: list[tuple[str, int]] | None = None
-    found: list[tuple[str | None, ...] | None] = []
-    for producer, path in paths:
-        if context.path is not None and path.joined(context.path) is None:
-            continue
-        calls = list(path.passed())
-        if producer.ended_at is None:
-            if written is None:
-                stack = _decorator_stack(index, str(at[0]), argument, context.method_symbols)
-                written = [
-                    (method, int(str(named["ordinal"])))
-                    for method, row in stack.calls
-                    if (named := _maker(index, method, row) if row["name"] == "__call__" else row)
-                    is not None
-                ]
-            calls.extend(written)
-        sets: list[tuple[str | None, ...]] = []
-        for call in dict.fromkeys(calls):
-            named = index.sites.get(call)
-            entry = (
-                None
-                if named is None
-                else next(
-                    (
-                        one
-                        for one in narrowing
-                        if one["method"] == named["name"] and named.get("owner") in one["owners"]
-                    ),
-                    None,
-                )
-            )
-            if entry is not None and named is not None:
-                sets.append(_narrowing_verbs(entry["http_method"], named, context, path))
-        found.append(
-            None
-            if not sets
-            else (None,)
-            if any(None in one for one in sets)
-            else tuple(verb for verb in sets[0] if all(verb in one for one in sets[1:]))
-        )
-    distinct = list(dict.fromkeys(found))
-    if len(distinct) <= 1:
-        return (distinct[0] if distinct else None), False
-    if None in distinct:
-        return None, True
-    return tuple(dict.fromkeys(verb for one in distinct if one is not None for verb in one)), True
-
-
-def _narrowing_verbs(
-    declared: Any, row: Mapping[str, Any], context: "_DeriveContext", path: Path
-) -> tuple[str | None, ...]:
-    """One `annotations` entry's methods on the call `row`: its literal verb or verbs, or the
-    list its argument reference reads, as written (the list form's read, `_listed_verbs`), read
-    on `path`, the path the walk took to the handler through that call."""
-    if isinstance(declared, str):
-        return (declared,)
-    if isinstance(declared, list):
-        return tuple(declared)
-    listed = _listed_verbs(declared, dict(row))
-    if _unread_verbs(listed):
-        listed, _ = _walked_verbs(listed, replace(context, path=path))
-    values = listed if isinstance(listed, tuple) else (listed,)
-    return tuple(dict.fromkeys(_verb_of(each, context) for each in values)) or (None,)
-
-
-def _written(argument: Mapping[str, Any], index: "ValueIndex") -> bool:
-    """Whether anything in the module writes the binding a `field` argument reads."""
-    symbol = str(argument.get("symbol"))
-    return bool(
-        index.writers.get(symbol) or index.constants.get(symbol) or index.produced.get(symbol)
-    )
-
-
-def _bound_methods(argument: Mapping[str, Any], context: "_DeriveContext") -> tuple[str, ...]:
-    """The methods a `field` argument nothing writes names on its class (`self.endpoint`, a
-    method read through its receiver's type, rulings R29 and R33): for the class and each of
-    its subtypes, the first type of its lookup order defining a method of that name, each
-    once. Empty for any other argument, and where no class of the namespace defines one."""
-    if (
-        argument.get("kind") != "field"
-        or context.values is None
-        or context.workspace is None
-        or _written(argument, context.values)
-    ):
-        return ()
-    symbol = str(argument.get("symbol"))
-    owner, name = owner_of(symbol), member_name(symbol)
-    if owner is None:
-        return ()
-    dispatch = context.workspace.once(dispatch_of)
-    by_type: dict[str, list[str]] = {}
-    for bare, full in context.method_symbols.items():
-        if method_name(bare) == name and (declaring := owner_of(bare)) is not None:
-            by_type.setdefault(declaring, []).append(full)
-    found: list[str] = []
-    for type_ in (owner, *dispatch.subtypes.get(owner, ())):
-        for candidate in dispatch.lookup_order(type_):
-            if candidate in by_type:
-                found.extend(full for full in by_type[candidate] if full not in found)
-                break
-    return tuple(found)
-
-
-def _unread_verbs(declared: Any) -> bool:
-    """Whether an `http_method` capture is a verb list the call did not write as literals
-    (`chains._listed_verbs`), which the value walk reads."""
-    return isinstance(declared, dict) and VERBS_TO_READ in declared
-
-
-def _walked_verbs(
-    declared: Any, context: "_DeriveContext"
-) -> tuple[Any, dict[Any, tuple[tuple[tuple[str, str], ...], ...]]]:
-    """A verb list read through the value walk (N8, M1): one verb per value the walk reads
-    (a module constant's elements, a parameter's arguments), respelled; the `absent` verb for
-    an explicit `None`; no verb at all where every value is an empty list (a refusal); and an
-    unread argument (no verb) for each value not read, beside the rest (one read through a
-    callee the path entered on two calls is not read: the walk's rule,
-    `resolve_positions_on_paths`). Beside the verbs, the writes under a test each was read through,
-    one entry per path that read it (`Path.written_under`)."""
-    case, absent = declared[VERBS_TO_READ]
-    at = declared.get(_CAPTURED_AT)
-    site = (
-        None
-        if at is None or context.values is None
-        else context.values.sites.get((str(at[0]), int(str(at[1]))))
-    )
-    if site is None or at is None or context.workspace is None:
-        return None, {}
-    verbs: list[Any] = []
-    under: dict[Any, list[tuple[tuple[str, str], ...]]] = {}
-    for read, answers in resolve_positions_on_paths(
-        context.workspace, {"verb": (site, int(at[2]))}, context.values, within=context.path
-    ):
-        answer = answers["verb"]
-        if answer.kind == LITERAL and answer.literal_kind == STRING and not answer.inexact:
-            verbs.append(respell_verb(str(answer.value), case))
-        elif answer.kind == ABSENT and answer.null:
-            verbs.append(absent)
-        elif answer.kind == ABSENT:
-            continue
-        else:
-            verbs.append(None)
-        under.setdefault(verbs[-1], []).append(read.written_under())
-    return tuple(dict.fromkeys(verbs)), {
-        verb: tuple(dict.fromkeys(writes)) for verb, writes in under.items()
-    }
 
 
 def _callers_of_url(captures: Mapping[str, Any], context: "_DeriveContext") -> list[Path]:

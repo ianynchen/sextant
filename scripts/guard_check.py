@@ -1807,7 +1807,7 @@ GUARDS: dict[str, Guard] = {
         "nothing could be followed from looked like a route with no consumer",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/answering.py",
                 find="        first = arguments[0] if arguments else None\n",
                 replace="        first = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1820,7 +1820,7 @@ GUARDS: dict[str, Guard] = {
         "answered",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/answering.py",
                 find="    for argument in arguments:\n        judged = context.judged.get(",
                 replace="    for argument in reversed(arguments):  # guard disabled by "
                 "scripts/guard_check.py\n        judged = context.judged.get(",
@@ -1834,7 +1834,7 @@ GUARDS: dict[str, Guard] = {
         "publish rows no handler of the module answers",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/answering.py",
                 find="            return judged\n    return None\n",
                 replace="            return judged\n    return _Judged(None, ANSWERS)  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2690,7 +2690,7 @@ GUARDS: dict[str, Guard] = {
         why="without it every alternative row is `partial` with a reason about a different method",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/answering.py",
                 find="                UNREADABLE if symbol == bodiless else outcomes[symbol],\n",
                 replace="                UNREADABLE if bodiless else outcomes[symbol],  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9903,7 +9903,7 @@ GUARDS: dict[str, Guard] = {
                 replace="    field_verb = None  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/verbs.py",
                 find="    return _string_value(argument) or static_field_value(argument, context.verb_fields)\n",
                 replace="    return _string_value(argument)  # guard disabled by scripts/guard_check.py\n",
             ),
