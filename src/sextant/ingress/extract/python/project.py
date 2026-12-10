@@ -196,9 +196,9 @@ class ProjectHeaders:
         # The index a header is bound against: the module's paths and the libraries, with no
         # headers of its own, so one file's header never reads another's.
         self._plain = plain
-        # `structure`'s readers of a module body: its class shapes, declared returns,
+        # `headers`' reader of a module body: its class shapes, declared returns,
         # attribute declarations, type aliases and the functions module-level names are
-        # written from (handed in, as `structure` is the module that reads files).
+        # written from (handed in, as `headers` is the module that reads it).
         self._read = read
         self._headers: dict[str, ModuleHeader | None] = {}
         # Each module file by its type symbol (`replaceable_field`), built when first asked.

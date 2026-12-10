@@ -97,6 +97,7 @@ from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import bind_arguments, solve_type_variables
 from sextant.domain.type_solving import fits_builtin as _fits_builtin
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
+from sextant.ingress.extract.python.headers import class_header, header_body_tree, single_classes
 from sextant.ingress.extract.python.imports import (
     Binding,
     CallableType,
@@ -108,12 +109,7 @@ from sextant.ingress.extract.python.imports import (
     version_test,
     version_tests,
 )
-from sextant.ingress.extract.python.structure import (
-    class_header,
-    file_facts,
-    header_body_tree,
-    single_classes,
-)
+from sextant.ingress.extract.python.structure import file_facts
 from sextant.ingress.extract.python.typing_rules import (
     ANY,
     BUILTINS,
@@ -203,7 +199,7 @@ class _Table:
     # Read on first use: the names as the scanner binds them, for a written type.
     scope: TypeScope | None = None
     # Read on first use: the classes a header reads by their statement alone
-    # (`structure.single_classes`), and the name of every class statement of the file.
+    # (`headers.single_classes`), and the name of every class statement of the file.
     classes: tuple[dict[str, list[ast.ClassDef]], frozenset[str]] | None = None
     # How its version tests are decided (ruling R22), read with the tree.
     versions: VersionTests | None = None
@@ -1351,7 +1347,7 @@ class Libraries:
     ) -> "_Bodies":
         """The bodies of `module`'s classes at `paths`, read by the scanner's own reader
         (`file_facts`) over the module with every function body left out and only the
-        module-level names those classes use (`structure.header_body_tree`), as the type
+        module-level names those classes use (`headers.header_body_tree`), as the type
         header's own facts (fact schema 12, task 9c review C2): each class's names, their
         writes and the calls its body makes, the module-level names it uses with theirs; each
         class's functions with their return types, and its class-statement keywords. No class
