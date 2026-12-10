@@ -1,0 +1,186 @@
+"""Does a rewire change any fact? Two source trees, analysed over the same repositories.
+
+    python scripts/facts_diff.py OLD_SRC NEW_SRC [--repo PATH ...] [--jobs N]
+
+It runs `sextant module analyze` with `PYTHONPATH=OLD_SRC`, then with `NEW_SRC`, each into a
+fresh workspace, over every directory `fixtures/` tracks and every `--repo` (the 13 Python pin
+repositories). It compares every facts `.jsonl` file (`<workspace>/facts/`, where
+`application/stages/analyze.py` writes them) byte for byte, and prints the first differing line
+of each file that differs. Exit 1 on any difference; where an analysis fails with one tree and
+not the other, or with both but with different messages (elapsed times aside); and where an
+analysis succeeds and writes no facts file. An analysis that fails with both trees alike is
+printed and is no difference.
+
+Each source tree needs its own extractor at `sextant/extractor-jvm/sextant-extractor.jar`
+(git-ignored, so `git archive` leaves it out): a frozen copy without one is refused rather than
+run against another tree's.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+_REPO = Path(__file__).resolve().parent.parent
+_JAR = Path("sextant") / "extractor-jvm" / "sextant-extractor.jar"
+
+
+def _fixtures() -> list[Path]:
+    tracked = subprocess.run(
+        ["git", "ls-files", "fixtures"], cwd=_REPO, check=True, capture_output=True, text=True
+    ).stdout.split()
+    return sorted({_REPO / "fixtures" / one.split("/")[1] for one in tracked if one.count("/") > 1})
+
+
+def _first_difference(old: bytes, new: bytes) -> str:
+    old_lines, new_lines = old.splitlines(), new.splitlines()
+    for number, (one, other) in enumerate(zip(old_lines, new_lines), start=1):
+        if one != other:
+            return f"line {number}\n    old: {one.decode()[:300]}\n    new: {other.decode()[:300]}"
+    return f"line {min(len(old_lines), len(new_lines)) + 1}: one file ends first"
+
+
+def _analyze(src: Path, repo: Path, workspace: Path | None) -> str | None:
+    """The analysis's failure output, None where it succeeded."""
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from sextant.cli.app import cli; cli()",
+            "module",
+            "analyze",
+            str(repo),
+            *(["--workspace", str(workspace)] if workspace is not None else []),
+        ],
+        env={**os.environ, "PYTHONPATH": str(src)},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return None if done.returncode == 0 else (done.stdout + done.stderr)[-2000:]
+
+
+def _facts(root: Path) -> dict[str, bytes]:
+    """Each facts file under `root`, by its path there."""
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob("*.jsonl")
+        if "facts" in path.relative_to(root).parts
+    }
+
+
+def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes], str | None]:
+    """The facts `src` writes for `repo`, and its failure output. A multi-module root takes no
+    `--workspace` (each module writes its own `.sextant/`), so it is analysed in a copy, whose
+    results are removed before each side's run, so each side starts fresh."""
+    workspace = scratch / "workspace"
+    shutil.rmtree(workspace, ignore_errors=True)
+    failure = _analyze(src, repo, workspace)
+    if failure is None:
+        return _facts(workspace), None
+    if "multi-module root" not in failure:
+        return {}, failure
+    # A fixture's build names its siblings (`<module>../orders-service</module>`), so the
+    # fixtures folder is copied whole for one.
+    whole = repo.parent if repo.parent == _REPO / "fixtures" else None
+    copy = scratch / "copy" / repo.name
+    if not copy.exists():
+        shutil.copytree(
+            whole or repo,
+            copy.parent if whole else copy,
+            ignore=shutil.ignore_patterns(".sextant"),
+            symlinks=True,
+        )
+    for results in list(copy.parent.rglob(".sextant")):
+        shutil.rmtree(results)
+    failure = _analyze(src, copy, None)
+    found: dict[str, bytes] = {}
+    for results in copy.parent.rglob(".sextant"):
+        prefix = results.relative_to(copy.parent).as_posix()
+        found |= {f"{prefix}/{name}": data for name, data in _facts(results).items()}
+    return found, failure
+
+
+def _without_times(failure: str) -> str:
+    """A failure's text without the elapsed times a build prints (`BUILD FAILED in 357ms`),
+    which differ from run to run."""
+    return re.sub(r"\b\d+(?:\.\d+)?\s*(?:ms|s|m|h)\b", "<time>", failure)
+
+
+def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[str, list[str]]:
+    """One repository's outcome and the lines that show it: `same`; `differs`; `fails` with
+    both trees with the same failure, which is no difference; or `error`, an analysis that
+    succeeded and wrote no facts file, so that there is nothing to compare."""
+    old, old_failure = _one_side(old_src, repo, scratch)
+    new, new_failure = _one_side(new_src, repo, scratch)
+    empty = [
+        label
+        for label, facts, failure in (("old", old, old_failure), ("new", new, new_failure))
+        if failure is None and not facts
+    ]
+    if empty:
+        return "error", [f"{repo}: the {' and '.join(empty)} analysis wrote no facts file"]
+    if old_failure is not None and new_failure is not None:
+        if _without_times(old_failure) != _without_times(new_failure):
+            return "differs", [
+                f"{repo}: the analysis fails with both trees, differently:",
+                f"old: {old_failure}",
+                f"new: {new_failure}",
+            ]
+        return "fails", [f"{repo}: {new_failure.strip().splitlines()[-1]}"]
+    if old_failure is not None or new_failure is not None:
+        label = "old" if old_failure is not None else "new"
+        return "differs", [f"{repo}: the {label} analysis failed:\n{old_failure or new_failure}"]
+    found = [
+        f"{repo}: {name} only in {'old' if name in old else 'new'}"
+        for name in sorted(old.keys() ^ new.keys())
+    ]
+    for name in sorted(old.keys() & new.keys()):
+        if old[name] != new[name]:
+            found.append(f"{repo}: {name} differs at {_first_difference(old[name], new[name])}")
+    return ("differs" if found else "same"), found
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("old_src", type=Path)
+    parser.add_argument("new_src", type=Path)
+    parser.add_argument("--repo", action="append", type=Path, default=[])
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args(argv)
+    for src in (args.old_src, args.new_src):
+        if not (src / _JAR).is_file():
+            print(f"no extractor at {src / _JAR}: build or copy it first")
+            return 1
+    repos = [*_fixtures(), *(repo.resolve() for repo in args.repo)]
+    with tempfile.TemporaryDirectory() as scratch, ThreadPoolExecutor(args.jobs) as pool:
+        results = pool.map(
+            lambda index: _compare(
+                args.old_src.resolve(),
+                args.new_src.resolve(),
+                repos[index],
+                Path(scratch, str(index)),
+            ),
+            range(len(repos)),
+        )
+        outcomes = []
+        for repo, (outcome, found) in zip(repos, results):
+            print(f"{outcome:7}  {repo}", flush=True)
+            for line in found:
+                print(f"  {line}")
+            outcomes.append(outcome)
+    print(
+        f"{len(repos)} repositories, {outcomes.count('differs')} differ, "
+        f"{outcomes.count('error')} wrote no facts, "
+        f"{outcomes.count('fails')} fail with both trees alike"
+    )
+    return 1 if "differs" in outcomes or "error" in outcomes else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

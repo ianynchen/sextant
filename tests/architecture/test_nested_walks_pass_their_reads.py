@@ -26,15 +26,53 @@ from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
-from sextant.application.resolve import parameter_markers, value_index, values, written_types
+import sextant.application.resolve
+from sextant.application.resolve import parameter_markers, value_index, written_types
 
-# The modules a walk runs in: `values`, its index and written-type readers (`value_index`,
-# `written_types`), and `parameter_markers`, whose markers `_Walk` reads.
+_RESOLVE = Path(sextant.application.resolve.__file__).parent
+_WALK_CLASSES = frozenset({"_Walk", "Walk"})
+
+
+def _takes_the_walk(tree: ast.Module) -> bool:
+    """Whether the module defines a method of the walk, or a function with a parameter typed
+    as the walk (`walk: _Walk`)."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node.name in _WALK_CLASSES:
+            return True
+        if isinstance(node, ast.FunctionDef):
+            for argument in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+                annotation = argument.annotation
+                named = (
+                    annotation.id
+                    if isinstance(annotation, ast.Name)
+                    else annotation.attr
+                    if isinstance(annotation, ast.Attribute)
+                    else annotation.value
+                    if isinstance(annotation, ast.Constant)
+                    else None
+                )
+                if named in _WALK_CLASSES:
+                    return True
+    return False
+
+
+def _key(path: Path) -> str:
+    """A module's name under `application/resolve/` (`values`, `values.walk`)."""
+    return ".".join(path.relative_to(_RESOLVE).with_suffix("").parts).removesuffix(".__init__")
+
+
+# The modules a walk runs in: every module under `application/resolve/` that defines a method
+# taking the walk (today `values`, whose `_Walk` it is), its index and written-type readers
+# (`value_index`, `written_types`), and `parameter_markers`, whose markers `_Walk` reads.
 _MODULES = {
-    "values": values.__file__,
     "value_index": value_index.__file__,
     "written_types": written_types.__file__,
     "parameter_markers": parameter_markers.__file__,
+    **{
+        _key(path): str(path)
+        for path in sorted(_RESOLVE.rglob("*.py"))
+        if _takes_the_walk(ast.parse(path.read_text(encoding="utf-8")))
+    },
 }
 
 # The functions that start a walk of their own. Each is a leaf here: what it passes its own
@@ -128,16 +166,67 @@ def _functions(trees: dict[str, ast.Module]) -> dict[tuple[str, str], ast.Functi
     return found
 
 
-def _imported(tree: ast.AST) -> dict[str, str]:
-    """The names `tree` imports from one of the modules, to that module."""
-    found: dict[str, str] = {}
+def _from_imports(tree: ast.AST, importer: str) -> Iterator[tuple[str, str, bool]]:
+    """Each name `tree`, in the module `importer`, binds by importing from the modules, as
+    (the name, the module, whether the name is that module itself): absolutely, or relatively
+    (`from .core import x`, `from . import core` in `values.walk`)."""
+    package = importer.split(".")
+    if Path(_MODULES[importer]).name != "__init__.py":
+        package = package[:-1]
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module is not None:
-            module = node.module.rsplit(".", 1)[-1]
-            if module in _MODULES:
-                for alias in node.names:
-                    found[alias.asname or alias.name] = module
-    return found
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        if node.level:
+            above = package[: len(package) - (node.level - 1)]
+            module = ".".join([*above, *([node.module] if node.module else [])])
+        elif node.module is not None and node.module.startswith("sextant.application.resolve"):
+            module = node.module.removeprefix("sextant.application.resolve").removeprefix(".")
+        else:
+            continue
+        for alias in node.names:
+            submodule = f"{module}.{alias.name}" if module else alias.name
+            if submodule in _MODULES:
+                yield alias.asname or alias.name, submodule, True
+            elif module in _MODULES:
+                yield alias.asname or alias.name, module, False
+
+
+def _imported(tree: ast.AST, importer: str) -> dict[str, str]:
+    """The names `tree`, in the module `importer`, imports from one of the modules, to that
+    module."""
+    return {name: module for name, module, whole in _from_imports(tree, importer) if not whole}
+
+
+def _module_aliases(tree: ast.AST, importer: str) -> dict[str, str]:
+    """The names `tree`, in the module `importer`, binds to one of the modules itself (`from .
+    import core`), to that module."""
+    return {name: module for name, module, whole in _from_imports(tree, importer) if whole}
+
+
+def test_a_relative_import_is_read_as_the_module_it_names():
+    """A split that imports with `from .x import y` is read as `from
+    sextant.application.resolve.x import y`, so the rules above follow it."""
+    relative = ast.parse("from .value_index import Kept\nfrom ..elsewhere import Other\n")
+    absolute = ast.parse("from sextant.application.resolve.value_index import Kept\n")
+
+    assert _imported(relative, "values") == _imported(absolute, "values") == {"Kept": "value_index"}
+
+
+def test_a_module_imported_from_its_package_is_read_as_that_module(monkeypatch):
+    """`from . import core` in `values.walk` binds the module `values.core`, and `from ..
+    import value_index` the module `value_index`; a function named through one is followed."""
+    for name in ("values.walk", "values.core"):
+        monkeypatch.setitem(_MODULES, name, f"{name.replace('.', '/')}.py")
+    tree = ast.parse(
+        "from . import core\nfrom .. import value_index\n\n\ndef f():\n    return core.g()\n"
+    )
+    functions = {("values.core", "g"): ast.parse("def g(): pass").body[0]}
+
+    assert _module_aliases(tree, "values.walk") == {
+        "core": "values.core",
+        "value_index": "value_index",
+    }
+    assert list(_named("values.walk", tree.body[2], tree, functions)) == [("values.core", "g")]
 
 
 def _named(
@@ -147,19 +236,28 @@ def _named(
     functions: dict[tuple[str, str], ast.FunctionDef],
 ) -> Iterator[tuple[str, str]]:
     """The module functions `function` names, called or handed on as a value."""
-    imported = {**_imported(tree), **_imported(function)}
+    imported = {**_imported(tree, module), **_imported(function, module)}
+    held = {**_module_aliases(tree, module), **_module_aliases(function, module)}
     for node in ast.walk(function):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             home = imported.get(node.id, module)
             if (home, node.id) in functions:
                 yield (home, node.id)
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and (node.value.id in held)
+            and (held[node.value.id], node.attr) in functions
+        ):
+            # A function named through its module (`core.f` after `from . import core`).
+            yield (held[node.value.id], node.attr)
 
 
 def _reached_from_the_walk(
     trees: dict[str, ast.Module], functions: dict[tuple[str, str], ast.FunctionDef]
 ) -> set[tuple[str, str]]:
     """`_Walk`'s methods, and every function they reach by name, short of a walk start."""
-    pending = [key for key in functions if key[0] == "values" and key[1].startswith("_Walk.")]
+    pending = [key for key in functions if key[1].split(".")[0] in _WALK_CLASSES]
     seen = set(pending)
     while pending:
         key = pending.pop()
@@ -219,7 +317,7 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
         module, name = key
         function = functions[key]
         in_walk = name.startswith("_Walk.")
-        imported = {**_imported(trees[module]), **_imported(function)}
+        imported = {**_imported(trees[module], module), **_imported(function, module)}
         # A function named under another name in this body (`start = producer_paths`).
         aliases = {
             target.id: node.value.id
