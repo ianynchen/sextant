@@ -4,28 +4,28 @@ from collections.abc import Callable, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Any
 
-from sextant.application.resolve.value_index import ValueIndex, _Step, _Trail
+from sextant.application.resolve.value_index import Step, Trail, ValueIndex
 from sextant.application.resolve.value_walk.control_flow import (
-    _dominators,
-    _never_returns,
-    _on_every_exit,
-    _post_dominators,
-    _reaches_return,
+    dominators,
+    never_returns,
+    on_every_exit,
+    post_dominators,
+    reaches_return,
 )
-from sextant.application.resolve.value_walk.paths import Path, _combine
+from sextant.application.resolve.value_walk.paths import Path, combine
 from sextant.application.resolve.value_walk.terms import (
-    _END_OF_BODY,
-    _RAN,
-    _SEVERAL,
-    _SKIPPED,
-    _SPLIT,
-    _UNPROVEN,
-    _VALUE,
+    END_OF_BODY,
     NON_ENUMERABLE,
     PATH_CAP,
+    RAN,
+    SEVERAL,
+    SKIPPED,
+    SPLIT,
+    UNPROVEN,
+    VALUE,
     Counting,
-    _Event,
-    _Window,
+    Event,
+    Window,
 )
 
 
@@ -62,21 +62,21 @@ def split_sites(path: "Path") -> int:
 def inexact(path: "Path") -> bool:
     """Whether an answer on `path` is inexact by rule 9 (`_unsure`) — for a reader holding a
     path of its own, such as the forward chain walk's (`shapes.chains`)."""
-    return _unsure(path.trail)
+    return unsure(path.trail)
 
 
-def _split_count(trail: _Trail, counted_only: bool) -> int:
+def _split_count(trail: Trail, counted_only: bool) -> int:
     splits = len(
         {
             step.context
             for step in trail
-            if step.context[0] == _SPLIT and (not counted_only or step.context[3])
+            if step.context[0] == SPLIT and (not counted_only or step.context[3])
         }
     )
-    return splits + (2 if any(step.context[0] == _SEVERAL for step in trail) else 0)
+    return splits + (2 if any(step.context[0] == SEVERAL for step in trail) else 0)
 
 
-def _counted(method: str, outcomes: "tuple[_Window, ...]", counting: Counting) -> bool:
+def _counted(method: str, outcomes: "tuple[Window, ...]", counting: Counting) -> bool:
     """Whether a split in `method` whose sides are `outcomes` counts for the reader's row (the
     user's ruling of 2026-11-03, option A; review 3 re-review 2, C-1): where the reader states
     no parts (`counting` None), always; else where some outcome gathers a call that sets a part
@@ -92,7 +92,7 @@ def _counted(method: str, outcomes: "tuple[_Window, ...]", counting: Counting) -
     )
 
 
-def _unsure(path: _Trail) -> bool:
+def unsure(path: Trail) -> bool:
     """Whether an answer on `path` is inexact by rule 9 (`_Walk._window`).
 
     - **Two or more calls on branches anywhere on the PATH** (ruled by the user 2026-11-03,
@@ -108,12 +108,12 @@ def _unsure(path: _Trail) -> bool:
     several = unproven = False
     for step in path:
         kind = step.context[0]
-        if kind == _SPLIT:
+        if kind == SPLIT:
             if step.context[3]:
                 splits.add(step.context)
-        elif kind == _SEVERAL:
+        elif kind == SEVERAL:
             several = True
-        elif kind == _UNPROVEN:
+        elif kind == UNPROVEN:
             unproven = True
     return several_or_unproven(len(splits) + (2 if several else 0), unproven)
 
@@ -170,16 +170,16 @@ class Flow:
         what a RETURN use hands back; a reader whose use is always a call passes None."""
         if used_at is not None and ordinal > used_at:
             return False, True
-        chain = _post_dominators(self._index, method, ordinal)
+        chain = post_dominators(self._index, method, ordinal)
         # A call on the way that never returns (its body has no normal return) is a throw the
         # method's own facts cannot see (review 3, m2): no run gets past it.
         if used_at is not None:
             if chain is None or used_at not in chain:
                 return False, True
             passed = chain[: chain.index(used_at)]
-            return not any(_never_returns(self._index, method, at) for at in passed), True
-        returns = (bool(chain) or _reaches_return(self._index, method, ordinal)) and not any(
-            _never_returns(self._index, method, at) for at in chain or ()
+            return not any(never_returns(self._index, method, at) for at in passed), True
+        returns = (bool(chain) or reaches_return(self._index, method, ordinal)) and not any(
+            never_returns(self._index, method, at) for at in chain or ()
         )
         if in_body or held is None:
             return returns, True
@@ -192,7 +192,7 @@ class Flow:
         entries = self._index.returned_values.get(method, ())
         return bool(entries) and all(
             (entry.get("source") == key and entry.get("kind") != "parameter")
-            if kind == _VALUE
+            if kind == VALUE
             else (entry.get("kind") == "parameter" and entry.get("value") == key)
             for _, entry in entries
         )
@@ -203,10 +203,10 @@ class Flow:
         end of the body (`used_at` None), `on_every_exit`. Undecided where the facts do not
         compute the position, which is "not on every path"."""
         if used_at is None:
-            return lambda ordinal: _on_every_exit(self._index, method, ordinal)
+            return lambda ordinal: on_every_exit(self._index, method, ordinal)
         key = (method, used_at)
         if key not in self._chains:
-            self._chains[key] = _dominators(self._index, method, used_at)
+            self._chains[key] = dominators(self._index, method, used_at)
         chain = self._chains[key]
         return lambda ordinal: chain is not None and ordinal in chain
 
@@ -249,12 +249,12 @@ class Flow:
         self,
         method: str,
         held: tuple[str, int] | None,
-        events: "Sequence[_Event]",
+        events: "Sequence[Event]",
         used_at: int | None,
         in_body: bool,
         counting: Counting = None,
         width: int = 1,
-    ) -> "tuple[_Window, ...]":
+    ) -> "tuple[Window, ...]":
         """Every path through `events` — what happens to one value in `method` between its
         producer and its use at `used_at` (None: the end of the body), in run order, each event
         `(ordinal, outcomes, parent)` — as `(choices, gathered calls or the reason it ended)`.
@@ -285,13 +285,13 @@ class Flow:
             # proven (`reaches_use`, C-A), however surely it follows its parent.
             if parent is None or (used_at is not None and ordinal > used_at):
                 return False
-            chain = _post_dominators(self._index, method, parent)
+            chain = post_dominators(self._index, method, parent)
             return chain is not None and ordinal in chain
 
         splitting = {
             ordinal
             for ordinal, outcomes, parent in events
-            if ordinal != _END_OF_BODY
+            if ordinal != END_OF_BODY
             and outcomes != (((), ()),)
             and not always(ordinal)
             and not follows(parent, ordinal)
@@ -306,28 +306,28 @@ class Flow:
         # as skipped, so two paths differing only in a skip nothing reads are one.
         parents = {parent for _, _, parent in events if parent is not None}
         # Each path, with the events it did NOT run.
-        start: _Trail = (_Step((_SEVERAL,), _SEVERAL),) if several else ()
-        paths: list[tuple[_Trail, tuple[tuple[str, int], ...] | str, frozenset[int]]] = [
+        start: Trail = (Step((SEVERAL,), SEVERAL),) if several else ()
+        paths: list[tuple[Trail, tuple[tuple[str, int], ...] | str, frozenset[int]]] = [
             (start, (), frozenset())
         ]
         for ordinal, outcomes, parent in events:
-            skip: _Trail | None = None
+            skip: Trail | None = None
             if ordinal in splitting:
                 skip = ()
                 if not several:
                     ran_proven, skip_proven = self.reaches_use(
                         method, held, ordinal, used_at, in_body
                     )
-                    split = (_SPLIT, method, ordinal, ordinal in counted)
-                    ran: _Trail = (_Step(split, _RAN),)
+                    split = (SPLIT, method, ordinal, ordinal in counted)
+                    ran: Trail = (Step(split, RAN),)
                     if not ran_proven:
-                        ran += (_Step((_UNPROVEN, method, ordinal, used_at, _RAN), _UNPROVEN),)
+                        ran += (Step((UNPROVEN, method, ordinal, used_at, RAN), UNPROVEN),)
                     outcomes = tuple(((*ran, *more_steps), more) for more_steps, more in outcomes)
-                    skip = (_Step(split, _SKIPPED),)
+                    skip = (Step(split, SKIPPED),)
                     if not skip_proven:
-                        skip += (_Step((_UNPROVEN, method, ordinal, used_at, _SKIPPED), _UNPROVEN),)
+                        skip += (Step((UNPROVEN, method, ordinal, used_at, SKIPPED), UNPROVEN),)
             remembered = frozenset({ordinal}) if ordinal in parents else frozenset()
-            following: list[tuple[_Trail, tuple[tuple[str, int], ...] | str, frozenset[int]]] = []
+            following: list[tuple[Trail, tuple[tuple[str, int], ...] | str, frozenset[int]]] = []
             for steps, gathered, skipped in paths:
                 if isinstance(gathered, str):
                     following.append((steps, gathered, skipped))
@@ -336,12 +336,12 @@ class Flow:
                     following.append((steps, gathered, skipped | remembered))
                     continue
                 for more_steps, more in outcomes:
-                    merged = _combine(steps, more_steps)
+                    merged = combine(steps, more_steps)
                     if merged is not None:
                         following.append(
                             (merged, more if isinstance(more, str) else (*gathered, *more), skipped)
                         )
-                if skip is not None and (merged := _combine(steps, skip)) is not None:
+                if skip is not None and (merged := combine(steps, skip)) is not None:
                     following.append((merged, gathered, skipped | remembered))
             paths = list(dict.fromkeys(following))
             if len(paths) * width > PATH_CAP:

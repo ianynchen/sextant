@@ -1,13 +1,13 @@
 """Reads the class model the value index holds."""
 
-from sextant.application.resolve.value_index import _INIT, ValueIndex, _Trail, object_of
+from sextant.application.resolve.value_index import INIT, Trail, ValueIndex, object_of
 from sextant.application.resolve.value_walk.paths import Path
-from sextant.application.resolve.value_walk.rows import _named, defining_body, named_type
+from sextant.application.resolve.value_walk.rows import defining_body, named, named_type
 from sextant.application.resolve.value_walk.terms import CLASS_BODY
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 
-def _class_body_only(index: ValueIndex, written_ones: list[str]) -> bool:
+def class_body_only(index: ValueIndex, written_ones: list[str]) -> bool:
     """Whether every write of the attribute is made by its own class's body, so the object
     is found on the class, where Python runs `__get__` (review R2-2); an object an instance
     holds (`self.tool = Tool()`) is read as itself."""
@@ -25,7 +25,7 @@ def _class_body_only(index: ValueIndex, written_ones: list[str]) -> bool:
     return True
 
 
-def _own_kept(
+def own_kept(
     index: ValueIndex, symbol: str, own: frozenset[str]
 ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
     """`_own_writes`' writes of `symbol`, as their places in the index's parameter
@@ -36,13 +36,13 @@ def _own_kept(
     def on_own(by: str | None) -> bool:
         if by is not None and CLASS_BODY in by:
             return owner_of(bare_descriptor(by)) in looked_up
-        return _writes_on(index, by, own) is not None
+        return writes_on(index, by, own) is not None
 
     return (
         tuple(
             at
             for at, (by, _) in enumerate(index.writers.get(symbol, ()))
-            if _writes_on(index, by, own) is not None
+            if writes_on(index, by, own) is not None
         ),
         tuple(at for at, (by, _) in enumerate(index.constants.get(symbol, ())) if on_own(by)),
         tuple(at for at, (by, _) in enumerate(index.produced.get(symbol, ())) if on_own(by)),
@@ -95,12 +95,12 @@ def _constructor_of(index: ValueIndex, type_: str) -> str | None:
     if dispatch is None:
         return None
     for each in dispatch.lookup_order(type_):
-        if _INIT in dispatch.declared_names.get(each, ()):
+        if INIT in dispatch.declared_names.get(each, ()):
             return each
     return None
 
 
-def _writes_on(index: ValueIndex, writer: str | None, own: frozenset[str]) -> frozenset[str] | None:
+def writes_on(index: ValueIndex, writer: str | None, own: frozenset[str]) -> frozenset[str] | None:
     """The classes of `own` an object `writer` runs on can be: all of `own` where the
     writer is no method of an object (a class body, a module), and None where it is a
     method of a class none of whose objects is one of `own`."""
@@ -126,7 +126,7 @@ def _type_and_below(index: ValueIndex, type_: str) -> frozenset[str]:
     return found
 
 
-def _built_as(index: ValueIndex, path: _Trail, writer: str, classes: frozenset[str]) -> bool:
+def built_as(index: ValueIndex, path: Trail, writer: str, classes: frozenset[str]) -> bool:
     """Whether the object the parameter write of `writer` was made on, followed up the
     calls `path` crossed out through, can be of one of `classes`. A `special` call with no
     receiver in the facts (`super().__init__(...)`, a JVM `super(...)` or private call on
@@ -143,7 +143,7 @@ def _built_as(index: ValueIndex, path: _Trail, writer: str, classes: frozenset[s
         row = None if call is None else index.sites.get(call)
         if call is None or row is None:
             return True
-        if row["name"] == _INIT and object_of(row) is not None:
+        if row["name"] == INIT and object_of(row) is not None:
             owner = row.get("owner")
             if owner is None:
                 return True
@@ -206,7 +206,7 @@ def _namespace(index: ValueIndex, symbol: str) -> tuple[tuple[str, ...], bool]:
     return found
 
 
-def _bound_functions(index: ValueIndex, symbol: str) -> tuple[str, ...]:
+def bound_functions(index: ValueIndex, symbol: str) -> tuple[str, ...]:
     """The functions a read of `symbol` that nothing writes names: the `def` the name binds
     on its class and, on each subtype, the first class of its lookup order that defines it
     (an object read as the class may be any subtype, so a handler runs the override, as a
@@ -217,7 +217,7 @@ def _bound_functions(index: ValueIndex, symbol: str) -> tuple[str, ...]:
     bare = bare_descriptor(symbol)
     found = index.named_functions
     dispatch = index.dispatch
-    owner, name = _named(bare)
+    owner, name = named(bare)
     if (
         dispatch is None
         or dispatch.lookup != "c3"
@@ -247,7 +247,7 @@ def _named_type(index: ValueIndex, symbol: str) -> str | None:
     return named_type(symbol, index.dispatch)
 
 
-def _own_object(index: ValueIndex, symbol: str, reader: str) -> frozenset[str] | None:
+def own_object(index: ValueIndex, symbol: str, reader: str) -> frozenset[str] | None:
     """The classes the object a read of `symbol` in the method `reader` is made on can
     be, where the read is of the reading method's own object (`self.f`, `this.f`: a field
     of an instance of the reading method's own class): that class and each subtype that
@@ -296,7 +296,7 @@ def _own_classes(index: ValueIndex, reader: str) -> frozenset[str] | None:
     below = _type_and_below(index, owner)
     # A constructor runs below its class through every `super().__init__(...)`, and an
     # override that calls its parent's method runs that method too.
-    if name == _INIT or name in index.super_called:
+    if name == INIT or name in index.super_called:
         return below
     member = bare[len(owner) :]
     return frozenset(type_ for type_ in below if _runs(index, type_, owner, member))

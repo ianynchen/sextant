@@ -109,7 +109,7 @@ _STARTS_A_WALK = frozenset(
         "resolve_positions",
         "resolve_positions_on_paths",
         "resolve_site",
-        "_Walk",
+        "Walk",
     }
 )
 
@@ -120,7 +120,7 @@ _NOT_A_CACHE = {
     "_pending_in": "the innermost call each pending position was entered under: the same guard",
     "_open": "the pending positions a result below answered `cycle` about",
     "_entered": "the positions each compute in progress entered: a stack, like `_deps`",
-    "_reads": "what an object walk read of its asker's frames, kept with its answer",
+    "reads": "what an object walk read of its asker's frames, kept with its answer",
     "_own_reads": (
         "the own-object reads a walk made, a record the resolve's next walk is built from "
         "(`values._read_together`)"
@@ -149,7 +149,7 @@ _READS_NOTHING_A_ROUND_CHANGES = frozenset(
 )
 
 # What a binding round changes, as the index names it, and the walk's way of recording a read.
-_ROUND_CHANGES = frozenset({"callers", "callees", "called_at", "reached", "_depends", "_depended"})
+_ROUND_CHANGES = frozenset({"callers", "callees", "called_at", "reached", "depends", "depended"})
 
 # Each part of the call index a binding round changes, and the read kind a walk records for it
 # (`values.READ_*`).
@@ -354,7 +354,7 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
     function taking a read stack passes the asker's stack on."""
     trees = _trees()
     functions = _functions(trees)
-    walk_init = functions[("value_walk.core", "_Walk.__init__")]
+    walk_init = functions[("value_walk.core", "Walk.__init__")]
     walk_classes = _walk_classes(trees)
     missing = []
     for key in sorted(_reached_from_the_walk(trees, functions)):
@@ -560,7 +560,7 @@ def _recorded(function: ast.FunctionDef) -> Counter[str]:
         if (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "_depends"
+            and node.func.attr == "depends"
             and node.args
             and isinstance(node.args[0], ast.Tuple)
             and node.args[0].elts

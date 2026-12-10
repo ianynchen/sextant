@@ -85,7 +85,7 @@ def count_computes(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
     """Count every position compute (`_Walk._guarded`); raise past the ceiling so a walk that
     explodes fails in seconds."""
     seen = [0]
-    guarded = core._Walk._guarded
+    guarded = core.Walk._guarded
 
     def counted(self, position, trail, frames):  # type: ignore[no-untyped-def]
         seen[0] += 1
@@ -93,7 +93,7 @@ def count_computes(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
             raise AssertionError(f"walk exceeded {_CEILING} computes")
         return guarded(self, position, trail, frames)
 
-    monkeypatch.setattr(core._Walk, "_guarded", counted)
+    monkeypatch.setattr(core.Walk, "_guarded", counted)
     return lambda: seen[0]
 
 
@@ -184,8 +184,8 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
     monkeypatch.setattr(core, "WALK_BUDGET", 5)
     edges = {"A": ["x1", "P"], "B": ["P"], "P": ["y1", "y2", "S"]}
 
-    def fresh() -> core._Walk:
-        walk = core._Walk(
+    def fresh() -> core.Walk:
+        walk = core.Walk(
             ValueIndex(
                 sites={},
                 receivers={},
@@ -205,7 +205,7 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
         def compute(position, trail, frames):  # type: ignore[no-untyped-def]
             found = []
             for child in edges.get(position[1], []):
-                found.extend(walk._resolve((terms._SLOT, child, 0, 0), (), ()))
+                found.extend(walk.resolve((terms.SLOT, child, 0, 0), (), ()))
             if position[1] == "S":
                 found.append(((), Answer(kind="literal", value="S")))
             return tuple(found)
@@ -213,9 +213,9 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
         walk._compute = compute  # type: ignore[method-assign]
         return walk
 
-    def ask(walk: core._Walk, root: str) -> list[str]:
-        walk._computes = 0
-        return [a.value or a.reason for _, a in walk._resolve((terms._SLOT, root, 0, 0), (), ())]
+    def ask(walk: core.Walk, root: str) -> list[str]:
+        walk.computes = 0
+        return [a.value or a.reason for _, a in walk.resolve((terms.SLOT, root, 0, 0), (), ())]
 
     alone = ask(fresh(), "B")
     shared = fresh()
@@ -289,7 +289,7 @@ def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
     the same walk reaches `h5`."""
     monkeypatch.setattr(core, "DEPTH_CAP", 3)
     following = {f"h{k}": f"h{k + 1}" for k in range(5)}
-    walk = core._Walk(
+    walk = core.Walk(
         ValueIndex(
             sites={},
             receivers={},
@@ -309,12 +309,12 @@ def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
     def window(method, held, after, used_at, in_body=False):  # type: ignore[no-untyped-def]
         if method not in following:
             return (((), ()),)
-        return walk._entered_window(following[method], 0)
+        return walk.entered_window(following[method], 0)
 
-    walk.windows._window = window  # type: ignore[method-assign]
-    assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
+    walk.windows.window = window  # type: ignore[method-assign]
+    assert walk.entered_window("h0", 0) == (((), "non_enumerable"),)
     assert not walk._windows.held
-    assert walk._entered_window("h3", 0) == (((), ()),)
+    assert walk.entered_window("h3", 0) == (((), ()),)
 
 
 def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
@@ -325,7 +325,7 @@ def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
     monkeypatch.setattr(core, "DEPTH_CAP", 12)
     monkeypatch.setattr(core, "WALK_BUDGET", 50)
     following = {f"h{k}": f"h{k + 1}" for k in range(30)}
-    walk = core._Walk(
+    walk = core.Walk(
         ValueIndex(
             sites={},
             receivers={},
@@ -349,11 +349,11 @@ def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
             return (((), ()),)
         return tuple(
             dict.fromkeys(
-                found for _ in range(2) for found in walk._entered_window(following[method], 0)
+                found for _ in range(2) for found in walk.entered_window(following[method], 0)
             )
         )
 
-    walk.windows._window = window  # type: ignore[method-assign]
-    walk._computes = 0
-    assert walk._entered_window("h0", 0) == (((), "non_enumerable"),)
+    walk.windows.window = window  # type: ignore[method-assign]
+    walk.computes = 0
+    assert walk.entered_window("h0", 0) == (((), "non_enumerable"),)
     assert read[0] <= core.WALK_BUDGET

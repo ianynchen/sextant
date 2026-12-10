@@ -6,12 +6,12 @@ from typing import Any, NamedTuple
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.value_index import _GUARDS, _INIT
-from sextant.application.resolve.value_walk.guards import _covers, _guards
+from sextant.application.resolve.value_index import GUARDS, INIT
+from sextant.application.resolve.value_walk.guards import _guards, covers
 from sextant.application.resolve.value_walk.index_tables import (
-    _record_hand_offs,
-    _record_store,
-    _Shapes,
+    Shapes,
+    record_hand_offs,
+    record_store,
 )
 from sextant.application.resolve.value_walk.terms import CLASS_BODY
 from sextant.application.resolve.written_types import implementations, written_parameter_types
@@ -27,7 +27,7 @@ class CallSites(NamedTuple):
     calls: list[dict[str, Any]]
 
 
-def read_call_sites(workspace: Workspace, shapes: _Shapes) -> CallSites:
+def read_call_sites(workspace: Workspace, shapes: Shapes) -> CallSites:
     """Each call site by `(method, ordinal)`, the calls made on each value and parameter, and
     the hand-offs each records in `shapes`."""
     sites: dict[tuple[str, int], Mapping[str, Any]] = {}
@@ -48,7 +48,7 @@ def read_call_sites(workspace: Workspace, shapes: _Shapes) -> CallSites:
             parameter_receivers.setdefault(
                 (method, int(str(row["receiver_parameter"]))), []
             ).append(ordinal)
-        _record_hand_offs(row, method, ordinal, shapes)
+        record_hand_offs(row, method, ordinal, shapes)
     return CallSites(sites, receivers, parameter_receivers, calls)
 
 
@@ -219,8 +219,8 @@ def read_method_returns(
         entry = None if text is None else json.loads(str(text))
         if not isinstance(entry, dict):
             continue
-        if row.get(_GUARDS) is not None:
-            entry = {**entry, _GUARDS: str(row[_GUARDS])}
+        if row.get(GUARDS) is not None:
+            entry = {**entry, GUARDS: str(row[GUARDS])}
         method = str(row["method"])
         returned_values[method] = returned_values.get(method, ()) + (
             (int(str(row["ordinal"])), entry),
@@ -280,13 +280,13 @@ def read_field_writes(workspace: Workspace, by_name: bool) -> FieldWrites:
     init_tests: dict[tuple[str, str | None], list[tuple[tuple[str, bool], ...]]] = {}
     parameter_tests: dict[tuple[str, str, int], set[str | None]] = {}
     for row in workspace.query("field_writes"):
-        _record_store(row, stored, stored_parameters)
+        record_store(row, stored, stored_parameters)
         if (
             row.get("from_parameter") is not None
             and row.get("written_by") is not None
             and row["field"] is not None
         ):
-            under = row.get(_GUARDS)
+            under = row.get(GUARDS)
             parameter_tests.setdefault(
                 (str(row["field"]), str(row["written_by"]), int(str(row["from_parameter"]))), set()
             ).add(None if under is None else str(under))
@@ -294,14 +294,14 @@ def read_field_writes(workspace: Workspace, by_name: bool) -> FieldWrites:
         if (
             writer is not None
             and row["field"] is not None
-            and method_name(bare_descriptor(str(writer))) == _INIT
+            and method_name(bare_descriptor(str(writer))) == INIT
         ):
             key = (bare_descriptor(str(row["field"])), owner_of(bare_descriptor(str(writer))))
-            if row.get(_GUARDS) is None:
+            if row.get(GUARDS) is None:
                 init_writes.add(key)
             else:
                 init_tests.setdefault(key, []).append(
-                    tuple((str(g["test"]), bool(g["holds"])) for g in _guards(str(row[_GUARDS])))
+                    tuple((str(g["test"]), bool(g["holds"])) for g in _guards(str(row[GUARDS])))
                 )
         if row.get("replaceable") and row["field"] is not None:
             replaceable.add(str(row["field"]))
@@ -325,8 +325,8 @@ def read_field_writes(workspace: Workspace, by_name: bool) -> FieldWrites:
         entry = json.loads(str(written)) if isinstance(written, str) else written
         if not isinstance(entry, dict):
             continue
-        if row.get(_GUARDS) is not None:
-            entry = {**entry, _GUARDS: str(row[_GUARDS])}
+        if row.get(GUARDS) is not None:
+            entry = {**entry, GUARDS: str(row[GUARDS])}
         # **A `source` makes the entry a value of the WRITER's frame**, which is the one
         # thing that separates the two maps: a constant is a value anywhere, a call's result
         # is a value id that only the method that produced it can resolve. A write naming no
@@ -340,7 +340,7 @@ def read_field_writes(workspace: Workspace, by_name: bool) -> FieldWrites:
                 (None if writer is None else str(writer), entry)
             )
     # A constructor that writes a name in both arms of one test writes it on every object.
-    init_writes.update(key for key, tests in init_tests.items() if _covers(tests))
+    init_writes.update(key for key, tests in init_tests.items() if covers(tests))
     return FieldWrites(
         constants,
         produced,

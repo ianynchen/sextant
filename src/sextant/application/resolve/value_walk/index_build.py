@@ -32,28 +32,28 @@ from sextant.application.resolve.value_walk.index_reads import (
     read_value_edges,
 )
 from sextant.application.resolve.value_walk.index_tables import (
-    _changed_lists,
+    Shapes,
     _class_receivers,
-    _descriptor_tables,
-    _hands_on,
-    _named_functions,
-    _Shapes,
-    _stated_hands,
     bind_by_name,
     bind_captures,
+    changed_lists,
+    descriptor_tables,
+    hands_on,
+    named_functions,
+    stated_hands,
 )
-from sextant.application.resolve.value_walk.paths import _unresolved
+from sextant.application.resolve.value_walk.paths import unresolved
 from sextant.application.resolve.value_walk.rows import defining_body
 from sextant.application.resolve.value_walk.terms import (
-    _ENVIRONMENT_READ,
-    _INHERITED_FORMS,
-    _RETURNS_NEW,
+    ENVIRONMENT_READ,
+    INHERITED_FORMS,
     KEY_READ,
     NOT_READABLE,
+    RETURNS_NEW,
 )
 from sextant.application.resolve.written_types import (
-    _class_parameters,
-    _generic_bases,
+    class_parameters,
+    generic_bases,
 )
 from sextant.domain.symbols import bare_descriptor
 
@@ -139,7 +139,7 @@ def value_index(
     parameter receives (`ValueIndex.injected`). None, no parameter is container-filled.
     `returns_arguments` is the catalogs' (`Catalog.returns_arguments`): the library calls
     that hand back one of their arguments (`ValueIndex.stated_returns`)."""
-    shapes = _Shapes(not_hand_offs=frozenset(not_hand_offs))
+    shapes = Shapes(not_hand_offs=frozenset(not_hand_offs))
     call_sites = read_call_sites(workspace, shapes)
     sites, calls = call_sites.sites, call_sites.calls
     dispatch = workspace.once(dispatch_of)
@@ -216,17 +216,17 @@ def value_index(
         ),
         declared_returns={key: value for key, value in declared.declared_returns.items() if value},
         declared_fields={key: value for key, value in declared_fields.items() if value},
-        class_parameters=_class_parameters(workspace) if by_name else {},
+        class_parameters=class_parameters(workspace) if by_name else {},
         declared_parameters=declared.declared_parameters,
-        generic_bases=_generic_bases(workspace) if by_name else {},
+        generic_bases=generic_bases(workspace) if by_name else {},
         parameter_values={
             key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
             for key, values in declared.evaluated.items()
         },
         yielded_values=yielded_values,
-        named_functions=_named_functions(dispatch) if by_name else {},
+        named_functions=named_functions(dispatch) if by_name else {},
         recipes=recipe_calls(bean_models),
-        **(_descriptor_tables(workspace) if by_name else {}),
+        **(descriptor_tables(workspace) if by_name else {}),
     )
 
 
@@ -238,7 +238,7 @@ def _fact_tables(
     writes: FieldWrites,
     call_edges: CallEdges,
     class_receivers: frozenset[tuple[str, int]],
-    shapes: _Shapes,
+    shapes: Shapes,
     returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]],
     returning: set[str],
     static_fields: frozenset[str],
@@ -295,9 +295,9 @@ def _fact_tables(
         "parameter_types": parameter_types,
         "unread_receivers": {key: tuple(value) for key, value in shapes.unread_receivers.items()},
         "captured_as": shapes.captured_as,
-        "hands_on": _hands_on(sites, returned_values),
+        "hands_on": hands_on(sites, returned_values),
         "changed_lists": (
-            _changed_lists(
+            changed_lists(
                 sites, constants, callees, call_parameters, class_receivers, instance_methods
             )
             if by_name
@@ -315,7 +315,7 @@ def _catalog_tables(
     bean_models: Mapping[str, Mapping[str, Any]] | None,
     value_annotations: Sequence[str],
     returns_arguments: Sequence[Mapping[str, Any]],
-    shapes: _Shapes,
+    shapes: Shapes,
     dispatch: Dispatch,
     calls: list[dict[str, Any]],
     by_name: bool,
@@ -331,7 +331,7 @@ def _catalog_tables(
             (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))
             for e in hand_off_effects
         ),
-        "stated_hands": _stated_hands(workspace, hand_off_effects, shapes.lambda_types),
+        "stated_hands": stated_hands(workspace, hand_off_effects, shapes.lambda_types),
         "injected": (
             {}
             if bean_models is None
@@ -351,15 +351,15 @@ def _catalog_tables(
         "stated_returns": {
             (str(entry["owner"]), str(entry["method"])): (str(entry["form"]), int(entry["arg"]))
             for entry in returns_arguments
-            if entry["form"] not in (_ENVIRONMENT_READ, KEY_READ, CONFIG_MODEL_FORM)
+            if entry["form"] not in (ENVIRONMENT_READ, KEY_READ, CONFIG_MODEL_FORM)
         },
         "stated_names": frozenset(
-            str(entry["method"]) for entry in returns_arguments if entry["form"] in _INHERITED_FORMS
+            str(entry["method"]) for entry in returns_arguments if entry["form"] in INHERITED_FORMS
         ),
         "stated_new": {
             (str(entry["owner"]), str(entry["method"])): str(entry["new"])
             for entry in returns_arguments
-            if entry["form"] == _RETURNS_NEW
+            if entry["form"] == RETURNS_NEW
         },
         "stated_unwritten": {
             (str(entry["owner"]), str(entry["method"])): str(entry["unwritten"])
@@ -374,7 +374,7 @@ def _catalog_tables(
         "environment_reads": {
             (str(entry["owner"]), str(entry["method"])): (entry["arg"], entry.get("default"))
             for entry in returns_arguments
-            if entry["form"] == _ENVIRONMENT_READ
+            if entry["form"] == ENVIRONMENT_READ
         },
         "key_reads": frozenset(
             str(entry["owner"]) for entry in returns_arguments if entry["form"] == KEY_READ
@@ -385,7 +385,7 @@ def _catalog_tables(
             if model is None or not by_name
             else {
                 field: (
-                    _unresolved(NOT_READABLE)
+                    unresolved(NOT_READABLE)
                     if expression is None
                     else Answer(kind=EXPRESSION, value=expression)
                 )

@@ -12,12 +12,12 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch
 from sextant.application.resolve.value_index import (
-    _INIT,
-    _UNPACKED_MAPPING,
-    _UNPACKED_SEQUENCE,
+    INIT,
     LITERAL,
     SYMBOL,
     UNFILLED,
+    UNPACKED_MAPPING,
+    UNPACKED_SEQUENCE,
     UNRESOLVED,
     Answer,
     ValueIndex,
@@ -47,12 +47,12 @@ _UNION = "typing/Union#"
 _ANY = "typing/Any#"
 _NONE = "builtins/None#"
 # A return written `Self` (D00 §5a): the class the call was made through.
-_SELF = "Self"
+SELF = "Self"
 # A type argument left open where the overloads Option A reads differ on it (`_agreed`): it
 # names no class, as a type variable nothing fills does.
 _OPEN = "?"
 # A descriptor's method (`_plain_attribute`).
-_GET = "__get__"
+GET = "__get__"
 
 
 def implementations[R: Mapping[str, Any]](rows: Sequence[R]) -> list[R]:
@@ -134,7 +134,7 @@ def _stubs_union(stubs: Sequence[Mapping[str, Any]], name: Any) -> Mapping[str, 
     return {"symbol": _UNION, "arguments": list(members.values()), "nullable": nullable}
 
 
-def _class_parameters(workspace: Workspace) -> dict[str, tuple[str, ...]]:
+def class_parameters(workspace: Workspace) -> dict[str, tuple[str, ...]]:
     """Each class's type parameters by name, in order, by bare class symbol: a module class's,
     and a library class's its type header writes (U1)."""
     found: dict[str, tuple[str, ...]] = {}
@@ -147,7 +147,7 @@ def _class_parameters(workspace: Workspace) -> dict[str, tuple[str, ...]]:
     return found
 
 
-def _generic_bases(workspace: Workspace) -> dict[str, tuple[Mapping[str, Any], ...]]:
+def generic_bases(workspace: Workspace) -> dict[str, tuple[Mapping[str, Any], ...]]:
     """Each class's written parents that carry type arguments, by bare class symbol: a module
     class's, and a library class's its type header writes (U1)."""
     found: dict[str, tuple[Mapping[str, Any], ...]] = {}
@@ -164,7 +164,7 @@ def _generic_bases(workspace: Workspace) -> dict[str, tuple[Mapping[str, Any], .
     return found
 
 
-def _substituted(
+def substituted(
     written: Mapping[str, Any], mapping: Mapping[str, Mapping[str, Any]]
 ) -> Mapping[str, Any]:
     """`written` with each type variable in it, at its top or in its type arguments (a
@@ -176,7 +176,7 @@ def _substituted(
     held = written.get("arguments")
     if not held:
         return written
-    filled = [_substituted(m, mapping) if isinstance(m, Mapping) else m for m in held]
+    filled = [substituted(m, mapping) if isinstance(m, Mapping) else m for m in held]
     # The same reference where nothing changed: `declared_classes_of` keeps its answer by it.
     if all(new is old for new, old in zip(filled, held, strict=True)):
         return written
@@ -184,7 +184,7 @@ def _substituted(
 
 
 # What `await` runs on its operand (`_awaitable`).
-_AWAIT = "__await__"
+AWAIT = "__await__"
 # The module of Python's builtin classes (`builtins/int#`).
 _BUILTINS = "builtins"
 
@@ -227,7 +227,7 @@ def _agreed(written: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     for position in zip(*lists, strict=True):
         first = position[0]
         symbols = {one.get("symbol") for one in position}
-        if all(_same_type(one, first) for one in position):
+        if all(same_type(one, first) for one in position):
             agreed.append(first)
         elif len(symbols) == 1 and is_type_descriptor(str(first.get("symbol"))):
             agreed.append({"symbol": first.get("symbol"), "arguments": _agreed(position)})
@@ -236,17 +236,17 @@ def _agreed(written: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     return agreed
 
 
-def _same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+def same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
     """Whether two written types name the same type, type arguments and all."""
     if one.get("symbol") != other.get("symbol"):
         return False
     first, second = one.get("arguments") or [], other.get("arguments") or []
     return len(first) == len(second) and all(
-        _same_type(a, b) for a, b in zip(first, second, strict=True)
+        same_type(a, b) for a, b in zip(first, second, strict=True)
     )
 
 
-def _argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any]) -> TypeRef | None:
+def argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any]) -> TypeRef | None:
     """The type of an argument of a call in `method` as it is written there, for filling the
     callee's own type variables (`_solved`): an object constructed (`Session()`, also
     the static call that names another file's class, read as the construction it is); a
@@ -267,7 +267,7 @@ def _argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any]
         row = index.sites.get((method, min(made))) if made else None
         if (
             row is not None
-            and row["name"] == _INIT
+            and row["name"] == INIT
             and row.get("invoke_kind") == "special"
             and row.get("owner") is not None
         ):
@@ -281,7 +281,7 @@ def _argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any]
     if kind == "array" and isinstance(symbol, str):
         held = {
             None if typed is None or typed.arguments else typed.symbol
-            for typed in (_argument_type(index, method, e) for e in argument.get("elements") or [])
+            for typed in (argument_type(index, method, e) for e in argument.get("elements") or [])
         }
         if len(held) == 1 and None not in held:
             return TypeRef(symbol=symbol, arguments=[TypeRef(symbol=str(held.pop()))])
@@ -297,12 +297,12 @@ def declared_classes_of(
     held = index.declared_memo.get(id(written))
     if held is not None and held[0] is written:
         return held[1]
-    found = _declared_classes(written, index.dispatch)
+    found = declared_classes(written, index.dispatch)
     index.declared_memo[id(written)] = (written, found)
     return found
 
 
-def _declared_classes(
+def declared_classes(
     written: Mapping[str, Any], dispatch: Dispatch | None
 ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
     """The classes a declared type reference (`TypeRef`, as a fact writes it) names: itself,
@@ -387,7 +387,7 @@ def _narrower(
     return written
 
 
-def _admits_no_none(index: ValueIndex, callee: str) -> bool:
+def admits_no_none(index: ValueIndex, callee: str) -> bool:
     """Whether `callee` writes a return type that holds no `None` (not `X | None`)."""
     written = index.declared_returns.get(bare_descriptor(callee))
     # The scanner writes `X | None` and `Optional[X]` as `X` marked `nullable`.
@@ -401,7 +401,7 @@ def _admits_no_none(index: ValueIndex, callee: str) -> bool:
     return _NONE not in members
 
 
-def _solved(
+def solved(
     index: ValueIndex, written: Mapping[str, Any], row: Mapping[str, Any], callee: str
 ) -> Mapping[str, Any]:
     """`written`, the return `callee` declares, with the function's own type variables
@@ -419,7 +419,7 @@ def _solved(
     for position, slot in enumerate(parameter_slots(arguments, parameters)):
         declared = index.declared_parameters.get((callee, position))
         typed = (
-            None if slot == UNFILLED else _argument_type(index, str(row["caller"]), arguments[slot])
+            None if slot == UNFILLED else argument_type(index, str(row["caller"]), arguments[slot])
         )
         if declared is not None and typed is not None:
             written_parameters.append(TypeRef.model_validate(declared))
@@ -429,7 +429,7 @@ def _solved(
     )
     if not solved:
         return written
-    return _substituted(
+    return substituted(
         written, {name: typed.model_dump(exclude_none=True) for name, typed in solved.items()}
     )
 
@@ -450,13 +450,13 @@ def _as_base(index: ValueIndex, actual: TypeRef, base: str) -> TypeRef | None:
         name: typed.model_dump(exclude_none=True)
         for name, typed in zip(own_parameters, actual.arguments, strict=True)
     }
-    filled = [_substituted(through[p], own) if p in through else None for p in parameters]
+    filled = [substituted(through[p], own) if p in through else None for p in parameters]
     if any(f is None for f in filled):
         return None
     return TypeRef(symbol=base, arguments=[TypeRef.model_validate(f) for f in filled])
 
 
-def _mapped(
+def mapped(
     index: ValueIndex,
     written: Mapping[str, Any],
     owner: str,
@@ -469,23 +469,23 @@ def _mapped(
     Client]` gives `dict`'s `_VT` `Client`, by position as `_mapping` gives a parent's, the
     first ones where fewer are written). None where two parents give one variable two
     types: no one answer."""
-    own: dict[str, Mapping[str, Any]] = {_SELF: {"symbol": owner}}
+    own: dict[str, Mapping[str, Any]] = {SELF: {"symbol": owner}}
     given = {
         name: _parsed(text)
         for name, text in zip(index.class_parameters.get(owner, ()), arguments, strict=False)
     }
     if declaring is None or declaring == owner:
-        return _substituted(written, {**given, **own})
+        return substituted(written, {**given, **own})
     mappings = _mapping(index, owner)
     if mappings is None:
         return None
     through = {
-        name: _substituted(held, given) for name, held in (mappings.get(declaring) or {}).items()
+        name: substituted(held, given) for name, held in (mappings.get(declaring) or {}).items()
     }
-    return _substituted(written, {**through, **own})
+    return substituted(written, {**through, **own})
 
 
-def _overload(
+def overload(
     index: ValueIndex, listed: tuple[str, str], row: Mapping[str, Any]
 ) -> Mapping[str, Any] | None:
     """What a library method written as overloads returns at this call: the overloads the
@@ -501,9 +501,7 @@ def _overload(
         for one in row.get("arguments") or []
         if isinstance(one, Mapping)
     ]
-    unpacked = any(
-        argument.keyword in (_UNPACKED_SEQUENCE, _UNPACKED_MAPPING) for argument in given
-    )
+    unpacked = any(argument.keyword in (UNPACKED_SEQUENCE, UNPACKED_MAPPING) for argument in given)
     matches: list[tuple[list[bool | None], Mapping[str, Any] | None]] = []
     for parameters, returns in index.header_overloads.get(listed, ()):
         if unpacked:
@@ -526,7 +524,7 @@ def _overload(
     if not matches:
         return None
     if all(fit is True for fit in matches[0][0]) or all(
-        _same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
+        same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
     ):
         return matches[0][1]
     return _one_class(index, [returns for _, returns in matches], bool(row.get("awaited")))
@@ -577,8 +575,8 @@ def _awaitable(index: ValueIndex, owner: str) -> bool | None:
         return None
     return any(
         type_ in AWAITABLES
-        or (type_, _AWAIT) in index.header_methods
-        or _AWAIT in dispatch.declared_names.get(type_, ())
+        or (type_, AWAIT) in index.header_methods
+        or AWAIT in dispatch.declared_names.get(type_, ())
         for type_ in order
     )
 
@@ -601,7 +599,7 @@ def _mapping(index: ValueIndex, owner: str) -> dict[str, dict[str, Mapping[str, 
             parent = bare_descriptor(str(base.get("symbol")))
             parameters = index.class_parameters.get(parent, ())
             arguments = [
-                _substituted(a, found[current])
+                substituted(a, found[current])
                 for a in base.get("arguments") or []
                 if isinstance(a, Mapping)
             ]
@@ -618,7 +616,7 @@ def _mapping(index: ValueIndex, owner: str) -> dict[str, dict[str, Mapping[str, 
     return memo[owner]
 
 
-def _descriptor_of(index: ValueIndex, held: str) -> tuple[Mapping[str, Any] | None, bool] | None:
+def descriptor_of(index: ValueIndex, held: str) -> tuple[Mapping[str, Any] | None, bool] | None:
     """The `__get__` of `held`'s nearest ancestor declaring one (`held` first), None where
     none does."""
     dispatch = index.dispatch
@@ -637,7 +635,7 @@ def _descriptor_of(index: ValueIndex, held: str) -> tuple[Mapping[str, Any] | No
     return None
 
 
-def _plain_attribute(index: ValueIndex, declared: str) -> bool:
+def plain_attribute(index: ValueIndex, declared: str) -> bool:
     """Whether reading an attribute declared `declared` gives a `declared`, by the
     scanner's rule on a direct read (`calls._is_descriptor`): every type of its lookup
     order, placed through the type headers, had what it declares read (a class of the
@@ -652,7 +650,7 @@ def _plain_attribute(index: ValueIndex, declared: str) -> bool:
         return False
     return all(
         (type_ in dispatch.scanned or type_ in index.header_bodies)
-        and _GET not in dispatch.declared_names.get(type_, ())
-        and (type_, _GET) not in index.header_methods
+        and GET not in dispatch.declared_names.get(type_, ())
+        and (type_, GET) not in index.header_methods
         for type_ in order
     )

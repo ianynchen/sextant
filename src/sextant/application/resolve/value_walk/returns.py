@@ -10,39 +10,39 @@ from sextant.application.resolve.value_index import (
     SYMBOL,
     UNRESOLVED,
     Answer,
+    Reached,
+    Step,
+    Trail,
     ValueIndex,
-    _Reached,
-    _Step,
-    _Trail,
 )
-from sextant.application.resolve.value_walk.paths import _an_arm_of_a_write, _combine, _unresolved
-from sextant.application.resolve.value_walk.rows import _named, called_function
+from sextant.application.resolve.value_walk.paths import an_arm_of_a_write, combine, unresolved
+from sextant.application.resolve.value_walk.rows import called_function, named
 from sextant.application.resolve.value_walk.terms import (
-    _ANEXT,
-    _CALL,
-    _PASSED,
-    _RESULT_CALLS,
-    _RETURN_OF,
-    _SLOT,
+    ANEXT,
+    CALL,
     EXTERNAL,
     NOT_READABLE,
+    PASSED,
     READ_CALLEES,
     RECEIVER,
-    _Frames,
+    RESULT_CALLS,
+    RETURN_OF,
+    SLOT,
+    Frames,
 )
 from sextant.application.resolve.written_types import (
-    _AWAIT,
-    _SELF,
-    _admits_no_none,
+    AWAIT,
+    SELF,
     _awaitable,
-    _mapped,
     _narrower,
-    _overload,
-    _same_type,
-    _solved,
-    _substituted,
+    admits_no_none,
     bound_owner,
     declared_classes_of,
+    mapped,
+    overload,
+    same_type,
+    solved,
+    substituted,
 )
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import bare_descriptor, method_descriptor, method_name, owner_of
@@ -55,7 +55,7 @@ from sextant.domain.type_solving import (
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class Returns:
@@ -63,17 +63,17 @@ class Returns:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
 
-    def _runs_coroutines(self, site: tuple[str, int]) -> bool:
+    def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""
-        self._walk._depends((READ_CALLEES, site))
+        self._walk.depends((READ_CALLEES, site))
         callees = self._index.callees.get(site, ())
         return bool(callees) and all(callee in self._index.coroutines for callee in callees)
 
-    def _awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
+    def awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
         """What `await` gives on `answer`, from written signatures only (U8): what the
         class's `__await__`, found through its lookup order and headers, writes its
         `Generator` to return (`typing.Awaitable[X]`'s and `Coroutine[..., X]`'s is their
@@ -86,18 +86,18 @@ class Returns:
             return (answer,)
         if _awaitable(self._index, owner) is not True:
             return (answer,)
-        return self._declared_answers(
-            {**row, "name": _AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
-        ) or (_unresolved(NOT_READABLE),)
+        return self.declared_answers(
+            {**row, "name": AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
+        ) or (unresolved(NOT_READABLE),)
 
-    def _bound_returns(
+    def bound_returns(
         self,
         site: tuple[str, int],
         row: Mapping[str, Any],
         value: int,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """What a call with no owner in its facts hands back (spec 2026-11-06 §3b): its
         receiver, read on this path, names the type whose method runs (`bound_owner`); the
         answer is that method's returns, read in its frame, on the receiver's own path — so
@@ -109,35 +109,35 @@ class Returns:
         the scanned code, and `not_readable` where it did not."""
         method, ordinal = site
         dispatch = self._index.dispatch
-        reached: list[_Reached] = []
-        for path, answer in self._walk._resolve((_SLOT, method, ordinal, RECEIVER), trail, frames):
+        reached: list[Reached] = []
+        for path, answer in self._walk.resolve((SLOT, method, ordinal, RECEIVER), trail, frames):
             # **Calling a function value runs that function** (ruling R29): the call returns
             # what its body returns, read in its frame — a decorator factory's inner
             # `decorator(endpoint)` hands back the function it was applied to. The body is the
             # one `call_edges` bound this call to, named by the value.
-            function = called_function(answer) if row["name"] == _CALL else None
+            function = called_function(answer) if row["name"] == CALL else None
             bodies = [
                 callee
-                for callee in self._walk._depended(site)
+                for callee in self._walk.depended(site)
                 if function is not None and bare_descriptor(callee) == function
             ]
             if bodies:
                 entered = False
                 for callee in bodies:
                     for return_ordinal, entry in self._index.returned_values.get(callee, ()):
-                        step = _Step(
-                            (_RETURN_OF, method, value), f"{callee} returns {return_ordinal}"
+                        step = Step(
+                            (RETURN_OF, method, value), f"{callee} returns {return_ordinal}"
                         )
-                        merged = _combine(path, (step,))
+                        merged = combine(path, (step,))
                         if merged is None:
                             continue
                         entered = True
                         inner = frames + ((callee, (method, ordinal)),)
-                        for ran in self._walk.decided._ran(
+                        for ran in self._walk.decided.ran(
                             entry, callee, merged, inner, returned=True
                         ):
-                            read = self._walk._entry(
-                                entry, callee, (_RETURN_OF, callee, return_ordinal), ran, inner
+                            read = self._walk.entry(
+                                entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
                             )
                             # The value called IS that `def`'s function, so its written return
                             # is the call's type (A4), unless a value model's wrapper stands
@@ -145,15 +145,15 @@ class Returns:
                             reached.extend(
                                 read
                                 if _wrapped(self._index, path)
-                                else self._typed_returns(read, site, callee, through_value=True)
+                                else self.typed_returns(read, site, callee, through_value=True)
                             )
                 if not entered:
                     # A body that states no return this path can enter (none written, or every
                     # one on another path): the value is not read, and the path says so.
-                    reached.append((path, _unresolved(NOT_READABLE)))
+                    reached.append((path, unresolved(NOT_READABLE)))
                 continue
             owner = bound_owner(answer)
-            if owner is not None and row["name"] == _CALL and answer.class_object:
+            if owner is not None and row["name"] == CALL and answer.class_object:
                 # Calling a class constructs it (ruling R37): an instance of that class, as
                 # declared as the class was (`type[X]`, A11).
                 reached.append(
@@ -170,29 +170,29 @@ class Returns:
                 continue
             if owner is None or dispatch is None:
                 reached.append(
-                    (path, answer if answer.kind == UNRESOLVED else _unresolved(NOT_READABLE))
+                    (path, answer if answer.kind == UNRESOLVED else unresolved(NOT_READABLE))
                 )
                 continue
             bound = {**row, "owner": owner}
             found = False
             for callee in dispatch.candidates(bound):
-                selfish = self._self_answers(row, callee, owner)
+                selfish = self.self_answers(row, callee, owner)
                 if selfish:
                     found = True
                     reached.extend((path, answer) for answer in selfish)
                     continue
                 for return_ordinal, entry in self._index.returned_values.get(callee, ()):
                     found = True
-                    step = _Step((_RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
-                    merged = _combine(path, (step,))
+                    step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
+                    merged = combine(path, (step,))
                     if merged is None:
                         continue
                     inner = frames + ((callee, (method, ordinal)),)
-                    for ran in self._walk.decided._ran(entry, callee, merged, inner, returned=True):
+                    for ran in self._walk.decided.ran(entry, callee, merged, inner, returned=True):
                         reached.extend(
-                            self._typed_returns(
-                                self._walk._entry(
-                                    entry, callee, (_RETURN_OF, callee, return_ordinal), ran, inner
+                            self.typed_returns(
+                                self._walk.entry(
+                                    entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
                                 ),
                                 site,
                                 callee,
@@ -201,15 +201,15 @@ class Returns:
                             )
                         )
             if not found:
-                declared = self._declared_answers(row, owner, None, arguments=answer.arguments)
+                declared = self.declared_answers(row, owner, None, arguments=answer.arguments)
                 if declared:
                     reached.extend((path, answer) for answer in declared)
                     continue
                 unread = dispatch.boundary(owner, str(row["name"]), str(row["descriptor"]))
-                reached.append((path, _unresolved(NOT_READABLE if unread is None else EXTERNAL)))
+                reached.append((path, unresolved(NOT_READABLE if unread is None else EXTERNAL)))
         return tuple(reached)
 
-    def _self_answers(
+    def self_answers(
         self, row: Mapping[str, Any], callee: str, owner: object
     ) -> tuple[Answer, ...]:
         """For the type reader, what a call of a method declared `-> Self` gives on this
@@ -218,10 +218,10 @@ class Returns:
         receiver in the facts), that class or any subclass, one answer each (ruling R37's
         list). The body is not read for it: what it builds (`cls()`) is that same class.
         Empty where the method does not declare `Self`, or nothing named the class."""
-        if not self._walk._declared_types or owner is None:
+        if not self._walk.declared_types or owner is None:
             return ()
         written = self._index.declared_returns.get(bare_descriptor(callee))
-        if written is None or written.get("symbol") != _SELF:
+        if written is None or written.get("symbol") != SELF:
             return ()
         if str(row["name"]) != method_name(bare_descriptor(callee)):
             return ()
@@ -236,20 +236,20 @@ class Returns:
         ):
             return tuple(
                 replace(answer, declared=True) if answer.kind == LITERAL else answer
-                for _, answer in _constructed_through(self._index, named, ())
+                for _, answer in constructed_through(self._index, named, ())
             )
         return (Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, declared=True),)
 
-    def _typed_returns(
+    def typed_returns(
         self,
-        reached: tuple[_Reached, ...],
+        reached: tuple[Reached, ...],
         site: tuple[str, int],
         callee: str,
         owner: str | None = None,
         *,
         through_value: bool = False,
         arguments: tuple[str, ...] = (),
-    ) -> tuple[_Reached, ...]:
+    ) -> tuple[Reached, ...]:
         """For the type reader, each return path of `callee` the body answers with no type
         answered instead with the type the method declares (`_declared_answers`), an
         `external` path too (ruled 2026-12-02: a written return is the result's type): the
@@ -259,14 +259,14 @@ class Returns:
         value called is that `def`'s function, ruling R29): a wrapper a decorator made is the
         wrapper's `def`, whose own written return applies. `arguments` are the receiver's type
         arguments (A12, `_mapped`)."""
-        if not self._walk._declared_types:
+        if not self._walk.declared_types:
             return reached
         row = self._index.sites.get(site)
         if row is None or (
             not through_value and str(row["name"]) != method_name(bare_descriptor(callee))
         ):
             return reached
-        found: list[_Reached] = []
+        found: list[Reached] = []
         named = owner if owner is not None else row.get("owner")
         once: list[tuple[Answer, ...]] = []
 
@@ -274,7 +274,7 @@ class Returns:
             # The written return is one answer for every path: asked once (review 2).
             if not once:
                 once.append(
-                    self._declared_answers(
+                    self.declared_answers(
                         row,
                         None if named is None else str(named),
                         bare_descriptor(callee),
@@ -303,8 +303,8 @@ class Returns:
             if answer.kind != UNRESOLVED and not (
                 answer.kind == ABSENT
                 and answer.null
-                and _an_arm_of_a_write(path, callee)
-                and _admits_no_none(self._index, callee)
+                and an_arm_of_a_write(path, callee)
+                and admits_no_none(self._index, callee)
             ):
                 found.append((path, answer))
                 continue
@@ -317,7 +317,7 @@ class Returns:
                 found.append((path, answer))
         return tuple(found)
 
-    def _declared_answers(
+    def declared_answers(
         self,
         row: Mapping[str, Any],
         owner: str | None,
@@ -336,14 +336,14 @@ class Returns:
         library method written as overloads that return different types takes the one the
         call's arguments choose (`_overload`)."""
         dispatch = self._index.dispatch
-        if not self._walk._declared_types or dispatch is None:
+        if not self._walk.declared_types or dispatch is None:
             return ()
         name = str(row["name"])
         written = None if body is None else self._index.declared_returns.get(body)
         if written is not None and body is not None and owner is not None:
-            written = _mapped(self._index, written, owner, owner_of(body), arguments)
+            written = mapped(self._index, written, owner, owner_of(body), arguments)
         if written is not None and callee is not None:
-            written = _solved(self._index, written, row, callee)
+            written = solved(self._index, written, row, callee)
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
             if declaring is not None:
@@ -357,17 +357,17 @@ class Returns:
                 if listed is None:
                     return ()
                 declaring, name = listed
-                written = self._index.function_returns.get(listed) or _overload(
+                written = self._index.function_returns.get(listed) or overload(
                     self._index, listed, row
                 )
             body = method_descriptor(declaring, name, str(row["descriptor"]))
             if written is not None:
-                written = _mapped(self._index, written, owner, declaring, arguments)
+                written = mapped(self._index, written, owner, declaring, arguments)
         if written is None or body is None:
             return ()
         held = written.get("arguments") or []
-        if (name == _ANEXT and written.get("symbol") in AWAITABLES and held) or (
-            name == _AWAIT and written.get("symbol") == GENERATOR and len(held) == 3
+        if (name == ANEXT and written.get("symbol") in AWAITABLES and held) or (
+            name == AWAIT and written.get("symbol") == GENERATOR and len(held) == 3
         ):
             # `async for` awaits what `__anext__` returns: the element is the awaited type,
             # as the scanner reads the step (`calls._await_type`); `await` gives what
@@ -381,14 +381,14 @@ class Returns:
             # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
             # call is that type's `__call__`.
             held = self._index.declared_fields.get(decorated)
-            if held is None or name == _CALL:
+            if held is None or name == CALL:
                 return ()
             return tuple(
                 one
                 for member, of_class, given in declared_classes_of(self._index, held)
                 if not of_class
-                for one in self._declared_answers(
-                    {**row, "name": _CALL}, member, None, arguments=given
+                for one in self.declared_answers(
+                    {**row, "name": CALL}, member, None, arguments=given
                 )
             )
         return tuple(
@@ -431,7 +431,7 @@ class Returns:
         ordinals = () if source is None else self._index.producers.get((method, int(source)), ())
         site = None if not ordinals else self._index.sites.get((method, min(ordinals)))
         if site is not None:
-            self._walk._depends((READ_CALLEES, (method, min(ordinals))))
+            self._walk.depends((READ_CALLEES, (method, min(ordinals))))
         callees = () if site is None else self._index.callees.get((method, min(ordinals)), ())
         arguments = [] if site is None else site.get("arguments") or []
         if not callees or len(arguments) != 1:
@@ -453,41 +453,41 @@ class Returns:
                 ).items()
             }
             # The decorator's result, and what calling it gives: a callable's last argument.
-            made = _substituted(written, solved)
+            made = substituted(written, solved)
             held = made.get("arguments") or []
             gives = (
-                _substituted(held[-1], solved)
+                substituted(held[-1], solved)
                 if made.get("symbol") in CALLABLE_TYPES and held
                 else None
             )
-            if gives is None or not _same_type(gives, given):
+            if gives is None or not same_type(gives, given):
                 return None
         return given
 
 
-def _constructed_through(index: ValueIndex, owner: str, trail: _Trail) -> tuple[_Reached, ...]:
+def constructed_through(index: ValueIndex, owner: str, trail: Trail) -> tuple[Reached, ...]:
     """The classes a call of the class object `owner` may construct: `owner` and each of
     its subtypes, one answer each, and `external` where one of their lookup orders left
     the scanned code."""
     dispatch = index.dispatch
     types = [owner, *(() if dispatch is None else dispatch.subtypes.get(owner, ()))]
-    reached: list[_Reached] = [
+    reached: list[Reached] = [
         (trail, Answer(kind=LITERAL, value=type_, literal_kind=SYMBOL)) for type_ in types
     ]
     if dispatch is not None and any(dispatch.order_boundary(t) is not None for t in types):
-        reached.append((trail, _unresolved(EXTERNAL)))
+        reached.append((trail, unresolved(EXTERNAL)))
     return tuple(reached)
 
 
-def _wrapped(index: ValueIndex, path: _Trail) -> bool:
+def _wrapped(index: ValueIndex, path: Trail) -> bool:
     """Whether `path` read its function value through a call a value model states runs
     its argument (`result_calls`): the value stands for a wrapper, not the `def`."""
     for step in path:
-        if step.context[0] != _PASSED:
+        if step.context[0] != PASSED:
             continue
         row = index.sites.get((str(step.context[1]), int(str(step.context[2]))))
         stated = None if row is None else index.stated_of(row)
-        if stated is not None and stated[0] == _RESULT_CALLS:
+        if stated is not None and stated[0] == RESULT_CALLS:
             return True
     return False
 
@@ -511,5 +511,5 @@ def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
         functions = {str(entry.get("symbol")) for _, entry in held}
         if len(functions) != 1 or any(entry.get("kind") != "lambda" for _, entry in held):
             return None
-        return _named(bare_descriptor(functions.pop()))
+        return named(bare_descriptor(functions.pop()))
     return None

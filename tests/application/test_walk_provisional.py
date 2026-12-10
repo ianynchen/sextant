@@ -21,7 +21,7 @@ from sextant.application.resolve.value_index import Answer, Kept, ValueIndex
 from sextant.application.resolve.value_walk import core, terms
 from sextant.application.resolve.value_walk.terms import CYCLE
 
-_LAYERS = [terms._SLOT, terms._PARAMETER]
+_LAYERS = [terms.SLOT, terms.PARAMETER]
 
 
 def _index() -> ValueIndex:
@@ -50,20 +50,20 @@ class _Graph:
         self.edges = edges
         self.leaf = leaf
         self.computed: list[str] = []
-        self.walk = core._Walk(_index(), deps=[])
+        self.walk = core.Walk(_index(), deps=[])
         self.walk._compute = self._compute  # type: ignore[method-assign]
 
     def at(self, name: str) -> tuple[Any, ...]:
-        if self.kind == terms._SLOT:
-            return (terms._SLOT, name, 0, 0)
-        return (terms._PARAMETER, name, 0)
+        if self.kind == terms.SLOT:
+            return (terms.SLOT, name, 0, 0)
+        return (terms.PARAMETER, name, 0)
 
     def ask(self, name: str) -> list[Any]:
         """`name`'s answer on the empty path, each path as its literal or its reason."""
         return [answer.value or answer.reason for _, answer in self._ask(name)]
 
     def _ask(self, name: str) -> tuple[Any, ...]:
-        return self.walk._resolve(self.at(name), (), ())
+        return self.walk.resolve(self.at(name), (), ())
 
     def _compute(self, position: Any, trail: Any, frames: Any) -> tuple[Any, ...]:
         name = position[1]

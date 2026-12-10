@@ -7,18 +7,18 @@ from typing import Any
 
 from sextant.application.resolve.dispatch import Dispatch
 from sextant.application.resolve.value_index import (
-    _UNPACKED_MAPPING,
-    _UNPACKED_SEQUENCE,
     LITERAL,
     SYMBOL,
+    UNPACKED_MAPPING,
+    UNPACKED_SEQUENCE,
     Answer,
 )
 from sextant.application.resolve.value_walk.terms import (
-    _END_OF_BODY,
-    _LAMBDA,
-    _NAMED_AFTER,
-    _TUPLE,
+    END_OF_BODY,
+    LAMBDA,
+    NAMED_AFTER,
     RECEIVER,
+    TUPLE,
 )
 from sextant.application.resolve.written_types import bound_owner
 from sextant.domain.symbols import (
@@ -37,8 +37,8 @@ def unpacked_may_fill(arguments: Sequence[Mapping[str, Any]], kind: str | None) 
     names, so a `positional` or `keyword_only` one. Where one may, the call does not leave the
     parameter to its default."""
     keywords = {entry.get("keyword") for entry in arguments}
-    by_place = kind in ("positional_only", "positional") and _UNPACKED_SEQUENCE in keywords
-    by_name = kind in ("positional", "keyword_only") and _UNPACKED_MAPPING in keywords
+    by_place = kind in ("positional_only", "positional") and UNPACKED_SEQUENCE in keywords
+    by_name = kind in ("positional", "keyword_only") and UNPACKED_MAPPING in keywords
     return by_place or by_name
 
 
@@ -48,7 +48,7 @@ def held_at_end(body: str, entry: Mapping[str, Any]) -> Mapping[str, Any]:
     parameter's default (`parameter_markers`), to read it through `producer_paths`. A `def`
     runs after its defaults are made, so the `escapes` window is the rest of the body, as
     `_Walk._default` reads the same value."""
-    return {"caller": body, "ordinal": _END_OF_BODY, "arguments": [entry]}
+    return {"caller": body, "ordinal": END_OF_BODY, "arguments": [entry]}
 
 
 def defining_body(symbol: str, declared: AbstractSet[str]) -> str | None:
@@ -66,15 +66,15 @@ def defining_body(symbol: str, declared: AbstractSet[str]) -> str | None:
     if owner_of(bare_descriptor(symbol)) is None:
         return None
     name = method_name(symbol)
-    if name.startswith(_LAMBDA):
-        outer = name.removeprefix(_LAMBDA).rpartition("$")[0]
+    if name.startswith(LAMBDA):
+        outer = name.removeprefix(LAMBDA).rpartition("$")[0]
     elif "$" in name:
         outer = name.rpartition("$")[0]
     else:
         return with_method_name(symbol, "<clinit>")
     named = [
         with_method_name(symbol, one)
-        for one in dict.fromkeys((_NAMED_AFTER.get(outer, outer), outer))
+        for one in dict.fromkeys((NAMED_AFTER.get(outer, outer), outer))
     ]
     found = [one for one in named if one in declared]
     return found[0] if len(found) == 1 else None
@@ -103,7 +103,7 @@ def argument_reference(value: Any, *, spelled: bool) -> Any:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
-def _named(bare: str) -> tuple[str, str]:
+def named(bare: str) -> tuple[str, str]:
     """A field or a method as `(owner, name)`, the name a `def` binds."""
     return (str(owner_of(bare)), method_name(bare))
 
@@ -120,12 +120,12 @@ def named_type(symbol: str, dispatch: Dispatch | None) -> str | None:
     return named
 
 
-def _is_tuple(entry: Mapping[str, Any]) -> bool:
+def is_tuple(entry: Mapping[str, Any]) -> bool:
     """Whether an argument-grammar entry is a written tuple (D00 §5 `array`, its class)."""
-    return entry.get("kind") == "array" and entry.get("symbol") == _TUPLE
+    return entry.get("kind") == "array" and entry.get("symbol") == TUPLE
 
 
-def _slots_of(site: Mapping[str, Any]) -> list[int | str]:
+def slots_of(site: Mapping[str, Any]) -> list[int | str]:
     """Which positions this site HAS. The arguments by index, and the receiver where the
     facts name one — `receiver` is the value id it came from and `receiver_parameter` the
     enclosing method's parameter index when it is one (D00 §5); a call that names neither
@@ -138,7 +138,7 @@ def _slots_of(site: Mapping[str, Any]) -> list[int | str]:
     return slots
 
 
-def _call_of(row: Mapping[str, Any]) -> tuple[str, str, str]:
+def call_of(row: Mapping[str, Any]) -> tuple[str, str, str]:
     """A site's call as `configuring` names it: owner, name and descriptor, so one overload
     declared to return its receiver never stands for another."""
     return (str(row.get("owner")), str(row["name"]), str(row.get("descriptor")))
@@ -155,7 +155,7 @@ def called_function(answer: Answer) -> str | None:
     return named if named.endswith(").") else None
 
 
-def _callable(answer: Answer) -> bool:
+def callable(answer: Answer) -> bool:
     """Whether a call of the value runs a body the walk names: a function (`called_function`)
     or a class (`class_object`, ruling R37)."""
     return called_function(answer) is not None or (
@@ -163,7 +163,7 @@ def _callable(answer: Answer) -> bool:
     )
 
 
-def _constructs(writer: str | None, field: str) -> bool:
+def constructs(writer: str | None, field: str) -> bool:
     """Whether `writer` is a constructor of the type that declares `field`: a write there,
     made without a parameter, is what every instance of the type holds."""
     return (

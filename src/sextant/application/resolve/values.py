@@ -138,11 +138,11 @@ from sextant.application.resolve.value_index import (
     UNPACKED_SLOT,
     UNRESOLVED,
     Answer,
+    Trail,
     ValueIndex,
-    _Trail,
     argument_slot,
 )
-from sextant.application.resolve.value_walk.core import _Walk
+from sextant.application.resolve.value_walk.core import Walk
 from sextant.application.resolve.value_walk.guards import (
     _truth,
 )
@@ -151,32 +151,32 @@ from sextant.application.resolve.value_walk.index_build import (
 )
 from sextant.application.resolve.value_walk.paths import (
     Path,
-    _combine,
     _entered,
-    _path,
-    _unresolved,
+    combine,
+    path,
+    unresolved,
 )
 from sextant.application.resolve.value_walk.rows import (
-    _slots_of,
+    slots_of,
 )
 from sextant.application.resolve.value_walk.terms import (
-    _CALL,
-    _CALLER_OF,
-    _ELEMENT_OF,
-    _PRODUCED,
-    _RESULT_RETURNS,
-    _TEST_OF,
-    _UNCHANGEABLE,
-    _VALUE,
-    _WHEN,
-    _WRITTEN_UNDER,
+    CALL,
+    CALLER_OF,
+    ELEMENT_OF,
     NOT_READABLE,
+    PRODUCED,
+    RESULT_RETURNS,
+    TEST_OF,
+    UNCHANGEABLE,
+    VALUE,
+    WHEN,
+    WRITTEN_UNDER,
     Ancestors,
     Binding,
     Counting,
     Identities,
     Producer,
-    _Window,
+    Window,
 )
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -220,34 +220,34 @@ def resolve_site(
     fold = index if index is not None else value_index(workspace)
     site = fold.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
 
-    def read(walk: _Walk) -> list[tuple[_Trail, dict[int | str, Answer]]]:
-        combined: list[tuple[_Trail, dict[int | str, Answer]]] = [((), {})]
-        for slot in _slots_of(site):
+    def read(walk: Walk) -> list[tuple[Trail, dict[int | str, Answer]]]:
+        combined: list[tuple[Trail, dict[int | str, Answer]]] = [((), {})]
+        for slot in slots_of(site):
             reached = walk.at(site, slot)
             combined = [
                 (merged, {**slots, slot: answer})
                 for trail, slots in combined
                 for path, answer in reached
-                if (merged := _combine(trail, path)) is not None
+                if (merged := combine(trail, path)) is not None
             ]
         return combined
 
     combined = _read_together(fold, read, identities, branches)
-    return [Binding(path=_path(trail), slots=slots) for trail, slots in combined]
+    return [Binding(path=path(trail), slots=slots) for trail, slots in combined]
 
 
 def _read_together[T](
-    fold: ValueIndex, read: "Callable[[_Walk], T]", identities: "Identities", branches: bool
+    fold: ValueIndex, read: "Callable[[Walk], T]", identities: "Identities", branches: bool
 ) -> T:
     """`read` on a walk, and again on a walk that reads per class of the object the fields
     one execution of a method read two or more of on its own object, where the first walk
     found such (`_Walk._own_read`)."""
-    walk = _Walk(fold, identities, branches=branches, deps=[])
+    walk = Walk(fold, identities, branches=branches, deps=[])
     found = read(walk)
     together = walk.objects.read_together()
     if not together:
         return found
-    return read(_Walk(fold, identities, branches=branches, together=together, deps=[]))
+    return read(Walk(fold, identities, branches=branches, together=together, deps=[]))
 
 
 def resolve_positions(
@@ -322,8 +322,8 @@ def resolve_positions_on_paths(
     fold = index if index is not None else value_index(workspace)
     twice = within.entered_twice() if within is not None else frozenset()
 
-    def read(walk: _Walk) -> list[tuple[_Trail, dict[str, Answer]]]:
-        combined: list[tuple[_Trail, dict[str, Answer]]] = [
+    def read(walk: Walk) -> list[tuple[Trail, dict[str, Answer]]]:
+        combined: list[tuple[Trail, dict[str, Answer]]] = [
             (within.trail if within is not None else (), {})
         ]
         for label, (named, slot) in positions.items():
@@ -334,14 +334,14 @@ def resolve_positions_on_paths(
             reached = walk.at(site, slot)
             if twice:
                 reached = tuple(
-                    (path, _unresolved(NOT_READABLE) if _crosses_out_of(path, twice) else answer)
+                    (path, unresolved(NOT_READABLE) if _crosses_out_of(path, twice) else answer)
                     for path, answer in reached
                 )
             combined = [
                 (merged, {**answers, label: answer})
                 for trail, answers in combined
                 for path, answer in reached
-                if (merged := _combine(trail, path)) is not None
+                if (merged := combine(trail, path)) is not None
             ]
         return combined
 
@@ -350,9 +350,9 @@ def resolve_positions_on_paths(
     return [(Path(trail, entered), answers) for trail, answers in combined]
 
 
-def _crosses_out_of(trail: "_Trail", callees: AbstractSet[str]) -> bool:
+def _crosses_out_of(trail: "Trail", callees: AbstractSet[str]) -> bool:
     """Whether a read's own path crossed out of one of `callees` to a caller of it."""
-    return any(step.context[0] == _CALLER_OF and step.context[1] in callees for step in trail)
+    return any(step.context[0] == CALLER_OF and step.context[1] in callees for step in trail)
 
 
 def producers_of(
@@ -431,7 +431,7 @@ def producers_of(
     record — two paths that reach the same call name the same call — and the record carries
     no path. The order is the walk's own (NFR-1).
     """
-    walk = _Walk(
+    walk = Walk(
         index,
         declared=declared,
         along_receivers=along_receivers,
@@ -446,7 +446,7 @@ def producers_of(
     site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
     found: list[Producer] = []
     for _, answer in walk.at(site, slot):
-        if answer.kind == _PRODUCED:
+        if answer.kind == PRODUCED:
             found.append(replace(answer.value, inexact=True) if answer.inexact else answer.value)
         elif answer.kind == UNRESOLVED:
             found.append(Producer(reason=answer.reason, parameter=answer.parameter))
@@ -518,7 +518,7 @@ def producer_paths(
     round can change (`_Walk._depends`), for a reader that keeps what it built on the answer.
     `deps` is the stack of a walk this one is started inside (`_Walk._deps`): what this walk
     reads, that walk's position read."""
-    walk = _Walk(
+    walk = Walk(
         index,
         declared=declared,
         along_receivers=along_receivers,
@@ -538,7 +538,7 @@ def producer_paths(
     site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
     found: list[tuple[Producer, Path]] = []
     for trail, answer in walk.at(site, slot):
-        if answer.kind == _PRODUCED:
+        if answer.kind == PRODUCED:
             producer = replace(answer.value, inexact=True) if answer.inexact else answer.value
         elif answer.kind == UNRESOLVED:
             producer = Producer(
@@ -582,7 +582,7 @@ def undecorated_maker(
     row = index.sites.get((method, min(made))) if made else None
     if row is None:
         return None
-    if row["name"] != _CALL or row.get("owner") is not None:
+    if row["name"] != CALL or row.get("owner") is not None:
         return row, row
     receiver = row.get("receiver")
     makers = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
@@ -602,13 +602,13 @@ def _stated_decorators(
     while held is not None and held.get("source") is not None and held.get("kind") != "lambda":
         made = index.producers.get((method, int(str(held["source"]))))
         row = index.sites.get((method, min(made))) if made else None
-        if row is None or row["name"] != _CALL or row.get("owner") is not None:
+        if row is None or row["name"] != CALL or row.get("owner") is not None:
             break
         receiver = row.get("receiver")
         makers = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
         maker = index.sites.get((method, min(makers))) if makers else None
         applied = None if maker is None else index.stated_of(maker)
-        if maker is None or applied is None or applied[0] != _RESULT_RETURNS:
+        if maker is None or applied is None or applied[0] != RESULT_RETURNS:
             break
         found.append((method, int(str(maker["ordinal"]))))
         at = argument_slot(row["arguments"] or [], applied[1])
@@ -621,7 +621,7 @@ class Tests:
     (`registration_conditions`): one walk, kept for every test of one resolve pass."""
 
     def __init__(self, index: ValueIndex, identities: "Identities" = ()) -> None:
-        self._walk = _Walk(index, identities, functions=True, deps=[])
+        self._walk = Walk(index, identities, functions=True, deps=[])
         # Each written name by its bare symbol (`_symbol`), built when first asked.
         self._written: dict[str, str] | None = None
 
@@ -632,11 +632,11 @@ class Tests:
         the walk gives the name exactly one written literal and nothing a deployment sets is
         in its chain (an environment read, a write a star import can replace). None where it
         is not decided, and for a name nothing writes."""
-        symbol, judged = self._symbol(name), _WHEN.get(when)
+        symbol, judged = self._symbol(name), WHEN.get(when)
         if symbol is None or judged is None:
             return None
-        self._walk._computes = 0
-        found = self._walk.decided._decided(
+        self._walk.computes = 0
+        found = self._walk.decided.decided(
             {"kind": "field", "symbol": symbol}, judged, method, (), ()
         )
         return found[0][1] if len(found) == 1 else None
@@ -648,15 +648,15 @@ class Tests:
         symbol = self._symbol(name)
         if symbol is None:
             return None
-        self._walk._computes = 0
-        reached = self._walk._entry(
-            {"kind": "field", "symbol": symbol}, method, (_TEST_OF, method), (), ()
+        self._walk.computes = 0
+        reached = self._walk.entry(
+            {"kind": "field", "symbol": symbol}, method, (TEST_OF, method), (), ()
         )
         if len(reached) != 1:
             return None
         path, answer = reached[0]
         if (
-            any(step.context[0] in (_ELEMENT_OF, _WRITTEN_UNDER) for step in path)
+            any(step.context[0] in (ELEMENT_OF, WRITTEN_UNDER) for step in path)
             or _truth(answer) is None
             or answer.kind != LITERAL
             or answer.literal_kind == SYMBOL
@@ -682,10 +682,10 @@ class Tests:
         `within` itself, with every position, where nothing is decided."""
         trail = within.trail if within is not None else ()
         entered = within.entered if within is not None else frozenset()
-        self._walk._computes = 0
+        self._walk.computes = 0
         return tuple(
             (within if path == trail else Path(path, entered), kept)
-            for path, kept in self._walk.decided._tested(guards, method, trail, ())
+            for path, kept in self._walk.decided.tested(guards, method, trail, ())
         )
 
 
@@ -712,9 +712,9 @@ class HandOffs:
         self._index = index
         self._configuring = configuring
         self._counting = counting
-        self._walk: _Walk | None = None
+        self._walk: Walk | None = None
 
-    def of(self, method: str, value: int, after: int) -> "list[tuple[int, tuple[_Window, ...]]]":
+    def of(self, method: str, value: int, after: int) -> "list[tuple[int, tuple[Window, ...]]]":
         """Each thing done to `value` in `method` after the ordinal `after`, other than a call on
         it, in ordinal order: `(ordinal, outcomes)`, each outcome one path's choices and the
         configuring calls it gathered, `(method, ordinal)` in run order, or the reason it
@@ -725,13 +725,13 @@ class HandOffs:
             not self._index.handed.get(key)
             and not self._index.nested.get(key)
             and (held_type is None or not self._index.unread_receivers.get((method, held_type)))
-        ) or held_type in _UNCHANGEABLE:
+        ) or held_type in UNCHANGEABLE:
             return []
         if self._walk is None:
-            self._walk = _Walk(
+            self._walk = Walk(
                 self._index, configuring=self._configuring(), counting=self._counting, deps=[]
             )
-        events = self._walk.windows._handed_events(
-            method, (_VALUE, value), lambda ordinal: ordinal > after
+        events = self._walk.windows.handed_events(
+            method, (VALUE, value), lambda ordinal: ordinal > after
         )
         return [(ordinal, outcomes) for ordinal, outcomes, _ in sorted(events, key=lambda e: e[0])]

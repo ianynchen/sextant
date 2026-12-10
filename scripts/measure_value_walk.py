@@ -162,7 +162,7 @@ from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import Position, asks_of, positions_asked
 from sextant.application.resolve.value_index import UNRESOLVED, ValueIndex
-from sextant.application.resolve.value_walk.core import _Walk
+from sextant.application.resolve.value_walk.core import Walk
 from sextant.application.resolve.value_walk.index_build import value_index
 from sextant.application.resolve.value_walk.terms import RECEIVER
 from sextant.application.resolve.values import resolve_site
@@ -236,7 +236,7 @@ def corpora() -> tuple[list[tuple[str, Path]], list[str]]:
 # ---------------------------------------------------------------------------
 
 
-class _Counting(_Walk):
+class _Counting(Walk):
     """The walk, counting the `(position, path)` pairs it computes.
 
     The count is the work a `fan_out` or `depth` cap would bound, and it is not the path

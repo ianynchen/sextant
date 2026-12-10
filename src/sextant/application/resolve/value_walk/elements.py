@@ -6,45 +6,45 @@ from itertools import product
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.value_index import (
-    _ADDRESS,
-    _AUTHORITY,
-    _UNPACKED_SEQUENCE,
     ABSENT,
+    ADDRESS,
+    AUTHORITY,
     EXPRESSION,
     LITERAL,
     STRING,
     SYMBOL,
+    UNPACKED_SEQUENCE,
     UNRESOLVED,
     Answer,
+    Reached,
+    Step,
+    Trail,
     ValueIndex,
-    _Reached,
-    _Step,
-    _Trail,
 )
 from sextant.application.resolve.value_walk.paths import (
-    _combine,
-    _only,
-    _through_element,
-    _unresolved,
+    combine,
+    only,
+    through_element,
+    unresolved,
 )
 from sextant.application.resolve.value_walk.rows import called_function
 from sextant.application.resolve.value_walk.terms import (
-    _ELEMENT_OF,
-    _HOLE,
-    _PARAMETER,
-    _RUNS_THROUGH,
-    _SLOT,
+    ELEMENT_OF,
+    HOLE,
     NON_ENUMERABLE,
     NOT_READABLE,
-    _Frames,
-    _Position,
+    PARAMETER,
+    RUNS_THROUGH,
+    SLOT,
+    Frames,
+    Position,
 )
-from sextant.application.resolve.written_types import _argument_type, declared_classes_of
+from sextant.application.resolve.written_types import argument_type, declared_classes_of
 from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import with_descriptor
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class Elements:
@@ -52,7 +52,7 @@ class Elements:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
         # The hole spellings of the template `_joined` is assembling, one per operand. Held
@@ -60,14 +60,14 @@ class Elements:
         # comprehension whose shape the coherence rule owns.
         self._holes: tuple[str, ...] = ()
 
-    def _runs_captured(
+    def runs_captured(
         self,
         argument: Mapping[str, Any],
         method: str,
-        origin: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...] | None:
         """The functions a call of the function value `argument` runs in its place: where its
         body calls a value it captured, handing on the first value it received
         (`ValueIndex.hands_on`), calling it runs what was captured, read where the function
@@ -95,20 +95,20 @@ class Elements:
         handed = tuple(dict.fromkeys(position for position, kept, through in calls if kept))
         if count <= 0 or source is None or not handed:
             return None
-        step = _Step((_RUNS_THROUGH, method, int(str(source))), body)
+        step = Step((RUNS_THROUGH, method, int(str(source))), body)
         # The unread answer notes the body too, so a reader names the wrapper it ran through.
-        unread = _only(_combine(trail, (step,)) or trail, _unresolved(NOT_READABLE))
-        runs: list[_Reached] = []
+        unread = only(combine(trail, (step,)) or trail, unresolved(NOT_READABLE))
+        runs: list[Reached] = []
         # What a call on the captured value gives is called (`log(f)(request)`): read in the
         # body, where each captured value crosses to where the function was made.
-        merged = _combine(trail, (step,))
+        merged = combine(trail, (step,))
         for value, ordinal in dict.fromkeys(
             through for _, kept, through in calls if kept and through is not None
         ):
             if merged is not None:
                 runs.extend(
                     reached
-                    for reached in self._walk.windows._through(body, value, ordinal, merged, frames)
+                    for reached in self._walk.windows.through(body, value, ordinal, merged, frames)
                     if called_function(reached[1]) is not None or reached[1].kind == UNRESOLVED
                 )
         direct = tuple(
@@ -121,26 +121,26 @@ class Elements:
                 at = position - first
                 if not 0 <= at < min(count, len(bound)):
                     continue
-                merged = _combine(trail, (step,))
+                merged = combine(trail, (step,))
                 if merged is None:
                     continue
                 runs.extend(
                     reached
-                    for reached in self._walk._entry(
+                    for reached in self._walk.entry(
                         bound[receiver + at], method, origin, merged, frames
                     )
                     if called_function(reached[1]) is not None or reached[1].kind == UNRESOLVED
                 )
         return tuple(runs) or unread
 
-    def _elements(
+    def elements(
         self,
         argument: Mapping[str, Any],
         method: str,
-        origin: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """§1c's rule at an array, which is where D00 states it: every index a distinct
         written constant yields ELEMENTS, each its own path; anything else yields one
         `non_enumerable` with no element list at all.
@@ -154,10 +154,10 @@ class Elements:
         """
         elements = argument.get("elements")
         if not isinstance(elements, list):
-            return _only(trail, _unresolved(NON_ENUMERABLE))
+            return only(trail, unresolved(NON_ENUMERABLE))
         if not elements:
-            return _only(trail, Answer(kind=ABSENT))
-        return _enumerated(
+            return only(trail, Answer(kind=ABSENT))
+        return enumerated(
             [
                 (
                     index,
@@ -182,32 +182,32 @@ class Elements:
         self,
         element: Mapping[str, Any],
         method: str,
-        origin: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """One element's answers. An unpacked one (`[*x]`, D00 §5 `keyword: "*"`) stands for
         the members of what it unpacks: an answer reached through an element of a list or a
         tuple is one. A value reached as it is (a string, `list("abc")`) is no member, and
         the members it gives (its characters) no fact names: `not_readable` (OI-520)."""
-        reached = self._walk._entry(element, method, origin, trail, frames)
-        if element.get("keyword") != _UNPACKED_SEQUENCE:
+        reached = self._walk.entry(element, method, origin, trail, frames)
+        if element.get("keyword") != UNPACKED_SEQUENCE:
             return reached
         return tuple(
-            (path, _unresolved(NOT_READABLE))
-            if answer.kind in (LITERAL, EXPRESSION) and not _through_element(path, trail)
+            (path, unresolved(NOT_READABLE))
+            if answer.kind in (LITERAL, EXPRESSION) and not through_element(path, trail)
             else (path, answer)
             for path, answer in reached
         )
 
-    def _joined(
+    def joined(
         self,
         template: str,
         argument: Mapping[str, Any],
         method: str,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...] | None:
         """The template with every hole filled from a source literal, or None to leave the
         caller carrying it verbatim.
 
@@ -255,7 +255,7 @@ class Elements:
         if site is None:
             return None
         operands = site["arguments"] or []
-        pieces = template.split(_HOLE)
+        pieces = template.split(HOLE)
         if len(pieces) != len(operands) + 1:
             return None
 
@@ -263,7 +263,7 @@ class Elements:
         # the hole itself where it reached none** (spec 2026-10-18 §3, §4). The second half
         # is what makes a partly-known address possible — an unresolvable hole no longer
         # discards the holes beside it that ARE known.
-        per_hole: list[tuple[tuple[_Trail, str | None, str, bool, bool, bool], ...]] = []
+        per_hole: list[tuple[tuple[Trail, str | None, str, bool, bool, bool], ...]] = []
         # **A hole nobody filled is NAMED after the value that fills it at runtime**, where
         # the facts name that value (ruled by the user 2026-10-18, one position over from
         # `<host>`). `"/owners/" + ownerId + "/pets"` is the most ordinary outbound address
@@ -283,8 +283,8 @@ class Elements:
             # on `apollo-portal`: naming it turned four rows into
             # `{metaServerAddress}/services/admin`, which reads like a route variable and
             # answers nothing. The address layer prints `<host>` there instead.
-            _HOLE
-            if at == 0 and template.startswith(_HOLE)
+            HOLE
+            if at == 0 and template.startswith(HOLE)
             else _named_hole(self._index, operand, method)
             for at, operand in enumerate(operands)
         ]
@@ -292,8 +292,8 @@ class Elements:
             # Read where the concat USES it (spec 2026-11-02 rule 1): the concat site is the
             # call that consumes the operand, so the `escapes` window ends there, and its own
             # hand-off of the operand is that use rather than a call that might change it.
-            used = (_SLOT, method, int(str(site["ordinal"])), at)
-            reached = self._walk._entry(operand, method, used, trail, frames)
+            used = (SLOT, method, int(str(site["ordinal"])), at)
+            reached = self._walk.entry(operand, method, used, trail, frames)
             # An INEXACT literal fills its hole like an exact one — the text is the value the
             # code states, read through a merge whose root it is — and taints the result
             # below: a template filled from one is never `literal`, because part of what
@@ -320,7 +320,7 @@ class Elements:
                 )
                 for crossed, answer in reached
             )
-            per_hole.append(settled or ((trail, None, _ADDRESS, False, False, False),))
+            per_hole.append(settled or ((trail, None, ADDRESS, False, False, False),))
         self._holes = tuple(unfilled)
 
         # Nothing anywhere: the caller carries the template unchanged, which is what it
@@ -333,19 +333,19 @@ class Elements:
         # `/owners/{ownerId}/pets` against `/owners/{}/pets` — and the caller must be given
         # it even though no hole was FILLED. That is why this is two tests rather than one.
         filled = any(value is not None for hole in per_hole for _, value, _, _, _, _ in hole)
-        if not filled and all(hole == _HOLE for hole in unfilled):
+        if not filled and all(hole == HOLE for hole in unfilled):
             return None
 
-        reached_out: list[_Reached] = []
+        reached_out: list[Reached] = []
         for combination in product(*per_hole):
             # §4: paths merged by `_combine`'s coherence rule, and an incoherent
             # combination DROPPED rather than answered. Two holes that crossed the same
             # context differently did not happen together, so the string they would make
             # was never assembled by any single run.
-            merged: _Trail = trail
+            merged: Trail = trail
             coherent = True
             for crossed, _, _, _, _, _ in combination:
-                joined = _combine(merged, crossed)
+                joined = combine(merged, crossed)
                 if joined is None:
                     coherent = False
                     break
@@ -372,7 +372,7 @@ class Elements:
             # second shape for any consumer to learn. Only where the result carries no
             # scheme of its own: `"http://" + host + "/x"` already says where the
             # authority starts and prefixing that would be wrong.
-            if any(kind == _AUTHORITY for _, _, kind, _, _, _ in combination) and "://" not in text:
+            if any(kind == AUTHORITY for _, _, kind, _, _, _ in combination) and "://" not in text:
                 text = f"//{text}"
             # **`literal` only when EVERY hole was read from a string literal; otherwise
             # `expression`** (a hole a `${key}` expression filled counts as not read), and that
@@ -399,21 +399,21 @@ class Elements:
         # identical answers are one answer (§1c's own rule for distinct destinations).
         return tuple(dict.fromkeys(reached_out)) or None
 
-    def _tuple_element(
+    def tuple_element(
         self,
         written: Mapping[str, Any],
         element: int,
         method: str,
-        origin: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """Element `element` of the written tuple `written`; `not_readable` where the tuple is
         too short or an unpacked member lies at or before it."""
         members = written.get("elements") or []
         if element >= len(members) or any(m.get("keyword") for m in members[: element + 1]):
-            return _only(trail, _unresolved(NOT_READABLE))
-        return self._walk._entry(members[element], method, origin, trail, frames)
+            return only(trail, unresolved(NOT_READABLE))
+        return self._walk.entry(members[element], method, origin, trail, frames)
 
 
 def _fills(answer: Answer) -> bool:
@@ -424,15 +424,15 @@ def _fills(answer: Answer) -> bool:
     return answer.kind == EXPRESSION and carries_expression(str(answer.value))
 
 
-def _aggregate(
-    index: ValueIndex, argument: Mapping[str, Any], method: str, trail: _Trail
-) -> tuple[_Reached, ...]:
+def aggregate(
+    index: ValueIndex, argument: Mapping[str, Any], method: str, trail: Trail
+) -> tuple[Reached, ...]:
     """For the receiver's type reader, a written list or tuple is ONE object, of its own
     class (`builtins/tuple#`), with its element type where every element is of one class
     (`_argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
     `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
     values of it for the value readers alone (`_elements`)."""
-    typed = _argument_type(index, method, argument)
+    typed = argument_type(index, method, argument)
     written = (
         typed.model_dump(exclude_none=True)
         if typed is not None
@@ -451,15 +451,15 @@ def _aggregate(
         )
         for member, of_class, given in declared_classes_of(index, written)
     )
-    return answers or _only(trail, _unresolved(NOT_READABLE))
+    return answers or only(trail, unresolved(NOT_READABLE))
 
 
-def _enumerated(
-    members: list[tuple[int, tuple[_Reached, ...]]],
-    origin: _Position,
-    trail: _Trail,
+def enumerated(
+    members: list[tuple[int, tuple[Reached, ...]]],
+    origin: Position,
+    trail: Trail,
     label: str,
-) -> tuple[_Reached, ...]:
+) -> tuple[Reached, ...]:
     """§1c's enumeration over an aggregate whose MEMBERSHIP is known, shared by the two
     that have it — an array the scanner read, and a producing call's argument list.
 
@@ -490,11 +490,11 @@ def _enumerated(
     Taking the first in order keeps the answer stable rather than dependent on which
     member the walk finished last.
     """
-    reached: list[_Reached] = []
+    reached: list[Reached] = []
     unread: str | None = None
     made_by: tuple[str, int] | None = None
     for index, answers in members:
-        step = _Step((_ELEMENT_OF, *origin), f"{label} {index}")
+        step = Step((ELEMENT_OF, *origin), f"{label} {index}")
         for path, answer in answers:
             if answer.kind == UNRESOLVED:
                 if unread is None:
@@ -503,16 +503,16 @@ def _enumerated(
                     made_by = answer.made_by
                 unread = unread or answer.reason or NOT_READABLE
                 continue
-            merged = _combine(path, (step,))
+            merged = combine(path, (step,))
             if merged is not None:
                 reached.append((merged, answer))
     if unread is not None:
-        trailing = _Step((_ELEMENT_OF, *origin), f"unread {label}")
-        merged = _combine(trail, (trailing,))
+        trailing = Step((ELEMENT_OF, *origin), f"unread {label}")
+        merged = combine(trail, (trailing,))
         reached.append(
             (
                 merged if merged is not None else trail,
-                replace(_unresolved(unread), made_by=made_by),
+                replace(unresolved(unread), made_by=made_by),
             )
         )
     return tuple(reached)
@@ -527,10 +527,10 @@ def _named_hole(index: ValueIndex, operand: Mapping[str, Any], method: str) -> s
     parameter at all, both fall to the anonymous hole, which says exactly as much as it
     did before: a runtime value belongs here.
     """
-    if operand.get("kind") != _PARAMETER or operand.get("value") is None:
-        return _HOLE
+    if operand.get("kind") != PARAMETER or operand.get("value") is None:
+        return HOLE
     declared = index.parameters.get(method, ())
     position = int(str(operand["value"]))
     if position >= len(declared) or declared[position] is None:
-        return _HOLE
+        return HOLE
     return "{" + str(declared[position]) + "}"

@@ -39,7 +39,7 @@ from sextant.application.resolve.value_index import LITERAL, UNRESOLVED, Answer
 from sextant.application.resolve.value_walk import core, terms
 from sextant.application.resolve.value_walk.index_build import value_index
 from sextant.application.resolve.value_walk.rows import called_function
-from sextant.application.resolve.value_walk.terms import _REASONS, RECEIVER, Binding, Producer
+from sextant.application.resolve.value_walk.terms import REASONS, RECEIVER, Binding, Producer
 from sextant.application.resolve.values import producer_paths, producers_of, resolve_site
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -3402,7 +3402,7 @@ def test_the_reasons_are_the_closed_set_the_design_declares(walked):
     """§1d is a CLOSED vocabulary, and §3a keeps `fan_out` and `depth` out of it until a
     measurement asks for them. A seventh word added here without that ruling is the thing
     this test exists to fail on."""
-    assert set(_REASONS) == {
+    assert set(REASONS) == {
         "not_readable",
         "non_enumerable",
         "escapes",
@@ -6789,8 +6789,8 @@ def test_a_window_stops_enumerating_at_the_cap(branches):
     `_windowed` gives the same row, but only after the window has built every path — 2^N of
     them. So the window itself, nine guarded setters on one object, is one path ending
     `non_enumerable`, never 512 built first."""
-    walk = core._Walk(value_index(branches), configuring=_OPTIONS_SETTERS, deps=[])
-    assert walk.windows._window(_symbol(_USES, "many9", "()V"), ("value", 1), 0, 10) == (
+    walk = core.Walk(value_index(branches), configuring=_OPTIONS_SETTERS, deps=[])
+    assert walk.windows.window(_symbol(_USES, "many9", "()V"), ("value", 1), 0, 10) == (
         ((), "non_enumerable"),
     )
 

@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from sextant.application.resolve.resolved_peers import resolved_peers
-from sextant.application.resolve.value_walk.terms import _REASONS
+from sextant.application.resolve.value_walk.terms import REASONS
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
@@ -53,7 +53,7 @@ def outside_the_list(
     wrong = []
     for row in rows:
         word = row[reason]
-        if word is not None and word not in _REASONS:
+        if word is not None and word not in REASONS:
             wrong.append(f"{where}: {word!r} is not a general reason ({row})")
         elif (word is None) != found(row):
             wrong.append(f"{where}: reason {word!r} beside found={found(row)} ({row})")
@@ -137,6 +137,6 @@ def unread_outside_the_list(questions: Iterable[Mapping[str, Any]]) -> list[str]
             for entry in candidate["unread"]:
                 if set(entry) != {"reason", "detail"}:
                     wrong.append(f"unread entry keys {sorted(entry)}")
-                elif entry["reason"] not in _REASONS or not entry["detail"]:
+                elif entry["reason"] not in REASONS or not entry["detail"]:
                     wrong.append(f"unread entry {entry}")
     return wrong

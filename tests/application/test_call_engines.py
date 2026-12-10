@@ -1444,7 +1444,7 @@ def test_a_hole_is_spelled_the_way_the_walk_spells_it():
     from sextant.application.resolve.shapes import arguments
     from sextant.application.resolve.value_walk import terms
 
-    assert arguments._HOLE == terms._HOLE
+    assert arguments._HOLE == terms.HOLE
 
 
 def test_url_of_answer_reads_the_walk_s_two_url_kinds_and_refuses_the_rest():

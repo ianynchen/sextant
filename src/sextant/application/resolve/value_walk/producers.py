@@ -6,36 +6,36 @@ from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.dispatch import DYNAMIC
 from sextant.application.resolve.value_index import (
-    _ADDRESS,
-    _INIT,
     ABSENT,
+    ADDRESS,
+    INIT,
     LITERAL,
     SYMBOL,
     Answer,
-    _Reached,
-    _Step,
-    _Trail,
+    Reached,
+    Step,
+    Trail,
 )
-from sextant.application.resolve.value_walk.elements import _enumerated
-from sextant.application.resolve.value_walk.paths import _combine, _only, _unresolved
-from sextant.application.resolve.value_walk.returns import _constructed_through
-from sextant.application.resolve.value_walk.rows import _call_of
+from sextant.application.resolve.value_walk.elements import enumerated
+from sextant.application.resolve.value_walk.paths import combine, only, unresolved
+from sextant.application.resolve.value_walk.returns import constructed_through
+from sextant.application.resolve.value_walk.rows import call_of
 from sextant.application.resolve.value_walk.terms import (
-    _ALL_STRINGS,
-    _PRODUCED,
-    _RETURN_OF,
-    _SLOT,
+    ALL_STRINGS,
     EXTERNAL,
     NOT_READABLE,
+    PRODUCED,
     READ_REACHED,
     RECEIVER,
-    _Frames,
+    RETURN_OF,
+    SLOT,
+    Frames,
 )
-from sextant.application.resolve.value_walk.windows import _construction
-from sextant.application.resolve.written_types import _AWAIT
+from sextant.application.resolve.value_walk.windows import construction
+from sextant.application.resolve.written_types import AWAIT
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class Producers:
@@ -43,13 +43,11 @@ class Producers:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
 
-    def _value(
-        self, method: str, value: int, trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...]:
+    def value(self, method: str, value: int, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
         """Where a value in `method` came from (`_produced`); for the type reader, a value the
         code reads through `await` (its producing call `awaited`, U8) is what awaiting it
         gives (`_awaited`)."""
@@ -57,28 +55,28 @@ class Producers:
         producers = self._index.producers.get((method, value), ())
         site = (method, min(producers)) if producers else None
         row = None if site is None else self._index.sites.get(site)
-        if not self._walk._declared_types or site is None or row is None or not row.get("awaited"):
+        if not self._walk.declared_types or site is None or row is None or not row.get("awaited"):
             return reached
-        if str(row["name"]) == _AWAIT:
+        if str(row["name"]) == AWAIT:
             # `await <name>`: the protocol call stands for the await of its receiver's value,
             # read as an awaited call's result is; the receiver's own producer decides U9.
-            reached = self._walk._resolve((_SLOT, method, site[1], RECEIVER), trail, frames)
+            reached = self._walk.resolve((SLOT, method, site[1], RECEIVER), trail, frames)
             held = row.get("receiver")
             inner = () if held is None else self._index.producers.get((method, int(held)), ())
             site = (method, min(inner)) if inner else None
-        if site is not None and self._walk.returns._runs_coroutines(site):
+        if site is not None and self._walk.returns.runs_coroutines(site):
             # The call runs `async def`s (U9): each already gives its written return, the
             # awaited value, so `await` reads nothing further.
             return reached
         return tuple(
             (path, one)
             for path, answer in reached
-            for one in self._walk.returns._awaited(row, answer)
+            for one in self._walk.returns.awaited(row, answer)
         )
 
     def _produced(
-        self, method: str, value: int, trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...]:
+        self, method: str, value: int, trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
         """Where a value in `method` came from.
 
         `returned_by` first: the edge names the callee and stops there, as §1a does ("a
@@ -99,10 +97,10 @@ class Producers:
         walk = self._walk
         producers = self._index.producers.get((method, value), ())
         if producers:
-            stopped = walk.identity._declared_producer((method, min(producers)))
+            stopped = walk.identity.declared_producer((method, min(producers)))
             if stopped is not None:
                 return self._along(stopped, trail, frames)
-        reached: list[_Reached] = []
+        reached: list[Reached] = []
         if producers:
             # **What a value model states of a call on the stated type itself is read before
             # that library method's body**: the body is read where a module class extends the
@@ -111,32 +109,32 @@ class Producers:
             made = (method, min(producers))
             stated_row = self._index.sites.get(made)
             if stated_row is not None and self._index.stated_of(stated_row) is not None:
-                stated_first = walk.stated._stated_value(made, stated_row, trail, frames)
+                stated_first = walk.stated.stated_value(made, stated_row, trail, frames)
                 if stated_first is not None:
                     return stated_first
         for ordinal, callee in self._index.returns.get((method, value), ()):
             row = self._index.sites.get((method, ordinal))
             selfish = (
-                () if row is None else walk.returns._self_answers(row, callee, row.get("owner"))
+                () if row is None else walk.returns.self_answers(row, callee, row.get("owner"))
             )
             if selfish:
-                step = _Step((_RETURN_OF, method, value), f"{callee} returns Self")
-                merged = _combine(trail, (step,))
+                step = Step((RETURN_OF, method, value), f"{callee} returns Self")
+                merged = combine(trail, (step,))
                 if merged is not None:
                     reached.extend((merged, answer) for answer in selfish)
                 continue
             for return_ordinal, entry in self._index.returned_values.get(callee, ()):
-                step = _Step((_RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
-                merged = _combine(trail, (step,))
+                step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
+                merged = combine(trail, (step,))
                 if merged is None:
                     continue
                 inner = frames + ((callee, (method, ordinal)),)
                 # A return under a test decided false on this path does not run (`_ran`).
-                for ran in walk.decided._ran(entry, callee, merged, inner, returned=True):
+                for ran in walk.decided.ran(entry, callee, merged, inner, returned=True):
                     reached.extend(
-                        walk.returns._typed_returns(
-                            walk._entry(
-                                entry, callee, (_RETURN_OF, callee, return_ordinal), ran, inner
+                        walk.returns.typed_returns(
+                            walk.entry(
+                                entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
                             ),
                             (method, ordinal),
                             callee,
@@ -152,28 +150,28 @@ class Producers:
             # construction the answer is exactly what it was before: this branch exists to
             # reach a MEASURED claim about one producer, not to give constructed values a
             # second reading of their own.
-            constructed = _construction(self._index, method, value)
+            constructed = construction(self._index, method, value)
             if constructed is not None:
-                stopped = walk.identity._declared_producer((method, constructed))
-                if stopped is not None and walk._along_receivers:
+                stopped = walk.identity.declared_producer((method, constructed))
+                if stopped is not None and walk.along_receivers:
                     # A construction is a chain's first call (ruling 5, spec 2026-10-30):
                     # nothing is called before the object exists, so the chain is whole.
                     # Its `receiver` is the object it builds, which `_along` would read
                     # as a value the chain was called on.
                     here = (method, constructed)
-                    return _only(
+                    return only(
                         trail,
                         replace(stopped, value=replace(stopped.value, chain=(here,), rooted=True)),
                     )
                 if stopped is not None:
-                    return _only(trail, stopped)
-            slot = None if constructed is None else walk.identity._identified((method, constructed))
+                    return only(trail, stopped)
+            slot = None if constructed is None else walk.identity.identified((method, constructed))
             if constructed is None or slot is None:
-                return _only(trail, _unresolved(NOT_READABLE))
-            return walk.identity._with_class(
+                return only(trail, unresolved(NOT_READABLE))
+            return walk.identity.with_class(
                 (method, constructed),
                 slot,
-                walk._resolve((_SLOT, method, constructed, slot), trail, frames),
+                walk.resolve((SLOT, method, constructed, slot), trail, frames),
                 trail,
                 frames,
             )
@@ -183,16 +181,16 @@ class Producers:
         # `router.errorHandler(500, h)` IS `router`, so the walk goes on through its receiver.
         # The value walk declares no such call and never reaches this.
         row = self._index.sites.get(site)
-        if walk._which_object and row is not None and _call_of(row) in walk._configuring:
-            return walk._resolve((_SLOT, site[0], site[1], RECEIVER), trail, frames)
+        if walk.which_object and row is not None and call_of(row) in walk.configuring:
+            return walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames)
         # **A stated library call hands back one of its arguments** (design
         # 2026-11-06-reading-decorators §3d, §3e): the value is that argument, read on.
-        stated = None if row is None else walk.stated._stated_value(site, row, trail, frames)
+        stated = None if row is None else walk.stated.stated_value(site, row, trail, frames)
         if stated is not None:
             return stated
         # **A call that reads a deployment-set key by name is that key's expression**, never
         # the default it carries (plan 3 Task 3, N1).
-        read = None if row is None else walk.stated._environment_read(site, row, trail, frames)
+        read = None if row is None else walk.stated.environment_read(site, row, trail, frames)
         if read is not None:
             return read
         # **The producer is a call, and this is where the walk used to be stuck** (§0b,
@@ -203,10 +201,10 @@ class Producers:
         # OWN slot, resolved by the same walk — which is what keeps §1e's line where it is:
         # the walk found the producing call (distance), the table said which argument of it
         # is the value (meaning), and no framework is named in this module either way.
-        slot = walk.identity._identified(site)
+        slot = walk.identity.identified(site)
         if slot is not None:
-            identified = walk.identity._with_class(
-                site, slot, walk._resolve((_SLOT, *site, slot), trail, frames), trail, frames
+            identified = walk.identity.with_class(
+                site, slot, walk.resolve((SLOT, *site, slot), trail, frames), trail, frames
             )
             # **A RENDERING carries one KIND of identity and stamps none** (`OI-138` cause
             # 3, CP-39). `String.valueOf(x)` returns `x.toString()` — the TEXT of whatever
@@ -221,7 +219,7 @@ class Producers:
             # further. Where nothing survives, the answer is the one a site with no entry
             # gets — for a JDK method `external`, its body being outside what was scanned,
             # which stays true.
-            preserved = walk.identity._preserved_kind(site)
+            preserved = walk.identity.preserved_kind(site)
             if preserved is not None:
                 # **A path this entry cannot carry is REPLACED, never dropped**, and that
                 # distinction is the whole soundness of the key. Filtering the pairs let a
@@ -243,18 +241,18 @@ class Producers:
                 # string rather than a destination, so what this rendering produces is a
                 # value no fact in the workspace reads — which is what `_unresolved` says.
                 # The same word the no-answer case below used, now said per path.
-                walk._depends((READ_REACHED, site))
-                unreadable = _unresolved(NOT_READABLE if site in self._index.reached else EXTERNAL)
+                walk.depends((READ_REACHED, site))
+                unreadable = unresolved(NOT_READABLE if site in self._index.reached else EXTERNAL)
                 return tuple(
                     (crossed, answer if answer.yields == preserved else unreadable)
                     for crossed, answer in identified
-                ) or _only(trail, unreadable)
+                ) or only(trail, unreadable)
             # The ENTRY says what kind of thing this producer yields, so it is stamped here
             # rather than carried by the slot's own answer: argument 0 of
             # `getInstances("customers-service")` is an ordinary string literal, and what
             # makes it an AUTHORITY is the entry, not the string.
-            kind = walk.identity._identified_yields(site)
-            if kind == _ADDRESS:
+            kind = walk.identity.identified_yields(site)
+            if kind == ADDRESS:
                 return identified
             return tuple(
                 (crossed, replace(answer, yields=kind) if answer.kind == LITERAL else answer)
@@ -269,13 +267,13 @@ class Producers:
         # comes from arguments sitting in the facts at the call site, and claiming we could
         # not see them when we can is the one thing §8's anti-fabrication rule forbids in
         # the negative direction (§8's "exclude only on proof": a miss asserted, not read).
-        if walk.identity._identified_rule(site) == _ALL_STRINGS:
+        if walk.identity.identified_rule(site) == ALL_STRINGS:
             return self._all_arguments(site, trail, frames)
         # **The identity its RECEIVER carries** (`OI-142`), for a call that hands back
         # something still standing for the same thing. Below the two arms above because
         # they are more specific: a call naming its own identifying argument answers from
         # that argument, never from what it was invoked on.
-        if walk.identity._preserves_receiver(site):
+        if walk.identity.preserves_receiver(site):
             return self._through_receiver(site, trail, frames)
         # **A construction that hands its object back is that object** (spec 2026-11-06 §3b):
         # a call of a class, read as its `<init>` by the projection (`effective_calls`), with
@@ -284,11 +282,11 @@ class Producers:
         # symbol answer is after its identified construction (`_entry`).
         if (
             row is not None
-            and row["name"] == _INIT
+            and row["name"] == INIT
             and row.get("invoke_kind") == "special"
             and row.get("owner") is not None
         ):
-            return _only(trail, Answer(kind=LITERAL, value=str(row["owner"]), literal_kind=SYMBOL))
+            return only(trail, Answer(kind=LITERAL, value=str(row["owner"]), literal_kind=SYMBOL))
         # **A class object called is a construction of the class it was called through**
         # (ruling R37): `cls()` in a classmethod, or `c()` with `c: type[X]`, written as a
         # `virtual` `<init>` on `X`. Which class that is is the closed list of `X` and its
@@ -296,20 +294,20 @@ class Producers:
         # orders was not read and may be one more (the shape R33 reads an attribute by).
         if (
             row is not None
-            and row["name"] == _INIT
+            and row["name"] == INIT
             and row.get("invoke_kind") == "virtual"
             and row.get("owner") is not None
         ):
-            return _constructed_through(self._index, str(row["owner"]), trail)
+            return constructed_through(self._index, str(row["owner"]), trail)
         # **A call whose owner the facts left to the resolver returns what the method its
         # receiver's type runs returns**, on each path the receiver is read by.
         if row is not None and row.get("owner") is None and row.get("invoke_kind") != DYNAMIC:
-            return walk.returns._bound_returns(site, row, value, trail, frames)
+            return walk.returns.bound_returns(site, row, value, trail, frames)
         # **A method with no body read here answers with the type it declares** (OI-324 part
         # 2), for the type reader: a `Protocol` or abstract method, whose declaration is the
         # only answer the code gives.
         if row is not None and row.get("owner") is not None:
-            declared = walk.returns._declared_answers(row, str(row["owner"]), None)
+            declared = walk.returns.declared_answers(row, str(row["owner"]), None)
             if declared:
                 return tuple((trail, answer) for answer in declared)
         # Nothing identifies it. Whether its BODY was read is what separates the two
@@ -317,14 +315,14 @@ class Producers:
         # with a NULL callee at the third-party boundary. MEASURED on `mall-admin`: 1,411
         # of 2,065 value-producing sites are that boundary, so `external` is the common
         # answer and not the corner case.
-        walk._depends((READ_REACHED, site))
+        walk.depends((READ_REACHED, site))
         if site in self._index.reached:
-            return _only(trail, _unresolved(NOT_READABLE))
-        return _only(trail, replace(_unresolved(EXTERNAL), made_by=site))
+            return only(trail, unresolved(NOT_READABLE))
+        return only(trail, replace(unresolved(EXTERNAL), made_by=site))
 
     def _through_receiver(
-        self, site: tuple[str, int], trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...]:
+        self, site: tuple[str, int], trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
         """The receiver's own identity, handed on as this call's — or `not_readable` where
         the receiver does not resolve to exactly one.
 
@@ -356,17 +354,17 @@ class Producers:
             # A static or unreadable receiver. `not_readable` rather than `external`: the
             # call IS in what was scanned, and the thing that is missing is the value it
             # was invoked on.
-            return _only(trail, _unresolved(NOT_READABLE))
-        reached = self._walk.windows._through(site[0], int(str(receiver)), site[1], trail, frames)
+            return only(trail, unresolved(NOT_READABLE))
+        reached = self._walk.windows.through(site[0], int(str(receiver)), site[1], trail, frames)
         if len(reached) != 1:
-            return _only(trail, _unresolved(NOT_READABLE))
+            return only(trail, unresolved(NOT_READABLE))
         # Handed back WHOLE, which is what carries `yields` along the chain: a value that
         # stands for a service still stands for one after `.get(0)` and after `.getUri()`.
         return reached
 
     def _all_arguments(
-        self, site: tuple[str, int], trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...]:
+        self, site: tuple[str, int], trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
         """`all_strings` at a producing call: EVERY one of its arguments, each its own path.
 
         **The two spellings of one topic list answer alike, through machinery that already
@@ -394,18 +392,18 @@ class Producers:
         row = self._index.sites.get(site)
         arguments = (row["arguments"] or []) if row is not None else []
         if not arguments:
-            return _only(trail, Answer(kind=ABSENT))
-        return _enumerated(
+            return only(trail, Answer(kind=ABSENT))
+        return enumerated(
             [
-                (index, self._walk._resolve((_SLOT, site[0], site[1], index), trail, frames))
+                (index, self._walk.resolve((SLOT, site[0], site[1], index), trail, frames))
                 for index in range(len(arguments))
             ],
-            (_SLOT, site[0], site[1]),
+            (SLOT, site[0], site[1]),
             trail,
             "argument",
         )
 
-    def _along(self, stopped: Answer, trail: _Trail, frames: "_Frames") -> tuple[_Reached, ...]:
+    def _along(self, stopped: Answer, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
         """A declared producer, as the reader asked for it: the end of the path, or — for the
         chain reader — the last call of a chain followed on through its receiver.
 
@@ -416,8 +414,8 @@ class Producers:
         call as the first one found, not rooted.
         """
         producer = stopped.value
-        if not self._walk._along_receivers or producer.caller is None or producer.ordinal is None:
-            return _only(trail, stopped)
+        if not self._walk.along_receivers or producer.caller is None or producer.ordinal is None:
+            return only(trail, stopped)
         here = (producer.caller, producer.ordinal)
         row = self._index.sites.get(here)
         if row is None or (
@@ -425,31 +423,31 @@ class Producers:
             and row.get("receiver_parameter") is None
             and row.get("receiver_field") is None
         ):
-            return _only(
+            return only(
                 trail, replace(stopped, value=replace(producer, chain=(here,), rooted=True))
             )
-        reached: list[_Reached] = []
-        for crossed, answer in self._walk._resolve(
-            (_SLOT, here[0], here[1], RECEIVER), trail, frames
+        reached: list[Reached] = []
+        for crossed, answer in self._walk.resolve(
+            (SLOT, here[0], here[1], RECEIVER), trail, frames
         ):
-            if answer.kind == _PRODUCED and answer.value.chain:
+            if answer.kind == PRODUCED and answer.value.chain:
                 chained = replace(
                     producer, chain=(*answer.value.chain, here), rooted=answer.value.rooted
                 )
                 reached.append((crossed, replace(stopped, value=chained, inexact=answer.inexact)))
             else:
                 reached.append((crossed, replace(stopped, value=replace(producer, chain=(here,)))))
-        return tuple(reached) or _only(
+        return tuple(reached) or only(
             trail, replace(stopped, value=replace(producer, chain=(here,)))
         )
 
-    def _passed_through(
+    def passed_through(
         self,
         candidates: "list[Mapping[str, Any]]",
         method: str,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...] | None:
         """For the chain reader only: a merge whose every candidate is the result of a
         DECLARED call on one shared receiver — `c ? b.stepA() : b.stepB()` — is that
         receiver's chain, followed on the same path, `inexact` because which step ran is not
@@ -461,7 +459,7 @@ class Producers:
         reader asking for the call that BUILT a value cannot be given the receiver's producer
         in its place, so the rule stays with the reader that asked for the chain.
         """
-        if not self._walk._along_receivers:
+        if not self._walk.along_receivers:
             return None
         sites: list[tuple[str, int]] = []
         for candidate in candidates:
@@ -473,7 +471,7 @@ class Producers:
             )
             if (
                 not ordinals
-                or self._walk.identity._declared_producer((method, min(ordinals))) is None
+                or self._walk.identity.declared_producer((method, min(ordinals))) is None
             ):
                 return None
             sites.append((method, min(ordinals)))
@@ -489,7 +487,7 @@ class Producers:
             return None
         return tuple(
             (crossed, replace(answer, inexact=True))
-            for crossed, answer in self._walk._resolve(
-                (_SLOT, sites[0][0], sites[0][1], RECEIVER), trail, frames
+            for crossed, answer in self._walk.resolve(
+                (SLOT, sites[0][0], sites[0][1], RECEIVER), trail, frames
             )
         )

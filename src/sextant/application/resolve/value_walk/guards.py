@@ -7,21 +7,21 @@ from functools import lru_cache
 from typing import Any
 
 from sextant.application.resolve.value_index import (
-    _GUARDS,
     ABSENT,
     EXPRESSION,
+    GUARDS,
     LITERAL,
     SYMBOL,
     Answer,
-    _Reached,
-    _Trail,
+    Reached,
+    Trail,
 )
-from sextant.application.resolve.value_walk.paths import _through_element
-from sextant.application.resolve.value_walk.rows import _callable
-from sextant.application.resolve.value_walk.terms import _WHEN
+from sextant.application.resolve.value_walk.paths import through_element
+from sextant.application.resolve.value_walk.rows import callable
+from sextant.application.resolve.value_walk.terms import WHEN
 
 
-def _covers(rows: "list[tuple[tuple[str, bool], ...]]") -> bool:
+def covers(rows: "list[tuple[tuple[str, bool], ...]]") -> bool:
     """Whether writes under these tests (each the tests outermost first) run on every path:
     one under none, or the rows under the first test of some pair split by it hold, per arm,
     writes that cover (`_replaced` states the same rule for one method's writes)."""
@@ -29,7 +29,7 @@ def _covers(rows: "list[tuple[tuple[str, bool], ...]]") -> bool:
         return True
     for test in dict.fromkeys(row[0][0] for row in rows):
         arms = [[row[1:] for row in rows if row[0] == (test, holds)] for holds in (True, False)]
-        if all(arm and _covers(arm) for arm in arms):
+        if all(arm and covers(arm) for arm in arms):
             return True
     return False
 
@@ -54,7 +54,7 @@ def _truth(answer: Answer) -> tuple[bool, bool] | None:
     if answer.kind != LITERAL:
         return None
     if answer.literal_kind == SYMBOL:
-        return (True, False) if _callable(answer) else None
+        return (True, False) if callable(answer) else None
     return bool(answer.value), False
 
 
@@ -63,7 +63,7 @@ def _on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) 
     b`: D00 §5 `guards[].value`), the facts' None keys aside."""
 
     def written(entry: Mapping[str, Any]) -> dict[str, Any]:
-        return {key: held for key, held in entry.items() if held is not None and key != _GUARDS}
+        return {key: held for key, held in entry.items() if held is not None and key != GUARDS}
 
     return [
         isinstance(guard.get("value"), dict) and written(guard["value"]) == written(value)
@@ -71,11 +71,11 @@ def _on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) 
     ]
 
 
-def _decided_on_itself(
+def decided_on_itself(
     guards: "Sequence[Mapping[str, Any]]",
     value: Mapping[str, Any],
-    path: _Trail,
-    trail: _Trail,
+    path: Trail,
+    trail: Trail,
     answer: Answer,
 ) -> bool | None:
     """Whether the tests among `guards` on `value` itself hold where the walk gave `value`
@@ -86,13 +86,13 @@ def _decided_on_itself(
     tests = [guard for guard, on in zip(guards, _on_itself(guards, value)) if on]
     truth = (
         None
-        if _through_element(path, trail)
+        if through_element(path, trail)
         or (value.get("kind") == "parameter" and answer.kind == ABSENT and not answer.null)
         else _truth(answer)
     )
     found: bool | None = True
     for guard in tests:
-        when = _WHEN.get(str(guard.get("when")))
+        when = WHEN.get(str(guard.get("when")))
         if truth is None or when is None:
             found = None
         elif when(*truth) != bool(guard.get("holds")):
@@ -100,9 +100,9 @@ def _decided_on_itself(
     return found
 
 
-def _taken(
-    found: "Sequence[_Reached]", guards: str | None, value: Mapping[str, Any], at: _Trail
-) -> "list[_Reached]":
+def taken(
+    found: "Sequence[Reached]", guards: str | None, value: Mapping[str, Any], at: Trail
+) -> "list[Reached]":
     # A test on the written value itself (`self.url = u or D`, the write of `u`) is
     # decided on the answer the walk gives that value on each path (design 2026-12-03
     # §4c.1, ruling R2): no second walk, so on any path. Decided false, the write
@@ -110,9 +110,9 @@ def _taken(
     if guards is None:
         return list(found)
     tests = _guards(guards)
-    kept: list[_Reached] = []
+    kept: list[Reached] = []
     for path, answer in found:
-        decided = _decided_on_itself(tests, value, path, at, answer)
+        decided = decided_on_itself(tests, value, path, at, answer)
         if decided is None:
             # Not decided: one of several values (ruling R17).
             kept.append(
@@ -128,7 +128,7 @@ def _taken(
     return kept
 
 
-def _others(guards: object, value: Mapping[str, Any], kept: tuple[int, ...]) -> tuple[int, ...]:
+def others(guards: object, value: Mapping[str, Any], kept: tuple[int, ...]) -> tuple[int, ...]:
     # The tests not decided on a path but those on the written value itself, which
     # `_taken` decides (or marks) on each answer.
     if guards is None or not kept:
@@ -137,7 +137,7 @@ def _others(guards: object, value: Mapping[str, Any], kept: tuple[int, ...]) -> 
     return tuple(at for at in kept if not on[at])
 
 
-def _narrowed(found: "Sequence[_Reached]") -> "list[_Reached]":
+def narrowed(found: "Sequence[Reached]") -> "list[Reached]":
     return [
         (path, replace(answer, narrowed=True))
         if answer.kind in (LITERAL, EXPRESSION)

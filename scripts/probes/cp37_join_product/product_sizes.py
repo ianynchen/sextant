@@ -54,7 +54,7 @@ def _counting_product(*lists):  # type: ignore[no-untyped-def]
     return _itertools_product(*lists)
 
 
-_joined = elements.Elements._joined
+_joined = elements.Elements.joined
 
 
 def _counting_joined(self, template, argument, method, origin, trail, frames):  # type: ignore[no-untyped-def]
@@ -65,7 +65,7 @@ def _counting_joined(self, template, argument, method, origin, trail, frames):  
 
 
 elements.product = _counting_product  # type: ignore[attr-defined]
-elements.Elements._joined = _counting_joined  # type: ignore[method-assign]
+elements.Elements.joined = _counting_joined  # type: ignore[method-assign]
 
 
 def main(argv: list[str]) -> int:
@@ -95,7 +95,7 @@ def main(argv: list[str]) -> int:
             for position in set(positions_asked(sites, asks)):
                 site = index.sites.get((position.caller, position.ordinal))
                 if site is not None:
-                    core._Walk(index, ()).at(site, position.slot)
+                    core.Walk(index, ()).at(site, position.slot)
             workspace.close()
         if not ANSWERS:
             continue

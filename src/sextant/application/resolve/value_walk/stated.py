@@ -5,41 +5,41 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.value_index import (
-    _INIT,
     EXPRESSION,
+    INIT,
     LITERAL,
     STRING,
     SYMBOL,
     UNPACKED_SLOT,
     UNRESOLVED,
     Answer,
-    _Reached,
-    _Trail,
+    Reached,
+    Trail,
     argument_slot,
 )
-from sextant.application.resolve.value_walk.paths import _only, _passing, _unresolved
-from sextant.application.resolve.value_walk.rows import _callable, _is_tuple
+from sextant.application.resolve.value_walk.paths import only, passing, unresolved
+from sextant.application.resolve.value_walk.rows import callable, is_tuple
 from sextant.application.resolve.value_walk.terms import (
-    _BINDING,
-    _CALL,
-    _INHERITED_FORMS,
-    _LITERAL_KINDS,
-    _PRODUCED,
-    _RESULT_CALLS,
-    _RESULT_RETURNS,
-    _RETURNS,
-    _RETURNS_NEW,
-    _RETURNS_RECEIVER,
-    _SLOT,
+    BINDING,
+    CALL,
+    INHERITED_FORMS,
+    LITERAL_KINDS,
     NON_ENUMERABLE,
     NOT_READABLE,
+    PRODUCED,
     RECEIVER,
-    _Frames,
+    RESULT_CALLS,
+    RESULT_RETURNS,
+    RETURNS,
+    RETURNS_NEW,
+    RETURNS_RECEIVER,
+    SLOT,
+    Frames,
 )
 from sextant.application.resolve.written_types import bound_owner
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class StatedValues:
@@ -47,17 +47,17 @@ class StatedValues:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
 
-    def _stated_value(
+    def stated_value(
         self,
         site: tuple[str, int],
         row: Mapping[str, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...] | None:
         """The value a call a value model states makes (`ValueIndex.stated_returns`, design
         2026-11-06-reading-decorators §3d and §3e), or None where no statement applies:
 
@@ -85,74 +85,74 @@ class StatedValues:
             inherited = self._stated_on_ancestor(site, row, trail, frames)
             if inherited is not None:
                 return inherited
-        if own is not None and own[0] == _RETURNS_NEW:
+        if own is not None and own[0] == RETURNS_NEW:
             # The call returns a new object of the stated type, as a construction of it does.
             new = self._index.stated_new[(str(row.get("owner")), str(row["name"]))]
-            return _only(trail, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
-        if own is not None and own[0] == _RETURNS:
+            return only(trail, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
+        if own is not None and own[0] == RETURNS:
             element = self._index.stated_elements.get((str(row.get("owner")), str(row["name"])))
-            return self._stated_slot(site, row, own[1], _passing(trail, site), frames, element)
-        if own is not None and own[0] == _RETURNS_RECEIVER:
+            return self._stated_slot(site, row, own[1], passing(trail, site), frames, element)
+        if own is not None and own[0] == RETURNS_RECEIVER:
             # The call returns the object it is called on (`with httpx.Client() as c`: `c` is
             # the client `__enter__` was called on, plan 3 R13): the value is its receiver,
             # the call passed on the way (`as_view(http_method_names=...)` changes the view).
-            return self._walk._resolve(
-                (_SLOT, site[0], site[1], RECEIVER), _passing(trail, site), frames
+            return self._walk.resolve(
+                (SLOT, site[0], site[1], RECEIVER), passing(trail, site), frames
             )
-        if own is not None and own[0] == _RESULT_CALLS and self._walk._functions:
+        if own is not None and own[0] == RESULT_CALLS and self._walk.functions:
             # A path of the argument that was not read stays beside the functions read: the
             # wrapper runs one of them, or what was not read. A class is called as a function
             # is (`login_required(Items.as_view())`, the class a value model says `as_view`
             # stands for), so it is kept as what the call of the class runs.
             runs = tuple(
                 reached
-                for reached in self._stated_slot(site, row, own[1], _passing(trail, site), frames)
-                if _callable(reached[1]) or reached[1].kind == UNRESOLVED
+                for reached in self._stated_slot(site, row, own[1], passing(trail, site), frames)
+                if callable(reached[1]) or reached[1].kind == UNRESOLVED
             )
-            return runs if any(_callable(answer) for _, answer in runs) else None
+            return runs if any(callable(answer) for _, answer in runs) else None
         receiver = row.get("receiver")
         # Whatever class the scanner typed the call on (`functools.wraps(f)(inner)` is a
         # `functools/_Wrapper#__call__`), applying what a stated call made is read by it.
-        if row["name"] != _CALL or receiver is None:
+        if row["name"] != CALL or receiver is None:
             return None
         made = self._index.producers.get((method, int(str(receiver))))
         maker = self._index.sites.get((method, min(made))) if made else None
         applied = None if maker is None else self._index.stated_of(maker)
-        if maker is None or applied is None or applied[0] != _RESULT_RETURNS:
+        if maker is None or applied is None or applied[0] != RESULT_RETURNS:
             return self._applied_elsewhere(site, row, trail, frames)
-        passed = _passing(trail, (method, int(str(maker["ordinal"]))))
+        passed = passing(trail, (method, int(str(maker["ordinal"]))))
         return self._stated_slot(site, row, applied[1], passed, frames)
 
     def _applied_elsewhere(
         self,
         site: tuple[str, int],
         row: Mapping[str, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...] | None:
         """`result_returns` where the decorator was made in ANOTHER method than the one that
         applies it (`d = user_passes_test(test)` in a helper, `d(view)` in its caller): the
         receiver, read on each path, ends at the library call that made it (`made_by`), and
         where a value model states that call hands back what its result is applied to, the
         value is this call's argument. None unless every path of the receiver ends at such a
         call: any other receiver is read as it always has been."""
-        reached: list[_Reached] = []
-        for path, answer in self._walk._resolve((_SLOT, site[0], site[1], RECEIVER), trail, frames):
+        reached: list[Reached] = []
+        for path, answer in self._walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames):
             made = answer.made_by if answer.kind == UNRESOLVED else None
             maker = None if made is None else self._index.sites.get(made)
             applied = None if maker is None else self._index.stated_of(maker)
-            if made is None or applied is None or applied[0] != _RESULT_RETURNS:
+            if made is None or applied is None or applied[0] != RESULT_RETURNS:
                 return None
-            reached.extend(self._stated_slot(site, row, applied[1], _passing(path, made), frames))
+            reached.extend(self._stated_slot(site, row, applied[1], passing(path, made), frames))
         return tuple(reached) or None
 
-    def _environment_read(
+    def environment_read(
         self,
         site: tuple[str, int],
         row: Mapping[str, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...] | None:
         """`${KEY}` for a call `ValueIndex.environment_reads` states, KEY being the string its
         key argument stands for; `non_enumerable` where that argument is anything else (an open
         set of keys). The call's default argument is never read: a default the code carries is
@@ -165,9 +165,9 @@ class StatedValues:
         if owner is None and row.get("receiver") is not None:
             # A method on an object (`os.environ.get`): the facts name no owner, so the
             # receiver, read on this path, names the type whose method runs (`bound_owner`).
-            reached: list[_Reached] = []
-            for path, answer in self._walk._resolve(
-                (_SLOT, site[0], site[1], RECEIVER), trail, frames
+            reached: list[Reached] = []
+            for path, answer in self._walk.resolve(
+                (SLOT, site[0], site[1], RECEIVER), trail, frames
             ):
                 bound = bound_owner(answer)
                 stated = None if bound is None else reads.get((bound, str(row["name"])))
@@ -184,20 +184,20 @@ class StatedValues:
         site: tuple[str, int],
         row: Mapping[str, Any],
         stated: tuple[Any, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """The expression of the key argument `stated[0]` names, or `non_enumerable` (see
         `_environment_read`), a literal default at `stated[1]` rendered into it."""
         arguments = row["arguments"] or []
         slot = argument_slot(arguments, stated[0])
         if slot is None or slot == UNPACKED_SLOT:
-            return _only(trail, _unresolved(NON_ENUMERABLE))
+            return only(trail, unresolved(NON_ENUMERABLE))
         given = None if stated[1] is None else argument_slot(arguments, stated[1])
         written = None if given is None or given == UNPACKED_SLOT else arguments[given]
         default = (
             written.get("value")
-            if written is not None and written.get("kind") in _LITERAL_KINDS
+            if written is not None and written.get("kind") in LITERAL_KINDS
             else None
         )
         # R25: where the module's config model is known, a literal default renders after its
@@ -217,10 +217,10 @@ class StatedValues:
                     else (site[0], site[1], given),
                 )
                 if answer.kind == LITERAL and answer.literal_kind == STRING
-                else _unresolved(NON_ENUMERABLE),
+                else unresolved(NON_ENUMERABLE),
             )
-            for reached_trail, answer in self._walk._resolve(
-                (_SLOT, site[0], site[1], slot), trail, frames
+            for reached_trail, answer in self._walk.resolve(
+                (SLOT, site[0], site[1], slot), trail, frames
             )
         )
 
@@ -228,9 +228,9 @@ class StatedValues:
         self,
         site: tuple[str, int],
         row: Mapping[str, Any],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...] | None:
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...] | None:
         """A stated call made on a SUBCLASS of the class the value model names
         (`Sub.as_view()` for an entry on `View`): the language's own lookup. The receiver, read
         on each path, names the type; its lookup order (`Dispatch.order_through_headers`) is
@@ -261,7 +261,7 @@ class StatedValues:
             for type_ in order:
                 own = stated.get((type_, name))
                 if own is not None:
-                    return (type_, own, False) if own[0] in _INHERITED_FORMS else None
+                    return (type_, own, False) if own[0] in INHERITED_FORMS else None
                 if defined((type_, name)):
                     return None
             if unread is None:
@@ -282,35 +282,35 @@ class StatedValues:
                 return None
             (type_,) = found
             own = stated[(type_, name)]
-            return (type_, own, True) if own[0] in _INHERITED_FORMS else None
+            return (type_, own, True) if own[0] in INHERITED_FORMS else None
 
         def stated_slot(
-            found: tuple[str, tuple[str, int], bool], path: _Trail
-        ) -> tuple[_Reached, ...]:
+            found: tuple[str, tuple[str, int], bool], path: Trail
+        ) -> tuple[Reached, ...]:
             element = self._index.stated_elements.get((found[0], name))
             return self._stated_slot(site, row, found[1][1], path, frames, element)
 
         def marked(
-            found: tuple[str, tuple[str, int], bool], reached: Sequence[_Reached]
-        ) -> tuple[_Reached, ...]:
+            found: tuple[str, tuple[str, int], bool], reached: Sequence[Reached]
+        ) -> tuple[Reached, ...]:
             return tuple(
                 (path, replace(answer, inexact=True) if found[2] else answer)
                 for path, answer in reached
             )
 
-        def made(found: tuple[str, tuple[str, int], bool], path: _Trail) -> tuple[_Reached, ...]:
+        def made(found: tuple[str, tuple[str, int], bool], path: Trail) -> tuple[Reached, ...]:
             """`returns_new`: a new object of the stated type, on the path the call is on."""
             new = self._index.stated_new[(found[0], name)]
-            return _only(path, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
+            return only(path, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
 
         if row.get("owner") is not None:
             found = entry_of(str(row["owner"]))
             if found is None:
                 return None
-            if found[1][0] == _RETURNS_NEW:
+            if found[1][0] == RETURNS_NEW:
                 return marked(found, made(found, trail))
-            passed = _passing(trail, site)
-            if found[1][0] == _RETURNS:
+            passed = passing(trail, site)
+            if found[1][0] == RETURNS:
                 return marked(found, stated_slot(found, passed))
             if row.get("receiver") is None and site in self._index.class_receivers:
                 if any(
@@ -324,7 +324,7 @@ class StatedValues:
                 # Called through the class (`Sub.as_view()`): its receiver is that class.
                 return marked(
                     found,
-                    _only(
+                    only(
                         passed,
                         Answer(
                             kind=LITERAL,
@@ -334,27 +334,27 @@ class StatedValues:
                         ),
                     ),
                 )
-            return marked(found, self._walk._resolve((_SLOT, *site, RECEIVER), passed, frames))
-        reached: list[_Reached] = []
+            return marked(found, self._walk.resolve((SLOT, *site, RECEIVER), passed, frames))
+        reached: list[Reached] = []
         matched = False
-        for path, answer in self._walk._resolve((_SLOT, site[0], site[1], RECEIVER), trail, frames):
+        for path, answer in self._walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames):
             owner = bound_owner(answer)
-            if owner is None and answer.kind == _PRODUCED:
+            if owner is None and answer.kind == PRODUCED:
                 # The producer reader stopped at the construction that made the receiver
                 # (a declared stop): the class it constructs is the receiver's type.
                 maker = self._index.sites.get((answer.value.caller, answer.value.ordinal))
-                if maker is not None and maker["name"] == _INIT and maker.get("owner"):
+                if maker is not None and maker["name"] == INIT and maker.get("owner"):
                     owner = str(maker["owner"])
             found = None if owner is None else entry_of(owner)
             if found is None:
                 return None
             matched = True
-            if found[1][0] == _RETURNS_NEW:
+            if found[1][0] == RETURNS_NEW:
                 reached.extend(marked(found, made(found, path)))
-            elif found[1][0] == _RETURNS:
-                reached.extend(marked(found, stated_slot(found, _passing(path, site))))
+            elif found[1][0] == RETURNS:
+                reached.extend(marked(found, stated_slot(found, passing(path, site))))
             else:
-                reached.extend(marked(found, ((_passing(path, site), answer),)))
+                reached.extend(marked(found, ((passing(path, site), answer),)))
         return tuple(reached) if matched else None
 
     def _stated_slot(
@@ -362,34 +362,34 @@ class StatedValues:
         site: tuple[str, int],
         row: Mapping[str, Any],
         position: int,
-        trail: _Trail,
-        frames: "_Frames",
+        trail: Trail,
+        frames: "Frames",
         element: int | None = None,
-    ) -> tuple[_Reached, ...]:
+    ) -> tuple[Reached, ...]:
         """The value of `row`'s positional argument `position`, read on this path. With
         `element`, where that argument is a written tuple, the value of that element of it;
         so too where it is a name every write of which is a written tuple (`named = (patterns,
         "app")`, `include(named)`: the shape Django's documentation shows)."""
         slot = argument_slot(row["arguments"] or [], position)
         if slot is None or slot == UNPACKED_SLOT:
-            return _only(trail, _unresolved(NOT_READABLE))
+            return only(trail, unresolved(NOT_READABLE))
         written = (row["arguments"] or [])[slot]
-        origin = (_SLOT, site[0], site[1], slot)
-        if element is not None and _is_tuple(written):
-            return self._walk.elements._tuple_element(
+        origin = (SLOT, site[0], site[1], slot)
+        if element is not None and is_tuple(written):
+            return self._walk.elements.tuple_element(
                 written, element, site[0], origin, trail, frames
             )
         if element is not None and written.get("kind") == "field" and written.get("symbol"):
             symbol = str(written["symbol"])
             writes = self._index.constants.get(symbol, ())
-            if writes and all(by is not None and _is_tuple(entry) for by, entry in writes):
-                reached: list[_Reached] = []
+            if writes and all(by is not None and is_tuple(entry) for by, entry in writes):
+                reached: list[Reached] = []
                 for by, entry in writes:
-                    held = (_BINDING, symbol, by)
+                    held = (BINDING, symbol, by)
                     reached.extend(
-                        self._walk.elements._tuple_element(
+                        self._walk.elements.tuple_element(
                             entry, element, str(by), held, trail, frames
                         )
                     )
                 return tuple(reached)
-        return self._walk._resolve(origin, trail, frames)
+        return self._walk.resolve(origin, trail, frames)

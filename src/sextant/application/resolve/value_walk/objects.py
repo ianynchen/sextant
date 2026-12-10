@@ -5,33 +5,33 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
-from sextant.application.resolve.value_index import Kept, ValueIndex, _Reached, _Step, _Trail
+from sextant.application.resolve.value_index import Kept, Reached, Step, Trail, ValueIndex
 from sextant.application.resolve.value_walk import terms
-from sextant.application.resolve.value_walk.class_reads import _namespace, _own_kept, _own_object
-from sextant.application.resolve.value_walk.paths import _combine, _entered, _only, _unresolved
-from sextant.application.resolve.value_walk.rows import _constructs
+from sextant.application.resolve.value_walk.class_reads import _namespace, own_kept, own_object
+from sextant.application.resolve.value_walk.paths import _entered, combine, only, unresolved
+from sextant.application.resolve.value_walk.rows import constructs
 from sextant.application.resolve.value_walk.terms import (
-    _BINDING,
-    _FRAME,
-    _LAST,
-    _OBJECT_OF,
-    _PRODUCED,
-    _WHOLE,
-    _WRITE_OF,
+    BINDING,
     EXTERNAL,
+    FRAME,
+    LAST,
     NON_ENUMERABLE,
+    OBJECT_OF,
+    PRODUCED,
     READ_CALLED_AT,
     RECEIVER,
-    _End,
-    _Frames,
-    _Position,
-    _SetterCall,
-    _Writes,
+    WHOLE,
+    WRITE_OF,
+    End,
+    Frames,
+    Position,
+    SetterCall,
+    Writes,
 )
 from sextant.domain.symbols import bare_descriptor, method_descriptor, owner_of, with_descriptor
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class Objects:
@@ -41,7 +41,7 @@ class Objects:
 
     def __init__(
         self,
-        walk: "_Walk",
+        walk: "Walk",
         asking: frozenset[tuple[str, tuple[str, int]]],
         together: Mapping[tuple[str, Any], frozenset[str]] | None,
     ) -> None:
@@ -65,16 +65,16 @@ class Objects:
         # `_object_site`, `_object_writes`). What the walk answers depends on the asker's
         # frames through these reads and nothing else, so its answer serves every asker
         # whose frames read the same.
-        self._base: int | None = None
-        self._reads: list[tuple[Any, ...]] = []
+        self.base: int | None = None
+        self.reads: list[tuple[Any, ...]] = []
         # Per field: each call of a method writing it, with the objects that call was made on
         # (`_Walk._setter_calls_of`), per field and reads in progress.
         self._setter_calls: Kept[
-            tuple[str, frozenset[tuple[str, tuple[str, int]]]], tuple[_SetterCall, ...]
+            tuple[str, frozenset[tuple[str, tuple[str, int]]]], tuple[SetterCall, ...]
         ] = Kept()
 
-    def _object_site(
-        self, symbol: str, frames: "_Frames", reader: str | None
+    def object_site(
+        self, symbol: str, frames: "Frames", reader: str | None
     ) -> tuple[str, int] | None:
         """The getter call the instance field `symbol` was read through, where the read can
         be placed on an object, and None everywhere else.
@@ -85,8 +85,8 @@ class Objects:
         else is the method's own `this`, or a shape this does not place, and is answered as
         it always was. A field the facts mark `static` holds one value for every reader and
         is never placed."""
-        if self._base is not None and len(frames) <= self._base:
-            self._reads.append((_LAST, frames[-1] if frames else None))
+        if self.base is not None and len(frames) <= self.base:
+            self.reads.append((LAST, frames[-1] if frames else None))
         if not frames or reader is None or symbol in self._index.static_fields:
             return None
         callee, (caller, ordinal) = frames[-1]
@@ -97,9 +97,9 @@ class Objects:
             return None
         return (caller, ordinal)
 
-    def _own_read(
-        self, symbol: str, reader: str, trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...]:
+    def own_read(
+        self, symbol: str, reader: str, trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
         """A read of `symbol` in `reader` not placed on an object (`_plain_read`).
 
         **Two reads on the method's own object are read on one object** (rule 1, "the unit is
@@ -113,22 +113,22 @@ class Objects:
         needs no such step. More classes than the path cap is `non_enumerable`."""
         position = _plain_read(self._index, symbol, reader)
         if len(position) == 2:
-            return self._walk._resolve(position, trail, frames)
+            return self._walk.resolve(position, trail, frames)
         key = (reader, _frame_of(frames, reader))
         self._own_reads.setdefault(key, set()).add(symbol)
         together = self._together.get(key)
         if together is None:
-            return self._walk._resolve(position, trail, frames)
+            return self._walk.resolve(position, trail, frames)
         groups = self._object_groups(position[2], together | {symbol})
         if len(groups) == 1:
-            return self._walk._resolve(position, trail, frames)
+            return self._walk.resolve(position, trail, frames)
         if len(groups) > terms.PATH_CAP:
-            return _only(trail, _unresolved(NON_ENUMERABLE))
-        reached: list[_Reached] = []
+            return only(trail, unresolved(NON_ENUMERABLE))
+        reached: list[Reached] = []
         for named, classes in groups:
-            on_object = _combine(trail, (_Step((_OBJECT_OF, *key, ("self",)), named),))
+            on_object = combine(trail, (Step((OBJECT_OF, *key, ("self",)), named),))
             if on_object is not None:
-                reached.extend(self._walk._resolve((_BINDING, symbol, classes), on_object, frames))
+                reached.extend(self._walk.resolve((BINDING, symbol, classes), on_object, frames))
         return tuple(reached)
 
     def _object_groups(
@@ -144,7 +144,7 @@ class Objects:
         names = [one for symbol in sorted(symbols) for one in _namespace(self._index, symbol)[0]]
         by_kept: dict[tuple[Any, ...], set[str]] = {}
         for type_ in own:
-            kept = tuple(_own_kept(self._index, one, frozenset((type_,))) for one in names)
+            kept = tuple(own_kept(self._index, one, frozenset((type_,))) for one in names)
             by_kept.setdefault(kept, set()).add(type_)
         found = self._groups[key] = tuple(
             sorted((min(classes), frozenset(classes)) for classes in by_kept.values())
@@ -156,7 +156,7 @@ class Objects:
         (`_own_read`), with those fields."""
         return {key: frozenset(read) for key, read in self._own_reads.items() if len(read) > 1}
 
-    def _unseen_object(self, symbol: str, frames: "_Frames", reader: str | None) -> bool:
+    def unseen_object(self, symbol: str, frames: "Frames", reader: str | None) -> bool:
         """Whether the instance field `symbol` is read on an object that arrives from no code
         this module has — a parameter of a method nothing here calls, through any number of
         locals, parameters and fields.
@@ -168,7 +168,7 @@ class Objects:
         ends at that call and is NOT unseen: it may be an object this module built and put
         there. Only every path ending `external` with no call at all is. Telling two objects
         the module builds apart is `_object_writes`, not this rule."""
-        read_on = self._object_site(symbol, frames, reader)
+        read_on = self.object_site(symbol, frames, reader)
         if read_on is None:
             return False
         site = self._index.sites[read_on]
@@ -190,9 +190,9 @@ class Objects:
         ]
         return bool(ends) and all(end.caller is None and end.reason == EXTERNAL for end in ends)
 
-    def _object_writes(
-        self, symbol: str, site: tuple[str, int], trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...] | None:
+    def object_writes(
+        self, symbol: str, site: tuple[str, int], trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...] | None:
         """A field read through the getter call `site` answers only the writes made on the
         object that call was made on (ruling 1, 2026-10-30), or None where the read cannot
         be held to one object and answers as it did before.
@@ -244,29 +244,27 @@ class Objects:
         asking = self._asking | {(symbol, site)}
         # `_base` is None outside an object walk, and 0 for one started with no frames of the
         # asker's: neither has asker's frames to record a read of.
-        if self._base:
+        if self.base:
             # What follows reads the asker's frames whole (an object walk keyed on them, the
             # receiver's frame): this walk's answer serves only the very same frames.
-            self._reads.append((_WHOLE,))
+            self.reads.append((WHOLE,))
         outer = frames[:-1]
         read, cut = self._objects(symbol, site, outer, asking)
         if all(built is None for built, _, _, _ in read):
             # **A walk cut before it placed anything is no proof the object is unplaced**
             # (final review, Important 1): the cut path may have led to one construction, so
             # every writer's value would be a guess published `resolved`.
-            return _only(trail, _unresolved(NON_ENUMERABLE)) if cut else None
+            return only(trail, unresolved(NON_ENUMERABLE)) if cut else None
         receiver = _receiver_of(self._index.sites[site], outer)
         groups = _writes_by(self._index, symbol)
         calls = self._setter_calls_of(symbol, asking)
-        reached: list[_Reached] = []
+        reached: list[Reached] = []
         for built, crossed, entered, subtype in read:
-            on_path = _combine(trail, crossed)
+            on_path = combine(trail, crossed)
             if on_path is None:
                 continue
-            step = _Step(
-                (_OBJECT_OF, *receiver), "-" if built is None else f"{built[0]}@{built[1]}"
-            )
-            on_object = _combine(on_path, (step,))
+            step = Step((OBJECT_OF, *receiver), "-" if built is None else f"{built[0]}@{built[1]}")
+            on_object = combine(on_path, (step,))
             if on_object is None:
                 continue
             if subtype:
@@ -280,7 +278,7 @@ class Objects:
                     self._index.produced.get(symbol, ()),
                 )
                 reached.extend(
-                    self._walk.writes._binding_writes(
+                    self._walk.writes.binding_writes(
                         written, constants, produced, symbol, on_object, frames
                     )
                 )
@@ -291,7 +289,7 @@ class Objects:
                 # setter, which nothing here calls, is handed. That second object is from
                 # outside, and answers what one does (`_from_outside`), never the other
                 # construction's `/app-api`.
-                reached.extend(self._walk.bindings._from_outside(symbol, on_object, frames))
+                reached.extend(self._walk.bindings.from_outside(symbol, on_object, frames))
                 continue
             constructed = self._index.sites[built]
             constructor = with_descriptor(
@@ -303,7 +301,7 @@ class Objects:
                 ),
             )
             for writer, writes in groups.items():
-                if writer is None or _constructs(writer, symbol):
+                if writer is None or constructs(writer, symbol):
                     entered_by = (constructor, built)
                     reached.extend(
                         self._written(
@@ -311,7 +309,7 @@ class Objects:
                         )
                     )
                     continue
-                self._walk._depends((READ_CALLED_AT, writer))
+                self._walk.depends((READ_CALLED_AT, writer))
                 if writer not in self._index.called_at:
                     # Called by nothing here, so by something outside what was scanned, on
                     # an object nothing says: what a call on an unplaced object writes.
@@ -327,10 +325,10 @@ class Objects:
                         continue
                     for target, made, made_entered, _ in ends:
                         if target is not None and (
-                            target != built or _combine(entered, made_entered) is None
+                            target != built or combine(entered, made_entered) is None
                         ):
                             continue
-                        merged = _combine(on_object, made)
+                        merged = combine(on_object, made)
                         if merged is None:
                             continue
                         answers = self._written(
@@ -348,29 +346,29 @@ class Objects:
                             if target is not None
                             else [(path, replace(answer, inexact=True)) for path, answer in answers]
                         )
-        return self._walk.identity._distinct(reached)
+        return self._walk.identity.distinct(reached)
 
     def _written(
         self,
         symbol: str,
         writer: str | None,
         at: str,
-        writes: "_Writes",
-        trail: _Trail,
+        writes: "Writes",
+        trail: Trail,
         receiver: tuple[Any, ...],
-        frames: "_Frames",
+        frames: "Frames",
         entered_by: tuple[str, tuple[str, int]] | None,
-    ) -> tuple[_Reached, ...]:
+    ) -> tuple[Reached, ...]:
         """One writing method's writes of `symbol`, on the step naming that write for this
         receiver, answered in the frame of the call that ran it (`entered_by`) where there
         is one: its parameter is the argument at that call."""
-        step = _Step((_WRITE_OF, symbol, *receiver), f"{writer or '-'}@{at}")
-        merged = _combine(trail, (step,))
+        step = Step((WRITE_OF, symbol, *receiver), f"{writer or '-'}@{at}")
+        merged = combine(trail, (step,))
         if merged is None:
             return ()
         written, constants, produced = writes
         entered = frames if entered_by is None else frames + (entered_by,)
-        return self._walk.writes._binding_writes(
+        return self._walk.writes.binding_writes(
             written, constants, produced, symbol, merged, entered
         )
 
@@ -378,9 +376,9 @@ class Objects:
         self,
         symbol: str,
         site: tuple[str, int],
-        frames: "_Frames",
+        frames: "Frames",
         asking: frozenset[tuple[str, tuple[str, int]]],
-    ) -> tuple[tuple["_End", ...], bool]:
+    ) -> tuple[tuple["End", ...], bool]:
         """Which constructions of the type declaring `symbol` the receiver of `site` can be:
         one end per path, the construction or None where the path ends anywhere else; and
         whether the work budget or the depth cap cut the walk (never kept, so only a fresh
@@ -408,15 +406,15 @@ class Objects:
             asking,
             alike=lambda held: _reads_alike(frames, held[0], held[1]),
         )
-        return cast(tuple[_End, ...], held[2]), bool(held[3])
+        return cast(tuple[End, ...], held[2]), bool(held[3])
 
     def _objects_walked(
         self,
         owner: str | None,
         site: tuple[str, int],
-        frames: "_Frames",
+        frames: "Frames",
         asking: frozenset[tuple[str, tuple[str, int]]],
-    ) -> tuple[tuple["_Frames", tuple[tuple[Any, ...], ...], tuple["_End", ...], bool], bool]:
+    ) -> tuple[tuple["Frames", tuple[tuple[Any, ...], ...], tuple["End", ...], bool], bool]:
         """`_objects`' walk, kept with `frames`, what it read of them, and whether it was cut."""
         declared = (str(owner), "<init>")
         # A construction of a subtype built here ends the walk too, so that end is told from
@@ -425,23 +423,23 @@ class Objects:
             (below, "<init>") for below in self._index.constructed_below.get(str(owner), ())
         )
         # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.value_walk.core import _Walk
+        from sextant.application.resolve.value_walk.core import Walk
 
-        walk = _Walk(
+        walk = Walk(
             self._index,
             declared=frozenset({declared}) | subtypes,
             which_object=True,
             asking=asking,
             deps=self._deps,
         )
-        walk.objects._base = len(frames)
-        ends: list[_End] = []
-        walked = walk._of_site(self._index.sites[site], RECEIVER, (), frames)
+        walk.objects.base = len(frames)
+        ends: list[End] = []
+        walked = walk.of_site(self._index.sites[site], RECEIVER, (), frames)
         for crossed, answer in walked:
             entered = _entered(crossed, self._index)
             built: tuple[str, int] | None = None
             subtype = False
-            if answer.kind == _PRODUCED and entered is not None:
+            if answer.kind == PRODUCED and entered is not None:
                 producer = answer.value
                 if (
                     producer.identity == declared
@@ -454,26 +452,26 @@ class Objects:
         return (
             (
                 frames,
-                tuple(dict.fromkeys(walk.objects._reads)),
+                tuple(dict.fromkeys(walk.objects.reads)),
                 tuple(dict.fromkeys(ends)),
-                walk._cuts != 0,
+                walk.cuts != 0,
             ),
-            walk._cuts == 0,
+            walk.cuts == 0,
         )
 
-    def _frame_in(self, frames: "_Frames", method: str) -> tuple[str, int] | None:
+    def frame_in(self, frames: "Frames", method: str) -> tuple[str, int] | None:
         """`_frame_of`, recording on an object walk which of the asker's frames it read."""
-        if self._base is None:
+        if self.base is None:
             return _frame_of(frames, method)
-        found = _frame_of(frames[self._base :], method)
+        found = _frame_of(frames[self.base :], method)
         if found is None:
-            found = _frame_of(frames[: self._base], method)
-            self._reads.append((_FRAME, method, found))
+            found = _frame_of(frames[: self.base], method)
+            self.reads.append((FRAME, method, found))
         return found
 
     def _setter_calls_of(
         self, symbol: str, asking: frozenset[tuple[str, tuple[str, int]]]
-    ) -> tuple["_SetterCall", ...]:
+    ) -> tuple["SetterCall", ...]:
         """Every call of a method other than a constructor that writes `symbol`, with the
         objects it was made on — once per field and reads in progress per walk (GUIDELINES
         §8.7): the object walks are bounded by the calls of that field's writers, and every
@@ -486,31 +484,31 @@ class Objects:
 
     def _setter_calls_read(
         self, symbol: str, asking: frozenset[tuple[str, tuple[str, int]]]
-    ) -> tuple[tuple["_SetterCall", ...], bool]:
+    ) -> tuple[tuple["SetterCall", ...], bool]:
         """`_setter_calls_of`' reading of `symbol`'s writers."""
         writing = sorted(
             writer
             for writer in _writes_by(self._index, symbol)
-            if writer is not None and not _constructs(writer, symbol)
+            if writer is not None and not constructs(writer, symbol)
         )
-        calls: list[_SetterCall] = []
+        calls: list[SetterCall] = []
         for writer in writing:
-            self._walk._depends((READ_CALLED_AT, writer))
+            self._walk.depends((READ_CALLED_AT, writer))
             for call in self._index.called_at.get(writer, ()):
                 if call in self._index.sites:
                     calls.append((writer, call, self._objects(symbol, call, (), asking)[0]))
         return tuple(calls), True
 
 
-def _plain_read(index: ValueIndex, symbol: str, reader: str) -> _Position:
+def _plain_read(index: ValueIndex, symbol: str, reader: str) -> Position:
     """The position of a read of `symbol` in `reader` that is not placed on an object:
     on the reading method's own object, its writes narrowed to that object's classes
     (`_own_object`), where it is one."""
-    own = _own_object(index, symbol, reader)
-    return (_BINDING, symbol) if own is None else (_BINDING, symbol, own)
+    own = own_object(index, symbol, reader)
+    return (BINDING, symbol) if own is None else (BINDING, symbol, own)
 
 
-def _receiver_of(row: Mapping[str, Any], frames: "_Frames") -> tuple[Any, ...]:
+def _receiver_of(row: Mapping[str, Any], frames: "Frames") -> tuple[Any, ...]:
     """The receiver of a getter call as the reading method holds it, in this calling
     context of that method: a value id, a parameter, or a static field. Two reads on one
     such receiver read one object."""
@@ -524,7 +522,7 @@ def _receiver_of(row: Mapping[str, Any], frames: "_Frames") -> tuple[Any, ...]:
     return (caller, _frame_of(frames, caller), held)
 
 
-def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, _Writes]":
+def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, Writes]":
     """Every write of `symbol`, by the method that made it (None for a write naming no
     method), in the three shapes `_binding_writes` answers."""
     groups: dict[str | None, tuple[list[Any], list[Any], list[Any]]] = {}
@@ -540,12 +538,12 @@ def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, _Writes]":
     }
 
 
-def _reads_alike(frames: _Frames, held: _Frames, reads: tuple[tuple[Any, ...], ...]) -> bool:
+def _reads_alike(frames: Frames, held: Frames, reads: tuple[tuple[Any, ...], ...]) -> bool:
     """Whether `frames` read as `held` did, at every read an object walk made of `held`."""
     for read in reads:
-        if read[0] == _WHOLE:
+        if read[0] == WHOLE:
             return frames == held
-        if read[0] == _LAST:
+        if read[0] == LAST:
             if (frames[-1] if frames else None) != read[1]:
                 return False
         elif _frame_of(frames, read[1]) != read[2]:
@@ -553,7 +551,7 @@ def _reads_alike(frames: _Frames, held: _Frames, reads: tuple[tuple[Any, ...], .
     return True
 
 
-def _frame_of(frames: _Frames, method: str) -> tuple[str, int] | None:
+def _frame_of(frames: Frames, method: str) -> tuple[str, int] | None:
     for framed, site in reversed(frames):
         if framed == method:
             return site

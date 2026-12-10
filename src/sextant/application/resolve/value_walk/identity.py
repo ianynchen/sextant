@@ -5,26 +5,26 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.value_index import (
-    _ADDRESS,
-    _YIELDS,
+    ADDRESS,
     LITERAL,
     SYMBOL,
+    YIELDS,
     Answer,
-    _Reached,
-    _Trail,
+    Reached,
+    Trail,
 )
-from sextant.application.resolve.value_walk.paths import _combine
+from sextant.application.resolve.value_walk.paths import combine
 from sextant.application.resolve.value_walk.terms import (
-    _FROM_RECEIVER,
-    _PRODUCED,
-    _ROLE,
-    _SLOT,
+    FROM_RECEIVER,
+    PRODUCED,
+    ROLE,
+    SLOT,
+    Frames,
     Producer,
-    _Frames,
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class CallIdentity:
@@ -32,27 +32,27 @@ class CallIdentity:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
 
-    def _declared_producer(self, site: tuple[str, int]) -> Answer | None:
+    def declared_producer(self, site: tuple[str, int]) -> Answer | None:
         """The path's end where `site` is a call the producer reader declared, else None.
 
         Matched on the projected row's `owner` and `name`, exactly — the pair the caller
         declared, with no arity or descriptor, because the question is which call built the
         value and not which overload. The value walk declares nothing, so this answers None
         there before reading anything."""
-        if not self._walk._declared and not self._walk._declared_sites:
+        if not self._walk.declared and not self._walk.declared_sites:
             return None
         row = self._index.sites.get(site)
         if row is None:
             return None
         identity = (row.get("owner"), row["name"])
-        if identity not in self._walk._declared and site not in self._walk._declared_sites:
+        if identity not in self._walk.declared and site not in self._walk.declared_sites:
             return None
         return Answer(
-            kind=_PRODUCED,
+            kind=PRODUCED,
             value=Producer(
                 caller=site[0], ordinal=site[1], identity=(str(identity[0]), str(identity[1]))
             ),
@@ -89,10 +89,10 @@ class CallIdentity:
             return ()
         arguments = row["arguments"] or []
         matched: list[Mapping[str, Any]] = []
-        for entry in self._walk._identities:
+        for entry in self._walk.identities:
             owner, arity = entry.get("owner"), entry.get("arity")
             descriptor = entry.get("descriptor")
-            if entry.get(_ROLE) is not None:
+            if entry.get(ROLE) is not None:
                 continue
             if entry.get("method") != row["name"]:
                 continue
@@ -112,7 +112,7 @@ class CallIdentity:
             matched.append(entry)
         return tuple(matched)
 
-    def _identified(self, site: tuple[str, int]) -> int | None:
+    def identified(self, site: tuple[str, int]) -> int | None:
         """Which SINGLE one of the producing call's own arguments IS the value it handed
         back, or None where no matching entry names one (§2, `Identities` above).
 
@@ -144,14 +144,14 @@ class CallIdentity:
                 return class_arg
         return None
 
-    def _with_class(
+    def with_class(
         self,
         site: tuple[str, int],
         slot: int,
-        identified: tuple[_Reached, ...],
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        identified: tuple[Reached, ...],
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """`identified`, each answer carrying the class literal the same producing call names
         at its entry's `class_arg` (`Answer.carried_class`), read IN THE SAME CALLING CONTEXT
         (`trail`, `frames`) and paired only where the two paths agree (`_combine`): a helper
@@ -161,13 +161,13 @@ class CallIdentity:
         class_slot = self._identified_class(site, slot)
         if class_slot is None:
             return identified
-        classes = self._walk._resolve((_SLOT, site[0], site[1], class_slot), trail, frames)
-        carried: list[_Reached] = []
+        classes = self._walk.resolve((SLOT, site[0], site[1], class_slot), trail, frames)
+        carried: list[Reached] = []
         for crossed, answer in identified:
             agreeing = [
                 (merged, class_answer)
                 for class_crossed, class_answer in classes
-                if (merged := _combine(crossed, class_crossed)) is not None
+                if (merged := combine(crossed, class_crossed)) is not None
             ]
             if not agreeing:
                 carried.append((crossed, answer))
@@ -180,7 +180,7 @@ class CallIdentity:
                 carried.append((merged, replace(answer, carried_class=named)))
         return tuple(dict.fromkeys(carried))
 
-    def _identified_yields(self, site: tuple[str, int]) -> str:
+    def identified_yields(self, site: tuple[str, int]) -> str:
         """What KIND of thing the entry that answered for `site` yields — `address` unless
         it says `authority`.
 
@@ -191,10 +191,10 @@ class CallIdentity:
         """
         for entry in self._identity_matches(site):
             if isinstance(entry.get("arg"), int):
-                return str(entry.get(_YIELDS, _ADDRESS))
-        return _ADDRESS
+                return str(entry.get(YIELDS, ADDRESS))
+        return ADDRESS
 
-    def _preserved_kind(self, site: tuple[str, int]) -> str | None:
+    def preserved_kind(self, site: tuple[str, int]) -> str | None:
         """The `preserves` word of the entry that answers for `site`, or None.
 
         Read off the SAME entry `_identified` picks — the first in the table's order with an
@@ -208,7 +208,7 @@ class CallIdentity:
                 return None if preserved is None else str(preserved)
         return None
 
-    def _preserves_receiver(self, site: tuple[str, int]) -> bool:
+    def preserves_receiver(self, site: tuple[str, int]) -> bool:
         """Whether a matching entry says this call's result stands for whatever its
         RECEIVER stands for.
 
@@ -222,9 +222,9 @@ class CallIdentity:
         **The caller gates this on the receiver resolving to exactly ONE answer, and that
         gate is the whole safety argument** — see `_through_receiver`.
         """
-        return any(entry.get(_FROM_RECEIVER) is True for entry in self._identity_matches(site))
+        return any(entry.get(FROM_RECEIVER) is True for entry in self._identity_matches(site))
 
-    def _identified_rule(self, site: tuple[str, int]) -> str | None:
+    def identified_rule(self, site: tuple[str, int]) -> str | None:
         """The RULE a matching entry names in place of a slot, or None — the plural half of
         `_identified`'s contract, kept apart from it because the two answer different
         questions and a caller wanting one must not silently get the other."""
@@ -234,7 +234,7 @@ class CallIdentity:
                 return rule
         return None
 
-    def _distinct(self, reached: list[_Reached]) -> tuple[_Reached, ...]:
+    def distinct(self, reached: list[Reached]) -> tuple[Reached, ...]:
         """`reached` with repeats removed, keeping the first of each. For the producer reader
         two `external` answers at two parameters are two ends — the parameter is outside the
         answer's equality (`Answer.parameter`), so it is keyed here too: two field writers
@@ -243,7 +243,7 @@ class CallIdentity:
         and `b()` on the other, both library calls, has two ends (plan 2026-11-08 Task 4). Every other
         reader dedupes on the answer alone, as before, since `resolve_site` does not dedupe
         again and two equal `external` answers would be two bindings saying one thing."""
-        if not self._walk._parameters_apart:
+        if not self._walk.parameters_apart:
             return tuple(dict.fromkeys(reached))
         return tuple(
             {

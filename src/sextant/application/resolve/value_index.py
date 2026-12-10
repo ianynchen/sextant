@@ -44,7 +44,7 @@ SYMBOL = "symbol"
 
 
 # A construction's name at a call site (D00 §5).
-_INIT = "<init>"
+INIT = "<init>"
 
 
 def object_of(row: Mapping[str, Any]) -> Any:
@@ -52,12 +52,12 @@ def object_of(row: Mapping[str, Any]) -> Any:
     construction's own `receiver` where it has one (the JVM's `<init>` is void), else its
     `result` (the virtual `<init>` the Python scanner writes); any other call's `result`.
     None where the row names neither, so nothing is keyed by a guess."""
-    if row["name"] == _INIT and row.get("receiver") is not None:
+    if row["name"] == INIT and row.get("receiver") is not None:
         return row["receiver"]
     return row.get("result")
 
 
-_GUARDS = "guards"
+GUARDS = "guards"
 
 
 # WHAT KIND OF THING an identity yields, and why a closed pair rather than a flag.
@@ -74,10 +74,10 @@ _GUARDS = "guards"
 # service and the second is a path prefix, and reading either as the other publishes a
 # wrong column at `resolved`. What tells them apart is where the value came from, so the
 # entry says it (`OI-142`, ruling 2 — "peer and path from separate evidence").
-_YIELDS = "yields"
-_ADDRESS = "address"
-_AUTHORITY = "authority"
-_YIELDS_KINDS = (_ADDRESS, _AUTHORITY)
+YIELDS = "yields"
+ADDRESS = "address"
+AUTHORITY = "authority"
+_YIELDS_KINDS = (ADDRESS, AUTHORITY)
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ class Answer:
     # `yields: authority`, and carried through every hop after it, because a value that
     # stands for a service still stands for one after an accessor hands it on. A consumer
     # reads it to decide which COLUMN the value belongs in; see `_joined`.
-    yields: str = _ADDRESS
+    yields: str = ADDRESS
     # **"Derived from this value; its exact rendering was not read"** (spec 2026-10-21
     # merged values, §3b). Set only by `_merged`, when a merge's candidates share a root —
     # `x` beside a call ON `x` — and the walk answers `x` without knowing what the call did
@@ -668,7 +668,7 @@ class ValueIndex:
     recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)
     # `recipe_values`' answer per recipe call, for as long as this lives. Emptied with the
     # index each binding round.
-    recipes_read: Kept[Any, tuple["_Reached", ...]] = dataclass_field(
+    recipes_read: Kept[Any, tuple["Reached", ...]] = dataclass_field(
         default_factory=Kept, compare=False, repr=False
     )
     # `written_types._mapping`'s answers, per class, for as long as this lives.
@@ -684,7 +684,7 @@ class ValueIndex:
     # binding round keeps the ones its new edges cannot change (`suffixes_kept`): each is kept
     # with what it read that a round can change (`Kept`), the callers of a method, the callees
     # of a site, whether a site reached a body, the calls of a writer.
-    suffixes: Kept[Any, tuple["_Reached", ...]] = dataclass_field(
+    suffixes: Kept[Any, tuple["Reached", ...]] = dataclass_field(
         default_factory=Kept, compare=False, repr=False
     )
     # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
@@ -775,7 +775,7 @@ class ValueIndex:
             frozenset(
                 str(row["name"])
                 for row in self.sites.values()
-                if row.get("invoke_kind") == "special" and row["name"] != _INIT
+                if row.get("invoke_kind") == "special" and row["name"] != INIT
             ),
         )
         object.__setattr__(
@@ -784,12 +784,12 @@ class ValueIndex:
             {
                 str(owner_of(bare_descriptor(str(row["caller"])))): str(row["owner"])
                 for row in self.sites.values()
-                if row["name"] == _INIT
+                if row["name"] == INIT
                 and row.get("invoke_kind") == "special"
                 and row.get("owner") is not None
                 and object_of(row) is None
-                and row.get(_GUARDS) is None
-                and method_name(bare_descriptor(str(row["caller"]))) == _INIT
+                and row.get(GUARDS) is None
+                and method_name(bare_descriptor(str(row["caller"]))) == INIT
             },
         )
         below: dict[str, set[str]] = {}
@@ -805,7 +805,7 @@ class ValueIndex:
         )
 
 
-def suffixes_kept(index: ValueIndex, changed: frozenset[Any]) -> Kept[Any, tuple["_Reached", ...]]:
+def suffixes_kept(index: ValueIndex, changed: frozenset[Any]) -> Kept[Any, tuple["Reached", ...]]:
     """The shared upward paths (`ValueIndex.suffixes`) a binding round keeps, with their reads:
     every entry that read none of `changed`, the round's new edges as reads (`(callers,
     method)`, `(callees, site)`, `(reached, site)`, `(called_at, writer)`). An entry built on
@@ -823,8 +823,8 @@ def suffixes_kept(index: ValueIndex, changed: frozenset[Any]) -> Kept[Any, tuple
 UNFILLED = -1
 # The `keyword` D00 §5 writes on an argument unpacked from a mapping (`f(**options)`) and
 # from a sequence (`f(*items)`).
-_UNPACKED_MAPPING = "**"
-_UNPACKED_SEQUENCE = "*"
+UNPACKED_MAPPING = "**"
+UNPACKED_SEQUENCE = "*"
 
 
 def parameter_slots(
@@ -860,13 +860,13 @@ def parameter_slots(
     unpacked_sequence = False
     for slot, entry in enumerate(arguments):
         keyword = entry.get("keyword")
-        if keyword == _UNPACKED_SEQUENCE:
+        if keyword == UNPACKED_SEQUENCE:
             unpacked_sequence = True
         elif keyword is None:
             if not unpacked_sequence and placed < len(by_place):
                 filled[by_place[placed]] = slot
             placed += 1
-        elif keyword != _UNPACKED_MAPPING:
+        elif keyword != UNPACKED_MAPPING:
             position = by_name.get(str(keyword))
             if position is not None and filled[position] == UNFILLED:
                 filled[position] = slot
@@ -902,7 +902,7 @@ def argument_slot(arguments: Sequence[Mapping[str, Any]], reference: Any) -> int
         placed = 0
         for slot, entry in enumerate(arguments):
             written = entry.get("keyword")
-            if written == _UNPACKED_SEQUENCE:
+            if written == UNPACKED_SEQUENCE:
                 return UNPACKED_SLOT
             if written is None:
                 if placed == position:
@@ -917,7 +917,7 @@ def argument_slot(arguments: Sequence[Mapping[str, Any]], reference: Any) -> int
         written = entry.get("keyword")
         if written == keyword:
             return slot
-        mapping = mapping or written == _UNPACKED_MAPPING
+        mapping = mapping or written == UNPACKED_MAPPING
     return UNPACKED_SLOT if mapping else None
 
 
@@ -946,7 +946,7 @@ def call_slots(
 
 
 @dataclass(frozen=True)
-class _Step:
+class Step:
     """One crossing, and the CHOICE it made.
 
     `context` is what the choice is about — the calling context of a method, the return
@@ -960,7 +960,7 @@ class _Step:
     label: str
 
 
-_Trail = tuple[_Step, ...]
+Trail = tuple[Step, ...]
 
 
-_Reached = tuple[_Trail, Answer]
+Reached = tuple[Trail, Answer]

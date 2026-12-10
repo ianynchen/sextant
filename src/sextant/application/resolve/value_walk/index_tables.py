@@ -9,15 +9,15 @@ from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.value_index import _INIT, _UNPACKED_SEQUENCE, UNFILLED, call_slots
-from sextant.application.resolve.value_walk.rows import _named, named_type
+from sextant.application.resolve.value_index import INIT, UNFILLED, UNPACKED_SEQUENCE, call_slots
+from sextant.application.resolve.value_walk.rows import named, named_type
 from sextant.application.resolve.value_walk.terms import (
-    _CALL,
-    _CALLABLES,
-    _PARAMETER,
-    _UNCHANGEABLE,
+    CALL,
+    CALLABLES,
+    PARAMETER,
+    UNCHANGEABLE,
 )
-from sextant.application.resolve.written_types import _GET, implementations
+from sextant.application.resolve.written_types import GET, implementations
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
@@ -31,7 +31,7 @@ from sextant.domain.symbols import (
 )
 
 
-def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
+def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
     """`ValueIndex.descriptors`, `module_types`, `function_returns` (task 9c re-review N1) and
     `header_methods`,
     from the module's method facts and the library classes whose header read their body."""
@@ -48,7 +48,7 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         returns[(owner, name)] = (
             None if (owner, name) in returns and returns[(owner, name)] != stated else stated
         )
-        if name == _GET:
+        if name == GET:
             # Declared more than once with different returns (overloads that differ by
             # access, review R2-1): which one a read runs is not read here, so none is taken.
             # An implementation written with no return beside its overloads says nothing.
@@ -59,8 +59,8 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
                 conflicting.add(owner)
             elif gets[owner] is None:
                 gets[owner] = given
-        if name == _INIT and any(
-            isinstance(one, dict) and one.get("symbol") in _CALLABLES for one in parameters
+        if name == INIT and any(
+            isinstance(one, dict) and one.get("symbol") in CALLABLES for one in parameters
         ):
             callables.add(owner)
 
@@ -85,7 +85,7 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         if owner is not None and isinstance(signature, dict):
             method(
                 owner,
-                _INIT,
+                INIT,
                 None,
                 [one.get("type") for one in signature.get("parameters") or []],
             )
@@ -129,12 +129,12 @@ def _descriptor_tables(workspace: Workspace) -> dict[str, Any]:
     }
 
 
-def _named_functions(dispatch: Dispatch) -> dict[tuple[str, str], tuple[str, ...]]:
+def named_functions(dispatch: Dispatch) -> dict[tuple[str, str], tuple[str, ...]]:
     """`ValueIndex.named_functions`: every method the module declares a body for, by the name
     its `def` binds, sorted (NFR-1)."""
     found: dict[tuple[str, str], list[str]] = {}
     for method in sorted(dispatch.bodies):
-        found.setdefault(_named(method), []).append(method)
+        found.setdefault(named(method), []).append(method)
     return {key: tuple(value) for key, value in found.items()}
 
 
@@ -210,7 +210,7 @@ def bind_by_name(
             callers.setdefault((callee, position), []).append((caller, ordinal, slot))
 
 
-def _stated_hands(
+def stated_hands(
     workspace: Workspace,
     hand_off_effects: Sequence[Mapping[str, Any]],
     lambda_types: AbstractSet[str],
@@ -254,7 +254,7 @@ def _stated_hands(
 
 
 @dataclass
-class _Shapes:
+class Shapes:
     """What `_record_hand_offs` gathers from the projected rows, one pass, for `ValueIndex`."""
 
     handed: dict[tuple[str, int], list[tuple[int, int]]] = dataclass_field(default_factory=dict)
@@ -270,7 +270,7 @@ class _Shapes:
     not_hand_offs: frozenset[str] = frozenset()
 
 
-def _record_hand_offs(row: Mapping[str, Any], method: str, ordinal: int, shapes: _Shapes) -> None:
+def record_hand_offs(row: Mapping[str, Any], method: str, ordinal: int, shapes: Shapes) -> None:
     """One projected site's contribution to the hand-off maps `ValueIndex` describes.
 
     A top-level argument naming a value (`source`) or a parameter is a hand-off to the
@@ -312,19 +312,19 @@ def _record_hand_offs(row: Mapping[str, Any], method: str, ordinal: int, shapes:
         for inner in _nested_entries(argument):
             if inner.get("source") is not None and inner.get("kind") != "lambda":
                 shapes.nested.setdefault((method, int(str(inner["source"]))), []).append(ordinal)
-            elif inner.get("kind") == _PARAMETER and inner.get("value") is not None:
+            elif inner.get("kind") == PARAMETER and inner.get("value") is not None:
                 shapes.nested_parameters.setdefault((method, int(str(inner["value"]))), []).append(
                     ordinal
                 )
         if argument.get("kind") == "lambda":
             continue
         source = argument.get("source")
-        parameter = argument.get("value") if argument.get("kind") == _PARAMETER else None
+        parameter = argument.get("value") if argument.get("kind") == PARAMETER else None
         if source is None and parameter is None:
             continue
         if slots is None:
             slots = descriptor_slots(str(descriptor))[0] if descriptor else ()
-        if slot < len(slots) and slots[slot] in _UNCHANGEABLE:
+        if slot < len(slots) and slots[slot] in UNCHANGEABLE:
             continue
         if source is not None:
             shapes.handed.setdefault((method, int(str(source))), []).append((ordinal, slot))
@@ -353,7 +353,7 @@ def _nested_entries(argument: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return found
 
 
-def _changed_lists(
+def changed_lists(
     sites: Mapping[tuple[str, int], Mapping[str, Any]],
     constants: Mapping[str, Sequence[tuple[str | None, Mapping[str, Any]]]],
     callees: Mapping[tuple[str, int], Sequence[str]],
@@ -392,7 +392,7 @@ def _changed_lists(
         for key, site in sites.items():
             arguments = site.get("arguments") or []
             if not any(
-                a.get("kind") in ("field", "parameter") and a.get("keyword") != _UNPACKED_SEQUENCE
+                a.get("kind") in ("field", "parameter") and a.get("keyword") != UNPACKED_SEQUENCE
                 for a in arguments
             ):
                 continue
@@ -402,7 +402,7 @@ def _changed_lists(
                     continue
                 through = key in class_receivers and callee in instance_methods
                 for position, slot in enumerate(call_slots(arguments, declared, through)):
-                    if slot != UNFILLED and arguments[slot].get("keyword") != _UNPACKED_SEQUENCE:
+                    if slot != UNFILLED and arguments[slot].get("keyword") != UNPACKED_SEQUENCE:
                         handed.append((callee, position, arguments[slot], key[0]))
     grown = True
     while grown:
@@ -427,7 +427,7 @@ def _changed_lists(
     return frozenset(changed)
 
 
-def _record_store(
+def record_store(
     row: Mapping[str, Any], stored: set[tuple[str, int]], stored_parameters: set[tuple[str, int]]
 ) -> None:
     """One `field_writes` row into `ValueIndex.stored` / `.stored_parameters`: the writer and
@@ -444,7 +444,7 @@ def _record_store(
         stored.add((str(writer), int(str(entry["source"]))))
 
 
-def _hands_on(
+def hands_on(
     sites: Mapping[tuple[str, int], Mapping[str, Any]],
     returned: Mapping[str, Sequence[tuple[int, Mapping[str, Any]]]],
 ) -> dict[str, tuple[tuple[int, int, bool, tuple[int, int] | None], ...]]:
@@ -494,7 +494,7 @@ def _hands_on(
     for (method, ordinal), site in sites.items():
         held = site.get("receiver_parameter")
         arguments = site.get("arguments") or []
-        if site["name"] != _CALL or not arguments:
+        if site["name"] != CALL or not arguments:
             continue
         through = None
         if held is None and site.get("receiver") is not None:
@@ -512,7 +512,7 @@ def _hands_on(
         if (
             first.get("kind") == "parameter"
             and first.get("value") is not None
-            and first.get("keyword") in (None, _UNPACKED_SEQUENCE)
+            and first.get("keyword") in (None, UNPACKED_SEQUENCE)
         ):
             found.setdefault(method, []).extend(
                 (position, int(str(first["value"])), given, through) for position in called
@@ -559,7 +559,7 @@ def bind_captures(
     producers: dict[tuple[str, int], list[int]],
     parameters: dict[str, tuple[str | None, ...]],
     callers: dict[tuple[str, int], list[tuple[str, int, int]]],
-    shapes: _Shapes,
+    shapes: Shapes,
     by_name: bool,
 ) -> None:
     """Binds each parameter of a lambda body that holds a captured value to the call that

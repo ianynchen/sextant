@@ -4,25 +4,25 @@ import json
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import _GUARDS, ABSENT, UNFILLED, Answer, _Step, _Trail
+from sextant.application.resolve.value_index import ABSENT, GUARDS, UNFILLED, Answer, Step, Trail
 from sextant.application.resolve.value_walk.guards import _guards, _truth
-from sextant.application.resolve.value_walk.paths import _combine
+from sextant.application.resolve.value_walk.paths import combine
 from sextant.application.resolve.value_walk.terms import (
-    _CALLER_OF,
-    _ELEMENT_OF,
-    _FILLED_BY,
-    _LITERAL_KINDS,
-    _PARAMETER,
-    _RETURN_OF,
-    _TEST_OF,
-    _WHEN,
-    _WRITTEN_UNDER,
+    CALLER_OF,
+    ELEMENT_OF,
+    FILLED_BY,
+    LITERAL_KINDS,
+    PARAMETER,
     READ_CALLERS,
-    _Frames,
+    RETURN_OF,
+    TEST_OF,
+    WHEN,
+    WRITTEN_UNDER,
+    Frames,
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class Decided:
@@ -30,27 +30,27 @@ class Decided:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
 
-    def _tested(
-        self, guards: str, method: str, trail: _Trail, frames: "_Frames"
-    ) -> list[tuple[_Trail, tuple[int, ...]]]:
+    def tested(
+        self, guards: str, method: str, trail: Trail, frames: "Frames"
+    ) -> list[tuple[Trail, tuple[int, ...]]]:
         """The paths on which what runs under `guards` in `method` runs (ruling R2 of
         2026-11-25, `Tests.ran`): `trail`, and where a guard is decided per caller of
         `method`, `trail` through each caller. A path a guard is decided against is left out.
         With each, the positions of the guards not decided on it."""
         written = _guards(guards)
-        paths: list[tuple[_Trail, tuple[int, ...]]] = [(trail, ())]
+        paths: list[tuple[Trail, tuple[int, ...]]] = [(trail, ())]
         for position, guard in enumerate(written):
-            value, when = guard.get("value"), _WHEN.get(str(guard.get("when")))
+            value, when = guard.get("value"), WHEN.get(str(guard.get("when")))
             if not isinstance(value, dict) or when is None:
                 paths = [(path, (*kept, position)) for path, kept in paths]
                 continue
-            onward: list[tuple[_Trail, tuple[int, ...]]] = []
+            onward: list[tuple[Trail, tuple[int, ...]]] = []
             for path, kept in paths:
-                for through, true in self._decided(value, when, method, path, frames):
+                for through, true in self.decided(value, when, method, path, frames):
                     if true is None:
                         onward.append((through, (*kept, position)))
                     elif true == bool(guard.get("holds")):
@@ -58,14 +58,14 @@ class Decided:
             paths = onward
         return paths
 
-    def _decided(
+    def decided(
         self,
         value: Mapping[str, Any],
         when: Callable[[bool, bool], bool],
         method: str,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> list[tuple[_Trail, bool | None]]:
+        trail: Trail,
+        frames: "Frames",
+    ) -> list[tuple[Trail, bool | None]]:
         """Whether a test of `method` that reads `value` is true, per path (rule 1): decided
         where the walk gives the value exactly ONE written literal on the path (`_truth`),
         and never where anything a deployment sets is in its chain. Callers of `method` are
@@ -83,26 +83,26 @@ class Decided:
         # writes of the tested name are refused and one of several values is counted as ONE
         # (`api = []`, `api.append(v)`, `if api: ... include(api)` was decided false).
         calls = tuple(
-            step for step in trail if step.context[0] in (_CALLER_OF, _RETURN_OF, _FILLED_BY)
+            step for step in trail if step.context[0] in (CALLER_OF, RETURN_OF, FILLED_BY)
         )
         reached = (
-            self._walk._resolve((_PARAMETER, method, int(str(value["value"]))), calls, frames)
+            self._walk.resolve((PARAMETER, method, int(str(value["value"]))), calls, frames)
             if entered
-            else self._walk._entry(value, method, (_TEST_OF, method), calls, frames)
+            else self._walk.entry(value, method, (TEST_OF, method), calls, frames)
         )
-        by_caller: dict[_Trail, list[tuple[_Trail, Answer]]] = {}
+        by_caller: dict[Trail, list[tuple[Trail, Answer]]] = {}
         for path, answer in reached:
             crossed = tuple(step for step in path if step not in calls)
-            callers = tuple(step for step in crossed if step.context[0] == _CALLER_OF)
+            callers = tuple(step for step in crossed if step.context[0] == CALLER_OF)
             by_caller.setdefault(callers, []).append((crossed, answer))
-        found: list[tuple[_Trail, bool | None]] = []
+        found: list[tuple[Trail, bool | None]] = []
         for callers, answers in by_caller.items():
-            through = _combine(trail, callers)
+            through = combine(trail, callers)
             if through is None:
                 continue
             truth = None
             if len(answers) == 1 and not any(
-                step.context[0] in (_ELEMENT_OF, _WRITTEN_UNDER) for step in answers[0][0]
+                step.context[0] in (ELEMENT_OF, WRITTEN_UNDER) for step in answers[0][0]
             ):
                 answer = answers[0][1]
                 truth = (
@@ -124,7 +124,7 @@ class Decided:
 
         def written(entry: Mapping[str, Any] | None) -> bool:
             kind = None if entry is None else str(entry.get("kind"))
-            return kind in _LITERAL_KINDS or kind in ("null", "lambda", "class")
+            return kind in LITERAL_KINDS or kind in ("null", "lambda", "class")
 
         for guard in _guards(guards):
             value = guard.get("value")
@@ -138,7 +138,7 @@ class Decided:
                     return True
             if value.get("kind") == "parameter" and value.get("value") is not None:
                 index = int(str(value["value"]))
-                self._walk._depends((READ_CALLERS, method))
+                self._walk.depends((READ_CALLERS, method))
                 held = self._index.parameter_values.get((method, index))
                 for caller, ordinal, slot in self._index.callers.get((method, index), ()):
                     site = self._index.sites.get((caller, ordinal))
@@ -154,43 +154,43 @@ class Decided:
                         return True
         return False
 
-    def _ran(
+    def ran(
         self,
         entry: Mapping[str, Any],
         method: str | None,
-        trail: _Trail,
-        frames: "_Frames",
+        trail: Trail,
+        frames: "Frames",
         returned: bool = False,
-    ) -> list[_Trail]:
+    ) -> list[Trail]:
         """The paths on which the write or the return `entry` of `method` runs (`_tested`):
         `trail` alone where it is under no test."""
-        guards = entry.get(_GUARDS)
+        guards = entry.get(GUARDS)
         if guards is None or method is None:
             return [trail]
         if not returned:
-            return [path for path, _ in self._ran_kept(entry, method, trail, frames)]
-        ran = self._tested(str(guards), method, trail, frames)
+            return [path for path, _ in self.ran_kept(entry, method, trail, frames)]
+        ran = self.tested(str(guards), method, trail, frames)
         # A value read through a `return` under tests not decided is read only where they
         # hold: the path names the return's method and those tests, as a write under a test
         # is named (`Path.written_under`), for the reader to give its row the condition.
         written = _guards(str(guards))
-        found: list[_Trail] = []
+        found: list[Trail] = []
         for path, kept in ran:
             still = (
                 str(guards)
                 if len(kept) == len(written)
                 else json.dumps([written[position] for position in kept], sort_keys=True)
             )
-            step = _Step((_WRITTEN_UNDER, method, still), f"{method} returned under a test")
+            step = Step((WRITTEN_UNDER, method, still), f"{method} returned under a test")
             found.append(path if not kept or step in path else (*path, step))
         return found
 
-    def _ran_kept(
-        self, entry: Mapping[str, Any], method: str | None, trail: _Trail, frames: "_Frames"
-    ) -> list[tuple[_Trail, tuple[int, ...]]]:
+    def ran_kept(
+        self, entry: Mapping[str, Any], method: str | None, trail: Trail, frames: "Frames"
+    ) -> list[tuple[Trail, tuple[int, ...]]]:
         """`_ran` of a write, each path with the positions of the write's tests not decided on
         it (`_tested`): every position where nothing is decided."""
-        guards = entry.get(_GUARDS)
+        guards = entry.get(GUARDS)
         if guards is None or method is None:
             return [(trail, ())]
         every = tuple(range(len(_guards(str(guards)))))
@@ -204,8 +204,8 @@ class Decided:
         # reader's by the coherence rule.
         if trail:
             return [(trail, every)]
-        if self._walk.objects._frame_in(frames, method) is None:
+        if self._walk.objects.frame_in(frames, method) is None:
             if not self._may_decide(str(guards), method):
                 return [(trail, every)]
             frames = ()
-        return self._tested(str(guards), method, trail, frames)
+        return self.tested(str(guards), method, trail, frames)

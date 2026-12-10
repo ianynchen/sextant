@@ -5,43 +5,43 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.value_index import (
-    _INIT,
+    INIT,
     LITERAL,
     SYMBOL,
     UNRESOLVED,
     Answer,
+    Reached,
+    Trail,
     ValueIndex,
-    _Reached,
-    _Trail,
 )
 from sextant.application.resolve.value_walk.class_reads import (
-    _bound_functions,
-    _class_body_only,
     _named_type,
     _namespace,
-    _own_kept,
+    bound_functions,
+    class_body_only,
+    own_kept,
 )
-from sextant.application.resolve.value_walk.paths import _only, _unresolved
-from sextant.application.resolve.value_walk.rows import _constructs, _named
+from sextant.application.resolve.value_walk.paths import only, unresolved
+from sextant.application.resolve.value_walk.rows import constructs, named
 from sextant.application.resolve.value_walk.terms import (
-    _WRAPPING_DEPTH,
     ESCAPES,
     EXTERNAL,
     NO_WRITER,
     NOT_READABLE,
-    _Frames,
+    WRAPPING_DEPTH,
+    Frames,
 )
 from sextant.application.resolve.written_types import (
-    _SELF,
-    _descriptor_of,
+    SELF,
     _narrower,
-    _plain_attribute,
     declared_classes_of,
+    descriptor_of,
+    plain_attribute,
 )
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class Bindings:
@@ -49,19 +49,19 @@ class Bindings:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
 
-    def _binding(
+    def binding(
         self,
         symbol: str,
-        trail: _Trail,
-        frames: "_Frames",
+        trail: Trail,
+        frames: "Frames",
         unseen: bool = False,
         read_on: tuple[str, int] | None = None,
         own: frozenset[str] | None = None,
-    ) -> tuple[_Reached, ...]:
+    ) -> tuple[Reached, ...]:
         """A value read out of a named mutable location (§5a: a binding, never a field —
         it is a field in one language, a module-level variable in another, a package var
         or a closure cell elsewhere).
@@ -120,18 +120,18 @@ class Bindings:
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
         declared = self._declared_field(
-            namespace, bool(written_ones) and not _class_body_only(self._index, written_ones)
+            namespace, bool(written_ones) and not class_body_only(self._index, written_ones)
         )
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
         if not written_ones:
             if beyond:
-                return _only(trail, _unresolved(EXTERNAL))
+                return only(trail, unresolved(EXTERNAL))
             # **A name a `def` binds is that function** (Python's rule), for the call reader: a
             # file importing it reads it as a field, which nothing writes because the `def` is
             # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
             # function of the name, as a `lambda` entry names its body.
-            named_functions = _bound_functions(self._index, symbol) if self._walk._functions else ()
+            named_functions = bound_functions(self._index, symbol) if self._walk.functions else ()
             if named_functions:
                 return tuple(
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
@@ -139,23 +139,23 @@ class Bindings:
                 )
             named = _named_type(self._index, symbol)
             if named is not None:
-                return _only(
+                return only(
                     trail,
                     Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, class_object=True),
                 )
-            return _only(trail, _unresolved(NO_WRITER))
-        reached: list[_Reached] = []
+            return only(trail, unresolved(NO_WRITER))
+        reached: list[Reached] = []
         for one in written_ones:
             reached.extend(self._attribute(one, trail, frames, unseen, read_on, own))
         if own is not None and not reached:
             # Every write is made on another class's objects: none on this one.
-            reached.append((trail, _unresolved(NO_WRITER)))
+            reached.append((trail, unresolved(NO_WRITER)))
         if beyond:
-            reached.append((trail, _unresolved(EXTERNAL)))
+            reached.append((trail, unresolved(EXTERNAL)))
         if (
             self._index.descriptors
             and owner_of(bare_descriptor(symbol)) not in self._index.module_types
-            and _class_body_only(self._index, written_ones)
+            and class_body_only(self._index, written_ones)
         ):
             reached = _through_descriptors(self._index, written_ones, reached)
         if declared:
@@ -178,11 +178,11 @@ class Bindings:
                     or [(path, answer)]
                 )
             ]
-        return self._walk.identity._distinct(reached)
+        return self._walk.identity.distinct(reached)
 
-    def _open_filled(
-        self, method: str, index: int, trail: _Trail, reached: tuple[_Reached, ...]
-    ) -> tuple[_Reached, ...]:
+    def open_filled(
+        self, method: str, index: int, trail: Trail, reached: tuple[Reached, ...]
+    ) -> tuple[Reached, ...]:
         """For the type reader, each path the callers of parameter `index` of `method` leave
         with no value — none calls it, or the path ends `external`, `not_readable`,
         `non_enumerable`, `cycle` or any other reason but `escapes` — is answered instead by
@@ -194,7 +194,7 @@ class Bindings:
         type naming no class the workspace knows adds nothing. The written type holds on every
         path into the parameter, so it is one row per class on the parameter's own path, not one
         per open path: the caller paths are not multiplied (the path cap counts them)."""
-        if not self._walk._declared_types:
+        if not self._walk.declared_types:
             return reached
         written = self._index.declared_parameters.get((method, index))
         if written is None:
@@ -234,7 +234,7 @@ class Bindings:
         as itself (`_class_body_only`, review R2-2) and only a class known to define `__get__`
         (`_descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
         else every class is held to `_plain_attribute`."""
-        if not self._walk._declared_types or not self._index.declared_fields:
+        if not self._walk.declared_types or not self._index.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
         declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
@@ -249,8 +249,8 @@ class Bindings:
             # for an object of it.
             if not members or not all(
                 of_class
-                or _plain_attribute(self._index, member)
-                or (on_instance and _descriptor_of(self._index, member) is None)
+                or plain_attribute(self._index, member)
+                or (on_instance and descriptor_of(self._index, member) is None)
                 for member, of_class, _ in members
             ):
                 return ()
@@ -270,22 +270,22 @@ class Bindings:
     def _attribute(
         self,
         symbol: str,
-        trail: _Trail,
-        frames: "_Frames",
+        trail: Trail,
+        frames: "Frames",
         unseen: bool,
         read_on: tuple[str, int] | None,
         own: frozenset[str] | None = None,
-    ) -> tuple[_Reached, ...]:
+    ) -> tuple[Reached, ...]:
         """The answers one written binding of `_binding`'s read gives."""
         if unseen:
-            return self._from_outside(symbol, trail, frames)
+            return self.from_outside(symbol, trail, frames)
         if read_on is not None:
-            scoped = self._walk.objects._object_writes(symbol, read_on, trail, frames)
+            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)
             if scoped is not None:
                 return scoped
         if own is not None:
             return self._own_writes(symbol, own, trail, frames)
-        return self._walk.writes._binding_writes(
+        return self._walk.writes.binding_writes(
             self._index.writers.get(symbol, ()),
             self._index.constants.get(symbol, ()),
             self._index.produced.get(symbol, ()),
@@ -295,8 +295,8 @@ class Bindings:
         )
 
     def _own_writes(
-        self, symbol: str, own: frozenset[str], trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...]:
+        self, symbol: str, own: frozenset[str], trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
         """The writes of `symbol` made on an object of one of the classes `own`, the read's
         own object (`_own_object`; rule 6, "a field is read per object"): a write in a method
         of a class none of whose objects is one of them is another object's, and so is a
@@ -310,8 +310,8 @@ class Bindings:
             self._index.constants.get(symbol, ()),
             self._index.produced.get(symbol, ()),
         )
-        kept_written, kept_constants, kept_produced = _own_kept(self._index, symbol, own)
-        return self._walk.writes._binding_writes(
+        kept_written, kept_constants, kept_produced = own_kept(self._index, symbol, own)
+        return self._walk.writes.binding_writes(
             tuple(written[at] for at in kept_written),
             tuple(constants[at] for at in kept_constants),
             tuple(produced[at] for at in kept_produced),
@@ -321,7 +321,7 @@ class Bindings:
             own,
         )
 
-    def _from_outside(self, symbol: str, trail: _Trail, frames: "_Frames") -> tuple[_Reached, ...]:
+    def from_outside(self, symbol: str, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
         """**A field read on an object from outside what was scanned borrows no other
         object's writes** (OI-222, ruled 2026-10-29). A write a setter or a constructor's
         PARAMETER makes is a value for the object that call was made on, and nothing ties
@@ -345,10 +345,10 @@ class Bindings:
         constants = self._index.constants.get(symbol, ())
         produced = self._index.produced.get(symbol, ())
         kept_constants = tuple(
-            (writer, entry) for writer, entry in constants if _constructs(writer, symbol)
+            (writer, entry) for writer, entry in constants if constructs(writer, symbol)
         )
         kept_produced = tuple(
-            (writer, entry) for writer, entry in produced if _constructs(writer, symbol)
+            (writer, entry) for writer, entry in produced if constructs(writer, symbol)
         )
         open_drop = len(kept_constants) < len(constants) or len(kept_produced) < len(produced)
         declared: dict[Answer, None] = {}
@@ -356,7 +356,7 @@ class Bindings:
             given = self._index.declared_parameters.get((method, index))
             classes = (
                 declared_classes_of(self._index, given)
-                if self._walk._declared_types and given is not None
+                if self._walk.declared_types and given is not None
                 else ()
             )
             open_drop = open_drop or not classes
@@ -374,7 +374,7 @@ class Bindings:
                 )
                 for one, of_class, given in classes
             )
-        kept = self._walk.writes._binding_writes(
+        kept = self._walk.writes.binding_writes(
             (), kept_constants, kept_produced, symbol, trail, frames
         )
         if not open_drop and not declared:
@@ -383,14 +383,14 @@ class Bindings:
             dict.fromkeys(
                 [(path, replace(answer, inexact=open_drop)) for path, answer in kept]
                 + [(trail, answer) for answer in declared]
-                + ([(trail, _unresolved(EXTERNAL))] if open_drop else [])
+                + ([(trail, unresolved(EXTERNAL))] if open_drop else [])
             )
         )
 
 
 def _through_descriptors(
-    index: ValueIndex, written_ones: list[str], reached: list[_Reached]
-) -> list[_Reached]:
+    index: ValueIndex, written_ones: list[str], reached: list[Reached]
+) -> list[Reached]:
     """A class attribute's answers read as Python's attribute lookup reads them (task 9c
     re-review N1): an object whose class (by its ancestors, nearest first) declares
     `__get__` gives what `__get__` is written to return where that names a class; where
@@ -398,7 +398,7 @@ def _through_descriptors(
     wrapping a function, pydantic's `deprecated_instance_property`), what the wrapped
     function is written to return; else, or where that is a descriptor in turn, nothing
     read. Never a descriptor class."""
-    found: list[_Reached] = []
+    found: list[Reached] = []
     for path, answer in reached:
         held = (
             answer.value
@@ -408,12 +408,12 @@ def _through_descriptors(
             and isinstance(answer.value, str)
             else None
         )
-        descriptor = None if held is None else _descriptor_of(index, held)
+        descriptor = None if held is None else descriptor_of(index, held)
         if descriptor is None:
             found.append((path, answer))
             continue
         written, takes_callable = descriptor
-        if written is not None and written.get("symbol") == _SELF:
+        if written is not None and written.get("symbol") == SELF:
             # `__get__` hands back the descriptor object itself.
             found.append((path, answer))
             continue
@@ -422,7 +422,7 @@ def _through_descriptors(
             wrapped = _wrapped_return(index, written_ones)
             classes = () if wrapped is None else declared_classes_of(index, wrapped)
         if any(
-            not of_class and _descriptor_of(index, one) is not None for one, of_class, _ in classes
+            not of_class and descriptor_of(index, one) is not None for one, of_class, _ in classes
         ):
             # What `__get__` gives is a descriptor in turn, whose own read is another
             # lookup's: not this value.
@@ -443,7 +443,7 @@ def _through_descriptors(
                 for one, of_class, given in classes
             )
         else:
-            found.append((path, _unresolved(NOT_READABLE)))
+            found.append((path, unresolved(NOT_READABLE)))
     return found
 
 
@@ -457,12 +457,12 @@ def _wrapped_return(index: ValueIndex, written_ones: list[str]) -> Mapping[str, 
         for method, entry in index.produced.get(one, ()):
             current: Mapping[str, Any] | None = entry
             answer: Mapping[str, Any] | None = None
-            for _ in range(_WRAPPING_DEPTH):
+            for _ in range(WRAPPING_DEPTH):
                 if current is None:
                     break
                 if current.get("kind") == "lambda" and current.get("symbol") is not None:
                     answer = index.function_returns.get(
-                        _named(bare_descriptor(str(current["symbol"])))
+                        named(bare_descriptor(str(current["symbol"])))
                     )
                     break
                 source = current.get("source")
@@ -491,7 +491,7 @@ def _made(index: ValueIndex, method: str, value: int) -> Mapping[str, Any] | Non
         site = index.sites.get((method, ordinal))
         if site is not None and (
             site.get("result") == value
-            or (site.get("name") == _INIT and site.get("receiver") == value)
+            or (site.get("name") == INIT and site.get("receiver") == value)
         ):
             return site
     return None

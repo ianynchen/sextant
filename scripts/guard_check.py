@@ -211,7 +211,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/producers.py",
-                find="        if not self._walk._along_receivers:\n            return None\n",
+                find="        if not self._walk.along_receivers:\n            return None\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n"
                 "            return None\n",
             ),
@@ -226,8 +226,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/producers.py",
-                find="                (_SLOT, sites[0][0], sites[0][1], RECEIVER), trail, frames\n",
-                replace="                (_SLOT, sites[0][0], sites[0][1], RECEIVER), (), ()\n",
+                find="                (SLOT, sites[0][0], sites[0][1], RECEIVER), trail, frames\n",
+                replace="                (SLOT, sites[0][0], sites[0][1], RECEIVER), (), ()\n",
             ),
         ),
     ),
@@ -647,8 +647,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
-                find="        ancestors = self._walk._past_accessors\n",
-                replace="        ancestors = self._walk._past_accessors if self._walk._past_accessors is not None "
+                find="        ancestors = self._walk.past_accessors\n",
+                replace="        ancestors = self._walk.past_accessors if self._walk.past_accessors is not None "
                 "else {}\n",
             ),
         ),
@@ -684,7 +684,7 @@ GUARDS: dict[str, Guard] = {
                 # and the guard is stronger for it: the old anchor bundled the role skip
                 # with the integer-slot skip, so disabling it removed both and a test
                 # could have caught either. This one removes the role skip ALONE.
-                find="            if entry.get(_ROLE) is not None:",
+                find="            if entry.get(ROLE) is not None:",
                 replace="            if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -710,9 +710,9 @@ GUARDS: dict[str, Guard] = {
                 # operands and a one-line anchor matched both. Anchoring on the refusal
                 # too keeps the mutation to this arm, which is what the guard is about.
                 find="        if len(reached) != 1:\n"
-                "            return _only(trail, _unresolved(NOT_READABLE))",
+                "            return only(trail, unresolved(NOT_READABLE))",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            return _only(trail, _unresolved(NOT_READABLE))",
+                "            return only(trail, unresolved(NOT_READABLE))",
             ),
         ),
     ),
@@ -768,10 +768,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/elements.py",
-                find='    if operand.get("kind") != _PARAMETER or operand.get("value") is None:\n'
-                "        return _HOLE",
+                find='    if operand.get("kind") != PARAMETER or operand.get("value") is None:\n'
+                "        return HOLE",
                 replace="    if True:  # guard disabled by scripts/guard_check.py\n"
-                "        return _HOLE",
+                "        return HOLE",
             ),
         ),
     ),
@@ -1628,8 +1628,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/core.py",
-                find='        if kind == "merge":\n            return self.merges._merged(argument, method, origin, trail, frames)\n',
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n            return self.merges._merged(argument, method, origin, trail, frames)\n",
+                find='        if kind == "merge":\n            return self.merges.merged(argument, method, origin, trail, frames)\n',
+                replace="        if False:  # guard disabled by scripts/guard_check.py\n            return self.merges.merged(argument, method, origin, trail, frames)\n",
             ),
         ),
     ),
@@ -1713,7 +1713,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/value_walk/merges.py",
                 find="            return self._branched(candidates, method, origin, trail, frames)\n",
-                replace="            return _only(trail, _unresolved(NON_ENUMERABLE))  # guard disabled by scripts/guard_check.py\n",
+                replace="            return only(trail, unresolved(NON_ENUMERABLE))  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1725,7 +1725,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/merges.py",
-                find='            merged = _combine(trail, (_Step(branch, f"branch {index}"),))\n',
+                find='            merged = combine(trail, (Step(branch, f"branch {index}"),))\n',
                 replace="            merged = trail  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2133,8 +2133,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/producers.py",
-                find="        if walk._which_object and row is not None and _call_of(row) in "
-                "walk._configuring:\n",
+                find="        if walk.which_object and row is not None and call_of(row) in "
+                "walk.configuring:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4150,7 +4150,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/producers.py",
-                find="            preserved = walk.identity._preserved_kind(site)",
+                find="            preserved = walk.identity.preserved_kind(site)",
                 replace="            preserved = None  # guard disabled by guard_check.py",
             ),
         ),
@@ -4591,7 +4591,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/core.py",
-                find="            if self.objects._unseen_object(str(symbol), frames, method):\n",
+                find="            if self.objects.unseen_object(str(symbol), frames, method):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4607,9 +4607,9 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/value_walk/bindings.py",
                 find="        if read_on is not None:\n"
-                "            scoped = self._walk.objects._object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            scoped = self._walk.objects._object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)\n",
             ),
         ),
     ),
@@ -4653,7 +4653,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/objects.py",
-                find="        merged = _combine(trail, (step,))\n        if merged is None:\n"
+                find="        merged = combine(trail, (step,))\n        if merged is None:\n"
                 "            return ()\n",
                 replace="        merged = trail  # guard disabled by scripts/guard_check.py\n"
                 "        if merged is None:\n            return ()\n",
@@ -4731,9 +4731,9 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/value_walk/writes.py",
                 find="            else:\n"
-                "                reached.append((here, _unresolved(NOT_READABLE)))",
+                "                reached.append((here, unresolved(NOT_READABLE)))",
                 replace="            elif False:  # guard disabled by scripts/guard_check.py\n"
-                "                reached.append((here, _unresolved(NOT_READABLE)))",
+                "                reached.append((here, unresolved(NOT_READABLE)))",
             ),
         ),
     ),
@@ -4787,7 +4787,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/identity.py",
-                find="        if identity not in self._walk._declared and site not in self._walk._declared_sites:",
+                find="        if identity not in self._walk.declared and site not in self._walk.declared_sites:",
                 replace="        if True:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -4817,20 +4817,20 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
-                find="            self._walk.identity._identified(site) is None\n"
-                "            and self._walk.identity._declared_producer(site) is None\n",
-                replace="            self._walk.identity._identified(site) is None\n"
+                find="            self._walk.identity.identified(site) is None\n"
+                "            and self._walk.identity.declared_producer(site) is None\n",
+                replace="            self._walk.identity.identified(site) is None\n"
                 "            # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
                 path="sextant/application/resolve/value_walk/producers.py",
                 find="""            if constructed is not None:
-                stopped = walk.identity._declared_producer((method, constructed))
-                if stopped is not None and walk._along_receivers:
+                stopped = walk.identity.declared_producer((method, constructed))
+                if stopped is not None and walk.along_receivers:
 """,
                 replace="""            if False:  # guard disabled by scripts/guard_check.py
-                stopped = walk.identity._declared_producer((method, constructed))
-                if stopped is not None and walk._along_receivers:
+                stopped = walk.identity.declared_producer((method, constructed))
+                if stopped is not None and walk.along_receivers:
 """,
             ),
         ),
@@ -4845,12 +4845,12 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/value_walk/producers.py",
                 find="""        if producers:
-            stopped = walk.identity._declared_producer((method, min(producers)))
+            stopped = walk.identity.declared_producer((method, min(producers)))
             if stopped is not None:
                 return self._along(stopped, trail, frames)
-        reached: list[_Reached] = []
+        reached: list[Reached] = []
 """,
-                replace="        reached: list[_Reached] = []\n",
+                replace="        reached: list[Reached] = []\n",
             ),
             Edit(
                 path="sextant/application/resolve/value_walk/producers.py",
@@ -4861,9 +4861,9 @@ GUARDS: dict[str, Guard] = {
                 replace="""        if reached:
             return tuple(reached)
         if producers:  # guard disabled by scripts/guard_check.py: the stop moved down
-            stopped = self._walk.identity._declared_producer((method, min(producers)))
+            stopped = self._walk.identity.declared_producer((method, min(producers)))
             if stopped is not None:
-                return _only(trail, stopped)
+                return only(trail, stopped)
         if not producers:
 """,
             ),
@@ -4879,9 +4879,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/identity.py",
-                find="        if identity not in self._walk._declared and site not in self._walk._declared_sites:",
-                replace='        if row["name"] not in {name for _, name in self._walk._declared} and site '
-                "not in self._walk._declared_sites:  # guard disabled by scripts/guard_check.py",
+                find="        if identity not in self._walk.declared and site not in self._walk.declared_sites:",
+                replace='        if row["name"] not in {name for _, name in self._walk.declared} and site '
+                "not in self._walk.declared_sites:  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
@@ -4896,9 +4896,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/parameters.py",
-                find="                    trail, Answer(kind=UNRESOLVED, reason=EXTERNAL, "
-                "parameter=(method, index))\n",
-                replace="                    trail, _unresolved(EXTERNAL)\n",
+                find="                or only(trail, Answer(kind=UNRESOLVED, reason=EXTERNAL, "
+                "parameter=(method, index))),\n",
+                replace="                or only(trail, unresolved(EXTERNAL)),\n",
             ),
         ),
     ),
@@ -4912,7 +4912,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/parameters.py",
-                find="        if method in self._walk._stop_at_parameters_of:",
+                find="        if method in self._walk.stop_at_parameters_of:",
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -4927,11 +4927,11 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/parameters.py",
-                find="        frame = self._walk.objects._frame_in(frames, method)\n"
+                find="        frame = self._walk.objects.frame_in(frames, method)\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
-                replace="        frame = None if method in self._walk._stop_at_parameters_of else "
-                "self._walk.objects._frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
+                replace="        frame = None if method in self._walk.stop_at_parameters_of else "
+                "self._walk.objects.frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
             ),
@@ -4946,7 +4946,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/identity.py",
-                find="        if not self._walk._parameters_apart:\n",
+                find="        if not self._walk.parameters_apart:\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4976,11 +4976,11 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/stated.py",
-                find="        if own is not None and own[0] == _RETURNS:\n"
+                find="        if own is not None and own[0] == RETURNS:\n"
                 "            element = self._index.stated_elements.get(",
-                replace="        if own is None or own[0] == _RETURNS:  # guard disabled by "
+                replace="        if own is None or own[0] == RETURNS:  # guard disabled by "
                 "scripts/guard_check.py\n"
-                "            own = own or (_RETURNS, 0)\n"
+                "            own = own or (RETURNS, 0)\n"
                 "            element = self._index.stated_elements.get(",
             ),
         ),
@@ -5208,7 +5208,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/producers.py",
-                find="                if stopped is not None and walk._along_receivers:\n",
+                find="                if stopped is not None and walk.along_receivers:\n",
                 replace="                if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -8235,8 +8235,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/identity.py",
-                find="        classes = self._walk._resolve((_SLOT, site[0], site[1], class_slot), trail, frames)\n",
-                replace="        classes = self._walk._resolve((_SLOT, site[0], site[1], class_slot), (), ())  # guard disabled\n",
+                find="        classes = self._walk.resolve((SLOT, site[0], site[1], class_slot), trail, frames)\n",
+                replace="        classes = self._walk.resolve((SLOT, site[0], site[1], class_slot), (), ())  # guard disabled\n",
             ),
         ),
     ),
@@ -10367,7 +10367,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
-                find="            if (method, ordinal) in self._walk._read_sites:\n"
+                find="            if (method, ordinal) in self._walk.read_sites:\n"
                 "                continue\n",
                 replace="",
             ),
@@ -10818,7 +10818,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
-                find="            if row is None or _call_of(row) not in self._walk._configuring:\n",
+                find="            if row is None or call_of(row) not in self._walk.configuring:\n",
                 replace="            if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -10862,7 +10862,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/splits.py",
-                find="    return splits + (2 if any(step.context[0] == _SEVERAL for step in trail) else 0)\n",
+                find="    return splits + (2 if any(step.context[0] == SEVERAL for step in trail) else 0)\n",
                 replace="    return splits  # guard disabled\n",
             ),
         ),
@@ -11047,7 +11047,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/splits.py",
-                find="            chain = _post_dominators(self._index, method, parent)\n"
+                find="            chain = post_dominators(self._index, method, parent)\n"
                 "            return chain is not None and ordinal in chain\n",
                 replace="            return False  # guard disabled\n",
             ),
@@ -11249,8 +11249,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
-                find="                _entered_through((*steps, *_gathered_steps(callee, outcome)), method, ordinal),\n",
-                replace="                _entered_through(steps, method, ordinal),  # guard disabled\n",
+                find="                entered_through((*steps, *gathered_steps(callee, outcome)), method, ordinal),\n",
+                replace="                entered_through(steps, method, ordinal),  # guard disabled\n",
             ),
         ),
     ),
@@ -11522,7 +11522,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
                 find="        if len(reached) > terms.PATH_CAP:\n"
-                "            return ((trail, _unresolved(NON_ENUMERABLE)),)\n"
+                "            return ((trail, unresolved(NON_ENUMERABLE)),)\n"
                 "        return tuple(reached)\n",
                 replace="        return tuple(reached)  # guard disabled\n",
             ),
@@ -11617,9 +11617,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/splits.py",
-                find="        returns = (bool(chain) or _reaches_return(self._index, method, "
+                find="        returns = (bool(chain) or reaches_return(self._index, method, "
                 "ordinal)) and not any(\n",
-                replace="        returns = (bool(chain) or False and _reaches_return(self._index, method, "
+                replace="        returns = (bool(chain) or False and reaches_return(self._index, method, "
                 "ordinal)) and not any(  # guard disabled\n",
             ),
         ),
@@ -11712,7 +11712,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/index_tables.py",
-                find="        if slot < len(slots) and slots[slot] in _UNCHANGEABLE:\n",
+                find="        if slot < len(slots) and slots[slot] in UNCHANGEABLE:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -11843,7 +11843,7 @@ GUARDS: dict[str, Guard] = {
                 path="sextant/application/resolve/value_walk/windows.py",
                 find="                reached.extend(self._identities_past(gathered, position, "
                 "crossed, frames))\n",
-                replace="                reached.append((crossed, _unresolved(gathered)))  "
+                replace="                reached.append((crossed, unresolved(gathered)))  "
                 "# guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -11870,7 +11870,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
-                find="        if row is not None and (*_call_of(row), slot) in self._index.stated:\n",
+                find="        if row is not None and (*call_of(row), slot) in self._index.stated:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12038,7 +12038,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/paths.py",
-                find="            if not _on_every_exit(index, *point):\n",
+                find="            if not on_every_exit(index, *point):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12182,9 +12182,9 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
                 find="        return self._windowed(\n"
-                "            method, (_PARAMETER, index), -1, used_at, (_PARAMETER, method, index), "
+                "            method, (PARAMETER, index), -1, used_at, (PARAMETER, method, index), "
                 "trail, frames\n        )\n",
-                replace="        return self._walk._resolve((_PARAMETER, method, index), trail, frames)"
+                replace="        return self._walk.resolve((PARAMETER, method, index), trail, frames)"
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12198,8 +12198,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/windows.py",
-                find="        if self._walk._which_object or _type_of(self._index, method, held) in _UNCHANGEABLE:\n",
-                replace="        if self._walk._which_object:  # guard disabled by scripts/guard_check.py\n",
+                find="        if self._walk.which_object or _type_of(self._index, method, held) in UNCHANGEABLE:\n",
+                replace="        if self._walk.which_object:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -12270,8 +12270,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/value_walk/elements.py",
-                find='            used = (_SLOT, method, int(str(site["ordinal"])), at)\n',
-                replace="            used = (_SLOT, method, 2**62, at)  # guard disabled by "
+                find='            used = (SLOT, method, int(str(site["ordinal"])), at)\n',
+                replace="            used = (SLOT, method, 2**62, at)  # guard disabled by "
                 "scripts/guard_check.py\n",
             ),
         ),

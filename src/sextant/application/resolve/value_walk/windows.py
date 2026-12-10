@@ -8,41 +8,41 @@ from sextant.application.resolve.value_index import (
     LITERAL,
     SYMBOL,
     Kept,
+    Reached,
+    Step,
+    Trail,
     ValueIndex,
-    _Reached,
-    _Step,
-    _Trail,
 )
 from sextant.application.resolve.value_walk import terms
 from sextant.application.resolve.value_walk.paths import (
-    _combine,
-    _entered_through,
-    _gathered_steps,
-    _unresolved,
+    combine,
+    entered_through,
+    gathered_steps,
+    unresolved,
 )
-from sextant.application.resolve.value_walk.rows import _call_of
-from sextant.application.resolve.value_walk.splits import Flow, _unsure
+from sextant.application.resolve.value_walk.rows import call_of
+from sextant.application.resolve.value_walk.splits import Flow, unsure
 from sextant.application.resolve.value_walk.terms import (
-    _END_OF_BODY,
-    _HANDED_TO,
-    _PARAMETER,
-    _PRODUCED,
-    _STATED,
-    _UNCHANGEABLE,
-    _VALUE,
     CYCLE,
+    END_OF_BODY,
     ESCAPES,
+    HANDED_TO,
     NON_ENUMERABLE,
+    PARAMETER,
+    PRODUCED,
     READ_CALLEES,
-    _Event,
-    _Frames,
-    _Position,
-    _Window,
+    STATED,
+    UNCHANGEABLE,
+    VALUE,
+    Event,
+    Frames,
+    Position,
+    Window,
 )
 from sextant.domain.symbols import returned_type, slot_of_type
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class Windows:
@@ -50,7 +50,7 @@ class Windows:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
         self._deps = walk._deps
@@ -59,9 +59,9 @@ class Windows:
         # Rule 9's split and proof, shared with the forward chain walk (`Flow`).
         self._flow = Flow(self._index)
 
-    def _through(
-        self, method: str, value: int, used_at: int | None, trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...]:
+    def through(
+        self, method: str, value: int, used_at: int | None, trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
         """A value id, followed back — unless something got at it first.
 
         §1d's `escapes`: between the call that produced the value and the call that uses
@@ -110,22 +110,22 @@ class Windows:
         folded into one.
         """
         produced = self._index.producers.get((method, value), ())
-        constructed = _construction(self._index, method, value)
+        constructed = construction(self._index, method, value)
         produced_at = min(produced) if produced else (-1 if constructed is None else constructed)
         return self._windowed(
-            method, (_VALUE, value), produced_at, used_at, (_VALUE, method, value), trail, frames
+            method, (VALUE, value), produced_at, used_at, (VALUE, method, value), trail, frames
         )
 
-    def _through_parameter(
-        self, method: str, index: int, used_at: int | None, trail: _Trail, frames: "_Frames"
-    ) -> tuple[_Reached, ...]:
+    def through_parameter(
+        self, method: str, index: int, used_at: int | None, trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
         """A parameter of `method`, read at `used_at` (None: a return, so the whole body) —
         followed out through `_parameter`, unless something got at it first INSIDE `method`
         (fix round 1, C1). A parameter is produced when the method is entered, so its window
         runs from the entry to the use: in `send(o) { configure(o); create(vertx, o); }` the
         hand-off to `configure` is in it, as it would be had the caller made it."""
         return self._windowed(
-            method, (_PARAMETER, index), -1, used_at, (_PARAMETER, method, index), trail, frames
+            method, (PARAMETER, index), -1, used_at, (PARAMETER, method, index), trail, frames
         )
 
     def _windowed(
@@ -134,21 +134,21 @@ class Windows:
         held: tuple[str, int],
         after: int,
         used_at: int | None,
-        position: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        position: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """`position` resolved once per path through `held`'s window, with that path's
         gathered calls appended to a chain answer, or the reason the path ended."""
-        reached: list[_Reached] = []
-        windows = self._window(method, held, after, used_at)
+        reached: list[Reached] = []
+        windows = self.window(method, held, after, used_at)
         for steps, gathered in windows:
             if len(reached) > terms.PATH_CAP:
                 # The cap counts the WHOLE path (review 3 re-review, m-B): each window keeps
                 # under it, but the windows of the frames a path crosses multiply. Past it, one
                 # answer, the parts unknown, the reason stated — and no more enumerated.
-                return ((trail, _unresolved(NON_ENUMERABLE)),)
-            crossed = _combine(trail, steps)
+                return ((trail, unresolved(NON_ENUMERABLE)),)
+            crossed = combine(trail, steps)
             if crossed is None:
                 # This path already chose another body at one of these hand-offs.
                 continue
@@ -156,7 +156,7 @@ class Windows:
                 reached.extend(self._identities_past(gathered, position, crossed, frames))
                 continue
             reached.extend(
-                (path, replace(answer, inexact=True) if _unsure(path) else answer)
+                (path, replace(answer, inexact=True) if unsure(path) else answer)
                 for path, answer in (
                     (
                         path,
@@ -165,18 +165,18 @@ class Windows:
                             value=replace(answer.value, chain=(*answer.value.chain, *gathered)),
                         ),
                     )
-                    if gathered and answer.kind == _PRODUCED and answer.value.chain
+                    if gathered and answer.kind == PRODUCED and answer.value.chain
                     else (path, answer)
-                    for path, answer in self._walk._resolve(position, crossed, frames)
+                    for path, answer in self._walk.resolve(position, crossed, frames)
                 )
             )
         if len(reached) > terms.PATH_CAP:
-            return ((trail, _unresolved(NON_ENUMERABLE)),)
+            return ((trail, unresolved(NON_ENUMERABLE)),)
         return tuple(reached)
 
     def _identities_past(
-        self, reason: str, position: _Position, trail: _Trail, frames: "_Frames"
-    ) -> list[_Reached]:
+        self, reason: str, position: Position, trail: Trail, frames: "Frames"
+    ) -> list[Reached]:
         """A window path that ended at `reason` (`escapes`, `cycle`): the reason, except where
         the value IS a declaration the code names (rule 8, ruled by the user 2026-11-02:
         "identity is not content").
@@ -195,25 +195,25 @@ class Windows:
         changes it (`test_a_value_written_to_between_its_construction_and_its_use_escapes`)
         — and a `String` value no call can change already has an empty window (rule 3). One
         rule on the answer's kind, so no reader and no type is named."""
-        found: list[_Reached] = []
+        found: list[Reached] = []
         other = False
-        for path, answer in self._walk._resolve(position, trail, frames):
+        for path, answer in self._walk.resolve(position, trail, frames):
             if answer.kind == LITERAL and answer.literal_kind == SYMBOL:
                 found.append((path, answer))
             else:
                 other = True
         if other or not found:
-            found.append((trail, _unresolved(reason)))
+            found.append((trail, unresolved(reason)))
         return found
 
-    def _window(
+    def window(
         self,
         method: str,
         held: tuple[str, int],
         after: int,
         used_at: int | None,
         in_body: bool = False,
-    ) -> tuple[_Window, ...]:
+    ) -> tuple[Window, ...]:
         """Every path through the window over `held` — a value id `(_VALUE, id)` or a parameter
         `(_PARAMETER, index)` of `method` — from after `after` to before `used_at` (None: to
         the end of the body). Each is the configuring calls it gathered, in the order they run,
@@ -282,7 +282,7 @@ class Windows:
 
         The object reader (`which_object`) reads no window: no call changes which construction
         an object IS."""
-        if self._walk._which_object or _type_of(self._index, method, held) in _UNCHANGEABLE:
+        if self._walk.which_object or _type_of(self._index, method, held) in UNCHANGEABLE:
             return (((), ()),)
         return self._flow.paths(
             method,
@@ -290,7 +290,7 @@ class Windows:
             self._events(method, held, after, used_at, in_body),
             used_at,
             in_body,
-            self._walk._counting,
+            self._walk.counting,
         )
 
     def _events(
@@ -300,29 +300,29 @@ class Windows:
         after: int,
         used_at: int | None,
         in_body: bool,
-    ) -> list[tuple[int, tuple[_Window, ...], int | None]]:
+    ) -> list[tuple[int, tuple[Window, ...], int | None]]:
         """What happens to `held` in the window `_window` reads, as `(ordinal, outcomes,
         parent)` in the order it happens: each outcome is one path's step — a gathered call, a
         reason, or one body's whole window — and `parent` the configuring call whose result a
         call is made on, None for a call on `held` itself."""
         inside = self._flow.inside(method, after, used_at)
         kind, key = held
-        if kind == _VALUE:
+        if kind == VALUE:
             on = self._index.receivers.get((method, key), ())
             stored = (method, key) in self._index.stored
         else:
             on = self._index.parameter_receivers.get((method, key), ())
             stored = (method, key) in self._index.stored_parameters
-        events = self._handed_events(method, held, inside)
+        events = self.handed_events(method, held, inside)
         for ordinal in on:
             if not inside(ordinal):
                 continue
             if self._accessor((method, ordinal)):
                 continue
-            if (method, ordinal) in self._walk._read_sites:
+            if (method, ordinal) in self._walk.read_sites:
                 continue
             row = self._index.sites.get((method, ordinal))
-            if row is None or _call_of(row) not in self._walk._configuring:
+            if row is None or call_of(row) not in self._walk.configuring:
                 events.append((ordinal, (((), ESCAPES),), None))
                 continue
             events.append((ordinal, (((), ((method, ordinal),)),), None))
@@ -331,21 +331,21 @@ class Windows:
                 events.extend(
                     (later, outcomes, ordinal if parent is None else parent)
                     for later, outcomes, parent in self._events(
-                        method, (_VALUE, int(str(result))), ordinal, used_at, in_body
+                        method, (VALUE, int(str(result))), ordinal, used_at, in_body
                     )
                 )
         if stored and in_body:
-            events.append((_END_OF_BODY, (((), ESCAPES),), None))
+            events.append((END_OF_BODY, (((), ESCAPES),), None))
         return sorted(events, key=lambda event: event[0])
 
-    def _handed_events(
+    def handed_events(
         self, method: str, held: tuple[str, int], inside: Callable[[int], bool]
-    ) -> list[_Event]:
+    ) -> list[Event]:
         """What `_events` reads other than the calls made ON `held`, at the ordinals `inside`
         keeps: a call that may change it and cannot be followed (`escapes`), and each hand-off
         of it, as the paths it takes (`_handed_to`)."""
         kind, key = held
-        if kind == _VALUE:
+        if kind == VALUE:
             handed = self._index.handed.get((method, key), ())
             nested = self._index.nested.get((method, key), ())
         else:
@@ -355,7 +355,7 @@ class Windows:
         unread = (
             () if held_type is None else self._index.unread_receivers.get((method, held_type), ())
         )
-        events: list[_Event] = []
+        events: list[Event] = []
         # A call reaching the value below the top level of an argument (M3), and a call on a
         # receiver the facts cannot name, of the value's own type (M4): either may be what
         # changes it, and neither can be followed.
@@ -364,12 +364,12 @@ class Windows:
                 continue
             events.append((ordinal, (((), ESCAPES),), None))
         for ordinal, slot in handed:
-            if not inside(ordinal) or (method, ordinal) in self._walk._read_sites:
+            if not inside(ordinal) or (method, ordinal) in self._walk.read_sites:
                 continue
             events.append((ordinal, self._handed_to(method, ordinal, slot), None))
         return events
 
-    def _handed_to(self, method: str, ordinal: int, slot: int) -> tuple[_Window, ...]:
+    def _handed_to(self, method: str, ordinal: int, slot: int) -> tuple[Window, ...]:
         """The paths a hand-off at `(method, ordinal)`, argument `slot`, takes: one step where
         a catalog states the call's effect at that argument (rule 7); else one body's
         window per callee `call_edges` resolves (rule 1), or `escapes` where there is none —
@@ -380,18 +380,18 @@ class Windows:
         Bodies that all do the same thing are one path; otherwise each path records which
         body it took (`_HANDED_TO`), so two reads of one hand-off agree on the body."""
         row = self._index.sites.get((method, ordinal))
-        self._walk._depends((READ_CALLEES, (method, ordinal)))
+        self._walk.depends((READ_CALLEES, (method, ordinal)))
         callees = self._index.callees.get((method, ordinal), ())
         # Rule 7 (ruled by the user 2026-11-02): a call a catalog states the effect of is not
         # code we do not have, whatever its body. The statement says the parts it does not
         # bind stay as they were, so the path goes on, with the call written on it for the
         # reader of the part it binds (`Path.stated`).
-        if row is not None and (*_call_of(row), slot) in self._index.stated:
+        if row is not None and (*call_of(row), slot) in self._index.stated:
             # Where the statement says the call hands the value on to a method the module
             # may implement (a listener), each such body is read as a lambda's capture is
             # (`_captured`): one that does anything to its parameter, or bodies that cannot
             # be listed, make the hand-off `escapes` (rule 2).
-            stated = (*_call_of(row), slot)
+            stated = (*call_of(row), slot)
             if stated in self._index.stated_hands:
                 bodies = self._index.stated_hands[stated]
                 if bodies is None:
@@ -400,7 +400,7 @@ class Windows:
                     touched = self._touched_in(body, parameter)
                     if touched is not None:
                         return (((), touched),)
-            return (((_Step((_STATED, method, ordinal, slot), _STATED),), ()),)
+            return (((Step((STATED, method, ordinal, slot), STATED),), ()),)
         if row is not None and row.get("invoke_kind") == "dynamic":
             return self._captured(method, ordinal, slot)
         if row is None or not callees:
@@ -416,7 +416,7 @@ class Windows:
         found = [
             (
                 callee,
-                _entered_through((*steps, *_gathered_steps(callee, outcome)), method, ordinal),
+                entered_through((*steps, *gathered_steps(callee, outcome)), method, ordinal),
                 outcome,
             )
             for callee in callees
@@ -425,25 +425,25 @@ class Windows:
         alike = tuple(dict.fromkeys((steps, outcome) for _, steps, outcome in found))
         if len(alike) == 1:
             return alike
-        context = (_HANDED_TO, method, ordinal)
+        context = (HANDED_TO, method, ordinal)
         return tuple(
             dict.fromkeys(
                 (merged, outcome)
                 for callee, steps, outcome in found
-                if (merged := _combine((_Step(context, callee),), steps)) is not None
+                if (merged := combine((Step(context, callee),), steps)) is not None
             )
         )
 
-    def _window_at(self, method: str, ordinal: int, callee: str, slot: int) -> tuple[_Window, ...]:
+    def _window_at(self, method: str, ordinal: int, callee: str, slot: int) -> tuple[Window, ...]:
         """`_entered_window` for the parameter of `callee` the argument at `slot` fills (R2:
         by name where the module's calls name arguments); `escapes` where it fills none that
         can be named, since then what the callee does with it is not read."""
         parameter = self._index.parameter_of(method, ordinal, callee, slot)
         if parameter is None:
             return (((), ESCAPES),)
-        return self._walk._entered_window(callee, parameter)
+        return self._walk.entered_window(callee, parameter)
 
-    def _captured(self, method: str, ordinal: int, slot: int) -> tuple[_Window, ...]:
+    def _captured(self, method: str, ordinal: int, slot: int) -> tuple[Window, ...]:
         """A value handed to a `dynamic` site (spec 2026-11-02 rule 2 as amended in fix round
         1, M6): a lambda's capture. The capture fold (`value_index`, OI-150/OI-266) says which
         parameter of which body it lands on. A body that does NOTHING to that parameter — no
@@ -471,7 +471,7 @@ class Windows:
 
     def _touching(self, body: str, parameter: int) -> tuple[str | None, bool]:
         """`_touched_in`'s reading of `body`."""
-        events = self._events(body, (_PARAMETER, parameter), -1, None, True)
+        events = self._events(body, (PARAMETER, parameter), -1, None, True)
         return (ESCAPES if events else None), True
 
     def _accessor(self, site_key: tuple[str, int]) -> bool:
@@ -511,7 +511,7 @@ class Windows:
           (`incrementAndGet()`) and an array are left in the window: `returned_type` names
           no type for either.
         """
-        ancestors = self._walk._past_accessors
+        ancestors = self._walk.past_accessors
         site = self._index.sites.get(site_key)
         if ancestors is None or site is None or site.get("result") is None or site["arguments"]:
             return False
@@ -529,7 +529,7 @@ class Windows:
                     frontier.append(parent)
         return returned not in seen
 
-    def _identified_construction(self, argument: Mapping[str, Any], method: str) -> int | None:
+    def identified_construction(self, argument: Mapping[str, Any], method: str) -> int | None:
         """The VALUE ID where this argument is one built here by a producer the identity
         table names, and None otherwise.
 
@@ -543,13 +543,13 @@ class Windows:
         if source is None:
             return None
         value = int(str(source))
-        constructed = _construction(self._index, method, value)
+        constructed = construction(self._index, method, value)
         if constructed is None:
             return None
         site = (method, constructed)
         if (
-            self._walk.identity._identified(site) is None
-            and self._walk.identity._declared_producer(site) is None
+            self._walk.identity.identified(site) is None
+            and self._walk.identity.declared_producer(site) is None
         ):
             return None
         return value
@@ -560,14 +560,14 @@ def _type_of(index: ValueIndex, method: str, held: tuple[str, int]) -> str | Non
     producer is declared to return or the type a construction built, or a parameter's
     declared type."""
     kind, key = held
-    if kind == _VALUE:
+    if kind == VALUE:
         return index.value_types.get((method, key))
     declared = index.parameter_types.get(method, ())
     erased = declared[key] if key < len(declared) else None
     return None if erased is None else slot_of_type(erased)
 
 
-def _construction(index: ValueIndex, method: str, value: int) -> int | None:
+def construction(index: ValueIndex, method: str, value: int) -> int | None:
     """The ordinal of the call that CONSTRUCTED `value` in `method`, or None where
     nothing in this method did.
 

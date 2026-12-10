@@ -6,32 +6,32 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.value_index import (
-    _GUARDS,
     ABSENT,
     EXPRESSION,
+    GUARDS,
     LITERAL,
     Answer,
+    Reached,
+    Step,
+    Trail,
     ValueIndex,
-    _Reached,
-    _Step,
-    _Trail,
 )
-from sextant.application.resolve.value_walk.guards import _decided_on_itself, _on_itself
-from sextant.application.resolve.value_walk.paths import _combine, _only, _unresolved
+from sextant.application.resolve.value_walk.guards import _on_itself, decided_on_itself
+from sextant.application.resolve.value_walk.paths import combine, only, unresolved
 from sextant.application.resolve.value_walk.terms import (
-    _BRANCH_OF,
-    _CALLER_OF,
-    _DECLARATION_KINDS,
-    _LITERAL_KINDS,
-    _PARAMETER,
-    _WRITTEN_UNDER,
+    BRANCH_OF,
+    CALLER_OF,
+    DECLARATION_KINDS,
+    LITERAL_KINDS,
     NON_ENUMERABLE,
-    _Frames,
-    _Position,
+    PARAMETER,
+    WRITTEN_UNDER,
+    Frames,
+    Position,
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import _Walk
+    from sextant.application.resolve.value_walk.core import Walk
 
 
 class Merges:
@@ -39,18 +39,18 @@ class Merges:
 
     One per walk: it reaches every other position through the `_Walk` it holds."""
 
-    def __init__(self, walk: "_Walk") -> None:
+    def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
 
-    def _merged(
+    def merged(
         self,
         argument: Mapping[str, Any],
         method: str,
-        origin: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """Capability 9.19's `merge`: a value with several producers, each a candidate in
         the argument grammar (spec 2026-10-21 merged values, §3b).
 
@@ -82,14 +82,14 @@ class Merges:
         """
         candidates = argument.get("candidates")
         if not isinstance(candidates, list) or not candidates:
-            return _only(trail, _unresolved(NON_ENUMERABLE))
-        if any(candidate.get(_GUARDS) is not None for candidate in candidates):
+            return only(trail, unresolved(NON_ENUMERABLE))
+        if any(candidate.get(GUARDS) is not None for candidate in candidates):
             return self._chosen_under_tests(candidates, method, origin, trail, frames)
         root = _root_of(self._index, candidates, method)
-        if root is None and self._walk._declared_types:
+        if root is None and self._walk.declared_types:
             return self._typed_candidates(candidates, method, origin, trail, frames)
         if root is None:
-            passed = self._walk.producers._passed_through(candidates, method, trail, frames)
+            passed = self._walk.producers.passed_through(candidates, method, trail, frames)
             if passed is not None:
                 return passed
             return self._branched(candidates, method, origin, trail, frames)
@@ -98,17 +98,17 @@ class Merges:
                 crossed,
                 replace(answer, inexact=True) if answer.kind in (LITERAL, EXPRESSION) else answer,
             )
-            for crossed, answer in self._walk._entry(root, method, origin, trail, frames)
+            for crossed, answer in self._walk.entry(root, method, origin, trail, frames)
         )
 
     def _chosen_under_tests(
         self,
         candidates: "list[Mapping[str, Any]]",
         method: str,
-        origin: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """A merge a Python test chose between (D00 §5 `candidates[].guards`; `a or b`,
         `a and b`, `x if c else y`, a name set in both arms of an `if`): each candidate on
         its own path, read where its tests hold (ruling R2 per caller path, `_tested`). A
@@ -120,11 +120,11 @@ class Merges:
         For the value readers each candidate is a choice on the path (`_BRANCH_OF`, as
         `_branched`), so two reads of one merge take one candidate. The type reader makes no
         such choice: two owners of one path stay one path (ruling R16)."""
-        branch = (_BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
-        found: list[tuple[_Trail, Answer, bool]] = []
+        branch = (BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
+        found: list[tuple[Trail, Answer, bool]] = []
         for index, candidate in enumerate(candidates):
-            guards = list(candidate.get(_GUARDS) or ())
-            arm = {key: value for key, value in candidate.items() if key != _GUARDS}
+            guards = list(candidate.get(GUARDS) or ())
+            arm = {key: value for key, value in candidate.items() if key != GUARDS}
             on_itself = _on_itself(guards, arm)
             own = [guard for guard, on in zip(guards, on_itself) if on]
             others = [guard for guard, on in zip(guards, on_itself) if not on]
@@ -135,14 +135,14 @@ class Merges:
             # never invent one (the direction `_branched` errs in).
             start = (
                 trail
-                if self._walk._declared_types
-                else _combine(
+                if self._walk.declared_types
+                else combine(
                     trail,
                     (
-                        _Step(branch, f"branch {index}"),
+                        Step(branch, f"branch {index}"),
                         *(
-                            _Step(
-                                (_BRANCH_OF, method, str(guard.get("test"))),
+                            Step(
+                                (BRANCH_OF, method, str(guard.get("test"))),
                                 f"{guard.get('test')} is {bool(guard.get('holds'))}",
                             )
                             for guard in guards
@@ -153,22 +153,20 @@ class Merges:
             if start is None:
                 continue
             for path, kept in (
-                self._walk.decided._tested(
-                    json.dumps(others, sort_keys=True), method, start, frames
-                )
+                self._walk.decided.tested(json.dumps(others, sort_keys=True), method, start, frames)
                 if others
                 else [(start, ())]
             ):
-                for crossed, answer in self._walk._entry(arm, method, origin, path, frames):
-                    decided = _decided_on_itself(own, arm, crossed, path, answer)
+                for crossed, answer in self._walk.entry(arm, method, origin, path, frames):
+                    decided = decided_on_itself(own, arm, crossed, path, answer)
                     if decided is False:
                         continue
                     still = [others[position] for position in kept]
                     if decided is None:
                         still.extend(own)
                     if still:
-                        step = _Step(
-                            (_WRITTEN_UNDER, method, json.dumps(still, sort_keys=True)),
+                        step = Step(
+                            (WRITTEN_UNDER, method, json.dumps(still, sort_keys=True)),
                             f"{method} chose a value under a test",
                         )
                         if step not in crossed:
@@ -179,16 +177,16 @@ class Merges:
         # the test as a condition (an inbound row, `fluent`), it clears the mark there. The
         # type reader's owners are told apart by their paths (ruling R16), and candidates
         # answering ONE value on one caller's path are that value, exactly (`_branched`).
-        if self._walk._declared_types:
+        if self._walk.declared_types:
             return tuple(dict.fromkeys((crossed, answer) for crossed, answer, _ in found))
         known = set(trail)
 
-        def callers(crossed: _Trail) -> _Trail:
+        def callers(crossed: Trail) -> Trail:
             return tuple(
-                step for step in crossed if step.context[0] == _CALLER_OF and step not in known
+                step for step in crossed if step.context[0] == CALLER_OF and step not in known
             )
 
-        def several(crossed: _Trail) -> bool:
+        def several(crossed: Trail) -> bool:
             # The values the candidates give on a path one caller's path can be: a path that
             # crossed to no caller is any caller's.
             mine = callers(crossed)
@@ -197,7 +195,7 @@ class Merges:
                     {
                         answer
                         for other, answer, _ in found
-                        if _combine(mine, callers(other)) is not None
+                        if combine(mine, callers(other)) is not None
                     }
                 )
                 > 1
@@ -219,10 +217,10 @@ class Merges:
         self,
         candidates: "list[Mapping[str, Any]]",
         method: str,
-        origin: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """For the type reader, a merge with no root and no test (a `try`/`except` or loop
         join; one a test chose between is `_chosen_under_tests`') holds what each candidate
         holds, each on its own path (ruled 2026-12-02). A candidate that is `None` is not the
@@ -230,7 +228,7 @@ class Merges:
         reached = [
             one
             for candidate in candidates
-            for one in self._walk._entry(candidate, method, origin, trail, frames)
+            for one in self._walk.entry(candidate, method, origin, trail, frames)
         ]
         valued = [one for one in reached if not (one[1].kind == ABSENT and one[1].null)]
         return tuple(dict.fromkeys(valued or reached))
@@ -239,10 +237,10 @@ class Merges:
         self,
         candidates: "list[Mapping[str, Any]]",
         method: str,
-        origin: _Position,
-        trail: _Trail,
-        frames: "_Frames",
-    ) -> tuple[_Reached, ...]:
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         """A merge with no root: every candidate `narrowed` where all are literals, else ONE
         `non_enumerable` (ruling 7; `_merged` states the rule).
 
@@ -259,28 +257,28 @@ class Merges:
         **Candidates answering ONE value are that value, exactly** — `c ? 1 : 1L` is `1` on
         every branch, so there is no choice to record and nothing to narrow.
         """
-        if not self._walk._branches:
-            return _only(trail, _unresolved(NON_ENUMERABLE))
+        if not self._walk.branches:
+            return only(trail, unresolved(NON_ENUMERABLE))
         if not all(
-            str(candidate.get("kind")) in _LITERAL_KINDS
-            or str(candidate.get("kind")) in _DECLARATION_KINDS
+            str(candidate.get("kind")) in LITERAL_KINDS
+            or str(candidate.get("kind")) in DECLARATION_KINDS
             for candidate in candidates
         ):
-            return _only(trail, _unresolved(NON_ENUMERABLE))
+            return only(trail, unresolved(NON_ENUMERABLE))
         reached = [
             (index, crossed, answer)
             for index, candidate in enumerate(candidates)
-            for crossed, answer in self._walk._entry(candidate, method, origin, trail, frames)
+            for crossed, answer in self._walk.entry(candidate, method, origin, trail, frames)
         ]
         if any(answer.kind != LITERAL or crossed != trail for _, crossed, answer in reached):
-            return _only(trail, _unresolved(NON_ENUMERABLE))
+            return only(trail, unresolved(NON_ENUMERABLE))
         distinct = list(dict.fromkeys(answer for _, _, answer in reached))
         if len(distinct) == 1:
-            return _only(trail, distinct[0])
-        branch = (_BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
-        chosen: list[_Reached] = []
+            return only(trail, distinct[0])
+        branch = (BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
+        chosen: list[Reached] = []
         for index, _, answer in reached:
-            merged = _combine(trail, (_Step(branch, f"branch {index}"),))
+            merged = combine(trail, (Step(branch, f"branch {index}"),))
             if merged is not None:
                 chosen.append((merged, replace(answer, narrowed=True)))
         return tuple(dict.fromkeys(chosen))
@@ -317,7 +315,7 @@ def _is_a_call_on(
     site = index.sites.get((method, min(producers)))
     if site is None:
         return False
-    if root.get("kind") == _PARAMETER and root.get("value") is not None:
+    if root.get("kind") == PARAMETER and root.get("value") is not None:
         parameter = int(str(root["value"]))
         if (
             site.get("receiver_parameter") is not None
@@ -325,7 +323,7 @@ def _is_a_call_on(
         ):
             return True
         return any(
-            argument.get("kind") == _PARAMETER
+            argument.get("kind") == PARAMETER
             and argument.get("value") is not None
             and int(str(argument["value"])) == parameter
             for argument in site.get("arguments") or []

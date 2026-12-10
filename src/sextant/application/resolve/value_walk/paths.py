@@ -7,31 +7,31 @@ from itertools import pairwise
 from typing import Any
 
 from sextant.application.resolve.value_index import (
-    _GUARDS,
+    GUARDS,
     UNFILLED,
     UNRESOLVED,
     Answer,
+    Reached,
+    Step,
+    Trail,
     ValueIndex,
-    _Reached,
-    _Step,
-    _Trail,
 )
-from sextant.application.resolve.value_walk.control_flow import _dominators, _on_every_exit
+from sextant.application.resolve.value_walk.control_flow import dominators, on_every_exit
 from sextant.application.resolve.value_walk.terms import (
-    _A_WRITE,
-    _CALLER_OF,
-    _ELEMENT_OF,
-    _FILLED_BY,
-    _FRAMEWORK_CALL,
-    _GATHERED,
-    _NOT_AGAIN,
-    _PASSED,
-    _RETURN_OF,
-    _RUNS_THROUGH,
-    _SPLIT,
-    _STATED,
-    _STATED_KINDS,
-    _WRITTEN_UNDER,
+    A_WRITE,
+    CALLER_OF,
+    ELEMENT_OF,
+    FILLED_BY,
+    FRAMEWORK_CALL,
+    GATHERED,
+    NOT_AGAIN,
+    PASSED,
+    RETURN_OF,
+    RUNS_THROUGH,
+    SPLIT,
+    STATED,
+    STATED_KINDS,
+    WRITTEN_UNDER,
 )
 
 
@@ -41,28 +41,28 @@ class Path:
     a caller, which only joins two (`joined`) or reads further within one
     (`resolve_positions(..., within=...)`)."""
 
-    trail: "_Trail" = ()
+    trail: "Trail" = ()
     # The steps written for a call the path ENTERED a helper through (`_entered`), as
     # against a caller it crossed out to. Empty for every path but `producer_paths`'.
-    entered: "frozenset[_Step]" = frozenset()
+    entered: "frozenset[Step]" = frozenset()
 
     def joined(self, other: "Path") -> "Path | None":
         """Both paths as one, or None where they made different choices somewhere."""
-        merged = _combine(self.trail, other.trail)
+        merged = combine(self.trail, other.trail)
         return None if merged is None else Path(merged, self.entered | other.entered)
 
     def entering(self, callee: str, caller: str, ordinal: int) -> "Path | None":
         """This path with one more choice made: that `callee` was run by the call at
         `(caller, ordinal)` — the step a descent into that call's return writes (`_entered`).
         None where the path already chose another call of `callee`."""
-        step = _Step((_CALLER_OF, callee), f"{caller}@{ordinal}")
-        merged = _combine(self.trail, (step,))
+        step = Step((CALLER_OF, callee), f"{caller}@{ordinal}")
+        merged = combine(self.trail, (step,))
         return None if merged is None else Path(merged, self.entered | {step})
 
     def ran_through(self) -> tuple[str, ...]:
         """The bodies this path ran through to the function it reached, where a function value
         stood for the function its body hands the request on to (`_Walk._runs_captured`)."""
-        return tuple(step.label for step in self.trail if step.context[0] == _RUNS_THROUGH)
+        return tuple(step.label for step in self.trail if step.context[0] == RUNS_THROUGH)
 
     def passed(self) -> tuple[tuple[str, int], ...]:
         """The calls a value model states hand their argument on that this path passed through
@@ -71,7 +71,7 @@ class Path:
         return tuple(
             (str(step.context[1]), int(step.context[2]))
             for step in self.trail
-            if step.context[0] == _PASSED
+            if step.context[0] == PASSED
         )
 
     def members(self) -> tuple[int | None, ...] | None:
@@ -80,7 +80,7 @@ class Path:
         for a value that is no member. None where the path read members of two lists (a list
         held by name inside another)."""
         steps = sorted(
-            (step for step in self.trail if step.context[0] == _ELEMENT_OF),
+            (step for step in self.trail if step.context[0] == ELEMENT_OF),
             key=lambda step: len(step.context),
         )
         if any(b.context[: len(a.context)] != a.context for a, b in pairwise(steps)):
@@ -97,7 +97,7 @@ class Path:
         return tuple(
             (str(step.context[1]), str(step.context[2]))
             for step in self.trail
-            if step.context[0] == _WRITTEN_UNDER
+            if step.context[0] == WRITTEN_UNDER
         )
 
     def writes_under(self) -> tuple[tuple[str, str], ...]:
@@ -107,7 +107,7 @@ class Path:
         return tuple(
             (str(step.context[1]), str(step.context[2]))
             for step in self.trail
-            if step.context[0] == _WRITTEN_UNDER and step.label.endswith(_A_WRITE)
+            if step.context[0] == WRITTEN_UNDER and step.label.endswith(A_WRITE)
         )
 
     def entered_twice(self) -> frozenset[str]:
@@ -116,7 +116,7 @@ class Path:
         on this path is not read (`resolve_positions_on_paths`)."""
         seen: dict[str, set[Any]] = {}
         for step in self.trail:
-            if step.context[0] == _RETURN_OF:
+            if step.context[0] == RETURN_OF:
                 seen.setdefault(step.label.rsplit(" returns ", 1)[0], set()).add(step.context)
         return frozenset(callee for callee, contexts in seen.items() if len(contexts) > 1)
 
@@ -128,7 +128,7 @@ class Path:
         value, `_CAPTURED`), the call is the one."""
         chosen: dict[str, tuple[str, int]] = {}
         for step in self.trail:
-            if step.context[0] != _CALLER_OF or "@" not in step.label:
+            if step.context[0] != CALLER_OF or "@" not in step.label:
                 continue
             caller, _, ordinal = step.label.rpartition("@")
             if ordinal.isdigit() and (len(step.context) == 2 or step.context[1] not in chosen):
@@ -153,11 +153,11 @@ class Path:
         for step in self.trail:
             # A recipe's return the container hands a parameter (`_FILLED_BY`) is a frame of
             # its own, as a caller's or a callee's is.
-            if step.context[0] in (_CALLER_OF, _RETURN_OF, _FILLED_BY):
+            if step.context[0] in (CALLER_OF, RETURN_OF, FILLED_BY):
                 if frames[-1]:
                     frames.append([])
                 continue
-            if step.context[0] == _STATED:
+            if step.context[0] == STATED:
                 frames[-1].append(
                     (
                         str(step.context[1]),
@@ -178,7 +178,7 @@ class Path:
             dict.fromkeys(
                 tuple(step.context[3:])
                 for step in self.trail
-                if step.context[0] == _GATHERED and step.context[1:3] == (caller, ordinal)
+                if step.context[0] == GATHERED and step.context[1:3] == (caller, ordinal)
             )
         )
 
@@ -205,18 +205,18 @@ class Path:
         caller, ordinal, _, entered = stated
         point = (caller, ordinal)
         for outer in entered:
-            if not _on_every_exit(index, *point):
+            if not on_every_exit(index, *point):
                 return False
             point = outer
         entering: dict[str, tuple[str, int]] = {}
         returned: dict[str, list[tuple[str, int]]] = {}
         for step in self.trail:
-            if step.context[0] == _CALLER_OF and (
+            if step.context[0] == CALLER_OF and (
                 len(step.context) == 2 or step.context[1] not in entering
             ):
                 by, at = step.label.rsplit("@", 1)
                 entering[str(step.context[1])] = (by, int(at))
-            elif step.context[0] == _RETURN_OF:
+            elif step.context[0] == RETURN_OF:
                 method, value = str(step.context[1]), int(step.context[2])
                 callee = step.label.rsplit(" returns ", 1)[0]
                 returned.setdefault(callee, []).extend(
@@ -232,7 +232,7 @@ class Path:
         leaves `method` by no call (it reached the value through a return, or not at all)."""
         found: list[int] = []
         for step in self.trail:
-            if step.context[0] != _CALLER_OF:
+            if step.context[0] != CALLER_OF:
                 continue
             by, at = step.label.rsplit("@", 1)
             if by == method and int(at) not in found:
@@ -241,7 +241,7 @@ class Path:
 
     def labels(self) -> tuple[str, ...]:
         """The path as `Binding.path` carries one: each crossing's label, outermost first."""
-        return _path(self.trail)
+        return path(self.trail)
 
     def crossed_out_of(self) -> tuple[str, ...]:
         """The methods this path crossed out of to one of their callers (`_Walk._parameter`),
@@ -254,10 +254,10 @@ class Path:
             dict.fromkeys(
                 str(step.context[1])
                 for step in self.trail
-                if step.context[0] == _CALLER_OF
+                if step.context[0] == CALLER_OF
                 and len(step.context) == 2
                 and step not in self.entered
-                and step.label != _FRAMEWORK_CALL
+                and step.label != FRAMEWORK_CALL
             )
         )
 
@@ -294,13 +294,13 @@ def _ran_before_use(
     seen.add(point)
     method, ordinal = point
     if method == use[0]:
-        chain = _dominators(index, *use)
+        chain = dominators(index, *use)
         return chain is not None and ordinal in chain
     inner, crossed = use[0], {use[0]}
     while inner in entering:
         by, at = entering[inner]
         if by == method:
-            chain = _dominators(index, by, at)
+            chain = dominators(index, by, at)
             return chain is not None and ordinal in chain
         if by in crossed:
             break
@@ -309,25 +309,25 @@ def _ran_before_use(
     calls = returned.get(method, [])
     return (
         len(set(calls)) == 1
-        and _on_every_exit(index, *point)
+        and on_every_exit(index, *point)
         and _ran_before_use(index, calls[0], use, entering, returned, seen)
     )
 
 
-def _entered(trail: "_Trail", index: ValueIndex) -> "_Trail":
+def _entered(trail: "Trail", index: ValueIndex) -> "Trail":
     """`trail` with each descent into a callee's return also written as the caller crossing
     that call is (`producer_paths`). A callee entered on two calls keeps the first crossing;
     the second is on the path as its own return step (OI-537)."""
-    entered: _Trail = trail
+    entered: Trail = trail
     for step in trail:
-        if step.context[0] != _RETURN_OF:
+        if step.context[0] != RETURN_OF:
             continue
         method, value = step.context[1], step.context[2]
         callee = step.label.rsplit(" returns ", 1)[0]
         for ordinal, returned_by in index.returns.get((method, value), ()):
             if returned_by != callee:
                 continue
-            merged = _combine(entered, (_Step((_CALLER_OF, callee), f"{method}@{ordinal}"),))
+            merged = combine(entered, (Step((CALLER_OF, callee), f"{method}@{ordinal}"),))
             if merged is None:
                 # Entered again through another call (`log(log(view))`, OI-537): its own return
                 # step names that call; the crossing the path holds stays the first.
@@ -336,27 +336,27 @@ def _entered(trail: "_Trail", index: ValueIndex) -> "_Trail":
     return entered
 
 
-def _entered_through(steps: _Trail, method: str, ordinal: int) -> _Trail:
+def entered_through(steps: Trail, method: str, ordinal: int) -> Trail:
     """`steps`, read in a body a hand-off at `(method, ordinal)` entered, with that call
     added to each stated step's frame (`Path.stated`'s `entered`), outermost last — and to
     each split's (rule 9), so two calls of one helper choose apart whether its call ran, and to
     each gathered call's (`_GATHERED`), so its arguments are read through this call."""
     return tuple(
-        _Step((*step.context, (method, ordinal)), step.label)
-        if step.context[0] in (_STATED, _SPLIT, _GATHERED)
+        Step((*step.context, (method, ordinal)), step.label)
+        if step.context[0] in (STATED, SPLIT, GATHERED)
         else step
         for step in steps
     )
 
 
-def _gathered_steps(body: str, outcome: tuple[tuple[str, int], ...] | str) -> _Trail:
+def gathered_steps(body: str, outcome: tuple[tuple[str, int], ...] | str) -> Trail:
     """A `_GATHERED` step for each call `body` itself gathered on one path through it, for
     `_entered_through` to name the call that entered `body`. A call gathered deeper already has
     its step, written where the hand-off into that deeper body was read."""
     if isinstance(outcome, str):
         return ()
     return tuple(
-        _Step((_GATHERED, made_in, at), _GATHERED) for made_in, at in outcome if made_in == body
+        Step((GATHERED, made_in, at), GATHERED) for made_in, at in outcome if made_in == body
     )
 
 
@@ -407,7 +407,7 @@ def read_through_hand_off(
         argument = arguments[at_slot] if at_slot < len(arguments) else None
         stated = (
             isinstance(argument, Mapping)
-            and argument.get("kind") in _STATED_KINDS
+            and argument.get("kind") in STATED_KINDS
             and argument.get("source") is None
         )
         key = (
@@ -418,7 +418,7 @@ def read_through_hand_off(
     return next(iter(found.values())) if len(found) == 1 else None
 
 
-def _combine(left: _Trail, right: _Trail) -> _Trail | None:
+def combine(left: Trail, right: Trail) -> Trail | None:
     """The two paths as one, or None where they disagree — the coherence rule.
 
     Disagreement is per CONTEXT: two slots that both crossed out of `register` must have
@@ -436,31 +436,31 @@ def _combine(left: _Trail, right: _Trail) -> _Trail | None:
     return left + tuple(step for step in right if step.context not in visited)
 
 
-def _passing(trail: _Trail, site: tuple[str, int]) -> _Trail:
+def passing(trail: Trail, site: tuple[str, int]) -> Trail:
     """`trail` with the stated call at `site` passed (`Path.passed`): one context per call,
     so two paths through one call agree and two calls never conflict."""
-    step = _Step((_PASSED, *site), _PASSED)
+    step = Step((PASSED, *site), PASSED)
     return trail if step in trail else (*trail, step)
 
 
-def _under(trail: _Trail, symbol: str, writer: str | None, entry: Mapping[str, Any]) -> _Trail:
+def _under(trail: Trail, symbol: str, writer: str | None, entry: Mapping[str, Any]) -> Trail:
     """`trail` with the write `entry` of `symbol` read through, where that write runs under
     tests of its own body (`Path.written_under`); `trail` itself where it runs under none."""
-    guards = entry.get(_GUARDS)
+    guards = entry.get(GUARDS)
     if guards is None or writer is None:
         return trail
-    step = _Step((_WRITTEN_UNDER, writer, str(guards)), f"{symbol}{_A_WRITE}")
+    step = Step((WRITTEN_UNDER, writer, str(guards)), f"{symbol}{A_WRITE}")
     return trail if step in trail else (*trail, step)
 
 
-def _an_arm_of_a_write(trail: _Trail, callee: str) -> bool:
+def an_arm_of_a_write(trail: Trail, callee: str) -> bool:
     """Whether `trail`, inside the last return of `callee` it read, read its value through a
     write of a name under a test (`_under`) or a plain write such a write replaces
     (`_Walk._replaced`): the arm of a field ruling R21 names, not a value a caller chose."""
     for step in reversed(trail):
-        if step.context[0] == _RETURN_OF and step.label.startswith(f"{callee} returns "):
+        if step.context[0] == RETURN_OF and step.label.startswith(f"{callee} returns "):
             return False
-        if step.context[0] == _WRITTEN_UNDER and step.label.endswith((_A_WRITE, _NOT_AGAIN)):
+        if step.context[0] == WRITTEN_UNDER and step.label.endswith((A_WRITE, NOT_AGAIN)):
             return True
     return False
 
@@ -473,29 +473,29 @@ def write_path(
     runs under none. `stated` is one more record of tests, in the facts' own spelling, that
     the reader states the value is taken under (a root setting's value is the root where the
     setting has that value); it is named first, as the outermost."""
-    trail: _Trail = ()
+    trail: Trail = ()
     if stated is not None and writer is not None:
-        trail = (_Step((_WRITTEN_UNDER, writer, stated), f"{symbol} read as a condition"),)
+        trail = (Step((WRITTEN_UNDER, writer, stated), f"{symbol} read as a condition"),)
     trail = _under(trail, symbol, writer, entry)
     return Path(trail) if trail else None
 
 
-def _path(trail: _Trail) -> tuple[str, ...]:
+def path(trail: Trail) -> tuple[str, ...]:
     """The path a binding carries: the crossings, OUTERMOST FIRST. The walk discovers the
     nearest crossing first and the furthest last, so the record reads the way a reader
     follows it — from the call that started the chain down to the site in hand."""
     return tuple(step.label for step in reversed(trail))
 
 
-def _through_element(path: _Trail, trail: _Trail) -> bool:
+def through_element(path: Trail, trail: Trail) -> bool:
     """Whether `path`, read on from `trail`, chose an element of a list or a tuple."""
     known = set(trail)
-    return any(step.context[0] == _ELEMENT_OF and step not in known for step in path)
+    return any(step.context[0] == ELEMENT_OF and step not in known for step in path)
 
 
-def _only(trail: _Trail, answer: Answer) -> tuple[_Reached, ...]:
+def only(trail: Trail, answer: Answer) -> tuple[Reached, ...]:
     return ((trail, answer),)
 
 
-def _unresolved(reason: str) -> Answer:
+def unresolved(reason: str) -> Answer:
     return Answer(kind=UNRESOLVED, reason=reason)

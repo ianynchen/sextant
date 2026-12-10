@@ -517,7 +517,7 @@ def test_the_two_reason_words_are_words_of_the_general_list():
     from sextant.application.resolve.value_walk import terms
     from sextant.ingress.extract.python import structure
 
-    assert {structure._NOT_READABLE, structure._EXTERNAL} <= set(terms._REASONS)
+    assert {structure._NOT_READABLE, structure._EXTERNAL} <= set(terms.REASONS)
 
 
 # `except A, B:` without brackets is Python 3.14 syntax (PEP 758). The scanner reads with the
