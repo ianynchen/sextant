@@ -7,13 +7,9 @@ from typing import Any
 from sextant.application.resolve.engines.fluent.answering import _answering, _answering_symbol
 from sextant.application.resolve.engines.fluent.class_views import _class_view
 from sextant.application.resolve.engines.fluent.columns import _read_columns
-from sextant.application.resolve.engines.fluent.context import (
-    _Candidate,
-    _DeriveContext,
-    _Judged,
-    _Kept,
-)
+from sextant.application.resolve.engines.fluent.context import _Candidate, _DeriveContext, _Judged
 from sextant.application.resolve.engines.fluent.handlers import _handler_paths
+from sextant.application.resolve.engines.fluent.identities import _kept_row
 from sextant.application.resolve.engines.fluent.parts import _ORDER
 from sextant.application.resolve.engines.fluent.request_flow import _wrapper_methods
 from sextant.application.resolve.engines.fluent.responses import _handler_response
@@ -23,7 +19,6 @@ from sextant.application.resolve.engines.fluent.served_paths import _accepted_pa
 from sextant.application.resolve.engines.fluent.side_rows import (
     _edge,
     _existence,
-    _recipe_roots,
     _registered,
     _registered_at,
 )
@@ -37,7 +32,6 @@ from sextant.application.resolve.shapes.chains import (
     HANDLER_THROUGH,
     NARROWED_BY,
     ChainEnd,
-    _site_key,
 )
 from sextant.application.resolve.shapes.inbound_routes import file_not_read
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE, file_unread
@@ -264,116 +258,25 @@ def _derive_captured(
         if parts is None:
             continue
         row_request_shape, recipes, resolution, read_resolution, ranked, entries = parts
-        kept: _Kept | None = None
-        if path is not None and (verb is not None or columns.verbless) and not ranked:
-            # `verb or ""` — single_call's own dedup key (`_matching_method`'s
-            # caller): a verbless row has no method to distinguish it by, so
-            # every verbless resolved identity collapses to `(protocol,
-            # direction, "", path)`, deduping on `(protocol, direction, path)`
-            # alone exactly as the brief requires; a verbed row's own `verb` is
-            # always a non-empty string, so this is unchanged for every shipped
-            # fluent catalog (okhttp/webclient/restclient), none of which is
-            # verbless.
-            #
-            # **`caller` and `peer` ARE in the key** (F5 §6.1 rule 1, W27 fix), and this
-            # comment used to say the opposite — "outbound producer rows collapse across
-            # callers on wire identity alone". They should not. Measured on a two-caller
-            # probe: two hosts and one path derived ONE row with the second caller gone —
-            # no row, no peer, no gap, no question. That is RC-5, comparing identity
-            # without `peer`, which W27 removed from the inbound/outbound merge and left
-            # standing here.
-            #
-            # "Collapse only within one caller, where both sides are observable" (§6.1):
-            # one method calling one target twice is still one row, because caller and
-            # peer are equal there.
-            #
-            # **An INBOUND row is keyed on what it serves instead**: `(protocol, verb,
-            # path, handler)`, with no `caller` and no `peer`. The method that registered a
-            # route is not part of the route's wire identity, so the same route answered by
-            # the same handler, registered from two methods, is one consumer registered
-            # twice; the same handler on two routes, or two handlers on one route, stay two
-            # rows. A NULL handler is a valid part: two handler-less registrations of one
-            # route are one row. The outbound key is unchanged.
-            inbound = direction == "inbound"
-            key = (
-                context.catalog.protocol,
-                direction,
-                verb or "",
-                path,
-                None if inbound else context.caller,
-                None if inbound else peer,
-                columns.handler if inbound else None,
-            )
-            # **Rule 4 for rows of one identity** (review 3 re-review 2, m-2). Every column this
-            # row publishes beside its identity, with its metadata: two chains equal in all of
-            # it are one request, and the row keeps the more exact resolution of the two; two
-            # that differ in any of it are two requests the table cannot hold apart (one row
-            # per identity, its metadata keyed to it), so the one row is true of neither alone
-            # and no surer than `partial`.
-            published = (
-                columns.handler,
-                row_request_shape,
-                columns.response_shape,
-                columns.consumes,
-                columns.produces,
-                path_kind,
-                columns.method_kind,
-                entries,
-            )
-            seen = context.seen.get(key)
-            _recipe_roots(
-                context, (*recipes, *columns.through), verb, path, columns.method_kind, path_kind
-            )
-            if seen is not None:
-                seen.merged(published, resolution)
-                _registered(context, seen.rows, alternatives)
-                continue
-            kept = _Kept(published)
-            context.seen[key] = kept
-        elif not ranked:
-            # **One call gives one row** (ruled by the user 2026-11-05). A row the key above
-            # does not hold (no path, or a verb not read) is not merged with another call's row
-            # that reads the same: two requests whose address is not read are two rows. The
-            # paths of ONE chain (rule 9) are one request, so the key is the call itself (its
-            # root, its terminal, the call that sends it) with what identifies a row (verb,
-            # path, caller, peer) and the channels its edges name, so no edge is dropped.
-            # Paths that differ only in a published part (a body, a header) are one `partial`
-            # row, the rule for rows of one identity above (round 4, ruled by the user
-            # 2026-11-03); a verb or an address read on a branch stays a row of its own.
-            one_call = (
-                _site_key(columns.end.root) if columns.end.root else None,
-                None if columns.end.terminal is None else _site_key(columns.end.terminal),
-                None if columns.end.sent_at is None else _site_key(columns.end.sent_at),
-                context.catalog.protocol,
-                direction,
-                verb,
-                path,
-                context.caller,
-                peer,
-                source,
-                columns.link,
-                read,
-            )
-            published = (
-                columns.handler,
-                row_request_shape,
-                columns.response_shape,
-                columns.consumes,
-                columns.produces,
-                path_kind,
-                columns.method_kind,
-                entries,
-            )
-            seen = context.exact.get(one_call)
-            _recipe_roots(
-                context, (*recipes, *columns.through), verb, path, columns.method_kind, path_kind
-            )
-            if seen is not None:
-                seen.merged(published, resolution)
-                _registered(context, seen.rows, alternatives)
-                continue
-            kept = _Kept(published)
-            context.exact[one_call] = kept
+        merged, kept = _kept_row(
+            context,
+            direction,
+            columns,
+            verb,
+            path,
+            peer,
+            path_kind,
+            row_request_shape,
+            entries,
+            recipes,
+            resolution,
+            alternatives,
+            ranked,
+            source,
+            read,
+        )
+        if merged:
+            continue
         metadata: list[dict[str, Any]] = [] if ranked else context.metadata
         # Below the dedup `continue` on purpose: a row the key already saw writes no second
         # copy of its own metadata either.

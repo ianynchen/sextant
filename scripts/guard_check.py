@@ -2803,9 +2803,9 @@ GUARDS: dict[str, Guard] = {
         "registered twice; keyed on the registering method it published two rows for it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                None if inbound else context.caller,\n",
-                replace="                context.caller,\n",
+                path="sextant/application/resolve/engines/fluent/identities.py",
+                find="            None if inbound else context.caller,\n",
+                replace="            context.caller,\n",
             ),
         ),
     ),
@@ -3026,9 +3026,9 @@ GUARDS: dict[str, Guard] = {
         "consumer of a route would vanish into the first",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                columns.handler if inbound else None,\n",
-                replace="                None,\n",
+                path="sextant/application/resolve/engines/fluent/identities.py",
+                find="            columns.handler if inbound else None,\n",
+                replace="            None,\n",
             ),
         ),
     ),
@@ -3039,9 +3039,9 @@ GUARDS: dict[str, Guard] = {
         "handler alone would fold every route one method serves into the first",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                path,\n                None if inbound else context.caller,\n",
-                replace="                None,\n                None if inbound else context.caller,\n",
+                path="sextant/application/resolve/engines/fluent/identities.py",
+                find="            path,\n            None if inbound else context.caller,\n",
+                replace="            None,\n            None if inbound else context.caller,\n",
             ),
         ),
     ),
@@ -10381,10 +10381,10 @@ GUARDS: dict[str, Guard] = {
         "verb of whichever path came first, a request the other path never sends",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                direction,\n                verb,\n                path,\n",
-                replace="                direction,\n                None,  # guard disabled by "
-                "scripts/guard_check.py\n                path,\n",
+                path="sextant/application/resolve/engines/fluent/identities.py",
+                find="            direction,\n            verb,\n            path,\n",
+                replace="            direction,\n            None,  # guard disabled by "
+                "scripts/guard_check.py\n            path,\n",
             ),
         ),
     ),
@@ -10395,10 +10395,10 @@ GUARDS: dict[str, Guard] = {
         "dropped one of the two addresses the call may send to",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                verb,\n                path,\n                context.caller,\n",
-                replace="                verb,\n                None,  # guard disabled by "
-                "scripts/guard_check.py\n                context.caller,\n",
+                path="sextant/application/resolve/engines/fluent/identities.py",
+                find="            verb,\n            path,\n            context.caller,\n",
+                replace="            verb,\n            None,  # guard disabled by "
+                "scripts/guard_check.py\n            context.caller,\n",
             ),
         ),
     ),
@@ -10423,9 +10423,9 @@ GUARDS: dict[str, Guard] = {
         "gave one `POST NULL NULL` row per path: kotlinconf's `sign` gave eight",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="            seen = context.exact.get(one_call)\n",
-                replace="            seen = None  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/engines/fluent/identities.py",
+                find="        seen = context.exact.get(one_call)\n",
+                replace="        seen = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -10436,13 +10436,13 @@ GUARDS: dict[str, Guard] = {
         "merged, one real call has no row",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                _site_key(columns.end.root) if columns.end.root else None,\n"
-                "                None if columns.end.terminal is None else _site_key(columns.end.terminal),\n"
-                "                None if columns.end.sent_at is None else _site_key(columns.end.sent_at),\n",
-                replace="                None,  # guard disabled by scripts/guard_check.py\n"
-                "                None,\n"
-                "                None,\n",
+                path="sextant/application/resolve/engines/fluent/identities.py",
+                find="            _site_key(columns.end.root) if columns.end.root else None,\n"
+                "            None if columns.end.terminal is None else _site_key(columns.end.terminal),\n"
+                "            None if columns.end.sent_at is None else _site_key(columns.end.sent_at),\n",
+                replace="            None,  # guard disabled by scripts/guard_check.py\n"
+                "            None,\n"
+                "            None,\n",
             ),
         ),
     ),
