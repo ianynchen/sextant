@@ -171,7 +171,7 @@ class Declarations:
         callees = self._reader.decorators(node, scope)
         # The bases and the class keywords are read where the class is defined.
         for written_base in node.bases:
-            self._reader.type_form(written_base, scope)
+            self._reader.protocols.type_form(written_base, scope)
         keywords: list[CallArgument] = []
         for keyword in node.keywords:
             value = self._reader.value(keyword.value, scope)
