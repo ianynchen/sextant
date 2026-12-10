@@ -308,7 +308,7 @@ def test_a_class_dispatch_table_that_is_not_well_formed_is_refused(old: str, new
 
     matches = yaml.safe_load(text.replace(old, new))["matches"]
     with pytest.raises(CatalogError, match="`fluent` style"):
-        fluent.engine._class_dispatch(matches, catalog, [{"captures": {HANDLER_THROUGH: 1}}])
+        fluent.catalog_words._class_dispatch(matches, catalog, [{"captures": {HANDLER_THROUGH: 1}}])
 
 
 def test_the_arguments_of_an_action_are_read_by_position_too(tmp_path: Path, libraries):

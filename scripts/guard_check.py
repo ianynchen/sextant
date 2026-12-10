@@ -1913,7 +1913,7 @@ GUARDS: dict[str, Guard] = {
         "catalog meant to order unordered",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/catalog_words.py",
                 find="            captures[_ORDER] == _LAST or "
                 "_ARG_REFERENCE.match(str(captures[_ORDER]))\n",
                 replace="            True  # guard disabled by scripts/guard_check.py\n",
@@ -2364,7 +2364,7 @@ GUARDS: dict[str, Guard] = {
         why="without it `destination: server` loads and reads as a chain whose destination is read",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/catalog_words.py",
                 find="        if _DESTINATION in captures and captures[_DESTINATION] != "
                 "_UNREAD_DESTINATION:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
@@ -2957,7 +2957,7 @@ GUARDS: dict[str, Guard] = {
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/catalog_words.py",
                 find="    if declared is not None and not (isinstance(declared, str) and declared):\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),

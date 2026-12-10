@@ -45,7 +45,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/engines/fluent/parameters.py::_row_parameters": 105,
     "src/sextant/application/resolve/engines/supertype_derived.py::_matches": 105,
     "src/sextant/application/resolve/values/stated.py::StatedValues._stated_on_ancestor": 104,
-    "src/sextant/application/resolve/engines/fluent/engine.py::_class_dispatch": 103,
+    "src/sextant/application/resolve/engines/fluent/catalog_words.py::_class_dispatch": 103,
     "src/sextant/ingress/extract/python/libraries.py::Libraries._class_bodies": 102,
 }
 
