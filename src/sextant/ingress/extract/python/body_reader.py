@@ -86,7 +86,7 @@ from sextant.domain.symbols import (
     names_a_type,
     owner_of,
 )
-from sextant.domain.type_solving import AWAIT, AWAITABLES, GENERATOR
+from sextant.ingress.extract.python.awaits import Awaits
 from sextant.ingress.extract.python.calls import (
     CALL,
     CLINIT,
@@ -282,6 +282,7 @@ class BodyReader:
         self.hierarchy = Hierarchy(self.declarations.shape_or_none)
         self.module_types = ModuleTypes(self, rebound, module_types)
         self.returns = WrittenReturns(self)
+        self.awaits = Awaits(self)
         self._narrowing = Narrowing(
             self._targets, self._is_self, lambda symbol: self.hierarchy.order(symbol)
         )
@@ -429,7 +430,7 @@ class BodyReader:
             )
             held.append(UNKNOWN if late else self._local(name, scope.frame) or UNKNOWN)
         self._closures[id(node)] = names
-        produced = self._invoke(
+        produced = self.invoke(
             Callee(target(_FUNCTION, INIT), "dynamic", implementation=descriptor), held, scope
         )
         return CallArgument(
@@ -741,7 +742,7 @@ class BodyReader:
             fields_before = {} if frame is None else dict(frame.fields)
             for item in node.items:
                 manager = self.value(item.context_expr, scope)
-                entered = self._invoke(self._on_value(manager, enter, scope), [], scope)
+                entered = self.invoke(self.on_value(manager, enter, scope), [], scope)
                 if item.optional_vars is not None:
                     self.store(item.optional_vars, entered, scope)
                 managers.append(scope.flow.with_block())
@@ -1351,14 +1352,14 @@ class BodyReader:
         one takes, where it is known (a function's: `Callable[R]`, `R` its written return)."""
         current = decorated
         for callee in reversed(callees):
-            current = self._invoke(callee, [current], scope, types=[typed])
+            current = self.invoke(callee, [current], scope, types=[typed])
             typed = known_type(current, scope)
         return current
 
     def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:
         if isinstance(decorator, ast.Name | ast.Attribute):
             return self._callee(decorator, scope)
-        return self._on_value(self.value(decorator, scope), CALL, scope)
+        return self.on_value(self.value(decorator, scope), CALL, scope)
 
     # -- calls ---------------------------------------------------------------------------
 
@@ -1394,12 +1395,12 @@ class BodyReader:
                 types.append(None)
             else:
                 positional.append(self.value(argument, scope))
-                types.append(self._typed(argument, positional[-1], scope))
+                types.append(self.typed(argument, positional[-1], scope))
         keywords = []
         for keyword in node.keywords:
             keywords.append((keyword.arg, self.value(keyword.value, scope)))
-            types.append(self._typed(keyword.value, keywords[-1][1], scope))
-        return self._invoke(
+            types.append(self.typed(keyword.value, keywords[-1][1], scope))
+        return self.invoke(
             callee,
             self._arguments(positional, keywords),
             scope,
@@ -1420,7 +1421,7 @@ class BodyReader:
             value.model_copy(update={"keyword": name or _UNPACKED}) for name, value in keywords
         ]
 
-    def _invoke(
+    def invoke(
         self,
         callee: Callee,
         arguments: list[CallArgument],
@@ -1496,7 +1497,7 @@ class BodyReader:
             if isinstance(func.value, ast.Attribute):
                 read = self._attribute_read(func.value, scope)
                 if read is not None:
-                    return self._on_value(read, attr, scope)
+                    return self.on_value(read, attr, scope)
             owners = self._targets(func.value, scope) if is_dotted(func.value) else None
             if owners is not None and len(owners) == 1:
                 owner = owners[0]
@@ -1544,7 +1545,7 @@ class BodyReader:
                 and scope.frame.fields.get(func.value.attr) is declared
                 else None
             )
-            return self._on_value(
+            return self.on_value(
                 value, attr, scope, declared=declared, on_self=on_self, tested=tested
             )
         if isinstance(func, ast.Name):
@@ -1563,7 +1564,7 @@ class BodyReader:
                     return Callee(target(method_owner, method_name), "static")
                 if local is not None and local.kind == "class" and local.symbol is not None:
                     return Callee(target(local.symbol, INIT), "special", scope.body.value_id())
-                return self._on_value(
+                return self.on_value(
                     local or UNKNOWN, CALL, scope, declared=self._declared(func, scope)
                 )
             if len(targets) == 1:
@@ -1623,7 +1624,7 @@ class BodyReader:
                     scope.body.value_id(),
                     receiver_field=self._closed_list_field(func, scope),
                 )
-        return self._on_value(self.value(func, scope), CALL, scope)
+        return self.on_value(self.value(func, scope), CALL, scope)
 
     def _names_a_new_type(self, func: ast.expr, scope: Scope) -> bool:
         """Whether `func` names a `NewType` (`imports.py`), on every binding it has."""
@@ -1684,8 +1685,8 @@ class BodyReader:
         if self._rereading:
             # A test read again for its guard (`_fields`) wrote its calls the first time.
             return UNKNOWN
-        callee = self._on_value(self.value(node.value, scope), node.attr, scope, declared=held)
-        made = self._invoke(replace(callee, target=target(defining, node.attr)), [], scope)
+        callee = self.on_value(self.value(node.value, scope), node.attr, scope, declared=held)
+        made = self.invoke(replace(callee, target=target(defining, node.attr)), [], scope)
         if made.source is not None and typed is not None:
             scope.body.returned[made.source] = typed
         return made
@@ -1706,7 +1707,7 @@ class BodyReader:
             return None
         held = self._local(node.value.id, scope.frame)
         if held is not None and held.kind == "parameter":
-            return self._invoke(self._on_value(held, node.attr, scope), [], scope)
+            return self.invoke(self.on_value(held, node.attr, scope), [], scope)
         return None
 
     def _library_member(self, owner: Target, name: str) -> Target | None:
@@ -1734,7 +1735,7 @@ class BodyReader:
             return Callee(target(scope.super_owner, method), "special")
         return Callee(target(None, method), "virtual", scope.body.value_id())
 
-    def _on_value(
+    def on_value(
         self,
         value: CallArgument,
         name: str,
@@ -1902,7 +1903,7 @@ class BodyReader:
             # for it (`client: HttpClient` in its body, PEP 526), where the value's class is
             # known; else a value this scanner does not follow.
             base = self.value(node.value, scope)
-            held = self._typed(node.value, base, scope) or hinted(base, scope)
+            held = self.typed(node.value, base, scope) or hinted(base, scope)
             defining = None if held is None else self.returns.member_field(held, node.attr)
             if defining is None:
                 opened = self._parameter_read(node, scope) or UNKNOWN
@@ -1985,9 +1986,9 @@ class BodyReader:
             written = len(self.facts)
             awaited = self.value(node.value, scope)
             if not isinstance(node.value, ast.Call):
-                return self._await_value(node.value, awaited, scope)
+                return self.awaits.await_value(node.value, awaited, scope)
             if awaited.source is not None:
-                self._awaited_call(awaited.source, written, scope)
+                self.awaits.awaited_call(awaited.source, written, scope)
             return awaited
         if isinstance(node, ast.Yield):
             # What the generator hands out (N10); the expression's own value is what the
@@ -2122,7 +2123,7 @@ class BodyReader:
             # The text holds a `{}` (`{{}}`), which the template cannot tell from a hole.
             return UNKNOWN
         site = Callee(target(STRING, _FORMAT), "dynamic")
-        produced = self._invoke(site, operands, scope)
+        produced = self.invoke(site, operands, scope)
         return CallArgument(kind="concat", value=text, source=produced.source)
 
     def _format(self, node: ast.Call, scope: Scope) -> CallArgument | None:
@@ -2182,7 +2183,7 @@ class BodyReader:
         if not holes:
             return CallArgument(kind="string", value=text)
         site = Callee(target(STRING, _FORMAT), "dynamic")
-        produced = self._invoke(site, [values[id(h)] for h in holes], scope)
+        produced = self.invoke(site, [values[id(h)] for h in holes], scope)
         return CallArgument(kind="concat", value=text, source=produced.source)
 
     def _sum(self, parts: list[ast.expr], scope: Scope) -> CallArgument:
@@ -2352,7 +2353,7 @@ class BodyReader:
 
     def _element_type(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
         """The type of one element the code writes: a literal's own class, else what the
-        scanner knows of the value (`_typed`). None where it is not known."""
+        scanner knows of the value (`typed`). None where it is not known."""
         if isinstance(node, ast.Constant):
             if node.value is None:
                 return TypeRef(symbol=_NONE, nullable=True)
@@ -2362,7 +2363,7 @@ class BodyReader:
             return None
         if value.kind in ("string", "concat"):
             return TypeRef(symbol=STRING)
-        return self._typed(node, value, scope)
+        return self.typed(node, value, scope)
 
     # -- names ---------------------------------------------------------------------------
 
@@ -2493,7 +2494,7 @@ class BodyReader:
                 return self._library_variable(targets[0])
         return None
 
-    def _typed(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
+    def typed(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
         """The type of a value the code passes on, where the scanner knows it: the type
         written for the name, else the type of what produced the value."""
         declared = self._declared(node, scope) if isinstance(node, ast.Name) else None
@@ -2509,85 +2510,16 @@ class BodyReader:
         """`iter(xs)`: the value, then `type(xs).__iter__(xs)`; the iterator it gives."""
         value = self.value(iterable, scope)
         name = _ASYNC_ITER if asynchronous else _ITER
-        return self._invoke(self._protocol(value, name, iterable, scope), [], scope)
+        return self.invoke(self._protocol(value, name, iterable, scope), [], scope)
 
     def _step(self, iterator: CallArgument, scope: Scope, asynchronous: bool) -> CallArgument:
         """`next(it)`, at the head of each pass: the element. `async for` awaits what
         `__anext__` returns, so the element has the awaited type."""
         name = _ASYNC_NEXT if asynchronous else _NEXT
-        element = self._invoke(self._on_value(iterator, name, scope), [], scope)
+        element = self.invoke(self.on_value(iterator, name, scope), [], scope)
         if asynchronous and element.source is not None:
-            self._await_type(element.source, scope, step=True)
+            self.awaits.await_type(element.source, scope, step=True)
         return element
-
-    def _awaited_call(self, result: int, written: int, scope: Scope) -> None:
-        """`await f()` (U8): the call that gave `result` is marked `awaited` (D00 §5), and the
-        value has the awaited type (`_await_type`)."""
-        for at in range(len(self.facts) - 1, written - 1, -1):
-            site = self.facts[at]
-            if isinstance(site, CallSiteFact) and site.result == result:
-                self.facts[at] = site.model_copy(update={"awaited": True})
-                self._await_type(result, scope)
-                return
-
-    def _await_value(self, node: ast.expr, value: CallArgument, scope: Scope) -> CallArgument:
-        """`await <name>` (`t = f(); await t`, inside U8): Python calls the value's
-        `__await__`, written as that protocol call (as `async for` writes `__anext__`), marked
-        `awaited`; its result is the value read through `await`, typed by `_await_type`. The
-        name itself keeps its value (`t.cancel()`)."""
-        typed = self._typed(node, value, scope)
-        written = len(self.facts)
-        result = self._invoke(self._on_value(value, AWAIT, scope, declared=typed), [], scope)
-        if result.source is None:
-            return result
-        for at in range(len(self.facts) - 1, written - 1, -1):
-            site = self.facts[at]
-            if isinstance(site, CallSiteFact) and site.result == result.source:
-                self.facts[at] = site.model_copy(update={"awaited": True})
-                break
-        scope.body.returned.pop(result.source, None)
-        if typed is not None:
-            scope.body.returned[result.source] = typed
-        if value.kind == "unresolved" and value.source in scope.body.coroutines:
-            scope.body.coroutines.add(result.source)
-        self._await_type(result.source, scope)
-        return result
-
-    def _await_type(self, result: int, scope: Scope, *, step: bool = False) -> None:
-        """The type awaiting the value `result` gives, from written signatures only (U8, and
-        `async for`'s step): a written `Awaitable[X]` or `Coroutine[..., X]`'s last argument,
-        else what the class's `__await__`, found through its lookup order, writes its
-        `Generator` to return. Never the awaitable class itself: where no such type is
-        written, the value has none. A call of a library `async def` is not read again: its
-        written return is the awaited value (U9). A class that defines no `__await__` keeps its type: it is
-        what the `async def` that gave it writes it returns, the facts' reading of `async
-        def`; so does a class whose order is not read, as before, except for `async for`'s
-        `step`, which drops it, as before (review 1, minor 6)."""
-        typed = scope.body.returned.get(result)
-        if typed is None or result in scope.body.coroutines:
-            # An `async def`'s call is already its written return, the awaited value (U9).
-            return
-        awaited: TypeRef | None = typed
-        if typed.symbol in AWAITABLES:
-            awaited = typed.arguments[-1] if typed.arguments else None
-        else:
-            order = self.hierarchy.order(typed.symbol)
-            shapes = None if order is None else [self.hierarchy.shape_of(e.symbol) for e in order]
-            if step and (shapes is None or not all(shapes)):
-                awaited = None
-            elif shapes is not None and all(shapes) and any(AWAIT in members(s) for s in shapes):
-                found = self.returns.returns_on(typed, AWAIT, [], [], unpacked=False)
-                awaited = (
-                    found.arguments[-1]
-                    if isinstance(found, TypeRef)
-                    and found.symbol == GENERATOR
-                    and len(found.arguments) == 3
-                    else None
-                )
-        if awaited is None:
-            scope.body.returned.pop(result, None)
-        else:
-            scope.body.returned[result] = awaited
 
     def _protocol(self, value: CallArgument, name: str, node: ast.expr, scope: Scope) -> Callee:
         """A protocol method Python looks up on the value's type. A class's own type is its
@@ -2596,7 +2528,7 @@ class BodyReader:
         if value.kind == "class":
             return Callee(target(None, name), "virtual", scope.body.value_id())
         on_self = isinstance(node, ast.Attribute) and self._is_self(node.value, scope)
-        return self._on_value(
+        return self.on_value(
             value,
             name,
             scope,
@@ -2637,10 +2569,10 @@ class BodyReader:
             index_type: TypeRef | None = _SLICE
         else:
             index = self.value(node.slice, scope)
-            index_type = self._typed(node.slice, index, scope)
+            index_type = self.typed(node.slice, index, scope)
         callee = self._protocol(container, name, node.value, scope)
         arguments = [index] if stored is None else [index, stored]
-        result = self._invoke(callee, arguments, scope, types=[index_type])
+        result = self.invoke(callee, arguments, scope, types=[index_type])
         held = callee.typed
         if (
             held is not None
@@ -2682,7 +2614,7 @@ class BodyReader:
         result is the type form."""
         written = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
         arguments = [self.type_form(element, scope) for element in written]
-        return self._invoke(Callee(target(form, _CLASS_GETITEM), "static"), arguments, scope)
+        return self.invoke(Callee(target(form, _CLASS_GETITEM), "static"), arguments, scope)
 
     def _form(self, node: ast.expr, scope: Scope) -> str | None:
         """The one type form `node` names, as `_names_a_type_form` reads it: a class of this

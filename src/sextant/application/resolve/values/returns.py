@@ -370,7 +370,7 @@ class Returns:
             name == AWAIT and written.get("symbol") == GENERATOR and len(held) == 3
         ):
             # `async for` awaits what `__anext__` returns: the element is the awaited type,
-            # as the scanner reads the step (`calls._await_type`); `await` gives what
+            # as the scanner reads the step (`Awaits.await_type`); `await` gives what
             # `__await__`'s generator returns, its last argument (U8, `awaited`).
             written = held[-1]
         decorated = f"{owner_of(body)}{name}."
