@@ -1,4 +1,4 @@
-"""Tests for the backward value walk (`resolve/values.py`, spec 2026-09-22 §1b–§1d).
+"""Tests for the backward value walk (`resolve/values/`, spec 2026-09-22 §1b–§1d).
 
 **Hand-built facts, MODULE-PREFIXED, for OI-4's reason** — the one
 `test_return_flow.py` and `test_call_edges.py` both state at length: one identity

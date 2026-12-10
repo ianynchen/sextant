@@ -946,7 +946,7 @@ CREATE TABLE IF NOT EXISTS method_resolution (
 -- Spec 2026-11-06 §3b (plan 1 task 8): the owner of a call the facts leave to the resolver
 -- (D00 §5: a `virtual` call with a `receiver` and no `target.owner`), bound from what
 -- produced its receiver, one row per PATH the value walk reached the receiver by
--- (`resolve/values.py`, ruling M-1: per path, never combined). A derived table, never a
+-- (`resolve/values/`, ruling M-1: per path, never combined). A derived table, never a
 -- fact: `call_sites` keeps what the scanner wrote, and `call_edges` reads a site's owner as
 -- the fact's where it names one and as these rows' where it does not, one edge per owner.
 -- Replaced whole each round by reset_bound_receivers.sql + insert_bound_receivers.sql, both

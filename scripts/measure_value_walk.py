@@ -2,7 +2,7 @@
 (spec 2026-09-22 §3a, Task 4).
 
 §3a's ruling is **no cap in v1, measure first**, and this file is what makes that safe:
-`resolve/values.py` ships with no `fan_out` and no `depth` in its reason vocabulary, and
+`resolve/values/` ships with no `fan_out` and no `depth` in its reason vocabulary, and
 nothing in `src/` calls it until these numbers exist. A cap added on judgement would settle
 by default the question the measurement exists to answer, so the harness lives here, outside
 the package, and the walk stays unwired.
@@ -238,7 +238,7 @@ class _Counting(Walk):
 
     The count is the work a `fan_out` or `depth` cap would bound, and it is not the path
     count: a position reached twice on two paths is two computations and may still be one
-    answer. Subclassed here rather than instrumented in `values.py` — §3a's gate is that
+    answer. Subclassed here rather than instrumented in `values/core.py` — §3a's gate is that
     nothing in `src/` changes for this."""
 
     def __init__(self, index: ValueIndex) -> None:
