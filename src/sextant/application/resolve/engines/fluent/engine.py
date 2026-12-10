@@ -1,18 +1,4 @@
-"""fluent engine for endpoint derivation (D02 §2's `fluent` style).
-
-No single call carries the declaration here — the request is assembled
-across several calls on a builder, so the derivation is a walk over one
-caller's own `call_sites` (`shapes/chains.py`, which documents the walk:
-roots, steps, terminals, the backward prefix). This engine turns each
-executable chain's end the walk yields into its endpoint row — one endpoint
-per path that ever reached a terminal; a chain that never reaches a terminal
-derives nothing (D02 §4's "the true answer").
-
-Shares `argument_descriptor`, `url_of` and `supertypes_of` verbatim with
-`single_call` (`shapes.arguments`) — the same D00 §5 argument grammar,
-resolved here off a captured step argument rather than a `methods` row's
-positional slot.
-"""
+"""Runs one fluent catalog over the module."""
 
 import itertools
 import json
@@ -232,13 +218,7 @@ from sextant.application.resolve.values import (
     undecorated_maker,
 )
 from sextant.application.resolve.written_types import bound_owner
-from sextant.domain.closed_sets import (
-    PATH_KIND_PATTERN,
-    Direction,
-    Evidence,
-    Resolution,
-    RootKind,
-)
+from sextant.domain.closed_sets import PATH_KIND_PATTERN, Direction, Evidence, Resolution, RootKind
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import REDACTED, Redactor
 from sextant.domain.symbols import (

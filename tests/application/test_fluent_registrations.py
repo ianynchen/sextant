@@ -33,6 +33,7 @@ from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import fluent
+from sextant.application.resolve.engines.fluent import engine
 from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.factfile import write_fact_file
@@ -3804,10 +3805,10 @@ def test_a_base_composed_with_an_inexact_url_publishes_partial_never_resolved():
     captures = {"base": {"kind": "string", "value": "http://a.example"}, "url": {}}
     exact = {"kind": "string", "value": "/seed-a"}
     inexact = {**exact, "inexact": True}
-    assert fluent._composed_address(captures, _NoFields(), exact) == [
+    assert engine._composed_address(captures, _NoFields(), exact) == [
         ("a.example", "/seed-a", "resolved")
     ]
-    assert fluent._composed_address(captures, _NoFields(), inexact) == [
+    assert engine._composed_address(captures, _NoFields(), inexact) == [
         ("a.example", "/seed-a", "partial")
     ]
 
@@ -3816,8 +3817,8 @@ def test_an_inexact_literal_is_assembled_at_partial():
     from sextant.application.resolve.value_index import LITERAL, STRING, Answer
 
     answer = Answer(kind=LITERAL, literal_kind=STRING, value="/x", inexact=True)
-    assert fluent._assembled_text(answer) == (None, "/x", "partial")
-    assert fluent._assembled_text(Answer(kind=LITERAL, literal_kind=STRING, value="/x")) == (
+    assert engine._assembled_text(answer) == (None, "/x", "partial")
+    assert engine._assembled_text(Answer(kind=LITERAL, literal_kind=STRING, value="/x")) == (
         None,
         "/x",
         "resolved",
@@ -3827,15 +3828,15 @@ def test_an_inexact_literal_is_assembled_at_partial():
 def test_a_partly_read_placeholder_text_stays_an_expression():
     """`${host}` carries a deployment-set value: re-kinded a string, `split_url` would write it
     into `peer`."""
-    assert fluent._partly_read("${host}/x")["kind"] == "expression"
-    assert fluent._partly_read("/x") == {"kind": "string", "value": "/x", "inexact": True}
+    assert engine._partly_read("${host}/x")["kind"] == "expression"
+    assert engine._partly_read("/x") == {"kind": "string", "value": "/x", "inexact": True}
 
 
 def test_two_assembled_addresses_one_inexact_are_two_addresses_not_one():
     """The inexact `/b` is a second address, so no one answer; the SAME text exact on one path
     and inexact on another stays the resolved answer (the exact path proves it)."""
-    assert fluent._one_assembled([(None, "/a", "resolved"), (None, "/b", "partial")]) is None
-    assert fluent._one_assembled([(None, "/a", "resolved"), (None, "/a", "partial")]) == {
+    assert engine._one_assembled([(None, "/a", "resolved"), (None, "/b", "partial")]) is None
+    assert engine._one_assembled([(None, "/a", "resolved"), (None, "/a", "partial")]) == {
         "kind": "string",
         "value": "/a",
     }
@@ -3844,19 +3845,19 @@ def test_two_assembled_addresses_one_inexact_are_two_addresses_not_one():
 def test_an_inexact_relative_url_is_joined_to_the_client_base_and_stays_partial(monkeypatch):
     from types import SimpleNamespace
 
-    monkeypatch.setattr(fluent, "_client_of", lambda captures, context: None)
+    monkeypatch.setattr(engine, "_client_of", lambda captures, context: None)
     monkeypatch.setattr(
-        fluent, "against_client_base", lambda *args: ("http://svc.example/x", "resolved")
+        engine, "against_client_base", lambda *args: ("http://svc.example/x", "resolved")
     )
     context = SimpleNamespace(client_base={"join": "base"}, workspace=None, values=None)
     relative = (None, "/x", "resolved")
-    assert fluent._against_client_base(relative, {}, context) == ("svc.example", "/x", "resolved")
-    assert fluent._against_client_base((None, "/x", "partial"), {}, context, inexact=True) == (
+    assert engine._against_client_base(relative, {}, context) == ("svc.example", "/x", "resolved")
+    assert engine._against_client_base((None, "/x", "partial"), {}, context, inexact=True) == (
         "svc.example",
         "/x",
         "partial",
     )
-    assert fluent._against_client_base((None, "/x", "partial"), {}, context) == (
+    assert engine._against_client_base((None, "/x", "partial"), {}, context) == (
         None,
         "/x",
         "partial",
@@ -3871,15 +3872,15 @@ def test_an_inexact_template_never_publishes_resolved_on_the_fluent_path():
     from sextant.application.resolve.shapes.arguments import url_of
     from sextant.application.resolve.value_index import EXPRESSION, Answer
 
-    exact = fluent._assembled_text(Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets"))
-    inexact = fluent._assembled_text(
+    exact = engine._assembled_text(Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets"))
+    inexact = engine._assembled_text(
         Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets", inexact=True)
     )
-    assert url_of(fluent._one_assembled([exact])) == (None, "/owners/{ownerId}/pets", "resolved")
-    assert url_of(fluent._one_assembled([inexact])) == (None, "/owners/{ownerId}/pets", "partial")
-    assert url_of(fluent._one_assembled([exact, inexact]))[2] == "resolved"
+    assert url_of(engine._one_assembled([exact])) == (None, "/owners/{ownerId}/pets", "resolved")
+    assert url_of(engine._one_assembled([inexact])) == (None, "/owners/{ownerId}/pets", "partial")
+    assert url_of(engine._one_assembled([exact, inexact]))[2] == "resolved"
 
-    several = fluent._each_callers_url([(None, "/a", "resolved"), inexact], {"kind": "parameter"})
+    several = engine._each_callers_url([(None, "/a", "resolved"), inexact], {"kind": "parameter"})
     assert several is not None
     assert [url_of(each)[2] for each in several] == ["resolved", "partial"]
 
@@ -3888,18 +3889,18 @@ def test_only_an_inexact_url_an_exact_read_would_resolve_joins_the_client_base()
     """`single_call._inexact_but_whole`'s rule, for this engine's argument: an inexact literal
     or named-hole template is whole and joins; an unread host or an anonymous hole would hand
     the row a peer the call does not use."""
-    assert fluent._inexact_but_whole({"kind": "string", "value": "/x", "inexact": True})
-    assert fluent._inexact_but_whole(
+    assert engine._inexact_but_whole({"kind": "string", "value": "/x", "inexact": True})
+    assert engine._inexact_but_whole(
         {"kind": "expression", "value": "/owners/{ownerId}", "inexact": True}
     )
-    assert not fluent._inexact_but_whole(
+    assert not engine._inexact_but_whole(
         {"kind": "expression", "value": "{}/users", "inexact": True}
     )
-    assert not fluent._inexact_but_whole(
+    assert not engine._inexact_but_whole(
         {"kind": "expression", "value": "/a/{}/b", "inexact": True}
     )
-    assert not fluent._inexact_but_whole({"kind": "string", "value": "/x"})
-    assert not fluent._inexact_but_whole(None)
+    assert not engine._inexact_but_whole({"kind": "string", "value": "/x"})
+    assert not engine._inexact_but_whole(None)
 
 
 def test_an_inexact_template_with_an_unread_host_takes_no_peer_from_the_client_base(monkeypatch):
@@ -3910,17 +3911,17 @@ def test_an_inexact_template_with_an_unread_host_takes_no_peer_from_the_client_b
 
     from sextant.application.resolve.shapes.arguments import url_of
 
-    monkeypatch.setattr(fluent, "_client_of", lambda captures, context: None)
+    monkeypatch.setattr(engine, "_client_of", lambda captures, context: None)
     monkeypatch.setattr(
-        fluent, "against_client_base", lambda *args: ("http://svc.example/x", "resolved")
+        engine, "against_client_base", lambda *args: ("http://svc.example/x", "resolved")
     )
     context = SimpleNamespace(client_base={"join": "base"}, workspace=None, values=None)
     unread_host = {"kind": "expression", "value": "{}/x", "inexact": True}
     named_hole = {"kind": "expression", "value": "/owners/{ownerId}", "inexact": True}
 
     def joined(argument):
-        return fluent._against_client_base(
-            url_of(argument), {}, context, fluent._inexact_but_whole(argument)
+        return engine._against_client_base(
+            url_of(argument), {}, context, engine._inexact_but_whole(argument)
         )
 
     assert joined(unread_host) == (None, "<host>/x", "partial")

@@ -63,7 +63,7 @@ names.
 A framework that runs recipes before a route's handler (FastAPI's `Depends`, plan 2026-11-08
 N11) starts work at the route's address in each of them: an authentication check, a database
 session. Which ones run is read by the engine that reads the route's parameters
-(`engines/fluent.py`), so the engine writes one `inbound_endpoint` row per recipe at that
+(`engines/fluent/`), so the engine writes one `inbound_endpoint` row per recipe at that
 address, and this pass keeps it as it keeps an entry point. The recipe is not the row's
 handler: the handler does not call it, so no call edge stands in for it.
 

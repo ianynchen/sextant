@@ -142,7 +142,7 @@ class Guard:
 
 _SINGLE_CALL = "sextant/application/resolve/engines/single_call.py"
 _SUPERTYPE_DISPATCH = "sextant/application/resolve/engines/supertype_dispatch.py"
-_FLUENT = "sextant/application/resolve/engines/fluent.py"
+_FLUENT = "sextant/application/resolve/engines/fluent/engine.py"
 _BEANS = "sextant/application/resolve/beans.py"
 # The chain walk `fluent` derives from (Quartz spec 2026-10-28 §3d), moved out of `_FLUENT`
 # whole, with the guards on the walk's own rules.

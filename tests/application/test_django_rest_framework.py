@@ -19,6 +19,7 @@ from fixture_python import FIXTURES
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.resolve.engines import fluent
+from sextant.application.resolve.shapes.chains import HANDLER_THROUGH
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 
@@ -307,7 +308,7 @@ def test_a_class_dispatch_table_that_is_not_well_formed_is_refused(old: str, new
 
     matches = yaml.safe_load(text.replace(old, new))["matches"]
     with pytest.raises(CatalogError, match="`fluent` style"):
-        fluent._class_dispatch(matches, catalog, [{"captures": {fluent.HANDLER_THROUGH: 1}}])
+        fluent.engine._class_dispatch(matches, catalog, [{"captures": {HANDLER_THROUGH: 1}}])
 
 
 def test_the_arguments_of_an_action_are_read_by_position_too(tmp_path: Path, libraries):

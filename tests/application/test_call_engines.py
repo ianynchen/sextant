@@ -6180,7 +6180,7 @@ def test_webclient_head_and_options_start_a_request_the_way_get_does(tmp_path: P
     """`A-M3`, the positive half. `WebClient` declares eight request-starting
     methods (CP-12 Q1, spring-webflux 6.1.6 and 7.0.2) and the catalog declared
     five. A chain rooted on one of the missing three is never rooted at all —
-    `fluent.py:21`, no root means no walk — so `webClient.head().uri(…)`
+    the `fluent` docstring, no root means no walk — so `webClient.head().uri(…)`
     derived NO outbound row, and `docs/COVERAGE.md` listed the catalog
     "✅ shipped" with no boundary beside it."""
     webclient = _shipped("spring-webclient")
@@ -7230,7 +7230,7 @@ def test_a_request_with_two_branched_calls_keeps_its_row_partial(tmp_path: Path)
 @pytest.mark.pins("fluent.an-INEXACT-chain-end-is-at-most-partial")
 def test_a_request_whose_branched_calls_agree_is_still_partial(tmp_path: Path):
     """Two branched `queueUrl` calls that both set the queue the root set: every path gives one
-    and the same row, so no difference between rows marks it (`fluent._Kept`); only the walk
+    and the same row, so no difference between rows marks it (`fluent.engine._Kept`); only the walk
     back's inexact end does. Two calls on branches set a published part, so the row is
     `partial` (ruled 2026-11-03), never `resolved` (review 3 re-review 2: the two-`messageBody`
     test above no longer tells this rule from the rows-of-one-identity rule)."""

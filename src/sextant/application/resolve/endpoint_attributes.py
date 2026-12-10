@@ -65,7 +65,7 @@ from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 
 # The redactor every ORIGIN writer of `endpoint_metadata` holds, built the same way
-# `engines/fluent.py` and `enrich/validate.py` build theirs: the built-ins alone, because
+# `engines/fluent/engine.py` and `enrich/validate.py` build theirs: the built-ins alone, because
 # no redactor reaches a resolve engine from the composition root (`OI-71`, stated there).
 #
 # It is here because `storage/duckdb/schema.sql`'s `value` column states the invariant

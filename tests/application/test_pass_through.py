@@ -30,7 +30,7 @@ from flow_facts import straight_line
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.engines.fluent import _judged_of
+from sextant.application.resolve.engines.fluent.engine import _judged_of
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes.chains import _method_symbols
 from sextant.application.resolve.shapes.pass_through import (

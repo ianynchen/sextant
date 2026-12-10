@@ -32,7 +32,7 @@ could never see it.
 **This module walks; it does not derive** (Quartz spec 2026-10-28 §3d). It yields each
 executable chain's end — its caller, its root site, the terminal it reached and the
 captures folded along the way — and what an end becomes is its consumer's business:
-`engines/fluent.py` turns one into endpoint rows. Moved out of that engine whole, with no
+`engines/fluent/` turns one into endpoint rows. Moved out of that engine whole, with no
 change in behaviour, so a second consumer can read the same walk.
 """
 
@@ -279,7 +279,7 @@ VERBS_TO_READ = "\x00verbs_to_read"
 @dataclass(frozen=True)
 class ChainEnd:
     """One executable chain's end, as the walk leaves it: the chain a consumer turns into
-    rows (`engines/fluent.py`'s `_derive`)."""
+    rows (`engines/fluent/engine.py`'s `_derive`)."""
 
     caller: str  # the method symbol the chain is in
     root: Mapping[str, Any]  # the root call site
@@ -3166,7 +3166,7 @@ def _handed_before_use(
     hand-off into code we do not have (`escapes`, `cycle`), or into a body that does anything to
     it. Read per consumer (re-review, minor): a hand-off after the first execute leaves that
     execute's request as built, and the one row of one identity keeps the most exact reading
-    (`fluent._Kept`), so only a hand-off before the first consumer makes the row `partial`. A
+    (`fluent.engine._Kept`), so only a hand-off before the first consumer makes the row `partial`. A
     call the catalog itself reads (`_declared_use`: a step, a consumer) is read by its words,
     not here."""
     if context.hand_offs is None:
