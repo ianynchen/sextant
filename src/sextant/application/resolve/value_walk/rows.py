@@ -47,7 +47,7 @@ def held_at_end(body: str, entry: Mapping[str, Any]) -> Mapping[str, Any]:
     `body`, where no call of it sits: for a reader of a value no call is handed, such as a
     parameter's default (`parameter_markers`), to read it through `producer_paths`. A `def`
     runs after its defaults are made, so the `escapes` window is the rest of the body, as
-    `_Walk._default` reads the same value."""
+    `Parameters._default` reads the same value."""
     return {"caller": body, "ordinal": END_OF_BODY, "arguments": [entry]}
 
 
@@ -109,7 +109,7 @@ def named(bare: str) -> tuple[str, str]:
 
 
 def named_type(symbol: str, dispatch: Dispatch | None) -> str | None:
-    """`_Walk._named_type`'s rule, for a reader with no walk: the type a binding declared as
+    """`class_reads.named_type_in`'s rule, for a reader with no walk: the type a binding declared as
     no field names, where it names one the workspace declares or holds a header for."""
     bare = bare_descriptor(symbol)
     if dispatch is None or bare in dispatch.scanned:

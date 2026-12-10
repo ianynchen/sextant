@@ -53,7 +53,7 @@ def _class_values(index: ValueIndex, name: str, own: frozenset[str]) -> frozense
     """The classes whose class attribute `name` an object of one of `own` reads (Python's
     rule): for each class, the first in its lookup order whose body writes `name`, unless a
     constructor that runs on its objects writes `name` on the object on every path (under no
-    test, or in both arms of one, `_covers`), which then shadows every class attribute."""
+    test, or in both arms of one, `covers`), which then shadows every class attribute."""
     key = (name, own)
     found = index.class_values.get(key)
     if found is not None:
@@ -272,7 +272,7 @@ def own_object(index: ValueIndex, symbol: str, reader: str) -> frozenset[str] | 
 
 
 def _own_classes(index: ValueIndex, reader: str) -> frozenset[str] | None:
-    """`_own_object`'s classes for any field of `reader`'s own class. A Python function
+    """`own_object`'s classes for any field of `reader`'s own class. A Python function
     nested in a method (or a lambda in it) closes over that method's `self`: its own
     object is that method's."""
     dispatch = index.dispatch

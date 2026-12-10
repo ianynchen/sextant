@@ -48,7 +48,7 @@ if TYPE_CHECKING:
 class Parameters:
     """Crosses from a parameter to what its callers pass.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -238,7 +238,7 @@ class Parameters:
             else self._index.markers_kept.get((method, index), self._deps, _none_kept)
         )
         sites = recipe_sites(markers, self._index.recipes.calls)
-        # The framework's call of `method` is a calling context of it (`_FRAMEWORK_CALL`).
+        # The framework's call of `method` is a calling context of it (`FRAMEWORK_CALL`).
         called = combine(trail, (Step((CALLER_OF, method), FRAMEWORK_CALL),))
         if not sites or called is None:
             return ()

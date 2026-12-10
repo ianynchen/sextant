@@ -48,7 +48,7 @@ if TYPE_CHECKING:
 class Windows:
     """Follows a value through the bodies it is handed to.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -84,7 +84,7 @@ class Windows:
         that passes the value as an argument may change it as surely as a call on it, so a
         body this module has — or a library named in `extract_libraries` — is walked into
         and what it does to its parameter is judged by this same rule; code we do not have
-        ends the path at `escapes`. `_window` has the rules, and a `String`, a primitive or
+        ends the path at `escapes`. `window` has the rules, and a `String`, a primitive or
         a boxed primitive parameter is not a hand-off at all, so a value logged and then used
         still resolves.
 
@@ -93,14 +93,14 @@ class Windows:
         for a void one" — so a constructed value has no producer ordinal at all here, and
         the window used to open before its own construction. Every `new Thing(x)` whose
         value is then used therefore answered `escapes` on the constructor itself. The
-        construction is where the window opens, and `_construction` is what finds it.
+        construction is where the window opens, and `construction` is what finds it.
 
         **For a producer-identity reader, an ACCESSOR is not in the window** (Quartz fix
         rounds 2-3, 2026-10-29): `producers_of(..., past_accessors=...)` only. `_accessor`
         has the rule and why it is a reader's switch rather than the default.
 
         **Nor is a call that CONFIGURES the value** (ruling 4, spec 2026-10-30), for a reader
-        that declares which calls do (`configuring`): `_window` has the rule. A chain
+        that declares which calls do (`configuring`): `window` has the rule. A chain
         answered for the value gains those calls after its own — those a body it was handed
         to makes on it at the hand-off's place — so reading `tb.build()`'s receiver gives the
         chain `_along` puts `build` after.
@@ -120,7 +120,7 @@ class Windows:
         self, method: str, index: int, used_at: int | None, trail: Trail, frames: "Frames"
     ) -> tuple[Reached, ...]:
         """A parameter of `method`, read at `used_at` (None: a return, so the whole body) —
-        followed out through `_parameter`, unless something got at it first INSIDE `method`
+        followed out through `parameter`, unless something got at it first INSIDE `method`
         (fix round 1, C1). A parameter is produced when the method is entered, so its window
         runs from the entry to the use: in `send(o) { configure(o); create(vertx, o); }` the
         hand-off to `configure` is in it, as it would be had the caller made it."""
@@ -184,7 +184,7 @@ class Windows:
         **Which declaration a value is cannot be changed by anything done to it.** The JVM hands
         a callee a copy of the reference, so no hand-off and no call on the value can make the
         caller's variable another object; rules 1-3 are about an object's CONTENTS. A `symbol`
-        answer is the walk saying the value IS a declaration (`_DECLARATION_KINDS`: an enum
+        answer is the walk saying the value IS a declaration (`DECLARATION_KINDS`: an enum
         constant, a class, the type a value was built from), never what an object holds, so
         each path's symbol answer stands and every other answer on the path is `reason`.
         apollo-portal's `doExecute(HttpMethod method, …)` runs `HttpMethod.GET.equals(method)`
@@ -214,8 +214,8 @@ class Windows:
         used_at: int | None,
         in_body: bool = False,
     ) -> tuple[Window, ...]:
-        """Every path through the window over `held` — a value id `(_VALUE, id)` or a parameter
-        `(_PARAMETER, index)` of `method` — from after `after` to before `used_at` (None: to
+        """Every path through the window over `held` — a value id `(VALUE, id)` or a parameter
+        `(PARAMETER, index)` of `method` — from after `after` to before `used_at` (None: to
         the end of the body). Each is the configuring calls it gathered, in the order they run,
         or the reason it ended.
 
@@ -238,7 +238,7 @@ class Windows:
         spec 2026-10-30): the reader declared it so (`configuring`), and its result is the
         same object, so what is called on that result in the window is gathered too, under the
         same rule. The chain reader appends these to the chain of the call that produced the
-        value (`_through`); for every other reader they only stay out of `escapes`, since which
+        value (`through`); for every other reader they only stay out of `escapes`, since which
         call built the value is unchanged.
 
         **A call that HANDS the value on** (spec 2026-11-02 rule 1) is walked into
@@ -252,16 +252,16 @@ class Windows:
         ordinal, so only there is a write known to be inside the window. In the method the
         walk started from it is not read: where the window ends at a use, a write may come
         after it, and where it runs to the end the value may be reached THROUGH that very
-        write (`_binding_writes`), which is its use, not a change. **Only as wide as D00 §5's
+        write (`binding_writes`), which is its use, not a change. **Only as wide as D00 §5's
         `field_write`**: `this.f = p` and a static store. `holder.f = o`, `arr[0] = o` and a
         store from a parked local emit no fact, so such a body reads as storing nothing.
 
-        **A recursion is `cycle`, even one that does nothing** (`_entered_window`):
+        **A recursion is `cycle`, even one that does nothing** (`entered_window`):
         `walk(Node n, Opts o) { for (c : n.kids) walk(c, o); }` answers `cycle`, not "nothing".
 
         **A call not on every path to the use SPLITS the path** (spec 2026-11-02 rule 9, the
         fact approved by the user that day): one path where it ran, one where it did not, the
-        choice recorded on the trail (`_SPLIT`) so two reads of one path agree on it. "Every
+        choice recorded on the trail (`SPLIT`) so two reads of one path agree on it. "Every
         path" is the use's `dominator` chain, or, where the window runs to the end of a body,
         `on_every_exit` — so a call inside a body the value was handed to splits the caller's
         path where it is not on every exit there (`_always`). A call made on a configuring
@@ -269,7 +269,7 @@ class Windows:
         path (a capture the lambda does nothing with) is no split, and a field write in an
         entered body, which carries no ordinal, never splits. A side of the split the facts
         do not prove a run takes to the use (`_reaches_use`, ruled 2026-11-03) carries an
-        `_UNPROVEN` step, and `_windowed` makes its answers inexact.
+        `UNPROVEN` step, and `_windowed` makes its answers inexact.
 
         **Cost.** Each event multiplies the paths by the distinct outcomes it has, so *n*
         sequential hand-offs each reaching bodies that disagree give up to 2^*n* paths, each
@@ -301,7 +301,7 @@ class Windows:
         used_at: int | None,
         in_body: bool,
     ) -> list[tuple[int, tuple[Window, ...], int | None]]:
-        """What happens to `held` in the window `_window` reads, as `(ordinal, outcomes,
+        """What happens to `held` in the window `window` reads, as `(ordinal, outcomes,
         parent)` in the order it happens: each outcome is one path's step — a gathered call, a
         reason, or one body's whole window — and `parent` the configuring call whose result a
         call is made on, None for a call on `held` itself."""
@@ -378,7 +378,7 @@ class Windows:
         site is a lambda's capture, read by `_captured`.
 
         Bodies that all do the same thing are one path; otherwise each path records which
-        body it took (`_HANDED_TO`), so two reads of one hand-off agree on the body."""
+        body it took (`HANDED_TO`), so two reads of one hand-off agree on the body."""
         row = self._index.sites.get((method, ordinal))
         self._walk.depends((READ_CALLEES, (method, ordinal)))
         callees = self._index.callees.get((method, ordinal), ())
@@ -435,7 +435,7 @@ class Windows:
         )
 
     def _window_at(self, method: str, ordinal: int, callee: str, slot: int) -> tuple[Window, ...]:
-        """`_entered_window` for the parameter of `callee` the argument at `slot` fills (R2:
+        """`entered_window` for the parameter of `callee` the argument at `slot` fills (R2:
         by name where the module's calls name arguments); `escapes` where it fills none that
         can be named, since then what the callee does with it is not read."""
         parameter = self._index.parameter_of(method, ordinal, callee, slot)
@@ -464,7 +464,7 @@ class Windows:
         listener's — does anything to its `parameter`: None where it does nothing, `escapes`
         where it does, and `cycle` where the walk is already reading that body for that
         parameter (review 2, M2: a listener that schedules the job it is handed is handed it
-        again). Read once per walk, as `_entered_window` is, and guarded the same way."""
+        again). Read once per walk, as `entered_window` is, and guarded the same way."""
         return self._touched.get(
             (body, parameter), self._deps, self._touching, body, parameter, cycle=(CYCLE,)
         )
@@ -534,11 +534,11 @@ class Windows:
         table names, and None otherwise.
 
         The value id and not the construction's ordinal, because that is all the caller
-        needs: it hands the id to `_through`, which finds the construction again for the
+        needs: it hands the id to `through`, which finds the construction again for the
         `escapes` window it has to compute anyway. None is the common answer and the one
-        that keeps `_entry`'s declaration branch exactly as it was: no `source`, no
+        that keeps `entry`'s declaration branch exactly as it was: no `source`, no
         construction, or no entry claiming it. A constructor the producer reader declared
-        claims it too, so that reader reaches the construction through `_value` as well."""
+        claims it too, so that reader reaches the construction through `value` as well."""
         source = argument.get("source")
         if source is None:
             return None

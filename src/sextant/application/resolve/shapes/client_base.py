@@ -404,7 +404,7 @@ def _index(value: Any, where: str) -> None:
 _READ_AT = "captured_at"
 
 # The base each construction answers, per workspace for one resolve: `N` calls on one client
-# read its construction once. Keyed on the workspace weakly, as `values._INDEX_BY_WORKSPACE`
+# read its construction once. Keyed on the workspace weakly, as `index_build._INDEX_BY_WORKSPACE`
 # is, and tied to the value index it was computed against — a new resolve builds a new index,
 # so a stale entry is never read. Inside, keyed on the ladder declared (two catalogs may
 # declare two) and the construction's `(caller, ordinal)`.
@@ -1120,7 +1120,7 @@ class _Options:
         literal, or a configuration expression; None where the path gives anything else or
         several values (rule 6: pairing two setters' candidates would publish combinations no
         path makes). A setter gathered inside a body a hand-off entered reads a parameter of
-        that body at the call that entered it on this path (`values.read_through_hand_off`), so a
+        that body at the call that entered it on this path (`paths.read_through_hand_off`), so a
         helper called by two callers sets each caller's own value (item 1's review, concern 6)."""
         position = read_through_hand_off(self._values, path, site, slot)
         if position is None:

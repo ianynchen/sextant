@@ -1,5 +1,5 @@
 """The value walk's data (`values.py`): what a slot holds on one path (`Answer`, with the
-vocabulary of §1b and §1d), the crossings a path makes (`_Step`), and the index the walk reads
+vocabulary of §1b and §1d), the crossings a path makes (`Step`), and the index the walk reads
 (`ValueIndex`, with `Kept`, the one way an answer is kept, and the rule that binds a call's
 arguments to its callee's parameters). The walk and the builder of the index stay in
 `values.py`; `written_types.py` reads written types over this index."""
@@ -91,7 +91,7 @@ class Answer:
     amended 2026-09-23 refuses to EVALUATE a concatenation, and §8.2 keeps this repository
     out of guessing deployed values, so no hole is ever filled in and no literal is ever
     minted from one. `absent` is the code stating there is no value (see `ABSENT`). An
-    `unresolved` answer carries one of `_REASONS` and no value.
+    `unresolved` answer carries one of `REASONS` and no value.
     """
 
     kind: str
@@ -102,25 +102,25 @@ class Answer:
     # is being called, with no scheme and no path. Set only by an identity entry declaring
     # `yields: authority`, and carried through every hop after it, because a value that
     # stands for a service still stands for one after an accessor hands it on. A consumer
-    # reads it to decide which COLUMN the value belongs in; see `_joined`.
+    # reads it to decide which COLUMN the value belongs in; see `joined`.
     yields: str = ADDRESS
     # **"Derived from this value; its exact rendering was not read"** (spec 2026-10-21
-    # merged values, §3b). Set only by `_merged`, when a merge's candidates share a root —
+    # merged values, §3b). Set only by `merged`, when a merge's candidates share a root —
     # `x` beside a call ON `x` — and the walk answers `x` without knowing what the call did
     # to it. Carried through every hop after, like `yields`; `url_of_answer` publishes an
-    # inexact address at `partial`, `channel_of_answer` refuses one, and `_joined` makes a
+    # inexact address at `partial`, `channel_of_answer` refuses one, and `joined` makes a
     # template filled from one an `expression`. Never set on an exact answer.
     inexact: bool = False
     # **"One of these runs; which one is not known"** (ruling 7, spec 2026-10-28 quartz §3c) —
-    # D00's `narrowed`, the word `dispatch.py` uses for several bodies. Set only by `_merged`,
+    # D00's `narrowed`, the word `dispatch.py` uses for several bodies. Set only by `merged`,
     # on each candidate of a merge with no root whose candidates are ALL literals, and
     # carried through every hop after, like `inexact`. The candidates are the complete set,
     # but no one of them is the value: `url_of_answer` publishes one at `narrowed`,
-    # `channel_of_answer` refuses it, and `_joined` marks a template filled from one.
+    # `channel_of_answer` refuses it, and `joined` marks a template filled from one.
     narrowed: bool = False
     # **The class the identifying call names beside this value** (spec 2026-11-05 §2): set only
     # by an identity entry declaring `class_arg`, from that SAME producing call's argument,
-    # read on the same path in the same walk (`_Walk._with_class`), so a key and the class of
+    # read on the same path in the same walk (`CallIdentity.with_class`), so a key and the class of
     # what it addresses (`create(Command.class, "stock")`) are never paired afterwards. The
     # class literal's symbol; None where the entry names no class or the argument is not a
     # class literal on any path agreeing with the value's. Carried through every hop after,
@@ -128,19 +128,19 @@ class Answer:
     # classes are two answers.
     carried_class: str | None = None
     # **Which parameter an `external` answer ended at**, `(method, index)` — set only by
-    # `_Walk._parameter` where nothing in the module binds it, for the producer reader to
+    # `Parameters.parameter` where nothing in the module binds it, for the producer reader to
     # hand on (`Producer.parameter`). Not part of what the answer IS, so it is outside
     # equality: two `external` answers at two parameters are still one answer to every
     # reader that deduplicates them, exactly as before it existed.
     parameter: tuple[str, int] | None = dataclass_field(default=None, compare=False, repr=False)
     # **Which library call an `external` answer ended at**, `(method, ordinal)` — set only by
-    # `_Walk._value` where a value's producer is a call whose body was not read, for the
+    # `Producers.value` where a value's producer is a call whose body was not read, for the
     # producer reader to hand on (`Producer.made_by`), so a reader can name the decorator a
     # walk stopped at. Outside equality, as `parameter` is.
     made_by: tuple[str, int] | None = dataclass_field(default=None, compare=False, repr=False)
     # **Where an environment read's default is written, `(method, ordinal, argument)`, when
     # the expression does not state it** (it is no literal: `None`, a list, another read) —
-    # set only by `_Walk._environment_key`, for the reader of a configuration row to state
+    # set only by `StatedValues._environment_key`, for the reader of a configuration row to state
     # the default itself (ruled 2026-11-27). The expression stays the key alone: an address
     # resolved from it must never take such a default for a text. Outside equality.
     default_at: tuple[str, int, int] | None = dataclass_field(
@@ -148,7 +148,7 @@ class Answer:
     )
     # **The value IS the class (or module) the symbol names, not an object built from it**
     # (ruling R37): set on a `class` reference and on a name read as the type it is
-    # (`_named_type`). A `symbol` answer is both "the class" and "the type a value was built
+    # (`named_type_in`). A `symbol` answer is both "the class" and "the type a value was built
     # from"; a protocol call Python looks up on the value's type (`xs[i]`, `for x in xs`)
     # differs between the two, so the reader of a receiver tells them apart. Part of what
     # the answer is: a class and an object of it are two values.
@@ -164,7 +164,7 @@ class Answer:
     # and `Client`, each a written type as JSON text, set by the type reader on a `declared`
     # answer and on what a method of such a class is written to give, so a method of the
     # class reads its type variables through them (`_VT` is `Client`,
-    # `written_types._mapped`). Part of what the answer is: a `dict` of clients and a `dict` of
+    # `written_types.mapped`). Part of what the answer is: a `dict` of clients and a `dict` of
     # texts are two values.
     arguments: tuple[str, ...] = ()
     # **The `absent` value is the code's `null` (`None`)**, D00 §5's `null` kind: set only
@@ -174,8 +174,8 @@ class Answer:
     null: bool = False
     # **A star import can replace the name this value was written to** (ruling R10 of
     # 2026-11-25, D00 §5 `field_write.replaceable`): set only where the walk reads such a
-    # write (`_Walk._binding_writes`), and carried through every hop after. Read by the step
-    # that decides a test alone (`_truth`). Not part of what the answer IS, so it is outside
+    # write (`BindingWrites.binding_writes`), and carried through every hop after. Read by the step
+    # that decides a test alone (`truth_of`). Not part of what the answer IS, so it is outside
     # equality, as `parameter` is: every other reader sees the answer it saw before.
     replaceable: bool = dataclass_field(default=False, compare=False, repr=False)
 
@@ -194,7 +194,7 @@ class ParameterValues:
 class Kept[K, V]:
     """**The one way an answer worked out inside a walk is kept for another asker** (task 8
     re-review R3-1). Each answer is held beside every read working it out made that a binding
-    round can change (`_Walk._depends`), and every hit hands those reads to the position
+    round can change (`Walk.depends`), and every hit hands those reads to the position
     asking, as a fresh computation would have. So no position takes a kept answer without
     what it rests on, and a binding round can tell which kept upward paths its new edges
     change (`suffixes_kept`).
@@ -203,11 +203,11 @@ class Kept[K, V]:
     `tests/architecture/test_nested_walks_pass_their_reads.py` fails a cache kept any other
     way, unless what it computes reads nothing a binding round changes.
 
-    `deps` is the asking walk's read stack (`_Walk._deps`), innermost last: `get` works an
+    `deps` is the asking walk's read stack (`Walk._deps`), innermost last: `get` works an
     answer out on a fresh entry and hands the entry to the one below. `compute(*arguments)`
     gives the answer and whether to keep it (an answer resting on a position still being
     worked out is true of one path only). Several answers can be kept under one key, each for
-    the askers `alike` accepts (`_Walk._objects`). `cycle`, a one-tuple, is what a key asked
+    the askers `alike` accepts (`Objects._objects`). `cycle`, a one-tuple, is what a key asked
     again while it is being worked out answers, unkept.
 
     **An answer resting on a position still being worked out is kept provisionally** (the
@@ -343,7 +343,7 @@ class ValueIndex:
     # capture it is one past it, the site's first argument being the body's `this` (`OI-266`).
     callers: dict[tuple[str, int], tuple[tuple[str, int, int], ...]]
     # Every method's declared PARAMETER NAMES, by symbol — what a hole in a template is
-    # named after (`_joined`). The compiler records them (`local_variable_names`), the
+    # named after (`joined`). The compiler records them (`local_variable_names`), the
     # signature carries them, and a position with no recorded name is `None` rather than a
     # guess: a jar compiled without them is a real case and an invented `arg0` would read as
     # a name the author wrote.
@@ -351,13 +351,13 @@ class ValueIndex:
     # `field_writes.value`: a binding -> every CONSTANT written into it, as argument-grammar
     # entries (`OI-138` cause 2), each with the method that wrote it where the fact names
     # one. Separate from `writers` below because there is no crossing to make: the value is
-    # in the fact, and `_binding` answers with it rather than resolving a parameter in
+    # in the fact, and `binding` answers with it rather than resolving a parameter in
     # another method's frame. The writer is kept for one question only: whether the write
-    # is a constructor's, which every instance gets (`_binding`'s unseen-object rule).
+    # is a constructor's, which every instance gets (`binding`'s unseen-object rule).
     constants: dict[str, tuple[tuple[str | None, Mapping[str, Any]], ...]]
     # `field_writes.value` again, for a write whose value is a CALL'S RESULT (CP-33 rows 6-7,
     # 2026-10-26): a binding -> (the writing method, the entry), because the entry's `source`
-    # is a value id in THAT method's frame and means nothing anywhere else. `_binding`
+    # is a value id in THAT method's frame and means nothing anywhere else. `binding`
     # resolves it there, as it would the same entry at a call site in that method.
     produced: dict[str, tuple[tuple[str, Mapping[str, Any]], ...]]
     # `written_by`: a binding -> the method that wrote it and the PARAMETER it wrote from,
@@ -375,7 +375,7 @@ class ValueIndex:
     # no value) — a distinction §1d exists to make and the edge query cannot.
     reached: frozenset[tuple[str, int]]
     # The fields the facts mark `static`, as bare descriptors: one value for every reader,
-    # so `_binding`'s unseen-object rule (OI-222) never applies to them.
+    # so `binding`'s unseen-object rule (OI-222) never applies to them.
     static_fields: frozenset[str] = frozenset()
     # The `(owner, method)` of every call whose body was not scanned — a library call. The
     # unseen-object rule declares them to the producer reader, so an object a library call
@@ -384,11 +384,11 @@ class ValueIndex:
     unscanned: frozenset[tuple[str, str]] = frozenset()
     # Every method that writes a field -> the call sites that call it, `(caller, ordinal)`,
     # off `call_edges`. A field read on one object answers a setter's write only where the
-    # setter was called on that object (`_Walk._object_writes`), so it needs the CALLS of a
+    # setter was called on that object (`Objects.object_writes`), so it needs the CALLS of a
     # writer, which `callers` holds only for one that binds a parameter: a setter writing a
     # constant (`useDefault() { cron = "…"; }`) has none there.
     called_at: Mapping[str, tuple[tuple[str, int], ...]] = dataclass_field(default_factory=dict)
-    # Which constructions a getter's receiver can be (`_Walk._objects`), per (type, site,
+    # Which constructions a getter's receiver can be (`Objects._objects`), per (type, site,
     # reads in progress) and the calling context as far as the walk read it, for as long as
     # this index lives. The answer reads nothing but the index, and every site resolved asks
     # it again: on `apollo-portal` one run asked 1,243 times for 463 distinct walks, each a
@@ -402,24 +402,24 @@ class ValueIndex:
     constructed: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
     # The names of the methods some `super().m()` here calls (a `special` site that is no
     # constructor): an override that calls its parent's method runs that method on its own
-    # objects too (`_Walk._own_object`).
+    # objects too (`class_reads.own_object`).
     super_called: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
     # A class -> the class its constructor's `super().__init__(...)` names, where that call is
-    # made under no test of the constructor's body (`_Walk._class_values`).
+    # made under no test of the constructor's body (`class_reads._class_values`).
     init_supers: dict[str, str] = dataclass_field(init=False, compare=False, repr=False)
     # Each type's direct superclass, as bare symbols (the `superclasses` query).
     superclasses: Mapping[str, str] = dataclass_field(default_factory=dict)
     # Every type -> the types in `constructed` that extend it, at any depth: a receiver of
-    # the type can be a construction of one of them (`_Walk._objects`).
+    # the type can be a construction of one of them (`Objects._objects`).
     constructed_below: Mapping[str, frozenset[str]] = dataclass_field(
         init=False, compare=False, repr=False
     )
-    # **Where a value is HANDED to another method** (spec 2026-11-02 rules 1-3, `_Walk._window`),
+    # **Where a value is HANDED to another method** (spec 2026-11-02 rules 1-3, `Windows.window`),
     # read off the projected rows, so a slot here is the callee's parameter (the module
     # docstring's invariant): (method, value id) -> `(ordinal, slot)` of every argument whose
     # `source` is the value, and (method, parameter index) -> the same for an argument of kind
     # `parameter`. A slot the site's own descriptor types as one a callee cannot change
-    # (`_UNCHANGEABLE`) is left out: it is not a hand-off.
+    # (`UNCHANGEABLE`) is left out: it is not a hand-off.
     handed: Mapping[tuple[str, int], tuple[tuple[int, int], ...]] = dataclass_field(
         default_factory=dict
     )
@@ -450,7 +450,7 @@ class ValueIndex:
     stored_parameters: frozenset[tuple[str, int]] = frozenset()
     # (field, the class whose constructor writes it) for each write a constructor makes under
     # no test of its own body: an object that constructor runs on holds its own value, which
-    # a class attribute of the same name never answers (`_Walk._class_values`).
+    # a class attribute of the same name never answers (`class_reads._class_values`).
     init_writes: frozenset[tuple[str, str | None]] = frozenset()
     # (method, value id) and (method, parameter index) -> the ordinals of calls the value
     # reaches BELOW the top level of an argument — an array element, a merge candidate (fix
@@ -477,7 +477,7 @@ class ValueIndex:
     # Each body's parameters that it CALLS with the first value it received itself
     # (`f(request, ...)`, or what a call on it gives: `log(f)(request)`), and whether the body
     # returns what the call gives: calling the body runs what that parameter holds
-    # (`_Walk._runs_captured`).
+    # (`Elements.runs_captured`).
     hands_on: Mapping[str, tuple[tuple[int, int, bool, tuple[int, int] | None], ...]] = (
         dataclass_field(default_factory=dict)
     )
@@ -510,18 +510,18 @@ class ValueIndex:
     # (`hand_off_effects`' `hands_to`, spec 2026-11-02 rule 7 as ruled for a listener): per
     # stated hand-off, the module's bodies of that method with the parameter the value lands
     # on, or None where they cannot be listed (a subtype whose method resolves to no body
-    # read here). Read as a lambda's capture is (`_Walk._captured`).
+    # read here). Read as a lambda's capture is (`Windows._captured`).
     stated_hands: Mapping[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None] = (
         dataclass_field(default_factory=dict)
     )
     # The recipe the container gives each parameter it fills, `(method, index)` -> the
     # `Injection` (`beans.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read from
-    # every bean model. `_parameter` reads it before `callers`.
+    # every bean model. `parameter` reads it before `callers`.
     injected: Mapping[tuple[str, int], Injection] = dataclass_field(default_factory=dict)
     # Which method a call can run (`resolve/dispatch.py`), for the two questions the facts of
     # one file leave to the resolver (spec 2026-11-06 §3b): what a call whose owner is bound
-    # from its receiver returns (`_Walk._bound_returns`), and which type a binding nothing
-    # writes names (`_Walk._named_type`). None, neither is asked and the walk reads as before.
+    # from its receiver returns (`Returns.bound_returns`), and which type a binding nothing
+    # writes names (`class_reads.named_type_in`). None, neither is asked and the walk reads as before.
     dispatch: Dispatch | None = dataclass_field(default=None, compare=False, repr=False)
     # **Arguments are bound to parameters by NAME as well as by position** (ruling R2, spec
     # 2026-11-06 §3a) where the module's calls may name them: a keyword argument fills the
@@ -536,7 +536,7 @@ class ValueIndex:
         default_factory=dict
     )
     # The methods and constructors that take a `self` the receiver fills (`modifiers.static`
-    # false), and the calls made through a class rather than an instance (`_class_receivers`):
+    # false), and the calls made through a class rather than an instance (`class_receivers_of`):
     # such a call to such a method hands `self` as its first argument (`call_slots`).
     instance_methods: frozenset[str] = frozenset()
     class_receivers: frozenset[tuple[str, int]] = frozenset()
@@ -546,7 +546,7 @@ class ValueIndex:
     # What a stated library call does with one of its arguments (`Catalog.returns_arguments`,
     # design 2026-11-06-reading-decorators §3d/§3e), `(owner, name)` -> `(form, position)`:
     # `returns`, `result_returns` or `result_calls` of its argument at that position. Read by
-    # `_Walk._stated_value`; empty, nothing is stated and the walk reads as before.
+    # `StatedValues.stated_value`; empty, nothing is stated and the walk reads as before.
     # The method names `stated_returns` has an entry for.
     stated_names: frozenset[str] = frozenset()
     # `returns: { arg, element }`: the element of a written tuple argument the call returns.
@@ -562,12 +562,12 @@ class ValueIndex:
     stated_new: Mapping[tuple[str, str], str] = dataclass_field(default_factory=dict)
     # The calls that read a deployment-set key (`environment_reads` in `value-models/`),
     # `(owner, name)` -> `(key reference, default reference or None)`. Read by
-    # `_Walk._environment_read`; a literal default renders into the expression.
+    # `StatedValues.environment_read`; a literal default renders into the expression.
     environment_reads: Mapping[tuple[str, str], tuple[Any, Any]] = dataclass_field(
         default_factory=dict
     )
     # The objects whose attribute read is the configuration key of that name (`key_reads` in
-    # `value-models/`), by the descriptor the facts give the object. Read by `_Walk._value`
+    # `value-models/`), by the descriptor the facts give the object. Read by `Producers.value`
     # before any write of the field: the deployment selects what gives the value.
     key_reads: frozenset[str] = frozenset()
     # The delimiters of the module's config model (`config.with_config_model`), None where it
@@ -575,24 +575,24 @@ class ValueIndex:
     # (plan 3 ruling R25), so `resolved_peers` reads it back with the same rule.
     placeholders: Mapping[str, str] | None = None
     # Each settings field's answer by bare field symbol (`settings_fields.settings_keys`): its
-    # key expression, or `not_readable` where a name rule is no literal. Read by `_Walk._value`
+    # key expression, or `not_readable` where a name rule is no literal. Read by `Producers.value`
     # before any write of the field (plan 3 Task 5, R24).
     settings_fields: Mapping[str, "Answer"] = dataclass_field(default_factory=dict)
     # The return type each method of a `c3` module declares (`signature.returns`), by bare
     # descriptor, as the fact writes it; a method two facts declare differently has none.
-    # Read only by the type reader (`_Walk._declared_answers`). Empty for a JVM module, whose
+    # Read only by the type reader (`Returns.declared_answers`). Empty for a JVM module, whose
     # calls the facts own.
     declared_returns: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
     # The type each field of a `c3` module declares (a class-level annotation, `client:
     # HttpClient`, or a module-level one), by bare field symbol, as the fact writes it
-    # (`signature.returns`). Read only by the type reader (`_Walk._declared_field`).
+    # (`signature.returns`). Read only by the type reader (`Bindings._declared_field`).
     declared_fields: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
     # For a `c3` module (task 9c re-review N1, Python's attribute lookup): each class that
     # declares `__get__`, a module class's or a header-read library class's, to what its
     # `__get__` is written to return and whether its constructor takes a callable; the module
     # types, whose attributes no descriptor reads; and each function's written return by
     # `(owner, name)`, a library class's off its type header too. Read by
-    # `_Walk._through_descriptors`.
+    # `bindings._through_descriptors`.
     descriptors: Mapping[str, tuple[Mapping[str, Any] | None, bool]] = dataclass_field(
         default_factory=dict
     )
@@ -602,16 +602,16 @@ class ValueIndex:
     )
     # Each library method's overloads its type header lists, `(owner, name)`, as written:
     # each `(parameters, returns)`, the receiver taken, each parameter as the `method` symbol
-    # fact writes it (`written_types._overload`, A12).
+    # fact writes it (`written_types.overload`, A12).
     header_overloads: Mapping[
         tuple[str, str], tuple[tuple[tuple[Any, ...], Mapping[str, Any] | None], ...]
     ] = dataclass_field(default_factory=dict)
     # Each method a library class's type header lists, `(owner, name)`, its body read or not:
     # a method the class defines, which a stated entry on an ancestor does not reach past
-    # (`_Walk._stated_on_ancestor`, OI-521).
+    # (`StatedValues._stated_on_ancestor`, OI-521).
     header_methods: frozenset[tuple[str, str]] = frozenset()
     # The library classes whose type header read their body (`methods` written, even empty):
-    # what they declare is known, `__get__` among it (`written_types._plain_attribute`).
+    # what they declare is known, `__get__` among it (`written_types.plain_attribute`).
     header_bodies: frozenset[str] = frozenset()
     # Each class's type parameters by name, in order (D00 §5a `type_parameters`), and its
     # written parents with their type arguments (`supertype`, `generic_interfaces`), by bare
@@ -621,7 +621,7 @@ class ValueIndex:
     class_parameters: Mapping[str, tuple[str, ...]] = dataclass_field(default_factory=dict)
     # Each parameter's written type, `(method, index)` (D00 §5 numbering), for a `c3` module:
     # the type reader answers with it on a path the parameter's callers leave open
-    # (`_Walk._open_filled`).
+    # (`Bindings.open_filled`).
     declared_parameters: Mapping[tuple[str, int], Mapping[str, Any]] = dataclass_field(
         default_factory=dict
     )
@@ -629,7 +629,7 @@ class ValueIndex:
         default_factory=dict
     )
     # Each parameter that writes a `default` or an `annotation_value`, `(method, index)` (D00
-    # §5a, N1): what an unfilled argument passes (`_Walk._default`) and what
+    # §5a, N1): what an unfilled argument passes (`Parameters._default`) and what
     # `parameter_markers` reads. Empty for a JVM module, whose parameters write neither.
     parameter_values: Mapping[tuple[str, int], ParameterValues] = dataclass_field(
         default_factory=dict
@@ -638,13 +638,13 @@ class ValueIndex:
     # none yet. Emptied with the index each binding round.
     markers: list[Any] = dataclass_field(default_factory=list, compare=False, repr=False)
     # Each parameter's markers by `(method, index)`, kept with what they were read through
-    # that a binding round can change: a walk takes them from here (`_Walk._recipe_paths`).
+    # that a binding round can change: a walk takes them from here (`Parameters.recipe_paths`).
     # Built with `markers` and emptied with it.
     markers_kept: Kept[tuple[str, int], tuple[Any, ...]] = dataclass_field(
         default_factory=Kept, compare=False, repr=False
     )
     # The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
-    # `_Walk._identity_matches`: the owner the receiver binding gives each call whose facts name
+    # `CallIdentity._identity_matches`: the owner the receiver binding gives each call whose facts name
     # none (`settled_owners`), by `(caller, ordinal)`, and the types a call through which runs
     # an owner's method (`Dispatch.heirs`), by `(owner, name)`.
     bound_owners: Mapping[tuple[str, int], str] = dataclass_field(default_factory=dict)
@@ -653,18 +653,18 @@ class ValueIndex:
     )
     # What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), by method, in
     # `returned_values`' form: read only where a framework hands a parameter what a recipe
-    # yields (`_Walk._recipe_runs`). Empty for a JVM module.
+    # yields (`Parameters._recipe_runs`). Empty for a JVM module.
     yielded_values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]] = dataclass_field(
         default_factory=dict
     )
     # Each function and method of a `c3` module by the name it binds, `(owner, name)` -> bare
     # descriptors: what the call reader answers a read of that name with where nothing else
-    # writes it (`_Walk._binding`). Empty for a JVM module, whose names a `def` binds none.
+    # writes it (`Bindings.binding`). Empty for a JVM module, whose names a `def` binds none.
     named_functions: Mapping[tuple[str, str], tuple[str, ...]] = dataclass_field(
         default_factory=dict
     )
     # The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
-    # ruling R14), read at walk time beside the parameter's callers (`_Walk._parameter`).
+    # ruling R14), read at walk time beside the parameter's callers (`Parameters.parameter`).
     recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)
     # `recipe_values`' answer per recipe call, for as long as this lives. Emptied with the
     # index each binding round.
@@ -680,7 +680,7 @@ class ValueIndex:
     # **Each parameter's and each binding's paths upward, once** (ruling R39, OI-324 part 2
     # round 2): `(reader, position, frames)` -> the paths from that position to where they end,
     # each with its answer, computed on the empty path and joined onto every path that reaches
-    # the position (`_Walk._resolve`). Shared by every site a reader walks over this index. A
+    # the position (`Walk.resolve`). Shared by every site a reader walks over this index. A
     # binding round keeps the ones its new edges cannot change (`suffixes_kept`): each is kept
     # with what it read that a round can change (`Kept`), the callers of a method, the callees
     # of a site, whether a site reached a body, the calls of a writer.
@@ -692,23 +692,23 @@ class ValueIndex:
     declared_memo: dict[int, tuple[Any, tuple[tuple[str, bool, tuple[str, ...]], ...]]] = (
         dataclass_field(default_factory=dict, compare=False, repr=False)
     )
-    # `_Walk._namespace`'s answers, per field symbol, for as long as this lives.
+    # `class_reads.namespace_of`'s answers, per field symbol, for as long as this lives.
     namespaces: dict[str, tuple[tuple[str, ...], bool]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
-    # `_Walk._bound_functions`'s answers, per field symbol, for as long as this lives.
+    # `class_reads.bound_functions`'s answers, per field symbol, for as long as this lives.
     bound_functions: dict[str, tuple[str, ...]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
-    # `_Walk._own_object`'s answers, per reading method, for as long as this lives.
+    # `class_reads.own_object`'s answers, per reading method, for as long as this lives.
     own_objects: dict[str, frozenset[str] | None] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
-    # `_Walk._class_values`'s answers, per attribute name and classes, for as long as this lives.
+    # `class_reads._class_values`'s answers, per attribute name and classes, for as long as this lives.
     class_values: dict[tuple[str, frozenset[str]], frozenset[str]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
-    # `_Walk._type_and_below`'s answers, per type, for as long as this lives.
+    # `class_reads._type_and_below`'s answers, per type, for as long as this lives.
     types_below: dict[str, frozenset[str]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )

@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 class Merges:
     """Picks the candidates of a merge or a branch that hold on a path.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -111,13 +111,13 @@ class Merges:
     ) -> tuple[Reached, ...]:
         """A merge a Python test chose between (D00 §5 `candidates[].guards`; `a or b`,
         `a and b`, `x if c else y`, a name set in both arms of an `if`): each candidate on
-        its own path, read where its tests hold (ruling R2 per caller path, `_tested`). A
+        its own path, read where its tests hold (ruling R2 per caller path, `tested`). A
         test on the candidate's own value (`a` of `a or b`) is decided on the answer the walk
-        gives that value on the path (`_truth`: `None`, `False`, `0`, `""`, an empty written
+        gives that value on the path (`truth_of`: `None`, `False`, `0`, `""`, an empty written
         list are false). A test not decided is named on the path, as a write under a test is
         (`Path.written_under`), and the candidate stays: never dropped, never plain.
 
-        For the value readers each candidate is a choice on the path (`_BRANCH_OF`, as
+        For the value readers each candidate is a choice on the path (`BRANCH_OF`, as
         `_branched`), so two reads of one merge take one candidate. The type reader makes no
         such choice: two owners of one path stay one path (ruling R16)."""
         branch = (BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
@@ -242,13 +242,13 @@ class Merges:
         frames: "Frames",
     ) -> tuple[Reached, ...]:
         """A merge with no root: every candidate `narrowed` where all are literals, else ONE
-        `non_enumerable` (ruling 7; `_merged` states the rule).
+        `non_enumerable` (ruling 7; `merged` states the rule).
 
         **Each candidate is a CHOICE on the path, recorded as a crossing** (fix round 1, M-1).
         Without it two reads of one branch combine in every pairing: `p = c ? "/a" : "/b";
         … p + "/x/" + p` minted `/a/x/b`, which no execution builds. The step's context is
         the branch — the method and its candidate list, since a `merge` carries no value id —
-        so `_combine` keeps one choice per branch on a path: the same branch read twice gives
+        so `combine` keeps one choice per branch on a path: the same branch read twice gives
         `(/a, /a)` and `(/b, /b)`. Two branches with the SAME candidates in one method share a
         context and are held to one choice too; that can drop a real pairing and never
         invents one, which is the direction the walk is allowed to err in. Branches with

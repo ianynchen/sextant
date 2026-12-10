@@ -50,12 +50,12 @@ if TYPE_CHECKING:
 class Elements:
     """Reads the parts of a compound argument entry.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
-        # The hole spellings of the template `_joined` is assembling, one per operand. Held
+        # The hole spellings of the template `joined` is assembling, one per operand. Held
         # on the walk rather than threaded through `product` because the text is built in a
         # comprehension whose shape the coherence rule owns.
         self._holes: tuple[str, ...] = ()
@@ -241,7 +241,7 @@ class Elements:
           can: `{}apps/{appId}` says "something, then `apps/{appId}`", which is true and
           strictly more than `{}{}` says.
 
-        **Paths that do not cohere are still dropped** — `_combine`'s rule, unchanged: two
+        **Paths that do not cohere are still dropped** — `combine`'s rule, unchanged: two
         holes that crossed the same context differently did not happen together, so the
         string they would make was never assembled by any single run.
         """
@@ -302,7 +302,7 @@ class Elements:
             # template per candidate, of which one is sent.
             #
             # **A path this hole cannot fill is REPLACED, never dropped** (ruling 6, the
-            # rule `_value` applies to `preserves`). Every path the operand reached is one
+            # rule `value` applies to `preserves`). Every path the operand reached is one
             # calling context of this helper, and each gives its own template: the text
             # where it read one (a string literal, or an expression that already carries
             # a `${…}`), the hole's spelling where it read none. Dropping the unreadable
@@ -338,7 +338,7 @@ class Elements:
 
         reached_out: list[Reached] = []
         for combination in product(*per_hole):
-            # §4: paths merged by `_combine`'s coherence rule, and an incoherent
+            # §4: paths merged by `combine`'s coherence rule, and an incoherent
             # combination DROPPED rather than answered. Two holes that crossed the same
             # context differently did not happen together, so the string they would make
             # was never assembled by any single run.
@@ -429,9 +429,9 @@ def aggregate(
 ) -> tuple[Reached, ...]:
     """For the receiver's type reader, a written list or tuple is ONE object, of its own
     class (`builtins/tuple#`), with its element type where every element is of one class
-    (`_argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
+    (`argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
     `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
-    values of it for the value readers alone (`_elements`)."""
+    values of it for the value readers alone (`elements`)."""
     typed = argument_type(index, method, argument)
     written = (
         typed.model_dump(exclude_none=True)
@@ -463,7 +463,7 @@ def enumerated(
     """§1c's enumeration over an aggregate whose MEMBERSHIP is known, shared by the two
     that have it — an array the scanner read, and a producing call's argument list.
 
-    **One `_ELEMENT_OF` step per member**, so several answers are several PATHS and the
+    **One `ELEMENT_OF` step per member**, so several answers are several PATHS and the
     memo cannot collapse them (§1c, ruling M-1).
 
     **A member the walk cannot name costs ONE trailing unresolved, not the whole

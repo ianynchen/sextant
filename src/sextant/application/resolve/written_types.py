@@ -1,7 +1,7 @@
 """The written-type readers of the value walk (`values.py`): what a type the code writes (a
 return, a parameter, a field, the overloads of a type header) names, read over a `ValueIndex` by
 the scanner's rules (`type_solving`). Each reads the index only, never the state of a walk (no
-memo, path, budget or depth of `_Walk`). The declaration-row helpers (`implementations`,
+memo, path, budget or depth of `Walk`). The declaration-row helpers (`implementations`,
 `written_parameter_types`) are read by the receiver binding and the argument reader too."""
 
 import json
@@ -51,7 +51,7 @@ SELF = "Self"
 # A type argument left open where the overloads Option A reads differ on it (`_agreed`): it
 # names no class, as a type variable nothing fills does.
 _OPEN = "?"
-# A descriptor's method (`_plain_attribute`).
+# A descriptor's method (`plain_attribute`).
 GET = "__get__"
 
 
@@ -183,7 +183,7 @@ def substituted(
     return {**written, "arguments": filled}
 
 
-# What `await` runs on its operand (`_awaitable`).
+# What `await` runs on its operand (`is_awaitable`).
 AWAIT = "__await__"
 # The module of Python's builtin classes (`builtins/int#`).
 _BUILTINS = "builtins"
@@ -248,7 +248,7 @@ def same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
 
 def argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any]) -> TypeRef | None:
     """The type of an argument of a call in `method` as it is written there, for filling the
-    callee's own type variables (`_solved`): an object constructed (`Session()`, also
+    callee's own type variables (`solved`): an object constructed (`Session()`, also
     the static call that names another file's class, read as the construction it is); a
     class the file binds itself, named (`class` kind), as the class object it is, `type[X]`
     (A11: `type[T]` given it fills `T` with `X`, and a plain `T` holds the class); a
@@ -291,7 +291,7 @@ def argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any])
 def declared_classes_of(
     index: ValueIndex, written: Mapping[str, Any]
 ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
-    """`_declared_classes` over `index`'s dispatch, kept per written reference for as long as
+    """`declared_classes` over `index`'s dispatch, kept per written reference for as long as
     the index lives (`ValueIndex.declared_memo`): the type reader asks it of one declaration on
     every path through it."""
     held = index.declared_memo.get(id(written))
@@ -407,7 +407,7 @@ def solved(
     """`written`, the return `callee` declares, with the function's own type variables
     filled by the types of the call's arguments (A5, `type_solving`, the scanner's rule):
     `def first[T](xs: list[T]) -> T` called with `[Session()]` gives a `Session`. An
-    argument's type is what it is written as here (`_argument_type`)."""
+    argument's type is what it is written as here (`argument_type`)."""
     if is_type_descriptor(str(written.get("symbol"))) and not written.get("arguments"):
         return written
     parameters = index.call_parameters.get(callee)
@@ -539,8 +539,8 @@ def _one_class(
     `datetime[tzinfo]` is a `datetime[?]`; `ws_connect`'s `Manager[Response[Literal[True]]]`
     and `Manager[Response[bool]]` are a `Manager[Response[?]]`): each one is that class, and
     the class decides dispatch. None where two classes are left, a return is not a class,
-    or the class is awaitable (`_awaitable`) and the call is not `awaited`: an awaited one
-    is read on by `_awaited`, never answered as itself."""
+    or the class is awaitable (`is_awaitable`) and the call is not `awaited`: an awaited one
+    is read on by `awaited`, never answered as itself."""
     symbols = {(one or {}).get("symbol") for one in returns}
     if len(symbols) != 1 or any(one is None for one in returns):
         return None
@@ -564,7 +564,7 @@ def is_awaitable(index: ValueIndex, owner: str) -> bool | None:
     """Whether `await` runs on an `owner`: a type of its lookup order is one of
     `type_solving.AWAITABLES` or lists or defines `__await__`; None where the order is not
     all read (a header with no body read, a parent not read). An awaitable class is never
-    what an awaited call gives (`_awaited`, U8), nor a one-class answer for a call that is
+    what an awaited call gives (`awaited`, U8), nor a one-class answer for a call that is
     not awaited (`_one_class`; fix round 5)."""
     dispatch = index.dispatch
     assert dispatch is not None

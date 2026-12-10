@@ -32,7 +32,7 @@ from sextant.application.resolve.value_walk.terms import (
 def several_or_unproven(splits: int, unproven: bool) -> bool:
     """Rule 9's "not claimed" (ruled by the user 2026-11-03, "A: every row partial"): a path
     with two or more calls on branches, or a side of a split no fact proves, is inexact
-    (`partial`). The one statement of the rule, for the value walk (`_unsure`) and the forward
+    (`partial`). The one statement of the rule, for the value walk (`unsure`) and the forward
     chain walk (`shapes.chains`) alike."""
     return splits > 1 or unproven
 
@@ -48,7 +48,7 @@ def counts_split(parts: AbstractSet[str] | None, published: AbstractSet[str] | N
 def path_splits(path: "Path") -> int:
     """How many calls on branches a value walk's `path` split at that count for the reader it
     was walked for (`_counted`, decided at each split), a window that held two or more such
-    (`_SEVERAL`) counting as two — for a reader adding its own splits to the path's.
+    (`SEVERAL`) counting as two — for a reader adding its own splits to the path's.
     `split_sites` lists them all."""
     return _split_count(path.trail, counted_only=True)
 
@@ -60,7 +60,7 @@ def split_sites(path: "Path") -> int:
 
 
 def inexact(path: "Path") -> bool:
-    """Whether an answer on `path` is inexact by rule 9 (`_unsure`) — for a reader holding a
+    """Whether an answer on `path` is inexact by rule 9 (`unsure`) — for a reader holding a
     path of its own, such as the forward chain walk's (`shapes.chains`)."""
     return unsure(path.trail)
 
@@ -93,7 +93,7 @@ def _counted(method: str, outcomes: "tuple[Window, ...]", counting: Counting) ->
 
 
 def unsure(path: Trail) -> bool:
-    """Whether an answer on `path` is inexact by rule 9 (`_Walk._window`).
+    """Whether an answer on `path` is inexact by rule 9 (`Windows.window`).
 
     - **Two or more calls on branches anywhere on the PATH** (ruled by the user 2026-11-03,
       "A: every row partial", per path from the producer to the use — review 3, C1): the
@@ -101,8 +101,8 @@ def unsure(path: Trail) -> bool:
       give every combination, including ones no run makes, whichever PUBLISHED parts the calls
       set (narrowed by the user's ruling of 2026-11-03, option A: a split that sets no part the
       reader's row publishes does not count, `_counted`) and whichever frames they are in. A
-      window that held two or more counted splits itself is marked once (`_SEVERAL`).
-    - **A side of a split the facts do not prove a run takes to the use** (`_UNPROVEN`)."""
+      window that held two or more counted splits itself is marked once (`SEVERAL`).
+    - **A side of a split the facts do not prove a run takes to the use** (`UNPROVEN`)."""
     # One pass over the path: `_split_count(path, counted_only=True)` and the unproven test.
     splits: set[Any] = set()
     several = unproven = False
@@ -122,7 +122,7 @@ class Flow:
     """Rule 9's split and proof (spec 2026-11-02 rule 9, the user's rulings of 2026-11-02 and
     2026-11-03): the ONE place a reader asks whether a call on a value runs on every path to
     its use, whether it is in the use's window at all, and whether the facts prove a run takes
-    each side of a split to the use. The value walk (`_Walk._window`) and the forward chain
+    each side of a split to the use. The value walk (`Windows.window`) and the forward chain
     walk (`shapes.chains`) both call it; neither carries a copy (review 3, the forward walk's
     branch blindness).
 
@@ -259,12 +259,12 @@ class Flow:
         producer and its use at `used_at` (None: the end of the body), in run order, each event
         `(ordinal, outcomes, parent)` — as `(choices, gathered calls or the reason it ended)`.
         The one enumeration of rule 9 (spec 2026-11-02), for the value walk's window
-        (`_Walk._window`) and the forward chain walk's forks (`shapes.chains`) alike (review 3
+        (`Windows.window`) and the forward chain walk's forks (`shapes.chains`) alike (review 3
         re-review 2, check 4):
 
         - **A call not on every path to the use** (`always`) SPLITS the path: one where it ran,
-          one where it did not, the choice recorded (`_SPLIT`, with whether it counts for the
-          reader, `_counted`), each side proven or marked `_UNPROVEN` (`reaches_use`). An event
+          one where it did not, the choice recorded (`SPLIT`, with whether it counts for the
+          reader, `_counted`), each side proven or marked `UNPROVEN` (`reaches_use`). An event
           that changes nothing on any path (`(((), ()),)`) is no split.
         - **A call made on a configuring call's result** (`parent`) runs only where that call
           did, and where it is on that call's `post_dominator` chain BEFORE the use it runs
@@ -272,7 +272,7 @@ class Flow:
           accepted by the user 2026-11-03). `if (x) b.setUri("/b").setUri("/c")` is ONE split.
           A child after the use in its loop keeps its own split (re-review 3, N-1).
         - **Two or more counted splits** make every path inexact whatever each call did
-          (`_unsure`), so the choices are not recorded one by one: one `_SEVERAL` mark, and
+          (`unsure`), so the choices are not recorded one by one: one `SEVERAL` mark, and
           paths that gather the same calls are one (review 3, M2).
         - **The path cap** (`PATH_CAP`) counts the paths the reader already holds beside this
           window's (`width`, 1 for a window read on its own): past it, one path ending

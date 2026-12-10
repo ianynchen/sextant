@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 class CallIdentity:
     """Matches a call against the identities the reader stops at.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -71,7 +71,7 @@ class CallIdentity:
         `nats.Connect(url)` and Python's `boto3.client("sqs")` are free functions, and
         requiring one would bake OO into a model the fact grammar does not have.
 
-        A ROLED entry is passed over, and that is not an oversight: the reason is `_ROLE`'s.
+        A ROLED entry is passed over, and that is not an oversight: the reason is `ROLE`'s.
 
         Order is the table's — `value-models/` first, then the catalogs
         (`yaml_source.value_model`), which is stated there to be a reading convenience
@@ -135,7 +135,7 @@ class CallIdentity:
     def _identified_class(self, site: tuple[str, int], slot: int) -> int | None:
         """Which argument of the producing call holds the class literal of what its value
         addresses, or None: the `class_arg` of a matching entry whose `arg` is the slot
-        `_identified` picked (spec 2026-11-05 §2). Any such entry, not only the first: one
+        `identified` picked (spec 2026-11-05 §2). Any such entry, not only the first: one
         producer may be hoisted twice, from a row that reads its class and a row that does
         not, and both spell the same value."""
         for entry in self._identity_matches(site):
@@ -154,7 +154,7 @@ class CallIdentity:
     ) -> tuple[Reached, ...]:
         """`identified`, each answer carrying the class literal the same producing call names
         at its entry's `class_arg` (`Answer.carried_class`), read IN THE SAME CALLING CONTEXT
-        (`trail`, `frames`) and paired only where the two paths agree (`_combine`): a helper
+        (`trail`, `frames`) and paired only where the two paths agree (`combine`): a helper
         building two keys from its callers' arguments gives each the class its own caller
         passed. An answer no class path agrees with carries none. Unchanged where no entry
         names a class."""
@@ -184,7 +184,7 @@ class CallIdentity:
         """What KIND of thing the entry that answered for `site` yields — `address` unless
         it says `authority`.
 
-        Read beside `_identified` rather than returned with it, so the slot reader keeps
+        Read beside `identified` rather than returned with it, so the slot reader keeps
         the one-line contract every caller already has. The two always agree: both walk
         `_identity_matches` in the table's order and take the first entry in a form they
         understand.
@@ -197,10 +197,10 @@ class CallIdentity:
     def preserved_kind(self, site: tuple[str, int]) -> str | None:
         """The `preserves` word of the entry that answers for `site`, or None.
 
-        Read off the SAME entry `_identified` picks — the first in the table's order with an
+        Read off the SAME entry `identified` picks — the first in the table's order with an
         integer `arg` — so the two cannot disagree about which entry is in force. An entry
         declaring `preserves` propagates an identity of that kind and mints none, which is
-        what makes a rendering call safe to cross (`_value`, CP-39 Q3).
+        what makes a rendering call safe to cross (`value`, CP-39 Q3).
         """
         for entry in self._identity_matches(site):
             if isinstance(entry.get("arg"), int):
@@ -226,7 +226,7 @@ class CallIdentity:
 
     def identified_rule(self, site: tuple[str, int]) -> str | None:
         """The RULE a matching entry names in place of a slot, or None — the plural half of
-        `_identified`'s contract, kept apart from it because the two answer different
+        `identified`'s contract, kept apart from it because the two answer different
         questions and a caller wanting one must not silently get the other."""
         for entry in self._identity_matches(site):
             rule = entry.get("arg")

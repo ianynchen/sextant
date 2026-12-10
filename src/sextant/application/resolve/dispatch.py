@@ -554,7 +554,7 @@ def _header_names(workspace: Workspace) -> dict[str, frozenset[str]]:
     """Each library type whose header read its body, to the names it defines: its functions,
     and each name its class body writes, which the header document writes as `Owner#name.`
     (`run = fast`, typeshed's `Logger.fatal = critical`: the attribute holds a function the
-    header's `methods` does not list, review 2), as `_Walk._listed` stops at it."""
+    header's `methods` does not list, review 2), as `returns._listed` stops at it."""
     found: dict[str, set[str]] = {}
     for row in workspace.query("type_header_bodies"):
         listed = row["methods"]

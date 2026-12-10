@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 class Decided:
     """Decides whether a test or a run order holds on a path.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -67,7 +67,7 @@ class Decided:
         frames: "Frames",
     ) -> list[tuple[Trail, bool | None]]:
         """Whether a test of `method` that reads `value` is true, per path (rule 1): decided
-        where the walk gives the value exactly ONE written literal on the path (`_truth`),
+        where the walk gives the value exactly ONE written literal on the path (`truth_of`),
         and never where anything a deployment sets is in its chain. Callers of `method` are
         paths of their own, each decided by its own value; every other choice (a branch, two
         writes, two returns) is several values on one path, which decides nothing. A value
@@ -119,7 +119,7 @@ class Decided:
         """Whether a test of `guards` reads a value that something writes as a literal one
         step away: a parameter one caller passes a written value for (or leaves to a written
         default), a name one write gives a written value. Read off the index, no walk: the
-        cost bound of a write's tests (`_ran`). A value that reaches its literal through two
+        cost bound of a write's tests (`ran`). A value that reaches its literal through two
         steps is not decided for a write (OI-563)."""
 
         def written(entry: Mapping[str, Any] | None) -> bool:
@@ -162,7 +162,7 @@ class Decided:
         frames: "Frames",
         returned: bool = False,
     ) -> list[Trail]:
-        """The paths on which the write or the return `entry` of `method` runs (`_tested`):
+        """The paths on which the write or the return `entry` of `method` runs (`tested`):
         `trail` alone where it is under no test."""
         guards = entry.get(GUARDS)
         if guards is None or method is None:
@@ -188,8 +188,8 @@ class Decided:
     def ran_kept(
         self, entry: Mapping[str, Any], method: str | None, trail: Trail, frames: "Frames"
     ) -> list[tuple[Trail, tuple[int, ...]]]:
-        """`_ran` of a write, each path with the positions of the write's tests not decided on
-        it (`_tested`): every position where nothing is decided."""
+        """`ran` of a write, each path with the positions of the write's tests not decided on
+        it (`tested`): every position where nothing is decided."""
         guards = entry.get(GUARDS)
         if guards is None or method is None:
             return [(trail, ())]

@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 class Objects:
     """Reads a field through the object it is read on.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(
         self,
@@ -48,7 +48,7 @@ class Objects:
         self._walk = walk
         self._index = walk._index
         self._deps = walk._deps
-        # The own-object reads by execution of their method (`_own_read`): those this walk
+        # The own-object reads by execution of their method (`own_read`): those this walk
         # made, and those an earlier walk of the same resolve found read together, which this
         # one reads per class of the object.
         self._own_reads: dict[tuple[str, Any], set[str]] = {}
@@ -61,14 +61,14 @@ class Objects:
         # rather than recurse.
         self._asking = asking
         # Set on an object walk (`_objects`) only: how many of the frames it was started in
-        # are the asker's, and every read this walk made of those frames (`_frame_in`,
-        # `_object_site`, `_object_writes`). What the walk answers depends on the asker's
+        # are the asker's, and every read this walk made of those frames (`frame_in`,
+        # `object_site`, `object_writes`). What the walk answers depends on the asker's
         # frames through these reads and nothing else, so its answer serves every asker
         # whose frames read the same.
         self.base: int | None = None
         self.reads: list[tuple[Any, ...]] = []
         # Per field: each call of a method writing it, with the objects that call was made on
-        # (`_Walk._setter_calls_of`), per field and reads in progress.
+        # (`Objects._setter_calls_of`), per field and reads in progress.
         self._setter_calls: Kept[
             tuple[str, frozenset[tuple[str, tuple[str, int]]]], tuple[SetterCall, ...]
         ] = Kept()
@@ -153,7 +153,7 @@ class Objects:
 
     def read_together(self) -> dict[tuple[str, Any], frozenset[str]]:
         """The executions of a method this walk read two or more own-object fields in
-        (`_own_read`), with those fields."""
+        (`own_read`), with those fields."""
         return {key: frozenset(read) for key, read in self._own_reads.items() if len(read) > 1}
 
     def unseen_object(self, symbol: str, frames: "Frames", reader: str | None) -> bool:
@@ -161,13 +161,13 @@ class Objects:
         this module has — a parameter of a method nothing here calls, through any number of
         locals, parameters and fields.
 
-        Asked only where the read can be placed on an object (`_object_site`).
+        Asked only where the read can be placed on an object (`object_site`).
 
         The object is followed by the producer reader with every library call declared
         (`ValueIndex.unscanned`), so one a library call hands back — `List.get`, a mapper —
         ends at that call and is NOT unseen: it may be an object this module built and put
         there. Only every path ending `external` with no call at all is. Telling two objects
-        the module builds apart is `_object_writes`, not this rule."""
+        the module builds apart is `object_writes`, not this rule."""
         read_on = self.object_site(symbol, frames, reader)
         if read_on is None:
             return False
@@ -204,7 +204,7 @@ class Objects:
 
         **Which objects.** The getter's receiver is followed to the constructions of the
         field's own type (`_objects`). An end that is not one — a parameter nothing binds, a
-        library call — is an object from outside and answers as one (`_from_outside`,
+        library call — is an object from outside and answers as one (`from_outside`,
         OI-250). An end at a construction of a SUBTYPE built here is not from outside: it
         answers every write of the field, as the read did before (final review, Minor 5).
         Only where no end is a construction is the read not placed, and it answers as
@@ -222,8 +222,8 @@ class Objects:
           outside what was scanned.
 
         **Coherence.** Each answer is on the path its receiver took, and on two steps keyed on
-        the receiver as the reading method holds it (`_receiver_of`): `_OBJECT_OF` names `C`
-        and `_WRITE_OF` names the write. Two reads on one receiver are one object reading one
+        the receiver as the reading method holds it (`_receiver_of`): `OBJECT_OF` names `C`
+        and `WRITE_OF` names the write. Two reads on one receiver are one object reading one
         write; two receivers are free to be two objects, which `pair(a.getCron(),
         b.getCron())` needs.
 
@@ -242,7 +242,7 @@ class Objects:
         # (`a.getNext().setNext(…)`), or a cycle through two fields, reaches this read again,
         # and the walk that would ask it answers as it did before ruling 1 instead.
         asking = self._asking | {(symbol, site)}
-        # `_base` is None outside an object walk, and 0 for one started with no frames of the
+        # `base` is None outside an object walk, and 0 for one started with no frames of the
         # asker's: neither has asker's frames to record a read of.
         if self.base:
             # What follows reads the asker's frames whole (an object walk keyed on them, the
@@ -287,7 +287,7 @@ class Objects:
                 # **One path from outside does not unplace the others** (OI-250): ruoyi's
                 # `adminApi` is the object `WebProperties` builds, or whatever its `@Data`
                 # setter, which nothing here calls, is handed. That second object is from
-                # outside, and answers what one does (`_from_outside`), never the other
+                # outside, and answers what one does (`from_outside`), never the other
                 # construction's `/app-api`.
                 reached.extend(self._walk.bindings.from_outside(symbol, on_object, frames))
                 continue
@@ -392,7 +392,7 @@ class Objects:
         `asking` is every object read in progress, the one this serves included.
 
         Kept on the index (`ValueIndex.objects`): the walk below starts from nothing but
-        these four, and reads `frames` only where it records doing so (`_Walk._reads`). An
+        these four, and reads `frames` only where it records doing so (`Objects.reads`). An
         answer is reused for any frames that read the same, which is most of them: a receiver
         that never reaches a parameter of a framed method reads none."""
         owner = owner_of(symbol)
@@ -503,7 +503,7 @@ class Objects:
 def _plain_read(index: ValueIndex, symbol: str, reader: str) -> Position:
     """The position of a read of `symbol` in `reader` that is not placed on an object:
     on the reading method's own object, its writes narrowed to that object's classes
-    (`_own_object`), where it is one."""
+    (`own_object`), where it is one."""
     own = own_object(index, symbol, reader)
     return (BINDING, symbol) if own is None else (BINDING, symbol, own)
 
@@ -524,7 +524,7 @@ def _receiver_of(row: Mapping[str, Any], frames: "Frames") -> tuple[Any, ...]:
 
 def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, Writes]":
     """Every write of `symbol`, by the method that made it (None for a write naming no
-    method), in the three shapes `_binding_writes` answers."""
+    method), in the three shapes `binding_writes` answers."""
     groups: dict[str | None, tuple[list[Any], list[Any], list[Any]]] = {}
     for method, ordinal in index.writers.get(symbol, ()):
         groups.setdefault(method, ([], [], []))[0].append((method, ordinal))

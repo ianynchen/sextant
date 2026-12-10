@@ -56,7 +56,7 @@ if TYPE_CHECKING:
 class BindingWrites:
     """Reads the writes of one binding.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -72,11 +72,11 @@ class BindingWrites:
         frames: "Frames",
         own_classes: frozenset[str] | None = None,
     ) -> tuple[Reached, ...]:
-        """The answers `_binding`'s writes give: each constant as its literal, each parameter
+        """The answers `binding`'s writes give: each constant as its literal, each parameter
         write through the writer's callers, each call-result write in the writer's frame. With
         `own_classes` (`_own_writes`), every write whose value crosses out of the writer (a
         parameter, or a value built from one: a template, a concat, a list) keeps only the
-        paths whose object can be of one of those classes (`_built_as`)."""
+        paths whose object can be of one of those classes (`built_as`)."""
         reached: list[Reached] = []
         members = 0
 
@@ -172,11 +172,11 @@ class BindingWrites:
         for writer, entry, ran, undecided in (
             (by, held, ran, undecided)
             for by, held in constants
-            # A write under a test decided false on a path gives nothing on it (`_ran`).
+            # A write under a test decided false on a path gives nothing on it (`ran`).
             for ran, undecided in self._walk.decided.ran_kept(held, by, trail, frames)
         ):
             mark = len(reached)
-            # The write under its tests, where it runs under any (`_under`).
+            # The write under its tests, where it runs under any (`trail_under`).
             here = trail_under(ran, symbol, writer, entry)
             replaced, flipped = self._replaced(
                 here, symbol, writer, entry, constants, replacing, frames
@@ -199,7 +199,7 @@ class BindingWrites:
             # it held a class constant. One unreadable write is one unreadable answer, which
             # is also what the parameter arm does with a writer it cannot follow.
             literal_kind = LITERAL_KINDS.get(str(entry.get("kind")))
-            # A write of a name that is a type (`_named_type`: an import a file binds on a
+            # A write of a name that is a type (`named_type_in`: an import a file binds on a
             # branch, `try: from a import Session as S`) is that type, the answer its read
             # would give.
             named = (
@@ -307,7 +307,7 @@ class BindingWrites:
                 return only(trail, unresolved(NON_ENUMERABLE))
             # A parameter written under a test of its own body is read where the test goes
             # that way: a test decided the other way gives nothing on its path, one not
-            # decided is named on it, as a write of a value is (`_ran`, `_under`).
+            # decided is named on it, as a write of a value is (`ran`, `trail_under`).
             under = self._index.writers_under.get((symbol, method, index))
             parameter = {"kind": "parameter", "value": index}
             for ran, undecided in (
@@ -342,7 +342,7 @@ class BindingWrites:
                 )
                 reached.extend(narrowed(found_here) if flipped else found_here)
         for method, entry in produced:
-            # The origin names the write and has no ordinal, so `_through`'s `escapes` window
+            # The origin names the write and has no ordinal, so `through`'s `escapes` window
             # is the whole of the writing method after the call: a call made on the stored
             # object anywhere there changes what every later reader of the field sees.
             for ran, undecided in self._walk.decided.ran_kept(entry, method, trail, frames):
@@ -372,7 +372,7 @@ class BindingWrites:
             # Every write is under a test decided false: nothing writes the name here.
             return only(trail, unresolved(NO_WRITER))
         if symbol in self._index.replaceable:
-            # A star import can replace the name: the mark the decide step reads (`_truth`).
+            # A star import can replace the name: the mark the decide step reads (`truth_of`).
             reached = [(path, replace(answer, replaceable=True)) for path, answer in reached]
         return self._walk.identity.distinct(reached)
 
@@ -398,7 +398,7 @@ class BindingWrites:
         The facts give a method's writes no order: the plain write is taken to come first
         (the other order is a write that never has an effect). A write under a test that
         reads the name itself (`x += [...]`) replaces nothing, a test decided false replaces
-        nothing (`_ran`), and the writes under one outer test replace the plain write only
+        nothing (`ran`), and the writes under one outer test replace the plain write only
         where the tests inside it cover both arms of one (`x = a or b`); a write under two
         tests not so covered gives no condition (not "A and B" is no list of tests)."""
         if writer is None or entry.get(GUARDS) is not None:
@@ -410,7 +410,7 @@ class BindingWrites:
         undecided: set[tuple[str, bool]] = set()
         # The writes of one outer test and arm, with the tests inside it (`a or b` is two
         # writes, each under the outer test and one test of its own): the arm writes the name
-        # where those inner tests cover both of theirs (`_covers`).
+        # where those inner tests cover both of theirs (`covers`).
         outer: dict[
             tuple[str, bool], tuple[Mapping[str, Any], list[tuple[tuple[str, bool], ...]]]
         ] = {}
@@ -456,7 +456,7 @@ class BindingWrites:
             flipped.setdefault(str(other.get("test")), set()).add(bool(other["holds"]))
             step = Step(
                 (WRITTEN_UNDER, writer, json.dumps([other], sort_keys=True)),
-                # Not `_A_WRITE`: the name is written either way (`Path.writes_under`).
+                # Not `A_WRITE`: the name is written either way (`Path.writes_under`).
                 f"{symbol}{NOT_AGAIN}",
             )
             if step not in found:

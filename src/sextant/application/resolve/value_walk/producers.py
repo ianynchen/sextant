@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 class Producers:
     """Reads the call that produced a value id.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -50,7 +50,7 @@ class Producers:
     def value(self, method: str, value: int, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
         """Where a value in `method` came from (`_produced`); for the type reader, a value the
         code reads through `await` (its producing call `awaited`, U8) is what awaiting it
-        gives (`_awaited`)."""
+        gives (`awaited`)."""
         reached = self._produced(method, value, trail, frames)
         producers = self._index.producers.get((method, value), ())
         site = (method, min(producers)) if producers else None
@@ -129,7 +129,7 @@ class Producers:
                 if merged is None:
                     continue
                 inner = frames + ((callee, (method, ordinal)),)
-                # A return under a test decided false on this path does not run (`_ran`).
+                # A return under a test decided false on this path does not run (`ran`).
                 for ran in walk.decided.ran(entry, callee, merged, inner, returned=True):
                     reached.extend(
                         walk.returns.typed_returns(
@@ -146,7 +146,7 @@ class Producers:
             # No call handed this value back. A CONSTRUCTION is still a producer — one the
             # `produced_by` edge cannot carry, because `call_sites.result` is null for an
             # initialiser — so an identity entry naming it answers here (review round 1,
-            # and `_construction` says how the site is found). Where nothing identifies the
+            # and `construction` says how the site is found). Where nothing identifies the
             # construction the answer is exactly what it was before: this branch exists to
             # reach a MEASURED claim about one producer, not to give constructed values a
             # second reading of their own.
@@ -239,7 +239,7 @@ class Producers:
                 # `external` is the right word for the replacement and not a stand-in: an
                 # identity that yields an `address` says the TEXT of this value is a vendor
                 # string rather than a destination, so what this rendering produces is a
-                # value no fact in the workspace reads — which is what `_unresolved` says.
+                # value no fact in the workspace reads — which is what `unresolved` says.
                 # The same word the no-answer case below used, now said per path.
                 walk.depends((READ_REACHED, site))
                 unreadable = unresolved(NOT_READABLE if site in self._index.reached else EXTERNAL)
@@ -279,7 +279,7 @@ class Producers:
         # a call of a class, read as its `<init>` by the projection (`effective_calls`), with
         # the `result` a JVM construction never has, holds an instance of the class it names —
         # what an `instance` entry answers for a `new`. After every identity arm, as a `new`'s
-        # symbol answer is after its identified construction (`_entry`).
+        # symbol answer is after its identified construction (`entry`).
         if (
             row is not None
             and row["name"] == INIT
@@ -372,17 +372,17 @@ class Producers:
         so its strings arrive as two positional arguments; `Subscriptions.topics("a", "b")`
         and `Arrays.asList("a", "b")` are genuine varargs and arrive as ONE `array`
         argument. Resolving every slot covers the first directly, and for the second hands
-        the single array slot to `_elements`, which has expanded an array into its elements
+        the single array slot to `elements`, which has expanded an array into its elements
         since D00. So no expander is written here, and nothing in this module learns what a
         varargs call is.
 
-        **Multiplicity and the half-read rule are `_enumerated`'s**, stated there once for
+        **Multiplicity and the half-read rule are `enumerated`'s**, stated there once for
         both aggregates that have known membership rather than twice here (§0a's disease).
         A producing call's argument list is the clearer of the two: fixed, positional and
         complete at the call site, so `List.of("orders.placed", field)` is a COMPLETE list
         of two with one unnameable member, and `orders.placed` survives.
 
-        An EMPTY argument list is `absent`, the same statement `_elements` makes for an
+        An EMPTY argument list is `absent`, the same statement `elements` makes for an
         empty array and for the same reason: "called with no values" is a fact the facts
         record, and calling it ambiguous would contradict them. This one DOES still diverge
         from the engines' reader, which never returns zero rows and answers one unresolved
@@ -454,7 +454,7 @@ class Producers:
         known. None for any other merge, and always for every other reader, whose answers are
         unchanged.
 
-        This is `_merged`'s shared-root rule one step further out: there the root is one of
+        This is `merged`'s shared-root rule one step further out: there the root is one of
         the candidates (`x` beside `f(x)`); here it is what every candidate is a call ON. A
         reader asking for the call that BUILT a value cannot be given the receiver's producer
         in its place, so the rule stays with the reader that asked for the chain.

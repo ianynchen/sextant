@@ -37,12 +37,12 @@ from sextant.application.resolve.value_walk.terms import (
 
 @dataclass(frozen=True)
 class Path:
-    """One path a read took, as the coherence rule compares paths (`_combine`) — opaque to
+    """One path a read took, as the coherence rule compares paths (`combine`) — opaque to
     a caller, which only joins two (`joined`) or reads further within one
     (`resolve_positions(..., within=...)`)."""
 
     trail: "Trail" = ()
-    # The steps written for a call the path ENTERED a helper through (`_entered`), as
+    # The steps written for a call the path ENTERED a helper through (`entered_trail`), as
     # against a caller it crossed out to. Empty for every path but `producer_paths`'.
     entered: "frozenset[Step]" = frozenset()
 
@@ -53,7 +53,7 @@ class Path:
 
     def entering(self, callee: str, caller: str, ordinal: int) -> "Path | None":
         """This path with one more choice made: that `callee` was run by the call at
-        `(caller, ordinal)` — the step a descent into that call's return writes (`_entered`).
+        `(caller, ordinal)` — the step a descent into that call's return writes (`entered_trail`).
         None where the path already chose another call of `callee`."""
         step = Step((CALLER_OF, callee), f"{caller}@{ordinal}")
         merged = combine(self.trail, (step,))
@@ -61,12 +61,12 @@ class Path:
 
     def ran_through(self) -> tuple[str, ...]:
         """The bodies this path ran through to the function it reached, where a function value
-        stood for the function its body hands the request on to (`_Walk._runs_captured`)."""
+        stood for the function its body hands the request on to (`Elements.runs_captured`)."""
         return tuple(step.label for step in self.trail if step.context[0] == RUNS_THROUGH)
 
     def passed(self) -> tuple[tuple[str, int], ...]:
         """The calls a value model states hand their argument on that this path passed through
-        to the value, `(method, ordinal)`, in the order passed (`_PASSED`): for a decorator a
+        to the value, `(method, ordinal)`, in the order passed (`PASSED`): for a decorator a
         `result_returns` call made, the call that made it."""
         return tuple(
             (str(step.context[1]), int(step.context[2]))
@@ -90,7 +90,7 @@ class Path:
         )
 
     def written_under(self) -> tuple[tuple[str, str], ...]:
-        """The writes under a test this path read a value through (`_WRITTEN_UNDER`), each as
+        """The writes under a test this path read a value through (`WRITTEN_UNDER`), each as
         `(writing method, its tests)`, the tests as `field_writes.guards` spells them; and the
         returns under tests not decided it read one through, each as `(returning method, the
         tests still open)`."""
@@ -112,7 +112,7 @@ class Path:
 
     def entered_twice(self) -> frozenset[str]:
         """The callees this path descended into the return of on two calls (`log(log(v))`).
-        `_entered` holds the first call of each (OI-537), so a value read through one of them
+        `entered_trail` holds the first call of each (OI-537), so a value read through one of them
         on this path is not read (`resolve_positions_on_paths`)."""
         seen: dict[str, set[Any]] = {}
         for step in self.trail:
@@ -125,7 +125,7 @@ class Path:
         (caller, ordinal)}`: the calling context it was read in (task 10b review, Major 1). A
         method it chose no call of is absent, as is a call the framework makes. Where the path
         reached a method both through a call and through the place that made it (a captured
-        value, `_CAPTURED`), the call is the one."""
+        value, `CAPTURED`), the call is the one."""
         chosen: dict[str, tuple[str, int]] = {}
         for step in self.trail:
             if step.context[0] != CALLER_OF or "@" not in step.label:
@@ -151,7 +151,7 @@ class Path:
         (review 2, C1): the frame its arguments are read in."""
         frames: list[list[tuple[str, int, int, tuple[tuple[str, int], ...]]]] = [[]]
         for step in self.trail:
-            # A recipe's return the container hands a parameter (`_FILLED_BY`) is a frame of
+            # A recipe's return the container hands a parameter (`FILLED_BY`) is a frame of
             # its own, as a caller's or a callee's is.
             if step.context[0] in (CALLER_OF, RETURN_OF, FILLED_BY):
                 if frames[-1]:
@@ -244,7 +244,7 @@ class Path:
         return path(self.trail)
 
     def crossed_out_of(self) -> tuple[str, ...]:
-        """The methods this path crossed out of to one of their callers (`_Walk._parameter`),
+        """The methods this path crossed out of to one of their callers (`Parameters.parameter`),
         nearest first — never a helper it descended into, whose call is written as one
         (`entered`), and never the place that made a function, for what it captured: only that
         place fills it, whoever calls the function. A reader asking whether a calling context
@@ -340,7 +340,7 @@ def entered_through(steps: Trail, method: str, ordinal: int) -> Trail:
     """`steps`, read in a body a hand-off at `(method, ordinal)` entered, with that call
     added to each stated step's frame (`Path.stated`'s `entered`), outermost last — and to
     each split's (rule 9), so two calls of one helper choose apart whether its call ran, and to
-    each gathered call's (`_GATHERED`), so its arguments are read through this call."""
+    each gathered call's (`GATHERED`), so its arguments are read through this call."""
     return tuple(
         Step((*step.context, (method, ordinal)), step.label)
         if step.context[0] in (STATED, SPLIT, GATHERED)
@@ -350,8 +350,8 @@ def entered_through(steps: Trail, method: str, ordinal: int) -> Trail:
 
 
 def gathered_steps(body: str, outcome: tuple[tuple[str, int], ...] | str) -> Trail:
-    """A `_GATHERED` step for each call `body` itself gathered on one path through it, for
-    `_entered_through` to name the call that entered `body`. A call gathered deeper already has
+    """A `GATHERED` step for each call `body` itself gathered on one path through it, for
+    `entered_through` to name the call that entered `body`. A call gathered deeper already has
     its step, written where the hand-off into that deeper body was read."""
     if isinstance(outcome, str):
         return ()
@@ -455,8 +455,8 @@ def trail_under(trail: Trail, symbol: str, writer: str | None, entry: Mapping[st
 
 def an_arm_of_a_write(trail: Trail, callee: str) -> bool:
     """Whether `trail`, inside the last return of `callee` it read, read its value through a
-    write of a name under a test (`_under`) or a plain write such a write replaces
-    (`_Walk._replaced`): the arm of a field ruling R21 names, not a value a caller chose."""
+    write of a name under a test (`trail_under`) or a plain write such a write replaces
+    (`BindingWrites._replaced`): the arm of a field ruling R21 names, not a value a caller chose."""
     for step in reversed(trail):
         if step.context[0] == RETURN_OF and step.label.startswith(f"{callee} returns "):
             return False

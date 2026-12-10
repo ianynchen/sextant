@@ -96,7 +96,7 @@ A reader tracing this module's inputs finds four, and this is why.
 `field_write`). `value_edges` carries a write from a PARAMETER; a write from a constant or a
 call's result carries its value in the fact itself and is read straight off `field_writes`
 (`ValueIndex.constants` and `.produced`), because there is no parameter for an edge to land
-on. `_binding` is the one place that follows any of them, and a binding with no reported write
+on. `binding` is the one place that follows any of them, and a binding with no reported write
 ends at `no_writer` — `NO_WRITER` below says what that does and does not mean.
 
 **It names no framework and no language.** `identified_by` (§2) is catalog data, handed in
@@ -106,7 +106,7 @@ line drawn exactly where DR-6 puts it. A caller that passes none gets the walk a
 before Task 7 — a producer whose value nothing names answers with a reason.
 
 **A second reader shares the walk, and answers the CALL instead** (2026-10-26).
-`producers_of` runs the same `_Walk` with one more stop — a producing call the caller declares
+`producers_of` runs the same `Walk` with one more stop — a producing call the caller declares
 — and names that call, because a block argument is not a value and the reader that needs one
 reads it off the call itself. The value walk declares nothing, so its answers are unchanged.
 
@@ -209,7 +209,7 @@ def resolve_site(
     walk as it was before Task 7: a producer nothing names answers with a reason.
 
     `branches` False answers a branch between literals `non_enumerable` rather than
-    `narrowed` (`_Walk.__init__` says which reader needs that).
+    `narrowed` (`Walk.__init__` says which reader needs that).
 
     Returns one `Binding` per coherent path, in a deterministic order (NFR-1): the first
     slot's paths drive the outer order, and each slot's answers arrive in the edge query's
@@ -241,7 +241,7 @@ def _read_together[T](
 ) -> T:
     """`read` on a walk, and again on a walk that reads per class of the object the fields
     one execution of a method read two or more of on its own object, where the first walk
-    found such (`_Walk._own_read`)."""
+    found such (`Objects.own_read`)."""
     walk = Walk(fold, identities, branches=branches, deps=[])
     found = read(walk)
     together = walk.objects.read_together()
@@ -394,13 +394,13 @@ def producers_of(
     context: inside a helper the walk descended into, the helper's parameter is the argument
     at the call it came through, never every caller the helper has. And a branch whose every
     candidate is a declared call on one shared receiver passes through to that receiver
-    (`_Walk._passed_through`), marked `inexact`.
+    (`Producers.passed_through`), marked `inexact`.
 
     **`past_accessors` lets an ACCESSOR on the value past the `escapes` window** (Quartz fix
     rounds 2-3, 2026-10-29), for a reader whose whole question is WHICH CALL built the
     value: `jobDetail.getJobDataMap().put(k, v)` between `build()` and `scheduleJob` writes
     into the detail through the map it handed back, and that does not change which `build()`
-    made it. `_Walk._accessor` has the rule; the value is the type hierarchy it needs
+    made it. `Windows._accessor` has the rule; the value is the type hierarchy it needs
     (`Dispatch.ancestors`). None, the default, keeps every call in the window — the right
     answer for a reader that reads the producer's ARGUMENTS as what the value holds, which a
     write through a returned view can change.
@@ -413,7 +413,7 @@ def producers_of(
     its use is not an `escapes`. The chain reader gathers each into `Producer.chain`, in
     ordinal order, after the chain of the call that produced the value, with what is called
     on its result in turn (`_Walk._configured_on`). A call after the use never joins: the
-    window `_Walk._through` reads is the same one.
+    window `Windows.through` reads is the same one.
 
     **A path that ends at a parameter names it** (Vert.x spec 2026-10-30 §3b):
     `Producer.parameter` is the `(method, index)` an `external` end reached where nothing in
@@ -479,12 +479,12 @@ def producer_paths(
 
     **A descent into a callee is written as the call that entered it.** The walk reaches
     a value a helper hands back by descending into the helper's return in the frame of the
-    call it came through (`_Walk._value`); a read that starts INSIDE that helper crosses out
-    of it through its callers (`_Walk._parameter`). The two name one choice — which call
+    call it came through (`Producers.value`); a read that starts INSIDE that helper crosses out
+    of it through its callers (`Parameters.parameter`). The two name one choice — which call
     ran the helper — so the path carries both spellings, and a later read within it
     (`resolve_positions(..., within=)`) reaching the helper's parameter agrees only with the
     call the descent came through. A path that descends into ONE helper on two different
-    calls holds the first call's crossing alone (`_entered`, OI-537), so a read within it
+    calls holds the first call's crossing alone (`entered_trail`, OI-537), so a read within it
     that crosses out of that helper is not read (`Path.entered_twice` names such helpers,
     `resolve_positions_on_paths` answers `not_readable`);
     the path records which steps were written for an entry (`Path.entered`), so a reader can
@@ -492,7 +492,7 @@ def producer_paths(
     different callers (`Path.two_calls_of_one_helper`).
 
     **`which_object` is for a reader asking "which object is this"** (Vert.x spec 2026-10-30
-    §3c), the object reader's own switch (`_Walk._objects`): a call made ON the value does not
+    §3c), the object reader's own switch (`Objects._objects`): a call made ON the value does not
     make it another object, so the `escapes` window does not apply — a router given its
     routes and then mounted is the router its producer made, routes and all. It ignores no
     call that hands back a DIFFERENT object: that object is the call's result, and a walk
@@ -515,8 +515,8 @@ def producer_paths(
     returns (`Answer.declared`). Off, the default, a declaration is never read as a value.
 
     `reads`, where handed a set, receives every part of the index the walk read that a binding
-    round can change (`_Walk._depends`), for a reader that keeps what it built on the answer.
-    `deps` is the stack of a walk this one is started inside (`_Walk._deps`): what this walk
+    round can change (`Walk.depends`), for a reader that keeps what it built on the answer.
+    `deps` is the stack of a walk this one is started inside (`Walk._deps`): what this walk
     reads, that walk's position read."""
     walk = Walk(
         index,
@@ -549,7 +549,7 @@ def producer_paths(
         entered = entered_trail(trail, index)
         found.append((producer, Path(entered, frozenset(entered) - frozenset(trail))))
     # Keyed with `made_by`, which is outside `Producer`'s equality: two paths ending at two
-    # library calls are two ends to this reader (`_Walk._distinct`).
+    # library calls are two ends to this reader (`CallIdentity.distinct`).
     return tuple({(pair, pair[0].made_by): pair for pair in found}.values())
 
 
@@ -558,7 +558,7 @@ def decorators_passed(
 ) -> tuple[tuple[str, int], ...]:
     """The stated decorators a value at `site`'s argument `slot` passed through, nearest
     first, as `(method, ordinal)` of the call that made each (design
-    2026-11-06-reading-decorators §3d): the calls `_Walk._stated_value` goes through by
+    2026-11-06-reading-decorators §3d): the calls `StatedValues.stated_value` goes through by
     `result_returns`, read by the same rule — an argument made by a `__call__` in this method
     whose receiver a `result_returns` call made, then that `__call__`'s own argument. Ends at
     the first value made any other way (the function itself, module code, a library call no
@@ -628,7 +628,7 @@ class Tests:
     def setting(self, name: str, when: str, method: str) -> bool | None:
         """Whether a test of `method` on the module name `name` (a bare field symbol: a
         setting, in the settings module of one environment) is true there, by the rule of
-        every decided test (`_Walk._decided`, rulings R2, R3 and R10 of 2026-11-25): where
+        every decided test (`Decided.decided`, rulings R2, R3 and R10 of 2026-11-25): where
         the walk gives the name exactly one written literal and nothing a deployment sets is
         in its chain (an environment read, a write a star import can replace). None where it
         is not decided, and for a name nothing writes."""
@@ -691,7 +691,7 @@ class Tests:
 
 class HandOffs:
     """What is done to a value OTHER than calls made on it (spec 2026-11-02 rules 1-3), as the
-    value walk reads it (`_Walk._handed_events`), for a reader that walks the calls made on it
+    value walk reads it (`Windows.handed_events`), for a reader that walks the calls made on it
     itself: the forward chain walk (`shapes.chains`, review 3 re-review 2, C-2). One rule, not a
     second copy: a hand-off into a body this workspace read is that body's window over its
     parameter, by rule 9 there; one into code we do not have, or a call that reaches the value

@@ -255,7 +255,7 @@ def stated_hands(
 
 @dataclass
 class Shapes:
-    """What `_record_hand_offs` gathers from the projected rows, one pass, for `ValueIndex`."""
+    """What `record_hand_offs` gathers from the projected rows, one pass, for `ValueIndex`."""
 
     handed: dict[tuple[str, int], list[tuple[int, int]]] = dataclass_field(default_factory=dict)
     handed_parameters: dict[tuple[str, int], list[tuple[int, int]]] = dataclass_field(

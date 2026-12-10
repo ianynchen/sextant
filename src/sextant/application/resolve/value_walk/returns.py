@@ -61,7 +61,7 @@ if TYPE_CHECKING:
 class Returns:
     """Reads what a called body returns.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -103,7 +103,7 @@ class Returns:
         answer is that method's returns, read in its frame, on the receiver's own path — so
         a helper called with a `Session` on one path and a `Client` on another returns what
         `Session`'s method returns on the first and `Client`'s on the second, never both on
-        either (ruling M-1). The step written is a return crossing's, as `_value` writes for
+        either (ruling M-1). The step written is a return crossing's, as `value` writes for
         a call `return_flows` names. A receiver path naming no type answers its own reason;
         a type whose method has no body read here answers `external` where the lookup left
         the scanned code, and `not_readable` where it did not."""
@@ -251,14 +251,14 @@ class Returns:
         arguments: tuple[str, ...] = (),
     ) -> tuple[Reached, ...]:
         """For the type reader, each return path of `callee` the body answers with no type
-        answered instead with the type the method declares (`_declared_answers`), an
+        answered instead with the type the method declares (`declared_answers`), an
         `external` path too (ruled 2026-12-02: a written return is the result's type): the
         body's own answer stays wherever it names a type, a function or `None`. Every other reader
         gets `reached` as it is. A call that names the method takes its declaration; so does a
         `__call__` that reaches the function's body through a value (`through_value`, A4: the
         value called is that `def`'s function, ruling R29): a wrapper a decorator made is the
         wrapper's `def`, whose own written return applies. `arguments` are the receiver's type
-        arguments (A12, `_mapped`)."""
+        arguments (A12, `mapped`)."""
         if not self._walk.declared_types:
             return reached
         row = self._index.sites.get(site)
@@ -328,13 +328,13 @@ class Returns:
     ) -> tuple[Answer, ...]:
         """The types a call's result is DECLARED to be, for the type reader: what `body`
         (the method a return path came from, `callee` with its coordinates) declares, its
-        own type variables filled by the call's arguments (`_solved`), else what the method
+        own type variables filled by the call's arguments (`solved`), else what the method
         the call names on `owner` declares (its lookup order's first declaration). One answer
         per class of a written union; none where the type names no class: `Any`, the root
         type, `None`, a type variable left unfilled, a type the file did not name. The class's
-        own type variables are filled by the receiver's type `arguments` (A12, `_mapped`); a
+        own type variables are filled by the receiver's type `arguments` (A12, `mapped`); a
         library method written as overloads that return different types takes the one the
-        call's arguments choose (`_overload`)."""
+        call's arguments choose (`overload`)."""
         dispatch = self._index.dispatch
         if not self._walk.declared_types or dispatch is None:
             return ()
@@ -371,7 +371,7 @@ class Returns:
         ):
             # `async for` awaits what `__anext__` returns: the element is the awaited type,
             # as the scanner reads the step (`calls._await_type`); `await` gives what
-            # `__await__`'s generator returns, its last argument (U8, `_awaited`).
+            # `__await__`'s generator returns, its last argument (U8, `awaited`).
             written = held[-1]
         decorated = f"{owner_of(body)}{name}."
         if decorated in self._index.static_fields and not self._keeps_type(decorated):

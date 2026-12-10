@@ -80,9 +80,9 @@ def decided_on_itself(
 ) -> bool | None:
     """Whether the tests among `guards` on `value` itself hold where the walk gave `value`
     the one answer `answer` on `path` (read on from `trail`), by the rule of every decided
-    test (`_truth`, ruling R2): False where one is decided against, True where every one is
+    test (`truth_of`, ruling R2): False where one is decided against, True where every one is
     decided for, None where one is not decided. A member of a list is not the list, and an
-    empty list a parameter holds can be filled (`_Walk._decided` states both)."""
+    empty list a parameter holds can be filled (`Decided.decided` states both)."""
     tests = [guard for guard, on in zip(guards, tests_on_itself(guards, value)) if on]
     truth = (
         None
@@ -130,7 +130,7 @@ def taken(
 
 def others(guards: object, value: Mapping[str, Any], kept: tuple[int, ...]) -> tuple[int, ...]:
     # The tests not decided on a path but those on the written value itself, which
-    # `_taken` decides (or marks) on each answer.
+    # `taken` decides (or marks) on each answer.
     if guards is None or not kept:
         return kept
     on = tests_on_itself(guards_of(str(guards)), value)

@@ -18,7 +18,7 @@ NON_ENUMERABLE = "non_enumerable"
 ESCAPES = "escapes"
 # **What this means TODAY, said where the reason is defined.** §1d reads "a binding nothing
 # in this module writes", and the facts now report a write from a parameter, a constant or a
-# call's result (`_binding` has the history). A write of any other shape — a value built with
+# call's result (`binding` has the history). A write of any other shape — a value built with
 # `new`, one parked in a local first, a container's reflective injection — is still not
 # reported, so the answer is *no reported write was found to follow* — NOT *this binding is
 # never written*. A reader acting on it is reading the fact's reach, not a property of the code.
@@ -41,7 +41,7 @@ RECEIVER = "receiver"
 
 # A class body's own method (D00 §5a): a write it makes puts the value on the class.
 CLASS_BODY = "<clinit>("
-# How many decorators deep `_Walk._wrapped_return` looks for the function a decorator wraps.
+# How many decorators deep `bindings._wrapped_return` looks for the function a decorator wraps.
 WRAPPING_DEPTH = 4
 # The name the facts give a call of a value (`f(x)` on a value `f`, D00 §5).
 CALL = "__call__"
@@ -78,8 +78,8 @@ SLOT = "slot"
 VALUE = "value"
 PARAMETER = "parameter"
 BINDING = "binding"
-# The mark a `_BINDING` position carries where the field is read on an object from outside
-# (`_Walk._unseen_object`): a position of its own, so its answer is never shared with the
+# The mark a `BINDING` position carries where the field is read on an object from outside
+# (`Objects.unseen_object`): a position of its own, so its answer is never shared with the
 # same field's ordinary read.
 UNSEEN = "unseen"
 # Contexts a path records a CHOICE for. Two slots of one site may disagree about nothing:
@@ -87,17 +87,17 @@ UNSEEN = "unseen"
 # read the same value, they read the same return of the same callee. Different contexts
 # are independent, and combining them is not a fabrication but the code's own product.
 CALLER_OF = "caller-of"
-# The third part of a `_CALLER_OF` context for a crossing out of a function to the place
+# The third part of a `CALLER_OF` context for a crossing out of a function to the place
 # that made it, for what it captured: that place fills the captured value whichever call
 # runs the body, so it is a choice of its own beside the call's.
 CAPTURED = "captured"
 RETURN_OF = "return-of"
 TUPLE = "builtins/tuple#"
 # A function value stood for the function its body hands the request on to
-# (`_Walk._runs_captured`): the label is the body the call runs through.
+# (`Elements.runs_captured`): the label is the body the call runs through.
 RUNS_THROUGH = "runs-through"
 # A call a value model states hands its argument or receiver on (`returns`, `returns_receiver`,
-# `result_calls`, a decorator made by a `result_returns` call), passed on the way to the value (`_Walk._stated_value`):
+# `result_calls`, a decorator made by a `result_returns` call), passed on the way to the value (`StatedValues.stated_value`):
 # the context names the call that STATES it, so a reader of what that call states (the methods
 # a `require_POST` allows) reads the calls of this path (`Path.passed`).
 PASSED = "passed"
@@ -111,21 +111,21 @@ FILLED_BY = "filled-by"
 # (`Path.crossed_out_of` leaves it out).
 FRAMEWORK_CALL = "<framework>@-1"
 # What a recipe body hands back, its own position, so it is read once per body however many
-# parameters it fills (`_Walk._recipe_runs`).
+# parameters it fills (`Parameters._recipe_runs`).
 RECIPE_RUN = "recipe-run"
-# What the framework's call hands one parameter (`_Walk._recipe_paths`), its own position read
+# What the framework's call hands one parameter (`Parameters.recipe_paths`), its own position read
 # with no frame: the framework runs the recipe as an execution of its own, so no call the walk
 # descended through is on its stack, and the answer is one for every frame stack that reaches
 # the parameter.
 RECIPE_PATHS = "recipe-paths"
 # The parts of the index a binding round changes (`receiver_binding._with_new_callers`), as a
-# walk records reading them (`_Walk._depends`, `suffixes_kept`): a method's callers, a site's
+# walk records reading them (`Walk.depends`, `suffixes_kept`): a method's callers, a site's
 # callees, whether a site reached a body, a writer's calls.
 READ_CALLERS = "callers"
 READ_CALLEES = "callees"
 READ_REACHED = "reached"
 READ_CALLED_AT = "called_at"
-# A field read through a getter on one object (ruling 1, `_Walk._object_writes`): WHICH
+# A field read through a getter on one object (ruling 1, `Objects.object_writes`): WHICH
 # construction the read's receiver is, and WHICH write of the field the read takes. Both are
 # keyed on the receiver as the reading method holds it, never on the field's class: two
 # reads on one receiver are one object and read one write, and two receivers are free to be
@@ -136,14 +136,14 @@ ELEMENT_OF = "element-of"
 # A write of a binding the path read its value from, where that write runs under tests of its
 # own body (D00 §5 `field_write.guards`, ruling R1 of 2026-11-25): one context per writing
 # method and test set, so two paths through one such write agree and two writes never
-# conflict (`Path.written_under`). `_GUARDS` is the key the index keeps those tests under, on
+# conflict (`Path.written_under`). `GUARDS` is the key the index keeps those tests under, on
 # the written entry.
 WRITTEN_UNDER = "written-under"
 # The label of such a step for a write, by which `Path.writes_under` tells it from a return.
 A_WRITE = " written under a test"
-# The label of the step `_Walk._replaced` names for a plain write a write under a test replaces.
+# The label of the step `BindingWrites._replaced` names for a plain write a write under a test replaces.
 NOT_AGAIN = " not written again under a test"
-# What a test read, as the origin of that read (`_Walk._decided`): no place in control flow,
+# What a test read, as the origin of that read (`Decided.decided`): no place in control flow,
 # so the `escapes` window of the value is the rest of the testing method.
 TEST_OF = "test-of"
 # What of its one value makes a test true (D00 §5 `guards[].when`), over what the value is:
@@ -154,9 +154,9 @@ WHEN: Mapping[str, Callable[[bool, bool], bool]] = {
     "null": lambda true, null: null,
     "not_null": lambda true, null: not null,
 }
-# Which candidate of a merge with no root a path took (ruling 7, `_Walk._branched`).
+# Which candidate of a merge with no root a path took (ruling 7, `Merges._branched`).
 BRANCH_OF = "branch-of"
-# Which body a hand-off with several callees ran (spec 2026-11-02 rule 1, `_Walk._handed_to`):
+# Which body a hand-off with several callees ran (spec 2026-11-02 rule 1, `Windows._handed_to`):
 # one path per callee, never one answer for all of them.
 HANDED_TO = "handed-to"
 # A hand-off to a call a catalog STATES the effect of (spec 2026-11-02 rule 7,
@@ -164,14 +164,14 @@ HANDED_TO = "handed-to"
 # the part the call binds finds the call (`Path.stated`).
 STATED = "stated"
 # A configuring call gathered INSIDE a body a hand-off entered (spec 2026-11-02 rule 1;
-# item 1's review, concern 6): `(_GATHERED, method, ordinal, *entered)`, the calls that entered
-# that body innermost first, as `_STATED` carries them. A reader of the call's own arguments
+# item 1's review, concern 6): `(GATHERED, method, ordinal, *entered)`, the calls that entered
+# that body innermost first, as `STATED` carries them. A reader of the call's own arguments
 # reads a parameter of that body at the call that entered it on THIS path
 # (`Path.entered_into`, `entered_position`), never across every caller of the body.
 GATHERED = "gathered"
 # Whether a call that is NOT on every path to the use ran on this path (spec 2026-11-02 rule
 # 9, `Flow.paths`): one path where it ran, one where it did not, recorded as a choice so two
-# reads on one path agree on it. The context is `(_SPLIT, method, ordinal, counts)`: whether
+# reads on one path agree on it. The context is `(SPLIT, method, ordinal, counts)`: whether
 # the split counts for the reader's row is decided where the split is made, from what the
 # call sets (`_counted`), and travels with it.
 SPLIT = "split"
@@ -194,7 +194,7 @@ PATH_CAP = 256
 # The types nothing can change through a reference to them (spec 2026-11-02 rule 3): the
 # primitives, `String` and the boxed primitives, as a descriptor spells a type. A property of
 # the TYPE, never of a method: read off the site's own descriptor for the parameter a value is
-# handed to, and off the facts for the VALUE's own type (fix round 1, M1 — `_Walk._type_of`).
+# handed to, and off the facts for the VALUE's own type (fix round 1, M1 — `windows._type_of`).
 # Python's own (ruled 2026-11-26): `str`, `bytes` and the numbers, as `slot_of_type` spells
 # the type a parameter is written with (`key: str`).
 UNCHANGEABLE = frozenset(
@@ -272,7 +272,7 @@ ALL_STRINGS = "all_strings"
 FROM_RECEIVER = "from_receiver"
 
 # The marker `MethodFlow.concatTemplate` writes for a runtime operand it could not fold —
-# one per `\u0001` in the bootstrap's recipe. Spelled once here because `_joined` both
+# one per `\u0001` in the bootstrap's recipe. Spelled once here because `joined` both
 # COUNTS them (to check the template against the operand list) and SPLITS on them.
 HOLE = "{}"
 
@@ -327,7 +327,7 @@ class Producer:
     # follow to another declared call.
     chain: tuple[tuple[str, int], ...] = ()
     rooted: bool = False
-    # A branch was passed through on the way (`_Walk._passed_through`): the chain is the
+    # A branch was passed through on the way (`Producers.passed_through`): the chain is the
     # shared receiver's, and which of the branch's own calls ran is not known.
     inexact: bool = False
     # The parameter a path ENDED at, `(method symbol, parameter index)`: one nothing in the
@@ -354,12 +354,12 @@ CALLABLES = frozenset({"typing/Callable#", "collections/abc/Callable#"})
 
 
 Position = tuple[Any, ...]
-# One path through the `escapes` window (`_Walk._window`): the choices it made at hand-offs
+# One path through the `escapes` window (`Windows.window`): the choices it made at hand-offs
 # with several callees, and either the configuring calls it gathered — `(method, ordinal)`, in
 # the order they run — or the reason it ended (`escapes`, `cycle`).
 Window = tuple[Trail, tuple[tuple[str, int], ...] | str]
-# One thing done to a value in a window (`_Walk._events`, `Flow.paths`): its ordinal, the paths
-# it takes (`_Window`s), and the configuring call whose result it is made on, None for one made
+# One thing done to a value in a window (`Windows._events`, `Flow.paths`): its ordinal, the paths
+# it takes (`Window`s), and the configuring call whose result it is made on, None for one made
 # on the value itself.
 Event = tuple[int, tuple[Window, ...], int | None]
 
@@ -386,16 +386,16 @@ RECIPE_READER = "values:recipe"
 # twice on one path, and the innermost is the one that answers.
 Frames = tuple[tuple[str, tuple[str, int]], ...]
 
-# One end of an object read (`_Walk._objects`): the construction the receiver is, or None
+# One end of an object read (`Objects._objects`): the construction the receiver is, or None
 # where the path ends anywhere else; the path as the walk took it; the same path as
-# `producer_paths` writes it (`_entered`), which is what two object reads compare; and
+# `producer_paths` writes it (`entered_trail`), which is what two object reads compare; and
 # whether the path ends at a construction of a subtype of the field's type built here
 # (`built` is None there: the object is not one of the type's own constructions).
 End = tuple[tuple[str, int] | None, Trail, Trail, bool]
-# One call of a method writing a field (`_Walk._setter_calls_of`): the writing method, the
+# One call of a method writing a field (`Objects._setter_calls_of`): the writing method, the
 # call site, and the objects the call was made on.
 SetterCall = tuple[str, tuple[str, int], tuple[End, ...]]
-# One method's writes of one field, in the three shapes `_Walk._binding_writes` answers.
+# One method's writes of one field, in the three shapes `BindingWrites.binding_writes` answers.
 Writes = tuple[
     tuple[tuple[str, int], ...],
     tuple[tuple[str | None, Mapping[str, Any]], ...],
@@ -403,7 +403,7 @@ Writes = tuple[
 ]
 
 
-# What an object walk read of its asker's frames (`_Walk._reads`): the frame of a method, the
+# What an object walk read of its asker's frames (`Objects.reads`): the frame of a method, the
 # innermost frame, or the frames whole.
 FRAME = "frame"
 LAST = "last"

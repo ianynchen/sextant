@@ -73,8 +73,8 @@ def _read_recipe(
     deps: list[set[Any]],
     asker: "Walk | None",
 ) -> tuple[tuple["Reached", ...], bool]:
-    """`_recipe_values`' reading, worked out once per call and parameter. A reading the work
-    budget or the depth cap cut is kept by no one, and the asker is told of the cut (`_cuts`)."""
+    """`recipe_values_for`' reading, worked out once per call and parameter. A reading the work
+    budget or the depth cap cut is kept by no one, and the asker is told of the cut (`cuts`)."""
     reference = index.recipes.calls.get((str(site.get("owner")), str(site["name"])))
     slot = argument_slot(site["arguments"] or [], reference)
     found: list[Reached] = []

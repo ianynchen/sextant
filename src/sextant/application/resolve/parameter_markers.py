@@ -22,7 +22,7 @@ as is a helper that returns the call and each branch of a conditional. No other 
   its metadata come first.
 
 A path that ends anywhere else — a literal, a value the walk cannot read — gives no marker, and
-its reason stays the walk's (`values._REASONS`).
+its reason stays the walk's (`terms.REASONS`).
 
 **Built once per `ValueIndex` (R14)**, and kept on it, as `suffixes` is: `producer_paths`
 reads `call_edges` and `value_edges`, which are derived, so `Workspace.once` cannot hold it,
@@ -77,7 +77,7 @@ def parameter_markers(index: ValueIndex) -> Mapping[tuple[str, int], tuple[Marke
         return cast(Mapping[tuple[str, int], tuple[Marker, ...]], index.markers[0])
     found: dict[tuple[str, int], tuple[Marker, ...]] = {}
     # Held while the pass runs: its own walks reach parameters, and a parameter reads its
-    # recipe from here (`values._Walk._recipe_paths`, `building`). Those walks stop at a call,
+    # recipe from here (`Parameters.recipe_paths`, `building`). Those walks stop at a call,
     # so what a recipe hands a parameter is no part of where they end; they read none.
     index.markers.append(_BUILDING)
     stops = _constructions(index)

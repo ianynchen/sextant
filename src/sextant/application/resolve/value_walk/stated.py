@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 class StatedValues:
     """Reads the value a catalog states for a call.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -188,7 +188,7 @@ class StatedValues:
         frames: "Frames",
     ) -> tuple[Reached, ...]:
         """The expression of the key argument `stated[0]` names, or `non_enumerable` (see
-        `_environment_read`), a literal default at `stated[1]` rendered into it."""
+        `environment_read`), a literal default at `stated[1]` rendered into it."""
         arguments = row["arguments"] or []
         slot = argument_slot(arguments, stated[0])
         if slot is None or slot == UNPACKED_SLOT:

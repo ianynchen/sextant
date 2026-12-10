@@ -87,7 +87,7 @@ from sextant.ingress.extract.python.typing_rules import (
 
 _SETTER_SUFFIX = "="
 
-# Two words of the general reason list (`application/resolve/values.py` `_REASONS`).
+# Two words of the general reason list (`application/resolve/value_walk/terms.py` `REASONS`).
 # An ingress module cannot import that layer, so they are spelled here; a test holds
 # them to the list.
 _NOT_READABLE = "not_readable"

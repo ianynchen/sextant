@@ -60,7 +60,7 @@ from sextant.domain.symbols import (
     owner_of,
 )
 
-# The most position and window computes one root resolve (`_Walk.at`) makes. A
+# The most position and window computes one root resolve (`Walk.at`) makes. A
 # strongly-connected region of values has exponentially many distinct per-path answers, so no
 # reuse bounds it (R39 amendment); nor does any bound the windows above a depth cut, which are
 # not kept (R26). Past the budget every further compute answers `non_enumerable`, stated, never
@@ -74,8 +74,8 @@ WALK_BUDGET = 25_000
 # The most levels one resolve works out inside one another: positions, and the bodies a value is
 # handed to whose windows are being read (`_window_entered`, R24). The real limit is Python's
 # recursion limit (about 1000 frames): a position costs about 8 frames, and so does a window
-# level (`_entered_window`, `Kept.get`, `_window_entered`, `_window`, `_events`,
-# `_handed_events`, `_handed_to`, `_window_at`), so 80 levels keep about 640 and leave room for
+# level (`entered_window`, `Kept.get`, `_window_entered`, `window`, `_events`,
+# `handed_events`, `_handed_to`, `_window_at`), so 80 levels keep about 640 and leave room for
 # the callers. A chain longer than the stack was `RecursionError`, failing the whole module
 # (Home Assistant's `template`; then 62 positions with 66 window levels beside them, 982 frames,
 # when the window levels were not counted). Past it the position or window answers
@@ -90,7 +90,7 @@ def _used_at(origin: Position) -> int | None:
     A slot of a call site is a position in control flow (`ordinal`). A method's RETURN is
     not: `method_returns.ordinal` numbers the return instructions, not the call sites, so
     nothing there says which calls in that method ran before the `return`. `None` is that
-    answer, and `_through` reads it as the whole tail of the method (T-6)."""
+    answer, and `through` reads it as the whole tail of the method (T-6)."""
     return origin[2] if origin[0] == SLOT else None
 
 
@@ -129,7 +129,7 @@ class Walk:
             index.suffixes if shared is not None else Kept()
         )
         # What the positions being worked out read that a binding round can change, innermost
-        # last (`_depends`): each finished position hands its reads to the one that asked. A
+        # last (`depends`): each finished position hands its reads to the one that asked. A
         # walk started inside another walk is handed that walk's own stack, so whatever it reads
         # is read by the position that started it: required, so no walk can lose its reads. An
         # answer kept for another asker is kept with its reads, and hands them on (`Kept`).
@@ -156,7 +156,7 @@ class Walk:
         self.branches = branches
         self.identities = tuple(identities)
         # The producer reader's stop set (`producers_of`). Empty for the value walk, which is
-        # what keeps its answers exactly what they were: `_declared_producer` matches nothing.
+        # what keeps its answers exactly what they were: `declared_producer` matches nothing.
         self.declared = frozenset(declared)
         # The chain reader (`producers_of(..., along_receivers=True)`): a declared call is
         # followed on through its receiver rather than ending the path.
@@ -173,12 +173,12 @@ class Walk:
         # rather than cross to their callers. Empty for every other reader.
         self.stop_at_parameters_of = frozenset(stop_at_parameters_of)
         # The producer reader (`producers_of`, `producer_paths`): two ends that differ only in
-        # the parameter an `external` answer ended at are two ends (`_distinct`). False for
+        # the parameter an `external` answer ended at are two ends (`distinct`). False for
         # every other reader, whose answers stay exactly what they were.
         self.parameters_apart = parameters_apart
         # Which splits count for the reader's row (`counts_split`); None, every one.
         self.counting = counting
-        # The object reader (`_Walk._objects`): which construction a receiver IS. No call made
+        # The object reader (`Objects._objects`): which construction a receiver IS. No call made
         # on an object changes which `new` built it, so the `escapes` window does not apply.
         self.which_object = which_object
         self._memo: Kept[tuple[Position, Trail], tuple[Reached, ...]] = Kept()
@@ -204,7 +204,7 @@ class Walk:
         # The entered windows the current path is inside (`_window_entered`): each is a level
         # of the stack as a position is, so `DEPTH_CAP` counts both (R24).
         self._window_levels = 0
-        # What a body does to the parameter a value was handed to (`_entered_window`), per
+        # What a body does to the parameter a value was handed to (`entered_window`), per
         # `(callee, parameter)`: entering one again while it is read is `cycle`. An answer
         # holding a `cycle` is not kept, for `_open`'s reason above.
         self._windows: Kept[tuple[str, int], tuple[Window, ...]] = Kept()
@@ -312,7 +312,7 @@ class Walk:
             self._deps[-1].add(read)
 
     def depended(self, site: tuple[str, int]) -> tuple[str, ...]:
-        """`site`'s callees, the read recorded (`_depends`)."""
+        """`site`'s callees, the read recorded (`depends`)."""
         self.depends((READ_CALLEES, site))
         return tuple(self._index.callees.get(site, ()))
 
@@ -371,9 +371,9 @@ class Walk:
             return self.parameters.recipe_returns(position[1], trail, frames)
         if kind == RECIPE_PATHS:
             return self.parameters.recipe_paths(position[1], position[2], trail, frames)
-        # `(_BINDING, symbol)` — the symbol the `field` argument carried, which the sixth
-        # edge is keyed on — marked `_UNSEEN`, or carrying the getter site the read was made
-        # through (`_Walk._object_site`).
+        # `(BINDING, symbol)` — the symbol the `field` argument carried, which the sixth
+        # edge is keyed on — marked `UNSEEN`, or carrying the getter site the read was made
+        # through (`Objects.object_site`).
         mark = position[2] if len(position) > 2 else None
         return self.bindings.binding(
             position[1],
@@ -466,7 +466,7 @@ class Walk:
             # the concat site's own call-site fact, reached by `source` -> `result`."
             #
             # §8.2 is untouched: a `${...}` operand answers `expression`, not `literal`.
-            # `_joined` may print its text into a hole, and then marks the result
+            # `joined` may print its text into a hole, and then marks the result
             # `expression` (never `literal`), so no deployment hole is ever filled in.
             template = argument.get("value")
             if not isinstance(template, str):
@@ -480,13 +480,13 @@ class Walk:
             # order is the whole of the fix** (review round 1, 2026-09-23). An `instance`
             # entry carries both a `symbol` (the concrete type a `NEW` built) and a
             # `source` (the constructed value). Answering the symbol first meant a
-            # constructed value never reached `_value`, where the identity arm lives — so
+            # constructed value never reached `value`, where the identity arm lives — so
             # **no entry naming an initialiser could ever fire**: a value BUILT from an
             # address answered with the symbol of the type it was built from, while the same
             # address handed to that type's static factory answered with the address.
             # ELEVEN of the twenty-five shipped entries name an initialiser and FOUR of
             # those are reachable here at all — the other seven carry a `role` or a
-            # rule-valued `arg`, which `_identified` passes over for its own reasons.
+            # rule-valued `arg`, which `identified` passes over for its own reasons.
             #
             # **Why this does not break what T-3's symbol answer is for.** That ruling
             # exists so a consumer is never handed a symbol dressed as a string, and that
@@ -506,7 +506,7 @@ class Walk:
             # The consumers that want the TYPE out of such a slot — a handler's
             # implementing class, a payload's declared type — read types nobody has
             # declared an identity for, and a roled entry (`HttpEntity#<init>`,
-            # `ProducerRecord#<init>`) is passed over by `_identified` in any case.
+            # `ProducerRecord#<init>`) is passed over by `identified` in any case.
             built = self.windows.identified_construction(argument, method)
             if built is not None:
                 return self.windows.through(method, built, _used_at(origin), trail, frames)
@@ -536,7 +536,7 @@ class Walk:
             read = bare_descriptor(str(symbol))
             if owner_of(read) in self._index.key_reads:
                 return only(trail, Answer(kind=EXPRESSION, value="${" + member_name(read) + "}"))
-            # The unseen-object rule (`_binding`, OI-222) is decided HERE, where the reading
+            # The unseen-object rule (`binding`, OI-222) is decided HERE, where the reading
             # method is known, and marks the position only when it applies: every other read
             # keeps the one position a binding has always had, so memo and cycle detection
             # are unchanged wherever the rule does not fire.
@@ -601,7 +601,7 @@ class Walk:
         )
 
     def _window_entered(self, callee: str, parameter: int) -> tuple[tuple[Window, ...], bool]:
-        """`_entered_window`'s reading of `callee`, kept where it holds no `cycle` and nothing
+        """`entered_window`'s reading of `callee`, kept where it holds no `cycle` and nothing
         below it was cut. Past `DEPTH_CAP` or `WALK_BUDGET` the window is one path ending
         `non_enumerable`, as a position past them is (R24, R26)."""
         self.computes += 1

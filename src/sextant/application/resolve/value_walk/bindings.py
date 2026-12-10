@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 class Bindings:
     """Reads a name or attribute binding.
 
-    One per walk: it reaches every other position through the `_Walk` it holds."""
+    One per walk: it reaches every other position through the `Walk` it holds."""
 
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
@@ -68,7 +68,7 @@ class Bindings:
 
         **THE SIXTH EDGE, as of 2026-10-18.** Each `written_by` entry says which method
         wrote this binding and from which of its parameters, and the answer is that
-        parameter resolved in the writing method — `_parameter`'s own crossing, so nothing
+        parameter resolved in the writing method — `parameter`'s own crossing, so nothing
         new follows the edge. What this method adds is one hop, not a mechanism.
 
         **Several writers are several answers**, and spec 2026-10-18 §4 rules that this is
@@ -89,7 +89,7 @@ class Bindings:
         2026-10-26). A file-level `val client = HttpClient(CIO) { … }` compiles to
         `invokestatic; putstatic` in `<clinit>`, and the fact carries the value as the
         argument entry a call result already is — `unresolved` with its `source` — so the
-        answer is that entry resolved in `<clinit>`'s frame by the same `_entry` a call
+        answer is that entry resolved in `<clinit>`'s frame by the same `entry` a call
         argument there would get: through an in-module callee's returns, an identity entry,
         or `external` for a factory nobody scanned. A STATIC field needs nothing extra: its
         read and its `putstatic` carry the same symbol, and no receiver is compared for any
@@ -161,7 +161,7 @@ class Bindings:
         if declared:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
-            # fills the type arguments a written value leaves open (`_narrower`: `XS: list[A]
+            # fills the type arguments a written value leaves open (`narrower_classes`: `XS: list[A]
             # = [A(), B()]` is a `list[A]`). Not a narrower class: the declarations are those
             # of the whole namespace, and a subclass's (`processor: GoveeProcessor`) is no
             # type of the base class's objects.
@@ -231,9 +231,9 @@ class Bindings:
         another, no field of it is declared, or one declaration names no class (`Any`, a
         type variable, a type the file did not name): the list would not be closed.
         `on_instance`: a method writes the attribute, so the object an instance holds is read
-        as itself (`_class_body_only`, review R2-2) and only a class known to define `__get__`
-        (`_descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
-        else every class is held to `_plain_attribute`."""
+        as itself (`class_body_only`, review R2-2) and only a class known to define `__get__`
+        (`descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
+        else every class is held to `plain_attribute`."""
         if not self._walk.declared_types or not self._index.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
@@ -242,7 +242,7 @@ class Bindings:
             written = self._index.declared_fields.get(one)
             if written is None or member_name(one) in declared_names.get(owner_of(one) or "", ()):
                 # A decorated name's type (`f = dec(f)`, U4) answers its call
-                # (`_declared_answers`), not a read of it: a `@property` reads its getter.
+                # (`declared_answers`), not a read of it: a `@property` reads its getter.
                 continue
             members = declared_classes_of(self._index, written)
             # A class object read off an attribute is the class: its own `__get__` runs only
@@ -276,7 +276,7 @@ class Bindings:
         read_on: tuple[str, int] | None,
         own: frozenset[str] | None = None,
     ) -> tuple[Reached, ...]:
-        """The answers one written binding of `_binding`'s read gives."""
+        """The answers one written binding of `binding`'s read gives."""
         if unseen:
             return self.from_outside(symbol, trail, frames)
         if read_on is not None:
@@ -298,7 +298,7 @@ class Bindings:
         self, symbol: str, own: frozenset[str], trail: Trail, frames: "Frames"
     ) -> tuple[Reached, ...]:
         """The writes of `symbol` made on an object of one of the classes `own`, the read's
-        own object (`_own_object`; rule 6, "a field is read per object"): a write in a method
+        own object (`own_object`; rule 6, "a field is read per object"): a write in a method
         of a class none of whose objects is one of them is another object's, and so is a
         constructor parameter's value at a construction of another class. Where the walk
         cannot tell (a write no method makes, a call on another object), the write stays. A
@@ -333,8 +333,8 @@ class Bindings:
         dropped writes are proof the value can be something else: an entity's field default
         read off a database row is a default, never the row's value.
 
-        Read for an object every path to which is from outside (`_binding`'s `unseen`), and
-        for each such path to an object that other paths place (`_object_writes`).
+        Read for an object every path to which is from outside (`binding`'s `unseen`), and
+        for each such path to an object that other paths place (`object_writes`).
 
         For the type reader, a dropped parameter write answers the classes its parameter is
         written to hold, `declared` (A8; the written type is the type, ruled 2026-12-02): a
