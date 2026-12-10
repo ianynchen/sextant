@@ -5,7 +5,8 @@ from dataclasses import replace
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
-from sextant.ingress.extract.python.calls import INIT, own_return_type
+from sextant.ingress.extract.python.body_reader import own_return_type
+from sextant.ingress.extract.python.calls import INIT
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
     Target,
@@ -98,7 +99,7 @@ def declared_types(
 ) -> tuple[dict[str, TypeRef], dict[str, TypeRef]]:
     """The return type each module-level function and each method of a class of this
     file declares, read where its annotation is read (`_function`), by bare descriptor:
-    what a call of it declares it gives (`calls.own_return_type`). A name defined twice
+    what a call of it declares it gives (`body_reader.own_return_type`). A name defined twice
     keeps one only where every definition declares the same; a decorated one has none.
     Beside them, the type each class body declares for an attribute (`client:
     HttpClient`, PEP 526), by field symbol, read the same way. In a library file, a

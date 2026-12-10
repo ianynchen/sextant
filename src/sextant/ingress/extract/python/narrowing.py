@@ -1,4 +1,4 @@
-"""The narrowing `calls.py` reads off a test (U6, U7, R33): the type an `isinstance` test or
+"""The narrowing `body_reader.py` reads off a test (U6, U7, R33): the type an `isinstance` test or
 an exact-type test (`type(x) is C`) gives a local or an attribute of the receiver in each
 branch, by elimination in the other, inside an `and`, and where the branches join."""
 

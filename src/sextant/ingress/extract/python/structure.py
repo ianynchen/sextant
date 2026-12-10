@@ -16,7 +16,7 @@
   `@router.get("/x")` on `def f` is the call `router.get("/x")`, then the call of its
   result with `f` as a function reference (`lambda`) argument.
 
-The calls, values, returns and field writes of every body are read by `calls.py`; the
+The calls, values, returns and field writes of every body are read by `body_reader.py`; the
 control-flow fields are read by a later part of this scanner.
 """
 
@@ -36,15 +36,12 @@ from sextant.domain.facts import (
     TypeRef,
 )
 from sextant.domain.symbols import PY_SIGNATURE, TYPE_OF_TYPE, method_descriptor, names_a_type
-from sextant.ingress.extract.python.calls import (
-    CLINIT,
-    INIT,
+from sextant.ingress.extract.python.body_reader import (
     BodyReader,
-    FileContext,
-    ParameterValues,
     dict_construction,
     own_return_type,
 )
+from sextant.ingress.extract.python.calls import CLINIT, INIT, FileContext, ParameterValues
 from sextant.ingress.extract.python.class_heads import (
     class_kind,
     class_shapes,

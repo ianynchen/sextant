@@ -42,7 +42,7 @@ or downloaded: a library file is parsed with `ast`, as a module file is.
 - **Callables (design 2026-11-06-reading-decorators §3b):** a return written
   `Callable[[P, ...], R]` is a callable whose call gives `R` (a decorator factory's
   result: `click.group()` returns `Callable[[F], Group]`). `R` is a class, or a type
-  variable the call's arguments fill; the scanner reads the call (`calls.py`).
+  variable the call's arguments fill; the scanner reads the call (`body_reader.py`).
 
 A `sys.version_info` test in a type file is read against the environment's Python (its
 `site-packages` path names it); a `sys.platform` test is not decided, so both branches
@@ -2184,7 +2184,7 @@ _TYPING = frozenset({"typing", "typing_extensions"})
 _CALLABLE_MODULES = frozenset({*_TYPING, "collections/abc", "_collections_abc"})
 # A bound on how far a written type and its aliases are followed.
 _DEPTH = 16
-# A keyword argument unpacked from a mapping (`f(**options)`), as `calls.py` writes it.
+# A keyword argument unpacked from a mapping (`f(**options)`), as `body_reader.py` writes it.
 _UNPACKED = "**"
 # Where `_bind_arguments` puts the receiver's written type (`self`), beside the arguments'
 # positions.

@@ -1,4 +1,4 @@
-"""What `calls.py` holds while it reads one body: its counters (`Body`), its names
+"""What `body_reader.py` holds while it reads one body: its counters (`Body`), its names
 (`Frame`), the loop and the scope being read (`LoopJumps`, `Scope`), and the values only the
 scanner knows the type of (`Part`)."""
 

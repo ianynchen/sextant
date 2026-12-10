@@ -1,4 +1,4 @@
-"""How the values of several paths meet in `calls.py` (D00 §5 `merge`): a value under the
+"""How the values of several paths meet in `body_reader.py` (D00 §5 `merge`): a value under the
 tests that chose it, the arms a write or a return is, and the names where branches join."""
 
 from sextant.domain.facts import CallArgument, CallGuard

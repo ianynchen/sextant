@@ -403,7 +403,7 @@ name for it (`CallGuard.fields`). A read it cannot type is absent from the map.
 of the module is scanned. The grammar is the one of the Python that runs Sextant, and the
 reason names that version: a file written for a newer Python than that is not read.
 
-**Calls, values and returns in every body** (`calls.py`, D00 §5). Every call in a module
+**Calls, values and returns in every body** (`body_reader.py`, D00 §5). Every call in a module
 body, a class body, a function, a nested function and a `lambda` is a `call_site`, with
 expression statements, `+=`, the iterated value of a `for`, `with ... as` and
 comprehensions included:

@@ -2,7 +2,7 @@
 `on_every_exit`, `post_dominator`, `reaches_return` and `loop_group`, with the meanings the
 JVM extractor gives them (`MethodFlow.FlowGraph`).
 
-`calls.py` drives a `Flow` while it reads one body, statement by statement: the graph is
+`body_reader.py` drives a `Flow` while it reads one body, statement by statement: the graph is
 built from the syntax tree's own structure, never recovered from jumps. As on the JVM, a
 call is two nodes, BEFORE it runs and AFTER it completed; node 0 is the body's entry and
 node 1 its normal exit (a `return`, or the end of the body).
