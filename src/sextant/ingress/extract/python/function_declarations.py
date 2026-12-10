@@ -69,7 +69,7 @@ class FunctionDeclarations:
         name = node.name
         kind = ConstructKind.METHOD
         if nested:
-            name = self._reader.nested_name(node, scope)
+            name = self._reader.bodies.nested_name(node, scope)
         elif in_class and name == "__init__":
             name, kind = INIT, ConstructKind.CONSTRUCTOR
         elif in_class and is_setter(node):
@@ -78,14 +78,14 @@ class FunctionDeclarations:
         callees = self._reader.decorators(node, scope)
         # The defaults, then the annotations that are not a plain type, are read where the
         # function is defined, before it is decorated.
-        values = self._reader.parameter_values(node.args, scope)
+        values = self._reader.bodies.parameter_values(node.args, scope)
         if nested:
-            self._reader.method_known(descriptor, scope.owner, name)
-        made_function = self._reader.closure(node, descriptor, scope)
+            self._reader.bodies.method_known(descriptor, scope.owner, name)
+        made_function = self._reader.bodies.closure(node, descriptor, scope)
         generic = scope.types.with_type_parameters(node.type_params)
         written = None if node.returns is None else own_return_type(node.returns, generic)
         applied = self._reader.apply(callees, made_function, scope, function_type(written))
-        self._reader.bind_nested(node.name, applied, scope)
+        self._reader.bodies.bind_nested(node.name, applied, scope)
         if not nested and holds_decorated_value(
             node, scope.types.lookup, self._reader.context.index
         ):
@@ -115,7 +115,7 @@ class FunctionDeclarations:
             },
         )
         # A method's body reads the module's names, not its class body's.
-        self._reader.read_function(
+        self._reader.bodies.read_function(
             node,
             descriptor,
             scope,

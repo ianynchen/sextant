@@ -106,7 +106,7 @@ class Declarations:
         clinit = self._clinit(owner, 1, last_line)
         scope = Scope(owner, types, self._reader.body(clinit))
         self._reader.statements(tree.body, scope)
-        self._reader.positions(scope)
+        self._reader.bodies.positions(scope)
 
     def _generic_parameters(self, owner: str) -> list[TypeParameter]:
         """A class's type parameters where it declares them without PEP 695's list: its
@@ -229,9 +229,9 @@ class Declarations:
             else (None if len(self.not_read) > unread else type_symbol(Target(BUILTINS, "object"))),
         )
         self._reader.statements(node.body, body)
-        self._reader.positions(body)
+        self._reader.bodies.positions(body)
         applied = self._reader.apply(callees, CallArgument(kind="class", symbol=owner), scope)
-        self._reader.bind_nested(node.name, applied, scope)
+        self._reader.bodies.bind_nested(node.name, applied, scope)
         if scope.frame is None and scope.class_path is None:
             self._reader.module_types.module_write(node.name, applied, scope)
 
@@ -257,7 +257,7 @@ class Declarations:
                 # A class body evaluates a field's annotation after its value (PEP 526), so
                 # an `Annotated[T, Field(...)]`'s calls are the class body's; the field keeps
                 # the annotation's value where it is not a plain type, as a parameter does.
-                annotated = self._reader.annotation_value(node.annotation, scope)
+                annotated = self._reader.bodies.annotation_value(node.annotation, scope)
                 optional_key = is_not_required(node.annotation, scope.types, total=scope.total)
         for target in targets:
             if value is not None and isinstance(target, ast.Attribute | ast.Subscript):
