@@ -356,7 +356,7 @@ def bound_owner(answer: Answer) -> str | None:
     return named if is_type_descriptor(named) else None
 
 
-def _narrower(
+def narrower_classes(
     index: ValueIndex, answer: Answer, written: tuple[Answer, ...], *, subclasses: bool = True
 ) -> tuple[Answer, ...]:
     """The classes a written return names (`written`) where each is a strict subclass of
@@ -549,7 +549,7 @@ def _one_class(
         not isinstance(symbol, str)
         or symbol == _UNION
         or not is_type_descriptor(symbol)
-        or (awaitable := _awaitable(index, symbol)) is None
+        or (awaitable := is_awaitable(index, symbol)) is None
         or (awaitable and not awaited)
     ):
         return None
@@ -560,7 +560,7 @@ def _one_class(
     }
 
 
-def _awaitable(index: ValueIndex, owner: str) -> bool | None:
+def is_awaitable(index: ValueIndex, owner: str) -> bool | None:
     """Whether `await` runs on an `owner`: a type of its lookup order is one of
     `type_solving.AWAITABLES` or lists or defines `__await__`; None where the order is not
     all read (a header with no body read, a parent not read). An awaitable class is never

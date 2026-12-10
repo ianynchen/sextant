@@ -41,10 +41,10 @@ def recipe_values(
     parameter writes none, or the call's argument may be in an unpacked one. Read once per
     call and parameter for as long as `index` lives; a recipe whose value is read through
     itself is a `cycle`."""
-    return _recipe_values(index, site, parameter, [], None)
+    return recipe_values_for(index, site, parameter, [], None)
 
 
-def _recipe_values(
+def recipe_values_for(
     index: ValueIndex,
     site: Mapping[str, Any],
     parameter: tuple[str, int] | None,

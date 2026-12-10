@@ -33,12 +33,12 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.application.resolve.written_types import (
     AWAIT,
     SELF,
-    _awaitable,
-    _narrower,
     admits_no_none,
     bound_owner,
     declared_classes_of,
+    is_awaitable,
     mapped,
+    narrower_classes,
     overload,
     same_type,
     solved,
@@ -84,7 +84,7 @@ class Returns:
         owner = bound_owner(answer)
         if answer.kind != LITERAL or owner is None or answer.class_object:
             return (answer,)
-        if _awaitable(self._index, owner) is not True:
+        if is_awaitable(self._index, owner) is not True:
             return (answer,)
         return self.declared_answers(
             {**row, "name": AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
@@ -296,7 +296,7 @@ class Returns:
                 # gives (`for p in self.prices` over `Sequence[Price]`) and the function's
                 # written return: where the return names subclasses of it (a `TypeIs` test
                 # chose them, `-> SeatPrice | None`), those are the result (fix round 2).
-                narrower = _narrower(self._index, answer, written())
+                narrower = narrower_classes(self._index, answer, written())
                 if narrower:
                     found.extend((path, one) for one in narrower)
                     continue

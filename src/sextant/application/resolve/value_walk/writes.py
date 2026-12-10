@@ -19,18 +19,18 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.value_walk import terms
-from sextant.application.resolve.value_walk.class_reads import _named_type, built_as, writes_on
+from sextant.application.resolve.value_walk.class_reads import built_as, named_type_in, writes_on
 from sextant.application.resolve.value_walk.guards import (
-    _guards,
     covers,
+    guards_of,
     narrowed,
     others,
     taken,
 )
 from sextant.application.resolve.value_walk.paths import (
-    _under,
     only,
     through_element,
+    trail_under,
     unresolved,
 )
 from sextant.application.resolve.value_walk.terms import (
@@ -113,7 +113,7 @@ class BindingWrites:
                     (by, str(guard.get("test")), bool(guard.get("holds")))
                     for by, guards in under
                     if guards is not None
-                    for guard in _guards(str(guards))
+                    for guard in guards_of(str(guards))
                 }
                 plain = {
                     by
@@ -160,7 +160,7 @@ class BindingWrites:
         ) -> "list[Reached]":
             if guards is None or not kept:
                 return list(found)
-            tests = _guards(str(guards))
+            tests = guards_of(str(guards))
             arms = written_sets()[0]
             if any(
                 (by, str(tests[at].get("test")), not bool(tests[at].get("holds"))) in arms
@@ -177,7 +177,7 @@ class BindingWrites:
         ):
             mark = len(reached)
             # The write under its tests, where it runs under any (`_under`).
-            here = _under(ran, symbol, writer, entry)
+            here = trail_under(ran, symbol, writer, entry)
             replaced, flipped = self._replaced(
                 here, symbol, writer, entry, constants, replacing, frames
             )
@@ -203,7 +203,7 @@ class BindingWrites:
             # branch, `try: from a import Session as S`) is that type, the answer its read
             # would give.
             named = (
-                _named_type(self._index, str(entry["symbol"]))
+                named_type_in(self._index, str(entry["symbol"]))
                 if entry.get("kind") == "field" and entry.get("symbol") is not None
                 else None
             )
@@ -315,7 +315,7 @@ class BindingWrites:
                 if under is None
                 else self._walk.decided.ran_kept({GUARDS: under}, method, trail, frames)
             ):
-                here = ran if under is None else _under(ran, symbol, method, {GUARDS: under})
+                here = ran if under is None else trail_under(ran, symbol, method, {GUARDS: under})
                 # A plain parameter write its method writes again under a test (`self.url =
                 # base`, `if debug: self.url = LOCAL`) is read where that test goes the other
                 # way (`_replaced`), one of two values where it is not decided.
@@ -347,7 +347,7 @@ class BindingWrites:
             # object anywhere there changes what every later reader of the field sees.
             for ran, undecided in self._walk.decided.ran_kept(entry, method, trail, frames):
                 kept, flipped = self._replaced(
-                    _under(ran, symbol, method, entry),
+                    trail_under(ran, symbol, method, entry),
                     symbol,
                     method,
                     entry,
@@ -431,7 +431,7 @@ class BindingWrites:
                 or symbol in json.dumps(held, default=str)
             ):
                 continue
-            tests = _guards(str(guards))
+            tests = guards_of(str(guards))
             first = tests[0]
             # The tests inside the outer one that this path does not decide: one decided true
             # drops out (the arm always runs), one decided false is a write that does not run.

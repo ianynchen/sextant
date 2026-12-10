@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.value_index import ABSENT, GUARDS, UNFILLED, Answer, Step, Trail
-from sextant.application.resolve.value_walk.guards import _guards, _truth
+from sextant.application.resolve.value_walk.guards import guards_of, truth_of
 from sextant.application.resolve.value_walk.paths import combine
 from sextant.application.resolve.value_walk.terms import (
     CALLER_OF,
@@ -41,7 +41,7 @@ class Decided:
         2026-11-25, `Tests.ran`): `trail`, and where a guard is decided per caller of
         `method`, `trail` through each caller. A path a guard is decided against is left out.
         With each, the positions of the guards not decided on it."""
-        written = _guards(guards)
+        written = guards_of(guards)
         paths: list[tuple[Trail, tuple[int, ...]]] = [(trail, ())]
         for position, guard in enumerate(written):
             value, when = guard.get("value"), WHEN.get(str(guard.get("when")))
@@ -108,7 +108,7 @@ class Decided:
                 truth = (
                     None
                     if entered and answer.kind == ABSENT and not answer.null
-                    else _truth(answer)
+                    else truth_of(answer)
                 )
             found.append((through, None if truth is None else when(*truth)))
         if all(true is None for _, true in found):
@@ -126,7 +126,7 @@ class Decided:
             kind = None if entry is None else str(entry.get("kind"))
             return kind in LITERAL_KINDS or kind in ("null", "lambda", "class")
 
-        for guard in _guards(guards):
+        for guard in guards_of(guards):
             value = guard.get("value")
             if not isinstance(value, dict):
                 continue
@@ -173,7 +173,7 @@ class Decided:
         # A value read through a `return` under tests not decided is read only where they
         # hold: the path names the return's method and those tests, as a write under a test
         # is named (`Path.written_under`), for the reader to give its row the condition.
-        written = _guards(str(guards))
+        written = guards_of(str(guards))
         found: list[Trail] = []
         for path, kept in ran:
             still = (
@@ -193,7 +193,7 @@ class Decided:
         guards = entry.get(GUARDS)
         if guards is None or method is None:
             return [(trail, ())]
-        every = tuple(range(len(_guards(str(guards)))))
+        every = tuple(range(len(guards_of(str(guards)))))
         # Cost (GUIDELINES §8.7, measured on weblate: resolve 21 s to 35 s without this): a
         # WRITE is decided only where its name is read on the shared upward path (the empty
         # path, `_joined_upward`: a module name, a static field). A field read on an object

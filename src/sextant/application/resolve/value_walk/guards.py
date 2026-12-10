@@ -35,12 +35,12 @@ def covers(rows: "list[tuple[tuple[str, bool], ...]]") -> bool:
 
 
 @lru_cache(maxsize=4096)
-def _guards(written: str) -> tuple[Mapping[str, Any], ...]:
+def guards_of(written: str) -> tuple[Mapping[str, Any], ...]:
     """The tests of one record (`call_site.guards`, D00 §5), as the facts write them."""
     return tuple(json.loads(written))
 
 
-def _truth(answer: Answer) -> tuple[bool, bool] | None:
+def truth_of(answer: Answer) -> tuple[bool, bool] | None:
     """What a test of the value `answer` sees (ruling R2 of 2026-11-25): whether it is true
     and whether it is `None`, by the language's own truth of a written literal. `None`,
     `False`, `0`, `""` and an empty written list are false; a function or a class is true.
@@ -58,7 +58,7 @@ def _truth(answer: Answer) -> tuple[bool, bool] | None:
     return bool(answer.value), False
 
 
-def _on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) -> list[bool]:
+def tests_on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) -> list[bool]:
     """For each test of `guards`, whether it tests `value` itself (`a` of `a or b`, `a and
     b`: D00 §5 `guards[].value`), the facts' None keys aside."""
 
@@ -83,12 +83,12 @@ def decided_on_itself(
     test (`_truth`, ruling R2): False where one is decided against, True where every one is
     decided for, None where one is not decided. A member of a list is not the list, and an
     empty list a parameter holds can be filled (`_Walk._decided` states both)."""
-    tests = [guard for guard, on in zip(guards, _on_itself(guards, value)) if on]
+    tests = [guard for guard, on in zip(guards, tests_on_itself(guards, value)) if on]
     truth = (
         None
         if through_element(path, trail)
         or (value.get("kind") == "parameter" and answer.kind == ABSENT and not answer.null)
-        else _truth(answer)
+        else truth_of(answer)
     )
     found: bool | None = True
     for guard in tests:
@@ -109,7 +109,7 @@ def taken(
     # gives nothing there.
     if guards is None:
         return list(found)
-    tests = _guards(guards)
+    tests = guards_of(guards)
     kept: list[Reached] = []
     for path, answer in found:
         decided = decided_on_itself(tests, value, path, at, answer)
@@ -133,7 +133,7 @@ def others(guards: object, value: Mapping[str, Any], kept: tuple[int, ...]) -> t
     # `_taken` decides (or marks) on each answer.
     if guards is None or not kept:
         return kept
-    on = _on_itself(_guards(str(guards)), value)
+    on = tests_on_itself(guards_of(str(guards)), value)
     return tuple(at for at in kept if not on[at])
 
 

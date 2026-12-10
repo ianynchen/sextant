@@ -314,7 +314,7 @@ def _ran_before_use(
     )
 
 
-def _entered(trail: "Trail", index: ValueIndex) -> "Trail":
+def entered_trail(trail: "Trail", index: ValueIndex) -> "Trail":
     """`trail` with each descent into a callee's return also written as the caller crossing
     that call is (`producer_paths`). A callee entered on two calls keeps the first crossing;
     the second is on the path as its own return step (OI-537)."""
@@ -443,7 +443,7 @@ def passing(trail: Trail, site: tuple[str, int]) -> Trail:
     return trail if step in trail else (*trail, step)
 
 
-def _under(trail: Trail, symbol: str, writer: str | None, entry: Mapping[str, Any]) -> Trail:
+def trail_under(trail: Trail, symbol: str, writer: str | None, entry: Mapping[str, Any]) -> Trail:
     """`trail` with the write `entry` of `symbol` read through, where that write runs under
     tests of its own body (`Path.written_under`); `trail` itself where it runs under none."""
     guards = entry.get(GUARDS)
@@ -476,7 +476,7 @@ def write_path(
     trail: Trail = ()
     if stated is not None and writer is not None:
         trail = (Step((WRITTEN_UNDER, writer, stated), f"{symbol} read as a condition"),)
-    trail = _under(trail, symbol, writer, entry)
+    trail = trail_under(trail, symbol, writer, entry)
     return Path(trail) if trail else None
 
 

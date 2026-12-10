@@ -144,15 +144,15 @@ from sextant.application.resolve.value_index import (
 )
 from sextant.application.resolve.value_walk.core import Walk
 from sextant.application.resolve.value_walk.guards import (
-    _truth,
+    truth_of,
 )
 from sextant.application.resolve.value_walk.index_build import (
     value_index,
 )
 from sextant.application.resolve.value_walk.paths import (
     Path,
-    _entered,
     combine,
+    entered_trail,
     path,
     unresolved,
 )
@@ -546,7 +546,7 @@ def producer_paths(
             )
         else:
             producer = Producer(ended_at=answer)
-        entered = _entered(trail, index)
+        entered = entered_trail(trail, index)
         found.append((producer, Path(entered, frozenset(entered) - frozenset(trail))))
     # Keyed with `made_by`, which is outside `Producer`'s equality: two paths ending at two
     # library calls are two ends to this reader (`_Walk._distinct`).
@@ -657,7 +657,7 @@ class Tests:
         path, answer = reached[0]
         if (
             any(step.context[0] in (ELEMENT_OF, WRITTEN_UNDER) for step in path)
-            or _truth(answer) is None
+            or truth_of(answer) is None
             or answer.kind != LITERAL
             or answer.literal_kind == SYMBOL
         ):

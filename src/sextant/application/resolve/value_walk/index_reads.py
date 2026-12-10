@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.value_index import GUARDS, INIT
-from sextant.application.resolve.value_walk.guards import _guards, covers
+from sextant.application.resolve.value_walk.guards import covers, guards_of
 from sextant.application.resolve.value_walk.index_tables import (
     Shapes,
     record_hand_offs,
@@ -301,7 +301,7 @@ def read_field_writes(workspace: Workspace, by_name: bool) -> FieldWrites:
                 init_writes.add(key)
             else:
                 init_tests.setdefault(key, []).append(
-                    tuple((str(g["test"]), bool(g["holds"])) for g in _guards(str(row[GUARDS])))
+                    tuple((str(g["test"]), bool(g["holds"])) for g in guards_of(str(row[GUARDS])))
                 )
         if row.get("replaceable") and row["field"] is not None:
             replaceable.add(str(row["field"]))

@@ -168,7 +168,7 @@ def built_as(index: ValueIndex, path: Trail, writer: str, classes: frozenset[str
         return True
 
 
-def _namespace(index: ValueIndex, symbol: str) -> tuple[tuple[str, ...], bool]:
+def namespace_of(index: ValueIndex, symbol: str) -> tuple[tuple[str, ...], bool]:
     """The bindings a read of `symbol` takes the writes of, and whether code nothing
     scanned may write it too (ruling R33).
 
@@ -234,7 +234,7 @@ def bound_functions(index: ValueIndex, symbol: str) -> tuple[str, ...]:
     return answer
 
 
-def _named_type(index: ValueIndex, symbol: str) -> str | None:
+def named_type_in(index: ValueIndex, symbol: str) -> str | None:
     """The type a binding nothing writes IS, where it is one (spec 2026-11-06 §3b): a
     name a file imports from another and uses as a value is read as that module's field
     (`app/a#Session.`), because the file cannot see that the name is a class, and no field

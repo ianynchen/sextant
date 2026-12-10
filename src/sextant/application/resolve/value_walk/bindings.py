@@ -15,10 +15,10 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.value_walk.class_reads import (
-    _named_type,
-    _namespace,
     bound_functions,
     class_body_only,
+    named_type_in,
+    namespace_of,
     own_kept,
 )
 from sextant.application.resolve.value_walk.paths import only, unresolved
@@ -33,9 +33,9 @@ from sextant.application.resolve.value_walk.terms import (
 )
 from sextant.application.resolve.written_types import (
     SELF,
-    _narrower,
     declared_classes_of,
     descriptor_of,
+    narrower_classes,
     plain_attribute,
 )
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
@@ -106,7 +106,7 @@ class Bindings:
         inside the declaration that introduced it, so handing `frames` on unchanged is what
         lets a nested descent stay correct.
         """
-        namespace, beyond = _namespace(self._index, symbol)
+        namespace, beyond = namespace_of(self._index, symbol)
         written_ones = [
             one
             for one in namespace
@@ -137,7 +137,7 @@ class Bindings:
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
                     for function in named_functions
                 )
-            named = _named_type(self._index, symbol)
+            named = named_type_in(self._index, symbol)
             if named is not None:
                 return only(
                     trail,
@@ -173,7 +173,7 @@ class Bindings:
                     if answer.kind == UNRESOLVED
                     else [
                         (path, one)
-                        for one in _narrower(self._index, answer, declared, subclasses=False)
+                        for one in narrower_classes(self._index, answer, declared, subclasses=False)
                     ]
                     or [(path, answer)]
                 )

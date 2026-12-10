@@ -16,7 +16,7 @@ from sextant.application.resolve.value_index import (
 )
 from sextant.application.resolve.value_walk import terms
 from sextant.application.resolve.value_walk.paths import combine, only, unresolved
-from sextant.application.resolve.value_walk.recipes import _recipe_values, recipe_runs
+from sextant.application.resolve.value_walk.recipes import recipe_runs, recipe_values_for
 from sextant.application.resolve.value_walk.rows import called_function, unpacked_may_fill
 from sextant.application.resolve.value_walk.terms import (
     ANY_ARGUMENTS,
@@ -244,7 +244,7 @@ class Parameters:
             return ()
         reached: list[Reached] = []
         for site in sites:
-            for path, answer in _recipe_values(
+            for path, answer in recipe_values_for(
                 self._index, site, (method, index), self._deps, self._walk
             ):
                 merged = combine(called, path)

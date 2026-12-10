@@ -16,7 +16,7 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk.guards import _on_itself, decided_on_itself
+from sextant.application.resolve.value_walk.guards import decided_on_itself, tests_on_itself
 from sextant.application.resolve.value_walk.paths import combine, only, unresolved
 from sextant.application.resolve.value_walk.terms import (
     BRANCH_OF,
@@ -125,7 +125,7 @@ class Merges:
         for index, candidate in enumerate(candidates):
             guards = list(candidate.get(GUARDS) or ())
             arm = {key: value for key, value in candidate.items() if key != GUARDS}
-            on_itself = _on_itself(guards, arm)
+            on_itself = tests_on_itself(guards, arm)
             own = [guard for guard, on in zip(guards, on_itself) if on]
             others = [guard for guard, on in zip(guards, on_itself) if not on]
             # One arm of a test per path (rule 1): two values one test chooses in one method

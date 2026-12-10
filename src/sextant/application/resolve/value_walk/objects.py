@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from sextant.application.resolve.value_index import Kept, Reached, Step, Trail, ValueIndex
 from sextant.application.resolve.value_walk import terms
-from sextant.application.resolve.value_walk.class_reads import _namespace, own_kept, own_object
-from sextant.application.resolve.value_walk.paths import _entered, combine, only, unresolved
+from sextant.application.resolve.value_walk.class_reads import namespace_of, own_kept, own_object
+from sextant.application.resolve.value_walk.paths import combine, entered_trail, only, unresolved
 from sextant.application.resolve.value_walk.rows import constructs
 from sextant.application.resolve.value_walk.terms import (
     BINDING,
@@ -141,7 +141,7 @@ class Objects:
         found = self._groups.get(key)
         if found is not None:
             return found
-        names = [one for symbol in sorted(symbols) for one in _namespace(self._index, symbol)[0]]
+        names = [one for symbol in sorted(symbols) for one in namespace_of(self._index, symbol)[0]]
         by_kept: dict[tuple[Any, ...], set[str]] = {}
         for type_ in own:
             kept = tuple(own_kept(self._index, one, frozenset((type_,))) for one in names)
@@ -436,7 +436,7 @@ class Objects:
         ends: list[End] = []
         walked = walk.of_site(self._index.sites[site], RECEIVER, (), frames)
         for crossed, answer in walked:
-            entered = _entered(crossed, self._index)
+            entered = entered_trail(crossed, self._index)
             built: tuple[str, int] | None = None
             subtype = False
             if answer.kind == PRODUCED and entered is not None:

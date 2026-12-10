@@ -138,7 +138,7 @@ def named_functions(dispatch: Dispatch) -> dict[tuple[str, str], tuple[str, ...]
     return {key: tuple(value) for key, value in found.items()}
 
 
-def _class_receivers(
+def class_receivers_of(
     sites: Mapping[tuple[str, int], Mapping[str, Any]],
     dispatch: Dispatch,
     writers: Mapping[str, Any],

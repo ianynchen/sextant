@@ -33,10 +33,10 @@ from sextant.application.resolve.value_walk.index_reads import (
 )
 from sextant.application.resolve.value_walk.index_tables import (
     Shapes,
-    _class_receivers,
     bind_by_name,
     bind_captures,
     changed_lists,
+    class_receivers_of,
     descriptor_tables,
     hands_on,
     named_functions,
@@ -162,7 +162,7 @@ def value_index(
     yielded_values = read_method_yields(workspace)
     call_edges = read_call_edges(workspace, value_edges, writes)
     class_receivers = (
-        _class_receivers(sites, dispatch, value_edges.writers, writes.constants, writes.produced)
+        class_receivers_of(sites, dispatch, value_edges.writers, writes.constants, writes.produced)
         if by_name
         else frozenset()
     )
