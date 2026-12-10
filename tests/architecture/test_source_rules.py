@@ -10,6 +10,7 @@ until it passes is worse than no rule, because it still reads as enforcement.
 
 import ast
 from collections.abc import Iterator
+from pathlib import Path
 
 import yaml
 from rules import SRC, offenders, python_files, sql_files, yaml_files
@@ -161,7 +162,9 @@ def test_every_origin_writing_endpoint_metadata_holds_a_redactor():
     saying they could not be.
 
     So the rule is stated where it can be checked: a module that reaches
-    `endpoint_metadata_insert` builds a `Redactor`. It does not check that the redactor is
+    `endpoint_metadata_insert` builds a `Redactor`. An engine that is a package is one origin,
+    as it was when it was one module: the module that builds its metadata rows holds the
+    redactor, and another may insert them. It does not check that the redactor is
     USED on the right column, but it does mean a fourth origin cannot be written without
     meeting this, which is how the first two got in.
 
@@ -182,24 +185,26 @@ def test_every_origin_writing_endpoint_metadata_holds_a_redactor():
     Structural rather than textual: the docstrings of these modules name the statement
     while explaining the invariant, and a rule that fired on its own rationale would be
     deleted (`rules.py`'s own note)."""
-    missing = []
+    engines = SRC / "application" / "resolve" / "engines"
+    origins: dict[Path, list[ast.AST]] = {}
     for path in python_files():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        origin = path.parent if path.parent.parent == engines else path
+        origins.setdefault(origin, []).extend(ast.walk(ast.parse(path.read_text(encoding="utf-8"))))
+    missing = []
+    for origin, nodes in origins.items():
         writes = any(
             isinstance(node, ast.Call)
             and any(
                 isinstance(argument, ast.Constant) and argument.value == _METADATA_INSERT
                 for argument in node.args
             )
-            for node in ast.walk(tree)
+            for node in nodes
         )
         if not writes:
             continue
-        holds = any(
-            isinstance(node, ast.Attribute) and node.attr == "from_rules" for node in ast.walk(tree)
-        )
+        holds = any(isinstance(node, ast.Attribute) and node.attr == "from_rules" for node in nodes)
         if not holds:
-            missing.append(str(path.relative_to(SRC)))
+            missing.append(str(origin.relative_to(SRC)))
 
     assert missing == [], f"origins writing {_METADATA_INSERT} with no redactor: {missing}"
 

@@ -1860,7 +1860,7 @@ GUARDS: dict[str, Guard] = {
         "Vert.x numbers its routes as they are made and the order is exact",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/route_order.py",
                 find="    return registered[0] == then_registered[0] and "
                 "registered[1] < then_registered[1]\n",
                 replace="    return False  # guard disabled by scripts/guard_check.py\n",
@@ -1873,7 +1873,7 @@ GUARDS: dict[str, Guard] = {
         why="without it each is `resolved`, two rows each claiming to be the one that answers",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/route_order.py",
                 find='            if key in rivalled and row["resolution"] == '
                 "str(Resolution.RESOLVED):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
@@ -1887,7 +1887,7 @@ GUARDS: dict[str, Guard] = {
         "tries the lower order first",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/route_order.py",
                 find="        return order < then_order\n",
                 replace="        return False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1900,7 +1900,7 @@ GUARDS: dict[str, Guard] = {
         "`narrowed`",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/route_order.py",
                 find="        return then_order == _LAST\n",
                 replace="        return False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1968,7 +1968,7 @@ GUARDS: dict[str, Guard] = {
         "routes at the root",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/routers.py",
                 find="                rule.by_call\n                and rule.matches(owned)\n",
                 replace="                False  # guard disabled by scripts/guard_check.py\n"
                 "                and rule.matches(owned)\n",
@@ -2702,7 +2702,7 @@ GUARDS: dict[str, Guard] = {
         why="without it the NULL handler merges them and one registration's reason is lost",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/route_order.py",
                 find="    return handler if handler is not None else candidate.registered\n",
                 replace="    return handler  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4492,7 +4492,7 @@ GUARDS: dict[str, Guard] = {
         "and two routers' routes in one method dropped the second as if the first ran before it",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/route_order.py",
                 find="        if router is not None and other is not None and not same_router(router, other):\n"
                 "            return None\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
@@ -4506,7 +4506,7 @@ GUARDS: dict[str, Guard] = {
         "a handler publishes both handlers `resolved`, two answers to one request",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/route_order.py",
                 find="    return any(_meets(one, other) is not None for one in first.places for "
                 "other in then.places)\n",
                 replace="    return any(_meets(one, other) is not None and None in (one[-1][0], "

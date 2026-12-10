@@ -10,7 +10,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
+from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.fluent.answering import (
     _answering,
     _answering_symbol,
@@ -21,20 +21,17 @@ from sextant.application.resolve.engines.fluent.context import (
     _Candidate,
     _ClassDispatch,
     _DeriveContext,
-    _EntryPoints,
     _Judged,
     _Kept,
     _RequestFlow,
     _Response,
     _ResponseFallback,
 )
+from sextant.application.resolve.engines.fluent.entry_points import _run_entry_points
 from sextant.application.resolve.engines.fluent.handlers import (
     _blocked,
     _decorator_stack,
-    _entry_handlers,
-    _handed_back,
     _handler_paths,
-    _handler_symbol,
 )
 from sextant.application.resolve.engines.fluent.parts import (
     _ADDRESS_FIELDS,
@@ -47,6 +44,13 @@ from sextant.application.resolve.engines.fluent.parts import (
     _URL_IS,
     PATH_TAIL,
     PUBLISHED_PARTS,
+)
+from sextant.application.resolve.engines.fluent.route_order import _order_of, _placed, _settle
+from sextant.application.resolve.engines.fluent.routers import (
+    _bound_owners,
+    _mounts,
+    _router_reader,
+    _unread_router,
 )
 from sextant.application.resolve.engines.fluent.verbs import (
     _narrowed_verbs,
@@ -80,8 +84,6 @@ from sextant.application.resolve.request_requirements import (
     parameter_rules,
     read_dependant,
     read_parameters,
-    request_param_calls,
-    request_param_rows,
 )
 from sextant.application.resolve.shapes.arguments import (
     _CAPTURED_AT,
@@ -128,14 +130,12 @@ from sextant.application.resolve.shapes.chains import (
     _captured_at,
     _declared_entries,
     _listed_verbs,
-    _matching_root,
     _method_symbols,
     _resolves_beans,
     _site_key,
     _valid_verb_list,
     chain_ends,
     class_field,
-    configuring_calls,
 )
 from sextant.application.resolve.shapes.class_paths import class_label_rules, class_path
 from sextant.application.resolve.shapes.client_base import (
@@ -162,37 +162,23 @@ from sextant.application.resolve.shapes.inbound_routes import (
     SINGLE_SLASH,
     UNREAD_PREFIX,
     UNROOTED_PATH,
-    WORDS,
-    fallback_word,
     file_not_read,
     file_refusal,
     is_unrooted,
-    join_prefix,
     media_columns,
     not_read_rows,
     refusal_rows,
     validated_verbless_serves,
-    validated_word_fallback,
 )
 from sextant.application.resolve.shapes.member_values import member_table, names_members
 from sextant.application.resolve.shapes.mounts import (
     ANY_ROUTER,
-    CHAIN_RESULT,
     ROOT,
-    UNREAD_PROGRAM,
     Mount,
-    MountPath,
     MountReader,
-    MountRule,
-    MountRules,
-    Place,
     Prefix,
     file_unread_prefix,
     mount_rules_of,
-    mounts_a_router,
-    programs_of,
-    router_producers,
-    same_router,
     unread_prefix_rows,
     weaker,
     with_heirs,
@@ -234,7 +220,6 @@ from sextant.application.resolve.values import (
     Tests,
     argument_reference,
     cached_value_index,
-    decorators_passed,
     held_at_end,
     producer_paths,
     recipe_bodies,
@@ -294,9 +279,6 @@ _REDACTOR = Redactor.from_rules()
 # The parts of an options object that name a request's address, and the capture each fills
 # where the chain captured none of its own.
 _OPTION_CAPTURES = {"uri": "url", "host": "host", "port": "port"}
-
-# An order the chain set that could not be read: it orders against nothing.
-_UNREAD_ORDER = "unread"
 
 
 def run(workspace: Workspace, catalog: Catalog) -> None:
@@ -677,151 +659,6 @@ def _own_candidates[K](
     return kept
 
 
-def _run_entry_points(
-    workspace: Workspace,
-    catalog: Catalog,
-    matches: Mapping[str, Any],
-    mount_rules: MountRules | None,
-    index: ValueIndex,
-    refuses_unrooted: bool,
-    method_symbols: Mapping[str, str],
-    registrations: Sequence[dict[str, Any]],
-) -> None:
-    """A `root_kind: entry_point` catalog (design 2026-11-06-reading-decorators §5): each
-    chain that reaches its terminal is a program entry point, one `roots` row per command
-    path that reaches its handler, `protocol`, `method` and the two markers NULL; and each
-    decorator its handler passed that a `request_params` entry names is one
-    `endpoint_metadata` row against it (`caller` the handler, `row_id` NULL: there is no
-    `endpoints` row).
-
-    - **The handler** is the terminal's `handler` capture, followed back with the producer
-      walk as a call of it would be (`functions`): through each decorator a value model
-      states hands the function back (`result_returns`), into module code, and to the
-      function. Where no path names a function (a library decorator no value model states),
-      the command's row keeps its path with `handler` NULL: it is registered, and which code
-      runs is not read. It gets no parameter rows.
-    - **The words**: the root's `url` capture, else the handler's name respelled by
-      `path_fallback`; behind each group mount's word (`router_arg: chain_result`), joined
-      by one space; the outermost router's word is the program's name (`MountReader`).
-    - **The rows are this engine's own**, written to `roots` beside the two kinds
-      `record_roots` derives, which keeps them (`roots.record_roots`)."""
-    where = f"loading catalog {catalog.source}"
-    entry_points = _EntryPoints(
-        fallback=validated_word_fallback(matches.get("path_fallback"), where),
-        root_fallbacks=tuple(
-            (
-                catalog_symbols(root.get("owner"), f"{where}: roots[].owner"),
-                str(root["method"]),
-                fallback,
-            )
-            for root in matches["roots"]
-            if (fallback := validated_word_fallback(root.get("path_fallback"), where)) is not None
-        ),
-        method_symbols=method_symbols,
-        programs=programs_of(workspace, index),
-    )
-    params = request_param_calls(catalog)
-    # Each handler's own parameter names (`request_param_rows`): a string a parameter
-    # decorator writes that is one of them names the parameter, not an input anyone types.
-    declared = workspace.once(declared_parameters_of)
-
-    def parameter_names(handler: str) -> frozenset[str] | None:
-        """The handler's parameter names; None where it takes `**kwargs`, which may receive
-        any name, so no string can be told to be a parameter's rather than a spelling."""
-        parameters = declared.get(handler, ())
-        if any(parameter.get("kind") == "var_keyword" for parameter in parameters):
-            return None
-        return frozenset(
-            str(parameter["name"]) for parameter in parameters if parameter.get("name") is not None
-        )
-
-    ends = list(chain_ends(workspace, catalog, PUBLISHED_PARTS))
-    mounts: MountReader | None = None
-    mounted: dict[tuple[str, int], Mount] = {}
-    if mount_rules is not None:
-        mounts, mounted, _ = _mounts(
-            ends, mount_rules, index, workspace, refuses_unrooted, catalog, entry_points
-        )
-    roots: dict[tuple[str | None, str | None], None] = {}
-    metadata: list[dict[str, Any]] = []
-    borrowed = {str(row["symbol"]) for row in workspace.query("header_symbols")}
-    for end in ends:
-        terminal = end.terminal
-        if terminal is None or _site_key(end.root) in mounted or _site_key(terminal) in mounted:
-            # A group's chain makes the router its commands are mounted on: no row of its own.
-            continue
-        # A chain end is a command only where its root is a declared registration, matched as
-        # the walk matches one (`_matching_root`: a subclass's call is its base's, as a
-        # `class MyGroup(click.Group)`'s `command` is). The walk also hands back ends with no
-        # declared root (a `__call__` walked back to nothing), which register nothing.
-        if _matching_root(dict(end.root), list(registrations)) is None:
-            continue
-        # F4 §5.2 (W24): a registration written in a library body the header document holds
-        # (`Group.command`'s own code) is the library's; a root row has no caller for
-        # `drop_borrowed_endpoints.sql` to key on, so it is left out here.
-        if str(end.root["caller"]) in borrowed:
-            continue
-        captured = end.captures.get("handler")
-        at = captured.get(_CAPTURED_AT) if isinstance(captured, dict) else None
-        site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
-        if site is None or at is None:
-            continue
-        handlers = _entry_handlers(index, site, int(at[2]), entry_points.method_symbols)
-        if not handlers:
-            # The walk ended at a library decorator no value model states (`pass_context`,
-            # `with_appcontext`): the command is registered, and which function runs is not
-            # read. Its row keeps its path with no handler, and no parameter row, since no
-            # decorator can be linked to a function nothing names.
-            for path in _entry_paths(end, None, mounts, entry_points, workspace, index):
-                roots.setdefault((None, path))
-            continue
-        decorators = decorators_passed(index, site, int(at[2]))
-        for handler in handlers:
-            for path in _entry_paths(end, handler, mounts, entry_points, workspace, index):
-                roots.setdefault((handler, path))
-                for maker in decorators:
-                    row = index.sites[maker]
-                    entry = params.get((str(row.get("owner")), str(row["name"])))
-                    if entry is None:
-                        continue
-                    for kind, name, requirement, resolution in request_param_rows(
-                        entry, list(row["arguments"] or []), parameter_names(handler)
-                    ):
-                        metadata.append(
-                            {
-                                "protocol": None,
-                                "direction": "inbound",
-                                "method": None,
-                                "path": path,
-                                "caller": handler,
-                                "kind": kind,
-                                "name": name,
-                                "value": None,
-                                "resolution": resolution,
-                                "evidence": str(Evidence.DECLARED),
-                                "requirement": requirement,
-                            }
-                        )
-    rows = [
-        {
-            "handler": handler,
-            "root_kind": str(RootKind.ENTRY_POINT),
-            "protocol": None,
-            "method": None,
-            "path": path,
-            "method_kind": None,
-            "path_kind": None,
-        }
-        for handler, path in sorted(
-            roots, key=lambda key: (key[0] is not None, key[0] or "", key[1] or "")
-        )
-    ]
-    if rows:
-        workspace.derive("roots_insert", rows=rows)
-    if metadata:
-        workspace.derive("endpoint_metadata_insert", rows=metadata)
-
-
 def _request_flow(
     index: ValueIndex, catalog: Catalog, workspace: Workspace
 ) -> "_RequestFlow | None":
@@ -1108,101 +945,6 @@ def _any_method_doubted(
                     return NOT_READABLE, at_body[0], kind[at_body]
             pending.extend(flow.hands.get(at_body, ()))
     return None
-
-
-def _entry_paths(
-    end: ChainEnd,
-    handler: str | None,
-    mounts: MountReader | None,
-    entry_points: _EntryPoints,
-    workspace: Workspace,
-    index: ValueIndex,
-) -> tuple[str | None, ...]:
-    """Every command path `end` registers `handler` at: its own word (the `url` capture, else
-    `path_fallback` over the handler's name) behind each prefix its router is served under,
-    words joined by one space, the outermost word the program's name. NULL where the
-    command's own word was not read."""
-    words = _own_words(end, handler, entry_points, workspace, index)
-    prefixes = mounts.of_route(end.root, end.path) if mounts is not None else (ROOT,)
-    terminal = end.terminal
-    program = (
-        None if terminal is None else entry_points.programs.get(_site_key(terminal), UNREAD_PROGRAM)
-    )
-    found: list[str | None] = []
-    for prefix in prefixes:
-        for word in words:
-            path: str | None
-            if word is None:
-                path = None
-            elif prefix.text is not None:
-                path = join_prefix(prefix.text, word, WORDS)
-            elif mounts is not None and any(place[-1][0] for place in prefix.places):
-                path = mounts.outermost(prefix, word)
-            elif _made_on_something(end.root):
-                # Registered ON an object the router walk could not pin to a call (a group a
-                # subclass's constructor made): there is a router, and which program it is
-                # cannot be read, so the command's word stays behind the hole.
-                path = join_prefix(UNREAD_PROGRAM, word, WORDS)
-            else:
-                # No router: the command is the program, started by its installed name.
-                path = program
-            if path not in found:
-                found.append(path)
-    return tuple(found)
-
-
-def _made_on_something(site: Mapping[str, Any]) -> bool:
-    """Whether a call is made on a receiver at all (D00 §5: a value id, a field or a
-    parameter), rather than on nothing, as a module function is called."""
-    return any(
-        site.get(key) is not None for key in ("receiver", "receiver_field", "receiver_parameter")
-    )
-
-
-def _own_words(
-    end: ChainEnd,
-    handler: str | None,
-    entry_points: _EntryPoints,
-    workspace: Workspace,
-    index: ValueIndex,
-) -> tuple[str | None, ...]:
-    """A command's own word(s): each string the root's `url` capture reads on the chain's
-    path, or, where the root writes no argument for it, the handler's name as the
-    `path_fallback` respells it; None where neither gives a word."""
-    url = end.captures.get("url")
-    if url is None:
-        fallback = entry_points.fallback_of(end.root)
-        # A word from the handler's name needs a handler: an unread one names no word.
-        if fallback is None or handler is None:
-            return (None,)
-        return (fallback_word(fallback, method_name(bare_descriptor(handler))),)
-    at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
-    site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
-    if site is None or at is None:
-        return (None,)
-    words: list[str | None] = []
-    for answers in resolve_positions(
-        workspace, {"url": (site, int(at[2]))}, index, within=end.path
-    ):
-        answer = answers["url"]
-        word = (
-            str(answer.value)
-            if answer.kind == LITERAL and answer.literal_kind == STRING and not answer.inexact
-            else None
-        )
-        if word not in words:
-            words.append(word)
-    return tuple(words) or (None,)
-
-
-def _fallback_word(end: ChainEnd, entry_points: _EntryPoints) -> str | None:
-    """A mount chain's own word from its handler's name (`path_fallback`), or None where its
-    handler is not a function this module names or no fallback is declared."""
-    fallback = entry_points.fallback_of(end.root)
-    handler = _handler_symbol(end.captures.get("handler"), dict(entry_points.method_symbols))
-    if fallback is None or handler is None:
-        return None
-    return fallback_word(fallback, method_name(bare_descriptor(handler)))
 
 
 def _derive(end: ChainEnd, context: "_DeriveContext") -> None:
@@ -2209,363 +1951,9 @@ def _registered(
     context.registrations.extend((row, existence) for row in rows)
 
 
-def _mounts(
-    ends: Sequence[ChainEnd],
-    rules: MountRules,
-    index: ValueIndex,
-    workspace: Workspace,
-    refuses_unrooted: bool,
-    catalog: Catalog,
-    entry_points: "_EntryPoints | None" = None,
-) -> tuple[MountReader | None, dict[tuple[str, int], Mount], dict[int, int]]:
-    """The module's mounts (Vert.x spec §3c), by the mount call's site, the reader of the
-    prefixes they give, and which way to its mount each mount chain end is (by `id`, for
-    filing its refusals); None and nothing where the module mounts nothing, so its routes
-    read nothing more.
-
-    A `prefix_from: receiver_path` mount is a chain end whose terminal is the mount call: its
-    path is the route's own `url` capture, read at the position the capture carries, and the
-    router it mounts on is its root's receiver. A mount call in a helper walked back to each
-    caller's route is one chain end per caller, and each is a way of its own (`MountPath`),
-    read on its own path. A `prefix_arg` mount is a call of its own, found in one pass over
-    the sites."""
-    found: dict[tuple[str, int], tuple[MountRule, Mapping[str, Any], list[MountPath]]] = {}
-    ways: dict[int, int] = {}
-    for end in ends:
-        terminal = end.terminal
-        # A `chain_result` mount is matched on the chain's ROOT, and the router it mounts is
-        # what the chain's terminal returns (design 2026-11-06-reading-decorators §4).
-        rule = next(
-            (
-                rule
-                for rule in rules.mounts
-                if not rule.by_call
-                and terminal is not None
-                and rule.matches(end.root if rule.router_arg == CHAIN_RESULT else terminal)
-            ),
-            None,
-        )
-        if rule is None or terminal is None:
-            continue
-        mounted_by = end.root if rule.router_arg == CHAIN_RESULT else terminal
-        url = end.captures.get("url")
-        at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
-        read = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
-        # The mount's own word from its handler, where its route writes none
-        # (`path_fallback`, design §3c): the argument is absent, not unread.
-        named = (
-            _fallback_word(end, entry_points)
-            if entry_points is not None and "url" in end.captures and url is None
-            else None
-        )
-        way = MountPath(
-            end.root or None,
-            None if read is None or at is None else (read, int(at[2])),
-            pattern=_URL_IS.get(str(end.captures.get("url_is"))) == PATH_KIND_PATTERN,
-            within=end.path,
-            unread="url" in end.captures and read is None and named is None,
-            order=_order_of(end.captures.get(_ORDER)),
-            made=terminal if rule.router_arg == CHAIN_RESULT else None,
-            named=named,
-        )
-        paths = found.setdefault(_site_key(mounted_by), (rule, mounted_by, []))[2]
-        if way not in paths:
-            paths.append(way)
-        ways[id(end)] = paths.index(way)
-    # A router argument is a router where it reaches a registration, or the construction of a
-    # router object (`include(router.urls)`).
-    stops = frozenset(
-        (owner, rule.method) for rule in rules.mounts if rule.registers for owner in rule.owners
-    ) | {
-        call
-        for call in router_producers(
-            index, rules.router_types, workspace.once(dispatch_of).ancestors
-        )
-        if call[1] == "<init>"
-    }
-    # A mount call on another file's variable (`from app.notes import api`, `api.init_app(app)`)
-    # has the owner the binding gave it, as a chain's root has (`bound_call_site_index`).
-    owners = _bound_owners(workspace)
-    for site in index.sites.values():
-        bound = owners.get(_site_key(site))
-        owned = site if bound is None else {**site, "owner": bound}
-        for rule in rules.mounts:
-            if (
-                rule.by_call
-                and rule.matches(owned)
-                and (
-                    not rule.registers
-                    or mounts_a_router(index, site, rule, stops, rules.router_object)
-                )
-                # A call that names no parent mounts nothing (`Api()`, `parent_arg`).
-                and (
-                    rule.parent_arg is None
-                    or argument_slot(site["arguments"] or [], rule.parent_arg) is not None
-                )
-            ):
-                slot = (
-                    None
-                    if rule.prefix_arg is None
-                    else argument_slot(site["arguments"] or [], rule.prefix_arg)
-                )
-                read_at = None if slot is None or slot == UNPACKED_SLOT else (site, slot)
-                # The host a `host_arg` mount serves on, read as the prefix is (OI-368); an
-                # argument not written, or one that may be in an unpacked value, is no host
-                # read: `_hosted` answers it `unresolved`.
-                host_slot = (
-                    None
-                    if rule.host_arg is None
-                    else argument_slot(site["arguments"] or [], rule.host_arg)
-                )
-                host_at = (
-                    (site, host_slot)
-                    if host_slot is not None and host_slot != UNPACKED_SLOT
-                    else ((site, -1) if rule.host_arg is not None else None)
-                )
-                # A prefix argument the call does not write is the parameter's default, the
-                # empty prefix: the router mounts at the parent's root. One that may be in an
-                # unpacked value is not read.
-                found.setdefault(
-                    _site_key(site),
-                    (
-                        rule,
-                        site,
-                        [
-                            MountPath(
-                                site,
-                                read_at,
-                                unread=slot == UNPACKED_SLOT,
-                                host=host_at,
-                                parent_arg=rule.parent_arg,
-                            )
-                        ],
-                    ),
-                )
-    # A catalog whose routers hold a prefix of their own (`router_holds`) reads it even where
-    # the module mounts nothing; so does one whose routes are made on nothing, whose router is
-    # the list holding them (ruling R8: a list no reader can place is behind `<prefix>`).
-    made_on_nothing = entry_points is None and any(
-        end.root and end.root.get("invoke_kind") == "static" for end in ends
-    )
-    # And one whose routers are placed by the lists a root setting names: a router object no
-    # list holds is behind the hole too.
-    if not found and not rules.holds and not made_on_nothing and rules.root_setting is None:
-        return None, {}, {}
-    mounts = {key: Mount(rule, site, tuple(paths)) for key, (rule, site, paths) in found.items()}
-    reader = _router_reader(
-        index,
-        workspace,
-        rules,
-        list(mounts.values()),
-        refuses_unrooted,
-        catalog,
-        None if entry_points is None else entry_points.programs,
-        owners,
-    )
-    return reader, mounts, ways
-
-
-def _bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
-    """The one owner the binding gave each call whose facts name none (`settled_owners`), by
-    the call's site."""
-    sites = effective_call_sites(workspace)
-    return {
-        _site_key(sites[position]): owner for position, owner in settled_owners(workspace).items()
-    }
-
-
-def _unread_router(end: ChainEnd, rules: MountRules, index: ValueIndex) -> bool:
-    """Whether `end` is a route made by a call that may be a mount (`MountRule.registers`,
-    not one here: `mounts_a_router`) whose router argument the walk reads as no value on any
-    path (`include(router.urls)` on an object no code here builds, `include(lib.urls())`): it
-    reaches no function, as a call of it would, and no path ends at a library call a value
-    model states hands on what it wraps (`login_required(view)`, judged by the handler reader,
-    `_walked_handler`)."""
-    terminal = end.terminal
-    rule = next(
-        (
-            rule
-            for rule in rules.mounts
-            if rule.registers and terminal is not None and rule.matches(terminal)
-        ),
-        None,
-    )
-    if rule is None or terminal is None:
-        return False
-    slot = argument_slot(terminal["arguments"] or [], rule.router_arg)
-    if slot is None or slot == UNPACKED_SLOT:
-        return False
-    for producer, _ in producer_paths(index, terminal, slot, frozenset(), functions=True):
-        if producer.ended_at is not None:
-            return False
-        if producer.reason != EXTERNAL:
-            continue
-        made = producer.made_by
-        site = None if made is None else index.sites.get(made)
-        if made is None or site is None or _handed_back(index, made[0], site) is not None:
-            return False
-    return True
-
-
-def _router_reader(
-    index: ValueIndex,
-    workspace: Workspace,
-    rules: MountRules,
-    mounts: Sequence[Mount],
-    refuses_unrooted: bool,
-    catalog: Catalog,
-    programs: Mapping[tuple[str, int], str] | None = None,
-    owners: Mapping[tuple[str, int], str] | None = None,
-) -> MountReader:
-    """The reader of which router a route is made on and what serves it, over `mounts`."""
-    configuring = configuring_calls(catalog, index.sites.values())
-    dispatch = workspace.once(dispatch_of)
-    declared = router_producers(index, rules.router_types, dispatch.ancestors, configuring)
-    return MountReader(
-        workspace,
-        index,
-        rules,
-        declared,
-        mounts,
-        refuses_unrooted,
-        configuring,
-        programs,
-        dispatch if rules.holds else None,
-        owners,
-    )
-
-
 def _registered_at(end: ChainEnd) -> tuple[str, int]:
     root = end.root
     return (str(root["caller"]), int(str(root["ordinal"]))) if root else (end.caller, -1)
-
-
-def _order_of(captured: Any) -> int | str | None:
-    """The order a chain set (`order: argN` or `order: last`, last call wins): a literal
-    integer, `last`, None where none was set, or `_UNREAD_ORDER` where the argument is not a
-    literal."""
-    if captured is None:
-        return None
-    if captured == _LAST:
-        return _LAST
-    if isinstance(captured, dict) and isinstance(captured.get("value"), int):
-        return int(captured["value"])
-    return _UNREAD_ORDER
-
-
-def _placed(
-    prefix: Prefix, registered: tuple[str, int], order: int | str | None
-) -> frozenset[Place]:
-    """Where a route stands (`_Candidate.places`): the places its prefix was reached on, or a
-    router nothing names, each ending with the route's own registration and order."""
-    return frozenset(
-        (*place[:-1], (place[-1][0], (registered, order)))
-        for place in prefix.places or (ANY_ROUTER,)
-    )
-
-
-def _runs_before(first: _Candidate, then: _Candidate) -> bool:
-    """Whether Vert.x certainly tries `first` before `then` (spec §3b): wherever either
-    stands, the other stands on a router it meets, and every meeting tries `first` first
-    (`_meets`). A router orders its own routes alone; a route on a router the other is not
-    certainly on is in no known order against it."""
-    met = [[_meets(one, other) for other in then.places] for one in first.places]
-    return (
-        all(any(meeting is not None for meeting in row) for row in met)
-        and all(any(meeting is not None for meeting in column) for column in zip(*met))
-        and all(meeting is not False for row in met for meeting in row)
-    )
-
-
-def _meets(first: Place, then: Place) -> bool | None:
-    """Where two routes' places meet, whether `first` is certainly tried there before `then`;
-    None where they never do — two routers made by two calls. A route served through a mount
-    competes with the parent's own routes at the mount route's place, so they meet on the
-    outermost router both are served from, and through one mount route on the next."""
-    for (router, at), (other, other_at) in zip(first, then):
-        if router is not None and other is not None and not same_router(router, other):
-            return None
-        if at != other_at:
-            return at is not None and other_at is not None and _tried_before(at, other_at)
-    return False
-
-
-def _tried_before(
-    first: tuple[tuple[str, int], int | str | None], then: tuple[tuple[str, int], int | str | None]
-) -> bool:
-    """Whether one router certainly tries the route at `first` before the one at `then`, each
-    `(registered, order)`. Routes run by order; a route's own order is the router's count when
-    it was made, so two routes nobody ordered are in root-call order within one method and in
-    no known order across two. A literal `order(int)` orders against another literal, `last()`
-    puts a route after every route not last, and equal orders fall back to registration. A
-    route with an unread order, or one ordered against an unordered one, is in no known
-    order."""
-    (registered, order), (then_registered, then_order) = first, then
-    if _UNREAD_ORDER in (order, then_order):
-        return False
-    if (order == _LAST) != (then_order == _LAST):
-        return then_order == _LAST
-    if isinstance(order, int) and isinstance(then_order, int) and order != then_order:
-        return order < then_order
-    if (order is None) != (then_order is None):
-        return False
-    return registered[0] == then_registered[0] and registered[1] < then_registered[1]
-
-
-def _settle(
-    candidates: list[_Candidate],
-    rows: list[dict[str, Any]],
-    metadata: list[dict[str, Any]],
-    unread: dict[tuple[str, str | None, str | None], dict[str, Any]],
-) -> None:
-    """The held-back inbound rows that answer (Vert.x spec §3b), written once every chain is
-    read. Routes on one verb and path are one wire identity, tried in order: a route some
-    other route certainly precedes never runs, since the one before it answers. Of those
-    left, one handler is one row (Task 6's key, `resolved`); several handlers are each a row,
-    `narrowed` — one of them answers, the code does not say which. Only where they can be on
-    one router (`_may_share_router`): each router answers its own requests, so two routers'
-    routes on one verb and path are each their router's answer (`OI-263`)."""
-    groups: dict[tuple[Any, ...], list[_Candidate]] = {}
-    for candidate in candidates:
-        row = candidate.row
-        groups.setdefault((row["protocol"], row["method"] or "", row["path"]), []).append(candidate)
-    for group in groups.values():
-        # One handler is one row; two handler objects nothing names (handler NULL) are two
-        # registrations, each with its own reason, never merged on the NULL.
-        standing = [
-            candidate
-            for candidate in group
-            if not any(_runs_before(other, candidate) for other in group if other is not candidate)
-        ]
-        kept: dict[Any, _Candidate] = {}
-        rivalled: set[Any] = set()
-        for candidate in standing:
-            key = _row_key(candidate)
-            kept.setdefault(key, candidate)
-            if any(
-                _row_key(other) != key and _may_share_router(other, candidate) for other in standing
-            ):
-                rivalled.add(key)
-        for key, candidate in kept.items():
-            row = candidate.row
-            if key in rivalled and row["resolution"] == str(Resolution.RESOLVED):
-                row = {**row, "resolution": str(Resolution.NARROWED)}
-            rows.append(row)
-            metadata.extend(candidate.metadata)
-            if candidate.unread is not None:
-                file_unread(unread, row, candidate.unread)
-
-
-def _row_key(candidate: _Candidate) -> Any:
-    """`_settle`'s row key: the handler, or the registration for a handler nothing names."""
-    handler = candidate.row["handler"]
-    return handler if handler is not None else candidate.registered
-
-
-def _may_share_router(first: _Candidate, then: _Candidate) -> bool:
-    """Whether two routes can meet on one router (`_meets`): unless every place of each is on
-    routers made by other calls than the other's."""
-    return any(_meets(one, other) is not None for one in first.places for other in then.places)
 
 
 def _edge(

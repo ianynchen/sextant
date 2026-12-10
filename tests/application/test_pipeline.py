@@ -4566,6 +4566,7 @@ _FOLDS_ONCE_PER_RESOLVE: dict[str, tuple[tuple[object, str], ...]] = {
         (single_call, "declared_parameters_of"),
         (fluent.answering, "declared_parameters_of"),
         (fluent.engine, "declared_parameters_of"),
+        (fluent.entry_points, "declared_parameters_of"),
     ),
     "field_declarations": ((arguments, "field_declarations"),),
     "_annotation_rows": ((annotation_driven, "_annotation_rows"),),
