@@ -161,14 +161,11 @@ from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import Position, asks_of, positions_asked
-from sextant.application.resolve.values import (
-    RECEIVER,
-    UNRESOLVED,
-    ValueIndex,
-    _Walk,
-    resolve_site,
-    value_index,
-)
+from sextant.application.resolve.value_index import UNRESOLVED, ValueIndex
+from sextant.application.resolve.value_walk.core import _Walk
+from sextant.application.resolve.value_walk.index_build import value_index
+from sextant.application.resolve.value_walk.terms import RECEIVER
+from sextant.application.resolve.values import resolve_site
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.jvm.scanner import AsmScanner
 from sextant.resources import extractor_jar

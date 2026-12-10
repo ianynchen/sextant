@@ -38,7 +38,7 @@ from sextant.application.resolve.settings_modules import record_module_config
 from sextant.application.resolve.shadow import record_value_resolutions
 from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.application.resolve.shapes.parse_binding import bind_parse_calls
-from sextant.application.resolve.values import reset_value_index
+from sextant.application.resolve.value_walk.index_build import reset_value_index
 
 _log = logging.getLogger(__name__)
 

@@ -107,16 +107,13 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     argument_slot,
 )
+from sextant.application.resolve.value_walk.paths import Path, write_path
+from sextant.application.resolve.value_walk.rows import argument_reference
+from sextant.application.resolve.value_walk.terms import EXTERNAL, RECEIVER, Producer
 from sextant.application.resolve.values import (
-    EXTERNAL,
-    RECEIVER,
-    Path,
-    Producer,
-    argument_reference,
     producer_paths,
     resolve_positions,
     resolve_positions_on_paths,
-    write_path,
 )
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import returned_type, type_descriptor

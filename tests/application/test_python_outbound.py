@@ -20,6 +20,7 @@ from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve import values
 from sextant.application.resolve.engines import single_call
 from sextant.application.resolve.shapes.client_base import APPEND_TO_BASE, join_url
+from sextant.application.resolve.value_walk import index_build
 from sextant.domain.factfile import library_fact_root
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.python.scanner import PythonScanner
@@ -433,7 +434,7 @@ def test_a_with_statement_on_a_client_subclass_is_the_client_it_built(tmp_path, 
         },
         locked=_CLIENTS,
     )
-    index = values.value_index(
+    index = index_build.value_index(
         workspace, returns_arguments=YamlCatalogSource(catalogs_dir()).returns_arguments()
     )
     sites = sorted(
@@ -468,7 +469,7 @@ def test_an_unbound_call_through_a_client_subclass_is_its_first_argument(tmp_pat
         },
         locked=_CLIENTS,
     )
-    index = values.value_index(
+    index = index_build.value_index(
         workspace, returns_arguments=YamlCatalogSource(catalogs_dir()).returns_arguments()
     )
     (site,) = (row for row in workspace.query("call_sites") if row["name"] == "sink")

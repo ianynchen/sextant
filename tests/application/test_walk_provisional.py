@@ -17,11 +17,11 @@ from typing import Any
 
 import pytest
 
-from sextant.application.resolve import values
-from sextant.application.resolve.value_index import Kept
-from sextant.application.resolve.values import CYCLE, Answer, ValueIndex
+from sextant.application.resolve.value_index import Answer, Kept, ValueIndex
+from sextant.application.resolve.value_walk import core, terms
+from sextant.application.resolve.value_walk.terms import CYCLE
 
-_LAYERS = [values._SLOT, values._PARAMETER]
+_LAYERS = [terms._SLOT, terms._PARAMETER]
 
 
 def _index() -> ValueIndex:
@@ -50,13 +50,13 @@ class _Graph:
         self.edges = edges
         self.leaf = leaf
         self.computed: list[str] = []
-        self.walk = values._Walk(_index(), deps=[])
+        self.walk = core._Walk(_index(), deps=[])
         self.walk._compute = self._compute  # type: ignore[method-assign]
 
     def at(self, name: str) -> tuple[Any, ...]:
-        if self.kind == values._SLOT:
-            return (values._SLOT, name, 0, 0)
-        return (values._PARAMETER, name, 0)
+        if self.kind == terms._SLOT:
+            return (terms._SLOT, name, 0, 0)
+        return (terms._PARAMETER, name, 0)
 
     def ask(self, name: str) -> list[Any]:
         """`name`'s answer on the empty path, each path as its literal or its reason."""

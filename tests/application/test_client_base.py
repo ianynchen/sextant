@@ -38,7 +38,7 @@ from sextant.application.resolve.shapes.client_base import (
     client_base_of,
     join_url,
 )
-from sextant.application.resolve.values import cached_value_index
+from sextant.application.resolve.value_walk.index_build import cached_value_index
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
     CallArgument,

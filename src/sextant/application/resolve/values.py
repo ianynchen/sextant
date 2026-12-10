@@ -134,28 +134,20 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.value_index import (
     LITERAL,
-    STRING,
     SYMBOL,
-    UNFILLED,
     UNPACKED_SLOT,
     UNRESOLVED,
     Answer,
     ValueIndex,
     _Trail,
     argument_slot,
-    suffixes_kept,
 )
 from sextant.application.resolve.value_walk.core import _Walk
 from sextant.application.resolve.value_walk.guards import (
     _truth,
 )
 from sextant.application.resolve.value_walk.index_build import (
-    cached_value_index,
-    reset_value_index,
     value_index,
-)
-from sextant.application.resolve.value_walk.index_tables import (
-    bind_by_name,
 )
 from sextant.application.resolve.value_walk.paths import (
     Path,
@@ -163,54 +155,22 @@ from sextant.application.resolve.value_walk.paths import (
     _entered,
     _path,
     _unresolved,
-    entered_position,
-    read_through_hand_off,
-    write_path,
-)
-from sextant.application.resolve.value_walk.recipes import (
-    recipe_bodies,
 )
 from sextant.application.resolve.value_walk.rows import (
     _slots_of,
-    argument_reference,
-    called_function,
-    held_at_end,
-)
-from sextant.application.resolve.value_walk.splits import (
-    Flow,
-    counts_split,
-    inexact,
-    split_sites,
 )
 from sextant.application.resolve.value_walk.terms import (
     _CALL,
     _CALLER_OF,
     _ELEMENT_OF,
-    _HOLE,
-    _PARAMETER,
     _PRODUCED,
-    _REASONS,
     _RESULT_RETURNS,
-    _SLOT,
     _TEST_OF,
     _UNCHANGEABLE,
     _VALUE,
     _WHEN,
     _WRITTEN_UNDER,
-    CLASS_BODY,
-    CYCLE,
-    ESCAPES,
-    EXTERNAL,
-    KEY_READ,
-    NO_WRITER,
-    NON_ENUMERABLE,
     NOT_READABLE,
-    PATH_CAP,
-    READ_CALLED_AT,
-    READ_CALLEES,
-    READ_CALLERS,
-    READ_REACHED,
-    RECEIVER,
     Ancestors,
     Binding,
     Counting,
@@ -221,51 +181,6 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.domain.symbols import (
     bare_descriptor,
 )
-
-# Interim re-exports (structure refactor): names other modules still take from here, defined
-# in `value_walk/` now. They go when those imports are re-pointed.
-__all__ = [
-    "CLASS_BODY",
-    "CYCLE",
-    "ESCAPES",
-    "EXTERNAL",
-    "KEY_READ",
-    "NON_ENUMERABLE",
-    "NOT_READABLE",
-    "NO_WRITER",
-    "PATH_CAP",
-    "READ_CALLED_AT",
-    "READ_CALLEES",
-    "READ_CALLERS",
-    "READ_REACHED",
-    "RECEIVER",
-    "STRING",
-    "UNFILLED",
-    "_HOLE",
-    "_PARAMETER",
-    "_REASONS",
-    "_SLOT",
-    "Binding",
-    "Counting",
-    "Flow",
-    "Path",
-    "Producer",
-    "argument_reference",
-    "bind_by_name",
-    "cached_value_index",
-    "called_function",
-    "counts_split",
-    "entered_position",
-    "held_at_end",
-    "inexact",
-    "read_through_hand_off",
-    "recipe_bodies",
-    "reset_value_index",
-    "split_sites",
-    "suffixes_kept",
-    "value_index",
-    "write_path",
-]
 
 
 def resolve_site(

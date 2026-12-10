@@ -21,7 +21,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     WILDCARD_MOUNT_POINT,
 )
 from sextant.application.resolve.shapes.mounts import mount_rules_of, router_producers
-from sextant.application.resolve.values import value_index
+from sextant.application.resolve.value_walk.index_build import value_index
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
     CallArgument,

@@ -17,7 +17,7 @@ from pathlib import Path
 from fixture_build import compile_fixture
 from sextant.application.resolve.call_edges import _record_resolution
 from sextant.application.resolve.dispatch import Dispatch
-from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
+from sextant.application.resolve.value_walk.terms import EXTERNAL, NOT_READABLE
 from sextant.domain.symbols import bare_descriptor, method_descriptor
 
 VOID = "()V"

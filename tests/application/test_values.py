@@ -35,18 +35,12 @@ from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import record_value_resolutions
 from sextant.application.resolve.shapes.arguments import channel_of_answer, url_of_answer
-from sextant.application.resolve.value_walk import core
-from sextant.application.resolve.values import (
-    _REASONS,
-    RECEIVER,
-    Answer,
-    Binding,
-    Producer,
-    producer_paths,
-    producers_of,
-    resolve_site,
-    value_index,
-)
+from sextant.application.resolve.value_index import LITERAL, UNRESOLVED, Answer
+from sextant.application.resolve.value_walk import core, terms
+from sextant.application.resolve.value_walk.index_build import value_index
+from sextant.application.resolve.value_walk.rows import called_function
+from sextant.application.resolve.value_walk.terms import _REASONS, RECEIVER, Binding, Producer
+from sextant.application.resolve.values import producer_paths, producers_of, resolve_site
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -2379,7 +2373,7 @@ def _registered(
     for row in rows:
         runs = []
         for producer, _ in producer_paths(index, dict(row), 0, frozenset(), functions=True):
-            body = None if producer.ended_at is None else values.called_function(producer.ended_at)
+            body = None if producer.ended_at is None else called_function(producer.ended_at)
             runs.append(
                 str(producer.reason) if body is None else body.split("#", 1)[1].split("(")[0]
             )
@@ -6795,7 +6789,7 @@ def test_a_window_stops_enumerating_at_the_cap(branches):
     `_windowed` gives the same row, but only after the window has built every path — 2^N of
     them. So the window itself, nine guarded setters on one object, is one path ending
     `non_enumerable`, never 512 built first."""
-    walk = values._Walk(value_index(branches), configuring=_OPTIONS_SETTERS, deps=[])
+    walk = core._Walk(value_index(branches), configuring=_OPTIONS_SETTERS, deps=[])
     assert walk.windows._window(_symbol(_USES, "many9", "()V"), ("value", 1), 0, 10) == (
         ((), "non_enumerable"),
     )
@@ -7374,7 +7368,7 @@ def test_a_list_changed_through_a_second_name_is_not_known_by_its_first(held_py)
 def test_the_members_of_one_held_list_do_not_count_against_the_path_cap(held_py):
     """One written list of more members than `PATH_CAP` is one value: every member is read
     (Task 2's `members`), never `non_enumerable`."""
-    assert _MANY_MEMBERS > values.PATH_CAP
+    assert _MANY_MEMBERS > terms.PATH_CAP
     answers = _held_answers(held_py, "long")
     assert len(answers) == _MANY_MEMBERS
     assert all(reason is None for _, reason in answers)
@@ -7391,7 +7385,7 @@ def test_the_alternatives_a_second_name_reads_count_against_the_path_cap(held_py
     """`Y = X` where `X` has alternative writes under the cap, and `Y` as many more of its
     own: the alternatives `X` gives are no members of one list, so the sum is past the cap
     (OI-517)."""
-    assert 2 * _FEW_WRITES > values.PATH_CAP >= _FEW_WRITES
+    assert 2 * _FEW_WRITES > terms.PATH_CAP >= _FEW_WRITES
     assert len(_held_answers(held_py, "half")) == _FEW_WRITES
     assert _held_answers(held_py, "doubled") == [(None, "non_enumerable")]
 
@@ -7517,10 +7511,10 @@ def test_one_decorator_factory_applied_twice_stands_for_the_view(tmp_path: Path)
 @pytest.mark.parametrize(
     ("registered", "read"),
     [
-        ("register(only(['GET'])(page))\n", [(values.LITERAL, "GET")]),
+        ("register(only(['GET'])(page))\n", [(LITERAL, "GET")]),
         (
             "register(only(['GET'])(only(['POST'])(page)))\n",
-            [(values.UNRESOLVED, values.NOT_READABLE)],
+            [(UNRESOLVED, terms.NOT_READABLE)],
         ),
     ],
     ids=["one-call", "two-calls"],

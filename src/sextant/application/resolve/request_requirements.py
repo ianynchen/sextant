@@ -48,7 +48,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
 )
 from sextant.application.resolve.shapes.model_fields import FieldName
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.values import argument_reference
+from sextant.application.resolve.value_walk.rows import argument_reference
 from sextant.domain.redaction import REDACTED, Redactor
 from sextant.domain.symbols import bare_descriptor, names_a_type
 

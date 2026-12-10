@@ -104,7 +104,8 @@ from sextant.application.resolve.shapes.arguments import (
     channel_of_answer,
     declared_call_sites,
 )
-from sextant.application.resolve.values import cached_value_index, resolve_site
+from sextant.application.resolve.value_walk.index_build import cached_value_index
+from sextant.application.resolve.values import resolve_site
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import (
     bare_descriptor,

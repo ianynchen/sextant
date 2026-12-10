@@ -20,7 +20,7 @@ from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve.pipeline import resolve
-from sextant.application.resolve.values import PATH_CAP
+from sextant.application.resolve.value_walk.terms import PATH_CAP
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

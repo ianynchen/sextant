@@ -53,14 +53,10 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     argument_slot,
 )
-from sextant.application.resolve.values import (
-    EXTERNAL,
-    NOT_READABLE,
-    Path,
-    Tests,
-    cached_value_index,
-    resolve_positions_on_paths,
-)
+from sextant.application.resolve.value_walk.index_build import cached_value_index
+from sextant.application.resolve.value_walk.paths import Path
+from sextant.application.resolve.value_walk.terms import EXTERNAL, NOT_READABLE
+from sextant.application.resolve.values import Tests, resolve_positions_on_paths
 from sextant.domain.symbols import bare_descriptor, dotted_type, member_name, owner_of
 
 

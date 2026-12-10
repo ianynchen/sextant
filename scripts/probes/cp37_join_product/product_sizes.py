@@ -10,7 +10,7 @@ measurement. Per `_joined` call it counts two things:
 * **answers** — what `_joined` returns, after `_combine` dropped the incoherent
   combinations and `dict.fromkeys` deduplicated the rest.
 
-Counted by replacing `values.product` and wrapping `values._Walk._joined`, so every
+Counted by replacing `elements.product` and wrapping `Elements._joined`, so every
 number is the shipped code's own rather than a re-implementation of it.
 
 **Why the 685-path position is not by itself an alarm.** `apollo-portal` reaches 685 paths
@@ -36,9 +36,9 @@ sys.path.insert(0, str(REPO / "src"))
 
 from measure_value_walk import CATALOGS, _workspace, corpora
 
-from sextant.application.resolve import values as V
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.shadow import asks_of, positions_asked
+from sextant.application.resolve.value_walk import core, elements, index_build
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 
 COMBINATIONS: list[tuple[str, int]] = []
@@ -54,7 +54,7 @@ def _counting_product(*lists):  # type: ignore[no-untyped-def]
     return _itertools_product(*lists)
 
 
-_joined = V._Walk._joined
+_joined = elements.Elements._joined
 
 
 def _counting_joined(self, template, argument, method, origin, trail, frames):  # type: ignore[no-untyped-def]
@@ -64,8 +64,8 @@ def _counting_joined(self, template, argument, method, origin, trail, frames):  
     return answered
 
 
-V.product = _counting_product  # type: ignore[attr-defined]
-V._Walk._joined = _counting_joined  # type: ignore[method-assign]
+elements.product = _counting_product  # type: ignore[attr-defined]
+elements.Elements._joined = _counting_joined  # type: ignore[method-assign]
 
 
 def main(argv: list[str]) -> int:
@@ -91,11 +91,11 @@ def main(argv: list[str]) -> int:
                 continue
             sites = effective_call_sites(workspace)
             asks = [ask for catalog in catalogs for ask in asks_of(catalog)]
-            index = V.value_index(workspace)
+            index = index_build.value_index(workspace)
             for position in set(positions_asked(sites, asks)):
                 site = index.sites.get((position.caller, position.ordinal))
                 if site is not None:
-                    V._Walk(index, ()).at(site, position.slot)
+                    core._Walk(index, ()).at(site, position.slot)
             workspace.close()
         if not ANSWERS:
             continue

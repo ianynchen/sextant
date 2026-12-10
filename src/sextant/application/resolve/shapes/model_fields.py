@@ -37,7 +37,9 @@ from sextant.application.resolve.dispatch import ancestry_of
 from sextant.application.resolve.parameter_markers import _ANNOTATED, _site
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
-from sextant.application.resolve.values import EXTERNAL, RECEIVER, held_at_end, producer_paths
+from sextant.application.resolve.value_walk.rows import held_at_end
+from sextant.application.resolve.value_walk.terms import EXTERNAL, RECEIVER
+from sextant.application.resolve.values import producer_paths
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import bare_descriptor, owner_of
 

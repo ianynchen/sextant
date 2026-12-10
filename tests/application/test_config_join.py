@@ -32,7 +32,7 @@ from sextant.application.resolve.engines import config_join
 from sextant.application.resolve.open_questions import reset_open_questions
 from sextant.application.resolve.resolved_peers import resolved_peers
 from sextant.application.resolve.service_identity import record_service_identity_gaps
-from sextant.application.resolve.values import CYCLE, EXTERNAL
+from sextant.application.resolve.value_walk.terms import CYCLE, EXTERNAL
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

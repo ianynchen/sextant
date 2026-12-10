@@ -210,23 +210,27 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     argument_slot,
 )
-from sextant.application.resolve.values import (
+from sextant.application.resolve.value_walk.index_build import cached_value_index
+from sextant.application.resolve.value_walk.paths import Path
+from sextant.application.resolve.value_walk.recipes import recipe_bodies
+from sextant.application.resolve.value_walk.rows import (
+    argument_reference,
+    called_function,
+    held_at_end,
+)
+from sextant.application.resolve.value_walk.terms import (
     CLASS_BODY,
     EXTERNAL,
     NO_WRITER,
     NON_ENUMERABLE,
     NOT_READABLE,
     RECEIVER,
-    Path,
     Producer,
+)
+from sextant.application.resolve.values import (
     Tests,
-    argument_reference,
-    cached_value_index,
-    called_function,
     decorators_passed,
-    held_at_end,
     producer_paths,
-    recipe_bodies,
     resolve_positions,
     resolve_positions_on_paths,
     undecorated_maker,

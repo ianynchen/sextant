@@ -37,13 +37,10 @@ from sextant.application.resolve.shapes.arguments import _string_value, _walked_
 from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.application.resolve.shapes.mounts import weaker
 from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer, ValueIndex
-from sextant.application.resolve.values import (
-    CYCLE,
-    RECEIVER,
-    Path,
-    cached_value_index,
-    producer_paths,
-)
+from sextant.application.resolve.value_walk.index_build import cached_value_index
+from sextant.application.resolve.value_walk.paths import Path
+from sextant.application.resolve.value_walk.terms import CYCLE, RECEIVER
+from sextant.application.resolve.values import producer_paths
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import (

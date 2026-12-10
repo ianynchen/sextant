@@ -26,7 +26,7 @@ from sextant.application.resolve.shapes.model_fields import (
 )
 from sextant.application.resolve.shapes.nullability import _nullability_of, _scope_prefixes
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, root_type
-from sextant.application.resolve.values import cached_value_index
+from sextant.application.resolve.value_walk.index_build import cached_value_index
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 
 

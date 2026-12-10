@@ -85,7 +85,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import DYNAMIC, THROW, Dispatch, dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.terminals import TerminalRules, classify
-from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
+from sextant.application.resolve.value_walk.terms import EXTERNAL, NOT_READABLE
 from sextant.domain.closed_sets import Evidence, Resolution
 from sextant.domain.symbols import bare_descriptor, method_descriptor, without_type_marker
 

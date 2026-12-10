@@ -27,7 +27,8 @@ from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.roots import record_roots
 from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.value_walk import terms
-from sextant.application.resolve.values import producers_of, value_index
+from sextant.application.resolve.value_walk.index_build import value_index
+from sextant.application.resolve.values import producers_of
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file

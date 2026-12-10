@@ -69,7 +69,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dependencies import _declared_coordinates
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, settings_keys
-from sextant.application.resolve.values import CYCLE, EXTERNAL
+from sextant.application.resolve.value_walk.terms import CYCLE, EXTERNAL
 
 # The relaxed-binding rule this pass has always used, now in `domain` because
 # 2K's redactor needs the same one and cannot import this module — see

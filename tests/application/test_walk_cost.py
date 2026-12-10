@@ -21,9 +21,9 @@ import fixture_python
 from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve import values
 from sextant.application.resolve.pipeline import resolve
-from sextant.application.resolve.value_walk import core
+from sextant.application.resolve.value_index import Answer, ValueIndex
+from sextant.application.resolve.value_walk import core, terms
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -85,7 +85,7 @@ def count_computes(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
     """Count every position compute (`_Walk._guarded`); raise past the ceiling so a walk that
     explodes fails in seconds."""
     seen = [0]
-    guarded = values._Walk._guarded
+    guarded = core._Walk._guarded
 
     def counted(self, position, trail, frames):  # type: ignore[no-untyped-def]
         seen[0] += 1
@@ -93,7 +93,7 @@ def count_computes(monkeypatch: pytest.MonkeyPatch) -> Callable[[], int]:
             raise AssertionError(f"walk exceeded {_CEILING} computes")
         return guarded(self, position, trail, frames)
 
-    monkeypatch.setattr(values._Walk, "_guarded", counted)
+    monkeypatch.setattr(core._Walk, "_guarded", counted)
     return lambda: seen[0]
 
 
@@ -184,9 +184,9 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
     monkeypatch.setattr(core, "WALK_BUDGET", 5)
     edges = {"A": ["x1", "P"], "B": ["P"], "P": ["y1", "y2", "S"]}
 
-    def fresh() -> values._Walk:
-        walk = values._Walk(
-            values.ValueIndex(
+    def fresh() -> core._Walk:
+        walk = core._Walk(
+            ValueIndex(
                 sites={},
                 receivers={},
                 producers={},
@@ -205,17 +205,17 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
         def compute(position, trail, frames):  # type: ignore[no-untyped-def]
             found = []
             for child in edges.get(position[1], []):
-                found.extend(walk._resolve((values._SLOT, child, 0, 0), (), ()))
+                found.extend(walk._resolve((terms._SLOT, child, 0, 0), (), ()))
             if position[1] == "S":
-                found.append(((), values.Answer(kind="literal", value="S")))
+                found.append(((), Answer(kind="literal", value="S")))
             return tuple(found)
 
         walk._compute = compute  # type: ignore[method-assign]
         return walk
 
-    def ask(walk: values._Walk, root: str) -> list[str]:
+    def ask(walk: core._Walk, root: str) -> list[str]:
         walk._computes = 0
-        return [a.value or a.reason for _, a in walk._resolve((values._SLOT, root, 0, 0), (), ())]
+        return [a.value or a.reason for _, a in walk._resolve((terms._SLOT, root, 0, 0), (), ())]
 
     alone = ask(fresh(), "B")
     shared = fresh()
@@ -289,8 +289,8 @@ def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
     the same walk reaches `h5`."""
     monkeypatch.setattr(core, "DEPTH_CAP", 3)
     following = {f"h{k}": f"h{k + 1}" for k in range(5)}
-    walk = values._Walk(
-        values.ValueIndex(
+    walk = core._Walk(
+        ValueIndex(
             sites={},
             receivers={},
             producers={},
@@ -325,8 +325,8 @@ def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
     monkeypatch.setattr(core, "DEPTH_CAP", 12)
     monkeypatch.setattr(core, "WALK_BUDGET", 50)
     following = {f"h{k}": f"h{k + 1}" for k in range(30)}
-    walk = values._Walk(
-        values.ValueIndex(
+    walk = core._Walk(
+        ValueIndex(
             sites={},
             receivers={},
             producers={},
