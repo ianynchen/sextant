@@ -6,8 +6,13 @@ from typing import Any
 
 from sextant.application.resolve.engines.fluent.answering import _answering, _answering_symbol
 from sextant.application.resolve.engines.fluent.class_views import _class_view
-from sextant.application.resolve.engines.fluent.columns import _read_columns
-from sextant.application.resolve.engines.fluent.context import _Candidate, _DeriveContext, _Judged
+from sextant.application.resolve.engines.fluent.columns import _ChainColumns, _read_columns
+from sextant.application.resolve.engines.fluent.context import (
+    _Candidate,
+    _DeriveContext,
+    _Judged,
+    _Kept,
+)
 from sextant.application.resolve.engines.fluent.handlers import _handler_paths
 from sextant.application.resolve.engines.fluent.identities import _kept_row
 from sextant.application.resolve.engines.fluent.parts import _ORDER
@@ -34,6 +39,7 @@ from sextant.application.resolve.shapes.chains import (
     ChainEnd,
 )
 from sextant.application.resolve.shapes.inbound_routes import file_not_read
+from sextant.application.resolve.shapes.mounts import Prefix
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE, file_unread
 from sextant.application.resolve.values import NON_ENUMERABLE
 from sextant.domain.closed_sets import Resolution
@@ -281,48 +287,10 @@ def _derive_captured(
         # Below the dedup `continue` on purpose: a row the key already saw writes no second
         # copy of its own metadata either.
         metadata.extend(entries)
-        if source is not None:
-            # Finding 4: the channel-sourced chain reached a wire — the source
-            # channel's wire end is this row, an outbound `fed_by`.
-            context.bindings.append(
-                _edge("fed_by", source, context.caller, context, direction, path, resolution)
-            )
-        # Spec 2026-09-21 §5, §0b A4: a handler folded AFTER the link —
-        # `.channel("x").handle(h)` — is a READER of the linked channel, the
-        # same edge a handler's own annotation writes; the join pass then
-        # mints the row naming the feeder and that reader, beside any other
-        # reader of the channel. The channel is the one the handler FOLLOWED
-        # (`_READS_LINK`), not the chain's last link, which a `.channel("y")`
-        # after the handler overwrote (`OI-115`'s shape). Only a handler the
-        # chain could name and a link it could read: an unread handler is no
-        # reader, and an unreadable link is a channel nobody can name.
-        if direction == "inbound" and read is not None and last_handler is not None:
-            context.bindings.append(
-                _edge(_READ_BY, read, last_handler, context, direction, protocol=None)
-            )
-        if columns.link is not None and direction == "inbound" and columns.link_after_handler:
-            # Finding 3: a link AFTER the handler is the handler's OUTPUT channel
-            # — `sends_to`, and the row derives with that handler: the wire's
-            # consumer is known, and what it hands on is a separate edge.
-            if columns.handler is not None:
-                context.bindings.append(
-                    _edge(_SENDS_TO, columns.link, columns.handler, context, direction)
-                )
-        elif columns.link is not None:
-            # Spec 2026-09-21 §3b: the `fed_by` edge — the wire this chain read,
-            # the constructing method, the registration's direction. An inbound
-            # chain writes the edge INSTEAD of its row (the plan's ruling: the
-            # join pass owns rows for linked registrations, so a linked adapter
-            # is never counted twice — and `call_endpoints`' guard would refuse
-            # the minted row, handler and all, behind a chain row with the same
-            # identity); an outbound one writes both, its edge existing so that
-            # `config_join.gaps` stops asking who feeds the channel. The row's
-            # own `resolution` travels with it: the edge stands in for the row.
-            context.bindings.append(
-                _edge("fed_by", columns.link, context.caller, context, direction, path, resolution)
-            )
-            if direction == "inbound":
-                continue
+        if not _write_edges(
+            context, direction, columns, last_handler, read, source, path, resolution
+        ):
+            continue
         row = {
             "protocol": context.catalog.protocol,
             "direction": direction,
@@ -347,70 +315,169 @@ def _derive_captured(
             "path_kind": path_kind if path is not None else None,
             "method_kind": columns.method_kind,
         }
-        # A column not read says why where nothing on the row does (`not_read`, ruled
-        # 2026-11-25): the doubt of an any-method row, and a path not read of a registration
-        # in a loop, whose values no rule lists.
-        if direction == "inbound" and context.not_read is not None:
-            if columns.doubt is not None and verb is None:
-                file_not_read(
-                    context.not_read,
-                    row,
-                    column="method",
-                    reason=columns.doubt[0],
-                    at=columns.doubt[1],
-                    ordinal=columns.doubt[2],
+        _file_unread_columns(context, direction, columns, verb, path, row)
+        _write_variants(
+            captures,
+            context,
+            answering,
+            columns,
+            row,
+            read_resolution,
+            ranked,
+            metadata,
+            prefix,
+            alternatives,
+            kept,
+        )
+
+
+def _write_edges(
+    context: "_DeriveContext",
+    direction: str,
+    columns: _ChainColumns,
+    last_handler: str | None,
+    read: str | None,
+    source: str | None,
+    path: str | None,
+    resolution: str,
+) -> bool:
+    """Writes the channel edges one row's chain names; False where the chain's `fed_by` edge
+    stands in for an inbound row, which then derives nothing."""
+    if source is not None:
+        # Finding 4: the channel-sourced chain reached a wire — the source
+        # channel's wire end is this row, an outbound `fed_by`.
+        context.bindings.append(
+            _edge("fed_by", source, context.caller, context, direction, path, resolution)
+        )
+    # Spec 2026-09-21 §5, §0b A4: a handler folded AFTER the link —
+    # `.channel("x").handle(h)` — is a READER of the linked channel, the
+    # same edge a handler's own annotation writes; the join pass then
+    # mints the row naming the feeder and that reader, beside any other
+    # reader of the channel. The channel is the one the handler FOLLOWED
+    # (`_READS_LINK`), not the chain's last link, which a `.channel("y")`
+    # after the handler overwrote (`OI-115`'s shape). Only a handler the
+    # chain could name and a link it could read: an unread handler is no
+    # reader, and an unreadable link is a channel nobody can name.
+    if direction == "inbound" and read is not None and last_handler is not None:
+        context.bindings.append(
+            _edge(_READ_BY, read, last_handler, context, direction, protocol=None)
+        )
+    if columns.link is not None and direction == "inbound" and columns.link_after_handler:
+        # Finding 3: a link AFTER the handler is the handler's OUTPUT channel
+        # — `sends_to`, and the row derives with that handler: the wire's
+        # consumer is known, and what it hands on is a separate edge.
+        if columns.handler is not None:
+            context.bindings.append(
+                _edge(_SENDS_TO, columns.link, columns.handler, context, direction)
+            )
+    elif columns.link is not None:
+        # Spec 2026-09-21 §3b: the `fed_by` edge — the wire this chain read,
+        # the constructing method, the registration's direction. An inbound
+        # chain writes the edge INSTEAD of its row (the plan's ruling: the
+        # join pass owns rows for linked registrations, so a linked adapter
+        # is never counted twice — and `call_endpoints`' guard would refuse
+        # the minted row, handler and all, behind a chain row with the same
+        # identity); an outbound one writes both, its edge existing so that
+        # `config_join.gaps` stops asking who feeds the channel. The row's
+        # own `resolution` travels with it: the edge stands in for the row.
+        context.bindings.append(
+            _edge("fed_by", columns.link, context.caller, context, direction, path, resolution)
+        )
+        if direction == "inbound":
+            return False
+    return True
+
+
+def _file_unread_columns(
+    context: "_DeriveContext",
+    direction: str,
+    columns: _ChainColumns,
+    verb: str | None,
+    path: str | None,
+    row: dict[str, Any],
+) -> None:
+    """Files why a column of one inbound row was not read, where nothing on the row says it."""
+    # A column not read says why where nothing on the row does (`not_read`, ruled
+    # 2026-11-25): the doubt of an any-method row, and a path not read of a registration
+    # in a loop, whose values no rule lists.
+    if direction == "inbound" and context.not_read is not None:
+        if columns.doubt is not None and verb is None:
+            file_not_read(
+                context.not_read,
+                row,
+                column="method",
+                reason=columns.doubt[0],
+                at=columns.doubt[1],
+                ordinal=columns.doubt[2],
+            )
+        at = _registered_at(columns.end)
+        if (
+            path is None
+            and context.values is not None
+            and (context.values.sites.get(at) or {}).get("loop_group") is not None
+        ):
+            file_not_read(
+                context.not_read,
+                row,
+                column="path",
+                reason=NON_ENUMERABLE,
+                at=at[0],
+                ordinal=at[1],
+            )
+
+
+def _write_variants(
+    captures: dict[str, Any],
+    context: "_DeriveContext",
+    answering: "_Judged",
+    columns: _ChainColumns,
+    row: dict[str, Any],
+    read_resolution: str,
+    ranked: bool,
+    metadata: list[dict[str, Any]],
+    prefix: Prefix,
+    alternatives: Existence | None,
+    kept: _Kept | None,
+) -> None:
+    """Writes one row per body the row's handler dispatch can run, held back for `_settle`
+    where the row is ranked."""
+    # Dispatch that can run several bodies (`_Judged.alternatives`) is the narrowed case
+    # several handlers on one route already are: one row per answering body, each judged
+    # on its own, `narrowed` among them (`_settle`). The route's metadata goes with the
+    # first, since every one is the same registration.
+    variants = answering.alternatives or (answering,)
+    for position, variant in enumerate(variants):
+        variant_row = row
+        if len(variants) > 1:
+            variant_resolution = read_resolution
+            if variant.outcome == UNREADABLE and variant_resolution == str(Resolution.RESOLVED):
+                variant_resolution = str(Resolution.PARTIAL)
+            variant_row = {**row, "handler": variant.symbol, "resolution": variant_resolution}
+            if columns.from_handler and context.response_fallback is not None:
+                # A response read from the handler is each body's own.
+                own = _handler_response(variant, context.response_fallback, context)
+                variant_row["response_shape"] = own.shape
+                if not own.whole and variant_resolution == str(Resolution.RESOLVED):
+                    variant_row["resolution"] = str(Resolution.PARTIAL)
+        variant_unread = variant.unread if variant.outcome == UNREADABLE else None
+        _registered(context, [variant_row], alternatives)
+        if ranked and context.candidates is not None:
+            context.candidates.append(
+                _Candidate(
+                    row=variant_row,
+                    metadata=metadata if position == 0 else [],
+                    registered=_registered_at(columns.end),
+                    unread=variant_unread,
+                    places=_placed(
+                        prefix, _registered_at(columns.end), _order_of(captures.get(_ORDER))
+                    ),
                 )
-            at = _registered_at(columns.end)
-            if (
-                path is None
-                and context.values is not None
-                and (context.values.sites.get(at) or {}).get("loop_group") is not None
-            ):
-                file_not_read(
-                    context.not_read,
-                    row,
-                    column="path",
-                    reason=NON_ENUMERABLE,
-                    at=at[0],
-                    ordinal=at[1],
-                )
-        # Dispatch that can run several bodies (`_Judged.alternatives`) is the narrowed case
-        # several handlers on one route already are: one row per answering body, each judged
-        # on its own, `narrowed` among them (`_settle`). The route's metadata goes with the
-        # first, since every one is the same registration.
-        variants = answering.alternatives or (answering,)
-        for position, variant in enumerate(variants):
-            variant_row = row
-            if len(variants) > 1:
-                variant_resolution = read_resolution
-                if variant.outcome == UNREADABLE and variant_resolution == str(Resolution.RESOLVED):
-                    variant_resolution = str(Resolution.PARTIAL)
-                variant_row = {**row, "handler": variant.symbol, "resolution": variant_resolution}
-                if columns.from_handler and context.response_fallback is not None:
-                    # A response read from the handler is each body's own.
-                    own = _handler_response(variant, context.response_fallback, context)
-                    variant_row["response_shape"] = own.shape
-                    if not own.whole and variant_resolution == str(Resolution.RESOLVED):
-                        variant_row["resolution"] = str(Resolution.PARTIAL)
-            variant_unread = variant.unread if variant.outcome == UNREADABLE else None
-            _registered(context, [variant_row], alternatives)
-            if ranked and context.candidates is not None:
-                context.candidates.append(
-                    _Candidate(
-                        row=variant_row,
-                        metadata=metadata if position == 0 else [],
-                        registered=_registered_at(columns.end),
-                        unread=variant_unread,
-                        places=_placed(
-                            prefix, _registered_at(columns.end), _order_of(captures.get(_ORDER))
-                        ),
-                    )
-                )
-                continue
-            if len(variants) > 1 and variant_row["resolution"] == str(Resolution.RESOLVED):
-                variant_row = {**variant_row, "resolution": str(Resolution.NARROWED)}
-            context.rows.append(variant_row)
-            if kept is not None:
-                kept.rows.append(variant_row)
-            if variant_unread is not None and context.unread is not None:
-                file_unread(context.unread, variant_row, variant_unread)
+            )
+            continue
+        if len(variants) > 1 and variant_row["resolution"] == str(Resolution.RESOLVED):
+            variant_row = {**variant_row, "resolution": str(Resolution.NARROWED)}
+        context.rows.append(variant_row)
+        if kept is not None:
+            kept.rows.append(variant_row)
+        if variant_unread is not None and context.unread is not None:
+            file_unread(context.unread, variant_row, variant_unread)
