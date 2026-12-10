@@ -1224,8 +1224,9 @@ def _sent_to(
     """Where a call whose catalog declares `client_base` sends `destination`, the address
     its own position states (spec 2026-10-26 §3g items 2 and 4).
 
-    Only an address read in full and naming no peer moves — `fluent.engine._against_client_base`'s
-    rule, and the decision is the same shared one (`shapes.client_base.against_client_base`):
+    Only an address read in full and naming no peer moves —
+    `fluent.addresses._against_client_base`'s rule, and the decision is the same shared one
+    (`shapes.client_base.against_client_base`):
     an absolute address is the whole address, a relative one joins the base of the client at
     `client_arg` — stamped where it was read, as the reader asks — under the row's
     `request_url`, and where no base is read or the join declines, the address is a path and

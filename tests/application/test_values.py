@@ -3765,8 +3765,8 @@ def test_a_narrowed_path_prefix_is_refused():
 def test_a_narrowed_assembled_address_is_never_resolved():
     """`fluent` hands on a single `resolved` text as the chain's whole address; a narrowed
     one is a branch of several and says `narrowed` (ruling 7)."""
-    assert fluent.engine._assembled_text(_EXACT) == (None, "/billing/ledger", "resolved")
-    assert fluent.engine._assembled_text(_NARROWED) == (None, "/billing/ledger", "narrowed")
+    assert fluent.urls._assembled_text(_EXACT) == (None, "/billing/ledger", "resolved")
+    assert fluent.urls._assembled_text(_NARROWED) == (None, "/billing/ledger", "narrowed")
 
 
 # --- OI-222: a field read on an object from outside what was scanned ------------------------
