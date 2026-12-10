@@ -61,7 +61,7 @@ class Stores:
         elif isinstance(target, ast.Starred):
             self.store(target.value, UNKNOWN, scope, evaluate=evaluate)
         elif isinstance(target, ast.Attribute):
-            if frame is not None and self._reader.is_self(target.value, scope):
+            if frame is not None and self._reader.names.is_self(target.value, scope):
                 frame.fields.pop(target.attr, None)
             written = self._field_target(target, scope)
             if written is not None:
@@ -76,9 +76,9 @@ class Stores:
     def _field_target(self, target: ast.Attribute, scope: Scope) -> str | None:
         """The field `target` names: an attribute of `self`, or of a module or a class
         this file names. None for an attribute of any other object."""
-        if self._reader.is_self(target.value, scope):
+        if self._reader.names.is_self(target.value, scope):
             return f"{scope.owner}{target.attr}."
-        targets = self._reader.targets(target.value, scope)
+        targets = self._reader.names.targets(target.value, scope)
         if targets is not None and len(targets) == 1:
             found = targets[0]
             if found.member is None or found.kind == "class":

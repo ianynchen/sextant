@@ -34,7 +34,7 @@ class Guards:
         if isinstance(test, ast.Constant):
             return bool(test.value)
         if isinstance(test, ast.Name | ast.Attribute):
-            targets = self._reader.targets(test, scope)
+            targets = self._reader.names.targets(test, scope)
             if targets is not None and len(targets) == 1 and is_typing(targets[0], "TYPE_CHECKING"):
                 return False
         return None

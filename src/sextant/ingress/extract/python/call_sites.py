@@ -90,11 +90,11 @@ class CallSites:
                 types.append(None)
             else:
                 positional.append(self._reader.value(argument, scope))
-                types.append(self._reader.typed(argument, positional[-1], scope))
+                types.append(self._reader.names.typed(argument, positional[-1], scope))
         keywords = []
         for keyword in node.keywords:
             keywords.append((keyword.arg, self._reader.value(keyword.value, scope)))
-            types.append(self._reader.typed(keyword.value, keywords[-1][1], scope))
+            types.append(self._reader.names.typed(keyword.value, keywords[-1][1], scope))
         return self.invoke(
             callee,
             self._arguments(positional, keywords),
@@ -179,5 +179,5 @@ class CallSites:
         """Whether `func` names a `NewType` (`imports.py`), on every binding it has."""
         if not isinstance(func, ast.Name | ast.Attribute):
             return False
-        targets = self._reader.targets(func, scope)
+        targets = self._reader.names.targets(func, scope)
         return bool(targets) and all(target.kind == "new_type" for target in targets or ())

@@ -170,7 +170,7 @@ class FunctionBodies:
                 frame.last_write.get(name, 0) > node.lineno
                 or any(name in jumps.written for jumps in frame.jumps)
             )
-            held.append(UNKNOWN if late else self._reader.local(name, scope.frame) or UNKNOWN)
+            held.append(UNKNOWN if late else self._reader.names.local(name, scope.frame) or UNKNOWN)
         self._closures[id(node)] = names
         produced = self._reader.calls.invoke(
             Callee(target(_FUNCTION, INIT), "dynamic", implementation=descriptor), held, scope
@@ -279,13 +279,13 @@ class FunctionBodies:
         if isinstance(annotation, ast.Subscript) and isinstance(
             annotation.value, ast.Name | ast.Attribute
         ):
-            targets = self._reader.targets(annotation.value, scope)
+            targets = self._reader.names.targets(annotation.value, scope)
             if targets is not None and len(targets) == 1 and is_typing(targets[0], "Annotated"):
                 return self._reader.protocols.type_form(annotation, scope)
             return None
         if not isinstance(annotation, ast.Name | ast.Attribute):
             return None
-        targets = self._reader.targets(annotation, scope)
+        targets = self._reader.names.targets(annotation, scope)
         if targets is None or len(targets) != 1:
             return None
         target = targets[0]

@@ -28,28 +28,28 @@ class Callees:
         `<init>`; to a function, or to a member of another module, a static call on its
         module type — whether that member is a class is in a file this scanner does not
         read, so the resolver decides. A call on a value names its receiver."""
-        reader = self._reader
+        reader, names = self._reader, self._reader.names
         if isinstance(func, ast.Attribute):
             if _is_super(func.value, scope):
                 unnarrow(scope)
                 return self._super(func.attr, scope)
             # `Base.__init__(self, …)` calls the method this scanner names `<init>`.
             attr = INIT if func.attr == "__init__" else func.attr
-            if reader.is_self(func.value, scope):
+            if names.is_self(func.value, scope):
                 unnarrow(scope)
                 return Callee(target(scope.owner, attr), "virtual")
             if isinstance(func.value, ast.Attribute):
-                read = reader.attribute_read(func.value, scope)
+                read = names.attribute_read(func.value, scope)
                 if read is not None:
                     return self.on_value(read, attr, scope)
-            owners = reader.targets(func.value, scope) if is_dotted(func.value) else None
+            owners = names.targets(func.value, scope) if is_dotted(func.value) else None
             if owners is not None and len(owners) == 1:
                 owner = owners[0]
-                defined = reader.library_member(owner, attr)
+                defined = names.library_member(owner, attr)
                 if defined is not None:
                     return Callee(target(*split(defined)), "static")
                 held = (
-                    reader.held_class(Target(owner.module, attr)) if owner.member is None else None
+                    names.held_class(Target(owner.module, attr)) if owner.member is None else None
                 )
                 if held is not None:
                     # `routing.APIRouter(...)`, the name holding the class `X`: its construction.
@@ -63,7 +63,7 @@ class Callees:
                     return Callee(target(type_symbol(owner), attr), "static")
                 if owner.kind in (None, "variable"):
                     return Callee(
-                        target(reader.module_class(owner), attr),
+                        target(names.module_class(owner), attr),
                         "virtual",
                         scope.body.value_id(),
                         receiver_field=_field_of(owner),
@@ -76,10 +76,10 @@ class Callees:
                     receiver_field=self._closed_list_field(func.value, scope),
                 )
             value = reader.value(func.value, scope)
-            on_self = isinstance(func.value, ast.Attribute) and reader.is_self(
+            on_self = isinstance(func.value, ast.Attribute) and names.is_self(
                 func.value.value, scope
             )
-            declared = reader.declared(func.value, scope)
+            declared = names.declared(func.value, scope)
             tested = (
                 declared
                 if on_self
@@ -92,23 +92,23 @@ class Callees:
                 value, attr, scope, declared=declared, on_self=on_self, tested=tested
             )
         if isinstance(func, ast.Name):
-            if reader.is_self(func, scope):
+            if names.is_self(func, scope):
                 unnarrow(scope)
-                if reader.class_receiver(func, scope):
+                if names.class_receiver(func, scope):
                     # `cls()` constructs the class the method was called through: this
                     # class or a subclass, the closed list a virtual `<init>` reads (R37).
                     return Callee(target(scope.owner, INIT), "virtual")
                 return Callee(target(scope.owner, CALL), "virtual")
-            targets = reader.targets(func, scope)
+            targets = names.targets(func, scope)
             if targets is None:
-                local = reader.local(func.id, scope.frame)
+                local = names.local(func.id, scope.frame)
                 if local is not None and local.kind == "lambda" and local.symbol in reader.methods:
                     method_owner, method_name = reader.methods[str(local.symbol)]
                     return Callee(target(method_owner, method_name), "static")
                 if local is not None and local.kind == "class" and local.symbol is not None:
                     return Callee(target(local.symbol, INIT), "special", scope.body.value_id())
                 return self.on_value(
-                    local or UNKNOWN, CALL, scope, declared=reader.declared(func, scope)
+                    local or UNKNOWN, CALL, scope, declared=names.declared(func, scope)
                 )
             if len(targets) == 1:
                 named = targets[0]
@@ -148,7 +148,7 @@ class Callees:
                         receiver,
                         receiver_field=_field_of(named),
                     )
-                held = reader.held_class(named)
+                held = names.held_class(named)
                 if held is not None:
                     # Another file's name that holds the class `X`: the same construction.
                     return Callee(
@@ -284,7 +284,7 @@ class Callees:
         if (
             isinstance(node, ast.Name)
             and scope.types.names.get(node.id) is not None
-            and (scope.frame is None or self._reader.local(node.id, scope.frame) is None)
+            and (scope.frame is None or self._reader.names.local(node.id, scope.frame) is None)
         ):
             return f"{self._reader.context.here}#{node.id}."
         return None

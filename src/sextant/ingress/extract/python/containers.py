@@ -168,7 +168,7 @@ class Containers:
 
     def _element_type(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
         """The type of one element the code writes: a literal's own class, else what the
-        scanner knows of the value (`BodyReader.typed`). None where it is not known."""
+        scanner knows of the value (`Names.typed`). None where it is not known."""
         if isinstance(node, ast.Constant):
             if node.value is None:
                 return TypeRef(symbol=_NONE, nullable=True)
@@ -178,4 +178,4 @@ class Containers:
             return None
         if value.kind in ("string", "concat"):
             return TypeRef(symbol=STRING)
-        return self._reader.typed(node, value, scope)
+        return self._reader.names.typed(node, value, scope)

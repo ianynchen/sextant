@@ -55,12 +55,12 @@ class Protocols:
         the resolver."""
         if value.kind == "class":
             return Callee(target(None, name), "virtual", scope.body.value_id())
-        on_self = isinstance(node, ast.Attribute) and self._reader.is_self(node.value, scope)
+        on_self = isinstance(node, ast.Attribute) and self._reader.names.is_self(node.value, scope)
         return self._reader.callees.on_value(
             value,
             name,
             scope,
-            declared=self._reader.declared(node, scope),
+            declared=self._reader.names.declared(node, scope),
             on_self=on_self,
             protocol=True,
         )
@@ -97,7 +97,7 @@ class Protocols:
             index_type: TypeRef | None = _SLICE
         else:
             index = self._reader.value(node.slice, scope)
-            index_type = self._reader.typed(node.slice, index, scope)
+            index_type = self._reader.names.typed(node.slice, index, scope)
         callee = self._protocol(container, name, node.value, scope)
         arguments = [index] if stored is None else [index, stored]
         result = self._reader.calls.invoke(callee, arguments, scope, types=[index_type])
@@ -152,7 +152,7 @@ class Protocols:
         them, or several: the form is not known, and no call is written for it."""
         if not self._names_a_type_form(node, scope):
             return None
-        targets = self._reader.targets(node, scope)
+        targets = self._reader.names.targets(node, scope)
         return type_symbol(targets[0]) if targets is not None and len(targets) == 1 else None
 
     def _names_a_type_form(self, node: ast.expr, scope: Scope) -> bool:
@@ -162,11 +162,11 @@ class Protocols:
         resolver tells (ruling R37)."""
         if not isinstance(node, ast.Name | ast.Attribute):
             return False
-        targets = self._reader.targets(node, scope)
+        targets = self._reader.names.targets(node, scope)
         return bool(targets) and all(
             t.kind == "class"
             or is_builtin_class(t)
             or t.module in _TYPING_MODULES
-            or self._reader.library_class(t)
+            or self._reader.names.library_class(t)
             for t in targets or ()
         )

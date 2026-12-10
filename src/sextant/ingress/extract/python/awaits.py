@@ -33,7 +33,7 @@ class Awaits:
         `__await__`, written as that protocol call (as `async for` writes `__anext__`), marked
         `awaited`; its result is the value read through `await`, typed by `await_type`. The
         name itself keeps its value (`t.cancel()`)."""
-        typed = self._reader.typed(node, value, scope)
+        typed = self._reader.names.typed(node, value, scope)
         written = len(self._reader.facts)
         result = self._reader.calls.invoke(
             self._reader.callees.on_value(value, AWAIT, scope, declared=typed), [], scope

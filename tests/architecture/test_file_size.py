@@ -38,12 +38,12 @@ HARD: dict[str, int] = {
 }
 
 TARGET: dict[str, tuple[int, str]] = {
-    "src/sextant/ingress/extract/python/body_reader.py": (786, _NOT_YET),
     "src/sextant/application/resolve/shapes/expansion.py": (771, _NOT_YET),
     "src/sextant/application/resolve/shapes/model_fields.py": (717, _NOT_YET),
     "src/sextant/ingress/extract/python/imports.py": (678, _NOT_YET),
     "src/sextant/ingress/extract/python/project.py": (578, _NOT_YET),
     "src/sextant/ingress/detect/python.py": (571, _NOT_YET),
+    "src/sextant/ingress/extract/python/body_reader.py": (570, _NOT_YET),
     "src/sextant/application/resolve/engines/supertype_derived.py": (564, _NOT_YET),
     "src/sextant/application/resolve/dispatch_registrations.py": (547, _NOT_YET),
     "src/sextant/application/resolve/path_prefix.py": (538, _NOT_YET),
