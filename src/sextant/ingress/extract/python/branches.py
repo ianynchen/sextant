@@ -143,7 +143,7 @@ class Branches:
             fields_before = dict(frame.fields)
         loop = flow.loop()
         if test is not None:
-            self._reader.value(test, scope)
+            self._reader.expressions.value(test, scope)
         element = (
             UNKNOWN
             if iterator is None
@@ -188,7 +188,7 @@ class Branches:
                 frame.values = dict(handled)
                 frame.fields = kept(frame, fields_before)
             if handler.type is not None:
-                self._reader.value(handler.type, scope)
+                self._reader.expressions.value(handler.type, scope)
             flow.handler_matched(attempt, catches_all=handler.type is None)
             if handler.name is not None:
                 self._reader.stores.store(

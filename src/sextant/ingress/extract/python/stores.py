@@ -67,7 +67,7 @@ class Stores:
             if written is not None:
                 self.write_field(written, value, scope)
             elif evaluate:
-                self._reader.value(target.value, scope)
+                self._reader.expressions.value(target.value, scope)
         elif isinstance(target, ast.Subscript):
             # `x[i] = v` is `x.__setitem__(i, v)`; after `x[i] += v`'s read, its object and
             # index are the ones that read took (`Statements._augmented`).
@@ -157,7 +157,7 @@ class Stores:
         ):
             return False
         symbol = f"{scope.owner}{func.value.id}."
-        added = self._reader.value(node.args[0], scope)
+        added = self._reader.expressions.value(node.args[0], scope)
         if func.attr == "append":
             new = [added]
         elif isinstance(node.args[0], ast.List) and added.kind == "array":

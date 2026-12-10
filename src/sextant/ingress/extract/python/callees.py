@@ -75,7 +75,7 @@ class Callees:
                     scope.body.value_id(),
                     receiver_field=self._closed_list_field(func.value, scope),
                 )
-            value = reader.value(func.value, scope)
+            value = reader.expressions.value(func.value, scope)
             on_self = isinstance(func.value, ast.Attribute) and names.is_self(
                 func.value.value, scope
             )
@@ -167,7 +167,7 @@ class Callees:
                     scope.body.value_id(),
                     receiver_field=self._closed_list_field(func, scope),
                 )
-        return self.on_value(reader.value(func, scope), CALL, scope)
+        return self.on_value(reader.expressions.value(func, scope), CALL, scope)
 
     def _super(self, name: str, scope: Scope) -> Callee:
         """`super().m()` from a method: `special` on the class's first written parent, as

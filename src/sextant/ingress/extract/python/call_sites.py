@@ -55,19 +55,21 @@ class CallSites:
     def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:
         if isinstance(decorator, ast.Name | ast.Attribute):
             return self._reader.callees.callee(decorator, scope)
-        return self._reader.callees.on_value(self._reader.value(decorator, scope), CALL, scope)
+        return self._reader.callees.on_value(
+            self._reader.expressions.value(decorator, scope), CALL, scope
+        )
 
     def call(self, node: ast.Call, scope: Scope) -> CallArgument:
         """A call expression: its target, then its arguments as written, then its value."""
         if self._reader.stores.added(node, scope):
             return CallArgument(kind="null")
-        formatted = self._reader.format(node, scope)
+        formatted = self._reader.expressions.format(node, scope)
         if formatted is not None:
             return formatted
         if self._names_a_new_type(node.func, scope) and len(node.args) == 1 and not node.keywords:
             # Calling a `NewType` hands its argument back (the typing specification): no call
             # runs that the facts could name, and the value is the argument.
-            return self._reader.value(node.args[0], scope)
+            return self._reader.expressions.value(node.args[0], scope)
         callee = self._reader.callees.callee(node.func, scope)
         positional = []
         types: list[TypeRef | None] = []
@@ -81,7 +83,7 @@ class CallSites:
                 # fills, and so where every later one lands, is not known. A name keeps its
                 # `field` or its `parameter` (which value is unpacked, ruling R9); anything
                 # else is `unresolved`.
-                unpacked = self._reader.value(argument.value, scope)
+                unpacked = self._reader.expressions.value(argument.value, scope)
                 positional.append(
                     (unpacked if unpacked.kind in ("field", "parameter") else UNKNOWN).model_copy(
                         update={"keyword": UNPACKED_POSITIONAL}
@@ -89,11 +91,11 @@ class CallSites:
                 )
                 types.append(None)
             else:
-                positional.append(self._reader.value(argument, scope))
+                positional.append(self._reader.expressions.value(argument, scope))
                 types.append(self._reader.names.typed(argument, positional[-1], scope))
         keywords = []
         for keyword in node.keywords:
-            keywords.append((keyword.arg, self._reader.value(keyword.value, scope)))
+            keywords.append((keyword.arg, self._reader.expressions.value(keyword.value, scope)))
             types.append(self._reader.names.typed(keyword.value, keywords[-1][1], scope))
         return self.invoke(
             callee,

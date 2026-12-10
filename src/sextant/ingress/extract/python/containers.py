@@ -42,7 +42,7 @@ class Containers:
         is: `list.__add__` takes a list alone, so code where one is not raises. The value is
         then the list it makes (D00 §5 `array`): a written list's elements in place, each
         other operand as its own entry marked `*`, unpacked there. Any other sum is unread."""
-        values = [self._reader.value(term, scope) for term in parts]
+        values = [self._reader.expressions.value(term, scope) for term in parts]
         if not any(self._is_list(value, scope) for value in values):
             return UNKNOWN
         elements: list[CallArgument] = []
@@ -97,10 +97,10 @@ class Containers:
                 flow.loop_tested(loops[-1])
             self._reader.stores.store(generator.target, element, scope, evaluate=False)
             for condition in generator.ifs:
-                self._reader.value(condition, scope)
+                self._reader.expressions.value(condition, scope)
                 flow.loop_test(loops[-1])
         written = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
-        made = [(one, self._reader.value(one, scope)) for one in written]
+        made = [(one, self._reader.expressions.value(one, scope)) for one in written]
         typed = [self._element_type(one, value, scope) for one, value in made]
         if lazy:
             flow.defer(False)

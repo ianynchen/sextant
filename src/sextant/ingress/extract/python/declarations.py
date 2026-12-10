@@ -174,7 +174,7 @@ class Declarations:
             self._reader.protocols.type_form(written_base, scope)
         keywords: list[CallArgument] = []
         for keyword in node.keywords:
-            value = self._reader.value(keyword.value, scope)
+            value = self._reader.expressions.value(keyword.value, scope)
             if keyword.arg != "metaclass":
                 keywords.append(value.model_copy(update={"keyword": keyword.arg or "**"}))
         self._reader.facts.append(
@@ -245,7 +245,7 @@ class Declarations:
             # A class body's dict display with text keys is the `dict(key=...)` it builds
             # (task 9c): written so, a reader of a class's configuration reads it as a call.
             held = _dict_construction(held)
-        value = None if held is None else self._reader.value(held, scope)
+        value = None if held is None else self._reader.expressions.value(held, scope)
         written = None
         instance = False
         annotated = None

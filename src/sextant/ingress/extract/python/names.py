@@ -85,7 +85,7 @@ class Names:
             # A test read again for its guard (`Guards._fields`) wrote its calls the first time.
             return UNKNOWN
         callee = self._reader.callees.on_value(
-            self._reader.value(node.value, scope), node.attr, scope, declared=held
+            self._reader.expressions.value(node.value, scope), node.attr, scope, declared=held
         )
         made = self._reader.calls.invoke(
             replace(callee, target=target(defining, node.attr)), [], scope

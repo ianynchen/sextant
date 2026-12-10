@@ -113,7 +113,7 @@ class Guards:
         if is_dotted(operand):
             self._reader.rereading, held = True, self._reader.rereading
             try:
-                value = self._reader.value(operand, scope)
+                value = self._reader.expressions.value(operand, scope)
             finally:
                 self._reader.rereading = held
             if value.kind != UNKNOWN.kind:
@@ -123,7 +123,7 @@ class Guards:
 
     def _fields(self, reads: list[str], scope: Scope) -> dict[str, str]:
         """Each dotted read of a test that is a read of a field, to that field's symbol, as the
-        same text would be as a call argument (`BodyReader.value`, R23; ruling R27). A read it
+        same text would be as a call argument (`Expressions.value`, R23; ruling R27). A read it
         cannot type is left out. A dotted name holds no call, so reading it writes none."""
         found: dict[str, str] = {}
         self._reader.rereading = True
@@ -131,7 +131,7 @@ class Guards:
             for text in reads:
                 node = ast.parse(text, mode="eval").body
                 if isinstance(node, ast.Attribute):
-                    value = self._reader.value(node, scope)
+                    value = self._reader.expressions.value(node, scope)
                     if value.kind == "field" and value.symbol:
                         found[text] = value.symbol
         finally:

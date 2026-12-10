@@ -258,10 +258,10 @@ class FunctionBodies:
         for argument, default in zip(
             positional[len(positional) - len(written.defaults) :], written.defaults, strict=True
         ):
-            defaults[argument.arg] = self._reader.value(default, scope)
+            defaults[argument.arg] = self._reader.expressions.value(default, scope)
         for keyword, given in zip(written.kwonlyargs, written.kw_defaults, strict=True):
             if given is not None:
-                defaults[keyword.arg] = self._reader.value(given, scope)
+                defaults[keyword.arg] = self._reader.expressions.value(given, scope)
         annotated: dict[str, CallArgument] = {}
         everyone = [*positional, written.vararg, *written.kwonlyargs, written.kwarg]
         for parameter in everyone:
@@ -334,7 +334,7 @@ class FunctionBodies:
             class_path=scope.class_path,
             frame=frame,
         )
-        self.write_return(self._reader.value(node.body, inner), inner)
+        self.write_return(self._reader.expressions.value(node.body, inner), inner)
         self.positions(inner)
         return made
 

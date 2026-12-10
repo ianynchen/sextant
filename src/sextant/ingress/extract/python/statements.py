@@ -43,7 +43,7 @@ class Statements:
 
     def _statement(self, node: ast.stmt, scope: Scope) -> None:
         frame = scope.frame
-        value_of = self._reader.value
+        value_of = self._reader.expressions.value
         if isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name):
             # `type X = v` is read as `X = v` (ruling R6): the same calls, and a write of the
             # result to `X`. Python evaluates `v` when it is first asked for (`__value__`, as
@@ -228,9 +228,11 @@ class Statements:
             )
             parts = [target.value, *(b for b in bounds if b is not None)]
         for piece in parts:
-            self._reader.read_once[id(piece)] = self._reader.value(piece, scope)
+            self._reader.read_once[id(piece)] = self._reader.expressions.value(piece, scope)
         loaded = _as_load(target)
-        value = self._reader.value(ast.BinOp(left=loaded, op=node.op, right=node.value), scope)
+        value = self._reader.expressions.value(
+            ast.BinOp(left=loaded, op=node.op, right=node.value), scope
+        )
         if scope.frame is None and isinstance(target, ast.Name):
             self._reader.stores.write_field(f"{scope.owner}{target.id}.", value, scope)
         else:

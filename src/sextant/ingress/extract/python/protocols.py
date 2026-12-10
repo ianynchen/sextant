@@ -34,7 +34,7 @@ class Protocols:
 
     def iterate(self, iterable: ast.expr, scope: Scope, *, asynchronous: bool) -> CallArgument:
         """`iter(xs)`: the value, then `type(xs).__iter__(xs)`; the iterator it gives."""
-        value = self._reader.value(iterable, scope)
+        value = self._reader.expressions.value(iterable, scope)
         name = _ASYNC_ITER if asynchronous else _ITER
         return self._reader.calls.invoke(self._protocol(value, name, iterable, scope), [], scope)
 
@@ -83,20 +83,20 @@ class Protocols:
             form = self._form(node.value, scope)
             if form is not None:
                 return self._class_getitem(form, node, scope)
-            self._reader.value(node.value, scope)
-            self._reader.value(node.slice, scope)
+            self._reader.expressions.value(node.value, scope)
+            self._reader.expressions.value(node.slice, scope)
             return UNKNOWN
-        container = self._reader.value(node.value, scope)
+        container = self._reader.expressions.value(node.value, scope)
         if name == _GETITEM and container.kind == "class" and container.symbol is not None:
             return self._class_getitem(container.symbol, node, scope)
         if isinstance(node.slice, ast.Slice):
             for bound in (node.slice.lower, node.slice.upper, node.slice.step):
                 if bound is not None:
-                    self._reader.value(bound, scope)
+                    self._reader.expressions.value(bound, scope)
             index: CallArgument = UNKNOWN
             index_type: TypeRef | None = _SLICE
         else:
-            index = self._reader.value(node.slice, scope)
+            index = self._reader.expressions.value(node.slice, scope)
             index_type = self._reader.names.typed(node.slice, index, scope)
         callee = self._protocol(container, name, node.value, scope)
         arguments = [index] if stored is None else [index, stored]
@@ -133,7 +133,7 @@ class Protocols:
             for part in node.elts if isinstance(node, ast.Tuple) else [node.left, node.right]:
                 self.type_form(part, scope)
             return UNKNOWN
-        return self._reader.value(node, scope)
+        return self._reader.expressions.value(node, scope)
 
     def _class_getitem(self, form: str, node: ast.Subscript, scope: Scope) -> CallArgument:
         """`form[a, b]` evaluated: the static call `<form>#__class_getitem__` (plan 2026-11-08
