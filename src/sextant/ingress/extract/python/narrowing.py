@@ -1,6 +1,7 @@
-"""The narrowing `body_reader.py` reads off a test (U6, U7, R33): the type an `isinstance` test or
-an exact-type test (`type(x) is C`) gives a local or an attribute of the receiver in each
-branch, by elimination in the other, inside an `and`, and where the branches join."""
+"""The narrowing `statements.py` and `expressions.py` read off a test (U6, U7, R33): the type an
+`isinstance` test or an exact-type test (`type(x) is C`) gives a local or an attribute of the
+receiver in each branch, by elimination in the other, inside an `and`, and where the branches
+join."""
 
 import ast
 from collections.abc import Callable

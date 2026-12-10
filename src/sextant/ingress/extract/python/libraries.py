@@ -42,7 +42,7 @@ or downloaded: a library file is parsed with `ast`, as a module file is.
 - **Callables (design 2026-11-06-reading-decorators §3b):** a return written
   `Callable[[P, ...], R]` is a callable whose call gives `R` (a decorator factory's
   result: `click.group()` returns `Callable[[F], Group]`). `R` is a class, or a type
-  variable the call's arguments fill; the scanner reads the call (`body_reader.py`).
+  variable the call's arguments fill; the scanner reads the call (`written_returns.py`).
 
 A `sys.version_info` test in a type file is read against the environment's Python (its
 `site-packages` path names it); a `sys.platform` test is not decided, so both branches

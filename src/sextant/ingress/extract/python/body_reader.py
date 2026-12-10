@@ -3,68 +3,10 @@
 Each job is a class of its own module, which the reader builds (`Statements`, `Expressions`,
 `CallSites`, ...) and which reaches the other jobs through it. Together they write the calls,
 values and returns of every body as D00 facts (spec 2026-11-06 §3a, "Flow inside one function",
-"Calls whose owner is not known", "Decorators"), as follows.
+"Calls whose owner is not known", "Decorators"). The rules each job applies are in its own module.
 
-Every body is read: a module body and a class body (their `<clinit>`), a function, a nested
-function and a `lambda`. Each call is a `call_site` with the same meaning the JVM extractor
-gives it (D00 §5):
-- `invoke_kind` is `static` for a function, `virtual` for a call on an object and `special`
-  for a constructor (`<init>`) and for `super().m()`;
-- a call on a value whose type this file does not write names its receiver's value id and
-  leaves the owner to the resolver;
-- `receiver` and `result` are value ids, one counter per method, and an argument a call
-  produced carries that call's `result` as its `source`.
-
-Values are D00 §5's argument grammar:
-- an f-string, or `+` with a string literal, is `concat`: the template, with `{}` for each
-  value, and a `dynamic` site `builtins/str#format` whose arguments fill the holes;
-- a list or a tuple is `array`, a function is `lambda`, a parameter is `parameter`;
-- `a if c else b` and `a or b` are `merge`;
-- `await x` is the value of `x`;
-- a constructed object is `instance`, whose `source` is the constructor's receiver.
-
-Arguments are written as the call writes them (ruling R27): the positional ones in order, an
-unpacked sequence among them marked `keyword: "*"`, then each keyword one with its name in
-`keyword` (`**` for an unpacked mapping). The resolver binds them to parameters.
-
-A local name holds the last value written to it on this path. Where two paths join with
-different values, the name is a `merge` of them, as a JVM frame slot two branches wrote; it
-is `unresolved` where a path does not set it or sets a value not followed. Every path that
-reaches the join counts: a loop's `continue`s and `break`s, and the values an exception may
-leave a `try` or a swallowing `with` with. Each call's place in its body's control flow (D00 §5
-rule 9) is read by `flow.py`, which the statements below drive.
-
-Every `return` is a `method_return`, plus the implicit `return None` where the end of the
-body is reachable. A generator returns a generator object, so its one `method_return` is
-`unresolved`; each `yield` it makes is a `method_return` of its own marked `yielded`, the value
-yielded (a bare `yield` yields `None`), numbered among the body's returns before the generator
-object's (plan 2026-11-08 N10). `yield from` hands on another iterator's values one by one and
-is no value here. An `@overload` stub, and an abstract or `Protocol` method whose body is only
-`...`, `pass` or a docstring, has no body and no `method_return` (spec §3b).
-
-`self.x = …` and `C.x = …` are `field_write`s. A write to an attribute of another object is
-not written: `field_write` has no key for its receiver.
-
-A call's owner is the type the code writes for its receiver (design
-2026-11-06-reading-decorators §3b), with `declared` evidence as every written type:
-- a library call's result has the class its written signature returns (`libraries.py`), and
-  calling a result written `Callable[[P, ...], R]` gives `R`, where a type variable in `R`
-  takes the type of the argument that fills it (`click.group()` applied to `cli` is a
-  `Group`). Where `R` is still not a class, the result has no type;
-- a library method whose written return holds a type variable gives the type the receiver's
-  type arguments, the class's own written bases (a class of this file among them) or the
-  arguments fill it with (OI-324, `libraries.py`); a method a class of this file defines
-  has a body, which the resolver follows, so its own signature is not read here;
-- `for x in xs` is `xs.__iter__()`, then `__next__()` on the iterator before each pass,
-  each a call site, as javac writes `iterator()` and `next()` for a for-each loop
-  (`__aiter__` and `__anext__` for `async for`, whose step is awaited); a comprehension's
-  `for` is the same. A tuple target takes a `tuple[A, B]` apart by position; `xs[i]` is
-  `xs.__getitem__(i)`. Subscripting a class or a typing form makes a type, not an item
-  read, and is not a call here;
-- a module-level name has the type of the values written to it in its file: one class (or
-  one callable) where every write gives it, read anywhere in the file. Two classes are a closed
-  list, and a write whose type is not known (a loop, an import, `global`) gives none: the
-  owner is then left to the resolver. A write from another file is not seen.
+What the reader holds is what several jobs write or read: the facts written so far, the counters
+of each method, and what the file declares. What one job alone needs is kept by that job.
 """
 
 from sextant.domain.facts import CallArgument, Fact, TypeRef

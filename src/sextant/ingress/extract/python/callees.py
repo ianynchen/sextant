@@ -1,4 +1,14 @@
-"""Names the target a call calls."""
+"""Names the target a call calls.
+
+What a call names (D00 §5):
+- `invoke_kind` is `static` for a function, `virtual` for a call on an object and `special`
+  for a constructor (`<init>`) and for `super().m()`;
+- a call on a value whose type this file does not write names its receiver's value id and
+  leaves the owner to the resolver.
+
+A call's owner is the type the code writes for its receiver (design
+2026-11-06-reading-decorators §3b), with `declared` evidence as every written type.
+"""
 
 import ast
 from typing import TYPE_CHECKING

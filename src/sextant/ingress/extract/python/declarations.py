@@ -12,8 +12,8 @@ as D00 facts (spec 2026-11-06 §3a, ruling R4).
   `field_write`. It is not a `constant`: a Python global can be rebound.
 
 What a `def` defines is written by `function_declarations.py`. The calls, values, returns and
-field writes of every body are read by `body_reader.py`; the control-flow fields are read by a
-later part of this scanner.
+field writes of every body are read by `statements.py` and the jobs it dispatches to; the
+control-flow fields are read by a later part of this scanner.
 """
 
 import ast

@@ -1,4 +1,11 @@
-"""Dispatches one statement to the job that reads it."""
+"""Dispatches one statement to the job that reads it.
+
+Every body is read: a module body and a class body (their `<clinit>`), a function, a nested
+function and a `lambda`.
+
+Each call's place in its body's control flow (D00 §5 rule 9) is read by `flow.py`, which
+`statements.py` drives with the jobs it dispatches to.
+"""
 
 import ast
 from collections.abc import Iterable

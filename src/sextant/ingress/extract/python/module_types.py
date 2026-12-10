@@ -1,4 +1,10 @@
-"""Keeps the type every write in the file gives a module-level name."""
+"""Keeps the type every write in the file gives a module-level name.
+
+A module-level name has the type of the values written to it in its file: one class (or
+one callable) where every write gives it, read anywhere in the file. Two classes are a closed
+list, and a write whose type is not known (a loop, an import, `global`) gives none: the
+owner is then left to the resolver. A write from another file is not seen.
+"""
 
 from typing import TYPE_CHECKING
 

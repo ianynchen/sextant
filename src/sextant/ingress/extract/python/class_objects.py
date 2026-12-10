@@ -1,5 +1,5 @@
 """The one class a type names, and the class objects (`type[X]`, ruling R17) the scanner
-holds: what `body_reader.py` and `narrowing.py` read a call's owner from."""
+holds: what `callees.py` and `narrowing.py` read a call's owner from."""
 
 import ast
 

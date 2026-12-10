@@ -1,4 +1,11 @@
-"""Joins the names of the paths a branch, a loop or a `try` takes."""
+"""Joins the names of the paths a branch, a loop or a `try` takes.
+
+A local name holds the last value written to it on this path. Where two paths join with
+different values, the name is a `merge` of them, as a JVM frame slot two branches wrote; it
+is `unresolved` where a path does not set it or sets a value not followed. Every path that
+reaches the join counts: a loop's `continue`s and `break`s, and the values an exception may
+leave a `try` or a swallowing `with` with.
+"""
 
 import ast
 from typing import TYPE_CHECKING

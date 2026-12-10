@@ -1,4 +1,10 @@
-"""Writes a value to the target a store names."""
+"""Writes a value to the target a store names.
+
+`self.x = …` and `C.x = …` are `field_write`s. A write to an attribute of another object is
+not written: `field_write` has no key for its receiver.
+
+A tuple target takes a `tuple[A, B]` apart by position.
+"""
 
 import ast
 from typing import TYPE_CHECKING

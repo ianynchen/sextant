@@ -1,4 +1,13 @@
-"""Reads one expression as D00 §5's argument grammar."""
+"""Reads one expression as D00 §5's argument grammar.
+
+Values are D00 §5's argument grammar:
+- an f-string, or `+` with a string literal, is `concat`: the template, with `{}` for each
+  value, and a `dynamic` site `builtins/str#format` whose arguments fill the holes;
+- a list or a tuple is `array`, a function is `lambda`, a parameter is `parameter`;
+- `a if c else b` and `a or b` are `merge`;
+- `await x` is the value of `x`;
+- a constructed object is `instance`, whose `source` is the constructor's receiver.
+"""
 
 import ast
 import string

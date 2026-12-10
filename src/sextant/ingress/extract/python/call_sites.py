@@ -1,4 +1,13 @@
-"""Writes the call site of one call expression."""
+"""Writes the call site of one call expression.
+
+Each call is a `call_site` with the same meaning the JVM extractor gives it (D00 §5):
+- `receiver` and `result` are value ids, one counter per method, and an argument a call
+  produced carries that call's `result` as its `source`.
+
+Arguments are written as the call writes them (ruling R27): the positional ones in order, an
+unpacked sequence among them marked `keyword: "*"`, then each keyword one with its name in
+`keyword` (`**` for an unpacked mapping). The resolver binds them to parameters.
+"""
 
 import ast
 from typing import TYPE_CHECKING

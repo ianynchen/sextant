@@ -1,4 +1,11 @@
-"""Writes the protocol call a `for`, a subscript or a type form makes."""
+"""Writes the protocol call a `for`, a subscript or a type form makes.
+
+`for x in xs` is `xs.__iter__()`, then `__next__()` on the iterator before each pass, each a
+call site, as javac writes `iterator()` and `next()` for a for-each loop (`__aiter__` and
+`__anext__` for `async for`, whose step is awaited); a comprehension's `for` is the same.
+`xs[i]` is `xs.__getitem__(i)`. Subscripting a class or a typing form makes a type, not an item
+read, and is not a call here.
+"""
 
 import ast
 from typing import TYPE_CHECKING

@@ -1,4 +1,13 @@
-"""Reads one function or `lambda` as a method of its own."""
+"""Reads one function or `lambda` as a method of its own.
+
+Every `return` is a `method_return`, plus the implicit `return None` where the end of the
+body is reachable. A generator returns a generator object, so its one `method_return` is
+`unresolved`; each `yield` it makes is a `method_return` of its own marked `yielded`, the value
+yielded (a bare `yield` yields `None`), numbered among the body's returns before the generator
+object's (plan 2026-11-08 N10). `yield from` hands on another iterator's values one by one and
+is no value here. An `@overload` stub, and an abstract or `Protocol` method whose body is only
+`...`, `pass` or a docstring, has no body and no `method_return` (spec §3b).
+"""
 
 import ast
 from typing import TYPE_CHECKING
