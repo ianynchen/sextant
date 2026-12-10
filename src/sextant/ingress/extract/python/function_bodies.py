@@ -172,7 +172,7 @@ class FunctionBodies:
             )
             held.append(UNKNOWN if late else self._reader.local(name, scope.frame) or UNKNOWN)
         self._closures[id(node)] = names
-        produced = self._reader.invoke(
+        produced = self._reader.calls.invoke(
             Callee(target(_FUNCTION, INIT), "dynamic", implementation=descriptor), held, scope
         )
         return CallArgument(

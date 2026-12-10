@@ -36,13 +36,13 @@ class Protocols:
         """`iter(xs)`: the value, then `type(xs).__iter__(xs)`; the iterator it gives."""
         value = self._reader.value(iterable, scope)
         name = _ASYNC_ITER if asynchronous else _ITER
-        return self._reader.invoke(self._protocol(value, name, iterable, scope), [], scope)
+        return self._reader.calls.invoke(self._protocol(value, name, iterable, scope), [], scope)
 
     def step(self, iterator: CallArgument, scope: Scope, asynchronous: bool) -> CallArgument:
         """`next(it)`, at the head of each pass: the element. `async for` awaits what
         `__anext__` returns, so the element has the awaited type."""
         name = _ASYNC_NEXT if asynchronous else _NEXT
-        element = self._reader.invoke(self._reader.on_value(iterator, name, scope), [], scope)
+        element = self._reader.calls.invoke(self._reader.on_value(iterator, name, scope), [], scope)
         if asynchronous and element.source is not None:
             self._reader.awaits.await_type(element.source, scope, step=True)
         return element
@@ -98,7 +98,7 @@ class Protocols:
             index_type = self._reader.typed(node.slice, index, scope)
         callee = self._protocol(container, name, node.value, scope)
         arguments = [index] if stored is None else [index, stored]
-        result = self._reader.invoke(callee, arguments, scope, types=[index_type])
+        result = self._reader.calls.invoke(callee, arguments, scope, types=[index_type])
         held = callee.typed
         if (
             held is not None
@@ -140,7 +140,9 @@ class Protocols:
         result is the type form."""
         written = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
         arguments = [self.type_form(element, scope) for element in written]
-        return self._reader.invoke(Callee(target(form, _CLASS_GETITEM), "static"), arguments, scope)
+        return self._reader.calls.invoke(
+            Callee(target(form, _CLASS_GETITEM), "static"), arguments, scope
+        )
 
     def _form(self, node: ast.expr, scope: Scope) -> str | None:
         """The one type form `node` names, as `_names_a_type_form` reads it: a class of this

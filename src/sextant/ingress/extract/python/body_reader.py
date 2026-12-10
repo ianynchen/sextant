@@ -73,6 +73,7 @@ from sextant.domain.symbols import member_name
 from sextant.ingress.extract.python.awaits import Awaits
 from sextant.ingress.extract.python.body_imports import BodyImports
 from sextant.ingress.extract.python.branches import Branches
+from sextant.ingress.extract.python.call_sites import CallSites
 from sextant.ingress.extract.python.calls import (
     CALL,
     INIT,
@@ -84,7 +85,6 @@ from sextant.ingress.extract.python.calls import (
 )
 from sextant.ingress.extract.python.class_objects import (
     TYPE_OF,
-    class_object_form,
     class_object_held,
     class_of,
     function_type,
@@ -132,18 +132,8 @@ _ASYNC_ENTER = "__aenter__"
 _DELITEM = "__delitem__"
 # `...`: the builtin constant it is (N2), the existing `field` kind.
 _ELLIPSIS = CallArgument(kind="field", symbol=f"{BUILTINS}#Ellipsis.")
-# The arguments the language reads as a type expression (ruling R37): `cast`'s type and
-# `isinstance`'s or `issubclass`'s class, by position.
-_TYPE_ARGUMENTS = {
-    ("typing#", "cast"): 0,
-    ("typing_extensions#", "cast"): 0,
-    ("builtins#", "isinstance"): 1,
-    ("builtins#", "issubclass"): 1,
-}
 _FORMAT = "format"
 _HOLE = "{}"
-# A keyword argument unpacked from a mapping (`f(**options)`): its names are not written.
-_UNPACKED = "**"
 
 
 # A literal a local holds that the code it is handed to can change: read once as written.
@@ -203,6 +193,7 @@ class BodyReader:
         self.stores = Stores(self)
         self.branches = Branches(self)
         self.bodies = FunctionBodies(self)
+        self.calls = CallSites(self)
         self._narrowing = Narrowing(
             self.targets, self.is_self, lambda symbol: self.hierarchy.order(symbol)
         )
@@ -320,7 +311,7 @@ class BodyReader:
             fields_before = {} if frame is None else dict(frame.fields)
             for item in node.items:
                 manager = self.value(item.context_expr, scope)
-                entered = self.invoke(self.on_value(manager, enter, scope), [], scope)
+                entered = self.calls.invoke(self.on_value(manager, enter, scope), [], scope)
                 if item.optional_vars is not None:
                     self.stores.store(item.optional_vars, entered, scope)
                 managers.append(scope.flow.with_block())
@@ -422,155 +413,9 @@ class BodyReader:
         for piece in parts:
             self._read_once.pop(id(piece), None)
 
-    # -- decorators ----------------------------------------------------------------------
-
-    def decorators(
-        self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, scope: Scope
-    ) -> list[Callee]:
-        """Python reads every decorator expression top to bottom before the definition."""
-        return [self._decorator(decorator, scope) for decorator in node.decorator_list]
-
-    def apply(
-        self,
-        callees: list[Callee],
-        decorated: CallArgument,
-        scope: Scope,
-        typed: TypeRef | None = None,
-    ) -> CallArgument:
-        """Then it applies them from the bottom up, each to the result of the one below
-        it. The last result is what the name holds. `typed` is the type of what the first
-        one takes, where it is known (a function's: `Callable[R]`, `R` its written return)."""
-        current = decorated
-        for callee in reversed(callees):
-            current = self.invoke(callee, [current], scope, types=[typed])
-            typed = known_type(current, scope)
-        return current
-
-    def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:
-        if isinstance(decorator, ast.Name | ast.Attribute):
-            return self._callee(decorator, scope)
-        return self.on_value(self.value(decorator, scope), CALL, scope)
-
     # -- calls ---------------------------------------------------------------------------
 
-    def _call(self, node: ast.Call, scope: Scope) -> CallArgument:
-        if self.stores.added(node, scope):
-            return CallArgument(kind="null")
-        formatted = self._format(node, scope)
-        if formatted is not None:
-            return formatted
-        if self._names_a_new_type(node.func, scope) and len(node.args) == 1 and not node.keywords:
-            # Calling a `NewType` hands its argument back (the typing specification): no call
-            # runs that the facts could name, and the value is the argument.
-            return self.value(node.args[0], scope)
-        callee = self._callee(node.func, scope)
-        positional = []
-        types: list[TypeRef | None] = []
-        type_at = _TYPE_ARGUMENTS.get((str(callee.target.owner), str(callee.target.name)))
-        for position, argument in enumerate(node.args):
-            if position == type_at:
-                positional.append(self.protocols.type_form(argument, scope))
-                types.append(class_object_form(argument, scope))
-            elif isinstance(argument, ast.Starred):
-                # Unpacked into the positional arguments (D00 §5 `keyword: "*"`): how many it
-                # fills, and so where every later one lands, is not known. A name keeps its
-                # `field` or its `parameter` (which value is unpacked, ruling R9); anything
-                # else is `unresolved`.
-                unpacked = self.value(argument.value, scope)
-                positional.append(
-                    (unpacked if unpacked.kind in ("field", "parameter") else UNKNOWN).model_copy(
-                        update={"keyword": UNPACKED_POSITIONAL}
-                    )
-                )
-                types.append(None)
-            else:
-                positional.append(self.value(argument, scope))
-                types.append(self.typed(argument, positional[-1], scope))
-        keywords = []
-        for keyword in node.keywords:
-            keywords.append((keyword.arg, self.value(keyword.value, scope)))
-            types.append(self.typed(keyword.value, keywords[-1][1], scope))
-        return self.invoke(
-            callee,
-            self._arguments(positional, keywords),
-            scope,
-            unpacked=any(isinstance(a, ast.Starred) for a in node.args),
-            types=types,
-        )
-
-    def _arguments(
-        self,
-        positional: list[CallArgument],
-        keywords: list[tuple[str | None, CallArgument]],
-    ) -> list[CallArgument]:
-        """The arguments as written (ruling R27): the positional ones in order, then each
-        keyword one with its name in `keyword` (`**` for a mapping unpacked into them). The
-        resolver binds them to the callee's parameters, by one calling rule for every call
-        (`value_index.parameter_slots`)."""
-        return positional + [
-            value.model_copy(update={"keyword": name or _UNPACKED}) for name, value in keywords
-        ]
-
-    def invoke(
-        self,
-        callee: Callee,
-        arguments: list[CallArgument],
-        scope: Scope,
-        *,
-        unpacked: bool = False,
-        types: list[TypeRef | None] | None = None,
-    ) -> CallArgument:
-        """Write the call; the value it gives. A constructor gives the `instance` whose
-        `source` is its receiver, as `new` does on the JVM (D00 §5). `types` are the
-        arguments' types where the scanner knows them, for the type the call gives."""
-        constructs = callee.invoke_kind == "special" and callee.target.name == INIT
-        result = None if constructs else scope.body.value_id()
-        scope.flow.site(scope.body.ordinal, len(self.facts))
-        self.facts.append(
-            CallSiteFact(
-                document_id=self.context.document_id,
-                caller=scope.body.caller,
-                target=callee.target,
-                invoke_kind=callee.invoke_kind,
-                ordinal=scope.body.ordinal,
-                receiver=callee.receiver,
-                receiver_parameter=callee.receiver_parameter,
-                receiver_field=callee.receiver_field,
-                receiver_field_kind=callee.receiver_field_kind,
-                result=result,
-                arguments=arguments,
-                guards=list(scope.guards) or None,
-                implementation=callee.implementation,
-                narrowed=list(callee.narrowed) if callee.narrowed else None,
-                narrowed_exact=list(callee.narrowed_exact) if callee.narrowed_exact else None,
-            )
-        )
-        scope.body.ordinal += 1
-        if result is not None:
-            returned = self.returns.library_returns(
-                callee, arguments, scope, unpacked=unpacked, types=types or []
-            )
-            if isinstance(returned, CallableType):
-                scope.body.callables[result] = returned
-            elif returned is not None:
-                scope.body.returned[result] = returned
-                if self.returns.coroutine(callee):
-                    scope.body.coroutines.add(result)
-            else:
-                hinted = self.returns.declared_result(callee)
-                if hinted is not None:
-                    scope.body.declared[result] = hinted
-            return CallArgument(kind="unresolved", source=result)
-        libraries = self.context.index.libraries
-        if callee.receiver is not None and libraries is not None and not unpacked:
-            made = libraries.construct(str(callee.target.owner), arguments, types or [])
-            if made is not None:
-                scope.body.returned[callee.receiver] = made
-        if callee.receiver is not None:
-            return CallArgument(kind="instance", symbol=callee.target.owner, source=callee.receiver)
-        return UNKNOWN
-
-    def _callee(self, func: ast.expr, scope: Scope) -> Callee:
+    def callee(self, func: ast.expr, scope: Scope) -> Callee:
         """What `func(...)` calls. A name this file binds to a class is that class's
         `<init>`; to a function, or to a member of another module, a static call on its
         module type — whether that member is a class is in a file this scanner does not
@@ -716,13 +561,6 @@ class BodyReader:
                 )
         return self.on_value(self.value(func, scope), CALL, scope)
 
-    def _names_a_new_type(self, func: ast.expr, scope: Scope) -> bool:
-        """Whether `func` names a `NewType` (`imports.py`), on every binding it has."""
-        if not isinstance(func, ast.Name | ast.Attribute):
-            return False
-        targets = self.targets(func, scope)
-        return bool(targets) and all(target.kind == "new_type" for target in targets or ())
-
     def _attribute_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
         """`request.args`: the attribute `args` of a value whose library class is known. A
         class's file writes its type (`Libraries.attribute_type`); the read is a call on the
@@ -776,7 +614,7 @@ class BodyReader:
             # A test read again for its guard (`Guards._fields`) wrote its calls the first time.
             return UNKNOWN
         callee = self.on_value(self.value(node.value, scope), node.attr, scope, declared=held)
-        made = self.invoke(replace(callee, target=target(defining, node.attr)), [], scope)
+        made = self.calls.invoke(replace(callee, target=target(defining, node.attr)), [], scope)
         if made.source is not None and typed is not None:
             scope.body.returned[made.source] = typed
         return made
@@ -797,7 +635,7 @@ class BodyReader:
             return None
         held = self.local(node.value.id, scope.frame)
         if held is not None and held.kind == "parameter":
-            return self.invoke(self.on_value(held, node.attr, scope), [], scope)
+            return self.calls.invoke(self.on_value(held, node.attr, scope), [], scope)
         return None
 
     def _library_member(self, owner: Target, name: str) -> Target | None:
@@ -956,7 +794,7 @@ class BodyReader:
             star = ast.copy_location(ast.Starred(value=node.args[0], ctx=ast.Load()), node)
             return self.value(ast.copy_location(ast.List(elts=[star], ctx=ast.Load()), node), scope)
         if isinstance(node, ast.Call):
-            return self._call(node, scope)
+            return self.calls.call(node, scope)
         if isinstance(node, ast.JoinedStr):
             return self._concat([node], scope)
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
@@ -1155,10 +993,10 @@ class BodyReader:
             # The text holds a `{}` (`{{}}`), which the template cannot tell from a hole.
             return UNKNOWN
         site = Callee(target(STRING, _FORMAT), "dynamic")
-        produced = self.invoke(site, operands, scope)
+        produced = self.calls.invoke(site, operands, scope)
         return CallArgument(kind="concat", value=text, source=produced.source)
 
-    def _format(self, node: ast.Call, scope: Scope) -> CallArgument | None:
+    def format(self, node: ast.Call, scope: Scope) -> CallArgument | None:
         """`"...".format(...)` on a string literal: the template its text makes, each
         replacement field a `{}` filled by its argument, by position, by number or by name
         (D00 §5 `concat`, as `_concat` writes it). None, the call unread as before, where a
@@ -1215,7 +1053,7 @@ class BodyReader:
         if not holes:
             return CallArgument(kind="string", value=text)
         site = Callee(target(STRING, _FORMAT), "dynamic")
-        produced = self.invoke(site, [values[id(h)] for h in holes], scope)
+        produced = self.calls.invoke(site, [values[id(h)] for h in holes], scope)
         return CallArgument(kind="concat", value=text, source=produced.source)
 
     # -- names ---------------------------------------------------------------------------

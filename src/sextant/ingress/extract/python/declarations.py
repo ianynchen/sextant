@@ -168,7 +168,7 @@ class Declarations:
             next((typed for typed in subscripted if typed.symbol == parent), None)
             for parent in written
         ]
-        callees = self._reader.decorators(node, scope)
+        callees = self._reader.calls.decorators(node, scope)
         # The bases and the class keywords are read where the class is defined.
         for written_base in node.bases:
             self._reader.protocols.type_form(written_base, scope)
@@ -230,7 +230,7 @@ class Declarations:
         )
         self._reader.statements(node.body, body)
         self._reader.bodies.positions(body)
-        applied = self._reader.apply(callees, CallArgument(kind="class", symbol=owner), scope)
+        applied = self._reader.calls.apply(callees, CallArgument(kind="class", symbol=owner), scope)
         self._reader.bodies.bind_nested(node.name, applied, scope)
         if scope.frame is None and scope.class_path is None:
             self._reader.module_types.module_write(node.name, applied, scope)

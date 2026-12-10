@@ -75,7 +75,7 @@ class FunctionDeclarations:
         elif in_class and is_setter(node):
             name = name + SETTER_SUFFIX
         descriptor = method_descriptor(scope.owner, name, PY_SIGNATURE)
-        callees = self._reader.decorators(node, scope)
+        callees = self._reader.calls.decorators(node, scope)
         # The defaults, then the annotations that are not a plain type, are read where the
         # function is defined, before it is decorated.
         values = self._reader.bodies.parameter_values(node.args, scope)
@@ -84,7 +84,7 @@ class FunctionDeclarations:
         made_function = self._reader.bodies.closure(node, descriptor, scope)
         generic = scope.types.with_type_parameters(node.type_params)
         written = None if node.returns is None else own_return_type(node.returns, generic)
-        applied = self._reader.apply(callees, made_function, scope, function_type(written))
+        applied = self._reader.calls.apply(callees, made_function, scope, function_type(written))
         self._reader.bodies.bind_nested(node.name, applied, scope)
         if not nested and holds_decorated_value(
             node, scope.types.lookup, self._reader.context.index

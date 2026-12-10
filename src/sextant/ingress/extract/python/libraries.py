@@ -2184,7 +2184,7 @@ _TYPING = frozenset({"typing", "typing_extensions"})
 _CALLABLE_MODULES = frozenset({*_TYPING, "collections/abc", "_collections_abc"})
 # A bound on how far a written type and its aliases are followed.
 _DEPTH = 16
-# A keyword argument unpacked from a mapping (`f(**options)`), as `body_reader.py` writes it.
+# A keyword argument unpacked from a mapping (`f(**options)`), as `call_sites.py` writes it.
 _UNPACKED = "**"
 # Where `_bind_arguments` puts the receiver's written type (`self`), beside the arguments'
 # positions.
