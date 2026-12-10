@@ -7335,7 +7335,7 @@ GUARDS: dict[str, Guard] = {
         "a Quarkus module serves has no handler in the document and no trace reaches it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find='    bean = catalog.matches.get("delegating_bean")\n',
                 replace="    bean = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7352,7 +7352,7 @@ GUARDS: dict[str, Guard] = {
         "published as a served service",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find="        if served is not None and implementer not in served:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7367,7 +7367,7 @@ GUARDS: dict[str, Guard] = {
         "as an inbound gRPC handler of a service it only calls — the C-1 fabrication again",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find="        if not _reaches(supertype, _catalog_symbol(self.service_supertype), "
                 "self.parents):\n            return None\n",
                 replace="",
@@ -7381,7 +7381,7 @@ GUARDS: dict[str, Guard] = {
         "published as a second handler of the same RPC, one Quarkus never serves",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find="    if subclasses != {bare_descriptor(bean_class)}:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7396,7 +7396,7 @@ GUARDS: dict[str, Guard] = {
         "published as a second handler of the same RPC, one Quarkus never serves",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find="    return not any(\n"
                 "        outer_of(parent, hosts) == outer and outer_of(child, hosts) != outer\n"
                 "        for child, parent in superclass_of.items()\n"
@@ -7413,7 +7413,7 @@ GUARDS: dict[str, Guard] = {
         "right only by chance, with no question saying it was a guess",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find="            if len(handlers) > 1:\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7427,7 +7427,7 @@ GUARDS: dict[str, Guard] = {
         "every Quarkus service is contended with its own client and loses its handler",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find="        pool &= served\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9125,7 +9125,7 @@ GUARDS: dict[str, Guard] = {
         "`service_identity` question",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find="        pending.extend(parents.get(current, []))\n",
                 replace="",
             ),
@@ -9140,7 +9140,7 @@ GUARDS: dict[str, Guard] = {
         "handler and its RPCs show the `.proto` row alone",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/supertype_derived.py",
+                path="sextant/application/resolve/engines/supertype_derived/engine.py",
                 find="            if implementer is not None:\n"
                 "                found.append((implementer, supertype, outer))\n",
                 replace="",
