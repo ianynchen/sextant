@@ -4,7 +4,7 @@
 call site, as javac writes `iterator()` and `next()` for a for-each loop (`__aiter__` and
 `__anext__` for `async for`, whose step is awaited); a comprehension's `for` is the same.
 `xs[i]` is `xs.__getitem__(i)`. Subscripting a class or a typing form makes a type, not an item
-read, and is not a call here.
+read: it is the static call `<form>#__class_getitem__`.
 """
 
 import ast
