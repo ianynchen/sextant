@@ -104,8 +104,8 @@ from sextant.ingress.extract.python.class_objects import (
     class_object_held,
     class_of,
     function_type,
-    type_of,
 )
+from sextant.ingress.extract.python.containers import LITERAL_CLASSES, Containers
 from sextant.ingress.extract.python.declarations import Declarations
 from sextant.ingress.extract.python.frames import (
     RECEIVER,
@@ -168,7 +168,6 @@ from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
     type_ref,
     type_symbol,
-    union_of,
 )
 from sextant.ingress.extract.python.written_returns import WrittenReturns, members
 
@@ -180,7 +179,6 @@ _SETITEM = "__setitem__"
 _DELITEM = "__delitem__"
 # `...`: the builtin constant it is (N2), the existing `field` kind.
 _ELLIPSIS = CallArgument(kind="field", symbol=f"{BUILTINS}#Ellipsis.")
-_NONE = "builtins/None#"
 # The arguments the language reads as a type expression (ruling R37): `cast`'s type and
 # `isinstance`'s or `issubclass`'s class, by position.
 _TYPE_ARGUMENTS = {
@@ -197,18 +195,6 @@ _UNPACKED = "**"
 # The name prefix javac gives a lambda body in a static initializer and in a constructor.
 _PREFIXES = {CLINIT: "static", INIT: "new"}
 
-# The class a literal or a comprehension builds (OI-324 part 2).
-_LITERAL_CLASSES: dict[type[ast.expr], str] = {
-    ast.List: "builtins/list#",
-    ast.Tuple: TUPLE,
-    ast.Set: "builtins/set#",
-    ast.Dict: "builtins/dict#",
-}
-_COMPREHENSION_CLASSES: dict[type[ast.expr], str] = {
-    ast.ListComp: "builtins/list#",
-    ast.SetComp: "builtins/set#",
-    ast.DictComp: "builtins/dict#",
-}
 
 # What makes a test true (`CallGuard.when`), and what makes its negation true.
 _OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
@@ -240,7 +226,7 @@ class BodyReader:
         # The module-level names of this file the body last wrote as a list, each with the
         # elements it holds at the line being read, where the body has written it in order;
         # None where it has no one value (`in_order`).
-        self._lists: dict[str, list[CallArgument] | None] = {}
+        self.lists: dict[str, list[CallArgument] | None] = {}
         # The parts of an augmented element store's target, already read, by node id: the store
         # takes the object and the index its read took (`_augmented`).
         self._read_once: dict[int, CallArgument] = {}
@@ -273,6 +259,7 @@ class BodyReader:
         self.returns = WrittenReturns(self)
         self.awaits = Awaits(self)
         self.protocols = Protocols(self)
+        self.containers = Containers(self)
         self._narrowing = Narrowing(
             self.targets, self.is_self, lambda symbol: self.hierarchy.order(symbol)
         )
@@ -1268,7 +1255,7 @@ class BodyReader:
 
     def in_order(self, written: str, value: CallArgument, scope: Scope) -> CallArgument:
         """A write to a module-level name, read in the order the body runs: the name is a
-        list from here on where the value is a list (`_is_list`, `_added`), and is not where
+        list from here on where the value is a list (`Containers._is_list`, `_added`), and is not where
         it is anything else, a tuple too. A list is written with each `*name` in it replaced
         by the elements that name holds AT THIS LINE, where the body has written it in order:
         a copy taken here does not hold what is added to the name later (`a = list(b)`, then
@@ -1278,20 +1265,20 @@ class BodyReader:
         holds, which the write's own `guards` say (ruling R1 of 2026-11-25, OI-508)."""
         if scope.frame is not None or scope.class_path is not None:
             return value
-        if value.kind != "array" or value.symbol != _LITERAL_CLASSES[ast.List]:
-            self._lists.pop(written, None)
+        if value.kind != "array" or value.symbol != LITERAL_CLASSES[ast.List]:
+            self.lists.pop(written, None)
             return value
         elements: list[CallArgument] = []
         for element in value.elements or []:
             other = element.keyword == UNPACKED_POSITIONAL and element.kind == "field"
             # A write under a test holds what it adds, never what a name held before it.
-            held = self._lists.get(str(element.symbol)) if other and not scope.guards else None
+            held = self.lists.get(str(element.symbol)) if other and not scope.guards else None
             if held is not None:
                 elements.extend(held)
             else:
                 elements.append(element)
         straight = not scope.guards and not scope.flow.in_loop()
-        self._lists[written] = elements if straight else None
+        self.lists[written] = elements if straight else None
         return value.model_copy(update={"elements": elements})
 
     def _added(self, node: ast.Call, scope: Scope) -> bool:
@@ -1307,7 +1294,7 @@ class BodyReader:
             and not isinstance(node.args[0], ast.Starred)
             and scope.frame is None
             and scope.class_path is None
-            and f"{scope.owner}{func.value.id}." in self._lists
+            and f"{scope.owner}{func.value.id}." in self.lists
         ):
             return False
         symbol = f"{scope.owner}{func.value.id}."
@@ -1319,8 +1306,8 @@ class BodyReader:
         else:
             new = [added.model_copy(update={"keyword": UNPACKED_POSITIONAL})]
         own = CallArgument(kind="field", symbol=symbol, keyword=UNPACKED_POSITIONAL)
-        made = Part(kind="array", elements=[own, *new], symbol=_LITERAL_CLASSES[ast.List])
-        made._typed = TypeRef(symbol=_LITERAL_CLASSES[ast.List])
+        made = Part(kind="array", elements=[own, *new], symbol=LITERAL_CLASSES[ast.List])
+        made._typed = TypeRef(symbol=LITERAL_CLASSES[ast.List])
         self._write_field(symbol, made, scope)
         return True
 
@@ -1865,7 +1852,7 @@ class BodyReader:
             parts = _added(node)
             if any(_is_text(part) for part in parts):
                 return self._concat(parts, scope)
-            return self._sum(parts, scope)
+            return self.containers.sum(parts, scope)
         if (
             isinstance(node, ast.UnaryOp)
             and isinstance(node.op, ast.USub)
@@ -1918,23 +1905,23 @@ class BodyReader:
                 else self.value(element, scope)
                 for element in node.elts
             ]
-            typed = self._literal_type(node, node.elts, elements, scope)
+            typed = self.containers.literal_type(node, node.elts, elements, scope)
             if isinstance(node, ast.Tuple) and any(
                 isinstance(element, ast.Starred) for element in node.elts
             ):
                 return part(typed)
-            found = Part(kind="array", elements=elements, symbol=_LITERAL_CLASSES[type(node)])
+            found = Part(kind="array", elements=elements, symbol=LITERAL_CLASSES[type(node)])
             found._typed = typed
             return found
         if isinstance(node, ast.Dict | ast.Set):
+            containers = self.containers
             children = [c for c in ast.iter_child_nodes(node) if isinstance(c, ast.expr)]
             read = {id(child): self.value(child, scope) for child in children}
             if isinstance(node, ast.Set):
-                return part(
-                    self._literal_type(node, node.elts, [read[id(e)] for e in node.elts], scope)
-                )
+                elements = [read[id(e)] for e in node.elts]
+                return part(containers.literal_type(node, node.elts, elements, scope))
             keys = [None if k is None else read[id(k)] for k in node.keys]
-            return part(self._dict_type(node, keys, [read[id(v)] for v in node.values], scope))
+            return part(containers.dict_type(node, keys, [read[id(v)] for v in node.values], scope))
         if isinstance(node, ast.Lambda):
             return self._lambda(node, scope)
         if isinstance(node, ast.IfExp):
@@ -1996,7 +1983,7 @@ class BodyReader:
             self.store(node.target, value, scope)
             return value
         if isinstance(node, COMPREHENSIONS):
-            return self._comprehension(node, scope)
+            return self.containers.comprehension(node, scope)
         if isinstance(node, ast.Subscript):
             return self.protocols.subscript(node, scope)
         if isinstance(node, ast.Compare) and isinstance(node.left, ast.Attribute):
@@ -2178,39 +2165,6 @@ class BodyReader:
         produced = self.invoke(site, [values[id(h)] for h in holes], scope)
         return CallArgument(kind="concat", value=text, source=produced.source)
 
-    def _sum(self, parts: list[ast.expr], scope: Scope) -> CallArgument:
-        """`a + b` with no text in it. Where one operand is known to be a list (written as
-        one, or a module-level name of this file every write of which is one or that this
-        body last wrote as one), every operand
-        is: `list.__add__` takes a list alone, so code where one is not raises. The value is
-        then the list it makes (D00 §5 `array`): a written list's elements in place, each
-        other operand as its own entry marked `*`, unpacked there. Any other sum is unread."""
-        values = [self.value(term, scope) for term in parts]
-        if not any(self._is_list(value, scope) for value in values):
-            return UNKNOWN
-        elements: list[CallArgument] = []
-        for term, value in zip(parts, values, strict=True):
-            if isinstance(term, ast.List) and value.kind == "array":
-                elements.extend(value.elements or [])
-            else:
-                elements.append(value.model_copy(update={"keyword": UNPACKED_POSITIONAL}))
-        found = Part(kind="array", elements=elements, symbol=_LITERAL_CLASSES[ast.List])
-        found._typed = TypeRef(symbol=_LITERAL_CLASSES[ast.List])
-        return found
-
-    def _is_list(self, value: CallArgument, scope: Scope) -> bool:
-        typed = type_of(value, scope)
-        if typed is None and value.kind == "field" and value.symbol is not None:
-            read = str(value.symbol)
-            if read in self._lists:
-                # The module-level name was last written as a list in this body.
-                return True
-            if owner_of(read) == type_symbol(Target(self.context.here)):
-                typed = self.module_types.module_answer(member_name(read))
-        if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
-            typed = typed.symbol
-        return typed == _LITERAL_CLASSES[ast.List]
-
     def _lambda(self, node: ast.Lambda, scope: Scope) -> CallArgument:
         """A `lambda` is a method of its own, named as javac names a lambda body
         (`lambda$<method>$<n>`, numbered per method); its value is its one return."""
@@ -2244,118 +2198,6 @@ class BodyReader:
         self._return(self.value(node.body, inner), inner)
         self.positions(inner)
         return made
-
-    def _comprehension(
-        self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp, scope: Scope
-    ) -> CallArgument:
-        """A comprehension runs in the method that holds it (PEP 709). Its own names
-        hold one element at a time, and are gone after it."""
-        frame = scope.frame
-        flow = scope.flow
-        saved = (dict(frame.values), set(frame.local_names)) if frame is not None else None
-        # Each `for` is a loop; an `if` that is false takes its next element. A generator
-        # expression runs its elements when it is consumed, possibly after this body ended.
-        lazy = isinstance(node, ast.GeneratorExp)
-        loops = []
-        for generator in node.generators:
-            asynchronous = bool(generator.is_async)
-            iterator = self.protocols.iterate(generator.iter, scope, asynchronous=asynchronous)
-            loops.append(flow.loop())
-            if lazy and len(loops) == 1:
-                # Its `iter()` runs now; every `next()` runs when it is consumed, so none
-                # of them is on this body's way to its end.
-                flow.loop_tested(loops[-1])
-                flow.defer(True)
-                element = self.protocols.step(iterator, scope, asynchronous)
-            else:
-                element = self.protocols.step(iterator, scope, asynchronous)
-                flow.loop_tested(loops[-1])
-            self.store(generator.target, element, scope, evaluate=False)
-            for condition in generator.ifs:
-                self.value(condition, scope)
-                flow.loop_test(loops[-1])
-        parts = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
-        made = [(part, self.value(part, scope)) for part in parts]
-        typed = [self._element_type(part, value, scope) for part, value in made]
-        if lazy:
-            flow.defer(False)
-        # An exhausted inner loop takes the outer loop's next element.
-        for loop in reversed(loops):
-            flow.loop_body_end(loop)
-        flow.loop_end(loops[0])
-        if frame is not None and saved is not None:
-            frame.values, frame.local_names = saved
-        if lazy:
-            return UNKNOWN
-        # The object it builds is its class, with the type of what each pass adds.
-        symbol = _COMPREHENSION_CLASSES[type(node)]
-        if any(part is None for part in typed):
-            return part(TypeRef(symbol=symbol))
-        return part(TypeRef(symbol=symbol, arguments=[p for p in typed if p is not None]))
-
-    # -- container literals (OI-324 part 2) ----------------------------------------------
-
-    def _literal_type(
-        self,
-        node: ast.List | ast.Tuple | ast.Set,
-        written: list[ast.expr],
-        elements: list[CallArgument],
-        scope: Scope,
-    ) -> TypeRef:
-        """The type a list, tuple or set literal builds: its class, with its elements'
-        types where every one is known. Several types are their union (a closed list, never
-        one of them); a tuple keeps them by position. An empty literal, a starred element or
-        an element of no known type gives the class alone."""
-        symbol = _LITERAL_CLASSES[type(node)]
-        if not written or any(isinstance(element, ast.Starred) for element in written):
-            return TypeRef(symbol=symbol)
-        types = [self._element_type(w, e, scope) for w, e in zip(written, elements, strict=True)]
-        if any(found is None for found in types):
-            return TypeRef(symbol=symbol)
-        if isinstance(node, ast.Tuple):
-            return TypeRef(symbol=symbol, arguments=[t for t in types if t is not None])
-        joined = union_of(list(types))
-        return TypeRef(symbol=symbol, arguments=[] if joined is None else [joined])
-
-    def _dict_type(
-        self,
-        node: ast.Dict,
-        keys: list[CallArgument | None],
-        values: list[CallArgument],
-        scope: Scope,
-    ) -> TypeRef:
-        """A dict literal's type: `dict[K, V]` where every key and value has a known type,
-        each the union of what is written; an unpacked `**mapping` or an unknown one gives
-        `dict` alone."""
-        dict_type = TypeRef(symbol=_LITERAL_CLASSES[ast.Dict])
-        if not keys or any(key is None for key in keys):
-            return dict_type
-        key_types = [
-            self._element_type(w, k, scope)
-            for w, k in zip(node.keys, keys, strict=True)
-            if w is not None and k is not None
-        ]
-        value_types = [
-            self._element_type(w, v, scope) for w, v in zip(node.values, values, strict=True)
-        ]
-        joined = [union_of(list(key_types)), union_of(list(value_types))]
-        if any(t is None for t in [*key_types, *value_types]) or any(j is None for j in joined):
-            return dict_type
-        return dict_type.model_copy(update={"arguments": [j for j in joined if j is not None]})
-
-    def _element_type(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
-        """The type of one element the code writes: a literal's own class, else what the
-        scanner knows of the value (`typed`). None where it is not known."""
-        if isinstance(node, ast.Constant):
-            if node.value is None:
-                return TypeRef(symbol=_NONE, nullable=True)
-            literal = type(node.value)
-            if literal in (str, int, float, bool, bytes, complex):
-                return TypeRef(symbol=f"{BUILTINS}/{literal.__name__}#")
-            return None
-        if value.kind in ("string", "concat"):
-            return TypeRef(symbol=STRING)
-        return self.typed(node, value, scope)
 
     # -- names ---------------------------------------------------------------------------
 
