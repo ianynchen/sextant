@@ -64,7 +64,7 @@ class FunctionBodies:
             frame=frame,
             super_owner=scope.super_owner if receiver_taken else None,
         )
-        self._reader.statements(node.body, inner)
+        self._reader.statements.read(node.body, inner)
         if frame.generator:
             self.write_return(UNKNOWN, inner)
         elif self._reader.context.stub and is_stub_body(node.body):

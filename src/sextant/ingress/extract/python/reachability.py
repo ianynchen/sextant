@@ -90,25 +90,3 @@ def _breaks(body: list[ast.stmt]) -> bool:
         if _breaks(inner):
             return True
     return False
-
-
-def raises_nothing(node: ast.stmt) -> bool:
-    """Whether a statement can raise nothing of its own: `pass`, a jump, `global`, a
-    docstring, or a `return` of a name or a constant."""
-    if isinstance(node, ast.Pass | ast.Break | ast.Continue | ast.Global | ast.Nonlocal):
-        return True
-    if isinstance(node, ast.Expr):
-        return isinstance(node.value, ast.Constant)
-    if isinstance(node, ast.Return):
-        return node.value is None or isinstance(node.value, ast.Constant | ast.Name)
-    return False
-
-
-def only_a_call(node: ast.Expr | ast.Assign | ast.AnnAssign | ast.Return) -> bool:
-    """Whether the statement is one call and nothing that may raise after it: `a()`,
-    `x = a()`, `return a()`."""
-    if isinstance(node, ast.Assign | ast.AnnAssign):
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        if not all(isinstance(target, ast.Name) for target in targets):
-            return False
-    return isinstance(node.value, ast.Call)

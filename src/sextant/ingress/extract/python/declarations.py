@@ -105,7 +105,7 @@ class Declarations:
         self.symbol(owner, ConstructKind.MODULE, None, 1, last_line)
         clinit = self._clinit(owner, 1, last_line)
         scope = Scope(owner, types, self._reader.body(clinit))
-        self._reader.statements(tree.body, scope)
+        self._reader.statements.read(tree.body, scope)
         self._reader.bodies.positions(scope)
 
     def _generic_parameters(self, owner: str) -> list[TypeParameter]:
@@ -228,7 +228,7 @@ class Declarations:
             if written
             else (None if len(self.not_read) > unread else type_symbol(Target(BUILTINS, "object"))),
         )
-        self._reader.statements(node.body, body)
+        self._reader.statements.read(node.body, body)
         self._reader.bodies.positions(body)
         applied = self._reader.calls.apply(callees, CallArgument(kind="class", symbol=owner), scope)
         self._reader.bodies.bind_nested(node.name, applied, scope)

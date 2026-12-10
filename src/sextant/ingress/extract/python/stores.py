@@ -70,7 +70,7 @@ class Stores:
                 self._reader.value(target.value, scope)
         elif isinstance(target, ast.Subscript):
             # `x[i] = v` is `x.__setitem__(i, v)`; after `x[i] += v`'s read, its object and
-            # index are the ones that read took (`BodyReader._augmented`).
+            # index are the ones that read took (`Statements._augmented`).
             self._reader.protocols.subscript(target, scope, _SETITEM, value)
 
     def _field_target(self, target: ast.Attribute, scope: Scope) -> str | None:

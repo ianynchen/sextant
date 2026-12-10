@@ -65,7 +65,6 @@ A call's owner is the type the code writes for its receiver (design
 
 import ast
 import string
-from collections.abc import Iterable
 
 from sextant.domain.facts import CallArgument, CallGuard, CallSiteFact, Fact, TypeRef
 from sextant.ingress.extract.python.awaits import Awaits
@@ -83,7 +82,6 @@ from sextant.ingress.extract.python.calls import (
 from sextant.ingress.extract.python.containers import LITERAL_CLASSES, Containers
 from sextant.ingress.extract.python.declarations import Declarations
 from sextant.ingress.extract.python.frames import (
-    RECEIVER,
     UNKNOWN,
     Body,
     ModuleType,
@@ -95,31 +93,22 @@ from sextant.ingress.extract.python.frames import (
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy
 from sextant.ingress.extract.python.guards import Guards
-from sextant.ingress.extract.python.imports import Target, live_arm
-from sextant.ingress.extract.python.merging import join, merge, under
+from sextant.ingress.extract.python.imports import Target
+from sextant.ingress.extract.python.merging import merge, under
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.names import Names, is_dotted, reference
-from sextant.ingress.extract.python.narrowing import Narrowing, kept, narrowed
+from sextant.ingress.extract.python.narrowing import Narrowing
 from sextant.ingress.extract.python.protocols import Protocols
-from sextant.ingress.extract.python.reachability import only_a_call, raises_nothing
-from sextant.ingress.extract.python.scope_nodes import COMPREHENSIONS, captures
+from sextant.ingress.extract.python.scope_nodes import COMPREHENSIONS
+from sextant.ingress.extract.python.statements import Statements
 from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.typing_rules import BUILTINS
 from sextant.ingress.extract.python.written_returns import WrittenReturns
 
-# What `with x as y` binds `y` to: `type(x).__enter__(x)`.
-_ENTER = "__enter__"
-_ASYNC_ENTER = "__aenter__"
-# An element delete, as the language makes it (`del x[i]`).
-_DELITEM = "__delitem__"
 # `...`: the builtin constant it is (N2), the existing `field` kind.
 _ELLIPSIS = CallArgument(kind="field", symbol=f"{BUILTINS}#Ellipsis.")
 _FORMAT = "format"
 _HOLE = "{}"
-
-
-# A literal a local holds that the code it is handed to can change: read once as written.
-_MUTABLE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
 
 
 class BodyReader:
@@ -144,8 +133,8 @@ class BodyReader:
         # None where it has no one value (`Stores.in_order`).
         self.lists: dict[str, list[CallArgument] | None] = {}
         # The parts of an augmented element store's target, already read, by node id: the store
-        # takes the object and the index its read took (`_augmented`).
-        self._read_once: dict[int, CallArgument] = {}
+        # takes the object and the index its read took (`Statements._augmented`).
+        self.read_once: dict[int, CallArgument] = {}
         # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id.
         self.never_runs: set[int] = set()
         # Each comparison whose read carries `compared_with`, to that read's ordinal.
@@ -178,7 +167,8 @@ class BodyReader:
         self.calls = CallSites(self)
         self.callees = Callees(self)
         self.names = Names(self)
-        self._narrowing = Narrowing(
+        self.statements = Statements(self)
+        self.narrowing = Narrowing(
             self.names.targets, self.names.is_self, lambda symbol: self.hierarchy.order(symbol)
         )
 
@@ -188,221 +178,12 @@ class BodyReader:
     def full(self, descriptor: str) -> str:
         return self.context.prefix + descriptor
 
-    # -- statements --------------------------------------------------------------------
-
-    def statements(self, body: Iterable[ast.stmt], scope: Scope) -> None:
-        held = scope.guards
-        for node in body:
-            self._statement(node, scope)
-            after = self.guards.guard_after(node, scope)
-            if after is not None:
-                # What follows an arm that always leaves runs only where its test went the
-                # other way (an early `return` or `raise`): guarded to the end of this block.
-                scope.guards = (*scope.guards, after)
-        scope.guards = held
-
-    def _statement(self, node: ast.stmt, scope: Scope) -> None:
-        frame = scope.frame
-        if isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name):
-            # `type X = v` is read as `X = v` (ruling R6): the same calls, and a write of the
-            # result to `X`. Python evaluates `v` when it is first asked for (`__value__`, as
-            # FastAPI reads it), which changes when it runs, not what it is.
-            node = ast.copy_location(ast.Assign(targets=[node.name], value=node.value), node)
-        if not raises_nothing(node):
-            scope.flow.statement()
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            self.declarations.functions.function(node, scope)
-        elif isinstance(node, ast.ClassDef):
-            self.declarations.class_(node, scope)
-        elif isinstance(node, ast.Assign | ast.AnnAssign):
-            if frame is None:
-                self.declarations.assignment(node, scope)
-            elif node.value is not None:
-                value = self.value(node.value, scope)
-                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                for target in targets:
-                    self.stores.store(target, value, scope)
-                    if isinstance(node.value, _MUTABLE) and isinstance(target, ast.Name):
-                        frame.mutable.add(target.id)
-            if frame is not None and isinstance(node, ast.AnnAssign):
-                self.declarations.method_field(node, scope)
-            if only_a_call(node):
-                scope.flow.quiet()
-        elif isinstance(node, ast.AugAssign):
-            self._augmented(node, scope)
-        elif isinstance(node, ast.Expr):
-            self.value(node.value, scope)
-            if only_a_call(node):
-                scope.flow.quiet()
-        elif isinstance(node, ast.Return):
-            value = (
-                CallArgument(kind="null") if node.value is None else self.value(node.value, scope)
-            )
-            if frame is not None and not frame.generator:
-                self.bodies.write_return(value, scope)
-            if only_a_call(node):
-                scope.flow.quiet()
-            scope.flow.jump("return")
-        elif isinstance(node, ast.Break | ast.Continue):
-            if frame is not None and frame.jumps and scope.flow.here() is not None:
-                jumps = frame.jumps[-1]
-                taken = jumps.breaks if isinstance(node, ast.Break) else jumps.continues
-                taken.append(dict(frame.values))
-            scope.flow.jump("break" if isinstance(node, ast.Break) else "continue")
-        elif isinstance(node, ast.If):
-            self.value(node.test, scope)
-            live = live_arm(node, self.context.index, self.context.here)
-            runs = (
-                self.guards.runs(node.test, scope)
-                if scope.class_path is not None and frame is None
-                else None
-            )
-            if live is None and runs is not None:
-                # A class body's `if TYPE_CHECKING:` and `if False:` never run (task 9c review
-                # Minor 1, N2): both arms are read as before, and a name the dead arm declares
-                # is marked so (`never_runs`), which keeps it out of a payload's field set.
-                dead_arm = node.orelse if runs else node.body
-                for dead in ast.walk(ast.Module(body=dead_arm, type_ignores=[])):
-                    if isinstance(dead, ast.stmt):
-                        self.never_runs.add(id(dead))
-            if live is not None:
-                # A library read for a known Python runs one arm of a version test.
-                self.branches.branch([live], scope)
-            else:
-                self.branches.branch(
-                    [node.body, node.orelse],
-                    scope,
-                    narrows=self._narrowing.of(node.test, scope),
-                    guards=self.guards.arm_guards(node, scope),
-                )
-        elif isinstance(node, ast.For | ast.AsyncFor):
-            asynchronous = isinstance(node, ast.AsyncFor)
-            iterator = self.protocols.iterate(node.iter, scope, asynchronous=asynchronous)
-            self.branches.loop(
-                node.body,
-                node.orelse,
-                scope,
-                target=node.target,
-                iterator=iterator,
-                asynchronous=asynchronous,
-            )
-        elif isinstance(node, ast.While):
-            self.branches.loop(node.body, node.orelse, scope, test=node.test)
-        elif isinstance(node, ast.With | ast.AsyncWith):
-            enter = _ASYNC_ENTER if isinstance(node, ast.AsyncWith) else _ENTER
-            managers = []
-            before = self.branches.protect(scope)
-            fields_before = {} if frame is None else dict(frame.fields)
-            for item in node.items:
-                manager = self.value(item.context_expr, scope)
-                entered = self.calls.invoke(self.callees.on_value(manager, enter, scope), [], scope)
-                if item.optional_vars is not None:
-                    self.stores.store(item.optional_vars, entered, scope)
-                managers.append(scope.flow.with_block())
-            self.statements(node.body, scope)
-            # A manager may swallow what the block raised, and the code after the block
-            # then runs with any value the block gave a name before it raised.
-            swallowed = self.branches.raised(before, scope)
-            for exit_point in reversed(managers):
-                scope.flow.with_end(exit_point)
-            if frame is not None and swallowed is not None:
-                ended = [frame.values] if scope.flow.here() is not None else []
-                frame.values = join([swallowed, *ended])
-                frame.fields = kept(frame, fields_before)
-        elif isinstance(node, ast.Try | ast.TryStar):
-            self.branches.try_(node, scope)
-        elif isinstance(node, ast.Match):
-            subject = self.value(node.subject, scope)
-            # A case's guard runs where its pattern matched; where the pattern or the guard
-            # fails, the next case is tried. The names a pattern captures are written where
-            # it matched, so its guard and its body read them.
-            flow = scope.flow
-            starts: list[int | None] = []
-            bound = [captures(case.pattern, subject) for case in node.cases]
-            untried = flow.here()
-            for case, captured in zip(node.cases, bound, strict=True):
-                flow.at(untried)
-                if case.guard is not None:
-                    held = None if frame is None else dict(frame.values)
-                    self.stores.capture(captured, scope)
-                    self.value(case.guard, scope)
-                    if frame is not None and held is not None:
-                        frame.values = held
-                starts.append(flow.here())
-                irrefutable = isinstance(case.pattern, ast.MatchAs) and case.pattern.pattern is None
-                untried = flow.join(
-                    [
-                        None if irrefutable else untried,
-                        flow.here() if case.guard is not None else None,
-                    ]
-                )
-            self.branches.branch(
-                [case.body for case in node.cases] + [[]],
-                scope,
-                [*starts, untried],
-                [*bound, []],
-            )
-        elif isinstance(node, ast.Raise):
-            for part in (node.exc, node.cause):
-                if part is not None:
-                    self.value(part, scope)
-            scope.flow.raises()
-        elif isinstance(node, ast.Assert):
-            # `python -O` drops it; else a false test raises.
-            skipped = scope.flow.here()
-            self.value(node.test, scope)
-            passed = scope.flow.here()
-            if node.msg is not None:
-                self.value(node.msg, scope)
-            scope.flow.raises()
-            scope.flow.join([skipped, passed])
-            # Past it the test held (`if not t: raise`); `python -O` drops only the check.
-            narrows = self._narrowing.of(node.test, scope)
-            if narrows and frame is not None:
-                for name, typed in narrows[0].items():
-                    local = frame.values.get(name)
-                    if "." in name:
-                        frame.fields[name.partition(".")[2]] = typed
-                    elif local is not None and local is not RECEIVER:
-                        frame.values[name] = narrowed(local, typed)
-        elif isinstance(node, ast.Delete):
-            for target in _deleted(node.targets):
-                if isinstance(target, ast.Subscript):
-                    self.protocols.subscript(target, scope, _DELITEM)
-                else:
-                    self.stores.store(target, UNKNOWN, scope)
-        elif isinstance(node, ast.Import | ast.ImportFrom):
-            self.imports.bind(node, scope)
-
-    def _augmented(self, node: ast.AugAssign, scope: Scope) -> None:
-        """`x += v` is `x = x + v`, with the target's object read once. A module or class
-        name is written to its static field, as an assignment there is. An element's object
-        and index are read once too: `x[f()] += v` runs `f()` once (OI-513)."""
-        target = node.target
-        parts: list[ast.expr] = []
-        if isinstance(target, ast.Subscript):
-            index = target.slice
-            bounds = (
-                [index.lower, index.upper, index.step] if isinstance(index, ast.Slice) else [index]
-            )
-            parts = [target.value, *(b for b in bounds if b is not None)]
-        for piece in parts:
-            self._read_once[id(piece)] = self.value(piece, scope)
-        loaded = _as_load(target)
-        value = self.value(ast.BinOp(left=loaded, op=node.op, right=node.value), scope)
-        if scope.frame is None and isinstance(target, ast.Name):
-            self.stores.write_field(f"{scope.owner}{target.id}.", value, scope)
-        else:
-            self.stores.store(target, value, scope, evaluate=False)
-        for piece in parts:
-            self._read_once.pop(id(piece), None)
-
     # -- values --------------------------------------------------------------------------
 
     def value(self, node: ast.expr, scope: Scope) -> CallArgument:
         """One value as D00 §5's argument grammar, writing every call in it."""
-        if id(node) in self._read_once:
-            return self._read_once[id(node)]
+        if id(node) in self.read_once:
+            return self.read_once[id(node)]
         if isinstance(node, ast.Constant):
             return _constant(node.value)
         if (
@@ -529,8 +310,8 @@ class BodyReader:
                 values.append(value)
                 ends_at.append(scope.flow.here())
                 if not decides and not last:
-                    narrowed.extend(self._narrowing.narrow_in(operand, scope))
-            self._narrowing.unnarrow_after(narrowed, scope)
+                    narrowed.extend(self.narrowing.narrow_in(operand, scope))
+            self.narrowing.unnarrow_after(narrowed, scope)
             scope.flow.join(ends_at)
             return merge(values)
         if isinstance(node, ast.Await):
@@ -725,25 +506,3 @@ def _added(node: ast.expr) -> list[ast.expr]:
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         return [*_added(node.left), *_added(node.right)]
     return [node]
-
-
-def _deleted(targets: list[ast.expr]) -> list[ast.expr]:
-    """The targets `del` deletes, a tuple's or a list's taken apart (`del (x[0], y)`)."""
-    return [
-        part
-        for target in targets
-        for part in (
-            _deleted(target.elts) if isinstance(target, ast.Tuple | ast.List) else [target]
-        )
-    ]
-
-
-def _as_load(node: ast.expr) -> ast.expr:
-    """`node` read rather than written, for `x += v`."""
-    if isinstance(node, ast.Name):
-        return ast.Name(id=node.id, ctx=ast.Load())
-    if isinstance(node, ast.Attribute):
-        return ast.Attribute(value=node.value, attr=node.attr, ctx=ast.Load())
-    if isinstance(node, ast.Subscript):
-        return ast.Subscript(value=node.value, slice=node.slice, ctx=ast.Load())
-    return node
