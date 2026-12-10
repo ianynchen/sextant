@@ -86,7 +86,7 @@ _IDENTITY_CAPTURES = ("http_method",)
 # A capture spelled `argN` addresses the matched call's own argument, so it IS
 # the evidence and can never be a seeded default: where the argument cannot be
 # read the engine answers NULL at `unresolved` rather than falling back to a
-# literal (`fluent.engine._derive`). Excluded from the scan for that reason and not as
+# literal (`fluent.fan_out._derive`). Excluded from the scan for that reason and not as
 # a convenience — an `argN` value on an identity field is the shape this rule
 # wants catalogs to move TOWARD.
 _READS_THE_CALL_SITE = re.compile(r"^arg\d+$")

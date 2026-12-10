@@ -279,7 +279,7 @@ VERBS_TO_READ = "\x00verbs_to_read"
 @dataclass(frozen=True)
 class ChainEnd:
     """One executable chain's end, as the walk leaves it: the chain a consumer turns into
-    rows (`engines/fluent/engine.py`'s `_derive`)."""
+    rows (`engines/fluent/fan_out.py`'s `_derive`)."""
 
     caller: str  # the method symbol the chain is in
     root: Mapping[str, Any]  # the root call site

@@ -1847,7 +1847,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved`, asserting a dispatch outcome nothing read",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="        if unreadable and resolution == str(Resolution.RESOLVED):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2036,7 +2036,7 @@ GUARDS: dict[str, Guard] = {
         why="without it the hole says what is missing and nothing says where to look",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="            if prefix.unread and context.unread_prefixes is not None:\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2048,7 +2048,7 @@ GUARDS: dict[str, Guard] = {
         why="without it a `partial` row with no method says nothing of what to open",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="            if doubt is not None and verb is None:\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2060,7 +2060,7 @@ GUARDS: dict[str, Guard] = {
         why="without it a row with no path stands for many routes and names no code",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find='                and (context.values.sites.get(at) or {}).get("loop_group") '
                 "is not None\n",
                 replace="                and False  # guard disabled by scripts/guard_check.py\n",
@@ -2197,7 +2197,7 @@ GUARDS: dict[str, Guard] = {
         why="without it `<prefix>/edge` is published `resolved`",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="            url_resolution = weaker(url_resolution, prefix.resolution)\n",
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2677,7 +2677,7 @@ GUARDS: dict[str, Guard] = {
         "a claim about which body runs that nothing read",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="        variants = answering.alternatives or (answering,)\n",
                 replace="        variants = (answering,)  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2803,7 +2803,7 @@ GUARDS: dict[str, Guard] = {
         "registered twice; keyed on the registering method it published two rows for it",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                None if inbound else context.caller,\n",
                 replace="                context.caller,\n",
             ),
@@ -2817,7 +2817,7 @@ GUARDS: dict[str, Guard] = {
         "Vert.x throws on at startup, at an address it never serves",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                and is_unrooted(path, url_resolution == str(Resolution.RESOLVED))\n",
                 replace="                and False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2831,7 +2831,7 @@ GUARDS: dict[str, Guard] = {
         "Vert.x throws on at startup",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                and url_resolution in (str(Resolution.RESOLVED), str(Resolution.PARTIAL))\n",
                 replace="                and url_resolution == str(Resolution.RESOLVED)\n",
             ),
@@ -2857,7 +2857,7 @@ GUARDS: dict[str, Guard] = {
         "the module also serves",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="            for each in (declared_verb if isinstance(declared_verb, tuple) else (declared_verb,))\n",
                 replace="            for each in (declared_verb[:1] if isinstance(declared_verb, tuple) else (declared_verb,))\n",
             ),
@@ -2870,7 +2870,7 @@ GUARDS: dict[str, Guard] = {
         "no call of any verb to a route that serves them all",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find='    method_kind = context.verbless_serves if verbless and direction == "inbound" else None\n',
                 replace="    method_kind = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2883,7 +2883,7 @@ GUARDS: dict[str, Guard] = {
         "unresolved row with no path and the module's only route is lost",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="        destinations = [(None, context.pathless_serves, str(Resolution.RESOLVED))]\n",
                 replace="        destinations = [_composed_address(captures, context)]\n",
             ),
@@ -2896,7 +2896,7 @@ GUARDS: dict[str, Guard] = {
         "nobody wrote, and linked by path as if it were an address",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find='    path_kind = _URL_IS.get(str(captures.get("url_is")))\n',
                 replace="    path_kind = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2909,7 +2909,7 @@ GUARDS: dict[str, Guard] = {
         "no row, though Vert.x registers and serves it",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                and path_kind != PATH_KIND_PATTERN\n",
                 replace="                and True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2921,7 +2921,7 @@ GUARDS: dict[str, Guard] = {
         why="without it `/(a|b)?q=.+` is cut to `/(a|b)` and a query parameter `q` is invented",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="(path, ()) if path_kind == PATH_KIND_PATTERN else query_entries(path)",
                 replace="query_entries(path)",
             ),
@@ -2933,7 +2933,7 @@ GUARDS: dict[str, Guard] = {
         why="without it a disabled or removed route is published as served",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="    serving = captures.get(_SERVES, True) is True\n",
                 replace="    serving = True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2970,7 +2970,7 @@ GUARDS: dict[str, Guard] = {
         "one refused registration reads as several",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                    method=refused_verb,\n",
                 replace="                    method=verb,\n",
             ),
@@ -3011,7 +3011,7 @@ GUARDS: dict[str, Guard] = {
         "because a rule measured on one framework was applied to all",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                context.refuses_unrooted\n",
                 replace="                True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3024,7 +3024,7 @@ GUARDS: dict[str, Guard] = {
         "consumer of a route would vanish into the first",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                handler if inbound else None,\n",
                 replace="                None,\n",
             ),
@@ -3037,7 +3037,7 @@ GUARDS: dict[str, Guard] = {
         "handler alone would fold every route one method serves into the first",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                path,\n                None if inbound else context.caller,\n",
                 replace="                None,\n                None if inbound else context.caller,\n",
             ),
@@ -3064,7 +3064,7 @@ GUARDS: dict[str, Guard] = {
         "route that refuses it looked like a route with no media contract at all",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find='    consumes, produces = media_columns(captures) if direction == "inbound" '
                 "else (None, None)\n",
                 replace="    consumes, produces = None, None  # guard disabled by scripts/guard_check.py\n",
@@ -10068,7 +10068,7 @@ GUARDS: dict[str, Guard] = {
         "object; unread, the request derives no row",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/fan_out.py",
                 find="    if _OPTIONS not in captures:\n        _derive_captured(end, captures, context)\n",
                 replace="    if True:  # guard disabled by scripts/guard_check.py\n"
                 "        _derive_captured(end, captures, context)\n",
@@ -10379,7 +10379,7 @@ GUARDS: dict[str, Guard] = {
         "verb of whichever path came first, a request the other path never sends",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                direction,\n                verb,\n                path,\n",
                 replace="                direction,\n                None,  # guard disabled by "
                 "scripts/guard_check.py\n                path,\n",
@@ -10393,7 +10393,7 @@ GUARDS: dict[str, Guard] = {
         "dropped one of the two addresses the call may send to",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                verb,\n                path,\n                context.caller,\n",
                 replace="                verb,\n                None,  # guard disabled by "
                 "scripts/guard_check.py\n                context.caller,\n",
@@ -10421,7 +10421,7 @@ GUARDS: dict[str, Guard] = {
         "gave one `POST NULL NULL` row per path: kotlinconf's `sign` gave eight",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="            seen = context.exact.get(one_call)\n",
                 replace="            seen = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10434,7 +10434,7 @@ GUARDS: dict[str, Guard] = {
         "merged, one real call has no row",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="                _site_key(end.root) if end.root else None,\n"
                 "                None if end.terminal is None else _site_key(end.terminal),\n"
                 "                None if end.sent_at is None else _site_key(end.sent_at),\n",
@@ -11169,7 +11169,7 @@ GUARDS: dict[str, Guard] = {
         "makes at `resolved`",
         edits=(
             Edit(
-                path=_FLUENT,
+                path="sextant/application/resolve/engines/fluent/rows.py",
                 find="        if end.inexact and resolution == str(Resolution.RESOLVED):\n",
                 replace="        if False:  # guard disabled\n",
             ),

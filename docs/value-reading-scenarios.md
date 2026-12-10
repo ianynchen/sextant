@@ -132,7 +132,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
 | Helper builds, mounts and returns a router; called twice | each route under its own caller's prefix | `TM:223`; `FP:313`, `:429` |
 | A mount call inside a helper | each caller's route takes that caller's mount path | `TM:439` |
 | A helper's router mounted by one caller only | both ways are served (rule 3) | `TM:389` |
-| A registration in a helper that takes the path and the handler as parameters (`def add(view, url): api.add_resource(view, url)`, two callers) | one row for each caller, the path and the handler read on that caller's call (M-1, as a prefix is; `fluent/engine.py::_callers_of_url`). Before 2026-11-29 each caller's path was paired with every caller's handler: a class view gave a `resolved` row with another caller's class | `tests/application/test_flask_restful.py::test_a_helper_that_registers_reads_the_url_and_the_class_on_the_same_call`; `tests/application/test_flask_routes.py::test_a_helper_that_registers_reads_the_url_and_the_function_on_the_same_call` |
+| A registration in a helper that takes the path and the handler as parameters (`def add(view, url): api.add_resource(view, url)`, two callers) | one row for each caller, the path and the handler read on that caller's call (M-1, as a prefix is; `fluent/fan_out.py::_callers_of_url`). Before 2026-11-29 each caller's path was paired with every caller's handler: a class view gave a `resolved` row with another caller's class | `tests/application/test_flask_restful.py::test_a_helper_that_registers_reads_the_url_and_the_class_on_the_same_call`; `tests/application/test_flask_routes.py::test_a_helper_that_registers_reads_the_url_and_the_function_on_the_same_call` |
 
 ### Branches
 
@@ -353,7 +353,7 @@ format document; a test named here is a name match unless a table above cites it
 | no method -> closed list, one row each | `all_methods: [...]` | annotation_driven, combinator | `src/sextant/catalogs/spring-mvc.yml:157`, `src/sextant/catalogs/ktor-routing.yml:237` |
 | no method -> ONE row "any" | `verbless_serves: any` (column `method_kind`) | fluent, annotation_driven | `src/sextant/catalogs/vertx-web.yml:51`, `src/sextant/catalogs/quarkus-reactive-routes.yml:56` |
 | no method at all, never fanned out | `verb: none` (+ `registered_verb`) | combinator | `src/sextant/catalogs/ktor-routing.yml:334-335` |
-| empty method list is an error | (engine) `refused_registration` / `no_methods` | fluent | `src/sextant/application/resolve/engines/fluent/engine.py::_derive_captured` |
+| empty method list is an error | (engine) `refused_registration` / `no_methods` | fluent | `src/sextant/application/resolve/engines/fluent/rows.py::_derive_captured` |
 | no path -> every path | `pathless_serves` | fluent | `src/sextant/catalogs/vertx-web.yml:55` |
 | route text is a regex | `url_is: pattern` / `pattern_from` (column `path_kind`) | fluent / annotation_driven | `src/sextant/catalogs/vertx-web.yml:114`, `src/sextant/catalogs/quarkus-reactive-routes.yml:62` |
 | framework refuses a path with no `/` | `refuses_unrooted_path` | fluent | `src/sextant/catalogs/vertx-web.yml:61` |
