@@ -75,7 +75,6 @@ from sextant.domain.facts import (
     CallSiteFact,
     Fact,
     FieldWriteFact,
-    GuardWhen,
     MethodReturnFact,
     TypeRef,
 )
@@ -121,6 +120,7 @@ from sextant.ingress.extract.python.frames import (
     part,
 )
 from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy
+from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.imports import (
     Binding,
     CallableType,
@@ -145,7 +145,6 @@ from sextant.ingress.extract.python.narrowing import (
 )
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reachability import (
-    always_raises,
     falls_through,
     is_stub_body,
     only_a_call,
@@ -196,10 +195,6 @@ _UNPACKED = "**"
 _PREFIXES = {CLINIT: "static", INIT: "new"}
 
 
-# What makes a test true (`CallGuard.when`), and what makes its negation true.
-_OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
-
-
 # A literal a local holds that the code it is handed to can change: read once as written.
 _MUTABLE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
 
@@ -236,13 +231,11 @@ class BodyReader:
         self._arms_written: set[int] = set()
         # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id.
         self.never_runs: set[int] = set()
-        # What each test read (`_tested`), by the id of its node.
-        self._tests: dict[int, tuple[CallArgument | None, GuardWhen | None]] = {}
         # Each comparison whose read carries `compared_with`, to that read's ordinal.
-        self._compared: dict[int, int] = {}
-        # Set while a guard's dotted reads are typed again (`_fields`): reading them writes no
-        # call.
-        self._rereading = False
+        self.compared: dict[int, int] = {}
+        # Set while a guard's dotted reads are typed again (`Guards._fields`): reading them
+        # writes no call.
+        self.rereading = False
         # The return type each function and method of this file declares, by bare descriptor,
         # type variables kept (`own_return_type`); a name defined twice with two different
         # declared returns has none.
@@ -260,6 +253,7 @@ class BodyReader:
         self.awaits = Awaits(self)
         self.protocols = Protocols(self)
         self.containers = Containers(self)
+        self.guards = Guards(self)
         self._narrowing = Narrowing(
             self.targets, self.is_self, lambda symbol: self.hierarchy.order(symbol)
         )
@@ -481,149 +475,16 @@ class BodyReader:
 
     # -- statements --------------------------------------------------------------------
 
-    def _runs(self, test: ast.expr, scope: Scope) -> bool | None:
-        """Whether an `if` test is true when the code runs, where the language fixes it: a
-        constant, and `typing.TYPE_CHECKING`, which is false at run time (`not` either way).
-        None for any other test."""
-        if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
-            inner = self._runs(test.operand, scope)
-            return None if inner is None else not inner
-        if isinstance(test, ast.Constant):
-            return bool(test.value)
-        if isinstance(test, ast.Name | ast.Attribute):
-            targets = self.targets(test, scope)
-            if targets is not None and len(targets) == 1 and is_typing(targets[0], "TYPE_CHECKING"):
-                return False
-        return None
-
     def statements(self, body: Iterable[ast.stmt], scope: Scope) -> None:
         held = scope.guards
         for node in body:
             self._statement(node, scope)
-            after = self._guard_after(node, scope)
+            after = self.guards.guard_after(node, scope)
             if after is not None:
                 # What follows an arm that always leaves runs only where its test went the
                 # other way (an early `return` or `raise`): guarded to the end of this block.
                 scope.guards = (*scope.guards, after)
         scope.guards = held
-
-    def _guard(self, test: ast.expr, holds: bool, scope: Scope) -> CallGuard | None:
-        """The guard an undecided test puts on the calls of its arm `holds` (D00 §5
-        `call_site.guards`); None where the language decides the test (`_runs`)."""
-        if _entry_point_test(test):
-            return None
-        runs = self._runs(test, scope)
-        if runs is not None:
-            # The arm the language never runs (OI-562) is under a test whose value is
-            # written: the resolver decides it false, and what the arm holds gives nothing.
-            # The arm that runs is under no test.
-            return (
-                None
-                if runs == holds
-                else CallGuard(
-                    test=ast.unparse(test),
-                    holds=holds,
-                    value=CallArgument(kind="boolean", value=runs),
-                    when="true",
-                )
-            )
-        reads = _reads(test)
-        value, when = self._tested(test, scope)
-        operand, member = test, True
-        while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
-            operand, member = operand.operand, not member
-        compares = self._compared.get(id(operand))
-        decided = compares is not None
-        if compares is not None and isinstance(operand, ast.Compare):
-            member = member == isinstance(operand.ops[0], ast.Eq | ast.In)
-        else:
-            # A comparison that is one part of the test: the test reads it, not decided.
-            compares = next(
-                (self._compared[id(part)] for part in ast.walk(test) if id(part) in self._compared),
-                None,
-            )
-        return CallGuard(
-            test=ast.unparse(test),
-            holds=holds,
-            reads=reads,
-            fields=self._fields(reads, scope),
-            value=value,
-            when=when,
-            compares=compares,
-            member=member if decided else None,
-        )
-
-    def _tested(self, test: ast.expr, scope: Scope) -> tuple[CallArgument | None, GuardWhen | None]:
-        """The one value a test reads and what of it makes the test true (`CallGuard.value`,
-        `when`): `x`, `not x`, `x is None`, `x is not None`, with `x` a name or a dotted name.
-        Read once per test, where the test is first read: the statements after an arm that
-        always returns are under the value the test read, not one an arm wrote since."""
-        if id(test) in self._tests:
-            return self._tests[id(test)]
-        operand: ast.expr = test
-        when: GuardWhen = "true"
-        while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
-            operand, when = operand.operand, _OPPOSITE[when]
-        if (
-            isinstance(operand, ast.Compare)
-            and len(operand.ops) == 1
-            and isinstance(operand.ops[0], ast.Is | ast.IsNot)
-            and isinstance(operand.comparators[0], ast.Constant)
-            and operand.comparators[0].value is None
-        ):
-            is_none = isinstance(operand.ops[0], ast.Is) == (when == "true")
-            operand, when = operand.left, "null" if is_none else "not_null"
-        found: tuple[CallArgument | None, GuardWhen | None] = (None, None)
-        if is_dotted(operand):
-            self._rereading, held = True, self._rereading
-            try:
-                value = self.value(operand, scope)
-            finally:
-                self._rereading = held
-            if value.kind != UNKNOWN.kind:
-                found = (value, when)
-        self._tests[id(test)] = found
-        return found
-
-    def _fields(self, reads: list[str], scope: Scope) -> dict[str, str]:
-        """Each dotted read of a test that is a read of a field, to that field's symbol, as the
-        same text would be as a call argument (`value`, R23; ruling R27). A read it cannot type
-        is left out. A dotted name holds no call, so reading it writes none."""
-        found: dict[str, str] = {}
-        self._rereading = True
-        try:
-            for text in reads:
-                node = ast.parse(text, mode="eval").body
-                if isinstance(node, ast.Attribute):
-                    value = self.value(node, scope)
-                    if value.kind == "field" and value.symbol:
-                        found[text] = value.symbol
-        finally:
-            self._rereading = False
-        return found
-
-    def _guard_after(self, node: ast.stmt, scope: Scope) -> CallGuard | None:
-        """The guard an `if` puts on the statements after it, where exactly one of its arms
-        always leaves by `return` and the test is undecided; None otherwise. An arm that always
-        RAISES guards nothing: the test only decides whether the program goes on at all
-        (`if bad: raise ValueError(...)`), and code that does not run is not Sextant's to
-        describe (ruled 2026-11-07)."""
-        if not isinstance(node, ast.If):
-            return None
-        body, orelse = falls_through(node.body), falls_through(node.orelse)
-        if body == orelse or live_arm(node, self.context.index, self.context.here) is not None:
-            return None
-        if always_raises(node.orelse if body else node.body):
-            return None
-        return self._guard(node.test, body, scope)
-
-    def _arm_guards(self, node: ast.If, scope: Scope) -> list[CallGuard | None]:
-        """The guard each arm of an undecided `if` puts on its calls: none on an arm whose
-        other arm always raises, for the reason `_guard_after` gives."""
-        return [
-            None if always_raises(node.orelse) else self._guard(node.test, True, scope),
-            None if always_raises(node.body) else self._guard(node.test, False, scope),
-        ]
 
     def _statement(self, node: ast.stmt, scope: Scope) -> None:
         frame = scope.frame
@@ -677,7 +538,7 @@ class BodyReader:
             self.value(node.test, scope)
             live = live_arm(node, self.context.index, self.context.here)
             runs = (
-                self._runs(node.test, scope)
+                self.guards.runs(node.test, scope)
                 if scope.class_path is not None and frame is None
                 else None
             )
@@ -697,7 +558,7 @@ class BodyReader:
                     [node.body, node.orelse],
                     scope,
                     narrows=self._narrowing.of(node.test, scope),
-                    guards=self._arm_guards(node, scope),
+                    guards=self.guards.arm_guards(node, scope),
                 )
         elif isinstance(node, ast.For | ast.AsyncFor):
             asynchronous = isinstance(node, ast.AsyncFor)
@@ -1661,8 +1522,8 @@ class BodyReader:
         if found is None:
             return None
         defining, typed = found
-        if self._rereading:
-            # A test read again for its guard (`_fields`) wrote its calls the first time.
+        if self.rereading:
+            # A test read again for its guard (`Guards._fields`) wrote its calls the first time.
             return UNKNOWN
         callee = self.on_value(self.value(node.value, scope), node.attr, scope, declared=held)
         made = self.invoke(replace(callee, target=target(defining, node.attr)), [], scope)
@@ -1680,7 +1541,7 @@ class BodyReader:
         call, which the resolver binds to that class. The value read is the call's result,
         of no known type, so a call made on it has that read as its receiver
         (`request.GET.get('q')`). None where no call is written."""
-        if self._rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
+        if self.rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
             return None
         if self.targets(node.value, scope) is not None:
             return None
@@ -1928,7 +1789,7 @@ class BodyReader:
             self.value(node.test, scope)
             tested = scope.flow.here()
             outside = scope.guards
-            arms = [self._guard(node.test, holds, scope) for holds in (True, False)]
+            arms = [self.guards.guard(node.test, holds, scope) for holds in (True, False)]
             scope.guards = outside if arms[0] is None else (*outside, arms[0])
             chosen = self.value(node.body, scope)
             ends = [scope.flow.here()]
@@ -1951,9 +1812,9 @@ class BodyReader:
                 last = position == len(node.values) - 1
                 # The operand is the result where the ones before it did not decide, and it
                 # decided itself (not the last one, which is the result either way).
-                own = [] if last else [self._guard(operand, decides, scope)]
+                own = [] if last else [self.guards.guard(operand, decides, scope)]
                 value = under(value, *before, *own)
-                before.append(self._guard(operand, not decides, scope))
+                before.append(self.guards.guard(operand, not decides, scope))
                 values.append(value)
                 ends_at.append(scope.flow.here())
                 if not decides and not last:
@@ -2004,7 +1865,7 @@ class BodyReader:
                 # `compared_with`, `compared_to`).
                 if texts is not None:
                     self.facts[at] = site.model_copy(update={"compared_with": texts})
-                    self._compared[id(node)] = site.ordinal
+                    self.compared[id(node)] = site.ordinal
                 elif (
                     len(node.ops) == 1
                     and isinstance(node.ops[0], ast.Eq | ast.NotEq | ast.In | ast.NotIn)
@@ -2014,7 +1875,7 @@ class BodyReader:
                     self.facts[at] = site.model_copy(
                         update={"compared_to": CallArgument(**others[0].model_dump())}
                     )
-                    self._compared[id(node)] = site.ordinal
+                    self.compared[id(node)] = site.ordinal
             return UNKNOWN
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.expr):
@@ -2450,38 +2311,6 @@ def _declared_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     if found is None or not names_a_type(found.symbol) or found.symbol == ANY:
         return None
     return found
-
-
-def _entry_point_test(test: ast.expr) -> bool:
-    """`__name__ == "__main__"` (either way round, or `!=`): whether the module runs as the
-    program. Ruled 2026-11-09 (task 10b review, Major 2): an entry point, not a condition on what
-    exists, so it guards nothing and its calls run wherever the module does."""
-    if not (
-        isinstance(test, ast.Compare)
-        and len(test.ops) == 1
-        and isinstance(test.ops[0], ast.Eq | ast.NotEq)
-    ):
-        return False
-    sides = (test.left, test.comparators[0])
-    return any(isinstance(side, ast.Name) and side.id == "__name__" for side in sides) and any(
-        isinstance(side, ast.Constant) and side.value == "__main__" for side in sides
-    )
-
-
-def _reads(test: ast.expr) -> list[str]:
-    """The names and dotted names `test` reads, as written, in the order it reads them, each
-    once (`CallGuard.reads`): a dotted name is read whole, never its parts."""
-    found: list[str] = []
-
-    def visit(node: ast.AST) -> None:
-        if isinstance(node, ast.expr) and is_dotted(node):
-            found.append(ast.unparse(node))
-            return
-        for child in ast.iter_child_nodes(node):
-            visit(child)
-
-    visit(test)
-    return list(dict.fromkeys(found))
 
 
 def _compared_texts(node: ast.Compare) -> list[str] | None:
