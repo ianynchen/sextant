@@ -1,0 +1,431 @@
+"""Reads the columns one reading of a chain gives every row it derives."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from itertools import product
+from typing import Any
+
+from sextant.application.resolve.engines.fluent.addresses import (
+    _composed_address,
+    _expression_destinations,
+)
+from sextant.application.resolve.engines.fluent.answering import _answering_symbol
+from sextant.application.resolve.engines.fluent.context import (
+    _REFUSED_RESPONSE,
+    _DeriveContext,
+    _Judged,
+    _Response,
+)
+from sextant.application.resolve.engines.fluent.handlers import _handler_paths
+from sextant.application.resolve.engines.fluent.parts import _ADDRESS_FIELDS, _SERVES, _URL_IS
+from sextant.application.resolve.engines.fluent.request_flow import _any_method_doubted
+from sextant.application.resolve.engines.fluent.responses import (
+    _class_named,
+    _handler_response,
+    _response_descriptor,
+)
+from sextant.application.resolve.engines.fluent.side_rows import _registered_at
+from sextant.application.resolve.engines.fluent.urls import _url_arguments, _url_writes
+from sextant.application.resolve.engines.fluent.verbs import (
+    _narrowed_verbs,
+    _root_verb,
+    _unread_verbs,
+    _verb_of,
+    _walked_verbs,
+)
+from sextant.application.resolve.shapes.arguments import (
+    _UNREADABLE_HOST,
+    _address_read,
+    _capture_resolved,
+    _string_value,
+    _walked_channels,
+    argument_descriptor,
+    channels_of,
+)
+from sextant.application.resolve.shapes.chains import _LINK_SENDER, NARROWED_BY, ChainEnd
+from sextant.application.resolve.shapes.inbound_routes import (
+    INVALID_RESPONSE_TYPE,
+    NO_METHODS,
+    UNREAD_PREFIX,
+    file_refusal,
+    media_columns,
+)
+from sextant.application.resolve.shapes.mounts import ROOT, Prefix
+from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
+from sextant.domain.closed_sets import Resolution
+
+# One destination of a chain: its peer, its path and the word its address was read at.
+_Destination = tuple[str | None, str | None, str]
+# The writes under a test each value was read through (`Path.written_under`), one entry per path.
+_Writes = dict[Any, tuple[tuple[tuple[str, str], ...], ...]]
+
+
+@dataclass(frozen=True)
+class _ChainColumns:
+    """What one reading of a chain gives every row it derives (`_derive_captured`): the
+    columns read once for the chain, with the end, verbs and verbless word the reading
+    narrowed."""
+
+    end: ChainEnd
+    verbs: list[str | None]
+    verbless: bool
+    verb_writes: _Writes
+    url_writes: _Writes
+    through: tuple[str, ...]
+    doubt: tuple[str, str, int | None] | None
+    method_kind: str | None
+    declared_path_kind: str | None
+    serving: bool
+    body_argument: Any
+    destinations: Sequence[_Destination]
+    expression_kinds: dict[_Destination, str]
+    request_shape: str | None
+    response_shape: str | None
+    response: _Response
+    from_handler: bool
+    link_after_handler: bool
+    handler: str | None
+    link: str | None
+    consumes: str | None
+    produces: str | None
+    refused_verb: str | None
+    prefixes: tuple[Prefix, ...]
+
+
+def _read_columns(
+    end: ChainEnd,
+    captures: dict[str, Any],
+    context: "_DeriveContext",
+    direction: str,
+    answering: "_Judged | None",
+    last_handler: str | None,
+    reads_link: bool,
+) -> _ChainColumns | None:
+    """The columns of one reading of the chain's captures; None where the framework refuses the
+    registration, the refusal filed."""
+    end, declared_verb, verb_writes, verbs, verbless, through, doubt, method_kind = _read_verbs(
+        end, captures, context, direction, answering
+    )
+    # What the address is (`url_is`): a pattern is published verbatim and linked by nothing.
+    path_kind = _URL_IS.get(str(captures.get("url_is")))
+    # Per destination below: a route expression decides each one's own.
+    declared_path_kind = path_kind
+    # `disable()` without a later `enable()`, or `remove()`: the framework serves nothing.
+    serving = captures.get(_SERVES, True) is True
+    body_argument = captures.get("body")
+    response_argument = captures.get("response")
+    destinations, url_writes, expression_kinds = _read_destinations(captures, context, direction)
+    request_shape, response_shape, response, from_handler = _read_shapes(
+        captures, context, direction, answering, body_argument, response_argument
+    )
+    # Spec 2026-09-21 §3c: the consumer, on an inbound row alone — an outbound
+    # registration hands its messages to nobody in this module. Where the
+    # chain's link sits AFTER a handler (finding 3), the row's handler is
+    # THAT handler — the wire's consumer — not whatever a later `handle`
+    # after the link captured, which reads the channel instead. A handler
+    # that followed a link (`_READS_LINK`) is that channel's reader and not
+    # the wire's consumer whether or not the link could be read (residual
+    # fix): an unreadable link before it leaves the row's handler NULL rather
+    # than crediting the wire with a consumer the framework subscribed
+    # elsewhere.
+    link_after_handler = _LINK_SENDER in captures
+    handler = (
+        (
+            _answering_symbol(captures[_LINK_SENDER], context)
+            if link_after_handler
+            else None
+            if reads_link
+            else last_handler
+        )
+        if direction == "inbound"
+        else None
+    )
+    # §3b: the channel this registration feeds, where the chain read its name.
+    # Poisoned, unresolved or a bean the fold could not name all read None: a
+    # channel we cannot name is not a channel we can bind, and the chain then
+    # keeps its own row with `handler` NULL.
+    link = _string_value(captures.get("channel_link"))
+    # The media a served route declares; an outbound row serves nothing, so it carries none.
+    consumes, produces = media_columns(captures) if direction == "inbound" else (None, None)
+    # DR-6: a registration the framework raises on derives no row, and is filed once per
+    # address it names: a verb list written empty (N8, ruling R1), or a response type the
+    # framework cannot build (N9).
+    refused = (
+        NO_METHODS
+        if declared_verb == ()
+        else INVALID_RESPONSE_TYPE
+        if response is _REFUSED_RESPONSE
+        else None
+    )
+    if refused is not None:
+        if direction == "inbound" and context.refusals is not None:
+            for verb, (_, path, _) in product(verbs or [None], destinations):
+                file_refusal(
+                    context.refusals,
+                    protocol=context.catalog.protocol,
+                    method=verb,
+                    method_kind=method_kind,
+                    path=path,
+                    reason=refused,
+                    caller=context.caller,
+                    handler=handler,
+                )
+        return None
+    # Vert.x throws at `route("bad")`, before any `method(…)` on the route runs: a refused path
+    # is ONE refusal, under the verb the root named, however many verbs the chain went on to
+    # add (`file_refusal` keeps one row per address).
+    refused_verb = _root_verb(end, context) if context.refuses_unrooted else None
+    # Spec §3c: every prefix the route's router is served under, one row each; the root alone
+    # where no mount received it. Read by the router reader of a module that mounts nothing
+    # too, for the router each prefix places the route on (`_settle`).
+    prefixes: tuple[Prefix, ...] = (ROOT,)
+    if context.prefixes is not None and direction == "inbound":
+        prefixes = context.prefixes
+    elif context.routers is not None and direction == "inbound" and end.root:
+        prefixes = context.routers.of_route(end.root, end.path)
+    return _ChainColumns(
+        end=end,
+        verbs=verbs,
+        verbless=verbless,
+        verb_writes=verb_writes,
+        url_writes=url_writes,
+        through=through,
+        doubt=doubt,
+        method_kind=method_kind,
+        declared_path_kind=declared_path_kind,
+        serving=serving,
+        body_argument=body_argument,
+        destinations=destinations,
+        expression_kinds=expression_kinds,
+        request_shape=request_shape,
+        response_shape=response_shape,
+        response=response,
+        from_handler=from_handler,
+        link_after_handler=link_after_handler,
+        handler=handler,
+        link=link,
+        consumes=consumes,
+        produces=produces,
+        refused_verb=refused_verb,
+        prefixes=prefixes,
+    )
+
+
+def _read_verbs(
+    end: ChainEnd,
+    captures: dict[str, Any],
+    context: "_DeriveContext",
+    direction: str,
+    answering: "_Judged | None",
+) -> tuple[
+    ChainEnd,
+    Any,
+    _Writes,
+    list[str | None],
+    bool,
+    tuple[str, ...],
+    tuple[str, str, int | None] | None,
+    str | None,
+]:
+    """The verbs of one reading of the chain, with the end their reading narrowed: the verb as
+    declared, the writes each walked verb was read under, the verbs, whether the chain is
+    verbless, the module wrappers the request runs through, the doubt of an any-method row and
+    its `method_kind`."""
+    # A verb the catalog spelled as a literal is that literal; one it spelled
+    # as `argN` (`A-C2`) is whatever the matched call's own argument reads as a
+    # string, and None where nothing could read it — the honest gap, not the
+    # root's default.
+    declared_verb = captures.get("http_method")
+    # A verb list the call does not write as literals (N8): read through the value walk.
+    # The writes under a test each walked verb was read through (`Path.written_under`), one
+    # entry per path that read it: the verb's rows are served where those tests hold.
+    verb_writes: dict[Any, tuple[tuple[tuple[str, str], ...], ...]] = {}
+    if _unread_verbs(declared_verb):
+        declared_verb, verb_writes = _walked_verbs(declared_verb, context)
+    # Several verbs accumulated on one chain (`repeats`) are one row each (Vert.x spec §3f:
+    # `method(GET).method(DELETE)` serves both), in call order, a repeated verb once. One
+    # nobody could read is a row of its own, `unresolved` with `method` NULL, so the list
+    # never claims to be complete.
+    verbs = list(
+        dict.fromkeys(
+            _verb_of(each, context)
+            for each in (declared_verb if isinstance(declared_verb, tuple) else (declared_verb,))
+        )
+    )
+    # A chain whose root (and every step it folded through) never captured
+    # `http_method` is verbless by declaration — mirroring single_call's D02
+    # §2 `verbless` row (a topic has no verb, precondition commit, 2E-prep
+    # Task 11): SQS's `SendMessageRequest.builder()` chain never seeds one.
+    # `"http_method" not in captures` is what tells "no root ever declared
+    # one" apart from a read failure, and since `A-C2` the two are genuinely
+    # different answers: a verb read off an argument CAN fail to resolve, and
+    # the row below is then `unresolved` with `method` NULL rather than
+    # carrying whichever literal an earlier step happened to seed.
+    verbless = "http_method" not in captures
+    # The handler value's paths, read once for the readers below.
+    handler_paths = (
+        _handler_paths(captures.get("handler"), context) if direction == "inbound" else ()
+    )
+    # The module wrappers a request runs through before the handler (`Path.ran_through`): each
+    # starts work at the row's address as a recipe the framework runs first does, so its own
+    # calls are on the route's trace (OI-534).
+    through = tuple(dict.fromkeys(body for _, path in handler_paths for body in path.ran_through()))
+    # A verbless route whose handler passed a decorator the catalog's `annotations` state the
+    # methods of serves exactly those methods, one row each.
+    narrowed, unsure = (
+        _narrowed_verbs(captures.get("handler"), captures[NARROWED_BY], context, handler_paths)
+        if verbless and NARROWED_BY in captures and direction == "inbound"
+        else (None, False)
+    )
+    if narrowed is not None:
+        verbs, verbless = list(narrowed), False
+    if unsure:
+        end = replace(end, inexact=True)
+    # A row serving any method says the endpoint answers every method (design 2026-11-23 §4d):
+    # where the code a request to it runs through gives a reason to doubt that, the row is no
+    # surer than `partial`.
+    doubt = (
+        _any_method_doubted(
+            captures.get("handler"), answering, context, handler_paths, _registered_at(end)
+        )
+        if verbless and direction == "inbound" and context.request_flow is not None
+        else None
+    )
+    if doubt is not None:
+        end = replace(end, inexact=True)
+    # A verbless route of a framework that serves it for every verb says so on the row
+    # (`method_kind`, Vert.x spec §3a), never by the NULL method alone, which reads as "nobody
+    # read the verb".
+    method_kind = context.verbless_serves if verbless and direction == "inbound" else None
+    return end, declared_verb, verb_writes, verbs, verbless, through, doubt, method_kind
+
+
+def _read_destinations(
+    captures: dict[str, Any], context: "_DeriveContext", direction: str
+) -> tuple[Sequence[_Destination], _Writes, dict[_Destination, str]]:
+    """The destinations of one reading of the chain, with the writes each address was read
+    under and the path kind a route expression gives each of its destinations."""
+    url_writes: dict[Any, tuple[tuple[tuple[str, str], ...], ...]] = {}
+    # A chain's own identity comes from EITHER an address capture — `url`
+    # (CP-2's peer/path split, `aws-sqs-sdk.yml`'s absolute queue URL) and
+    # 2F's `base`, composed into one address by `_composed_address` — OR a
+    # `channel` capture (Task 12: an opaque destination, never split into a
+    # peer — D02 §2's `fluent` style, the same rule `single_call`'s own
+    # `channel_arg` keeps) — `_validate_url_channel_exclusivity` refuses a catalog whose
+    # roots/steps declare both ANYWHERE (checked over their union, not per
+    # entry — fix round 1), so at most one is ever folded in here.
+    # `channel`'s own ladder mirrors
+    # `single_call`/`interface_implementation`'s: try the literal argument
+    # first (`channel_of`), and only fall back to the declared
+    # `channel_via` linked call when the literal itself did not resolve —
+    # `Publisher.newBuilder(String, ...)` genuinely has a same-arity
+    # `TopicName` overload, so the literal read is tried even where
+    # `channel_via` is declared. `linked_channels` may answer several
+    # destinations (`all_strings`); a bare `url`/no-`channel` chain always
+    # collapses to the same one-tuple list `single_call`'s own non-ladder
+    # case builds by hand.
+    destinations: Sequence[tuple[str | None, str | None, str]]
+    # `channels_of`, not `channel_of` (spec 2026-09-21 §3c): a varargs
+    # destination — the container's `setQueueNames("q1", "q2")`, one `array`
+    # argument (9.15) — is one row per element; a slot that is not an array
+    # reads exactly as it always did, one tuple, so the ladder below still
+    # runs only where that one literal did not resolve.
+    if "channel" in captures:
+        channel_argument = _address_read(captures.get("channel"), context)
+        literal = channels_of(channel_argument)
+        channel_via_forms = captures.get("channel_via") or []
+        if literal[0][2] != "resolved" and channel_via_forms:
+            # **The backward walk, in place of this engine's own one-hop follow** (spec
+            # §2b, Task 9). `linked_channels` followed ONE `source` to a call whose owner
+            # and method a declared form named; `resolve_site` answers the same position
+            # with no cap, and the hoisted identity table says which argument of the
+            # producer IS the value. The ladder's order is untouched: the literal read runs
+            # first and this answers only where it did not resolve, which is also what
+            # keeps `_address_read`'s field rung above working — a field-fed address is
+            # already a string by the time it gets here, so this never runs for one.
+            #
+            # **The position comes from `_captured_at`**, because a capture folds up out of
+            # a chain and loses its site, and the walk names a position by
+            # `(caller, ordinal, slot)` — the ordinal being what bounds the `escapes`
+            # window (`core._used_at`). Resolving in the wrong method would read a
+            # same-numbered value of another method and fabricate; `test_fluent_
+            # registrations.py`'s negative half pins exactly that.
+            destinations = (
+                _walked_channels(channel_argument, context, channel_via_forms, context.path)
+                or literal
+            )
+        else:
+            destinations = literal
+    elif (
+        context.pathless_serves is not None
+        and direction == "inbound"
+        and not any(field in captures for field in _ADDRESS_FIELDS)
+    ):
+        # A route that never named a path serves every path, in the framework's own spelling
+        # (`pathless_serves`), read in full: the framework stores no path, and that is exact.
+        destinations = [(None, context.pathless_serves, str(Resolution.RESOLVED))]
+    else:
+        # One per url argument, and per path the client's defaults are read on (rule 4): a
+        # destination two paths give alike is one.
+        url_arguments = _url_arguments(captures, context) if "url" in captures else [None]
+        # An address read as one of several (a joined text over a name with two writes) is
+        # served where the write it was read through runs (`Path.written_under`), as a verb.
+        written = _url_writes(captures, context) if len(url_arguments) > 1 else {}
+        destinations = []
+        for url_argument in url_arguments:
+            for peer, path, resolution in _composed_address(captures, context, url_argument):
+                # A leading piece of a served path that was not read is no host: it is the
+                # hole of a prefix not read (ruled 2026-11-28).
+                if direction == "inbound" and path and path.startswith(_UNREADABLE_HOST):
+                    path = UNREAD_PREFIX + path.removeprefix(_UNREADABLE_HOST)
+                destinations.append((peer, path, resolution))
+                under = written.get(str((url_argument or {}).get("value")))
+                if under:
+                    url_writes[destinations[-1]] = under
+        destinations = list(dict.fromkeys(destinations))
+    # A route expression's destinations are the paths its reads give (`url_is: expression`).
+    expression_kinds: dict[tuple[str | None, str | None, str], str] = {}
+    if captures.get("url_is") == URL_IS_EXPRESSION:
+        destinations, expression_kinds = _expression_destinations(destinations)
+    return destinations, url_writes, expression_kinds
+
+
+def _read_shapes(
+    captures: dict[str, Any],
+    context: "_DeriveContext",
+    direction: str,
+    answering: "_Judged | None",
+    body_argument: Any,
+    response_argument: Any,
+) -> tuple[str | None, str | None, _Response, bool]:
+    """The request and response shapes of one reading of the chain: the request's, the
+    response's, the response as read and whether it was read from the handler."""
+    # Computed once, outside the destinations loop — the same
+    # `single_call` reasoning: neither depends on peer/path/resolution, and
+    # `argument_descriptor` appends to the shared `referenced` accumulator,
+    # so calling it once per row rather than once per destination keeps
+    # that list from carrying the same shape root once per channel.
+    request_shape = argument_descriptor(body_argument, context.facts, context.carrier_rules)
+    # A response type the call names through a module name (`response_model=Out`, `Out` imported
+    # from another file) is the class that name holds, read through the value walk.
+    response_argument = _class_named(response_argument, context)
+    response_shape = _response_descriptor(
+        response_argument, captures.get("response_is"), context.facts, context.carrier_rules
+    )
+    from_handler = False
+    # Checkpoint ruling I1: a declared response capture that was not read drops the row.
+    response = _Response(
+        response_shape,
+        _capture_resolved("response" in captures, response_argument, response_shape),
+    )
+    # N9: a response capture that writes nothing is read from the handler instead.
+    if (
+        context.response_fallback is not None
+        and "response" in captures
+        and response_argument is None
+        and direction == "inbound"
+    ):
+        response = _handler_response(answering, context.response_fallback, context)
+        response_shape = response.shape
+        from_handler = True
+    return request_shape, response_shape, response, from_handler

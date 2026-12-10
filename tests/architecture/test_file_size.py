@@ -40,7 +40,6 @@ TARGET: dict[str, tuple[int, str]] = {
     "src/sextant/application/resolve/shapes/expansion.py": (771, _NOT_YET),
     "src/sextant/application/resolve/shapes/model_fields.py": (717, _NOT_YET),
     "src/sextant/ingress/extract/python/imports.py": (678, _NOT_YET),
-    "src/sextant/application/resolve/engines/fluent/rows.py": (643, _NOT_YET),
     "src/sextant/ingress/extract/python/project.py": (578, _NOT_YET),
     "src/sextant/ingress/detect/python.py": (571, _NOT_YET),
     "src/sextant/application/resolve/dispatch_registrations.py": (547, _NOT_YET),
