@@ -23,7 +23,7 @@ from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve.pipeline import resolve
 from sextant.application.resolve.value_index import Answer, ValueIndex
-from sextant.application.resolve.value_walk import core, terms
+from sextant.application.resolve.values import core, terms
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

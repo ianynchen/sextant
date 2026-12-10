@@ -69,9 +69,7 @@ from sextant.application.resolve.shapes.rooting import (
     names_a_type,
 )
 from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
-from sextant.application.resolve.value_walk.index_build import cached_value_index
-from sextant.application.resolve.value_walk.terms import RECEIVER
-from sextant.application.resolve.values import resolve_site
+from sextant.application.resolve.values import RECEIVER, cached_value_index, resolve_site
 from sextant.domain.closed_sets import Direction, Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import Redactor

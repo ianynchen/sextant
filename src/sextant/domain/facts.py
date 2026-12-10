@@ -300,7 +300,7 @@ class ModuleFact(BaseModel):
 
 class ParentsUnread(BaseModel):
     """Why a class's parents were not all read: a `reason`, one word of the general reason
-    list (`application/resolve/value_walk/terms.py` `REASONS`), and a `detail`, text for a person.
+    list (`application/resolve/values/terms.py` `REASONS`), and a `detail`, text for a person.
     No code branches on the detail. The domain layer cannot import that list, so the
     word is not checked here; the scanner that writes it uses the list's own words."""
 

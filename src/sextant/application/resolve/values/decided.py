@@ -5,9 +5,9 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.value_index import ABSENT, GUARDS, UNFILLED, Answer, Step, Trail
-from sextant.application.resolve.value_walk.guards import guards_of, truth_of
-from sextant.application.resolve.value_walk.paths import combine
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.guards import guards_of, truth_of
+from sextant.application.resolve.values.paths import combine
+from sextant.application.resolve.values.terms import (
     CALLER_OF,
     ELEMENT_OF,
     FILLED_BY,
@@ -22,7 +22,7 @@ from sextant.application.resolve.value_walk.terms import (
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Decided:

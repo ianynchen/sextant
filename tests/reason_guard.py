@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from sextant.application.resolve.resolved_peers import resolved_peers
-from sextant.application.resolve.value_walk.terms import REASONS
+from sextant.application.resolve.values import REASONS
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace

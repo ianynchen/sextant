@@ -16,8 +16,8 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk.control_flow import dominators, on_every_exit
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.control_flow import dominators, on_every_exit
+from sextant.application.resolve.values.terms import (
     A_WRITE,
     CALLER_OF,
     ELEMENT_OF,

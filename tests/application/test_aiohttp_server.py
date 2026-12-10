@@ -279,7 +279,7 @@ def test_a_typed_callback_called_past_the_path_cap_is_no_route(tmp_path, librari
     enumerates. `__call__` is the route table
     decorator's step, but a step that names no owner says nothing about the callback's class:
     no row (2026-12-02, 3 false rows in py-home-assistant)."""
-    from sextant.application.resolve.value_walk.terms import PATH_CAP
+    from sextant.application.resolve.values import PATH_CAP
 
     callers = "".join(
         f"def c{n}(callback: Callback):\n    add(callback)\n" for n in range(PATH_CAP + 2)

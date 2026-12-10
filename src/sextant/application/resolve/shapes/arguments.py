@@ -42,9 +42,13 @@ from sextant.application.resolve.value_index import (
     argument_slot,
     object_of,
 )
-from sextant.application.resolve.value_walk.paths import Path
-from sextant.application.resolve.value_walk.terms import RECEIVER
-from sextant.application.resolve.values import producer_paths, resolve_positions, resolve_site
+from sextant.application.resolve.values import (
+    RECEIVER,
+    Path,
+    producer_paths,
+    resolve_positions,
+    resolve_site,
+)
 from sextant.application.resolve.written_types import implementations
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.config_keys import _PLACEHOLDER, carries_expression, normalize_key

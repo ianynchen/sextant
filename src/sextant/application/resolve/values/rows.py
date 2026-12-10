@@ -13,7 +13,7 @@ from sextant.application.resolve.value_index import (
     UNPACKED_SEQUENCE,
     Answer,
 )
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.terms import (
     END_OF_BODY,
     LAMBDA,
     NAMED_AFTER,

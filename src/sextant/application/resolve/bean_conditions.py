@@ -130,7 +130,7 @@ from sextant.application.resolve.beans import declared_beans
 from sextant.application.resolve.conditions import annotation_index, enclosing_type_of
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.effective_annotations import composed_mapping_rows
-from sextant.application.resolve.value_walk.terms import EXTERNAL
+from sextant.application.resolve.values import EXTERNAL
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import (
     bare_descriptor,

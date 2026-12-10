@@ -22,7 +22,7 @@ from sextant.application.resolve.resolved_schedules import (
     record_resolved_schedules,
     redact_schedule_value,
 )
-from sextant.application.resolve.value_walk.terms import CYCLE, EXTERNAL
+from sextant.application.resolve.values import CYCLE, EXTERNAL
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

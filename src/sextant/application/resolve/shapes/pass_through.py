@@ -39,8 +39,14 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import _OBJECT, Dispatch
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.value_index import ValueIndex
-from sextant.application.resolve.value_walk.terms import ESCAPES, EXTERNAL, NOT_READABLE, RECEIVER
-from sextant.application.resolve.values import producer_paths, producers_of
+from sextant.application.resolve.values import (
+    ESCAPES,
+    EXTERNAL,
+    NOT_READABLE,
+    RECEIVER,
+    producer_paths,
+    producers_of,
+)
 from sextant.domain.symbols import (
     bare_descriptor,
     dotted_package,

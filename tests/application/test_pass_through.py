@@ -46,8 +46,7 @@ from sextant.application.resolve.shapes.pass_through import (
     handler_outcomes,
     unread_rows,
 )
-from sextant.application.resolve.value_walk.index_build import value_index
-from sextant.application.resolve.value_walk.terms import ESCAPES, EXTERNAL, NOT_READABLE
+from sextant.application.resolve.values import ESCAPES, EXTERNAL, NOT_READABLE, value_index
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

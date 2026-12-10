@@ -38,7 +38,7 @@ from measure_value_walk import CATALOGS, _workspace, corpora
 
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.shadow import asks_of, positions_asked
-from sextant.application.resolve.value_walk import core, elements, index_build
+from sextant.application.resolve.values import core, elements, index_build
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 
 COMBINATIONS: list[tuple[str, int]] = []

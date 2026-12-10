@@ -51,16 +51,19 @@ from sextant.application.resolve.value_index import (
     argument_slot,
     object_of,
 )
-from sextant.application.resolve.value_walk.paths import Path, read_through_hand_off
-from sextant.application.resolve.value_walk.rows import argument_reference
-from sextant.application.resolve.value_walk.splits import inexact
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values import (
     CYCLE,
     NON_ENUMERABLE,
     NOT_READABLE,
     RECEIVER,
+    Path,
+    argument_reference,
+    inexact,
+    producer_paths,
+    producers_of,
+    read_through_hand_off,
+    resolve_positions,
 )
-from sextant.application.resolve.values import producer_paths, producers_of, resolve_positions
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import returned_type, type_descriptor, with_descriptor
 

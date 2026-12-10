@@ -142,24 +142,24 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     argument_slot,
 )
-from sextant.application.resolve.value_walk.core import Walk
-from sextant.application.resolve.value_walk.guards import (
+from sextant.application.resolve.values.core import Walk
+from sextant.application.resolve.values.guards import (
     truth_of,
 )
-from sextant.application.resolve.value_walk.index_build import (
+from sextant.application.resolve.values.index_build import (
     value_index,
 )
-from sextant.application.resolve.value_walk.paths import (
+from sextant.application.resolve.values.paths import (
     Path,
     combine,
     entered_trail,
     path,
     unresolved,
 )
-from sextant.application.resolve.value_walk.rows import (
+from sextant.application.resolve.values.rows import (
     slots_of,
 )
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.terms import (
     CALL,
     CALLER_OF,
     ELEMENT_OF,

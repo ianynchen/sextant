@@ -6,11 +6,11 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from sextant.application.resolve.value_index import Kept, Reached, Step, Trail, ValueIndex
-from sextant.application.resolve.value_walk import terms
-from sextant.application.resolve.value_walk.class_reads import namespace_of, own_kept, own_object
-from sextant.application.resolve.value_walk.paths import combine, entered_trail, only, unresolved
-from sextant.application.resolve.value_walk.rows import constructs
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.class_reads import namespace_of, own_kept, own_object
+from sextant.application.resolve.values.paths import combine, entered_trail, only, unresolved
+from sextant.application.resolve.values.rows import constructs
+from sextant.application.resolve.values.terms import (
     BINDING,
     EXTERNAL,
     FRAME,
@@ -31,7 +31,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.domain.symbols import bare_descriptor, method_descriptor, owner_of, with_descriptor
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Objects:
@@ -173,7 +173,7 @@ class Objects:
             return False
         site = self._index.sites[read_on]
         # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.values import producer_paths
+        from sextant.application.resolve.values.readers import producer_paths
 
         # Asked as WHICH OBJECT (`which_object`): a call made on it before the read — now read
         # inside the reading method too (fix round 1, C1) — does not make it another object.
@@ -423,7 +423,7 @@ class Objects:
             (below, "<init>") for below in self._index.constructed_below.get(str(owner), ())
         )
         # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.value_walk.core import Walk
+        from sextant.application.resolve.values.core import Walk
 
         walk = Walk(
             self._index,

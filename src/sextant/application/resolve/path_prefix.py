@@ -48,8 +48,7 @@ from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.value_index import LITERAL, STRING, Answer, ValueIndex
-from sextant.application.resolve.value_walk.index_build import cached_value_index
-from sextant.application.resolve.values import resolve_positions
+from sextant.application.resolve.values import cached_value_index, resolve_positions
 from sextant.domain.paths import canonical_http_path, is_path_shaped
 from sextant.domain.symbols import bare_descriptor, dotted_package, names_a_type, owner_of
 

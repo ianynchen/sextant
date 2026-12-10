@@ -36,11 +36,19 @@ from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import record_value_resolutions
 from sextant.application.resolve.shapes.arguments import channel_of_answer, url_of_answer
 from sextant.application.resolve.value_index import LITERAL, UNRESOLVED, Answer
-from sextant.application.resolve.value_walk import core, terms
-from sextant.application.resolve.value_walk.index_build import value_index
-from sextant.application.resolve.value_walk.rows import called_function
-from sextant.application.resolve.value_walk.terms import REASONS, RECEIVER, Binding, Producer
-from sextant.application.resolve.values import producer_paths, producers_of, resolve_site
+from sextant.application.resolve.values import (
+    REASONS,
+    RECEIVER,
+    Binding,
+    Producer,
+    called_function,
+    core,
+    producer_paths,
+    producers_of,
+    resolve_site,
+    terms,
+    value_index,
+)
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

@@ -14,11 +14,11 @@ from sextant.application.resolve.value_index import (
     Step,
     Trail,
 )
-from sextant.application.resolve.value_walk import terms
-from sextant.application.resolve.value_walk.paths import combine, only, unresolved
-from sextant.application.resolve.value_walk.recipes import recipe_runs, recipe_values_for
-from sextant.application.resolve.value_walk.rows import called_function, unpacked_may_fill
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.paths import combine, only, unresolved
+from sextant.application.resolve.values.recipes import recipe_runs, recipe_values_for
+from sextant.application.resolve.values.rows import called_function, unpacked_may_fill
+from sextant.application.resolve.values.terms import (
     ANY_ARGUMENTS,
     CALL,
     CALLER_OF,
@@ -42,7 +42,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.application.resolve.written_types import bound_owner
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Parameters:

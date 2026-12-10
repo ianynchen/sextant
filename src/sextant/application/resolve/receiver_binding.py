@@ -52,10 +52,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.effective_calls import forget_bound_positions
 from sextant.application.resolve.value_index import ABSENT, Kept, ValueIndex, suffixes_kept
-from sextant.application.resolve.value_walk.index_build import reset_value_index, value_index
-from sextant.application.resolve.value_walk.index_tables import bind_by_name
-from sextant.application.resolve.value_walk.rows import called_function
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values import (
     ESCAPES,
     EXTERNAL,
     NOT_READABLE,
@@ -64,8 +61,12 @@ from sextant.application.resolve.value_walk.terms import (
     READ_CALLERS,
     READ_REACHED,
     RECEIVER,
+    bind_by_name,
+    called_function,
+    producer_paths,
+    reset_value_index,
+    value_index,
 )
-from sextant.application.resolve.values import producer_paths
 from sextant.application.resolve.written_types import bound_owner, written_parameter_types
 from sextant.domain.closed_sets import Evidence, Resolution
 from sextant.domain.symbols import (

@@ -13,8 +13,8 @@ from sextant.application.resolve.value_index import (
     Reached,
     Trail,
 )
-from sextant.application.resolve.value_walk.paths import combine
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.paths import combine
+from sextant.application.resolve.values.terms import (
     FROM_RECEIVER,
     PRODUCED,
     ROLE,
@@ -24,7 +24,7 @@ from sextant.application.resolve.value_walk.terms import (
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class CallIdentity:

@@ -97,9 +97,7 @@ from sextant.application.resolve.shapes.arguments import (
 )
 from sextant.application.resolve.shapes.chains import _method_symbols, chain_ends
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.application.resolve.value_walk.index_build import cached_value_index
-from sextant.application.resolve.value_walk.terms import CYCLE, RECEIVER
-from sextant.application.resolve.values import producer_paths
+from sextant.application.resolve.values import CYCLE, RECEIVER, cached_value_index, producer_paths
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,

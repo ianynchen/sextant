@@ -16,9 +16,9 @@ from sextant.application.resolve.value_index import (
     Reached,
     Trail,
 )
-from sextant.application.resolve.value_walk.paths import through_element
-from sextant.application.resolve.value_walk.rows import callable
-from sextant.application.resolve.value_walk.terms import WHEN
+from sextant.application.resolve.values.paths import through_element
+from sextant.application.resolve.values.rows import callable
+from sextant.application.resolve.values.terms import WHEN
 
 
 def covers(rows: "list[tuple[tuple[str, bool], ...]]") -> bool:

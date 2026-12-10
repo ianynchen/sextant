@@ -90,8 +90,7 @@ from sextant.application.resolve.settings_fields import (
     SettingsKey,
     settings_keys,
 )
-from sextant.application.resolve.value_walk.paths import Path
-from sextant.application.resolve.value_walk.terms import KEY_READ
+from sextant.application.resolve.values import KEY_READ, Path
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, type_descriptor
 
 # The condition kind of a test the analysis does not evaluate (D01 `endpoint_existence.kind`).

@@ -14,8 +14,7 @@ from click.testing import CliRunner
 from fixture_build import FIXTURES, compile_fixture
 from reason_guard import unread_outside_the_list
 from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.value_walk.index_build import value_index
-from sextant.application.resolve.values import producers_of
+from sextant.application.resolve.values import producers_of, value_index
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import ANY_METHOD, PATH_KIND_PATTERN
 from sextant.domain.symbols import bare_descriptor

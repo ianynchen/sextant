@@ -10,8 +10,8 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
 from sextant.application.resolve.value_index import INIT, UNFILLED, UNPACKED_SEQUENCE, call_slots
-from sextant.application.resolve.value_walk.rows import named, named_type
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.rows import named, named_type
+from sextant.application.resolve.values.terms import (
     CALL,
     CALLABLES,
     PARAMETER,

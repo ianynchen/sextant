@@ -16,7 +16,7 @@ from sextant.application.resolve.value_index import (
     ParameterValues,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk.index_reads import (
+from sextant.application.resolve.values.index_reads import (
     CallEdges,
     CallSites,
     Declarations,
@@ -31,7 +31,7 @@ from sextant.application.resolve.value_walk.index_reads import (
     read_method_yields,
     read_value_edges,
 )
-from sextant.application.resolve.value_walk.index_tables import (
+from sextant.application.resolve.values.index_tables import (
     Shapes,
     bind_by_name,
     bind_captures,
@@ -42,9 +42,9 @@ from sextant.application.resolve.value_walk.index_tables import (
     named_functions,
     stated_hands,
 )
-from sextant.application.resolve.value_walk.paths import unresolved
-from sextant.application.resolve.value_walk.rows import defining_body
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.paths import unresolved
+from sextant.application.resolve.values.rows import defining_body
+from sextant.application.resolve.values.terms import (
     ENVIRONMENT_READ,
     INHERITED_FORMS,
     KEY_READ,

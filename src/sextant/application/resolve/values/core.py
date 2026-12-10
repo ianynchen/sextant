@@ -15,22 +15,22 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk.bindings import Bindings
-from sextant.application.resolve.value_walk.decided import Decided
-from sextant.application.resolve.value_walk.elements import Elements, aggregate
-from sextant.application.resolve.value_walk.identity import CallIdentity
-from sextant.application.resolve.value_walk.merges import Merges
-from sextant.application.resolve.value_walk.objects import Objects
-from sextant.application.resolve.value_walk.parameters import Parameters
-from sextant.application.resolve.value_walk.paths import (
+from sextant.application.resolve.values.bindings import Bindings
+from sextant.application.resolve.values.decided import Decided
+from sextant.application.resolve.values.elements import Elements, aggregate
+from sextant.application.resolve.values.identity import CallIdentity
+from sextant.application.resolve.values.merges import Merges
+from sextant.application.resolve.values.objects import Objects
+from sextant.application.resolve.values.parameters import Parameters
+from sextant.application.resolve.values.paths import (
     combine,
     only,
     unresolved,
 )
-from sextant.application.resolve.value_walk.producers import Producers
-from sextant.application.resolve.value_walk.returns import Returns
-from sextant.application.resolve.value_walk.stated import StatedValues
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.producers import Producers
+from sextant.application.resolve.values.returns import Returns
+from sextant.application.resolve.values.stated import StatedValues
+from sextant.application.resolve.values.terms import (
     BINDING,
     CYCLE,
     DECLARATION_KINDS,
@@ -52,8 +52,8 @@ from sextant.application.resolve.value_walk.terms import (
     Position,
     Window,
 )
-from sextant.application.resolve.value_walk.windows import Windows
-from sextant.application.resolve.value_walk.writes import BindingWrites
+from sextant.application.resolve.values.windows import Windows
+from sextant.application.resolve.values.writes import BindingWrites
 from sextant.domain.symbols import (
     bare_descriptor,
     member_name,

@@ -13,16 +13,16 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk import terms
-from sextant.application.resolve.value_walk.paths import (
+from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.paths import (
     combine,
     entered_through,
     gathered_steps,
     unresolved,
 )
-from sextant.application.resolve.value_walk.rows import call_of
-from sextant.application.resolve.value_walk.splits import Flow, unsure
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.rows import call_of
+from sextant.application.resolve.values.splits import Flow, unsure
+from sextant.application.resolve.values.terms import (
     CYCLE,
     END_OF_BODY,
     ESCAPES,
@@ -42,7 +42,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.domain.symbols import returned_type, slot_of_type
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Windows:

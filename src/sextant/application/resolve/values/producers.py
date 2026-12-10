@@ -16,11 +16,11 @@ from sextant.application.resolve.value_index import (
     Step,
     Trail,
 )
-from sextant.application.resolve.value_walk.elements import enumerated
-from sextant.application.resolve.value_walk.paths import combine, only, unresolved
-from sextant.application.resolve.value_walk.returns import constructed_through
-from sextant.application.resolve.value_walk.rows import call_of
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.elements import enumerated
+from sextant.application.resolve.values.paths import combine, only, unresolved
+from sextant.application.resolve.values.returns import constructed_through
+from sextant.application.resolve.values.rows import call_of
+from sextant.application.resolve.values.terms import (
     ALL_STRINGS,
     EXTERNAL,
     NOT_READABLE,
@@ -31,11 +31,11 @@ from sextant.application.resolve.value_walk.terms import (
     SLOT,
     Frames,
 )
-from sextant.application.resolve.value_walk.windows import construction
+from sextant.application.resolve.values.windows import construction
 from sextant.application.resolve.written_types import AWAIT
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Producers:

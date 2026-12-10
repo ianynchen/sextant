@@ -15,9 +15,9 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk.paths import an_arm_of_a_write, combine, unresolved
-from sextant.application.resolve.value_walk.rows import called_function, named
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
+from sextant.application.resolve.values.rows import called_function, named
+from sextant.application.resolve.values.terms import (
     ANEXT,
     CALL,
     EXTERNAL,
@@ -55,7 +55,7 @@ from sextant.domain.type_solving import (
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Returns:

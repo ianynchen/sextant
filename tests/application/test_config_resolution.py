@@ -20,7 +20,7 @@ from sextant.application.resolve.config import (
     resolve_config,
     substitute,
 )
-from sextant.application.resolve.value_walk.terms import CYCLE, EXTERNAL
+from sextant.application.resolve.values import CYCLE, EXTERNAL
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import ConfigEntryFact, Document

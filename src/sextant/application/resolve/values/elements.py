@@ -21,14 +21,14 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk.paths import (
+from sextant.application.resolve.values.paths import (
     combine,
     only,
     through_element,
     unresolved,
 )
-from sextant.application.resolve.value_walk.rows import called_function
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.rows import called_function
+from sextant.application.resolve.values.terms import (
     ELEMENT_OF,
     HOLE,
     NON_ENUMERABLE,
@@ -44,7 +44,7 @@ from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import with_descriptor
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Elements:

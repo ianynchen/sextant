@@ -82,11 +82,7 @@ from sextant.application.resolve.value_index import (
     argument_slot,
     object_of,
 )
-from sextant.application.resolve.value_walk.index_build import cached_value_index
-from sextant.application.resolve.value_walk.paths import Path, read_through_hand_off
-from sextant.application.resolve.value_walk.rows import argument_reference
-from sextant.application.resolve.value_walk.splits import Flow, counts_split, inexact, split_sites
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values import (
     CYCLE,
     ESCAPES,
     EXTERNAL,
@@ -94,9 +90,19 @@ from sextant.application.resolve.value_walk.terms import (
     NOT_READABLE,
     RECEIVER,
     Counting,
+    Flow,
+    HandOffs,
+    Path,
     Producer,
+    argument_reference,
+    cached_value_index,
+    counts_split,
+    inexact,
+    producer_paths,
+    producers_of,
+    read_through_hand_off,
+    split_sites,
 )
-from sextant.application.resolve.values import HandOffs, producer_paths, producers_of
 from sextant.domain.symbols import (
     bare_descriptor,
     method_descriptor,

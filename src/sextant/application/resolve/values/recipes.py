@@ -15,9 +15,9 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     argument_slot,
 )
-from sextant.application.resolve.value_walk.paths import unresolved
-from sextant.application.resolve.value_walk.rows import called_function
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.paths import unresolved
+from sextant.application.resolve.values.rows import called_function
+from sextant.application.resolve.values.terms import (
     ANY_ARGUMENTS,
     CALL,
     CYCLE,
@@ -27,7 +27,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.application.resolve.written_types import bound_owner, declared_classes
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 def recipe_values(
@@ -85,7 +85,7 @@ def _read_recipe(
         found.extend(_parameter_type(index, parameter))
     if slot is not None and slot != UNPACKED_SLOT:
         # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.value_walk.core import Walk
+        from sextant.application.resolve.values.core import Walk
 
         walk = Walk(index, functions=True, shared=RECIPE_READER, deps=deps)
         for path, answer in walk.at(site, slot):

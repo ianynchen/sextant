@@ -16,9 +16,9 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk.guards import decided_on_itself, tests_on_itself
-from sextant.application.resolve.value_walk.paths import combine, only, unresolved
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.guards import decided_on_itself, tests_on_itself
+from sextant.application.resolve.values.paths import combine, only, unresolved
+from sextant.application.resolve.values.terms import (
     BRANCH_OF,
     CALLER_OF,
     DECLARATION_KINDS,
@@ -31,7 +31,7 @@ from sextant.application.resolve.value_walk.terms import (
 )
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Merges:

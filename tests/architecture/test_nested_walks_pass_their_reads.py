@@ -95,7 +95,7 @@ _MODULES = {
     **{
         _key(path): str(path)
         for path in sorted(_RESOLVE.rglob("*.py"))
-        if path.relative_to(_RESOLVE).parts[0] == "value_walk"
+        if path.relative_to(_RESOLVE).parts[0] == "values"
         or _takes_the_walk(ast.parse(path.read_text(encoding="utf-8")))
     },
 }
@@ -234,7 +234,11 @@ def test_a_relative_import_is_read_as_the_module_it_names():
     relative = ast.parse("from .value_index import Kept\nfrom ..elsewhere import Other\n")
     absolute = ast.parse("from sextant.application.resolve.value_index import Kept\n")
 
-    assert _imported(relative, "values") == _imported(absolute, "values") == {"Kept": "value_index"}
+    assert (
+        _imported(relative, "parameter_markers")
+        == _imported(absolute, "parameter_markers")
+        == {"Kept": "value_index"}
+    )
 
 
 def test_a_module_imported_from_its_package_is_read_as_that_module(monkeypatch):
@@ -305,10 +309,10 @@ def test_a_collaborator_built_with_the_walk_is_checked_as_walk_code(monkeypatch)
         "    def read(self):\n"
         "        return self._index.callers\n"
     )
-    monkeypatch.setitem(_MODULES, "value_walk.part", "value_walk/part.py")
-    trees = {"value_walk.part": tree}
+    monkeypatch.setitem(_MODULES, "values.part", "values/part.py")
+    trees = {"values.part": tree}
 
-    assert ("value_walk.part", "Part.read") in _reached_from_the_walk(trees, _functions(trees))
+    assert ("values.part", "Part.read") in _reached_from_the_walk(trees, _functions(trees))
 
 
 def _deps_slot(function: ast.FunctionDef) -> int | None:
@@ -354,7 +358,7 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
     function taking a read stack passes the asker's stack on."""
     trees = _trees()
     functions = _functions(trees)
-    walk_init = functions[("value_walk.core", "Walk.__init__")]
+    walk_init = functions[("values.core", "Walk.__init__")]
     walk_classes = _walk_classes(trees)
     missing = []
     for key in sorted(_reached_from_the_walk(trees, functions)):

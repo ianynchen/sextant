@@ -117,10 +117,18 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     object_of,
 )
-from sextant.application.resolve.value_walk.index_build import cached_value_index
-from sextant.application.resolve.value_walk.paths import Path, entered_position
-from sextant.application.resolve.value_walk.terms import CYCLE, ESCAPES, NON_ENUMERABLE, RECEIVER
-from sextant.application.resolve.values import producer_paths, producers_of, resolve_positions
+from sextant.application.resolve.values import (
+    CYCLE,
+    ESCAPES,
+    NON_ENUMERABLE,
+    RECEIVER,
+    Path,
+    cached_value_index,
+    entered_position,
+    producer_paths,
+    producers_of,
+    resolve_positions,
+)
 from sextant.domain.symbols import (
     bare_descriptor,
     method_descriptor,

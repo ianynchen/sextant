@@ -1442,7 +1442,7 @@ def test_a_hole_is_spelled_the_way_the_walk_spells_it():
     address publishing. Compared rather than imported so the two layers stay separable
     (`arguments.py`'s own note at `_HOLE`)."""
     from sextant.application.resolve.shapes import arguments
-    from sextant.application.resolve.value_walk import terms
+    from sextant.application.resolve.values import terms
 
     assert arguments._HOLE == terms.HOLE
 

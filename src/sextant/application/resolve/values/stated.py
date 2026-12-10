@@ -17,9 +17,9 @@ from sextant.application.resolve.value_index import (
     Trail,
     argument_slot,
 )
-from sextant.application.resolve.value_walk.paths import only, passing, unresolved
-from sextant.application.resolve.value_walk.rows import callable, is_tuple
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.paths import only, passing, unresolved
+from sextant.application.resolve.values.rows import callable, is_tuple
+from sextant.application.resolve.values.terms import (
     BINDING,
     CALL,
     INHERITED_FORMS,
@@ -39,7 +39,7 @@ from sextant.application.resolve.value_walk.terms import (
 from sextant.application.resolve.written_types import bound_owner
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class StatedValues:

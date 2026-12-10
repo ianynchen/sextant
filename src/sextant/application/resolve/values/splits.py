@@ -5,15 +5,15 @@ from collections.abc import Set as AbstractSet
 from typing import Any
 
 from sextant.application.resolve.value_index import Step, Trail, ValueIndex
-from sextant.application.resolve.value_walk.control_flow import (
+from sextant.application.resolve.values.control_flow import (
     dominators,
     never_returns,
     on_every_exit,
     post_dominators,
     reaches_return,
 )
-from sextant.application.resolve.value_walk.paths import Path, combine
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.paths import Path, combine
+from sextant.application.resolve.values.terms import (
     END_OF_BODY,
     NON_ENUMERABLE,
     PATH_CAP,

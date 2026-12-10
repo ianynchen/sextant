@@ -18,8 +18,7 @@ from typing import Any
 import pytest
 
 from sextant.application.resolve.value_index import Answer, Kept, ValueIndex
-from sextant.application.resolve.value_walk import core, terms
-from sextant.application.resolve.value_walk.terms import CYCLE
+from sextant.application.resolve.values import CYCLE, core, terms
 
 _LAYERS = [terms.SLOT, terms.PARAMETER]
 

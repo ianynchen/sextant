@@ -14,16 +14,16 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.value_walk.class_reads import (
+from sextant.application.resolve.values.class_reads import (
     bound_functions,
     class_body_only,
     named_type_in,
     namespace_of,
     own_kept,
 )
-from sextant.application.resolve.value_walk.paths import only, unresolved
-from sextant.application.resolve.value_walk.rows import constructs, named
-from sextant.application.resolve.value_walk.terms import (
+from sextant.application.resolve.values.paths import only, unresolved
+from sextant.application.resolve.values.rows import constructs, named
+from sextant.application.resolve.values.terms import (
     ESCAPES,
     EXTERNAL,
     NO_WRITER,
@@ -41,7 +41,7 @@ from sextant.application.resolve.written_types import (
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.value_walk.core import Walk
+    from sextant.application.resolve.values.core import Walk
 
 
 class Bindings:

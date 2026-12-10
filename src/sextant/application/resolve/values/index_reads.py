@@ -7,13 +7,13 @@ from typing import Any, NamedTuple
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.value_index import GUARDS, INIT
-from sextant.application.resolve.value_walk.guards import covers, guards_of
-from sextant.application.resolve.value_walk.index_tables import (
+from sextant.application.resolve.values.guards import covers, guards_of
+from sextant.application.resolve.values.index_tables import (
     Shapes,
     record_hand_offs,
     record_store,
 )
-from sextant.application.resolve.value_walk.terms import CLASS_BODY
+from sextant.application.resolve.values.terms import CLASS_BODY
 from sextant.application.resolve.written_types import implementations, written_parameter_types
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 

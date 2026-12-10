@@ -21,8 +21,7 @@ import test_django_routes
 from test_django_routes import _resolved
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.application.resolve.value_walk.index_build import value_index
-from sextant.application.resolve.values import resolve_site
+from sextant.application.resolve.values import resolve_site, value_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 
