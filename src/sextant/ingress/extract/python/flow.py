@@ -2,10 +2,11 @@
 `on_every_exit`, `post_dominator`, `reaches_return` and `loop_group`, with the meanings the
 JVM extractor gives them (`MethodFlow.FlowGraph`).
 
-`calls.py` drives a `Flow` while it reads one body, statement by statement: the graph is
-built from the syntax tree's own structure, never recovered from jumps. As on the JVM, a
-call is two nodes, BEFORE it runs and AFTER it completed; node 0 is the body's entry and
-node 1 its normal exit (a `return`, or the end of the body).
+`statements.py` drives a `Flow`, with the jobs it dispatches to, while it reads one body,
+statement by statement: the graph is built from the syntax tree's own structure, never
+recovered from jumps. As on the JVM, a call is two nodes, BEFORE it runs and AFTER it
+completed; node 0 is the body's entry and node 1 its normal exit (a `return`, or the end of the
+body).
 
 Exceptions, read as the JVM pass reads its handler edges:
 - every expression may raise, so inside a `try` body every point (the start of a statement

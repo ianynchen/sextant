@@ -244,7 +244,7 @@ constants and edits).
 **Docs that name functions:** `docs/components/M03-scanner.md:684` `Libraries._class_bodies`
 (-> `LibraryHeaders._class_bodies`), `:570`/`:576` `imports.version_test(s)` (-> `version_tests.`);
 `M03:555` names `libraries.py`, `M03:256` `project.py`, `M02-detector.md:145` `detect/python.py`
-(still true for the cores). Code comments: `typing_rules.py:472` names `libraries._written_attribute`;
+(still true for the cores). Code comments: `generic_classes.py` (`PROPERTIES`) names `libraries._written_attribute`;
 `libraries.py:1926` names `imports._either`.
 
 **Other agent's work.** `library_headers.py` imports `calls.FileContext`, `calls.CLINIT`;

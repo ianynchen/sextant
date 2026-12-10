@@ -515,9 +515,9 @@ def test_a_class_with_every_base_named_has_no_parents_unread(tmp_path: Path):
 
 def test_the_two_reason_words_are_words_of_the_general_list():
     from sextant.application.resolve.values import terms
-    from sextant.ingress.extract.python import structure
+    from sextant.ingress.extract.python import class_heads
 
-    assert {structure._NOT_READABLE, structure._EXTERNAL} <= set(terms.REASONS)
+    assert {class_heads._NOT_READABLE, class_heads._EXTERNAL} <= set(terms.REASONS)
 
 
 # `except A, B:` without brackets is Python 3.14 syntax (PEP 758). The scanner reads with the
@@ -703,9 +703,9 @@ def test_a_name_written_from_another_module_name_takes_its_type(tmp_path: Path):
 def test_types_that_do_not_settle_are_dropped_with_a_note(tmp_path: Path, monkeypatch):
     """If the readings never agree (a defect in the rule), the file is read once more with
     no module-level types, a note names it, and the analysis goes on."""
-    from sextant.ingress.extract.python import structure
+    from sextant.ingress.extract.python import module_types
 
-    monkeypatch.setattr(structure._Writer, "agrees", lambda self, found: False)
+    monkeypatch.setattr(module_types.ModuleTypes, "agrees", lambda self, found: False)
     report, tree = _scan(
         tmp_path,
         {"app/m.py": "class Shop:\n    def open(self): pass\nshop = Shop()\nshop.open()\n"},

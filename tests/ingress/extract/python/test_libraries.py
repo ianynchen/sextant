@@ -1217,8 +1217,8 @@ def test_a_library_files_declared_returns_read_only_the_live_arm():
     only it; the module's own files, read for no one Python, see neither, as before."""
     import ast
 
+    from sextant.ingress.extract.python.declared_types import declared_types
     from sextant.ingress.extract.python.imports import ModuleIndex, bind_names
-    from sextant.ingress.extract.python.structure import declared_types
     from sextant.ingress.extract.python.typing_rules import TypeScope
 
     tree = ast.parse(_PER_VERSION)

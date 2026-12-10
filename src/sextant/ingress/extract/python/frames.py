@@ -1,6 +1,7 @@
-"""What `calls.py` holds while it reads one body: its counters (`Body`), its names
-(`Frame`), the loop and the scope being read (`LoopJumps`, `Scope`), and the values only the
-scanner knows the type of (`Part`)."""
+"""What the jobs that read one body hand one another: its counters (`Body`, which
+`body_reader.py` keeps), its names (`Frame`, made by `function_bodies.py`), the loop being read
+(`LoopJumps`, made by `branches.py`), the scope being read (`Scope`, made by `function_bodies.py`
+and `declarations.py`), and the values only the scanner knows the type of (`Part`)."""
 
 from dataclasses import dataclass, field
 
@@ -20,7 +21,7 @@ UNKNOWN = CallArgument(kind="unresolved")
 
 # The receiver of a method (`self`, `cls`). It is never a parameter (D00 §5 numbering) and
 # reads as `unresolved` where it is used as a value; only its identity is tested.
-_SELF = CallArgument(kind="unresolved")
+RECEIVER = CallArgument(kind="unresolved")
 
 
 class Part(CallArgument):
@@ -37,7 +38,7 @@ def is_part(value: CallArgument) -> bool:
     return isinstance(value, Part) and value.kind == "unresolved"
 
 
-def _part(typed: TypeRef) -> CallArgument:
+def part(typed: TypeRef) -> CallArgument:
     found = Part(kind="unresolved")
     found._typed = typed
     return found
@@ -99,7 +100,7 @@ class Frame:
     # Per protected block being read (a `try`, a `with`), innermost last: every value each
     # name was given in it, which an exception may leave the block with.
     writes: list[dict[str, list[CallArgument]]] = field(default_factory=list)
-    # The names a nested function declares `nonlocal` and writes (`_rebound_nonlocal`).
+    # The names a nested function declares `nonlocal` and writes (`rebound_nonlocal`).
     rebound: frozenset[str] = frozenset()
     # The receiver is the class the method was called through (`cls`), not an instance.
     class_receiver: bool = False
@@ -163,4 +164,11 @@ def known_type(value: CallArgument, scope: Scope) -> TypeRef | None:
         return scope.body.returned.get(value.source) or TypeRef(symbol=value.symbol)
     if value.kind == "unresolved":
         return scope.body.returned.get(value.source)
+    return None
+
+
+def hinted(value: CallArgument, scope: Scope) -> TypeRef | None:
+    """What a function of this file declares a call result is (`Body.declared`)."""
+    if value.kind == "unresolved" and value.source is not None:
+        return scope.body.declared.get(value.source)
     return None

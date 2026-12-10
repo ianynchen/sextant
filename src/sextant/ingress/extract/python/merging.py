@@ -1,5 +1,6 @@
-"""How the values of several paths meet in `calls.py` (D00 §5 `merge`): a value under the
-tests that chose it, the arms a write or a return is, and the names where branches join."""
+"""How the values of several paths meet (D00 §5 `merge`): a value under the tests that chose it
+(`expressions.py`), the arms a write (`stores.py`, `declarations.py`) or a return
+(`function_bodies.py`) is, and the names where branches join (`branches.py`, `statements.py`)."""
 
 from sextant.domain.facts import CallArgument, CallGuard
 from sextant.ingress.extract.python.frames import UNKNOWN, is_part

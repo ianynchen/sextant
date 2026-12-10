@@ -57,9 +57,7 @@ SEALED: dict[str, frozenset[str]] = {
 }
 
 # "path::Class" (path under `src/sextant/`) to the base it inherits, until its split.
-INHERITANCE_BREAKS: dict[str, str] = {
-    "ingress/extract/python/structure.py::_Writer": "BodyReader",
-}
+INHERITANCE_BREAKS: dict[str, str] = {}
 
 _MARKERS = (object, typing.Generic)
 

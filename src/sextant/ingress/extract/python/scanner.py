@@ -22,6 +22,7 @@ from sextant.domain.symbols import NOT_APPLICABLE, PYTHON_SCHEME, bare_descripto
 from sextant.domain.version import FACT_SCHEMA_VERSION, SEXTANT_VERSION
 from sextant.ingress.detect.python import is_skipped_folder, names_no_import_root
 from sextant.ingress.extract.python.calls import FileContext
+from sextant.ingress.extract.python.headers import header_types
 from sextant.ingress.extract.python.imports import ModuleIndex, import_prefix, module_path
 from sextant.ingress.extract.python.libraries import (
     Libraries,
@@ -31,7 +32,7 @@ from sextant.ingress.extract.python.libraries import (
 )
 from sextant.ingress.extract.python.project import ProjectHeaders, header_digest
 from sextant.ingress.extract.python.pytest_collection import PytestCollection, imported_tests
-from sextant.ingress.extract.python.structure import file_facts, header_types
+from sextant.ingress.extract.python.structure import file_facts
 from sextant.resources import code_identity, typeshed_dir
 
 _LANGUAGE = "python"

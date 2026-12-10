@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 from sextant.domain.facts import CallArgument, TypeRef
 
 if TYPE_CHECKING:
-    from sextant.ingress.extract.python.typing_rules import ClassShape, Hierarchy
+    from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy
 
 # What a name of THIS file is, where the file can tell. An imported name has no kind:
 # whether `fastapi.FastAPI` is a class or a function is in a file this scanner does not
@@ -368,7 +368,7 @@ def every_statement(
     and `case`s that hold some; with `index`, not those of an arm of a version test the read
     does not run (`live_arm`). No expression holds a statement, so the walk never goes into
     one (plan 2 task 9b: walking every node was most of what `version_tests`,
-    `structure._rebound_names` and `calls._rebound_nonlocal` cost)."""
+    `module_names.rebound_names` and `scope_nodes.rebound_nonlocal` cost)."""
     pending: list[ast.AST] = list(body)
     while pending:
         node = pending.pop()
