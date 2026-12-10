@@ -213,7 +213,17 @@ def _from_imports(tree: ast.AST, importer: str) -> Iterator[tuple[str, str, bool
             if submodule in _MODULES:
                 yield alias.asname or alias.name, submodule, True
             elif module in _MODULES:
-                yield alias.asname or alias.name, module, False
+                yield alias.asname or alias.name, _home(module, alias.name), False
+
+
+def _home(module: str, name: str) -> str:
+    """The module that defines `name` as `module` gives it: a package's `__init__.py` that
+    re-exports `name` gives it from the module it imports it from (`from ..values import
+    held_at_end` names `values.rows`), followed on through that module in turn."""
+    if Path(_MODULES[module]).name != "__init__.py":
+        return module
+    tree = ast.parse(Path(_MODULES[module]).read_text(encoding="utf-8"))
+    return _imported(tree, module).get(name, module)
 
 
 def _imported(tree: ast.AST, importer: str) -> dict[str, str]:
@@ -239,6 +249,21 @@ def test_a_relative_import_is_read_as_the_module_it_names():
         == _imported(absolute, "parameter_markers")
         == {"Kept": "value_index"}
     )
+
+
+def test_a_name_a_package_re_exports_is_read_as_the_module_that_defines_it(monkeypatch, tmp_path):
+    """`from ..values import held_at_end`, where `values/__init__.py` imports it from
+    `values.rows`, names `values.rows`'s function, not the `__init__`'s, so the rules above
+    follow it to its body."""
+    package = tmp_path / "pkg"
+    package.mkdir()
+    (package / "__init__.py").write_text("from sextant.application.resolve.pkg.leaf import f\n")
+    (package / "leaf.py").write_text("def f(): pass\n")
+    monkeypatch.setitem(_MODULES, "pkg", str(package / "__init__.py"))
+    monkeypatch.setitem(_MODULES, "pkg.leaf", str(package / "leaf.py"))
+    tree = ast.parse("from sextant.application.resolve.pkg import f\nfrom .pkg import f as g\n")
+
+    assert _imported(tree, "parameter_markers") == {"f": "pkg.leaf", "g": "pkg.leaf"}
 
 
 def test_a_module_imported_from_its_package_is_read_as_that_module(monkeypatch):
