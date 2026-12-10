@@ -41,14 +41,14 @@ Sextant reads code. It does not run it. Each answer below is what the engine say
 the test that proves it. A row marked † cites a test whose name and docstring were read, not
 its full body. Surveyed on `main` at 75d0018d (2026-11-23).
 
-Short names: `values.py` = `src/sextant/application/resolve/values.py`;
+Short names: `values/` = `src/sextant/application/resolve/values/`;
 `TV` = `tests/application/test_values.py`; `TM` = `tests/application/test_mounts.py`;
 `FR` = `tests/application/test_fastapi_routes.py`; `FP` = `tests/application/test_fastapi_prefixes.py`.
 
 ## The answer vocabulary
 
 A value answers as `literal`, `expression` (a template with holes), `absent` (the code states
-there is no value), or `unresolved` with exactly one of six reasons (`terms.REASONS`, `value_walk/terms.py`):
+there is no value), or `unresolved` with exactly one of six reasons (`terms.REASONS`, `values/terms.py`):
 
 | Reason | Meaning |
 |---|---|
@@ -70,7 +70,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
    call alone, so a value read through that helper on that path is `not_readable`, for every
    reader (the walk's guard, `resolve_positions_on_paths`; ruled 2026-11-25; the exact
    answer is OI-558).
-   `values.py` module docstring, "The unit of resolution is the PATH"; `TV:1953`; mounts `TM:223`; Python `FP:313`.
+   `values/readers.py` module docstring, "The unit of resolution is the PATH"; `TV:1953`; mounts `TM:223`; Python `FP:313`.
 2. **Follow the value through all code we have**: parameters to callers, returns to callees,
    fields to their writes, a hand-off into module code. Unknown starts only where code is
    absent (`external`).
@@ -426,7 +426,7 @@ table; they are ruled and built now (rows in "Lists and arrays" and "Constants a
 
 ## Known disagreements in the code's own text
 
-- The `values.py` module docstring says "There is no cap" ("Termination is the path, not a budget");
+- The `values/readers.py` module docstring says "There is no cap" ("Termination is the path, not a budget");
   `terms.PATH_CAP`, `core.WALK_BUDGET` and `core.DEPTH_CAP` are three caps.
 - `StatedValues.environment_read`'s docstring (the value walk) says an environment read's default is never read;
   `tests/application/test_environment_reads.py:1-4` says it renders as `${KEY:-default}`.

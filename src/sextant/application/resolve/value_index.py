@@ -1,8 +1,8 @@
-"""The value walk's data (`values.py`): what a slot holds on one path (`Answer`, with the
+"""The value walk's data (`values/`): what a slot holds on one path (`Answer`, with the
 vocabulary of §1b and §1d), the crossings a path makes (`Step`), and the index the walk reads
 (`ValueIndex`, with `Kept`, the one way an answer is kept, and the rule that binds a call's
 arguments to its callee's parameters). The walk and the builder of the index stay in
-`values.py`; `written_types.py` reads written types over this index."""
+`values/`; `written_types.py` reads written types over this index."""
 
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet

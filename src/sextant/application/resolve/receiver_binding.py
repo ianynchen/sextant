@@ -2,7 +2,7 @@
 
 A Python call on a value names its receiver's value id and the method name, and leaves the
 owner out (D00 §5): the type of the value is decided in another file, by what produced it.
-This pass follows the receiver back on the EXISTING value walk (`resolve/values.py`,
+This pass follows the receiver back on the EXISTING value walk (`resolve/values/`,
 `producer_paths`) — a construction to its class, a call to its callee's returns
 (`return_flows`, and `Returns.bound_returns` for a callee bound here), a parameter to the
 arguments at its callers, a field to its `field_write`s — and writes the type it reaches on

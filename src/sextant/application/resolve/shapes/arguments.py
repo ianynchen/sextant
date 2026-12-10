@@ -62,7 +62,7 @@ from sextant.domain.symbols import (
     parameter_types,
 )
 
-# `carries_expression` is defined in `domain/config_keys.py` (values.py reads it too, and this
+# `carries_expression` is defined in `domain/config_keys.py` (values/ reads it too, and this
 # module imports values); it is re-exported here so its callers keep this import.
 __all__ = ["carries_expression"]
 

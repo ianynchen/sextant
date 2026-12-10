@@ -1,4 +1,4 @@
-"""The written-type readers of the value walk (`values.py`): what a type the code writes (a
+"""The written-type readers of the value walk (`values/`): what a type the code writes (a
 return, a parameter, a field, the overloads of a type header) names, read over a `ValueIndex` by
 the scanner's rules (`type_solving`). Each reads the index only, never the state of a walk (no
 memo, path, budget or depth of `Walk`). The declaration-row helpers (`implementations`,

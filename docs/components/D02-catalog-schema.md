@@ -2168,7 +2168,7 @@ directly** — `session.createProducer(session.createQueue("raw-audit"))`'s topi
 > **WHAT THIS KEY MEANS SINCE 2026-10-17, and it is no longer a one-hop follow.** The
 > paragraphs below describe the mechanism as it shipped: one `source` link, to a call whose
 > `owner`+`method` a form names. Tasks 8 and 9 of the value-resolution work replaced that
-> follow with the backward value walk (`resolve/values.py`), which crosses as many links as
+> follow with the backward value walk (`resolve/values/`), which crosses as many links as
 > the code does and has no cap. **The ladder's ORDER is unchanged** — the literal argument
 > is still read first and the declaration is consulted only when that read did not resolve —
 > and so is the syntax, which is why this note exists rather than a rewrite.
