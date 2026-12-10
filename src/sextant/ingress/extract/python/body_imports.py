@@ -17,7 +17,7 @@ class BodyImports:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
-        # Whether the names the module's star imports bind are written (`BodyImports._starred_variables`).
+        # Whether the names the module's star imports bind are written (`_starred_variables`).
         self._stars_written = False
         # The arms of an `if` whose star imports are written (`ProjectNames.star_arms`).
         self._arms_written: set[int] = set()
@@ -64,7 +64,7 @@ class BodyImports:
                     node.end_lineno or node.lineno,
                     modifiers={"static": True},
                 )
-            self._reader.write_field(descriptor, reference(binding.targets[0]), scope)
+            self._reader.stores.write_field(descriptor, reference(binding.targets[0]), scope)
 
     def _starred_variables(self, node: ast.ImportFrom | ast.Import, scope: Scope) -> None:
         """A module-level `from m import *` of a file of the module binds each variable it
@@ -127,7 +127,7 @@ class BodyImports:
                 node.end_lineno or node.lineno,
                 modifiers={"static": True},
             )
-        self._reader.write_field(descriptor, reference(target), scope)
+        self._reader.stores.write_field(descriptor, reference(target), scope)
 
     def _a_variable(self, targets: tuple[Target, ...] | list[Target]) -> bool:
         """Whether one import target is a variable another file of this module defines."""

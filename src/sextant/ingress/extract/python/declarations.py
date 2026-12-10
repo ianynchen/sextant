@@ -261,14 +261,14 @@ class Declarations:
                 optional_key = is_not_required(node.annotation, scope.types, total=scope.total)
         for target in targets:
             if value is not None and isinstance(target, ast.Attribute | ast.Subscript):
-                self._reader.store(target, value, scope)
+                self._reader.stores.store(target, value, scope)
                 continue
             named = target if isinstance(target, ast.Name) else None
             if value is not None:
                 # An element or an attribute inside an unpacking takes a part of the value
                 # this scanner does not split, stored as a target of its own is (OI-515).
                 for part in _parts_stored(target):
-                    self._reader.store(part, CallArgument(kind="unresolved"), scope)
+                    self._reader.stores.store(part, CallArgument(kind="unresolved"), scope)
             for name in names(target):
                 descriptor = f"{scope.owner}{name}."
                 dead = id(node) in self._reader.never_runs
@@ -321,10 +321,10 @@ class Declarations:
                             field=descriptor,
                             # One name takes the value; a name inside an unpacking takes a
                             # part of it this scanner does not split.
-                            value=self._reader.in_order(descriptor, arm, scope),
+                            value=self._reader.stores.in_order(descriptor, arm, scope),
                             written_by=scope.body.caller,
                             guards=list(guards) or None,
-                            replaceable=self._reader.replaceable(descriptor),
+                            replaceable=self._reader.stores.replaceable(descriptor),
                         )
                     )
 

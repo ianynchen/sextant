@@ -154,7 +154,7 @@ class FunctionDeclarations:
                 value=applied,
                 written_by=scope.body.caller,
                 guards=list(scope.guards) or None,
-                replaceable=self._reader.replaceable(descriptor),
+                replaceable=self._reader.stores.replaceable(descriptor),
             )
         )
 

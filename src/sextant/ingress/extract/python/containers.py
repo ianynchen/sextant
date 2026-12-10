@@ -95,7 +95,7 @@ class Containers:
             else:
                 element = self._reader.protocols.step(iterator, scope, asynchronous)
                 flow.loop_tested(loops[-1])
-            self._reader.store(generator.target, element, scope, evaluate=False)
+            self._reader.stores.store(generator.target, element, scope, evaluate=False)
             for condition in generator.ifs:
                 self._reader.value(condition, scope)
                 flow.loop_test(loops[-1])
