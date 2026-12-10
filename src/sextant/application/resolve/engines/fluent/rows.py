@@ -5,7 +5,7 @@ from itertools import product
 from typing import Any
 
 from sextant.application.resolve.engines.fluent.answering import _answering, _answering_symbol
-from sextant.application.resolve.engines.fluent.class_views import _class_view, _with_tail
+from sextant.application.resolve.engines.fluent.class_views import _class_view
 from sextant.application.resolve.engines.fluent.columns import _read_columns
 from sextant.application.resolve.engines.fluent.context import (
     _Candidate,
@@ -15,10 +15,11 @@ from sextant.application.resolve.engines.fluent.context import (
 )
 from sextant.application.resolve.engines.fluent.handlers import _handler_paths
 from sextant.application.resolve.engines.fluent.parameters import _row_parameters
-from sextant.application.resolve.engines.fluent.parts import _ORDER, PATH_TAIL
+from sextant.application.resolve.engines.fluent.parts import _ORDER
 from sextant.application.resolve.engines.fluent.request_flow import _wrapper_methods
 from sextant.application.resolve.engines.fluent.responses import _handler_response
 from sextant.application.resolve.engines.fluent.route_order import _order_of, _placed
+from sextant.application.resolve.engines.fluent.served_paths import _accepted_path, _served_path
 from sextant.application.resolve.engines.fluent.side_rows import (
     _edge,
     _existence,
@@ -28,17 +29,12 @@ from sextant.application.resolve.engines.fluent.side_rows import (
     _registered,
     _registered_at,
 )
-from sextant.application.resolve.engines.fluent.verbs import (
-    _narrowed_verbs,
-    _root_method_kind,
-    _verb_of,
-)
+from sextant.application.resolve.engines.fluent.verbs import _narrowed_verbs, _verb_of
 from sextant.application.resolve.registration_conditions import Existence
 from sextant.application.resolve.shapes.arguments import (
     QUERY_KIND,
     _capture_resolved,
     _string_value,
-    query_entries,
 )
 from sextant.application.resolve.shapes.chains import (
     _COLLECTED,
@@ -50,20 +46,11 @@ from sextant.application.resolve.shapes.chains import (
     ChainEnd,
     _site_key,
 )
-from sextant.application.resolve.shapes.inbound_routes import (
-    CONCATENATE,
-    EMPTY_PATH,
-    SINGLE_SLASH,
-    UNROOTED_PATH,
-    file_not_read,
-    file_refusal,
-    is_unrooted,
-)
-from sextant.application.resolve.shapes.mounts import file_unread_prefix, weaker
+from sextant.application.resolve.shapes.inbound_routes import file_not_read, file_refusal
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE, file_unread
 from sextant.application.resolve.values import NON_ENUMERABLE
-from sextant.domain.closed_sets import PATH_KIND_PATTERN, Resolution
-from sextant.domain.paths import canonical_http_path, serves_urls
+from sextant.domain.closed_sets import Resolution
+from sextant.domain.paths import serves_urls
 
 # The `read_by` end of the channel edge (spec 2026-09-21 §3b). The names the channel
 # index already holds under it are read for the bean fold's name rung by
@@ -233,41 +220,19 @@ def _derive_captured(
         # rather than left implicit, because a future inbound fluent catalog
         # would need it and would otherwise have to rediscover it.
         if path is not None and serves_urls(context.catalog.protocol, direction):
-            # DR-6: a path the framework refuses is recorded and never reaches the
-            # canonicaliser, whose leading-slash repair would serve an address the
-            # framework does not. The framework looks at the first character alone, so a
-            # partly read path is refused too where that character was read (`"bad" + id`);
-            # one whose first piece is unread (`prefix + "/x"`) is undecided and keeps
-            # today's behaviour (`inbound_routes.is_unrooted`).
-            if (
-                context.refuses_unrooted
-                and direction == "inbound"
-                and context.refusals is not None
-                and url_resolution in (str(Resolution.RESOLVED), str(Resolution.PARTIAL))
-                # A pattern is never checked: Vert.x skips `checkPath` for a regex route.
-                and path_kind != PATH_KIND_PATTERN
-                # A join that supplies the slash (`single_slash`) roots a path behind a prefix.
-                and not (
-                    prefix.text is not None
-                    and context.catalog.matches.get("path_join") == SINGLE_SLASH
-                )
-                and is_unrooted(path, url_resolution == str(Resolution.RESOLVED))
-            ):
-                file_refusal(
-                    context.refusals,
-                    protocol=context.catalog.protocol,
-                    method=columns.refused_verb,
-                    method_kind=_root_method_kind(columns.end, context),
-                    path=path,
-                    reason=UNROOTED_PATH,
-                    caller=context.caller,
-                    handler=columns.handler,
-                )
+            path = _accepted_path(
+                path,
+                url_resolution,
+                path_kind,
+                prefix,
+                columns.refused_verb,
+                columns.end,
+                columns.handler,
+                context,
+                direction,
+            )
+            if path is None:
                 continue
-            # A framework joining by plain concatenation serves the path as written
-            # (`path_join: concatenate`, ruling R23; `single_slash`, D02): nothing is cleaned.
-            if context.catalog.matches.get("path_join") not in (CONCATENATE, SINGLE_SLASH):
-                path = canonical_http_path(path, path_kind)
         # A route the framework does not serve derives nothing — below a refusal, which the
         # framework raises when the route is made, before any `disable()` could run.
         if not columns.serving:
@@ -276,71 +241,21 @@ def _derive_captured(
         # Below a refusal too, which the framework raises before any handler runs.
         if answering is None:
             continue
-        # **The query string is not part of the address** (`OI-151`), and it comes off HERE —
-        # after the canonicaliser and before the dedup key below, which is built from the
-        # path and must be built from the one the row publishes. `single_call` makes the same
-        # call at the same point in its own loop; one function answers for both, which is
-        # `OI-144`'s lesson about two engines and one piece of evidence.
-        # A pattern's `?` is a quantifier, not a query string: it keeps every character.
-        path, query = (path, ()) if path_kind == PATH_KIND_PATTERN else query_entries(path)
-        # The mount's prefix goes in front of the address the route itself named and the
-        # framework accepted (spec §3c), at the weaker of the two words.
-        if path is not None and PATH_TAIL in captures:
-            path = _with_tail(path, *captures[PATH_TAIL])
-        if context.mounts is not None and path is not None:
-            # A route expression's own text behind a prefix drops its leading `^`, as the
-            # framework's route text does (probe: `_join_route('a/', '^in$')` is `a/in$`).
-            if prefix.text and (peer, path, url_resolution) in columns.expression_kinds:
-                path = path.removeprefix("^")
-            path = context.mounts.joined(prefix, path, path_kind == PATH_KIND_PATTERN)
-            # A mount with an empty prefix of a route whose path below it is empty too is one
-            # the framework refuses (`empty_path`, plan 2026-11-08 N7): no row, the refusal
-            # filed. Decided only on a route path read whole.
-            if (
-                context.refusals is not None
-                and url_resolution == str(Resolution.RESOLVED)
-                and any(not path[offset:] for offset in prefix.empty_after)
-            ):
-                file_refusal(
-                    context.refusals,
-                    protocol=context.catalog.protocol,
-                    method=verb,
-                    method_kind=columns.method_kind,
-                    path=path,
-                    reason=EMPTY_PATH,
-                    caller=context.caller,
-                    handler=columns.handler,
-                )
-                continue
-            url_resolution = weaker(url_resolution, prefix.resolution)
-            # A prefix not read whole says where it was not read (`mount_prefix`), filed for
-            # the rows the run keeps, by the path the row publishes (`path_prefix` included).
-            if prefix.unread and context.unread_prefixes is not None:
-                file_unread_prefix(
-                    context.unread_prefixes,
-                    protocol=context.catalog.protocol,
-                    method=verb,
-                    method_kind=columns.method_kind,
-                    path=(
-                        path
-                        if context.path_prefix is None
-                        or direction != "inbound"
-                        or path_kind == PATH_KIND_PATTERN
-                        else context.path_prefix + path
-                    ),
-                    path_kind=path_kind,
-                    prefix=prefix,
-                    caller=context.caller,
-                )
-        # The catalog's own literal goes in front of everything, mounts included; a pattern
-        # is published verbatim (`url_is: pattern`).
-        if (
-            context.path_prefix is not None
-            and path is not None
-            and direction == "inbound"
-            and path_kind != PATH_KIND_PATTERN
-        ):
-            path = context.path_prefix + path
+        served = _served_path(
+            path,
+            peer,
+            url_resolution,
+            path_kind,
+            verb,
+            prefix,
+            captures,
+            context,
+            direction,
+            columns,
+        )
+        if served is None:
+            continue
+        path, query, url_resolution = served
         # Checkpoint ruling I1, folded in from single_call: a capture that
         # WAS reached but which the scanner could not read drops the row's
         # resolution; a capture never reached at all is simply not part of

@@ -2036,9 +2036,9 @@ GUARDS: dict[str, Guard] = {
         why="without it the hole says what is missing and nothing says where to look",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="            if prefix.unread and context.unread_prefixes is not None:\n",
-                replace="            if False:  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/engines/fluent/served_paths.py",
+                find="        if prefix.unread and context.unread_prefixes is not None:\n",
+                replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -2197,9 +2197,9 @@ GUARDS: dict[str, Guard] = {
         why="without it `<prefix>/edge` is published `resolved`",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="            url_resolution = weaker(url_resolution, prefix.resolution)\n",
-                replace="            pass  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/engines/fluent/served_paths.py",
+                find="        url_resolution = weaker(url_resolution, prefix.resolution)\n",
+                replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -2817,9 +2817,9 @@ GUARDS: dict[str, Guard] = {
         "Vert.x throws on at startup, at an address it never serves",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                and is_unrooted(path, url_resolution == str(Resolution.RESOLVED))\n",
-                replace="                and False  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/engines/fluent/served_paths.py",
+                find="        and is_unrooted(path, url_resolution == str(Resolution.RESOLVED))\n",
+                replace="        and False  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -2831,9 +2831,9 @@ GUARDS: dict[str, Guard] = {
         "Vert.x throws on at startup",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                and url_resolution in (str(Resolution.RESOLVED), str(Resolution.PARTIAL))\n",
-                replace="                and url_resolution == str(Resolution.RESOLVED)\n",
+                path="sextant/application/resolve/engines/fluent/served_paths.py",
+                find="        and url_resolution in (str(Resolution.RESOLVED), str(Resolution.PARTIAL))\n",
+                replace="        and url_resolution == str(Resolution.RESOLVED)\n",
             ),
         ),
     ),
@@ -2909,9 +2909,11 @@ GUARDS: dict[str, Guard] = {
         "no row, though Vert.x registers and serves it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                and path_kind != PATH_KIND_PATTERN\n",
-                replace="                and True  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/engines/fluent/served_paths.py",
+                find="        # A pattern is never checked: Vert.x skips `checkPath` for a regex route.\n"
+                "        and path_kind != PATH_KIND_PATTERN\n",
+                replace="        # A pattern is never checked: Vert.x skips `checkPath` for a regex route.\n"
+                "        and True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -2921,7 +2923,7 @@ GUARDS: dict[str, Guard] = {
         why="without it `/(a|b)?q=.+` is cut to `/(a|b)` and a query parameter `q` is invented",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
+                path="sextant/application/resolve/engines/fluent/served_paths.py",
                 find="(path, ()) if path_kind == PATH_KIND_PATTERN else query_entries(path)",
                 replace="query_entries(path)",
             ),
@@ -2971,8 +2973,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                    method=columns.refused_verb,\n",
-                replace="                    method=verb,\n",
+                find="                columns.refused_verb,\n",
+                replace="                verb,\n",
             ),
         ),
     ),
@@ -3011,9 +3013,9 @@ GUARDS: dict[str, Guard] = {
         "because a rule measured on one framework was applied to all",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                context.refuses_unrooted\n",
-                replace="                True  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/engines/fluent/served_paths.py",
+                find="        context.refuses_unrooted\n",
+                replace="        True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
