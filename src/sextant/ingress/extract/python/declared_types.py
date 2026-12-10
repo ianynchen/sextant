@@ -103,9 +103,9 @@ def declared_types(
     body: list[ast.stmt], here: str, types: TypeScope, *, is_package: bool, index: ModuleIndex
 ) -> tuple[dict[str, TypeRef], dict[str, TypeRef]]:
     """The return type each module-level function and each method of a class of this
-    file declares, read where its annotation is read (`_function`), by bare descriptor:
-    what a call of it declares it gives (`own_return_type`). A name defined twice
-    keeps one only where every definition declares the same; a decorated one has none.
+    file declares, read where its annotation is read (`FunctionDeclarations.function`), by
+    bare descriptor: what a call of it declares it gives (`own_return_type`). A name defined
+    twice keeps one only where every definition declares the same; a decorated one has none.
     Beside them, the type each class body declares for an attribute (`client:
     HttpClient`, PEP 526), by field symbol, read the same way. In a library file, a
     statement of the live arm of a version test is read as one of the body it is in, and

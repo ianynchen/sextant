@@ -79,6 +79,7 @@ from sextant.domain.facts import (
     GuardWhen,
     MethodReturnFact,
     Signature,
+    TypeParameter,
     TypeRef,
 )
 from sextant.domain.symbols import (
@@ -124,6 +125,7 @@ from sextant.ingress.extract.python.frames import (
     known_type,
     part,
 )
+from sextant.ingress.extract.python.function_declarations import FunctionDeclarations
 from sextant.ingress.extract.python.generic_classes import (
     ClassShape,
     Hierarchy,
@@ -296,14 +298,12 @@ class BodyReader:
     _tests: dict[int, tuple[CallArgument | None, GuardWhen | None]]
     # Each comparison whose read carries `compared_with`, to that read's ordinal.
     _compared: dict[int, int]
+    functions: FunctionDeclarations
 
     def body(self, caller: str) -> Body:
         return self._bodies.setdefault(caller, Body(caller))
 
     # -- declarations, written by the subclass ----------------------------------------
-
-    def _function(self, node: ast.FunctionDef | ast.AsyncFunctionDef, scope: Scope) -> None:
-        raise NotImplementedError
 
     def _class(self, node: ast.ClassDef, scope: Scope) -> None:
         raise NotImplementedError
@@ -317,17 +317,7 @@ class BodyReader:
     def full(self, descriptor: str) -> str:
         raise NotImplementedError
 
-    def _signature(
-        self,
-        node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda,
-        types: TypeScope,
-        *,
-        skip_first: bool,
-        values: ParameterValues | None = None,
-    ) -> Signature:
-        raise NotImplementedError
-
-    def _symbol(
+    def symbol(
         self,
         descriptor: str,
         kind: ConstructKind,
@@ -337,6 +327,7 @@ class BodyReader:
         *,
         signature: Signature | None = None,
         modifiers: dict[str, bool] | None = None,
+        type_parameters: list[TypeParameter] | None = None,
     ) -> None:
         raise NotImplementedError
 
@@ -705,7 +696,7 @@ class BodyReader:
         if not raises_nothing(node):
             scope.flow.statement()
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            self._function(node, scope)
+            self.functions.function(node, scope)
         elif isinstance(node, ast.ClassDef):
             self._class(node, scope)
         elif isinstance(node, ast.Assign | ast.AnnAssign):
@@ -925,7 +916,7 @@ class BodyReader:
             descriptor = f"{scope.owner}{name}."
             if descriptor not in scope.fields:
                 scope.fields.add(descriptor)
-                self._symbol(
+                self.symbol(
                     descriptor,
                     ConstructKind.FIELD,
                     scope.owner,
@@ -988,7 +979,7 @@ class BodyReader:
         descriptor = f"{scope.owner}{name}."
         if descriptor not in scope.fields:
             scope.fields.add(descriptor)
-            self._symbol(
+            self.symbol(
                 descriptor,
                 ConstructKind.FIELD,
                 scope.owner,
@@ -2584,13 +2575,13 @@ class BodyReader:
         scope.body.lambdas += 1
         descriptor = method_descriptor(scope.owner, name, PY_SIGNATURE)
         self.method_known(descriptor, scope.owner, name)
-        self._symbol(
+        self.symbol(
             descriptor,
             ConstructKind.METHOD,
             scope.owner,
             node.lineno,
             node.end_lineno or node.lineno,
-            signature=self._signature(node, scope.types, skip_first=False, values=values),
+            signature=self.functions.signature(node, scope.types, skip_first=False, values=values),
             modifiers={"abstract": False, "static": True, "varargs": node.args.vararg is not None},
         )
         made = self.closure(node, descriptor, scope)
