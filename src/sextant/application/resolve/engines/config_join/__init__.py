@@ -52,8 +52,8 @@ serializer class means which MIME type, which binder name means which
 protocol — is catalog data. No framework name appears in this module.
 """
 
+from sextant.application.resolve.engines.config_join.channels import channel_index
 from sextant.application.resolve.engines.config_join.engine import (
-    channel_index,
     derives_rows,
     gaps,
     run,

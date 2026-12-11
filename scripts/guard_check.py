@@ -7077,7 +7077,7 @@ GUARDS: dict[str, Guard] = {
         "`scheduled_work.declaration-is-a-method` is the same conjunct one table over",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join/engine.py",
+                path="sextant/application/resolve/engines/config_join/channels.py",
                 find="        if target not in methods:",
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
