@@ -461,25 +461,3 @@ def _own_candidates[K](
         if own:
             kept[key] = {**question, "candidates": own}
     return kept
-
-
-def _declares_a_hop(matches: dict[str, Any]) -> bool:
-    """Whether this catalog names a `channel_via` or `url_via` anywhere in `matches`.
-
-    Anywhere, because the keys are not at one depth — `url_via` sits on a root, a step and
-    a terminal, `channel_via` on those and on a bean entry — and this is a precondition on
-    building an index rather than a reader of the entries themselves, so it must not learn
-    any style's shape to answer it. The same walk `yaml_source._hoisted` makes, for the
-    same reason.
-    """
-
-    def walk(node: Any) -> bool:
-        if isinstance(node, dict):
-            if "channel_via" in node or "url_via" in node:
-                return True
-            return any(walk(value) for value in node.values())
-        if isinstance(node, list):
-            return any(walk(entry) for entry in node)
-        return False
-
-    return walk(matches)
