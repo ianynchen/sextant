@@ -171,6 +171,7 @@ _EFFECTIVE_CALLS = "sextant/application/resolve/effective_calls.py"
 _CHAIN_TEXT = "sextant/application/resolve/shapes/chain_text.py"
 _SCHEDULED_CHAIN = "sextant/application/resolve/engines/scheduled_chain/engine.py"
 _SCHEDULED_CHAIN_MODEL = "sextant/application/resolve/engines/scheduled_chain/model.py"
+_SCHEDULED_CHAIN_JOBS = "sextant/application/resolve/engines/scheduled_chain/jobs.py"
 _QUARTZ_CATALOG = "sextant/catalogs/quartz.yml"
 _VERTX_WEBCLIENT_CATALOG = "sextant/catalogs/vertx-webclient.yml"
 _VERTX_WEB_CATALOG = "sextant/catalogs/vertx-web.yml"
@@ -303,7 +304,7 @@ GUARDS: dict[str, Guard] = {
         "trace (CP-55 row 19)",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_JOBS,
                 find="        template = context.rules.templates.get(",
                 replace="        template = {}.get(  # guard disabled by scripts/guard_check.py",
             ),
@@ -316,7 +317,7 @@ GUARDS: dict[str, Guard] = {
         "subclass method would name a handler the framework may never run",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_JOBS,
                 find="        template = context.rules.templates.get(",
                 replace="        template = next(iter(context.rules.templates.values())) or "
                 "context.rules.templates.get(  # guard disabled by scripts/guard_check.py",
@@ -11801,7 +11802,7 @@ GUARDS: dict[str, Guard] = {
         "and the schedule disappears from the document though the code makes it",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_JOBS,
                 find="        if producer.reason in _UNREAD_ENDS:\n            found.append((None, path))\n",
                 replace="        if producer.reason in _UNREAD_ENDS:  # guard disabled by "
                 "scripts/guard_check.py\n            pass\n",
@@ -11815,7 +11816,7 @@ GUARDS: dict[str, Guard] = {
         "row, and the schedule disappears from the document though the code makes it",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_JOBS,
                 find="        if producer.reason in _UNREAD_ENDS:\n            keys.append((None, path))\n",
                 replace="        if producer.reason in _UNREAD_ENDS:  # guard disabled by "
                 "scripts/guard_check.py\n            pass\n",
