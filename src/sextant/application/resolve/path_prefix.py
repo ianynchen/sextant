@@ -214,11 +214,10 @@ def _agreed(config: dict[str, dict[str, str | None]], key: str) -> str | None:
     """The one value every environment gives `key`, or None — including for a key no
     environment declares, and for one the environments DISAGREE about.
 
-    `derived_resource._agreed`'s rule, restated rather than shared for the reason that
-    function already records about `config_join`'s copy: it is private to another style, and
-    the cases it collapses are the same cases this one needs. The disagreement answer is
-    None on purpose — a prefix is refused rather than chosen, because one environment's
-    value is an address the others do not serve.
+    `agreed_config.agreed_value_of`'s rule with one difference, so it is not shared: an
+    environment whose value is None (declared, unresolved) is left out before the values
+    are counted. The disagreement answer is None on purpose — a prefix is refused rather
+    than chosen, because one environment's value is an address the others do not serve.
     """
     per_environment = config.get(key)
     if not per_environment:
@@ -752,7 +751,7 @@ def _segment_matches(pattern: str, segment: str) -> bool:
 
 
 def _per_environment(workspace: Workspace) -> dict[str, dict[str, str | None]]:
-    """`resolved_config` as `key -> {environment: value}` — `config_join._config_values`'
+    """`resolved_config` as `key -> {environment: value}` — `agreed_config.config_values`'
     shape, read the same way for the same reason: the whole table is one small answer and
     every lookup here is a membership test against it."""
     values: dict[str, dict[str, str | None]] = {}

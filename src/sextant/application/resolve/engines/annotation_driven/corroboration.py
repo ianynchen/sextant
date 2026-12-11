@@ -216,7 +216,7 @@ def corroboration(catalog: Catalog) -> list[str] | None:
     """This catalog's declared corroboration annotations, or `None` where it
     declares none — which is every catalog but the one this block was added
     for. Refused rather than ignored when malformed, the
-    `_validate_naming` precedent: an unread key is indistinguishable from a
+    `validate_naming` precedent: an unread key is indistinguishable from a
     typo, and a typo here would silently restore the silence I-2 removes."""
     declared = catalog.matches.get(_CORROBORATES)
     if declared is None:

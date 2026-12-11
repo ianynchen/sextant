@@ -224,8 +224,8 @@
 --                           another's is an opaque name with no segments to
 --                           join — and an engine that picked one would be
 --                           naming a framework in code.
---                           SINGLE-CHARACTER by contract (`annotation_driven.
---                           py::_validate_naming` refuses anything else): the
+--                           SINGLE-CHARACTER by contract (`annotation_driven/
+--                           catalog_words.py::validate_naming` refuses anything else): the
 --                           dedupe below is `rtrim`/`ltrim`, which trim a SET
 --                           of characters, so a multi-character separator
 --                           would trim each of its characters individually.
@@ -749,7 +749,7 @@ gate_types AS (
 -- Read as `catalog_id IS NULL`, a contract type wearing a module-local
 -- stereotype composed from the gate qualifies nowhere, and the word derives
 -- NOTHING for it — the whole contract surface, silently, from ordinary
--- scanned input. That is the failure `_synthetic_annotations`' own comment
+-- scanned input. That is the failure `synthetic_annotations`' own comment
 -- records as having "deleted the controller's whole surface" one rule over,
 -- and it is why the composed gate carries a test of its own.
 --
@@ -768,7 +768,7 @@ gate_types AS (
 -- the rule every contract-interface framework follows, and it is why the word
 -- that carries it has a NEGATIVE test as well as a positive one.
 --
--- BOTH gate shapes, for the reason `_validate_naming`'s own class-gate check
+-- BOTH gate shapes, for the reason `validate_naming`'s own class-gate check
 -- accepts both: a catalog may name its gate in `$type_annotation` or write it
 -- as a `mapping.annotations` entry found on a TYPE, and a word that read only
 -- one of them would derive NOTHING for a file using the other — silently,
@@ -1047,7 +1047,7 @@ member_declarations AS (
             AS requires_qualifier,
         -- The CATALOG-level word, and never a per-annotation one: this row
         -- exists precisely because the member carries no annotation to read an
-        -- override off (`OI-5`). `_validate_naming` already refuses `$members`
+        -- override off (`OI-5`). `validate_naming` already refuses `$members`
         -- declared without `$path_fallback`, so this is never NULL on a catalog
         -- that reaches here.
         cp.path_fallback AS path_fallback,

@@ -15,7 +15,7 @@ from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
 
 # The one name fallback a REGISTRATION reads (spec 2026-11-05 §2): where the annotation
 # names no class, the key is the type of the payload parameter `request_body` picks. Every
-# `_PATH_FALLBACKS` word composes an ADDRESS out of a name; a registration has a key, and a
+# `PATH_FALLBACKS` word composes an ADDRESS out of a name; a registration has a key, and a
 # method or type name keys nothing a value is dispatched by.
 _PAYLOAD_TYPE = "payload_type"
 

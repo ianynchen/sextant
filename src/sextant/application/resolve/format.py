@@ -76,7 +76,7 @@ _MEDIA_BLOCK = "media_from_config"
 _FORMAT_FROM = "format_from"
 
 # The one key a `json_default_markers` MAPPING entry may carry (2O design §7).
-# A closed word rather than "any single-key mapping", the `_PATH_FALLBACKS`
+# A closed word rather than "any single-key mapping", the `PATH_FALLBACKS`
 # precedent: a typo read as "some other marker form" would be a marker that
 # silently answers nothing, and rung 5 answering nothing is indistinguishable
 # from the converter genuinely being absent.

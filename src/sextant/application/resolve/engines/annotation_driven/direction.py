@@ -80,7 +80,7 @@ def _with_superinterfaces(interface: str, above: Mapping[str, list[str]]) -> lis
 # named in the same section and explicitly did NOT ship — it "turned out not to
 # be resolvable per match at all" and is answered by a late pass over the
 # finished table — so a catalog writing it here would be declaring a rule
-# nothing runs. Refused rather than ignored, the `_validate_naming` discipline.
+# nothing runs. Refused rather than ignored, the `validate_naming` discipline.
 _RESOLVES = frozenset({"direction"})
 
 # WHICH conditions a `resolves.direction` rule may test (NFR-5). One word today,
