@@ -1,5 +1,7 @@
 """Derives one row per matching call site."""
 
+from typing import Any
+
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.engines.single_call.arguments import (
@@ -16,7 +18,11 @@ from sextant.application.resolve.engines.single_call.catalog_words import (
     _LAMBDA_STEPS,
     _matching_method,
 )
-from sextant.application.resolve.engines.single_call.context import Matched, SingleCallRun
+from sextant.application.resolve.engines.single_call.context import (
+    Destinations,
+    Matched,
+    SingleCallRun,
+)
 from sextant.application.resolve.engines.single_call.destination import (
     _declaring_type,
     _sent_to,
@@ -71,236 +77,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         matched = _matched(per_run, position)
         if matched is None:
             continue
-        addressed = destinations_of(per_run, matched)
-        response_argument = _arg_at(matched.arguments, matched.method.get("response_arg"))
-        # `direction` on a row overrides the catalog's own declared
-        # direction (D02 §2) — Pub/Sub's `subscribe` is inbound even inside
-        # an otherwise outbound file.
-        row_direction = matched.method.get("direction", catalog.direction)
-        # An inbound row's deriving method is the consumer, not the caller
-        # (D02 §2): it lands in `handler`, and `caller` stays NULL — the
-        # same handler/caller split `derive_endpoints.sql` keeps for the
-        # annotation-driven styles, applied here per row rather than per
-        # catalog.
-        inbound = row_direction == "inbound"
-        # Computed once, outside the destinations loop: neither depends on
-        # `peer`/`path`/`url_resolution`, and `argument_descriptor` appends
-        # to the shared `referenced` accumulator (deduped downstream,
-        # `contracts.py`'s own `list(dict.fromkeys(...))`), so calling it
-        # once per row rather than once per destination tuple keeps that
-        # list from carrying the same shape root once per topic.
-        request_shape = argument_descriptor(
-            matched.body_argument, matched.facts, per_run.carrier_rules
-        )
-        # The identity rule already resolved the DECLARED type of the argument
-        # handed over, so the payload is known even though the argument itself
-        # is a bare `parameter` naming no value (`_UNREAD_KINDS`). Describing
-        # it here rather than declaring `body_arg` beside the rule is what
-        # keeps the row `resolved`: a declared `body_arg` over a parameter is
-        # a capture that failed (I1), and it would fail on exactly the rows
-        # whose payload this pass DID read.
-        if request_shape is None and addressed.identity_type is not None:
-            request_shape = _payload_descriptor(
-                _bare_reference(addressed.identity_type),
-                per_run.carrier_rules.rules,
-                per_run.carrier_rules.enums,
-                per_run.referenced,
-                per_run.carrier_rules.rules.wrappers,
-            )
-        response_shape = argument_descriptor(
-            response_argument, matched.facts, per_run.carrier_rules
-        )
-        # One row per destination tuple (the same multi-topic precedent
-        # `annotation_driven.engine._derive_replies` already keeps for a listener's
-        # declared reply destinations) — every row shares the same verb/body
-        # /response captures; only the destination itself varies.
-        minted = (
-            addressed.walked_pairs
-            if addressed.walked_pairs is not None
-            else [(matched.verb, destination) for destination in addressed.destinations]
-        )
-        # **A relative address joins the client's base** (spec 2026-10-26 §3g item 2), and an
-        # address one of several parts is kept unjoined (item 4). Only for a catalog declaring
-        # either, so every other row is minted exactly as before.
-        if per_run.client_base is not None or _ADDRESS_PARTS in matched.method:
-            if per_run.client_base is not None:
-                per_run.value_index()
-            minted = [
-                (
-                    row_verb,
-                    _sent_to(
-                        destination,
-                        matched.site,
-                        matched.method,
-                        per_run.client_base,
-                        workspace,
-                        per_run.values,
-                        inexact,
-                    ),
-                )
-                for (row_verb, destination), inexact in zip(
-                    minted, addressed.walked_inexact or [False] * len(minted), strict=True
-                )
-            ]
-        for row_verb, (peer, path, url_resolution) in minted:
-            # 2O design §8: identity is the URL the framework serves, so the
-            # path is canonicalized HERE — before the dedup key below is built
-            # from it, and before the row is written. `domain/paths.py` states
-            # the rule, what it refuses to touch (a whole address, a
-            # placeholder-bearing composition), and why the gate is INBOUND
-            # `http` alone (ruling R8).
-            #
-            # `row_direction`, never `catalog.direction`: a `methods` row may
-            # override its catalog's direction (above, and live vocabulary —
-            # `jakarta-jms.yml` declares both in one file, `spring-pubsub.yml`
-            # makes `subscribe` inbound inside an outbound catalog), and the
-            # direction this row is WRITTEN with is the one R8 rules on. The
-            # column below and the dedup key both read `row_direction`; a gate
-            # reading anything else would answer about a different row than
-            # the one being minted.
-            if path is not None and serves_urls(catalog.protocol, row_direction):
-                path = canonical_http_path(path)
-            # **The query string is not part of the address** (`OI-151`), off HERE: after the
-            # canonicaliser and before the dedup key, which is built from the path and must be
-            # built from the one the row publishes. `fluent` makes the same call at the same
-            # point in its own loop, through the same function — `OI-144`'s lesson about two
-            # engines and one piece of evidence.
-            path, query = query_entries(path)
-            # Checkpoint ruling I1: any DECLARED capture that failed to
-            # resolve drops the *row's* resolution, even when the url itself
-            # read fine — `path` still carries the known template regardless
-            # (it is the url's own answer, untouched by a body/response
-            # capture's own failure), but a resolved row promises every
-            # declared capture was read, not only the url. `path` stays
-            # NULL-safe: this only ever narrows resolution from `resolved`
-            # to `unresolved`, never the other way. A `record_arg` row's own
-            # payload is exactly as "declared" as a `body_arg` row's
-            # (`body_declared` stands in for either), so a linked
-            # constructor whose payload slot could not be read narrows this
-            # row's resolution the same way.
-            captures_read = (
-                (row_verb is not None or matched.verbless)
-                # The descriptors are what these captures PRODUCED, and passing them is
-                # what stops a row claiming a read failure over a column that was read
-                # (`OI-77`, W43's review).
-                and _capture_resolved(matched.body_declared, matched.body_argument, request_shape)
-                and _capture_resolved(
-                    matched.method.get("response_arg") is not None,
-                    response_argument,
-                    response_shape,
-                )
-            )
-            # **THE ROW CARRIES THE ADDRESS'S OWN WORD** (spec 2026-10-18 §5), where it
-            # used to recompute `resolved`/`unresolved` from it. The two agree on both
-            # words the readers answered before, and the pass-through is what lets `url_of`
-            # add a third: `partial`, for an address the walk assembled and read part of —
-            # `{}/services/admin`. `resolved` would promise the whole address and
-            # `unresolved` denies the half that WAS read, which is what made real paths
-            # invisible.
-            #
-            # I1's rule is untouched and is the other half of the condition: every declared
-            # capture must still have read, so `partial` is a statement about the ADDRESS
-            # and never a licence for an unread body.
-            resolution = (
-                url_resolution
-                if captures_read and url_resolution != str(Resolution.UNRESOLVED)
-                else str(Resolution.UNRESOLVED)
-            )
-            if position in per_run.unowned_paths:
-                resolution = weaker(resolution, str(Resolution.PARTIAL))
-            elif position in per_run.branched_paths:
-                resolution = weaker(resolution, str(Resolution.NARROWED))
-            # Only a *whole* resolved wire identity dedups, so an unreadable
-            # verb keeps each row its own for the same reason an unreadable
-            # url does: `NULL = NULL` is unknown in the table this batch is
-            # inserted into, and two calls whose verbs nobody could read are
-            # not known to be the same call. A verbless row dedups on
-            # `(protocol, row_direction, path)` alone — there is no method to
-            # distinguish them by — hence `verb or ""` rather than `verb`:
-            # every shipped HTTP row declares `http_method` or `method_arg`,
-            # so `verbless` is always False and `verb` is never None
-            # wherever this key is built for them, making `verb or ""` equal
-            # to `verb` and this change a no-op for those catalogs; likewise
-            # no shipped row declares its own `direction`, so `row_direction`
-            # is always `catalog.direction` there too.
-            row = {
-                "protocol": catalog.protocol,
-                "direction": row_direction,
-                "method": row_verb,
-                "path": path,
-                "handler": matched.caller if inbound else None,
-                "caller": None if inbound else matched.caller,
-                "peer": peer,
-                "handler_signature": None,
-                "resolution": resolution,
-                "evidence": "compiler",
-                "catalog_id": catalog.id,
-                "request_shape": request_shape,
-                "response_shape": response_shape,
-                "consumes": None,
-                "produces": None,
-                "path_kind": None,
-                "method_kind": None,
-            }
-            if path is not None and (matched.verb is not None or matched.verbless):
-                # F5 §6.1 rule 1 (W27 fix): `caller` and `peer` are IN the key. Without
-                # them `seen` spans the whole module, so a second caller reaching one
-                # path was dropped outright — measured on a two-caller probe, two hosts
-                # (`alpha.internal`, `bravo.internal`) and one path derived ONE row with
-                # `bravo` gone: no row, no peer, no gap, no question. That is the RC-5
-                # defect W27 removed from the inbound/outbound merge, in this engine, and
-                # with a worse failure mode — the merge at least carried the caller onto
-                # the surviving row.
-                #
-                # "Collapse only within one caller, where both sides are observable"
-                # (§6.1): one method calling one target twice is still one row, because
-                # the caller and the peer are equal there.
-                key = (catalog.protocol, row_direction, row_verb or "", path, matched.caller, peer)
-                if key in per_run.seen:
-                    # One identity read on several paths: the strongest word stands. An exact
-                    # path proves the value; a path read on routes not told apart (or less)
-                    # approximates the same value and adds nothing.
-                    kept = per_run.seen[key]
-                    if weaker(kept["resolution"], resolution) != resolution:
-                        # The stronger row's CONTENTS, so its word never sits over columns the
-                        # other site left unread; the kept row keeps its place in the output.
-                        kept.clear()
-                        kept.update(row)
-                    continue
-            # Below the dedup `continue`: a row the key already saw writes no second copy
-            # of its own query parameters either. **Masked HERE, where the value is read**,
-            # which is `schema.sql`'s invariant and the reason `query_entries` hands back
-            # pairs rather than rows — `?access_token=sk-live-…` is an ordinary way to write
-            # an outbound call, the redactor keys on the parameter's own name, and this table
-            # is exported whole.
-            for name, value in query:
-                per_run.metadata.append(
-                    {
-                        "protocol": catalog.protocol,
-                        "direction": row_direction,
-                        "method": row_verb,
-                        "path": path,
-                        "caller": matched.caller,
-                        "kind": QUERY_KIND,
-                        "name": name,
-                        "value": None if value is None else _REDACTOR.redact_value(name, value),
-                        # An unread value is `unresolved` and not a missing entry: *this call
-                        # sends a `petId` parameter whose value we could not read* is a
-                        # different statement from *it sends none*, which is the distinction
-                        # the trust columns exist for (`fluent.side_rows.metadata_row`).
-                        "resolution": str(
-                            Resolution.UNRESOLVED if value is None else Resolution.RESOLVED
-                        ),
-                        "evidence": "compiler",
-                        # An entry a call SENDS enforces nothing (spec 2026-09-19 §5a), and
-                        # the key is present because a row missing a declared struct key takes
-                        # the per-value retry route the pipeline test forbids.
-                        "requirement": None,
-                    }
-                )
-            per_run.rows.append(row)
-            if path is not None and (matched.verb is not None or matched.verbless):
-                per_run.seen[key] = row
+        _mint(per_run, matched, destinations_of(per_run, matched))
 
     workspace.derive("call_endpoints", rows=per_run.rows)
     # After the endpoints, never before, and empty writes nothing — `fluent`'s rule and
@@ -477,3 +254,265 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         configured=configured,
         address_declared=address_declared,
     )
+
+
+def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> None:
+    """The rows of the call `matched` sent to `addressed`, one per destination, with the
+    captures every row of the call shares."""
+    response_argument = _arg_at(matched.arguments, matched.method.get("response_arg"))
+    # `direction` on a row overrides the catalog's own declared
+    # direction (D02 §2) — Pub/Sub's `subscribe` is inbound even inside
+    # an otherwise outbound file.
+    row_direction = matched.method.get("direction", per_run.catalog.direction)
+    # An inbound row's deriving method is the consumer, not the caller
+    # (D02 §2): it lands in `handler`, and `caller` stays NULL — the
+    # same handler/caller split `derive_endpoints.sql` keeps for the
+    # annotation-driven styles, applied here per row rather than per
+    # catalog.
+    inbound = row_direction == "inbound"
+    # Computed once, outside the destinations loop: neither depends on
+    # `peer`/`path`/`url_resolution`, and `argument_descriptor` appends
+    # to the shared `referenced` accumulator (deduped downstream,
+    # `contracts.py`'s own `list(dict.fromkeys(...))`), so calling it
+    # once per row rather than once per destination tuple keeps that
+    # list from carrying the same shape root once per topic.
+    request_shape = argument_descriptor(matched.body_argument, matched.facts, per_run.carrier_rules)
+    # The identity rule already resolved the DECLARED type of the argument
+    # handed over, so the payload is known even though the argument itself
+    # is a bare `parameter` naming no value (`_UNREAD_KINDS`). Describing
+    # it here rather than declaring `body_arg` beside the rule is what
+    # keeps the row `resolved`: a declared `body_arg` over a parameter is
+    # a capture that failed (I1), and it would fail on exactly the rows
+    # whose payload this pass DID read.
+    if request_shape is None and addressed.identity_type is not None:
+        request_shape = _payload_descriptor(
+            _bare_reference(addressed.identity_type),
+            per_run.carrier_rules.rules,
+            per_run.carrier_rules.enums,
+            per_run.referenced,
+            per_run.carrier_rules.rules.wrappers,
+        )
+    response_shape = argument_descriptor(response_argument, matched.facts, per_run.carrier_rules)
+    # One row per destination tuple (the same multi-topic precedent
+    # `annotation_driven.engine._derive_replies` already keeps for a listener's
+    # declared reply destinations) — every row shares the same verb/body
+    # /response captures; only the destination itself varies.
+    minted = (
+        addressed.walked_pairs
+        if addressed.walked_pairs is not None
+        else [(matched.verb, destination) for destination in addressed.destinations]
+    )
+    # **A relative address joins the client's base** (spec 2026-10-26 §3g item 2), and an
+    # address one of several parts is kept unjoined (item 4). Only for a catalog declaring
+    # either, so every other row is minted exactly as before.
+    if per_run.client_base is not None or _ADDRESS_PARTS in matched.method:
+        if per_run.client_base is not None:
+            per_run.value_index()
+        minted = [
+            (
+                row_verb,
+                _sent_to(
+                    destination,
+                    matched.site,
+                    matched.method,
+                    per_run.client_base,
+                    per_run.workspace,
+                    per_run.values,
+                    inexact,
+                ),
+            )
+            for (row_verb, destination), inexact in zip(
+                minted, addressed.walked_inexact or [False] * len(minted), strict=True
+            )
+        ]
+    _write_rows(
+        per_run,
+        matched,
+        minted,
+        row_direction=row_direction,
+        inbound=inbound,
+        request_shape=request_shape,
+        response_argument=response_argument,
+        response_shape=response_shape,
+    )
+
+
+def _write_rows(
+    per_run: SingleCallRun,
+    matched: Matched,
+    minted: list[tuple[str | None, tuple[str | None, str | None, str]]],
+    *,
+    row_direction: str,
+    inbound: bool,
+    request_shape: str | None,
+    response_argument: dict[str, Any] | None,
+    response_shape: str | None,
+) -> None:
+    """Each `(verb, destination)` pair of `minted` as a row of this run, unless the run holds
+    its identity already, with its query parameters as metadata entries."""
+    for row_verb, (peer, path, url_resolution) in minted:
+        # 2O design §8: identity is the URL the framework serves, so the
+        # path is canonicalized HERE — before the dedup key below is built
+        # from it, and before the row is written. `domain/paths.py` states
+        # the rule, what it refuses to touch (a whole address, a
+        # placeholder-bearing composition), and why the gate is INBOUND
+        # `http` alone (ruling R8).
+        #
+        # `row_direction`, never `catalog.direction`: a `methods` row may
+        # override its catalog's direction (above, and live vocabulary —
+        # `jakarta-jms.yml` declares both in one file, `spring-pubsub.yml`
+        # makes `subscribe` inbound inside an outbound catalog), and the
+        # direction this row is WRITTEN with is the one R8 rules on. The
+        # column below and the dedup key both read `row_direction`; a gate
+        # reading anything else would answer about a different row than
+        # the one being minted.
+        if path is not None and serves_urls(per_run.catalog.protocol, row_direction):
+            path = canonical_http_path(path)
+        # **The query string is not part of the address** (`OI-151`), off HERE: after the
+        # canonicaliser and before the dedup key, which is built from the path and must be
+        # built from the one the row publishes. `fluent` makes the same call at the same
+        # point in its own loop, through the same function — `OI-144`'s lesson about two
+        # engines and one piece of evidence.
+        path, query = query_entries(path)
+        # Checkpoint ruling I1: any DECLARED capture that failed to
+        # resolve drops the *row's* resolution, even when the url itself
+        # read fine — `path` still carries the known template regardless
+        # (it is the url's own answer, untouched by a body/response
+        # capture's own failure), but a resolved row promises every
+        # declared capture was read, not only the url. `path` stays
+        # NULL-safe: this only ever narrows resolution from `resolved`
+        # to `unresolved`, never the other way. A `record_arg` row's own
+        # payload is exactly as "declared" as a `body_arg` row's
+        # (`body_declared` stands in for either), so a linked
+        # constructor whose payload slot could not be read narrows this
+        # row's resolution the same way.
+        captures_read = (
+            (row_verb is not None or matched.verbless)
+            # The descriptors are what these captures PRODUCED, and passing them is
+            # what stops a row claiming a read failure over a column that was read
+            # (`OI-77`, W43's review).
+            and _capture_resolved(matched.body_declared, matched.body_argument, request_shape)
+            and _capture_resolved(
+                matched.method.get("response_arg") is not None,
+                response_argument,
+                response_shape,
+            )
+        )
+        # **THE ROW CARRIES THE ADDRESS'S OWN WORD** (spec 2026-10-18 §5), where it
+        # used to recompute `resolved`/`unresolved` from it. The two agree on both
+        # words the readers answered before, and the pass-through is what lets `url_of`
+        # add a third: `partial`, for an address the walk assembled and read part of —
+        # `{}/services/admin`. `resolved` would promise the whole address and
+        # `unresolved` denies the half that WAS read, which is what made real paths
+        # invisible.
+        #
+        # I1's rule is untouched and is the other half of the condition: every declared
+        # capture must still have read, so `partial` is a statement about the ADDRESS
+        # and never a licence for an unread body.
+        resolution = (
+            url_resolution
+            if captures_read and url_resolution != str(Resolution.UNRESOLVED)
+            else str(Resolution.UNRESOLVED)
+        )
+        if matched.position in per_run.unowned_paths:
+            resolution = weaker(resolution, str(Resolution.PARTIAL))
+        elif matched.position in per_run.branched_paths:
+            resolution = weaker(resolution, str(Resolution.NARROWED))
+        # Only a *whole* resolved wire identity dedups, so an unreadable
+        # verb keeps each row its own for the same reason an unreadable
+        # url does: `NULL = NULL` is unknown in the table this batch is
+        # inserted into, and two calls whose verbs nobody could read are
+        # not known to be the same call. A verbless row dedups on
+        # `(protocol, row_direction, path)` alone — there is no method to
+        # distinguish them by — hence `verb or ""` rather than `verb`:
+        # every shipped HTTP row declares `http_method` or `method_arg`,
+        # so `verbless` is always False and `verb` is never None
+        # wherever this key is built for them, making `verb or ""` equal
+        # to `verb` and this change a no-op for those catalogs; likewise
+        # no shipped row declares its own `direction`, so `row_direction`
+        # is always `catalog.direction` there too.
+        row = {
+            "protocol": per_run.catalog.protocol,
+            "direction": row_direction,
+            "method": row_verb,
+            "path": path,
+            "handler": matched.caller if inbound else None,
+            "caller": None if inbound else matched.caller,
+            "peer": peer,
+            "handler_signature": None,
+            "resolution": resolution,
+            "evidence": "compiler",
+            "catalog_id": per_run.catalog.id,
+            "request_shape": request_shape,
+            "response_shape": response_shape,
+            "consumes": None,
+            "produces": None,
+            "path_kind": None,
+            "method_kind": None,
+        }
+        if path is not None and (matched.verb is not None or matched.verbless):
+            # F5 §6.1 rule 1 (W27 fix): `caller` and `peer` are IN the key. Without
+            # them `seen` spans the whole module, so a second caller reaching one
+            # path was dropped outright — measured on a two-caller probe, two hosts
+            # (`alpha.internal`, `bravo.internal`) and one path derived ONE row with
+            # `bravo` gone: no row, no peer, no gap, no question. That is the RC-5
+            # defect W27 removed from the inbound/outbound merge, in this engine, and
+            # with a worse failure mode — the merge at least carried the caller onto
+            # the surviving row.
+            #
+            # "Collapse only within one caller, where both sides are observable"
+            # (§6.1): one method calling one target twice is still one row, because
+            # the caller and the peer are equal there.
+            key = (
+                per_run.catalog.protocol,
+                row_direction,
+                row_verb or "",
+                path,
+                matched.caller,
+                peer,
+            )
+            if key in per_run.seen:
+                # One identity read on several paths: the strongest word stands. An exact
+                # path proves the value; a path read on routes not told apart (or less)
+                # approximates the same value and adds nothing.
+                kept = per_run.seen[key]
+                if weaker(kept["resolution"], resolution) != resolution:
+                    # The stronger row's CONTENTS, so its word never sits over columns the
+                    # other site left unread; the kept row keeps its place in the output.
+                    kept.clear()
+                    kept.update(row)
+                continue
+        # Below the dedup `continue`: a row the key already saw writes no second copy
+        # of its own query parameters either. **Masked HERE, where the value is read**,
+        # which is `schema.sql`'s invariant and the reason `query_entries` hands back
+        # pairs rather than rows — `?access_token=sk-live-…` is an ordinary way to write
+        # an outbound call, the redactor keys on the parameter's own name, and this table
+        # is exported whole.
+        for name, value in query:
+            per_run.metadata.append(
+                {
+                    "protocol": per_run.catalog.protocol,
+                    "direction": row_direction,
+                    "method": row_verb,
+                    "path": path,
+                    "caller": matched.caller,
+                    "kind": QUERY_KIND,
+                    "name": name,
+                    "value": None if value is None else _REDACTOR.redact_value(name, value),
+                    # An unread value is `unresolved` and not a missing entry: *this call
+                    # sends a `petId` parameter whose value we could not read* is a
+                    # different statement from *it sends none*, which is the distinction
+                    # the trust columns exist for (`fluent.side_rows.metadata_row`).
+                    "resolution": str(
+                        Resolution.UNRESOLVED if value is None else Resolution.RESOLVED
+                    ),
+                    "evidence": "compiler",
+                    # An entry a call SENDS enforces nothing (spec 2026-09-19 §5a), and
+                    # the key is present because a row missing a declared struct key takes
+                    # the per-value retry route the pipeline test forbids.
+                    "requirement": None,
+                }
+            )
+        per_run.rows.append(row)
+        if path is not None and (matched.verb is not None or matched.verbless):
+            per_run.seen[key] = row
