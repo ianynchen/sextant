@@ -39,7 +39,6 @@ TARGET: dict[str, tuple[int, str]] = {
     "src/sextant/ingress/extract/python/imports.py": (678, _NOT_YET),
     "src/sextant/ingress/extract/python/project.py": (578, _NOT_YET),
     "src/sextant/ingress/detect/python.py": (571, _NOT_YET),
-    "src/sextant/application/resolve/engines/combinator/engine.py": (553, _NOT_YET),
     "src/sextant/application/resolve/dispatch_registrations.py": (547, _NOT_YET),
     "src/sextant/application/resolve/path_prefix.py": (538, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
