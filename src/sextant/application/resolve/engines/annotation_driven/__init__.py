@@ -10,13 +10,10 @@ from sextant.application.resolve.engines.annotation_driven.catalog_words import 
 from sextant.application.resolve.engines.annotation_driven.effective_uses import (
     effective_annotation_uses,
 )
-from sextant.application.resolve.engines.annotation_driven.engine import (
-    gaps,
+from sextant.application.resolve.engines.annotation_driven.engine import gaps, insert, run, stage
+from sextant.application.resolve.engines.annotation_driven.registrations import (
     generic_parameter,
-    insert,
     registrations,
-    run,
-    stage,
 )
 
 # The names modules outside this package import (structure refactor, Global Constraints).

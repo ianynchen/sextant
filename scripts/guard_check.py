@@ -8321,7 +8321,7 @@ GUARDS: dict[str, Guard] = {
         "parameter's class hops to it",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find='        use = next((use for use in uses if use["annotation"] in fqns), None)\n',
                 replace="        use = next(iter(uses), None)  # guard disabled\n",
             ),
@@ -8334,7 +8334,7 @@ GUARDS: dict[str, Guard] = {
         "reaches it",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find="            keys = [_payload_type(declaration, catalog)]\n",
                 replace="            keys = [None]  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8347,7 +8347,7 @@ GUARDS: dict[str, Guard] = {
         "nothing, and `classes = {A, B}` loses B",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find='        keys = _named_classes(use["args"], path_from)\n',
                 replace="        keys = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8360,7 +8360,7 @@ GUARDS: dict[str, Guard] = {
         "is a hop to no handler",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find="            parameter = _annotated_parameter(declaration, by_parameter)\n",
                 replace="            parameter = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8373,7 +8373,7 @@ GUARDS: dict[str, Guard] = {
         "asynchronous observers ArC never notifies for it",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find='        if any(use["annotation"] in annotations for use in '
                 'parameter.get("annotations", [])):\n',
                 replace='        if parameter.get("annotations"):  # guard disabled\n',
@@ -8386,7 +8386,7 @@ GUARDS: dict[str, Guard] = {
         "`record(Ledger l, @Observes Placed e)` is an observer of `Ledger`, which nobody fires",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find="                selected.append((declaration, [_parameter_key(parameter, marked)]))\n",
                 replace="                selected.append((declaration, [_erased_type("
                 'declaration["signature"]["parameters"][0])]))  # guard disabled\n',
@@ -8399,7 +8399,7 @@ GUARDS: dict[str, Guard] = {
         "observers would be silently absent",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find="    if not isinstance(declared, list) or not all(\n",
                 replace="    if False and not all(  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8412,7 +8412,7 @@ GUARDS: dict[str, Guard] = {
         "its class is a false hop",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find='        bare_descriptor(str(use["annotation"])) in marked\n',
                 replace="        False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8706,7 +8706,7 @@ GUARDS: dict[str, Guard] = {
         "`@Observes List<String>` is reached by a `List<Integer>`, a false hop",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find='    return bool(declared.get("arguments")) or (\n',
                 replace="    return (  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8720,7 +8720,7 @@ GUARDS: dict[str, Guard] = {
         "receives every event, false hops",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find='    return bool(declared.get("arguments")) or (\n',
                 replace="    return False and (  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8733,7 +8733,7 @@ GUARDS: dict[str, Guard] = {
         "nothing applies",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
                 find="    if fallback is not None and fallback != _PAYLOAD_TYPE:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
