@@ -170,6 +170,7 @@ _EFFECTIVE_ANNOTATIONS = "sextant/application/resolve/effective_annotations.py"
 _EFFECTIVE_CALLS = "sextant/application/resolve/effective_calls.py"
 _CHAIN_TEXT = "sextant/application/resolve/shapes/chain_text.py"
 _SCHEDULED_CHAIN = "sextant/application/resolve/engines/scheduled_chain/engine.py"
+_SCHEDULED_CHAIN_MODEL = "sextant/application/resolve/engines/scheduled_chain/model.py"
 _QUARTZ_CATALOG = "sextant/catalogs/quartz.yml"
 _VERTX_WEBCLIENT_CATALOG = "sextant/catalogs/vertx-webclient.yml"
 _VERTX_WEB_CATALOG = "sextant/catalogs/vertx-web.yml"
@@ -12066,7 +12067,7 @@ GUARDS: dict[str, Guard] = {
         why="a job whose trigger window passes the cap loses its row",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_MODEL,
                 find="_UNREAD_ENDS = (ESCAPES, CYCLE, NON_ENUMERABLE)\n",
                 replace="_UNREAD_ENDS = (ESCAPES, CYCLE)  # guard disabled\n",
             ),
@@ -12130,7 +12131,7 @@ GUARDS: dict[str, Guard] = {
         "loses its root",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_MODEL,
                 find="_UNREAD_ENDS = (ESCAPES, CYCLE, NON_ENUMERABLE)\n",
                 replace="_UNREAD_ENDS = (ESCAPES, NON_ENUMERABLE)  # guard disabled\n",
             ),
