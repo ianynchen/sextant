@@ -18,6 +18,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines.single_call import catalog_words as sc_catalog_words
+from sextant.application.resolve.engines.single_call import destination as sc_destination
 from sextant.application.resolve.engines.single_call import engine as sc_engine
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
@@ -28,6 +29,7 @@ from sextant.application.resolve.shapes.chains import (
     chain_ends,
     configuring_calls,
 )
+from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER
 from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -14798,17 +14800,17 @@ def test_only_an_inexact_answer_an_exact_read_would_resolve_is_joinable():
     def inexact(value, kind=EXPRESSION):
         return Answer(kind=kind, value=value, inexact=True, literal_kind=STRING)
 
-    assert sc_engine._inexact_but_whole(inexact("/guilds/{guild_id}/roles/{role_id}"), read)
-    assert sc_engine._inexact_but_whole(inexact("/x", LITERAL), read)
+    assert sc_destination._inexact_but_whole(inexact("/guilds/{guild_id}/roles/{role_id}"), read)
+    assert sc_destination._inexact_but_whole(inexact("/x", LITERAL), read)
     for refused in ("{}/users", "http://{}/x", "http://{host}:8080/x", "<host>/users"):
-        assert not sc_engine._inexact_but_whole(inexact(refused), read), refused
-    assert not sc_engine._inexact_but_whole(Answer(kind=EXPRESSION, value="/u/{id}"), read)
-    assert not sc_engine._inexact_but_whole(None, read)
+        assert not sc_destination._inexact_but_whole(inexact(refused), read), refused
+    assert not sc_destination._inexact_but_whole(Answer(kind=EXPRESSION, value="/u/{id}"), read)
+    assert not sc_destination._inexact_but_whole(None, read)
 
 
 def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):
     monkeypatch.setattr(
-        sc_engine,
+        sc_destination,
         "against_client_base",
         lambda workspace, values, client, declared, path, *rest: (
             "http://api.x/v1" + path,
@@ -14816,31 +14818,33 @@ def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):
         ),
     )
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
-    declared = {"client_arg": sc_engine.CLIENT_IS_RECEIVER}
+    declared = {"client_arg": CLIENT_IS_RECEIVER}
     destination = (None, "/u/{id}", "partial")
-    assert sc_engine._sent_to(destination, site, {}, declared, None, None, True) == (
+    assert sc_destination._sent_to(destination, site, {}, declared, None, None, True) == (
         "api.x",
         "/v1/u/{id}",
         "partial",
     )
-    assert sc_engine._sent_to(destination, site, {}, declared, None, None, False) == destination
+    assert (
+        sc_destination._sent_to(destination, site, {}, declared, None, None, False) == destination
+    )
 
 
 def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_partial(monkeypatch):
     monkeypatch.setattr(
-        sc_engine, "against_client_base", lambda *args: ("http://d.example/x", "resolved")
+        sc_destination, "against_client_base", lambda *args: ("http://d.example/x", "resolved")
     )
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
-    declared = {"client_arg": sc_engine.CLIENT_IS_RECEIVER}
+    declared = {"client_arg": CLIENT_IS_RECEIVER}
     relative = (None, "/x", "partial")
-    assert sc_engine._sent_to(relative, site, {}, declared, None, None, True) == (
+    assert sc_destination._sent_to(relative, site, {}, declared, None, None, True) == (
         "d.example",
         "/x",
         "partial",
     )
     # Not inexact: a partial address is never joined; an exact one is, at resolved.
-    assert sc_engine._sent_to(relative, site, {}, declared, None, None) == relative
-    assert sc_engine._sent_to((None, "/x", "resolved"), site, {}, declared, None, None) == (
+    assert sc_destination._sent_to(relative, site, {}, declared, None, None) == relative
+    assert sc_destination._sent_to((None, "/x", "resolved"), site, {}, declared, None, None) == (
         "d.example",
         "/x",
         "resolved",

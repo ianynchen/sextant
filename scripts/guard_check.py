@@ -3116,7 +3116,7 @@ GUARDS: dict[str, Guard] = {
         "reads `resolved`, and without this each verb's row would claim to be THE call",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/destination.py",
                 find="    if narrowed and resolution == str(Resolution.RESOLVED):\n        return peer, path, str(Resolution.NARROWED)\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        return peer, path, str(Resolution.NARROWED)\n",
             ),
@@ -10531,7 +10531,7 @@ GUARDS: dict[str, Guard] = {
         "naming no service, for a call whose service the code states",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/destination.py",
                 find="    address, resolution = against_client_base(\n"
                 "        workspace, values, client, declared, path, method.get(_REQUEST_URL), "
                 "path_only\n",
@@ -10571,7 +10571,7 @@ GUARDS: dict[str, Guard] = {
         "Ktor sends elsewhere",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/destination.py",
                 find="        if any(_given(_arg_at(arguments, position)) for position in "
                 "method[_ADDRESS_PARTS]):\n"
                 "            return None, path, str(Resolution.UNRESOLVED)\n",
@@ -10588,7 +10588,7 @@ GUARDS: dict[str, Guard] = {
         "address, the row publishes `e.example.com` `/s`, a service the call never reaches",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/destination.py",
                 find="    path_only = _ADDRESS_PARTS in method\n",
                 replace="    path_only = False  # guard disabled by scripts/guard_check.py\n",
             ),
