@@ -178,6 +178,21 @@ def _derive_captured(
     columns = _read_columns(end, captures, context, direction, answering, last_handler, reads_link)
     if columns is None:
         return
+    _derive_rows(captures, context, direction, answering, last_handler, read, source, columns)
+
+
+def _derive_rows(
+    captures: dict[str, Any],
+    context: "_DeriveContext",
+    direction: str,
+    answering: "_Judged | None",
+    last_handler: str | None,
+    read: str | None,
+    source: str | None,
+    columns: _ChainColumns,
+) -> None:
+    """The rows of one reading of the chain: one per verb, destination and prefix that the
+    framework serves."""
     # OI-368: where the calls making the row run, per prefix (the includes and mounts it is
     # served through), read once per prefix.
     existing: dict[tuple[int, Any], Existence | None] = {}
@@ -249,86 +264,124 @@ def _derive_captured(
         if served is None:
             continue
         path, query, url_resolution = served
-        parts = _row_parts(
-            columns,
+        _derive_row(
             captures,
             context,
             direction,
             answering,
+            last_handler,
+            read,
+            source,
+            columns,
             verb,
+            peer,
             path,
             url_resolution,
             query,
             prefix,
-        )
-        if parts is None:
-            continue
-        row_request_shape, recipes, resolution, read_resolution, ranked, entries = parts
-        merged, kept = _kept_row(
-            context,
-            direction,
-            columns,
-            verb,
-            path,
-            peer,
             path_kind,
-            row_request_shape,
-            entries,
-            recipes,
-            resolution,
             alternatives,
-            ranked,
-            source,
-            read,
         )
-        if merged:
-            continue
-        metadata: list[dict[str, Any]] = [] if ranked else context.metadata
-        # Below the dedup `continue` on purpose: a row the key already saw writes no second
-        # copy of its own metadata either.
-        metadata.extend(entries)
-        if not _write_edges(
-            context, direction, columns, last_handler, read, source, path, resolution
-        ):
-            continue
-        row = {
-            "protocol": context.catalog.protocol,
-            "direction": direction,
-            # Not `str(verb)`: a verbless chain's `verb` is genuinely None
-            # (no root ever declared `http_method`), and `str(None)` would
-            # write the literal text "None" into a column NULL is supposed
-            # to mean "no verb" — single_call's own `method: verb` (never
-            # stringified) is the same answer for the same reason.
-            "method": verb,
-            "path": path,
-            "handler": columns.handler,
-            "caller": context.caller,
-            "peer": peer,
-            "handler_signature": None,
-            "resolution": resolution,
-            "evidence": "compiler",
-            "catalog_id": context.catalog.id,
-            "request_shape": row_request_shape,
-            "response_shape": columns.response_shape,
-            "consumes": columns.consumes,
-            "produces": columns.produces,
-            "path_kind": path_kind if path is not None else None,
-            "method_kind": columns.method_kind,
-        }
-        _file_unread_columns(context, direction, columns, verb, path, row)
-        _write_variants(
-            captures,
-            context,
-            answering,
-            columns,
-            row,
-            read_resolution,
-            ranked,
-            metadata,
-            prefix,
-            alternatives,
-            kept,
-        )
+
+
+def _derive_row(
+    captures: dict[str, Any],
+    context: "_DeriveContext",
+    direction: str,
+    answering: "_Judged",
+    last_handler: str | None,
+    read: str | None,
+    source: str | None,
+    columns: _ChainColumns,
+    verb: str | None,
+    peer: str | None,
+    path: str | None,
+    url_resolution: str,
+    query: tuple[tuple[str, str | None], ...],
+    prefix: Prefix,
+    path_kind: str | None,
+    alternatives: Existence | None,
+) -> None:
+    """One row of the chain, on the path the framework serves it at: merged into an earlier row
+    of its identity, or written with its edges and its metadata."""
+    parts = _row_parts(
+        columns,
+        captures,
+        context,
+        direction,
+        answering,
+        verb,
+        path,
+        url_resolution,
+        query,
+        prefix,
+    )
+    if parts is None:
+        return
+    row_request_shape, recipes, resolution, read_resolution, ranked, entries = parts
+    merged, kept = _kept_row(
+        context,
+        direction,
+        columns,
+        verb,
+        path,
+        peer,
+        path_kind,
+        row_request_shape,
+        entries,
+        recipes,
+        resolution,
+        alternatives,
+        ranked,
+        source,
+        read,
+    )
+    if merged:
+        return
+    metadata: list[dict[str, Any]] = [] if ranked else context.metadata
+    # Below the dedup `continue` on purpose: a row the key already saw writes no second
+    # copy of its own metadata either.
+    metadata.extend(entries)
+    if not _write_edges(context, direction, columns, last_handler, read, source, path, resolution):
+        return
+    row = {
+        "protocol": context.catalog.protocol,
+        "direction": direction,
+        # Not `str(verb)`: a verbless chain's `verb` is genuinely None
+        # (no root ever declared `http_method`), and `str(None)` would
+        # write the literal text "None" into a column NULL is supposed
+        # to mean "no verb" — single_call's own `method: verb` (never
+        # stringified) is the same answer for the same reason.
+        "method": verb,
+        "path": path,
+        "handler": columns.handler,
+        "caller": context.caller,
+        "peer": peer,
+        "handler_signature": None,
+        "resolution": resolution,
+        "evidence": "compiler",
+        "catalog_id": context.catalog.id,
+        "request_shape": row_request_shape,
+        "response_shape": columns.response_shape,
+        "consumes": columns.consumes,
+        "produces": columns.produces,
+        "path_kind": path_kind if path is not None else None,
+        "method_kind": columns.method_kind,
+    }
+    _file_unread_columns(context, direction, columns, verb, path, row)
+    _write_variants(
+        captures,
+        context,
+        answering,
+        columns,
+        row,
+        read_resolution,
+        ranked,
+        metadata,
+        prefix,
+        alternatives,
+        kept,
+    )
 
 
 def _write_edges(
