@@ -575,7 +575,7 @@ def test_a_beam_read_writing_neither_topic_nor_subscription_is_one_unresolved_ro
 
 
 def test_a_list_reference_with_no_written_slot_has_no_slot():
-    from sextant.application.resolve.engines.single_call import _written_slot
+    from sextant.application.resolve.engines.single_call.engine import _written_slot
 
     site = {"arguments": [{"keyword": "x"}]}
     assert (

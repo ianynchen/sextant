@@ -226,7 +226,7 @@ def test_the_engines_conformance_rule_and_this_tests_agree():
     """Two readings of one rule drift (§0a), so this asserts they have not. If
     `single_call._conforms` is changed and this is not, the disagreement fails here rather
     than becoming a gate that passes while the engine refuses."""
-    from sextant.application.resolve.engines.single_call import _conforms as engine_conforms
+    from sextant.application.resolve.engines.single_call.engine import _conforms as engine_conforms
     from sextant.application.resolve.shapes.rooting import _catalog_symbol
 
     table = YamlCatalogSource(CATALOGS).type_model()

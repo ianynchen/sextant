@@ -140,7 +140,7 @@ class Guard:
     edits: tuple[Edit, ...]
 
 
-_SINGLE_CALL = "sextant/application/resolve/engines/single_call.py"
+_SINGLE_CALL = "sextant/application/resolve/engines/single_call/engine.py"
 _SUPERTYPE_DISPATCH = "sextant/application/resolve/engines/supertype_dispatch.py"
 _FLUENT = "sextant/application/resolve/engines/fluent/engine.py"
 _BEANS = "sextant/application/resolve/beans.py"
@@ -3154,7 +3154,7 @@ GUARDS: dict[str, Guard] = {
         "the wrapper's own `post()`/`put()`/`delete()` handed in on that very path",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/single_call.py",
+                path="sextant/application/resolve/engines/single_call/engine.py",
                 find="                            else _verb_from_answer(\n"
                 "                                binding.slots.get(verb_slot), method.get(_METHOD_CASE)\n"
                 "                            ),\n",
