@@ -49,7 +49,7 @@ def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
             chain_composers[(_catalog_symbol(rule["owner"]), rule["method"])] = role
     # Parsed once, as every other call-site engine does, for the same reason:
     # `call_sites` hands back `arguments` decoded (`_DECODED_COLUMNS`), and every
-    # fold below reads that list.
+    # fold (`routes.py`, `constraints.py`) reads that list.
     call_sites: list[dict[str, Any]] = effective_call_sites(workspace)
     by_caller: dict[str, list[dict[str, Any]]] = {}
     for site in call_sites:

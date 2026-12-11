@@ -480,7 +480,7 @@ blockers — each is either honest engine output or a shape real code rarely wri
   from the root scan, whole — so the same method reached a second way, as an independent
   root, is skipped too, and is folded under the prefix only.
 - A mixed-form builder (some statements, some chained) whose shared route is itself
-  unresolved yields that one unresolved row twice: `_merged`'s identity dedup removes a
+  unresolved yields that one unresolved row twice: `merged_route`'s identity dedup removes a
   resolved route that both a statement and `build()` reach (spec §4, "identity dedup removes
   the routes both reach"), but an identity-unknown row carries no identity to dedup on.
 
@@ -723,7 +723,7 @@ none of them Critical or Major and none carrying a register severity:**
   original "declared-origin chain" log item to "any static head."
 - `origin-declared-chain-in-body` — a declared-origin chain written and discarded inside an
   `origin_param` body (`route().GET("/a", h).build();` as a statement whose result is
-  never returned or stored) reads clean under `_head_on_the_origin`, because `route()` is
+  never returned or stored) reads clean under `head_on_the_origin`, because `route()` is
   itself a static origin, and derives under the prefix even though nothing ever registers
   it. A discarded builder call registers nothing at runtime, so no real input produces it
   either (Task 4).

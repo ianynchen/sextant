@@ -2736,7 +2736,7 @@ declared media is READ, and was invisible for two phases** — `accept(...)`/`co
 for ... a later extractor candidate, not a gap in the engine". It was corrected once at extractor
 capability 9.15, which teaches `MethodFlow.argumentJson` that construction and puts the constants
 in the slot's own `elements`, and it is closed by 2O Task 13, which teaches
-`combinator._media_constraints` to read them.* Live: `GET /fn/orders` and `GET /kt/rich` carry
+`combinator.constraints._media_constraints` to read them.* Live: `GET /fn/orders` and `GET /kt/rich` carry
 `produces`, `POST /fn/orders` carries `consumes`, all `application/json`. **What remains is
 narrower and stated where it lives** — `media_values` translates only the members a catalog
 declares, and `spring-webflux-router.yml` declares `APPLICATION_JSON` alone, so a route declaring

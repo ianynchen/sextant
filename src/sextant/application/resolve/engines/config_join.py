@@ -1156,7 +1156,7 @@ def _derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
         for pattern in patterns:
             path = None if pattern is None else _addressed(pattern, catalog.protocol, inbound)
             # **A route that declared no verb is one row per method the catalog says it
-            # serves** (`matches.all_methods`), which is `combinator._fanned`'s rule
+            # serves** (`matches.all_methods`), which is `combinator.engine._fanned`'s rule
             # applied to the config form of the same declaration — the two spellings of a
             # gateway route must not read differently. A catalog declaring no
             # `all_methods` keeps the single `method` NULL row it always had, so nothing
@@ -1221,7 +1221,7 @@ def _mint(
     requirements: list[tuple[str, str, str | None]],
 ) -> None:
     """Adds one row, or folds it into the row of the same identity: the requirements
-    the two have in common, in the kept row's order (`combinator._shared`'s rule —
+    the two have in common, in the kept row's order (`combinator.engine._shared`'s rule —
     only a demand every alternative makes is one the framework enforces at that
     address), and `unresolved` if either is. A row with no address never collapses
     (SQL's `NULL = NULL` is unknown, and each is its own unread declaration) and

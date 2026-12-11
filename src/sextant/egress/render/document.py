@@ -1509,7 +1509,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "routing_depth":
         # Spec 2026-09-19 §4a (A2): a routing body's helper chain the combinator engine
         # stopped following at its depth bound, filed by
-        # `resolve/engines/combinator.py::_routing_depth_rows` and verified against that
+        # `resolve/engines/combinator/routes.py::routing_depth_rows` and verified against that
         # writer's own `candidates` line — one row per run, one candidate per chain, the
         # bound carried on the candidate so this arm states what the engine did rather
         # than repeating its constant. The sentence names the entry's caller because

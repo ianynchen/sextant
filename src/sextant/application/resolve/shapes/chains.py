@@ -350,7 +350,7 @@ def chain_ends(
     for caller_symbol, caller_sites in by_caller.items():
         by_bare_caller[bare_descriptor(caller_symbol)] = caller_sites
     # The method symbols a `handler` capture joins a lambda's bare body name to
-    # (spec 2026-09-21 §3c) — `combinator`'s own `_handler_of` join, keyed the
+    # (spec 2026-09-21 §3c) — `combinator`'s own `handler_of` join, keyed the
     # same way for the same reason (a call argument never repeats the module
     # coordinates a symbol fact carries). Read only where a catalog declares
     # the capture: every shipped request catalog declares none, and a read

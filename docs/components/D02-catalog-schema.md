@@ -3824,7 +3824,7 @@ framework:**
   (the vararg factory `accept(MediaType…): RequestPredicate`, CP-29 row 10): a verb rule on a
   name a `media` rule also reads MUST declare an `arity`, else the media rule is unreachable;
   `fills` without `media_arg` (or the reverse) on a verb is refused; and a call on such a name
-  that no verb overload accepts falls to the media rule (`_falls_to_media`), so the arity-1
+  that no verb overload accepts falls to the media rule (`falls_to_media`), so the arity-1
   vararg still fills `produces` beside its arity-2 twin. `_carries_a_handler`'s unresolved row
   stays for a media name WITHOUT a verb rule.
 - **A verb-less terminal and `all_methods`** (spec 2026-09-19 §4c). A `terminal: true` verb
@@ -7419,7 +7419,7 @@ matches:
   - `value_arg` — a constant the value must equal, by identity (`key_value`);
   - `predicate_arg` — a predicate the registration also tests: it never shadows a later
     one. With no class and no value (`onCommand(Predicate, h)`) it tests every value;
-  - `handler_arg` — the handler, a method reference or lambda (`combinator._handler_of`);
+  - `handler_arg` — the handler, a method reference or lambda (`combinator.routes.handler_of`);
   - `returns_value` — the handler's return is a value handed to its own receiver
     (`delivers`): `resolve/dispatch_hops.py` continues the hop from each class it returns.
 - **A `fluent` catalog carrying `dispatch_registrations`** describes registrations: its chain

@@ -386,7 +386,7 @@ def test_both_router_catalogs_declare_every_router_dsl_verb_overload():
     so four of the five were read through the wrong positions — or, on the reactive
     side, no rule at all. Every measured overload must now have a rule whose
     `arity` and `arg_types` accept it and no other: the erased descriptor the probe
-    prints is exactly what the engine's `_matching_rule` compares against."""
+    prints is exactly what the engine's `matching_rule` compares against."""
     for question, catalog_id, owner in (
         (
             "13",

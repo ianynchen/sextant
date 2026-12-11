@@ -209,7 +209,7 @@ def test_the_stash_is_joined_to_its_row_and_carries_the_rows_final_protocol(tmp_
 
 def test_a_stashed_value_whose_name_could_not_be_read_is_masked_whole(tmp_path: Path):
     """The combinator reads both literals off a CALL ARGUMENT and writes `name` NULL where
-    the name was not one (`combinator._Requirement`). An unread name is an unanswerable
+    the name was not one (`combinator.model.Requirement`). An unread name is an unanswerable
     question — `redact_value("", literal)` answers it *not a secret*, which is the one
     direction this must not guess in — so the value is masked whole, `engines/fluent/side_rows.py`'s
     rule verbatim and for its own reason. A header assembled from a constant field beside
@@ -1255,7 +1255,7 @@ def test_an_owner_read_is_a_row_with_null_requirement_at_its_arity_alone(tmp_pat
 def test_a_via_read_is_told_apart_by_the_getter_that_produced_its_receiver(tmp_path: Path):
     """CP-24 row 6: three containers end in one `get(String)`, so the read's own owner and
     name say nothing about WHICH value it reads; the receiver's PRODUCING call does —
-    one `_producing_site` step, the `via` pair. `getQuery()` → `get("q")` is a query
+    one `producing_site` step, the `via` pair. `getQuery()` → `get("q")` is a query
     row. `get` on a receiver produced by a getter no entry names (`getOther`), on a
     receiver produced by nothing in the body (a parameter), or on a value id no site
     produced: no row — a `via` read that cannot name its container is not guessed."""
