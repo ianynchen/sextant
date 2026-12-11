@@ -30,7 +30,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/api.py::system_analyze": 128,
     "src/sextant/application/resolve/shapes/mounts.py::MountReader._list_tree": 127,
     "src/sextant/application/resolve/values/producers.py::Producers._produced": 126,
-    "src/sextant/application/resolve/engines/annotation_driven/engine.py::_validate_naming": 123,
+    "src/sextant/application/resolve/engines/annotation_driven/catalog_words.py::_validate_naming": 123,
     "src/sextant/application/resolve/engines/fluent/routers.py::mounts_of": 123,
     "src/sextant/application/stitch/links.py::_one": 118,
     "src/sextant/application/resolve/engines/interface_implementation.py::run": 112,

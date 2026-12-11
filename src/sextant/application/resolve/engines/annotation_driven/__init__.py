@@ -6,12 +6,12 @@ from `matches` and carried, unmodified, through to the derivation as bound
 parameters. No framework name appears in this module's code.
 """
 
+from sextant.application.resolve.engines.annotation_driven.catalog_words import metadata_from
 from sextant.application.resolve.engines.annotation_driven.engine import (
     effective_annotation_uses,
     gaps,
     generic_parameter,
     insert,
-    metadata_from,
     registrations,
     run,
     stage,
