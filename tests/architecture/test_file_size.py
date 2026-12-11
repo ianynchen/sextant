@@ -24,7 +24,6 @@ HARD: dict[str, int] = {
     "src/sextant/application/resolve/shapes/mounts.py": 1459,
     "src/sextant/api.py": 1294,
     "src/sextant/application/resolve/engines/scheduled_chain.py": 1267,
-    "src/sextant/application/resolve/engines/single_call/engine.py": 884,
     "src/sextant/application/resolve/bean_conditions.py": 1141,
     "src/sextant/application/resolve/request_requirements.py": 1110,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
@@ -38,6 +37,7 @@ HARD: dict[str, int] = {
 TARGET: dict[str, tuple[int, str]] = {
     "src/sextant/application/resolve/shapes/expansion.py": (771, _NOT_YET),
     "src/sextant/application/resolve/shapes/model_fields.py": (717, _NOT_YET),
+    "src/sextant/application/resolve/engines/single_call/engine.py": (700, _NOT_YET),
     "src/sextant/ingress/extract/python/imports.py": (678, _NOT_YET),
     "src/sextant/ingress/extract/python/project.py": (578, _NOT_YET),
     "src/sextant/ingress/detect/python.py": (571, _NOT_YET),

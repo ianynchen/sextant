@@ -5078,7 +5078,7 @@ GUARDS: dict[str, Guard] = {
         "endpoints this module never speaks to",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/arguments.py",
                 find='        if (step := steps.get(str(site["name"]))) is not None',
                 replace='        if (step := steps.get(str(site["name"]), next(iter(steps.values()))))'
                 " is not None  # guard disabled",
@@ -5096,7 +5096,7 @@ GUARDS: dict[str, Guard] = {
         "the call is made ON is one of them",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/arguments.py",
                 find='        and str(site["owner"]) in step["owners"]',
                 replace="        and True  # guard disabled by scripts/guard_check.py",
             ),
