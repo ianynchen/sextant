@@ -419,7 +419,7 @@ def _media_siblings(catalog: Catalog) -> frozenset[str]:
     the method-level media declaration evidence 3 yields to. Empty for a
     catalog that declares none (every non-JAX-RS-shaped one), which leaves
     evidence 3 reading presence alone, as before. Read here rather than
-    validated: `annotation_driven._sibling_sources` already refused a
+    validated: `annotation_driven.catalog_words.sibling_sources` already refused a
     malformed list at load."""
     mapping = catalog.matches.get("mapping") or {}
     return frozenset(

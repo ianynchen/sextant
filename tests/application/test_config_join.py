@@ -2203,7 +2203,7 @@ def test_a_channel_whose_declared_key_nobody_answered_names_the_key_it_read(
     workspace = _workspace(
         tmp_path,
         [_handler("handle"), _annotated({"inputChannel": "ordersIn"})],
-        # Two environments disagreeing is one of the four ways `_agreed`
+        # Two environments disagreeing is one of the four ways `agreed_value_of`
         # answers None, and the honest one to prove here: both values stay in
         # `resolved_config`, and neither becomes an address.
         [
@@ -3328,7 +3328,7 @@ def test_two_items_on_one_address_intersect_their_requirements(tmp_path: Path):
 def test_a_key_resolved_in_no_environment_renders_unresolved_and_drops_nothing_else(
     tmp_path: Path,
 ):
-    """Fix round 1: `_agreed`'s one None covered both "environments disagree" and
+    """Fix round 1: `agreed_value_of`'s one None covered both "environments disagree" and
     "declared but unresolved everywhere", and the second is not divergence — `uri:
     ${ORDERS_URL}` with no environment answering is one route whose target nobody
     could read. So: the item's OTHER rows are minted, the unread field renders
@@ -3468,7 +3468,7 @@ def test_a_route_with_no_path_predicate_serves_every_path(tmp_path: Path):
 
 def test_an_item_that_differs_between_environments_is_one_question_and_no_row(tmp_path: Path):
     """The existing `config_join` rule applied per item: every key the item is read
-    from passes through `_agreed`, and one that environments answer differently — or
+    from passes through `agreed_value_of`, and one that environments answer differently — or
     that only one environment declares, since `resolved_config` carries an `external`
     row for the other — is not one route. No row for that item (the other item is
     untouched), and one `environment_divergence` question from `gaps`, keyed on the

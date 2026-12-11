@@ -2622,7 +2622,7 @@ def test_all_strings_derives_one_row_per_element_of_a_linked_list_of_call(tmp_pa
     overload (checkpoint ruling), so both elements are their own positional
     string literals — `linked_channels` reads each as its own tuple, and the
     engine derives ONE ROW PER TUPLE (the same multi-topic precedent
-    `annotation_driven._derive_replies` keeps for a listener's declared
+    `annotation_driven.engine._derive_replies` keeps for a listener's declared
     reply destinations)."""
     caller = "com/acme/orders/messaging/raw/RawKafkaConsumers#subscribeToTopics()."
     facts = [
@@ -3019,7 +3019,7 @@ def test_a_paired_destination_declared_in_a_shape_that_cannot_be_honoured_is_ref
 ):
     """Every check here catches a file that would derive a quietly WRONG
     destination rather than fail — the `_validate_methods` discipline, and the
-    same stakes `annotation_driven.py::_validate_naming` names. A separator
+    same stakes `annotation_driven/catalog_words.py::validate_naming` names. A separator
     declared with no paired row is the mirror case: the author believed they
     had asked for a composite identity and would silently get half of one."""
     catalog = _paired_catalog({**_PAIRED_MATCHES, **matches_edit}, "invented-paired-broken")

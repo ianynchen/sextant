@@ -376,7 +376,7 @@ def _derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
     rules = _rules_of(catalog)
     enums = _enum_symbols(workspace)
     # `_payload_descriptor` requires an accumulator and this one is
-    # DISCARDED, the `annotation_driven._derive_replies` precedent: what
+    # DISCARDED, the `annotation_driven.engine._derive_replies` precedent: what
     # carries these payloads into shape expansion is the `request_shape`
     # column itself, which `shapes/contracts.py` reads back through
     # `_shape_roots_of` for every row whose `handler_signature` is NULL.

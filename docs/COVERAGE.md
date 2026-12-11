@@ -3525,7 +3525,7 @@ disappeared exactly where the tool knew MORE about the endpoint.
 **The `@GrpcService` corroboration ships too** (`src/sextant/catalogs/grpc-spring.yml`,
 carrying both the Spring gRPC and the net.devh spellings). It rides `annotation_driven` on a
 new `corroborates` block and a new `gaps` entry point
-(`src/sextant/application/resolve/engines/annotation_driven.py`, wired through
+(`src/sextant/application/resolve/engines/annotation_driven/corroboration.py`, wired through
 `src/sextant/application/resolve/service_identity.py` beside the other two): it derives **no
 endpoint rows at all** — the annotation carries no service name and cannot mint an identity —
 and instead files a `service_identity` open question for any class it flags that no gRPC

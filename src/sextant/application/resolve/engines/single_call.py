@@ -1015,7 +1015,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             )
         response_shape = argument_descriptor(response_argument, facts, carrier_rules)
         # One row per destination tuple (the same multi-topic precedent
-        # `annotation_driven._derive_replies` already keeps for a listener's
+        # `annotation_driven.engine._derive_replies` already keeps for a listener's
         # declared reply destinations) — every row shares the same verb/body
         # /response captures; only the destination itself varies.
         minted = (
@@ -1906,7 +1906,7 @@ def _address_separator(
 ) -> str | None:
     """The character joining the two halves of a PAIRED destination, checked
     against the rows that need it — the `_validate_methods` discipline, and
-    the same stakes `annotation_driven.py::_validate_naming` names for
+    the same stakes `annotation_driven/catalog_words.py::validate_naming` names for
     `path_separator`.
 
     Declared with no row naming `address_arg_2` is a key this catalog never
@@ -1976,8 +1976,8 @@ def _paired_destination(
 
 def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
     """Refuses a form 1 rule whose shape the resolution cannot honour — the
-    `_validate_methods` discipline, and the same stakes `annotation_driven.py::
-    _validate_naming` names: every check here catches a file that would derive
+    `_validate_methods` discipline, and the same stakes `annotation_driven/
+    catalog_words.py::validate_naming` names: every check here catches a file that would derive
     a quietly WRONG identity rather than fail, and a wrong one is published at
     `resolved`/`compiler` where nothing downstream can tell it from an
     observation.

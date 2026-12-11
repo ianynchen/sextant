@@ -1405,7 +1405,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
         )
     if question == "service_identity":
         # All three writers (`resolve/engines/supertype_derived/`,
-        # `injected_client.py`, `annotation_driven.py`'s `gaps`) file the same
+        # `injected_client.py`, `annotation_driven/corroboration.py`'s `gaps`) file the same
         # two keys — the flagged class and why its identity did not resolve —
         # verified against each engine's own `candidates` line rather than
         # trusting `open_questions.py`'s comment (2O design §1b).
@@ -1471,7 +1471,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "handler_protocol":
         # F2 §3.6: the class, the annotation two frameworks share, and the wire
         # ONE of them would publish it on — filed by
-        # `resolve/engines/annotation_driven.py`'s `gaps` where the build settles
+        # `resolve/engines/annotation_driven/corroboration.py`'s `gaps` where the build settles
         # neither library. Verified against that writer's own `candidates` line.
         #
         # The protocol is what makes a candidate answerable (§3.6 review, finding

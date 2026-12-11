@@ -20,13 +20,13 @@ implements the common case (same-name attributes, one level or several) not
 `@AliasFor(annotation=...)` re-targeting are out of scope (COVERAGE, Task
 10).
 
-**Home, per spec §3**: deliberately NOT `annotation_driven.py`, which the 2D
+**Home, per spec §3**: deliberately NOT `annotation_driven/`, which the 2D
 architecture review rated deteriorating for absorbing exactly this kind of
 growth. `annotation_driven.run` queries the facts, calls the pure function
 here, and binds the result as one derivation parameter — this module never
 touches a workspace.
 
-**Scope note**: `annotation_driven._derive_replies`'s own `annotations_of`
+**Scope note**: `annotation_driven.engine._derive_replies`'s own `annotations_of`
 lookup (a listener's `@SendTo`-like reply annotation) does not run through
 this widened set — a composed REPLY annotation is out of 2E's fixture scope.
 Left alone; a future phase widens that lookup the same way this one widens

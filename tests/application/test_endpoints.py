@@ -5513,7 +5513,7 @@ def test_a_type_level_mapping_annotation_mints_no_endpoint_of_its_own(tmp_path):
 
 
 # --- 2H Task 5 review, fix round 1: `spring-stomp.yml`'s `reply` block is
-# @SendTo-only — `annotation_driven.py::_derive_replies` reads a single
+# @SendTo-only — `annotation_driven/engine.py::_derive_replies` reads a single
 # `reply.annotation` fqn (D02 §2's block, never a list), the same forced
 # single-valued constraint the catalog's own `prefix_annotation` runs into
 # for jakarta/javax. `@SendToUser` is a DIFFERENT annotation
@@ -8294,7 +8294,7 @@ def test_two_controllers_implementing_one_exchange_interface_derive_one_row(tmp_
     """`G-110` (W54). `COVERAGE.md` states this boundary as *"one row, handled by
     the lexicographically first implementer — a deterministic tie-break (NFR-1)
     for an application the framework itself will not run"*, and nothing tested
-    it. The tie-break is ACTIVE: `resolve/engines/annotation_driven.py` sorts
+    it. The tie-break is ACTIVE: `resolve/engines/annotation_driven/direction.py` sorts
     `implementations` by symbol and `setdefault`s the handler, so the first
     implementer in symbol order wins.
 

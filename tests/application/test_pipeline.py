@@ -1697,7 +1697,7 @@ def test_a_stomp_handlers_sendto_reply_derives_a_resolved_outbound_row(
     block, spring-kafka.yml's own precedent, now pointed at a second
     protocol with zero engine change (the checkpoint's own ruling). The
     reply's payload is `place`'s own return type (`OrderView`), carried as
-    the reply row's `request_shape` exactly as `annotation_driven.py::
+    the reply row's `request_shape` exactly as `annotation_driven/engine.py::
     _reply_row` documents — a reply has no `response_shape` of its own."""
     _, report = resolved_fixture
     reply = _websocket_row(report, "outbound", "/topic/order-placed")
