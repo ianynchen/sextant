@@ -319,6 +319,18 @@ uses). Layers, inner first:
 Each step also runs `scripts/guard_check.py` for the guards it moved (the anchor test
 covers presence; the harness covers that each named test still fails when disabled).
 
+### A9. As built (2026-12-10)
+
+- The package has 24 modules with `__init__.py`, not 20. Task 4B added `columns.py`
+  (8b), `served_paths.py` (8c), `row_parts.py` and `identities.py` (the rest of
+  `_derive_captured`).
+- 8c's served path went to `served_paths.py`, not into `rows.py`: with it, `rows.py`
+  would have been 547 code lines, over the 500 target, and the ratchet does not let a
+  file come back over 500.
+- Step 9 renamed 94 names (fluent 88, supertype_derived 6). 17 of them take another
+  public name (for example `_mounts` -> `mounts_of`), because the bare name is a local
+  in a module that imports them (task 4C report).
+
 ---
 
 ## B. `application/resolve/engines/supertype_derived.py`
