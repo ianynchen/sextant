@@ -4,12 +4,12 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.agreed_config import agreed_value_of
-from sextant.application.resolve.engines.config_join.words import _BINDING
+from sextant.application.resolve.engines.config_join.words import BINDING
 from sextant.domain.closed_sets import Direction
 from sextant.domain.paths import canonical_http_path, serves_urls
 
 
-def _protocol_of(
+def protocol_of(
     config: dict[str, dict[str, str | None]],
     address: dict[str, Any],
     name: str,
@@ -45,7 +45,7 @@ def _protocol_of(
     template = address.get("binder_key")
     configured = None
     if template is not None:
-        configured = agreed_value_of(config, str(template).replace(_BINDING, name))
+        configured = agreed_value_of(config, str(template).replace(BINDING, name))
     if configured is None and address.get("default_binder_key") is not None:
         configured = agreed_value_of(config, str(address["default_binder_key"]))
     if configured is None:
@@ -54,7 +54,7 @@ def _protocol_of(
     return None if mapped is None else str(mapped)
 
 
-def _addressed(raw: str, protocol: str, direction: str) -> str:
+def addressed(raw: str, protocol: str, direction: str) -> str:
     """A resolved destination as the identity the row publishes — the §8 path
     seam, asked of THIS ROW's own protocol and direction.
 
@@ -63,8 +63,8 @@ def _addressed(raw: str, protocol: str, direction: str) -> str:
     while its seam asked `catalog.direction`, so the gate answered about a
     different row from the one being minted. Both halves of this style's
     identity are per-row too — `direction` comes from the suffix rule or the
-    channel rule (`_rule_bindings`, `_channels`), `protocol` from the
-    binder configuration (`_protocol_of`) — so `catalog.protocol` and
+    channel rule (`_rule_bindings`, `channels`), `protocol` from the
+    binder configuration (`protocol_of`) — so `catalog.protocol` and
     `catalog.direction` are each merely the DEFAULT one of them may fall back
     to, and neither is what this gate is about.
 
@@ -78,7 +78,7 @@ def _addressed(raw: str, protocol: str, direction: str) -> str:
     return canonical_http_path(raw) if serves_urls(protocol, direction) else raw
 
 
-def _row(
+def binding_row(
     catalog: Catalog,
     protocol: str,
     direction: str,

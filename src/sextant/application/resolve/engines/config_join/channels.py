@@ -8,14 +8,14 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.config import _DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.effective_annotations import folded_rows
-from sextant.application.resolve.engines.config_join.rows import _addressed, _protocol_of, _row
+from sextant.application.resolve.engines.config_join.rows import addressed, binding_row, protocol_of
 from sextant.application.resolve.engines.config_join.words import (
-    _ADDRESS,
-    _BINDING,
-    _CHANNELS,
-    _CONTAINER,
-    _DIRECTION_BY_TYPE,
-    _INJECTED,
+    ADDRESS,
+    BINDING,
+    CHANNELS,
+    CONTAINER,
+    DIRECTION_BY_TYPE,
+    INJECTED,
 )
 from sextant.application.resolve.engines.injected_client import _field_types
 from sextant.application.resolve.shapes.rooting import catalog_symbols
@@ -27,7 +27,7 @@ from sextant.application.resolve.shapes.rooting import catalog_symbols
 _READ_BY = "read_by"
 
 
-class _Channel:
+class Channel:
     """One name a declared annotation argument carried: the name itself, the
     METHOD the annotation sits on, and the direction the catalog says that
     argument means."""
@@ -40,11 +40,11 @@ class _Channel:
         self.direction = direction
 
 
-def _derive_channels(workspace: Workspace, catalog: Catalog) -> None:
+def derive_channels(workspace: Workspace, catalog: Catalog) -> None:
     """One row per named channel whose destination configuration ANSWERED,
     and nothing at all for the rest.
 
-    **The asymmetry against `_derive_bindings` is the point, not an
+    **The asymmetry against `derive_bindings` is the point, not an
     inconsistency.** A bean-name binding whose key nobody answered still
     derives a row, because the BEAN is the declaration: it exists, the
     binding was declared, and only the address is unread (D02 §2d, "an
@@ -85,18 +85,18 @@ def _derive_channels(workspace: Workspace, catalog: Catalog) -> None:
     the configured VALUE, or the feeder that read that value never joins
     (§0c B5).
     """
-    address = catalog.matches[_ADDRESS]
+    address = catalog.matches[ADDRESS]
     template = address.get("key")
     config = config_values(workspace)
     placeholders = catalog.config_model.get("placeholders", _DEFAULT_PLACEHOLDERS)
     rows: list[dict[str, Any]] = []
     readers: list[dict[str, Any]] = []
     # Every row here has a known identity — a channel with no answered
-    # destination derives nothing at all — so unlike `_derive_bindings` this
+    # destination derives nothing at all — so unlike `derive_bindings` this
     # set can never hold the NULL-path rows that must not collapse.
     seen: set[tuple[str, str, str]] = set()
-    for channel in _channels(workspace, catalog):
-        name, resolution = _channel_name(config, placeholders, channel.name)
+    for channel in channels(workspace, catalog):
+        name, resolution = channel_name(config, placeholders, channel.name)
         readers.append(
             {
                 "channel": name,
@@ -111,7 +111,7 @@ def _derive_channels(workspace: Workspace, catalog: Catalog) -> None:
         )
         if template is None:
             continue
-        protocol = _protocol_of(config, address, channel.name, catalog)
+        protocol = protocol_of(config, address, channel.name, catalog)
         if protocol is None:
             # The same rule as the `bean_name` loop's, and reached the same way:
             # a configured binder the catalog maps to no protocol leaves the WIRE
@@ -125,20 +125,22 @@ def _derive_channels(workspace: Workspace, catalog: Catalog) -> None:
             # published `None` as a protocol is exactly what this change exists
             # to stop.
             continue
-        resolved = agreed_value_of(config, str(template).replace(_BINDING, channel.name))
+        resolved = agreed_value_of(config, str(template).replace(BINDING, channel.name))
         if resolved is None:
             continue
-        destination = _addressed(resolved, protocol, channel.direction)
+        destination = addressed(resolved, protocol, channel.direction)
         identity = (protocol, channel.direction, destination)
         if identity in seen:
             continue
         seen.add(identity)
-        rows.append(_row(catalog, protocol, channel.direction, destination, channel.handler, None))
+        rows.append(
+            binding_row(catalog, protocol, channel.direction, destination, channel.handler, None)
+        )
     workspace.derive("call_endpoints", rows=rows)
     workspace.derive("channel_bindings_insert", rows=readers)
 
 
-def _channels(workspace: Workspace, catalog: Catalog) -> list[_Channel]:
+def channels(workspace: Workspace, catalog: Catalog) -> list[Channel]:
     """Every name a declared `channels` rule found, deterministically ordered.
 
     **The target must be a METHOD**, and that is a conjunct rather than
@@ -165,19 +167,19 @@ def _channels(workspace: Workspace, catalog: Catalog) -> list[_Channel]:
     (`_injected_channels`). A catalog declaring neither word reads exactly what it read
     before either existed.
     """
-    binding = catalog.matches[_ADDRESS]["binding"]
+    binding = catalog.matches[ADDRESS]["binding"]
     by_annotation: dict[str, list[dict[str, Any]]] = {}
     containers: dict[str, str] = {}
-    for rule in binding[_CHANNELS]:
+    for rule in binding[CHANNELS]:
         # A LIST or a scalar (§3.1): one rule reachable under several annotation
         # names files under each, which is what a dict keyed by symbol already
         # expects — the rule object itself is shared, not copied.
         symbols = catalog_symbols(rule["annotation"], f"{catalog.source}: rule.annotation")
         for symbol in symbols:
             by_annotation.setdefault(symbol, []).append(rule)
-        if rule.get(_CONTAINER) is not None:
+        if rule.get(CONTAINER) is not None:
             # One member: `_validate_channel_rule` refuses a container beside a list.
-            container = catalog_symbols(rule[_CONTAINER], f"{catalog.source}: rule.container")
+            container = catalog_symbols(rule[CONTAINER], f"{catalog.source}: rule.container")
             containers[container[0]] = symbols[0]
     methods = {str(row["symbol"]) for row in workspace.query("method_symbols")}
     rows = [
@@ -188,7 +190,7 @@ def _channels(workspace: Workspace, catalog: Catalog) -> list[_Channel]:
         }
         for row in workspace.query("annotations")
     ]
-    found: list[_Channel] = []
+    found: list[Channel] = []
     seen: set[tuple[str, str, str]] = set()
     for row in [*rows, *folded_rows(rows, containers)]:
         target = row["target"]
@@ -202,7 +204,7 @@ def _channels(workspace: Workspace, catalog: Catalog) -> list[_Channel]:
             if (value, direction, target) in seen:
                 continue
             seen.add((value, direction, target))
-            found.append(_Channel(value, target, direction))
+            found.append(Channel(value, target, direction))
     for channel in _injected_channels(workspace, catalog, rows):
         if (channel.name, channel.direction, channel.handler) in seen:
             continue
@@ -217,7 +219,7 @@ def _channels(workspace: Workspace, catalog: Catalog) -> list[_Channel]:
 
 def _injected_channels(
     workspace: Workspace, catalog: Catalog, annotation_rows: list[dict[str, Any]]
-) -> list[_Channel]:
+) -> list[Channel]:
     """The channels the `injected` rules name on INJECTION POINTS (spec 2026-10-24 §3a): a
     field carrying the rule's annotation, and a method or constructor parameter carrying
     it. Its direction is `direction_by_type`'s for the injected type — the field's
@@ -229,19 +231,19 @@ def _injected_channels(
     own `annotation` fact (Task 6 checkpoint (3), `shapes/arguments.py`'s reader), so the
     parameter half is a second read — of the declarations, once, and only for a catalog
     declaring the word."""
-    rules = catalog.matches[_ADDRESS]["binding"].get(_INJECTED) or []
+    rules = catalog.matches[ADDRESS]["binding"].get(INJECTED) or []
     if not rules:
         return []
     fields = _field_types(workspace)
     parameter_lists = _parameter_lists(workspace)
-    found: list[_Channel] = []
+    found: list[Channel] = []
     for rule in rules:
-        where = f"{catalog.source}: {_INJECTED}"
+        where = f"{catalog.source}: {INJECTED}"
         annotations = set(catalog_symbols(rule["annotation"], f"{where}.annotation"))
         by_type = {
             symbol: str(direction)
-            for direction, types in (rule.get(_DIRECTION_BY_TYPE) or {}).items()
-            for symbol in catalog_symbols(types, f"{where}.{_DIRECTION_BY_TYPE}")
+            for direction, types in (rule.get(DIRECTION_BY_TYPE) or {}).items()
+            for symbol in catalog_symbols(types, f"{where}.{DIRECTION_BY_TYPE}")
         }
         otherwise = str(rule.get("direction", catalog.direction))
         arg = str(rule["arg"])
@@ -251,7 +253,7 @@ def _injected_channels(
             value = row["args"].get(arg)
             if isinstance(value, str) and value:
                 direction = by_type.get(fields[row["target"]], otherwise)
-                found.append(_Channel(value, row["target"], direction))
+                found.append(Channel(value, row["target"], direction))
         for symbol, parameters in parameter_lists:
             for parameter in parameters:
                 type_symbol = str(
@@ -264,7 +266,7 @@ def _injected_channels(
                         continue
                     value = (use.get("args") or {}).get(arg)
                     if isinstance(value, str) and value:
-                        found.append(_Channel(value, symbol, by_type.get(type_symbol, otherwise)))
+                        found.append(Channel(value, symbol, by_type.get(type_symbol, otherwise)))
     return found
 
 
@@ -285,16 +287,16 @@ def _parameter_lists(workspace: Workspace) -> list[tuple[str, list[dict[str, Any
     return lists
 
 
-def channel_index(workspace: Workspace, catalog: Catalog) -> list[_Channel]:
-    """`_channels` under its public name (spec 2026-09-21 §3a): the channel names a
+def channel_index(workspace: Workspace, catalog: Catalog) -> list[Channel]:
+    """`channels` under its public name (spec 2026-09-21 §3a): the channel names a
     module's handlers subscribe to, which a bean-identity caller reads to resolve a
     channel reference by name — the container auto-creates a channel under any
     referenced name, so a name this index knows is a channel whether or not a method
     declares it. Each entry carries `name`, `handler` and `direction`."""
-    return _channels(workspace, catalog)
+    return channels(workspace, catalog)
 
 
-def _channel_name(
+def channel_name(
     config: dict[str, dict[str, str | None]], placeholders: dict[str, str], raw: str
 ) -> tuple[str, str]:
     """The channel name the framework subscribes a handler to, and whether it was read:

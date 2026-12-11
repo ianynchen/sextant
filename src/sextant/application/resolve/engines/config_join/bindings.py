@@ -7,16 +7,16 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.dependencies import unmet_dependency
-from sextant.application.resolve.engines.config_join.rows import _addressed, _protocol_of, _row
+from sextant.application.resolve.engines.config_join.rows import addressed, binding_row, protocol_of
 from sextant.application.resolve.engines.config_join.words import (
-    _ADDRESS,
-    _ALL,
-    _BINDER_PROTOCOL,
-    _BINDING,
-    _SOLE,
-    _UNSELECTED,
-    _UNSELECTED_VALUES,
-    _parallel,
+    ADDRESS,
+    ALL,
+    BINDER_PROTOCOL,
+    BINDING,
+    SOLE,
+    UNSELECTED,
+    UNSELECTED_VALUES,
+    parallel,
 )
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of
@@ -43,7 +43,7 @@ _UNMAPPED_BINDER = (
 )
 
 
-def _derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
+def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
     """One row per selected binding, inserted through the same
     `call_endpoints` derive every call-site style uses (D02 §5).
 
@@ -72,7 +72,7 @@ def _derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
     roots back out for expansion, exactly as it does for the other
     pass-computed rows.
     """
-    address = catalog.matches[_ADDRESS]
+    address = catalog.matches[ADDRESS]
     binding = address["binding"]
     key_template = str(address["key"])
     suffix_rules = list(binding["suffix"])
@@ -119,20 +119,20 @@ def _derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
             # stay silent.
             #
             # The BINDER is resolved for this row too. It used to take
-            # `catalog.protocol` unconditionally, bypassing `_protocol_of`
+            # `catalog.protocol` unconditionally, bypassing `protocol_of`
             # entirely — so `definition: a|b` under an unmapped binder published
             # `protocol: kafka`, a wire nobody read, on the very path F2 §3.4
             # says removes the default "entirely". Its `path` is NULL so it never
             # linked by address, which is the only reason that was not the same
             # defect as the row above; the column was wrong all the same.
-            degraded = _protocol_of(config, address, entry, catalog)
+            degraded = protocol_of(config, address, entry, catalog)
             if degraded is None:
                 continue
-            rows.append(_row(catalog, degraded, catalog.direction, None, None, None))
+            rows.append(binding_row(catalog, degraded, catalog.direction, None, None, None))
             continue
         for suffix, direction, payload_arg in _rule_bindings(candidate.rule, catalog):
             name = entry + suffix
-            protocol = _protocol_of(config, address, name, catalog)
+            protocol = protocol_of(config, address, name, catalog)
             if protocol is None:
                 # The configured binder maps to no protocol, so the WIRE is
                 # unread. No row: `gaps` files a `binder_protocol` question
@@ -140,15 +140,15 @@ def _derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
                 # not resolve — where a row would have asserted a wire nobody
                 # read (F2 §3.4).
                 continue
-            resolved = agreed_value_of(config, key_template.replace(_BINDING, name))
-            destination = None if resolved is None else _addressed(resolved, protocol, direction)
+            resolved = agreed_value_of(config, key_template.replace(BINDING, name))
+            destination = None if resolved is None else addressed(resolved, protocol, direction)
             if destination is not None:
                 identity = (protocol, direction, destination)
                 if identity in seen:
                     continue
                 seen.add(identity)
             rows.append(
-                _row(
+                binding_row(
                     catalog,
                     protocol,
                     direction,
@@ -301,14 +301,14 @@ def _unselected(binding: dict[str, Any], candidates: dict[str, _Candidate]) -> l
     So the caller files one `unselected_binding` question naming every candidate.
     Not a guess, not a fabricated row, and not silence.
     """
-    declared = binding.get(_UNSELECTED, _ALL)
-    if declared not in _UNSELECTED_VALUES:
+    declared = binding.get(UNSELECTED, ALL)
+    if declared not in UNSELECTED_VALUES:
         raise CatalogError(
-            f"`{_UNSELECTED}: {declared!r}` is not one of {list(_UNSELECTED_VALUES)} "
+            f"`{UNSELECTED}: {declared!r}` is not one of {list(UNSELECTED_VALUES)} "
             f"(F2 §3.4). `all` binds every candidate when the selection key names nobody; "
             f"`sole` binds one candidate only where there is exactly one."
         )
-    if declared == _ALL or len(candidates) == 1:
+    if declared == ALL or len(candidates) == 1:
         return list(candidates)
     return []
 
@@ -323,8 +323,8 @@ def _suppressed_by_cardinality(
     Empty whenever the selection key ANSWERED — a module that named its function
     has no unanswered question — and whenever one candidate or `all` applies.
     """
-    key = binding.get(_UNSELECTED, _ALL)
-    if key != _SOLE or len(candidates) < 2:
+    key = binding.get(UNSELECTED, ALL)
+    if key != SOLE or len(candidates) < 2:
         return []
     selected = binding.get("selected_by")
     if selected is not None and config.get(str(selected)) is not None:
@@ -415,8 +415,8 @@ def _rule_bindings(rule: dict[str, Any], catalog: Catalog) -> list[tuple[str, st
     """
     then = rule["then"]
     suffixes = [str(entry) for entry in then] if isinstance(then, list) else [str(then)]
-    directions = _parallel(rule.get("direction", catalog.direction), len(suffixes))
-    payload_args = _parallel(rule.get("payload_arg", 0), len(suffixes))
+    directions = parallel(rule.get("direction", catalog.direction), len(suffixes))
+    payload_args = parallel(rule.get("payload_arg", 0), len(suffixes))
     return [
         (suffixes[index], str(directions[index]), int(payload_args[index]))
         for index in range(len(suffixes))
@@ -451,7 +451,7 @@ def _request_shape(
     return _payload_descriptor(arguments[payload_arg], rules, enums, referenced, rules.wrappers)
 
 
-def _bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     """The two questions the `bean_name` shape earns where `run` wrote no row
     (F2 §3.4): `binder_protocol`, and `unselected_binding`.
 
@@ -475,7 +475,7 @@ def _bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[st
     """
     if unmet_dependency(workspace, catalog) is not None:
         return []
-    address = catalog.matches[_ADDRESS]
+    address = catalog.matches[ADDRESS]
     binding = address.get("binding") or {}
     config = config_values(workspace)
     rules = binding.get("suffix") or []
@@ -514,7 +514,7 @@ def _bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[st
             configured = None
             template = address.get("binder_key")
             if template is not None:
-                configured = agreed_value_of(config, str(template).replace(_BINDING, name))
+                configured = agreed_value_of(config, str(template).replace(BINDING, name))
             if configured is None and address.get("default_binder_key") is not None:
                 configured = agreed_value_of(config, str(address["default_binder_key"]))
             if configured is None or configured in protocols:
@@ -527,7 +527,7 @@ def _bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[st
                     "protocol": None,
                     "method": None,
                     "path": name,
-                    "question": _BINDER_PROTOCOL,
+                    "question": BINDER_PROTOCOL,
                     "candidates": json.dumps(
                         [{"binding": name, "binder": configured}],
                         sort_keys=True,

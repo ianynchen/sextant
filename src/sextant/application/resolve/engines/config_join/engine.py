@@ -8,33 +8,33 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.config import _DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.engines.config_join.bindings import (
-    _bean_name_questions,
-    _derive_bindings,
+    bean_name_questions,
+    derive_bindings,
 )
-from sextant.application.resolve.engines.config_join.catalog_words import _validate_matches
+from sextant.application.resolve.engines.config_join.catalog_words import validate_matches
 from sextant.application.resolve.engines.config_join.channels import (
-    _channel_name,
-    _channels,
-    _derive_channels,
+    channel_name,
+    channels,
+    derive_channels,
 )
 from sextant.application.resolve.engines.config_join.indexed import (
-    _derive_indexed,
-    _indexed_questions,
+    derive_indexed,
+    indexed_questions,
 )
-from sextant.application.resolve.engines.config_join.rows import _protocol_of
+from sextant.application.resolve.engines.config_join.rows import protocol_of
 from sextant.application.resolve.engines.config_join.wiring import (
-    _derive_wired_channels,
-    _wired_questions,
+    derive_wired_channels,
+    wired_questions,
 )
 from sextant.application.resolve.engines.config_join.words import (
-    _ADDRESS,
-    _ANNOTATION_VALUE,
-    _BINDING,
-    _CHANNEL_DESTINATION,
-    _INDEXED,
-    _MEDIA,
-    _NO_AGREED_VALUE,
-    _WIRING,
+    ADDRESS,
+    ANNOTATION_VALUE,
+    BINDING,
+    CHANNEL_DESTINATION,
+    INDEXED,
+    MEDIA,
+    NO_AGREED_VALUE,
+    WIRING,
 )
 
 # The two REASONS a channel's destination went unanswered, kept apart because
@@ -53,7 +53,7 @@ _FED_BY = "fed_by"
 def writes_only_the_channel_edge(catalog: Catalog) -> bool:
     """Whether this catalog's whole effect on the engine loop is the `read_by`
     end of the channel edge (spec 2026-09-21 §3b): an annotation-valued
-    address block with no `key` — so `_derive_channels` mints no row — and no
+    address block with no `key` — so `derive_channels` mints no row — and no
     media block to stamp. Read by `resolve/endpoints.py`'s ordering, which
     runs such a catalog FIRST.
 
@@ -72,17 +72,17 @@ def writes_only_the_channel_edge(catalog: Catalog) -> bool:
     turn — its rows must — and its names reach no engine that ran before it.
     `smallrye-reactive-messaging.yml` is the shipped instance, and loses
     nothing by it: a wired channel writes no `read_by` edge at all."""
-    address = catalog.matches.get(_ADDRESS)
+    address = catalog.matches.get(ADDRESS)
     if (
         not isinstance(address, dict)
         or "key" in address
-        or _WIRING in address
-        or _MEDIA in catalog.matches
-        or _INDEXED in catalog.matches
+        or WIRING in address
+        or MEDIA in catalog.matches
+        or INDEXED in catalog.matches
     ):
         return False
     binding = address.get("binding")
-    return isinstance(binding, dict) and binding.get("from") == _ANNOTATION_VALUE
+    return isinstance(binding, dict) and binding.get("from") == ANNOTATION_VALUE
 
 
 def derives_rows(catalog: Catalog) -> bool:
@@ -105,7 +105,7 @@ def derives_rows(catalog: Catalog) -> bool:
     **An address block is not enough, and the missing conjunct was a defect**
     (OI-1). `key` is what asks configuration where a name's destination is,
     and a catalog with no `key` can only ever answer NO channel: `run` reaches
-    `_derive_channels`, which `continue`s on every name (`key` is optional for
+    `derive_channels`, which `continue`s on every name (`key` is optional for
     `annotation_value` alone, and its absence is that vocabulary's honest
     statement that the framework standardises no such key). Reading only the
     block said such a file DERIVES, which is what made `endpoints.py` demand a
@@ -113,17 +113,17 @@ def derives_rows(catalog: Catalog) -> bool:
     files. The ordering half was harmless — a catalog writing no rows may sort
     anywhere — and the wire-identity half was not.
 
-    Read defensively rather than after `_validate_matches`, because
+    Read defensively rather than after `validate_matches`, because
     `endpoints.py` asks this BEFORE any engine runs: a malformed block is
     refused by `run`'s own validation, with the message that names the field."""
-    address = catalog.matches.get(_ADDRESS)
-    if isinstance(catalog.matches.get(_INDEXED), dict):
+    address = catalog.matches.get(ADDRESS)
+    if isinstance(catalog.matches.get(INDEXED), dict):
         # The third form always mints rows: its items ARE the declarations.
         return True
     # `wiring` is the second thing that asks configuration where a channel's destination
     # is (spec 2026-10-24 §3a): it names the attribute per connector rather than one
     # `key` per catalog, and a channel it wires mints a row.
-    return isinstance(address, dict) and ("key" in address or _WIRING in address)
+    return isinstance(address, dict) and ("key" in address or WIRING in address)
 
 
 def run(workspace: Workspace, catalog: Catalog) -> None:
@@ -135,17 +135,17 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     and produce nothing at all, which reads as "this framework configures
     nothing").
     """
-    _validate_matches(catalog)
-    if _ADDRESS in catalog.matches:
-        if _binding_source(catalog) == _ANNOTATION_VALUE and _WIRING in catalog.matches[_ADDRESS]:
-            _derive_wired_channels(workspace, catalog)
-        elif _binding_source(catalog) == _ANNOTATION_VALUE:
-            _derive_channels(workspace, catalog)
+    validate_matches(catalog)
+    if ADDRESS in catalog.matches:
+        if _binding_source(catalog) == ANNOTATION_VALUE and WIRING in catalog.matches[ADDRESS]:
+            derive_wired_channels(workspace, catalog)
+        elif _binding_source(catalog) == ANNOTATION_VALUE:
+            derive_channels(workspace, catalog)
         else:
-            _derive_bindings(workspace, catalog)
-    if _INDEXED in catalog.matches:
-        _derive_indexed(workspace, catalog)
-    if _MEDIA in catalog.matches:
+            derive_bindings(workspace, catalog)
+    if INDEXED in catalog.matches:
+        derive_indexed(workspace, catalog)
+    if MEDIA in catalog.matches:
         _stamp_media(workspace, catalog)
 
 
@@ -153,9 +153,9 @@ def _binding_source(catalog: Catalog) -> str:
     """Which of `_BINDING_SOURCES` this catalog's address block names.
 
     Read through one accessor rather than indexed at each site: `run` and
-    `gaps` both branch on it, and `_validate_matches` has already refused
+    `gaps` both branch on it, and `validate_matches` has already refused
     anything outside the pair, so neither caller repeats that check."""
-    return str(catalog.matches[_ADDRESS]["binding"]["from"])
+    return str(catalog.matches[ADDRESS]["binding"]["from"])
 
 
 # --- job 1: addresses that live in configuration (D02 §2d) ----------------
@@ -205,17 +205,17 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     `run` did, so a module that declares none of the catalog's annotations
     finds nothing here either.
     """
-    _validate_matches(catalog)
+    validate_matches(catalog)
     # The third form's questions ride beside whichever address arm follows (spec
     # 2026-09-21 §7b): one per item some environment answers differently.
-    indexed = _indexed_questions(workspace, catalog) if _INDEXED in catalog.matches else []
-    if _ADDRESS not in catalog.matches:
+    indexed = indexed_questions(workspace, catalog) if INDEXED in catalog.matches else []
+    if ADDRESS not in catalog.matches:
         return indexed
-    if _binding_source(catalog) != _ANNOTATION_VALUE:
-        return indexed + _bean_name_questions(workspace, catalog)
-    address = catalog.matches[_ADDRESS]
-    if _WIRING in address:
-        return indexed + _wired_questions(workspace, catalog)
+    if _binding_source(catalog) != ANNOTATION_VALUE:
+        return indexed + bean_name_questions(workspace, catalog)
+    address = catalog.matches[ADDRESS]
+    if WIRING in address:
+        return indexed + wired_questions(workspace, catalog)
     template = address.get("key")
     config = config_values(workspace)
     placeholders = catalog.config_model.get("placeholders", _DEFAULT_PLACEHOLDERS)
@@ -237,11 +237,11 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     # that both consumes from and publishes to one channel is still asking it
     # once.
     seen: set[tuple[str, str]] = set()
-    for channel in _channels(workspace, catalog):
-        key = None if template is None else str(template).replace(_BINDING, channel.name)
+    for channel in channels(workspace, catalog):
+        key = None if template is None else str(template).replace(BINDING, channel.name)
         if key is not None and agreed_value_of(config, key) is not None:
             continue
-        name, resolution = _channel_name(config, placeholders, channel.name)
+        name, resolution = channel_name(config, placeholders, channel.name)
         if resolution == "resolved" and name in fed:
             continue
         if (channel.name, channel.handler) in seen:
@@ -251,12 +251,12 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
             {
                 # NULL where the binder maps to no protocol: a question that
                 # named one would assert the very thing it reports as unread.
-                "protocol": _protocol_of(config, address, channel.name, catalog),
+                "protocol": protocol_of(config, address, channel.name, catalog),
                 "method": None,
                 # The channel name IS the identity this question is about;
                 # there is no address, which is the whole question.
                 "path": channel.name,
-                "question": _CHANNEL_DESTINATION,
+                "question": CHANNEL_DESTINATION,
                 # A list of dicts, the shape every other question kind and
                 # every renderer arm uses (`egress/render/document.py`).
                 "candidates": json.dumps(
@@ -264,7 +264,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
                     sort_keys=True,
                     separators=(",", ":"),
                 ),
-                "evidence": _NO_KEY_TEMPLATE if key is None else _NO_AGREED_VALUE.format(key=key),
+                "evidence": _NO_KEY_TEMPLATE if key is None else NO_AGREED_VALUE.format(key=key),
             }
         )
     return indexed + rows
@@ -294,7 +294,7 @@ def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
     fills a column that IS NULL), so a row another evidence kind already
     answered is never overwritten by a module-level default.
     """
-    media = catalog.matches[_MEDIA]
+    media = catalog.matches[MEDIA]
     values = media.get("values") or {}
     config = config_values(workspace)
     for rule in media["rules"]:

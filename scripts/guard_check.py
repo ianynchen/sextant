@@ -7169,7 +7169,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/bindings.py",
-                find="    if declared == _ALL or len(candidates) == 1:",
+                find="    if declared == ALL or len(candidates) == 1:",
                 replace="    if True:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -7205,10 +7205,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/wiring.py",
-                find="        for connector in wiring[_CONNECTORS]\n"
+                find="        for connector in wiring[CONNECTORS]\n"
                 "        if not declared.isdisjoint(",
-                replace="        for connector in wiring[_CONNECTORS]\n"
-                "        if _READ_BY_PROTOCOL in connector and not declared.isdisjoint(",
+                replace="        for connector in wiring[CONNECTORS]\n"
+                "        if READ_BY_PROTOCOL in connector and not declared.isdisjoint(",
             ),
         ),
     ),
@@ -7270,7 +7270,7 @@ GUARDS: dict[str, Guard] = {
         "and the wiring reads `resolved_config`, which a module without SmallRye still has. "
         "Ungated, a module whose build declares no messaging at all files a question "
         "asserting a channel wired to `smallrye-mqtt` exists, for a catalog the run "
-        "declined — `_bean_name_questions`' own defect, one mode over",
+        "declined — `bean_name_questions`' own defect, one mode over",
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/wiring.py",

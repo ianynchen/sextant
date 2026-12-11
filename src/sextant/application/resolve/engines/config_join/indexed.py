@@ -6,11 +6,11 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import config_values
-from sextant.application.resolve.engines.config_join.rows import _addressed, _row
+from sextant.application.resolve.engines.config_join.rows import addressed, binding_row
 from sextant.application.resolve.engines.config_join.words import (
-    _GATHER_LIST_TAIL_FLAG,
-    _GATHERS,
-    _INDEXED,
+    GATHER_LIST_TAIL_FLAG,
+    GATHERS,
+    INDEXED,
 )
 from sextant.domain.closed_sets import Direction
 
@@ -61,7 +61,7 @@ def _indexed_items(
     files the question); declared and unresolved EVERYWHERE — `uri: ${ORDERS_URL}`
     with no environment answering — is `unread`, and the field renders unresolved
     while the item's other rows are minted."""
-    block = catalog.matches[_INDEXED]
+    block = catalog.matches[INDEXED]
     prefix = str(block["prefix"]) + "["
     predicates = str(block["item"]["predicates"]["field"]) + "["
     peer = str(block["item"]["peer"]["field"])
@@ -161,7 +161,7 @@ def _fields_of(
     )
     values = [value for _, value in indexed]
     fields: dict[str, list[str]] = {}
-    if gather in _GATHERS:
+    if gather in GATHERS:
         values.extend(
             value
             for _, value in sorted(
@@ -171,7 +171,7 @@ def _fields_of(
             )
         )
         flags = [value for value in values if value.lower() in ("true", "false")]
-        if len(flags) > 1 or (flags and gather != _GATHER_LIST_TAIL_FLAG):
+        if len(flags) > 1 or (flags and gather != GATHER_LIST_TAIL_FLAG):
             return None
         if flags:
             fields[order[1]] = flags
@@ -203,7 +203,7 @@ def _flattened_order(key: str) -> tuple[str, int]:
     return (key, -1)
 
 
-def _derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
+def derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
     """One inbound row per (pattern × verb) and one outbound row per target, per item
     no environment answers differently. The rows carry no handler and no caller — a
     route declared in configuration dispatches to no method — so their identity is the
@@ -230,7 +230,7 @@ def _derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
     EITHER is served — so the row's requirements are those every alternative makes
     (an intersection, in the first item's order), and any unresolved alternative
     makes the row unresolved."""
-    block = catalog.matches[_INDEXED]
+    block = catalog.matches[INDEXED]
     item_block = block["item"]
     predicates_field = str(item_block["predicates"]["field"]) + "["
     positional = str(item_block["predicates"]["positional"])
@@ -299,7 +299,7 @@ def _derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
         if not patterns:
             patterns = [_ANY_PATH] if served else [None]
         for pattern in patterns:
-            path = None if pattern is None else _addressed(pattern, catalog.protocol, inbound)
+            path = None if pattern is None else addressed(pattern, catalog.protocol, inbound)
             # **A route that declared no verb is one row per method the catalog says it
             # serves** (`matches.all_methods`), which is `combinator.engine._fanned`'s rule
             # applied to the config form of the same declaration — the two spellings of a
@@ -318,7 +318,7 @@ def _derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
             _mint(minted, catalog, peer_direction, None, None, False, [])
         target = item.values.get(peer_field)
         if target is not None:
-            destination = _addressed(target, catalog.protocol, peer_direction)
+            destination = addressed(target, catalog.protocol, peer_direction)
             _mint(minted, catalog, peer_direction, None, destination, resolved, [])
     rows = [each.row for each in minted.values()]
     stash = [
@@ -391,18 +391,18 @@ def _mint(
 def _indexed_row(
     catalog: Catalog, direction: str, method: str | None, path: str | None, resolution: str
 ) -> dict[str, Any]:
-    """`_row`'s shape with the verb the item's method predicate named and the
+    """`binding_row`'s shape with the verb the item's method predicate named and the
     resolution the item's predicates earned — the one place this style writes a
     resolved address under `unresolved`, because the address WAS read and the
     predicate beside it was not."""
     return {
-        **_row(catalog, catalog.protocol, direction, path, None, None),
+        **binding_row(catalog, catalog.protocol, direction, path, None, None),
         "method": method,
         "resolution": resolution,
     }
 
 
-def _indexed_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def indexed_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     """One `environment_divergence` question per item some environment answers
     differently (spec §7b: a route that differs between environments is one question,
     no row) — keyed on the item's own prefix key, every disagreeing key and its

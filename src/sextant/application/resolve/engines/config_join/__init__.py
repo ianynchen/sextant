@@ -16,7 +16,7 @@ value of a named ARGUMENT on a named annotation — a channel name written on
 the method the framework wires to that channel. The DESTINATION side is
 identical for both and is still `resolved_config` alone; what differs is only
 where the name being asked about comes from, and a name whose destination
-configuration never answers is handled differently by each (`_derive_channels`
+configuration never answers is handled differently by each (`derive_channels`
 states why).
 
 Three jobs, two of them here:
@@ -41,7 +41,7 @@ answered, and it rides the `service_identity` seam rather than `run` because
 the ledger is reset AFTER the engine loop (`resolve/pipeline.py`).
 
 The channel edge is data since spec 2026-09-21 §3b: `run` also writes one
-`read_by` row per indexed channel to `channel_bindings` (`_derive_channels`),
+`read_by` row per indexed channel to `channel_bindings` (`derive_channels`),
 so an engine that learns what FEEDS a channel can be joined to the handler
 reading it (`resolve/channel_bindings.py`), and `gaps` asks only about a
 channel no `fed_by` row names.
