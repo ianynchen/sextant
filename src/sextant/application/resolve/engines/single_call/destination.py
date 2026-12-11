@@ -1,15 +1,30 @@
 """Decides where a matched call sends its payload."""
 
 import json
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import Any, cast
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.single_call.catalog_words import (
-    _ADDRESS_PARTS,
-    _LAMBDA_STEPS,
+from sextant.application.resolve.engines.single_call.arguments import (
+    _producer_conforms,
+    _verb_from_answer,
+    _written_slot,
 )
-from sextant.application.resolve.engines.single_call.context import _IdentityFacts
+from sextant.application.resolve.engines.single_call.catalog_words import (
+    _ADDRESS_ARG_2,
+    _ADDRESS_PARTS,
+    _IDENTITY,
+    _LAMBDA_ARG,
+    _LAMBDA_STEPS,
+    _METHOD_CASE,
+)
+from sextant.application.resolve.engines.single_call.context import (
+    Destinations,
+    Matched,
+    SingleCallRun,
+    _IdentityFacts,
+)
 from sextant.application.resolve.shapes.arguments import (
     CallFacts,
     FieldFacts,
@@ -17,19 +32,39 @@ from sextant.application.resolve.shapes.arguments import (
     address_argument,
     carries_expression,
     channel_of,
+    channel_of_answer,
+    channels_of,
     parameter_index,
+    peer_of,
     url_of,
+    url_of_answer,
+    with_authority,
 )
 from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER, against_client_base
 from sextant.application.resolve.shapes.mounts import weaker
 from sextant.application.resolve.value_index import ValueIndex
-from sextant.application.resolve.values import RECEIVER
+from sextant.application.resolve.values import RECEIVER, resolve_site
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 # What a call sets on its request's URL before its address is read (spec 2026-10-26 §3g item
 # 2): read by `shapes.client_base.request_url_of`, meaningful only beside `client_base`.
 _REQUEST_URL = "request_url"
+
+# D00 §5's argument kind for a string the code ASSEMBLES — javac's
+# `makeConcatWithConstants` recipe, read by the extractor into `pieces` and a
+# template. `fluent` spells it once too; the two are the same word from the same
+# extractor capability.
+_CONCAT = "concat"
+
+# D00 §5's argument kind for a value read out of a named mutable location, which the walk
+# calls a BINDING and §5a is careful not to name after one language's word for it. Its value
+# is reached by the sixth edge.
+_FIELD = "field"
+_UNRESOLVED = "unresolved"
+# D00 §5's argument kind for a value with several producers; one whose candidates carry the
+# Python tests they are chosen under (`candidates[].guards`) is read by the walk per candidate.
+_MERGE = "merge"
 
 
 def _channel_declared(method: dict[str, Any]) -> bool:
@@ -415,3 +450,357 @@ def _narrowed_if(
     if narrowed and resolution == str(Resolution.RESOLVED):
         return peer, path, str(Resolution.NARROWED)
     return address
+
+
+def destinations_of(per_run: SingleCallRun, matched: Matched) -> Destinations:
+    """Where the call `matched` sends its payload, read by the form of address its catalog
+    row declares."""
+    read_destination = channel_of if _channel_declared(matched.method) else url_of
+    # 2I design §4, form 1: THE IDENTITY IS NOT AT THE CALL. Some
+    # protocols name the operation on the payload rather than in the
+    # address — the declared type of the argument the call hands over
+    # carries it, on an annotation this catalog names. Where a row asks
+    # for that, the address stops being an identity and becomes the peer
+    # alone (`peer_of`), and the `path` it would have filled is the
+    # identity's to fill instead. The two captures are independent: an
+    # unreadable address still leaves the operation named, and an
+    # unreadable operation still leaves the peer.
+    if _IDENTITY in matched.method:
+        return _identity_destinations(per_run, matched)
+    elif _ADDRESS_ARG_2 in matched.method:
+        return _paired_destinations(per_run, matched, read_destination)
+    elif "channel_via" in matched.method:
+        return _channel_via_destinations(per_run, matched, read_destination)
+    else:
+        return _declared_destinations(per_run, matched, read_destination)
+
+
+def _identity_destinations(per_run: SingleCallRun, matched: Matched) -> Destinations:
+    """Form 1: the peer from the address, and the path from the identity the declared type of
+    the argument handed over carries."""
+    peer, address_resolution = peer_of(matched.url_argument)
+    path, identity_type = _argument_type_identity(
+        matched.arguments, matched.method[_IDENTITY], matched.caller, per_run.identity_facts
+    )
+    resolved = path is not None and (
+        not matched.address_declared or address_resolution == "resolved"
+    )
+    destinations = [(peer, path, "resolved" if resolved else "unresolved")]
+    return Destinations(destinations, identity_type=identity_type)
+
+
+def _paired_destinations(
+    per_run: SingleCallRun,
+    matched: Matched,
+    read_destination: Callable[[dict[str, Any] | None], tuple[str | None, str | None, str]],
+) -> Destinations:
+    """The paired destination: two values at the call, joined by the catalog's separator."""
+    # THE PAIRED DESTINATION. `_validate_methods` already refused this
+    # row alongside `url_arg`, `record_arg` and `channel_via`, so the
+    # first half is always `channel_arg`'s verbatim read and the
+    # second is read the same way — a routing key is an opaque
+    # destination fragment exactly as an exchange is, and CP-2's
+    # peer/path split has nothing to say about either.
+    destinations = [
+        _paired_destination(
+            read_destination(matched.url_argument),
+            address_argument(
+                _arg_at(matched.arguments, matched.method[_ADDRESS_ARG_2]),
+                per_run.field_sources,
+                matched.facts,
+                matched.caller,
+            ),
+            str(per_run.address_separator),
+        )
+    ]
+    return Destinations(destinations)
+
+
+def _channel_via_destinations(
+    per_run: SingleCallRun,
+    matched: Matched,
+    read_destination: Callable[[dict[str, Any] | None], tuple[str | None, str | None, str]],
+) -> Destinations:
+    """A `channel_via` row's destinations: the literal read first, then the backward walk."""
+    # **The backward walk, in place of this engine's own `channel_of`-then-
+    # `linked_channels`** (spec §2b, Task 8). The ladder it replaces was two rungs,
+    # each capped at one hop: the literal at the declared position, then ONE
+    # `source` link back to a `channel_via`-named call. `resolve_site` answers the
+    # same position with no cap and no direction named per catalog, and where the
+    # value came from a producer whose result is opaque, the identity table the
+    # loader hoisted (`catalog.value_model`, §2) says which of that producer's
+    # arguments IS the value — the same two statements `channel_via` welded
+    # together (§0b), with the distance half now the walk's and the meaning half
+    # still catalog data.
+    #
+    # **THE LADDER STAYS A LADDER.** The literal read runs FIRST, through the same
+    # reader every other branch uses, and the walk answers only where it did not
+    # resolve — which is also what preserves the 2F field ladder above: where
+    # `address_argument` replaced this argument with a configuration expression,
+    # that expression resolves HERE and the walk is never consulted, exactly as
+    # before. Fixture-neutral for every catalog shipped so far, for the reason the
+    # ladder comment gives: these `channel_arg` positions are never themselves
+    # string literals.
+    #
+    # **One tuple per distinct destination, not one per path** (§1c, and Task 7's
+    # own wording). Several paths are several bindings by design — several callers,
+    # several returns of a callee read through — and they routinely AGREE about
+    # this one slot while differing elsewhere. Two paths that both read `raw-t1`
+    # are one destination; keeping them apart would mint a second row for a
+    # subscription declared once, and two paths that both read NOTHING would mint
+    # two unresolved rows where this ladder minted one. Order is the walk's own,
+    # which is deterministic (NFR-1), and `dict.fromkeys` keeps it.
+    #
+    # `channel_of_answer` and not `read_destination`: `_validate_methods` already
+    # refuses `channel_via` beside `url_arg`, so a `channel_via` row is
+    # channel-only by construction and the url reader can never be the right one
+    # here. There is deliberately no `url_of_answer` to reach for.
+    # **The type gate, and it is what makes the SHARED identity table safe.**
+    # `channel_via` used to be read per ROW, so a row could only follow producers
+    # it declared. The hoisted table is per SOURCE, so without a gate
+    # `subscribe(Pattern)` — which declares only `Pattern.compile` — would reach
+    # the sibling row's `List.of` entry and publish two topic names it cannot
+    # carry. That is a wrong address at `resolved`, the one failure spec §7 says
+    # this work risks.
+    #
+    # The gate is the discriminator the LANGUAGE ITSELF uses rather than one invented
+    # here (§8.1 rule 5): this row's `descriptor` declares the type it accepts at
+    # the destination position, the producing call declares what it returns, and a
+    # producer whose return type cannot stand there did not produce this value.
+    # `catalog.type_model` carries the conformance facts a repository cannot read
+    # for itself, each measured by `javap`.
+    #
+    # Checked BEFORE the walk and not inside it: `resolve/values/` names no
+    # language by architecture test, and type conformance is language knowledge. The
+    # immediate producer is the only one that matters — it is what hands the value
+    # to the declared slot — so one look at the argument's own `source` settles it
+    # and the walk needs no new parameter.
+    literal = read_destination(matched.url_argument)
+    # `_validate_methods` already refuses `channel_via` on a row declaring neither
+    # position, so the slot is always there; narrowed rather than cast so the
+    # guarantee stays checkable if that validator ever changes.
+    declared_slot = matched.method.get("url_arg", matched.method.get("channel_arg"))
+    # The written argument the catalog's reference names (`argument_slot`), which is
+    # what the walk's slots are keyed by: a position counts positional arguments.
+    channel_slot = _written_slot(matched.site, declared_slot)
+    if literal[2] == "resolved" or not matched.method["channel_via"]:
+        destinations = [literal]
+    elif not _producer_conforms(
+        matched.url_argument, matched.method, matched.facts.caller_call_sites, per_run.catalog
+    ):
+        destinations = [(None, None, "unresolved")]
+    else:
+        values = per_run.value_index()
+        destinations = list(
+            dict.fromkeys(
+                channel_of_answer(None if channel_slot is None else binding.slots.get(channel_slot))
+                for binding in resolve_site(
+                    per_run.workspace, matched.site, values, per_run.catalog.value_model
+                )
+            )
+        ) or [(None, None, "unresolved")]
+    return Destinations(destinations)
+
+
+def _declared_destinations(
+    per_run: SingleCallRun,
+    matched: Matched,
+    read_destination: Callable[[dict[str, Any] | None], tuple[str | None, str | None, str]],
+) -> Destinations:
+    """The destinations at the row's own declared position, and the walk's answer where the
+    argument there is assembled, held in a binding or a call's result."""
+    # A `channel_arg` slot may hold a whole ARRAY of destinations —
+    # `addHandler(handler, String... paths)` registers one handler at
+    # several dispatch paths in one call — and since extractor
+    # capability 9.15 that array carries its own `elements` (2O Task
+    # 13). `channels_of` reads them, one destination tuple per
+    # registered path, and answers `channel_of`'s single verbatim
+    # tuple for every slot that is not an array; the loop below
+    # already mints one row per tuple.
+    #
+    # `url_arg` deliberately does NOT get the same treatment: an
+    # address is one URL per call in every catalog shipped, no
+    # `url_arg` position is varargs, and CP-2's peer/path split has no
+    # meaning applied element-wise to an array nobody has measured.
+    destinations = (
+        channels_of(matched.url_argument)
+        if _channel_declared(matched.method)
+        else [read_destination(matched.url_argument)]
+    )
+    # **AN ASSEMBLED ADDRESS IS THE CATALOG'S OWN POSITION, SO IT NEEDS NO
+    # DECLARATION** (spec 2026-10-18 §2, `OI-143`). Every branch above consults the
+    # walk only where the row declares a hop — `channel_via` — and that gate is
+    # right for a hop and wrong for a join: `channel_via` says the value lives on
+    # some OTHER call's argument, which a catalog must say because a hop moves the
+    # value to a position the row never named. A `concat` is neither. The catalog
+    # already named THIS position and the operands are the concat site's own
+    # arguments, so there is nothing left for a declaration to permit. **A call's
+    # result at the named position is read the same way** (rulings R17, R19, plan 3):
+    # the walk follows its `source` to the producing call, which an identity entry or
+    # a read body states or does not, and it answers `unresolved` where neither does.
+    # Url and channel rows alike; `test_call_result_arguments` pins both.
+    #
+    # **This was found and fixed in `fluent` on 2026-10-17 and never carried here**,
+    # which is the whole of `OI-143`: `apolloconfig/apollo` funnels 64 calls into
+    # `restTemplate.exchange(parseHost(service) + path, …)` — a `single_call` row —
+    # and published 8 addressless rows where 64 carry a real path.
+    #
+    # **With NO identity entries**, exactly as `fluent` asks: an `identified_by`
+    # entry says what a value STANDS FOR while a join renders text as an ADDRESS,
+    # and the two part company (`String.valueOf(x)` is `x.toString()`, so a
+    # destination whose identity is `"orders"` renders as a vendor debug string —
+    # `OI-142`). An empty table holds this arm to text the code states.
+    #
+    # **The literal read stays first**, so this can only ADD an answer: a `concat`
+    # is never a `string`, and the 2F field ladder has already replaced a
+    # config-fed field with its expression above, so neither reaches here.
+    #
+    # **Read from the row's OWN declared position**, re-read here rather than
+    # taken from `url_argument`: that variable may have travelled — a
+    # `lambda_arg` row's address lives in a synthetic method whose frame is not
+    # this `site`'s, and a `default_address` row's came off the receiver's
+    # configuration. Walking `site` for either would resolve a slot of the wrong
+    # call. A `concat` is never a `field`, so the 2F ladder above cannot have
+    # replaced it, and this re-read is the same argument the literal read saw.
+    # **AND THE SAME ARGUMENT FOR A VALUE HELD IN A BINDING** (spec
+    # 2026-10-18-the-sixth-edge-design.md): a `field` argument is not a hop either.
+    # The catalog named this position, the value was written into that binding
+    # somewhere in this module, and the walk's sixth edge is what reaches it — so a
+    # row declaring `channel_arg`/`url_arg` and no `channel_via` consults the walk
+    # for a field read exactly as it does for a concat. Without this the edge
+    # changes nothing a reader sees: `kafkaTemplate.send(topic, payload)` publishes
+    # no destination however well the walk can answer, because nothing asks it.
+    #
+    # **The 2F ladder still answers first**, and that ordering is what keeps every
+    # shipped row still: where `address_argument` replaced the field with its
+    # configuration expression, `url_argument` is a `string` here and neither this
+    # arm nor the concat one is reached.
+    declared_url = matched.method.get("url_arg", matched.method.get("channel_arg"))
+    url_slot = _written_slot(matched.site, declared_url)
+    assembled_kinds = (_CONCAT, _FIELD)
+    if (
+        url_slot is not None
+        # **The address must be at THIS site's declared position**, and the two
+        # exclusions are what makes that true rather than assumed. A `lambda_arg`
+        # row's address lives in a synthetic method whose frame is not this
+        # `site`'s (W57's Critical, one layer out), and a `default_address` row's
+        # came off the receiver's configuration rather than any argument. Walking
+        # `site` for either resolves a slot of the wrong call.
+        and _LAMBDA_ARG not in matched.method
+        and not matched.configured
+        and isinstance(matched.url_argument, dict)
+        and (
+            matched.url_argument.get("kind") in assembled_kinds
+            # **A merge a test chose between** (design 2026-12-03 §4c.1): the walk
+            # reads each candidate on its own path, where its test holds.
+            or (
+                matched.url_argument.get("kind") == _MERGE
+                and any(
+                    candidate.get("guards") is not None
+                    for candidate in matched.url_argument.get("candidates") or ()
+                )
+            )
+            # **A call's result is a value the walk can state** (R17): the argument
+            # names the call that made it (`source`), as a `concat` names its pieces.
+            or (
+                matched.url_argument.get("kind") == _UNRESOLVED
+                and matched.url_argument.get("source") is not None
+            )
+        )
+    ):
+        return _walked_destinations(per_run, matched, destinations, url_slot, matched.url_argument)
+    return Destinations(destinations)
+
+
+def _walked_destinations(
+    per_run: SingleCallRun,
+    matched: Matched,
+    destinations: Sequence[tuple[str | None, str | None, str]],
+    url_slot: int,
+    url_argument: dict[str, Any],
+) -> Destinations:
+    """The walk's answer for the address at `url_slot`, with the verb per path, where it reads
+    one; else `destinations` as the literal read gave them."""
+    values = per_run.value_index()
+    # One tuple per DISTINCT destination, as the `channel_via` branch above:
+    # several paths routinely agree about this slot (§1c), and 64 callers
+    # handing in 64 paths are 64 destinations while two paths reading the same
+    # path are one. Rows stay distinct per caller downstream — `caller` is in
+    # the dedup key (F5 §6.1, W27's fix).
+    # `channel_of_answer` for a channel row and `url_of_answer` for a url one
+    # — the same split `read_destination` makes above, and for the same reason:
+    # a destination is an opaque identity kept whole, never a URL to split.
+    read_answer = channel_of_answer if _channel_declared(matched.method) else url_of_answer
+    method_slot = matched.method.get("method_arg")
+    # **Whether either slot the row reads is one of several branches** (ruling 7):
+    # a `narrowed` verb or path makes the row `narrowed`, decided per binding
+    # because `with_authority` below re-derives the resolution from the text.
+    verb_slot = None if matched.verb is not None else _written_slot(matched.site, method_slot)
+    walked = list(
+        dict.fromkeys(
+            (
+                matched.verb
+                if verb_slot is None
+                else _verb_from_answer(
+                    binding.slots.get(verb_slot), matched.method.get(_METHOD_CASE)
+                ),
+                read_answer(binding.slots.get(url_slot)),
+                _is_narrowed(binding.slots.get(url_slot))
+                or (verb_slot is not None and _is_narrowed(binding.slots.get(verb_slot))),
+                _inexact_but_whole(binding.slots.get(url_slot), read_answer),
+            )
+            for binding in resolve_site(per_run.workspace, matched.site, values, ())
+        )
+    )
+    # The walk may never take an answer away. Where it reached nothing the
+    # literal read above stands, which for a `concat` is the addressless row
+    # this engine has always derived.
+    answered = [
+        (row_verb, found, narrowed, inexact)
+        for row_verb, found, narrowed, inexact in walked
+        if found[1] is not None
+    ]
+    if answered:
+        # **The PEER is its own question** (`OI-138` cause 3). The walk above is
+        # handed NO identities on purpose, so an address assembled from an object
+        # answers the text the code states and nothing an identity claims. Who is
+        # CALLED is asked separately, of the first operand alone, and only an
+        # answer that yields an authority is taken — the user's ruling of
+        # 2026-10-17, "peer and path from separate evidence".
+        walked_pairs = [
+            (
+                row_verb,
+                _narrowed_if(
+                    with_authority(
+                        found,
+                        url_argument,
+                        str(matched.site["caller"]),
+                        per_run.workspace,
+                        values,
+                        per_run.catalog.value_model or (),
+                        inexact,
+                    ),
+                    narrowed,
+                ),
+            )
+            for row_verb, found, narrowed, inexact in answered
+        ]
+        walked_inexact = [inexact for *_, inexact in answered]
+        # **A candidate of a merge a test chose is a path of its own** (design
+        # 2026-12-03 §4c.1; "enumerable is exact"): where the walk reads no address
+        # for one, its row is the one the literal read gives, beside the others,
+        # never dropped for them (`if url is None: url = DEFAULT`, `url` from
+        # configuration).
+        if url_argument.get("kind") == _MERGE:
+            unread = [
+                (row_verb, destination)
+                for row_verb in dict.fromkeys(
+                    row_verb for row_verb, found, _, _ in walked if found[1] is None
+                )
+                for destination in destinations
+            ]
+            walked_pairs += unread
+            walked_inexact += [False] * len(unread)
+        destinations = [destination for _, destination in walked_pairs]
+        return Destinations(destinations, walked_pairs, walked_inexact)
+    return Destinations(destinations)

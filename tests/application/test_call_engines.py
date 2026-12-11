@@ -367,7 +367,7 @@ def test_a_wrapper_handing_both_verb_and_path_through_publishes_each_callers_pai
     monkeypatch.setattr(sc_engine, "_sent_to", _record)
     # The decision itself is `_inexact_but_whole`'s (these `<host>` rows would say False); the
     # flag the walk answers is what must reach `_sent_to`, per binding.
-    monkeypatch.setattr(sc_engine, "_inexact_but_whole", lambda answer, read: True)
+    monkeypatch.setattr(sc_destination, "_inexact_but_whole", lambda answer, read: True)
     workspace = _resolve_walked(tmp_path, facts)
     rows = sorted(
         (e["method"], e["path"], e["resolution"])

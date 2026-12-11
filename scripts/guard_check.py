@@ -3154,11 +3154,11 @@ GUARDS: dict[str, Guard] = {
         "the wrapper's own `post()`/`put()`/`delete()` handed in on that very path",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/single_call/engine.py",
-                find="                            else _verb_from_answer(\n"
-                "                                binding.slots.get(verb_slot), matched.method.get(_METHOD_CASE)\n"
-                "                            ),\n",
-                replace="                            else None,  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/engines/single_call/destination.py",
+                find="                else _verb_from_answer(\n"
+                "                    binding.slots.get(verb_slot), matched.method.get(_METHOD_CASE)\n"
+                "                ),\n",
+                replace="                else None,  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
