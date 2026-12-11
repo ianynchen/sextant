@@ -5383,7 +5383,7 @@ GUARDS: dict[str, Guard] = {
         "has its whole route absent from the export with nothing saying so",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/routes.py",
                 find="        if verb is None:\n            # Spec §3, the G-13 guard",
                 replace="        if verb is None and False:  # guard disabled by scripts/guard_check.py\n            # Spec §3, the G-13 guard",
             ),
@@ -5399,7 +5399,7 @@ GUARDS: dict[str, Guard] = {
         "G-13 failure, on a name the catalog does read",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/routes.py",
                 find="        if _carries_a_handler(site):\n            return [_Route(poisons=_IDENTITY_POISON)]",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            return [_Route(poisons=_IDENTITY_POISON)]",
             ),
@@ -5430,7 +5430,7 @@ GUARDS: dict[str, Guard] = {
         "with nothing saying the head was not read",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/routes.py",
                 find="    if extended is not None and _matching_rule(extended, scope.context.origins) is not None:",
                 replace="    if extended is not None and not _routes_of(extended, scope):  # guard disabled by scripts/guard_check.py",
             ),
@@ -5476,7 +5476,7 @@ GUARDS: dict[str, Guard] = {
         "or as an unresolved row where spec 2026-09-19 §4a says silence",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/routes.py",
                 find="        if origin is None:\n            return []\n    elif not scope.follow_all:",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            return []\n    elif not scope.follow_all:",
             ),
@@ -5491,7 +5491,7 @@ GUARDS: dict[str, Guard] = {
         "§0b A1)",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/routes.py",
                 find="    elif not scope.follow_all:\n        return []",
                 replace="    elif False:  # guard disabled by scripts/guard_check.py\n        return []",
             ),
@@ -10737,7 +10737,7 @@ GUARDS: dict[str, Guard] = {
         "`GET`/`POST` WebSocket rows, and the path-less form under POST as `POST /`",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/routes.py",
                 find="    own = route.registered_verb if route.verbless else route.verb\n",
                 replace="    own = route.verb  # guard disabled by scripts/guard_check.py\n",
             ),
