@@ -1771,7 +1771,7 @@ derived AS (
         -- derivation never invokes, and its product is an expression rather
         -- than a value. The comment stops being true the day an
         -- annotation-derived row can read `resolved_config` — today only
-        -- `resolve/engines/config_join.py:528` and
+        -- `resolve/agreed_config.py::config_values` and
         -- `resolve/engines/derived_resource.py:578` read it at all.
         --
         -- Tested against `path`, not `composed`: the two are the same string

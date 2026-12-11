@@ -30,7 +30,7 @@ def locally_implemented(workspace: Workspace) -> list[str]:
     too (JLS 8.1.5), so the base is fenced then (fix round 3).
 
     The same strip `interface_implementation._implemented_interfaces` and
-    `config_join._implemented_interfaces` make, for the same reason: each
+    `config_join.bindings._implemented_interfaces` make, for the same reason: each
     entry in the fact is itself module-prefixed, and only the descriptor is
     ever compared (D00 §5a). Sorted and deduped so the bound parameter is one
     value for one workspace regardless of read order (NFR-1).

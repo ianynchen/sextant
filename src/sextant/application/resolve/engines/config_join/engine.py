@@ -158,18 +158,6 @@ def _binding_source(catalog: Catalog) -> str:
     return str(catalog.matches[ADDRESS]["binding"]["from"])
 
 
-# --- job 1: addresses that live in configuration (D02 §2d) ----------------
-
-
-# --- job 1, the third address form: `indexed:` (spec 2026-09-21 §7b) ------
-
-
-# --- job 1, the second binding source: `from: annotation_value` -----------
-
-
-# --- `annotation_value` with `wiring`: channels wired to a connector ------
-
-
 def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     """The `channel_destination` open questions this catalog's unanswered
     channels earn — one per `(channel, handler)` whose destination
@@ -315,6 +303,3 @@ def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
             protocol=str(on["protocol"]),
             direction=str(on["direction"]),
         )
-
-
-# --- catalog validation ---------------------------------------------------

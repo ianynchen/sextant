@@ -4175,7 +4175,7 @@ matters is not the file format: it is which engine is allowed to ask.
 | Source | What it is | Committed at | Support |
 |---|---|---|---|
 | `application.yml` / `.properties`, with profiles | Read into `config_entries` and resolved into `resolved_config`, per environment | FR-19 and D04 | **supported** — both tables ship in the bundle, and an unresolved value carries the reason it stayed unresolved rather than being dropped |
-| A derived row reading a resolved key | Two passes do it — `config_join.py` and `derived_resource.py` | D02 | **partially supported.** `annotation_driven` does NOT read `resolved_config`, which is why an Actuator module overriding `management.endpoints.web.base-path` is still published under `/actuator` (§5.1). The boundary is per-ENGINE, not per-key |
+| A derived row reading a resolved key | Two passes do it — `config_join/` and `derived_resource.py` | D02 | **partially supported.** `annotation_driven` does NOT read `resolved_config`, which is why an Actuator module overriding `management.endpoints.web.base-path` is still published under `/actuator` (§5.1). The boundary is per-ENGINE, not per-key |
 | Redaction of a configured value | `redact_value(key, value)`, applied at the exits | FR-19's 2026-09-02 amendment | **supported** — the workspace stays verbatim and the mask happens at the rendered document, the exported bundle, and the enrichment read path |
 
 ### 5.16 Trace and diagram

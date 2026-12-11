@@ -2413,7 +2413,7 @@ def test_a_config_join_row_is_canonicalized_by_its_own_protocol_and_direction(
 
 def test_a_channel_row_takes_the_same_seam_from_its_own_channel_rule(tmp_path: Path):
     """The same rule through the other binding source, because the direction
-    reaching `_addressed` comes from a different place there — a `channels`
+    reaching `addressed` comes from a different place there — a `channels`
     rule rather than a suffix rule — and a seam wired to only one of them
     would be right by accident."""
     catalog = Catalog(
@@ -2630,7 +2630,7 @@ def test_the_shipped_catalog_is_skipped_where_the_build_declares_no_integration(
 
 
 def test_a_catalog_with_no_destination_key_may_not_declare_a_wire_identity(tmp_path: Path):
-    """The arm OI-1 opened. No `key` means `_derive_channels` answers no
+    """The arm OI-1 opened. No `key` means `derive_channels` answers no
     channel at all, so nothing this file writes has a protocol — and the one
     place the declaration would still reach is the `protocol` column of the
     questions it files, where it is a guess a reader believes."""

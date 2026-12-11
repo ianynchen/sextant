@@ -43,6 +43,9 @@ _UNMAPPED_BINDER = (
 )
 
 
+# --- job 1: addresses that live in configuration (D02 §2d) ----------------
+
+
 def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
     """One row per selected binding, inserted through the same
     `call_endpoints` derive every call-site style uses (D02 §5).
@@ -455,7 +458,7 @@ def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str
     """The two questions the `bean_name` shape earns where `run` wrote no row
     (F2 §3.4): `binder_protocol`, and `unselected_binding`.
 
-    **Gated on the module's build declaration, unlike this file's other `gaps`.**
+    **Gated on the module's build declaration, unlike the package's other `gaps`.**
     `record_service_identity_gaps` re-checks neither `requires` nor the dependency
     gate, which costs nothing for a `gaps` that re-walks the same facts `run`
     needed — but this one reads `method_declarations` and `resolved_config`, which

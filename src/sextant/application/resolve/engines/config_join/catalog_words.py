@@ -44,6 +44,9 @@ _NAME_MATCHING = (EXACT, IGNORING_CASE)
 _FILLABLE = ("consumes", "produces")
 
 
+# --- catalog validation ---------------------------------------------------
+
+
 def validate_matches(catalog: Catalog) -> None:
     """Refuses a broken catalog before anything is read (the
     `interface_implementation._validate_matches` precedent): every value

@@ -27,6 +27,9 @@ from sextant.application.resolve.shapes.rooting import catalog_symbols
 _READ_BY = "read_by"
 
 
+# --- job 1, the second binding source: `from: annotation_value` -----------
+
+
 class Channel:
     """One name a declared annotation argument carried: the name itself, the
     METHOD the annotation sits on, and the direction the catalog says that

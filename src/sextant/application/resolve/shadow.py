@@ -111,7 +111,7 @@ Measured over the 101 shipped catalogs, 2026-09-23.
   `json.loads(use["args"]).get(source["arg"])`.
 * **`suffix[].payload_arg` — 3 occurrences, inside `matches`** (`spring-cloud-stream.yml`), so
   this reader DOES see the key and drops it. It is refused for the same reason as `wrappers`,
-  one level along: `engines/config_join.py:677-679` indexes `returns["arguments"]`, the
+  one level along: `engines/config_join/bindings.py::_request_shape` indexes `returns["arguments"]`, the
   functional type's type arguments.
 
   **What actually drops them is the method name, not the value's type** — measured, because

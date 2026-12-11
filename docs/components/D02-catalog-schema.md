@@ -4321,7 +4321,7 @@ AFTER the engine loop ([M04](M04-resolver.md)); it rides the same seam
 catalog — whose unresolved bindings already answer for themselves with a row — and for a
 `media_from_config`-only one.
 
-**Two more words on this source**, both optional and both read by `_channels` whatever
+**Two more words on this source**, both optional and both read by `channels` whatever
 else the catalog declares (spec 2026-10-24 §3a):
 
 - **`container`** on a `channels` rule names the repeatable CONTAINER of the rule's
@@ -4546,7 +4546,7 @@ like every other protocol a catalog writes.
   filed none at first, on the reasoning that the framework binds nothing so "no row" is
   the complete answer — which needed the count taken by the engine to EQUAL the count the
   framework takes. It does not: the framework counts registered BEANS, and
-  `config_join._candidates` counts every declared method returning one of the declared
+  `config_join.bindings._candidates` counts every declared method returning one of the declared
   interfaces, with no `@Bean` conjunct. A suppression here is therefore not evidence that
   the framework suppressed, and suppressing silently lost a real single-bean binding
   (OI-60).

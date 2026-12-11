@@ -64,6 +64,9 @@ _CONFIGURED_BY = "configured by `{key}`"
 _SOLE_IN_THE_SET = "the only {direction} connector in the dependency set"
 
 
+# --- `annotation_value` with `wiring`: channels wired to a connector ------
+
+
 class _Read:
     """One channel attribute as configuration answered it, over every spelling `keys`
     declares for the channel's direction: whether any spelling is configured at all, the

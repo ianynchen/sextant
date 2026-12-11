@@ -1413,7 +1413,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "channel_destination":
         # 2O §5: the channel name and the handler symbol
         # `spring-integration.yml` flags, verified against the writer's own
-        # `candidates` line (`resolve/engines/config_join.py`). *This comment
+        # `candidates` line (`resolve/engines/config_join/engine.py`). *This comment
         # said "Task 9, not yet shipped" until the 2O documentation sweep
         # (`A-Mi23`); Task 9 shipped the writer and left the arm's comment
         # describing the day before.*
@@ -1439,7 +1439,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "binder_protocol":
         # F2 §3.4: the binding and the configured binder name
         # `spring-cloud-stream.yml` could not map to a protocol, filed by
-        # `resolve/engines/config_join.py`'s `gaps` and verified against that
+        # `resolve/engines/config_join/`'s `gaps` and verified against that
         # writer's own `candidates` line.
         #
         # A wired channel's candidate (spec 2026-10-24 §3c) carries its own `reason`,
@@ -1451,7 +1451,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "unselected_binding":
         # F2 §3.4: one candidate the cardinality rule declined to choose between,
         # and the configuration key that would say which binds. Filed by
-        # `resolve/engines/config_join.py`'s `gaps`, and verified against that
+        # `resolve/engines/config_join/`'s `gaps`, and verified against that
         # writer's own `candidates` line.
         return f"{candidate['candidate']} (set `{candidate['selected_by']}` to choose)"
     if question == "registration_activation":

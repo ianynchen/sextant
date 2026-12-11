@@ -20,6 +20,9 @@ _ANY_PATH = "/**"
 _ENVIRONMENT_DIVERGENCE = "environment_divergence"
 
 
+# --- job 1, the third address form: `indexed:` (spec 2026-09-21 §7b) ------
+
+
 class _Predicate:
     """One predicate of an item, parsed and NOT yet interpreted: its name and its
     arguments as the framework's own definition holds them (CP-29 row 3: a name and
