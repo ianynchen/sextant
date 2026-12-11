@@ -4570,8 +4570,8 @@ _FOLDS_ONCE_PER_RESOLVE: dict[str, tuple[tuple[object, str], ...]] = {
         (fluent.parameters, "declared_parameters_of"),
     ),
     "field_declarations": ((arguments, "field_declarations"),),
-    "_annotation_rows": ((annotation_driven, "_annotation_rows"),),
-    "_type_hierarchy": ((annotation_driven, "_type_hierarchy"),),
+    "_annotation_rows": ((annotation_driven.engine, "_annotation_rows"),),
+    "_type_hierarchy": ((annotation_driven.engine, "_type_hierarchy"),),
     "_origin_tiers": ((expansion, "_origin_tiers"),),
 }
 

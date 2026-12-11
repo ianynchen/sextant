@@ -20,7 +20,7 @@ from sextant.application.resolve.effective_annotations import (
     inherited_rows_over,
     type_hierarchy,
 )
-from sextant.application.resolve.engines.annotation_driven import _inherited_sibling_fqns
+from sextant.application.resolve.engines.annotation_driven.engine import _inherited_sibling_fqns
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import AnnotationFact, AnnotationUse, Document, SymbolFact

@@ -1,10 +1,4 @@
-"""Annotation-driven engine for endpoint derivation (D02 §2).
-
-Framework knowledge — which annotation marks a controller, which annotation
-maps to which HTTP method, where the path argument lives — is data, read
-from `matches` and carried, unmodified, through to the derivation as bound
-parameters. No framework name appears in this module's code.
-"""
+"""Derives annotation-driven rows."""
 
 import json
 from collections.abc import Mapping
