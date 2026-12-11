@@ -5982,7 +5982,7 @@ GUARDS: dict[str, Guard] = {
         "spec ordered",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
+                path="sextant/application/resolve/engines/annotation_driven/direction.py",
                 find="        if implementer not in handler_beans:",
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
