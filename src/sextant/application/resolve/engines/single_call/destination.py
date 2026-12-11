@@ -1,7 +1,7 @@
 """Decides where a matched call sends its payload."""
 
 import json
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Any, cast
 
 from sextant.application.ports.workspace import Workspace
@@ -9,6 +9,7 @@ from sextant.application.resolve.engines.single_call.catalog_words import (
     _ADDRESS_PARTS,
     _LAMBDA_STEPS,
 )
+from sextant.application.resolve.engines.single_call.context import _IdentityFacts
 from sextant.application.resolve.shapes.arguments import (
     CallFacts,
     FieldFacts,
@@ -146,25 +147,6 @@ def _given(argument: dict[str, Any] | None) -> bool:
     """An address part the call hands over: present, and not the `null` a defaulted or
     explicitly absent part compiles to."""
     return argument is not None and argument.get("kind") != "null"
-
-
-@dataclass(frozen=True)
-class _IdentityFacts:
-    """What form 1's join reads, both loaded once per run rather than once per
-    call site (the `field_facts` precedent).
-
-    - `signatures` — every declared method's own signature, keyed by the FULL
-      symbol, which is what a call site's `caller` holds. The declared type of
-      the argument handed over lives here and nowhere else: the call's own
-      `target.descriptor` is the ERASED one every such API declares
-      (`(Ljava/lang/Object;)…`), so it names no payload at all.
-    - `annotations` — every annotation's arguments, keyed by its target's BARE
-      descriptor and its own fqn, because a signature's type reference carries
-      no module coordinates while an annotation target does (D00 §5a).
-    """
-
-    signatures: dict[str, dict[str, Any]]
-    annotations: dict[tuple[str, str], dict[str, Any]]
 
 
 def _identity_facts(workspace: Workspace) -> _IdentityFacts:

@@ -1,18 +1,9 @@
 """Derives one row per matching call site."""
 
 from collections.abc import Sequence
-from itertools import chain
-from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import (
-    bound_positions,
-    branched_positions,
-    effective_call_sites,
-    open_positions,
-)
 from sextant.application.resolve.engines.single_call.arguments import (
     _body_of,
     _first_written,
@@ -21,7 +12,6 @@ from sextant.application.resolve.engines.single_call.arguments import (
     _record_arguments,
     _verb_from_answer,
     _verb_of,
-    _wrappers_of,
     _written_slot,
 )
 from sextant.application.resolve.engines.single_call.catalog_words import (
@@ -32,61 +22,39 @@ from sextant.application.resolve.engines.single_call.catalog_words import (
     _LAMBDA_ARG,
     _LAMBDA_STEPS,
     _METHOD_CASE,
-    _address_separator,
-    _channel_via_forms,
-    _default_address,
     _matching_method,
-    _refuse_options_rung,
-    _validate_client_rows,
-    _validate_methods,
-    _validate_record_wrappers,
 )
 from sextant.application.resolve.engines.single_call.destination import (
     _argument_type_identity,
     _channel_declared,
-    _configured_addresses,
     _declaring_type,
-    _identity_facts,
     _inexact_but_whole,
     _is_narrowed,
     _narrowed_if,
     _paired_destination,
     _sent_to,
 )
+from sextant.application.resolve.engines.single_call.tables import start_run
 from sextant.application.resolve.shapes.arguments import (
     QUERY_KIND,
     CallFacts,
-    CarrierRules,
     _arg_at,
     _bare_reference,
     _capture_resolved,
     address_argument,
     argument_descriptor,
-    call_site_index,
     channel_of,
     channel_of_answer,
     channels_of,
-    declared_parameters_of,
-    field_facts,
     peer_of,
     query_entries,
-    supertypes_of,
     url_of,
     url_of_answer,
     with_authority,
 )
-from sextant.application.resolve.shapes.client_base import (
-    client_base_of,
-)
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
-from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of
 from sextant.application.resolve.shapes.mounts import weaker
-from sextant.application.resolve.shapes.rooting import (
-    _catalog_symbol,
-    catalog_symbols,
-)
-from sextant.application.resolve.value_index import ValueIndex
-from sextant.application.resolve.values import cached_value_index, resolve_site
+from sextant.application.resolve.values import resolve_site
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import Redactor
@@ -133,211 +101,18 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     is the catalog's own declared field, exactly as `annotation_driven`
     forwards it, and `direction` is the catalog's own declared field unless
     the matched row overrides it."""
-    matches = catalog.matches
-    # A catalog may name ONE library under several names (§3.1): `JmsTemplate`
-    # and the `JmsOperations` interface a codebase more often declares its field
-    # as, or a type under its old package. A scalar stays valid and every shipped
-    # catalog still writes one, so this is a widening rather than a migration.
-    owners = catalog_symbols(matches["owner"], f"{catalog.source}: matches.owner")
-    # A list, not a dict-by-name (Task 6): `arity` lets two rows share a
-    # `name` — `send(topic, payload)` and `send(topic, key, payload)` — and a
-    # dict keyed by name would let the second overwrite the first.
-    # `_matching_method` scans it per call site instead.
-    methods = list(matches["methods"])
-    _validate_methods(methods, catalog)
-    # Spec 2026-10-26 §3g item 2: the client's base, read by the one reader `fluent` reads it
-    # through, and None for every catalog declaring no `client_base` — whose rows are then
-    # exactly what they were.
-    client_base = client_base_of(matches, catalog.source)
-    _refuse_options_rung(client_base, catalog)
-    _validate_client_rows(methods, client_base, catalog)
-    # Read once per run, beside `_validate_methods`, because it is checked
-    # against the rows: a separator with no paired row, or a paired row with
-    # no separator, is a file that cannot be honoured either way.
-    address_separator = _address_separator(matches, methods, catalog)
-    # `channel_via`'s declared `owner`s converted to the SCIP symbol form
-    # once, at run start, rather than once per matched call site — the
-    # `record_wrapper_args` precedent below, and the same binding-seam
-    # discipline `call_wrappers`/`record_wrappers` keep. A copied row, never
-    # the catalog's own dict: `matches` is the loaded file, and a normalizing
-    # pass must not rewrite it in place.
-    methods = [
-        {**row, "channel_via": _channel_via_forms(row)} if "channel_via" in row else row
-        for row in methods
-    ]
-    # 2I design §4, form 1: the identity rule's declared annotation converted
-    # to the SCIP symbol form once, at run start — the `channel_via` treatment
-    # above, and the same binding-seam discipline.
-    methods = [
-        {
-            **row,
-            _IDENTITY: {
-                **row[_IDENTITY],
-                # A LIST or a scalar (§3.1). `annotations` plural, so a consumer
-                # still doing a single dict lookup fails rather than looking up a
-                # tuple and finding nothing. This key is NOT one of F2 §3.1's
-                # twenty-one — the design's list missed it, the same way it missed
-                # `matches.steps[].owner` — and it is the one the javax/jakarta
-                # SOAP gap needed: `spring-ws-template.yml` reads the operation
-                # off `@XmlRootElement`, which moved packages, and a codebase on
-                # the old spelling got a SOAP endpoint with no operation on it
-                # (W11, `scripts/probes/w11_javax_jakarta.md` finding 3).
-                "annotations": catalog_symbols(
-                    row[_IDENTITY]["annotation"],
-                    f"{catalog.source}: {_IDENTITY}.annotation",
-                ),
-            },
-        }
-        if _IDENTITY in row
-        else row
-        for row in methods
-    ]
-    # `lambda_steps[].owner` converted to the SCIP symbol form once, at run start — the
-    # `channel_via` treatment above and the same binding-seam discipline. A step comparing
-    # a dotted FQN against a call site's slash-and-hash symbol would match NOTHING,
-    # silently, which is what D02 §1's conversion rule exists against. Copied rows, never
-    # the catalog's own dicts: `matches` is the loaded file.
-    methods = [
-        {
-            **row,
-            _LAMBDA_STEPS: [
-                {
-                    **step,
-                    "owners": catalog_symbols(
-                        step["owner"],
-                        f"{catalog.source}: {row['name']}.{_LAMBDA_STEPS}[].owner",
-                    ),
-                }
-                for step in row[_LAMBDA_STEPS]
-            ],
-        }
-        if _LAMBDA_STEPS in row
-        else row
-        for row in methods
-    ]
-    # 2I design §4, form 2: how this client type is CONFIGURED with the
-    # address its address-less calls use. Catalog-level rather than per-row
-    # because it describes the owner, not one of its methods.
-    default_address = _default_address(matches, catalog)
-    # **Validated on the RAW key, read from the HOISTED table** (Task 8 step 2b, user
-    # ruling 2026-10-16). The engine's own validator is a second line of defence that only
-    # a hand-built catalog ever reaches — the loader refuses a malformed wrapper block on
-    # hoist — so it keeps reading the declaration, and Task 10 retires the two together.
-    _validate_record_wrappers(list(matches.get("record_wrappers", [])), catalog)
-    call_wrappers, record_wrapper_args = _wrappers_of(catalog)
-    carrier_rules = CarrierRules(
-        rules=_rules_of(catalog),
-        enums=_enum_symbols(workspace),
-        type_carriers=tuple(_catalog_symbol(t) for t in matches.get("type_carriers", [])),
-        call_wrappers=call_wrappers,
-    )
-    supertypes = supertypes_of(workspace)
-    # Read once per run, the same `_rules_of`/`_enum_symbols` precedent (2F
-    # design §4) — None for a catalog declaring no `field_sources` block, in
-    # which case no address argument ever consults the field ladder.
-    field_sources = field_facts(workspace, catalog)
-    # `OI-77`. Read once per run beside `field_sources`, and separately from it: a catalog
-    # with no `field_sources` block gets `None` above, and a payload handed through from
-    # the caller's signature has nothing to do with the field ladder.
-    caller_parameters = workspace.once(declared_parameters_of)
-    # `arguments` arrives decoded, once per load, from the workspace
-    # (`_DECODED_COLUMNS`): both the matching loop below and the `call_wrappers`
-    # one-hop (over a *different* call site's own arguments,
-    # `contracts._linked_constructor`) read the list, never the text.
-    call_sites: list[dict[str, Any]] = effective_call_sites(workspace)
-    # Indexed once per load, not once per catalog (`Workspace.once`, `CallSiteIndex`).
-    index = workspace.once(call_site_index)
-    by_caller = index.by_caller
-    # A SECOND index, keyed by BARE descriptor, for `lambda_arg` (`OI-74`, W57).
-    # `call_sites.caller` carries the module coordinates a fact writes (D00 §5a)
-    # and a `lambda` argument's `symbol` does not — a call argument never repeats
-    # them — so a lookup on the raw strings misses every time, silently. That is
-    # the detail `chains._captures_of_body` records as the one that costs a cycle
-    # if missed, and it costs the same cycle here.
-    # Bare descriptor -> the FULL caller symbols that reduce to it. A set of
-    # names, not a merged site list: two callers differing only in module
-    # coordinates would otherwise have their BODIES merged, and a literal from
-    # the wrong module could win by position. Where the bare name is ambiguous
-    # the body is not read at all — an unresolved row is the honest answer and a
-    # merged frame is not (W57 review).
-    bare_callers = index.bare_callers
-    # Both read once per run, the `field_facts`/`_rules_of` precedent, and
-    # both empty-and-inert for every catalog declaring neither word.
-    identity_facts = (
-        _identity_facts(workspace) if any(_IDENTITY in row for row in methods) else None
-    )
-
-    # A list, not a set: the order call sites reach a shape decides the
-    # order shape rows are written (NFR-1) — the same discipline
-    # derive_endpoint_shapes keeps for its own `referenced` accumulator.
-    referenced: list[str] = []
-    configured_addresses = _configured_addresses(
-        owners, default_address, call_sites, by_caller, field_sources, supertypes
-    )
-    rows: list[dict[str, Any]] = []
-    # `endpoint_metadata` entries this engine mints, written AFTER the endpoints below
-    # for `fluent`'s stated reason: an entry names the endpoint it belongs to by that
-    # row's own columns, so the row has to exist for the pair to mean anything to a
-    # reader joining them. This engine had no metadata of its own until `OI-151`.
-    metadata: list[dict[str, Any]] = []
-    # Only a row whose identity is known dedups here: two calls whose paths
-    # nobody could read carry nothing to compare, and SQL's `NULL = NULL` is
-    # unknown rather than true, so each stays its own row (D02 §2's
-    # unresolved-is-an-answer). The key is the identity columns, never the
-    # `resolution` column — a row can be `unresolved` because some OTHER
-    # declared capture failed (I1) and still dedup on the path it did read.
-    seen: dict[tuple[str, str, str, str, str | None, str | None], dict[str, Any]] = {}
-    # The sites on this catalog's owners, in `call_sites`' own order — the order
-    # the rows are written in (NFR-1) — rather than a test of every site against
-    # the owners. Deduplicated: a catalog naming one owner twice visits a site once.
-    #
-    # A call made THROUGH a type that inherits the method names that type, not the owner
-    # (javac writes the class the call is made through): such a call runs the owner's method
-    # where no type the module declares answers it first (`Dispatch.heirs`, JVMS 5.4.3.3), so
-    # its sites are read too, by method name.
-    dispatch = workspace.once(dispatch_of)
-    inherited = {
-        (heir, name)
-        for owner in owners
-        for name in dict.fromkeys(str(method["name"]) for method in methods)
-        for heir in dispatch.heirs(owner, name)
-    }
-    # A call whose facts name no owner and whose receiver binding names one of this catalog's
-    # (plan 3 ruling R9, `bound_positions`) is read as a call on that owner:
-    # `self.session.post(…)` on a field the scanner wrote no type for. Each catalog reads the
-    # site on its own owner (B1); two of one catalog's owners read it once, on the first.
-    bound = bound_positions(workspace)
-    bound_owner: dict[int, str] = {}
-    for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited}))):
-        for position in bound.get(owner, ()):
-            bound_owner.setdefault(position, owner)
-    # A site one of whose paths names no owner: the row is not known on every path (B1). One
-    # path that names several owners runs one of them, not known which (ruling R16).
-    unowned_paths = open_positions(workspace) if bound_owner else frozenset()
-    branched_paths = branched_positions(workspace) if bound_owner else frozenset()
-    positions = sorted(
-        chain(
-            chain.from_iterable(
-                index.positions_by_owner.get(owner, [])
-                for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited})))
-            ),
-            bound_owner,
-        )
-    )
-    # The walk's index, built on the FIRST `channel_via` row that reaches it and not
-    # before (Task 7's own measurement): building it eagerly charges every module that
-    # declares none of the framework — 0.16s on `mall-admin` — and most catalogs on most
-    # modules never take that branch. Named `values` because `index` here is already the
-    # call-site index this engine has always had.
-    values: ValueIndex | None = None
-    for position in positions:
-        site = call_sites[position]
-        if position in bound_owner:
-            site = {**site, "owner": bound_owner[position]}
-        if site["owner"] not in owners and (site["owner"], site["name"]) not in inherited:
+    per_run = start_run(workspace, catalog)
+    for position in per_run.positions:
+        site = per_run.call_sites[position]
+        if position in per_run.bound_owner:
+            site = {**site, "owner": per_run.bound_owner[position]}
+        if (
+            site["owner"] not in per_run.owners
+            and (site["owner"], site["name"]) not in per_run.inherited
+        ):
             continue
         arguments = site["arguments"]
-        method = _matching_method(methods, site["name"], site[_DESCRIPTOR], arguments)
+        method = _matching_method(per_run.methods, site["name"], site[_DESCRIPTOR], arguments)
         if method is None:
             continue
         # A row declaring neither `http_method` nor `method_arg` is verbless
@@ -358,10 +133,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         verb = _verb_of(method, arguments)
         caller = str(site["caller"])
         facts = CallFacts(
-            supertypes=supertypes,
-            caller_call_sites=by_caller.get(caller, []),
-            referenced=referenced,
-            caller_parameters=caller_parameters.get(caller, ()),
+            supertypes=per_run.supertypes,
+            caller_call_sites=per_run.by_caller.get(caller, []),
+            referenced=per_run.referenced,
+            caller_parameters=per_run.caller_parameters.get(caller, ()),
         )
         if "record_arg" in method:
             # `record_arg` names an argument whose *linked constructor*
@@ -372,7 +147,9 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             # `body_arg`/`response_arg`, so this is the row's only source
             # for both.
             record = _arg_at(arguments, method["record_arg"])
-            url_argument, body_argument = _record_arguments(record, record_wrapper_args, facts)
+            url_argument, body_argument = _record_arguments(
+                record, per_run.record_wrapper_args, facts
+            )
             # `record_arg` is always a declared position (the row is only
             # reached here because it has one) — always True, the same
             # sentinel a `body_arg` row's own presence check collapses to.
@@ -395,7 +172,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 # method that lambda compiled to, and the fact stream records it
                 # there under the symbol the argument names.
                 lambda_url, lambda_body, lambda_caller = _lambda_arguments(
-                    method, arguments, bare_callers, by_caller
+                    method, arguments, per_run.bare_callers, per_run.by_caller
                 )
                 if lambda_url is not None:
                     url_argument = lambda_url
@@ -421,10 +198,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 # belongs to the enclosing frame.
                 if lambda_caller is not None:
                     facts = CallFacts(
-                        supertypes=supertypes,
-                        caller_call_sites=by_caller.get(lambda_caller, []),
-                        referenced=referenced,
-                        caller_parameters=caller_parameters.get(lambda_caller, ()),
+                        supertypes=per_run.supertypes,
+                        caller_call_sites=per_run.by_caller.get(lambda_caller, []),
+                        referenced=per_run.referenced,
+                        caller_parameters=per_run.caller_parameters.get(lambda_caller, ()),
                     )
         # 2I design §4, form 2: a row that names no address position at all
         # takes the one this client type was CONFIGURED with — the address is
@@ -432,12 +209,14 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         # not a call without an address. Only where the catalog declares the
         # word AND the row names no position of its own: a declared position
         # is the call's own answer and always wins.
-        configured = default_address is not None and not (
+        configured = per_run.default_address is not None and not (
             {"url_arg", "channel_arg", "record_arg", _LAMBDA_ARG} & method.keys()
         )
         if configured:
             declaring = _declaring_type(caller)
-            url_argument = None if declaring is None else configured_addresses.get(declaring)
+            url_argument = (
+                None if declaring is None else per_run.configured_addresses.get(declaring)
+            )
         address_declared = configured or bool(
             {"url_arg", "channel_arg", _LAMBDA_ARG} & method.keys()
         )
@@ -479,7 +258,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         # read, `channel_via`, CP-2's split — behaves exactly as it does for a
         # url written at the call site. Where it cannot, the argument is
         # untouched and this is the pre-2F path unchanged.
-        url_argument = address_argument(url_argument, field_sources, facts, caller)
+        url_argument = address_argument(url_argument, per_run.field_sources, facts, caller)
         destinations: Sequence[tuple[str | None, str | None, str]]
         # **The verb per destination, where the walk answered it** (spec 2026-10-21 merged
         # values, measured on `apollo-portal`): the wrapper's `exchange(parseHost + path,
@@ -506,7 +285,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         if _IDENTITY in method:
             peer, address_resolution = peer_of(url_argument)
             path, identity_type = _argument_type_identity(
-                arguments, method[_IDENTITY], caller, identity_facts
+                arguments, method[_IDENTITY], caller, per_run.identity_facts
             )
             resolved = path is not None and (
                 not address_declared or address_resolution == "resolved"
@@ -523,9 +302,12 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 _paired_destination(
                     read_destination(url_argument),
                     address_argument(
-                        _arg_at(arguments, method[_ADDRESS_ARG_2]), field_sources, facts, caller
+                        _arg_at(arguments, method[_ADDRESS_ARG_2]),
+                        per_run.field_sources,
+                        facts,
+                        caller,
                     ),
-                    str(address_separator),
+                    str(per_run.address_separator),
                 )
             ]
         elif "channel_via" in method:
@@ -595,17 +377,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             elif not _producer_conforms(url_argument, method, facts.caller_call_sites, catalog):
                 destinations = [(None, None, "unresolved")]
             else:
-                if values is None:
-                    # Shared across the whole resolve (`cached_value_index`), not built
-                    # per catalog. See the note in `interface_implementation`.
-                    values = cached_value_index(
-                        workspace,
-                        catalog.not_hand_offs,
-                        catalog.hand_off_effects,
-                        catalog.bean_models,
-                        catalog.value_annotations,
-                        returns_arguments=catalog.returns_arguments,
-                    )
+                values = per_run.value_index()
                 destinations = list(
                     dict.fromkeys(
                         channel_of_answer(
@@ -714,15 +486,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                     )
                 )
             ):
-                if values is None:
-                    values = cached_value_index(
-                        workspace,
-                        catalog.not_hand_offs,
-                        catalog.hand_off_effects,
-                        catalog.bean_models,
-                        catalog.value_annotations,
-                        returns_arguments=catalog.returns_arguments,
-                    )
+                values = per_run.value_index()
                 # One tuple per DISTINCT destination, as the `channel_via` branch above:
                 # several paths routinely agree about this slot (§1c), and 64 callers
                 # handing in 64 paths are 64 destinations while two paths reading the same
@@ -822,7 +586,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         # `contracts.py`'s own `list(dict.fromkeys(...))`), so calling it
         # once per row rather than once per destination tuple keeps that
         # list from carrying the same shape root once per topic.
-        request_shape = argument_descriptor(body_argument, facts, carrier_rules)
+        request_shape = argument_descriptor(body_argument, facts, per_run.carrier_rules)
         # The identity rule already resolved the DECLARED type of the argument
         # handed over, so the payload is known even though the argument itself
         # is a bare `parameter` naming no value (`_UNREAD_KINDS`). Describing
@@ -833,12 +597,12 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         if request_shape is None and identity_type is not None:
             request_shape = _payload_descriptor(
                 _bare_reference(identity_type),
-                carrier_rules.rules,
-                carrier_rules.enums,
-                referenced,
-                carrier_rules.rules.wrappers,
+                per_run.carrier_rules.rules,
+                per_run.carrier_rules.enums,
+                per_run.referenced,
+                per_run.carrier_rules.rules.wrappers,
             )
-        response_shape = argument_descriptor(response_argument, facts, carrier_rules)
+        response_shape = argument_descriptor(response_argument, facts, per_run.carrier_rules)
         # One row per destination tuple (the same multi-topic precedent
         # `annotation_driven.engine._derive_replies` already keeps for a listener's
         # declared reply destinations) — every row shares the same verb/body
@@ -851,20 +615,21 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         # **A relative address joins the client's base** (spec 2026-10-26 §3g item 2), and an
         # address one of several parts is kept unjoined (item 4). Only for a catalog declaring
         # either, so every other row is minted exactly as before.
-        if client_base is not None or _ADDRESS_PARTS in method:
-            if values is None and client_base is not None:
-                values = cached_value_index(
-                    workspace,
-                    catalog.not_hand_offs,
-                    catalog.hand_off_effects,
-                    catalog.bean_models,
-                    catalog.value_annotations,
-                    returns_arguments=catalog.returns_arguments,
-                )
+        if per_run.client_base is not None or _ADDRESS_PARTS in method:
+            if per_run.client_base is not None:
+                per_run.value_index()
             minted = [
                 (
                     row_verb,
-                    _sent_to(destination, site, method, client_base, workspace, values, inexact),
+                    _sent_to(
+                        destination,
+                        site,
+                        method,
+                        per_run.client_base,
+                        workspace,
+                        per_run.values,
+                        inexact,
+                    ),
                 )
                 for (row_verb, destination), inexact in zip(
                     minted, walked_inexact or [False] * len(minted), strict=True
@@ -932,9 +697,9 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 if captures_read and url_resolution != str(Resolution.UNRESOLVED)
                 else str(Resolution.UNRESOLVED)
             )
-            if position in unowned_paths:
+            if position in per_run.unowned_paths:
                 resolution = weaker(resolution, str(Resolution.PARTIAL))
-            elif position in branched_paths:
+            elif position in per_run.branched_paths:
                 resolution = weaker(resolution, str(Resolution.NARROWED))
             # Only a *whole* resolved wire identity dedups, so an unreadable
             # verb keeps each row its own for the same reason an unreadable
@@ -982,11 +747,11 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 # (§6.1): one method calling one target twice is still one row, because
                 # the caller and the peer are equal there.
                 key = (catalog.protocol, row_direction, row_verb or "", path, caller, peer)
-                if key in seen:
+                if key in per_run.seen:
                     # One identity read on several paths: the strongest word stands. An exact
                     # path proves the value; a path read on routes not told apart (or less)
                     # approximates the same value and adds nothing.
-                    kept = seen[key]
+                    kept = per_run.seen[key]
                     if weaker(kept["resolution"], resolution) != resolution:
                         # The stronger row's CONTENTS, so its word never sits over columns the
                         # other site left unread; the kept row keeps its place in the output.
@@ -1000,7 +765,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             # an outbound call, the redactor keys on the parameter's own name, and this table
             # is exported whole.
             for name, value in query:
-                metadata.append(
+                per_run.metadata.append(
                     {
                         "protocol": catalog.protocol,
                         "direction": row_direction,
@@ -1024,14 +789,14 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                         "requirement": None,
                     }
                 )
-            rows.append(row)
+            per_run.rows.append(row)
             if path is not None and (verb is not None or verbless):
-                seen[key] = row
+                per_run.seen[key] = row
 
-    workspace.derive("call_endpoints", rows=rows)
+    workspace.derive("call_endpoints", rows=per_run.rows)
     # After the endpoints, never before, and empty writes nothing — `fluent`'s rule and
     # `record_open_questions`' discipline. The RESET is the pipeline's, once per resolve:
     # several passes write this table and a reset owned by any one of them would erase
     # whichever ran first.
-    if metadata:
-        workspace.derive("endpoint_metadata_insert", rows=metadata)
+    if per_run.metadata:
+        workspace.derive("endpoint_metadata_insert", rows=per_run.metadata)

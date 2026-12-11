@@ -5028,7 +5028,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved`/`compiler`, and every JMS publication doubles",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/tables.py",
                 # W9 widened this from one owner to the alternates a catalog may
                 # name (§3.1) — the class and the interface a codebase declares its
                 # field as. Still one conjunct, still the same guard: the receiver's
@@ -5046,7 +5046,10 @@ GUARDS: dict[str, Guard] = {
             # the same conjunct, so it is disabled with it.
             Edit(
                 path=_SINGLE_CALL,
-                find='        if site["owner"] not in owners and (site["owner"], site["name"]) not in inherited:\n',
+                find="        if (\n"
+                '            site["owner"] not in per_run.owners\n'
+                '            and (site["owner"], site["name"]) not in per_run.inherited\n'
+                "        ):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5059,7 +5062,7 @@ GUARDS: dict[str, Guard] = {
         "and the boundary it crosses is missing from the document",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/tables.py",
                 find="        for heir in dispatch.heirs(owner, name)\n",
                 replace="        for heir in ()  # guard disabled by scripts/guard_check.py\n",
             ),

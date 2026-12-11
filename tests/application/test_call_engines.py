@@ -20,6 +20,7 @@ from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines.single_call import catalog_words as sc_catalog_words
 from sextant.application.resolve.engines.single_call import destination as sc_destination
 from sextant.application.resolve.engines.single_call import engine as sc_engine
+from sextant.application.resolve.engines.single_call import tables as sc_tables
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
 from sextant.application.resolve.shapes import derive_endpoint_shapes
@@ -360,9 +361,9 @@ def test_a_wrapper_handing_both_verb_and_path_through_publishes_each_callers_pai
         flags.append(args[-1])
         return destination
 
-    monkeypatch.setattr(sc_engine, "client_base_of", lambda *args: {})
-    monkeypatch.setattr(sc_engine, "_refuse_options_rung", lambda *args: None)
-    monkeypatch.setattr(sc_engine, "_validate_client_rows", lambda *args: None)
+    monkeypatch.setattr(sc_tables, "client_base_of", lambda *args: {})
+    monkeypatch.setattr(sc_tables, "_refuse_options_rung", lambda *args: None)
+    monkeypatch.setattr(sc_tables, "_validate_client_rows", lambda *args: None)
     monkeypatch.setattr(sc_engine, "_sent_to", _record)
     # The decision itself is `_inexact_but_whole`'s (these `<host>` rows would say False); the
     # flag the walk answers is what must reach `_sent_to`, per binding.

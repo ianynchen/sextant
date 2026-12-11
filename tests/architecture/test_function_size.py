@@ -10,7 +10,7 @@ or an anonymous class counting in its method).
 from ratchet import REPO, code_lines, ratchet
 
 FUNCTIONS: dict[str, int] = {
-    "src/sextant/application/resolve/engines/single_call/engine.py::run": 405,
+    "src/sextant/application/resolve/engines/single_call/engine.py::run": 306,
     "src/sextant/application/resolve/bean_conditions.py::_presence_verdicts": 269,
     "src/sextant/application/resolve/engines/fluent/engine.py::run": 258,
     "src/sextant/application/resolve/engines/combinator.py::_validate_matches": 250,
