@@ -5400,8 +5400,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/combinator/routes.py",
-                find="        if _carries_a_handler(site):\n            return [_Route(poisons=_IDENTITY_POISON)]",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n            return [_Route(poisons=_IDENTITY_POISON)]",
+                find="        if _carries_a_handler(site):\n            return [Route(poisons=IDENTITY_POISON)]",
+                replace="        if False:  # guard disabled by scripts/guard_check.py\n            return [Route(poisons=IDENTITY_POISON)]",
             ),
         ),
     ),
@@ -5431,8 +5431,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/combinator/routes.py",
-                find="    if extended is not None and _matching_rule(extended, scope.context.origins) is not None:",
-                replace="    if extended is not None and not _routes_of(extended, scope):  # guard disabled by scripts/guard_check.py",
+                find="    if extended is not None and matching_rule(extended, scope.context.origins) is not None:",
+                replace="    if extended is not None and not routes_of(extended, scope):  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
@@ -5507,7 +5507,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/engines/combinator/constraints.py",
                 find="        if key in context.negators:\n"
-                "            return [_Route(poisons=_IDENTITY_POISON)]",
+                "            return [Route(poisons=IDENTITY_POISON)]",
                 replace="        if key in context.negators:\n"
                 "            continue  # guard disabled by scripts/guard_check.py",
             ),
@@ -5531,17 +5531,17 @@ GUARDS: dict[str, Guard] = {
                 find='            if site["owner"] == entry["owner"] and site["name"] in entry["methods"]',
                 replace='            if site["name"] in entry["methods"]  # guard disabled',
             ),
-            # The body-linked shape goes through `_matching_rule` (arity and arg_types
+            # The body-linked shape goes through `matching_rule` (arity and arg_types
             # beside owner and name, A2 Task 7); the weakening hands each entry the
             # site re-owned as that entry's own type, so only the owner conjunct falls.
             Edit(
                 path="sextant/application/resolve/engines/combinator/context.py",
-                find="    return _matching_rule(site, context.body_entries)\n",
+                find="    return matching_rule(site, context.body_entries)\n",
                 replace="    return next(  # guard disabled by scripts/guard_check.py\n"
                 "        (\n"
                 "            match\n"
                 "            for entry in context.body_entries\n"
-                '            if (match := _matching_rule({**site, "owner": entry["owner"]}, (entry,)))\n'
+                '            if (match := matching_rule({**site, "owner": entry["owner"]}, (entry,)))\n'
                 "            is not None\n"
                 "        ),\n"
                 "        None,\n"
@@ -10729,7 +10729,7 @@ GUARDS: dict[str, Guard] = {
     ),
     "ktor.a-GET-bound-websocket-under-a-disagreeing-scope-is-dropped": Guard(
         what="a verbless route meets a scope's verb by its `registered_verb` and never takes "
-        "the scope's verb: `_verbs_disagree` compares the registered verb, and `_merged` "
+        "the scope's verb: `_verbs_disagree` compares the registered verb, and `merged_route` "
         "keeps `method` NULL",
         why="Ktor wraps a WebSocket route with a path in `route(path, HttpMethod.Get)`, so "
         '`method(HttpMethod.Post) { webSocket("/ws") { } }` is a node Ktor never dispatches. '

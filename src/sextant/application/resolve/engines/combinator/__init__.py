@@ -117,7 +117,7 @@ anywhere in the chain makes the route unreadable, and `terminal: true` on a
 verb rule marks the emitting call, whose routes are the chain folded as
 constraints — one branch per `or()`, merged with the terminal's own — and
 which serves `/**` when no path was read, exactly as a catch-all does
-(`_chained_constraints`, `_terminal_routes`).
+(`chained_constraints`, `_terminal_routes`).
 
 **Rooting.** A candidate — an entry call, or a continuation call whose catalog
 entry declares an `owner` that the call site matches — is a root unless its own
@@ -159,7 +159,7 @@ that reaches a verb was called from there; a body handing back a value (a
 `Supplier` of routers) may call helpers whose routers nobody returns, and
 following those would attach routes the framework never registered (A1). Two
 guards and no semantics: a visited set keyed on `(callee, origin index)`, and a
-depth bound of `_HELPER_DEPTH` calls, whose exhaustion files one `routing_depth`
+depth bound of `HELPER_DEPTH` calls, whose exhaustion files one `routing_depth`
 open question and NO endpoint row — a row there would claim an address nobody
 read (A2). Stated boundaries: a member call ON the origin (the origin as the
 callee's receiver rather than an argument) is not followed — no receiver→`this`

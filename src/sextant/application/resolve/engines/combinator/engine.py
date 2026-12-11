@@ -5,21 +5,21 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.combinator.catalog_words import _validate_matches
+from sextant.application.resolve.engines.combinator.catalog_words import validate_matches
 from sextant.application.resolve.engines.combinator.context import (
-    _context_of,
-    _is_root_candidate,
-    _scope_of,
+    context_of,
+    is_root_candidate,
+    scope_of,
 )
 from sextant.application.resolve.engines.combinator.model import (
-    _ANY_PATH,
-    _METHOD,
-    _PATH,
-    _Requirement,
-    _Route,
-    _TreeContext,
+    ANY_PATH,
+    METHOD,
+    PATH,
+    Requirement,
+    Route,
+    TreeContext,
 )
-from sextant.application.resolve.engines.combinator.routes import _routes_of, _routing_depth_rows
+from sextant.application.resolve.engines.combinator.routes import routes_of, routing_depth_rows
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.shapes.inbound_routes import (
     MEDIA_FIELDS,
@@ -63,25 +63,25 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     always NULL (an inbound route names no peer, and spec §1c leaves the
     payloads honestly unread), and `handler` is a symbol resolved against the
     facts or NULL — never fabricated."""
-    _validate_matches(catalog)
-    context = _context_of(workspace, catalog)
+    validate_matches(catalog)
+    context = context_of(workspace, catalog)
     rows: list[dict[str, Any]] = []
     for caller, sites in context.by_caller.items():
         # A linked body is folded by the root that reaches its linking call,
         # and never scanned for roots of its own (`linked_bodies`).
         if bare_descriptor(caller) in context.linked_bodies:
             continue
-        scope = replace(_scope_of(sites, context), caller=caller)
+        scope = replace(scope_of(sites, context), caller=caller)
         # Sites arrive ordinal-ordered (the `call_sites` query), so the trees
         # of one method are rooted in source order and their rows accumulate
         # in that order too (NFR-1).
         for site in sites:
-            if not _is_root_candidate(site, scope):
+            if not is_root_candidate(site, scope):
                 continue
             result = site["result"]
             if result is not None and result in scope.consumed:
                 continue
-            for route in _routes_of(site, scope):
+            for route in routes_of(site, scope):
                 for fanned in _fanned(route, context):
                     rows.append(_row_of(fanned, caller, catalog))
     emitted = _emitted(rows, catalog)
@@ -102,12 +102,12 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     # Filed after the rows, as `interface_implementation` files its own: a tree that both
     # derives and asks cannot have its question written and its rows lost to a later
     # failure. The candidates are the run's, accumulated by every tree (`_helper_routes`).
-    record_open_questions(workspace, _routing_depth_rows(context, catalog))
+    record_open_questions(workspace, routing_depth_rows(context, catalog))
 
 
 def _shared(
-    kept: tuple[_Requirement, ...], other: tuple[_Requirement, ...]
-) -> tuple[_Requirement, ...]:
+    kept: tuple[Requirement, ...], other: tuple[Requirement, ...]
+) -> tuple[Requirement, ...]:
     """The requirements two COLLAPSING alternatives have in common, in the kept row's
     order (spec 2026-09-19 §4d, fix round 1). Two routes that collapse to one row are two
     ways the framework may dispatch one address — two `header` selectors over one `get`,
@@ -121,13 +121,13 @@ def _shared(
     return tuple(requirement for requirement in kept if requirement in other)
 
 
-def _row_of(route: _Route, caller: str, catalog: Catalog) -> dict[str, Any]:
+def _row_of(route: Route, caller: str, catalog: Catalog) -> dict[str, Any]:
     """One folded route as an endpoint row, media still held as lists — the
     union below needs them comparable before they become JSON text."""
     return {
         "protocol": route.protocol or catalog.protocol,
         "direction": catalog.direction,
-        "method": None if _METHOD in route.poisons else route.verb,
+        "method": None if METHOD in route.poisons else route.verb,
         "path": _path_of(route, catalog),
         "handler": route.handler,
         "caller": caller,
@@ -145,7 +145,7 @@ def _row_of(route: _Route, caller: str, catalog: Catalog) -> dict[str, Any]:
     }
 
 
-def _fanned(route: _Route, context: _TreeContext) -> list[_Route]:
+def _fanned(route: Route, context: TreeContext) -> list[Route]:
     """Spec 2026-09-19 §4c: a RESOLVED route that read no verb at all — a verb-less
     terminal under no verb-setting scope — is one row per member of the catalog's
     `all_methods`, the framework's own default-methods list, each carrying the route's
@@ -183,7 +183,7 @@ def _stash_rows(emitted: list[dict[str, Any]], catalog: Catalog) -> list[dict[st
     ]
 
 
-def _path_of(route: _Route, catalog: Catalog) -> str | None:
+def _path_of(route: Route, catalog: Catalog) -> str | None:
     """The folded route's own address, as the URL the framework serves it at.
 
     The canonicalization is `domain/paths.py`'s, called HERE — before
@@ -211,9 +211,9 @@ def _path_of(route: _Route, catalog: Catalog) -> str | None:
     unresolved, and the gate lets it through as the "something unreadable is
     declared here" fact it is.
     """
-    if _PATH in route.poisons:
+    if PATH in route.poisons:
         return None
-    path = "".join(route.path_parts) if route.path_parts else _ANY_PATH
+    path = "".join(route.path_parts) if route.path_parts else ANY_PATH
     return canonical_http_path(path) if serves_urls(catalog.protocol, catalog.direction) else path
 
 

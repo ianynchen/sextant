@@ -7,33 +7,33 @@ from typing import Any
 # so poisoning either drops the row's own `resolution` (checkpoint ruling I1,
 # shared with `single_call`/`fluent`) — unlike the media columns, which are
 # carried data and go NULL on their own without touching resolution.
-_METHOD = "method"
-_PATH = "path"
-_IDENTITY_POISON = (_METHOD, _PATH)
+METHOD = "method"
+PATH = "path"
+IDENTITY_POISON = (METHOD, PATH)
 
 # The address of a route that constrains no path at all — the framework's
 # any-path pattern, which is what a catch-all serves (spec §7 case 3).
-_ANY_PATH = "/**"
+ANY_PATH = "/**"
 
 # `follow_calls`' one value (spec 2026-09-19 §4a): a body-linking rule declaring it
 # follows every module-local call in the body it links, origin or none. Named so a
 # misspelling is refused at load rather than read as absent — which would leave the
 # thread-local builder's helpers silently unfollowed, the outcome the word prevents.
-_FOLLOW_ALL = "all"
+FOLLOW_ALL = "all"
 # `verb: none` (spec 2026-10-26 §3g item 5): a verb rule whose route carries NO verb — a
 # WebSocket route — as opposed to `verb: null`, a rule that names none of its own and takes
 # what its predicate or scope supplies. Named so the two are never confused in the fold.
-_NO_VERB = "none"
+NO_VERB = "none"
 # How many helper calls deep a walk follows before it stops and asks (§4a): a bound,
 # not a budget — the frameworks' own documented structures nest three or four deep,
 # and a chain this long is where a walk that never returns is stopped. Exhausting it
 # files a `routing_depth` question and never a row (A2).
-_HELPER_DEPTH = 16
-_ROUTING_DEPTH = "routing_depth"
+HELPER_DEPTH = 16
+ROUTING_DEPTH = "routing_depth"
 
 
 @dataclass(frozen=True)
-class _Route:
+class Route:
     """One route, or one partially folded constraint set on the way to one —
     the same shape either way, because a fold is exactly the merging of
     constraint sets until a handler is attached.
@@ -57,7 +57,7 @@ class _Route:
     # Inherited down scopes as a path prefix is, in declaration order and distinct, and
     # written per emitted row to the `route_requirements` stash (`run`) — never part of
     # the route's identity, so two routes differing only here are still one address.
-    requirements: tuple["_Requirement", ...] = ()
+    requirements: tuple["Requirement", ...] = ()
     # The protocol the declaring verb rule names (spec 2026-10-26 §3b), None for the
     # catalog's own: a WebSocket or SSE route folds through the same prefixes as an HTTP
     # one and differs from it in this column of its row alone.
@@ -73,7 +73,7 @@ class _Route:
 
 
 @dataclass(frozen=True)
-class _Requirement:
+class Requirement:
     """One request requirement a route carries (spec 2026-09-19 §4d, §5a): what the
     FRAMEWORK'S ROUTING TREE enforces, never what a handler does with the value. `kind`
     is `header`/`query`/`cookie`/`param`; `requirement` is `required` (the tree refuses a
@@ -92,7 +92,7 @@ class _Requirement:
 
 
 @dataclass(frozen=True)
-class _Continuation:
+class Continuation:
     """One declared continuation. `owner` is None for the owner-free form,
     which matches any owner and never roots (see the module docstring's
     Rooting note). `path_arg`/`subtree_arg` are both set or both None: together
@@ -111,12 +111,12 @@ class _Continuation:
     # 2026-09-19 §5c): a header/query/cookie predicate that narrows who is served and
     # says so on the row's metadata. The declared `{kind, name_arg, value_arg?,
     # requirement}` mapping, folded where the chain is folded as constraints
-    # (`_chained_constraints`); None on every other continuation.
+    # (`chained_constraints`); None on every other continuation.
     request_requirement: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
-class _TreeContext:
+class TreeContext:
     """Everything every tree in the run shares — the catalog's own vocabulary,
     already converted to the symbol forms the facts are keyed on, plus the two
     cross-method indexes (bodies by their bare caller descriptor, method
@@ -137,7 +137,7 @@ class _TreeContext:
     # through a getter on a companion or nested object reaches a call site as the RESULT
     # of a call — `{kind: unresolved, source: <the getter's result>}`, never an `enum` —
     # so the value is keyed on the getter call's own `(owner, name)`, which
-    # `_producing_site` reaches through `source`. `media_values.getters` and
+    # `producing_site` reaches through `source`. `media_values.getters` and
     # `verb_values.getters`, owners converted as every rule owner is.
     media_getters: dict[tuple[str, str], str]
     verb_getters: dict[tuple[str, str], str]
@@ -154,7 +154,7 @@ class _TreeContext:
     # `vocabulary.request_requirement` (spec 2026-09-19 §5c): the predicate factories
     # that contribute a request requirement and nothing else — the same rule shape a
     # verb takes (`arity`/`arg_types` tell overloads apart), matched by
-    # `_matching_rule`; `requirement_names` is the claimed set, as `verb_names` is.
+    # `matching_rule`; `requirement_names` is the claimed set, as `verb_names` is.
     request_requirements: tuple[dict[str, Any], ...]
     requirement_names: frozenset[tuple[str, str]]
     composers: dict[tuple[str, str], str]
@@ -164,7 +164,7 @@ class _TreeContext:
     # unreadable — `not(fn)`, `negate()`.
     chain_composers: dict[tuple[str, str], str]
     negators: frozenset[tuple[str, str]]
-    continuations: tuple[_Continuation, ...]
+    continuations: tuple[Continuation, ...]
     # The rules a chain may START at without poisoning (spec §4b) — the argument-
     # less builder factory, and nothing else either shipped catalog names. Rules,
     # not names: the factory shares its name with the two-argument route form, and
@@ -197,7 +197,7 @@ class _TreeContext:
     # continuation's `subtree_arg`. The root scan skips these methods whole: a
     # body is folded exactly once, by whichever root reaches the call that
     # links it, and is never scanned for roots of its own. The chain-head test
-    # in `_is_root_candidate` protects only receiver-extending verbs and
+    # in `is_root_candidate` protects only receiver-extending verbs and
     # prefixes; a Supplier body holds a whole chain whose `build()` — an
     # owner-declaring continuation — nothing in the body consumes, and an
     # `add(router)` inside a Consumer body is the same shape. Both rooted and
@@ -205,7 +205,7 @@ class _TreeContext:
     # (A1 final review, I-1).
     linked_bodies: frozenset[str]
     # The helper chains the run gave up on — one `{callee, caller, depth}` per chain past
-    # `_HELPER_DEPTH` (spec 2026-09-19 §4a) — the one mutable thing here, because a chain
+    # `HELPER_DEPTH` (spec 2026-09-19 §4a) — the one mutable thing here, because a chain
     # is found where the walk gives up and the ONE `routing_depth` row they become is
     # written by `run`, after the rows. Shared by every tree in the run, which is what
     # this context is.
@@ -213,13 +213,13 @@ class _TreeContext:
 
 
 @dataclass(frozen=True)
-class _Scope:
+class Scope:
     """One method's own routing calls. Value ids are meaningless across
     methods (D00 §5), so `by_result` and `consumed` are rebuilt per method —
     including for each body a body-linked entry jumps into, which is a method
     in its own right."""
 
-    context: _TreeContext
+    context: TreeContext
     sites: tuple[dict[str, Any], ...]
     by_result: dict[int, dict[str, Any]]
     consumed: frozenset[int]
@@ -238,13 +238,13 @@ class _Scope:
     # calls too (`_helper_routes`). `visited`: the `(callee, origin index)` pairs on the
     # path from the root to here, so a helper calling itself — or two calling each other
     # — is entered once. `depth`: how many helper calls deep this scope is; at
-    # `_HELPER_DEPTH` the walk asks instead of following.
+    # `HELPER_DEPTH` the walk asks instead of following.
     follow_all: bool = False
     visited: frozenset[tuple[str, int | None]] = frozenset()
     depth: int = 0
 
 
-def _merged(left: _Route, right: _Route) -> _Route:
+def merged_route(left: Route, right: Route) -> Route:
     """Two constraint sets folded into one, `left` outermost: paths
     concatenate in declaration order, media unions, and the first handler
     declared wins.
@@ -269,7 +269,7 @@ def _merged(left: _Route, right: _Route) -> _Route:
 
     That last rule rests on one assumption, true of every caller today: a `method` poison
     on the side a verbless route meets comes from a SCOPE's verb that could not be read
-    (`_prefix_constraints`, `_verbs_at`) or from an identity poison that poisons `path`
+    (`prefix_constraints`, `_verbs_at`) or from an identity poison that poisons `path`
     as well, so dropping `method` never makes a row resolved whose own read failed. A
     future word that poisons `method` alone for another reason would have to be kept
     apart here.
@@ -281,17 +281,17 @@ def _merged(left: _Route, right: _Route) -> _Route:
         verb = None
         other = right.verb if left.verbless else left.verb
         if registered is None:
-            poisons = tuple(poison for poison in poisons if poison != _METHOD)
+            poisons = tuple(poison for poison in poisons if poison != METHOD)
         elif other is not None and other != registered:
-            poisons = _union(poisons, (_METHOD,))
-    elif _METHOD in poisons or (
+            poisons = _union(poisons, (METHOD,))
+    elif METHOD in poisons or (
         left.verb is not None and right.verb is not None and left.verb != right.verb
     ):
         verb = None
-        poisons = _union(poisons, (_METHOD,))
+        poisons = _union(poisons, (METHOD,))
     else:
         verb = left.verb if left.verb is not None else right.verb
-    return _Route(
+    return Route(
         verb=verb,
         path_parts=left.path_parts + right.path_parts,
         consumes=_union(left.consumes, right.consumes),
@@ -312,8 +312,8 @@ def _union(left: tuple[str, ...], right: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def _appended(
-    left: tuple[_Requirement, ...], right: tuple[_Requirement, ...]
-) -> tuple[_Requirement, ...]:
+    left: tuple[Requirement, ...], right: tuple[Requirement, ...]
+) -> tuple[Requirement, ...]:
     """Distinct, in declaration order — outermost scope first, as `path_parts` are —
     rather than sorted: a requirement has no natural order between its columns, and
     the order the selectors were written in is the one a reader can check against

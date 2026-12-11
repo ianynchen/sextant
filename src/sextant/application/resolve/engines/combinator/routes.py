@@ -6,48 +6,48 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.engines.combinator.constraints import (
-    _argument_constraints,
-    _chained_constraints,
-    _constraints_of,
-    _is_pass_through,
-    _prefix_constraints,
-    _verb_constraints,
+    argument_constraints,
+    chained_constraints,
+    constraints_of,
+    is_pass_through,
+    prefix_constraints,
+    verb_constraints,
 )
 from sextant.application.resolve.engines.combinator.context import (
-    _chain_head_on_the_origin,
-    _claimed,
-    _declares_a_route,
-    _falls_to_media,
-    _head_on_the_origin,
-    _is_the_origin,
-    _matching_body_entry,
-    _matching_continuation,
-    _matching_entry,
-    _matching_rule,
-    _producing_site,
-    _scope_of,
+    chain_head_on_the_origin,
+    claimed,
+    declares_a_route,
+    falls_to_media,
+    head_on_the_origin,
+    is_the_origin,
+    matching_body_entry,
+    matching_continuation,
+    matching_entry,
+    matching_rule,
+    producing_site,
+    scope_of,
 )
 from sextant.application.resolve.engines.combinator.model import (
-    _ANY_PATH,
-    _FOLLOW_ALL,
-    _HELPER_DEPTH,
-    _IDENTITY_POISON,
-    _PATH,
-    _ROUTING_DEPTH,
-    _Continuation,
-    _merged,
-    _Route,
-    _Scope,
-    _TreeContext,
+    ANY_PATH,
+    FOLLOW_ALL,
+    HELPER_DEPTH,
+    IDENTITY_POISON,
+    PATH,
+    ROUTING_DEPTH,
+    Continuation,
+    Route,
+    Scope,
+    TreeContext,
+    merged_route,
 )
 from sextant.application.resolve.shapes.arguments import _arg_at
 from sextant.domain.symbols import bare_descriptor, method_descriptor
 
 
-def _routes_of(site: dict[str, Any], scope: _Scope) -> list[_Route]:
+def routes_of(site: dict[str, Any], scope: Scope) -> list[Route]:
     """The routes this call DECLARES — empty for a call that only contributes
     constraints (a bare prefix, a media predicate, a composer), which are
-    folded by `_constraints_of` where they are reached instead.
+    folded by `constraints_of` where they are reached instead.
 
     Dispatch order is significance order, not convenience: a prefix rule wins
     over an entry rule because one call is routinely both (a `nest` that both
@@ -58,24 +58,24 @@ def _routes_of(site: dict[str, Any], scope: _Scope) -> list[_Route]:
     context = scope.context
     key = (str(site["owner"]), str(site["name"]))
     if key in context.prefix_names:
-        prefix = _matching_rule(site, context.prefixes)
+        prefix = matching_rule(site, context.prefixes)
         if prefix is None:
-            return [_Route(poisons=_IDENTITY_POISON)]
+            return [Route(poisons=IDENTITY_POISON)]
         return _nested_routes(site, prefix, scope)
-    if key in context.verb_names and not _falls_to_media(site, context):
-        verb = _matching_rule(site, context.verbs)
+    if key in context.verb_names and not falls_to_media(site, context):
+        verb = matching_rule(site, context.verbs)
         if verb is None:
             # Spec §3, the G-13 guard: the vocabulary names this call and no overload
             # rule accepts it. One row that says so, never silence — silence is the
             # one outcome this engine's doctrine forbids, and reading positions off a
             # sibling overload is the wrong row it forbids next.
-            return [_Route(poisons=_IDENTITY_POISON)]
+            return [Route(poisons=IDENTITY_POISON)]
         if verb.get("terminal"):
             return _terminal_routes(site, verb, scope)
         # The declaring forms carry a handler position — or `handler: none`, a
         # route served with no handler method (spec §6); a bare predicate factory
         # becomes a route only once some entry attaches a handler to it.
-        return _verb_routes(site, verb, scope) if _declares_a_route(verb) else []
+        return _verb_routes(site, verb, scope) if declares_a_route(verb) else []
     if key in context.media or key in context.requirement_names:
         # A media call — or a requirement predicate (spec 2026-09-19 §5c), held to the same
         # guard for the same reason — is a constraint contributor: it declares no route, and
@@ -90,7 +90,7 @@ def _routes_of(site: dict[str, Any], scope: _Scope) -> list[_Route]:
         # arm: the verb branch above accepted the call. The arm stays for every media
         # name no such rule reads.
         if _carries_a_handler(site):
-            return [_Route(poisons=_IDENTITY_POISON)]
+            return [Route(poisons=IDENTITY_POISON)]
         return []
     if key in context.composers:
         # A composer is excluded from that check on evidence: no measured `and`/`or`
@@ -101,24 +101,24 @@ def _routes_of(site: dict[str, Any], scope: _Scope) -> list[_Route]:
     if key in context.chain_composers or key in context.negators:
         # A chain-form composer or a negator declares nothing here: the route it
         # takes part in is emitted by the chain's terminal, which folds it there
-        # (`_chained_constraints`).
+        # (`chained_constraints`).
         return []
-    entry = _matching_entry(site, context)
+    entry = matching_entry(site, context)
     if entry is not None:
-        # `_validate_matches` already refused an argument-rooted entry without
+        # `validate_matches` already refused an argument-rooted entry without
         # one, so the key is always there.
         return _declared_routes(
             site, frozenset({entry["handler_arg"]}), scope, extends_receiver=False
         )
-    body_entry = _matching_body_entry(site, context)
+    body_entry = matching_body_entry(site, context)
     if body_entry is not None:
         return _body_routes(
             _arg_at(site["arguments"], body_entry["body_arg"]),
             scope,
             origin_param=body_entry.get("origin_param"),
-            follow_all=body_entry.get("follow_calls") == _FOLLOW_ALL,
+            follow_all=body_entry.get("follow_calls") == FOLLOW_ALL,
         )
-    continuation = _matching_continuation(site, context)
+    continuation = matching_continuation(site, context)
     if continuation is not None:
         if continuation.pass_through:
             # Declared to carry the chain and read nothing: its arguments are
@@ -139,10 +139,10 @@ def _carries_a_handler(site: dict[str, Any]) -> bool:
 def _declared_routes(
     site: dict[str, Any],
     handler_positions: frozenset[int],
-    scope: _Scope,
+    scope: Scope,
     *,
     extends_receiver: bool,
-) -> list[_Route]:
+) -> list[Route]:
     """One entry's or continuation's own routes: the chain it extends (a
     continuation only), plus one route per branch of every argument that is
     not a handler position.
@@ -155,8 +155,8 @@ def _declared_routes(
     row.
     """
     arguments = site["arguments"]
-    handler = _handler_of(arguments, handler_positions, scope.context.method_symbols)
-    routes: list[_Route] = []
+    handler = handler_of(arguments, handler_positions, scope.context.method_symbols)
+    routes: list[Route] = []
     if extends_receiver:
         routes.extend(_chained_routes(site, scope))
     for position, argument in enumerate(arguments):
@@ -167,14 +167,14 @@ def _declared_routes(
                 branch if branch.handler is not None else replace(_served(branch), handler=handler)
             )
     if extends_receiver:
-        head = _chain_head_on_the_origin(site, scope)
-        routes = [_merged(head, route) for route in routes]
+        head = chain_head_on_the_origin(site, scope)
+        routes = [merged_route(head, route) for route in routes]
     return routes
 
 
 def _nest_continuation_routes(
-    site: dict[str, Any], continuation: _Continuation, scope: _Scope
-) -> list[_Route]:
+    site: dict[str, Any], continuation: Continuation, scope: Scope
+) -> list[Route]:
     """The nest-shaped continuation: the routes of the chain it extends, PLUS
     the routes of the whole router at its `subtree_arg`, each carrying the
     prefix at its `path_arg`.
@@ -189,13 +189,13 @@ def _nest_continuation_routes(
     arguments = site["arguments"]
     routes = list(_chained_routes(site, scope))
     subtree = _subtree_routes(_arg_at(arguments, continuation.subtree_arg), scope)
-    prefixes = _argument_constraints(_arg_at(arguments, continuation.path_arg), scope, (_PATH,))
-    routes.extend(_merged(prefix, route) for prefix in prefixes for route in subtree)
-    head = _chain_head_on_the_origin(site, scope)
-    return [_merged(head, route) for route in routes]
+    prefixes = argument_constraints(_arg_at(arguments, continuation.path_arg), scope, (PATH,))
+    routes.extend(merged_route(prefix, route) for prefix in prefixes for route in subtree)
+    head = chain_head_on_the_origin(site, scope)
+    return [merged_route(head, route) for route in routes]
 
 
-def _chained_routes(site: dict[str, Any], scope: _Scope) -> list[_Route]:
+def _chained_routes(site: dict[str, Any], scope: Scope) -> list[Route]:
     """The routes of the chain a continuation or a receiver-extending verb
     carries on. A receiver naming no routing call this method can see — its
     producing call is in another method, or is not a routing call at all — is
@@ -203,7 +203,7 @@ def _chained_routes(site: dict[str, Any], scope: _Scope) -> list[_Route]:
     with no receiver at all extends nothing and says nothing here — a builder
     body's verbs sit on the body's own parameter, which is exactly this case,
     and whether that parameter IS the declared origin is the extending
-    caller's question (`_chain_head_on_the_origin`, spec §12 word 1), asked of
+    caller's question (`chain_head_on_the_origin`, spec §12 word 1), asked of
     every route the chain yields rather than answered as one row beside them;
     and a receiver produced by a DECLARED ORIGIN contributes nothing and poisons
     nothing — that is the difference between "the chain starts here" and "I
@@ -214,18 +214,18 @@ def _chained_routes(site: dict[str, Any], scope: _Scope) -> list[_Route]:
     `route().filter(f).GET(…)` starts at the origin, clean."""
     if site["receiver"] is None:
         return []
-    extended = _producing_site(site["receiver"], scope, exclude=site)
-    while extended is not None and _is_pass_through(extended, scope.context):
+    extended = producing_site(site["receiver"], scope, exclude=site)
+    while extended is not None and is_pass_through(extended, scope.context):
         if extended["receiver"] is None:
             return []
-        extended = _producing_site(extended["receiver"], scope, exclude=extended)
-    if extended is not None and _matching_rule(extended, scope.context.origins) is not None:
+        extended = producing_site(extended["receiver"], scope, exclude=extended)
+    if extended is not None and matching_rule(extended, scope.context.origins) is not None:
         return []
-    chained = _routes_of(extended, scope) if extended is not None else []
-    return chained or [_Route(poisons=_IDENTITY_POISON)]
+    chained = routes_of(extended, scope) if extended is not None else []
+    return chained or [Route(poisons=IDENTITY_POISON)]
 
 
-def _subtree_routes(argument: dict[str, Any] | None, scope: _Scope) -> list[_Route]:
+def _subtree_routes(argument: dict[str, Any] | None, scope: Scope) -> list[Route]:
     """The router one argument holds, by whichever of the two links it carries
     — the same recursion the entry-shaped `nest` makes. A `lambda`-kind
     argument names a method whose body holds the routes; anything else is an
@@ -235,7 +235,7 @@ def _subtree_routes(argument: dict[str, Any] | None, scope: _Scope) -> list[_Rou
     return _argument_routes(argument, scope)
 
 
-def _nested_routes(site: dict[str, Any], rule: dict[str, Any], scope: _Scope) -> list[_Route]:
+def _nested_routes(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -> list[Route]:
     """A prefix rule's routes: its own contribution pushed onto every route of
     the subtree it holds — an argument (`subtree_arg`) where the subtree is an
     expression in this same method, a linked body (`body_arg`) where it is a
@@ -261,14 +261,14 @@ def _nested_routes(site: dict[str, Any], rule: dict[str, Any], scope: _Scope) ->
             _arg_at(arguments, rule["body_arg"]),
             scope,
             origin_param=rule.get("origin_param"),
-            follow_all=rule.get("follow_calls") == _FOLLOW_ALL,
+            follow_all=rule.get("follow_calls") == FOLLOW_ALL,
         )
     else:
         return []
     routes = list(_chained_routes(site, scope)) if rule.get("extends_receiver") else []
-    prefixes = _prefix_constraints(site, rule, scope)
+    prefixes = prefix_constraints(site, rule, scope)
     # A subtree route whose OWN verb disagrees with the verb the prefix sets — `method(Post)
-    # { get("/x") { } }` — is dropped here, before `_merged` could poison it (spec
+    # { get("/x") { } }` — is dropped here, before `merged_route` could poison it (spec
     # 2026-09-19 §4b, A2). The framework registers that node and can never dispatch it:
     # its method selector compares the request's method to its own and returns the
     # failure constant on a mismatch (CP-24 row 7, `HttpMethodRouteSelector.evaluate`),
@@ -277,20 +277,20 @@ def _nested_routes(site: dict[str, Any], rule: dict[str, Any], scope: _Scope) ->
     # the honest answer, stated on the catalog. A prefix whose verb could NOT be read
     # (poisoned) sets none, so nothing is dropped and the poison lands as it should.
     routes.extend(
-        _merged(prefix, route)
+        merged_route(prefix, route)
         for prefix in prefixes
         for route in subtree
         if not _verbs_disagree(prefix, route)
     )
     head = (
-        _chain_head_on_the_origin(site, scope)
+        chain_head_on_the_origin(site, scope)
         if rule.get("extends_receiver")
-        else _head_on_the_origin(site, scope)
+        else head_on_the_origin(site, scope)
     )
-    return [_merged(head, route) for route in routes]
+    return [merged_route(head, route) for route in routes]
 
 
-def _verbs_disagree(prefix: _Route, route: _Route) -> bool:
+def _verbs_disagree(prefix: Route, route: Route) -> bool:
     """Whether a prefix sets one verb and the route beneath it carries another — the
     subtree the framework can never dispatch (`_nested_routes`). A verbless route is
     compared by the verb the framework registers it under (`registered_verb`), and one
@@ -301,11 +301,11 @@ def _verbs_disagree(prefix: _Route, route: _Route) -> bool:
 
 def _body_routes(
     argument: dict[str, Any] | None,
-    scope: _Scope,
+    scope: Scope,
     *,
     origin_param: int | None = None,
     follow_all: bool = False,
-) -> list[_Route]:
+) -> list[Route]:
     """The routes declared by the method a `lambda`-kind argument names — the
     jump a body-linked entry and a body-linked prefix both make (checkpoint
     (1b): both arities carry the body's method symbol exactly, so no heuristic
@@ -329,13 +329,13 @@ def _body_routes(
     is a block written inside the enclosing method, not a call deeper.
     """
     if argument is None or argument.get("kind") != "lambda":
-        return [_Route(poisons=_IDENTITY_POISON)]
+        return [Route(poisons=IDENTITY_POISON)]
     symbol = argument.get("symbol")
     sites = scope.context.by_bare_caller.get(str(symbol)) if symbol is not None else None
     if not sites:
-        return [_Route(poisons=_IDENTITY_POISON)]
+        return [Route(poisons=IDENTITY_POISON)]
     body = replace(
-        _scope_of(sites, scope.context),
+        scope_of(sites, scope.context),
         caller=scope.caller,
         follow_all=follow_all,
         visited=scope.visited,
@@ -346,22 +346,22 @@ def _body_routes(
     return _walked(body)
 
 
-def _walked(body: _Scope) -> list[_Route]:
+def _walked(body: Scope) -> list[Route]:
     """One body's routes: every unconsumed call folded in source order, and every
     call no catalog word claims offered to `_helper_routes`, which follows it or
     declines."""
-    routes: list[_Route] = []
+    routes: list[Route] = []
     for site in body.sites:
         result = site["result"]
         if result is not None and result in body.consumed:
             continue
-        routes.extend(_routes_of(site, body))
-        if not _claimed(site, body.context):
+        routes.extend(routes_of(site, body))
+        if not claimed(site, body.context):
             routes.extend(_helper_routes(site, body))
     return routes
 
 
-def _helper_routes(site: dict[str, Any], scope: _Scope) -> list[_Route]:
+def _helper_routes(site: dict[str, Any], scope: Scope) -> list[Route]:
     """Spec 2026-09-19 §4a: a module-local call reached inside a routing body is
     followed when the body's origin flows into it as an argument — the parameter
     at that position is the callee's origin — and, for a body whose linking rule
@@ -369,7 +369,7 @@ def _helper_routes(site: dict[str, Any], scope: _Scope) -> list[_Route]:
     caller's accumulated scope is the caller's to fold: the routes come back
     here and land under whatever prefix reached this body, exactly as a nested
     block's do. Guards only, no semantics: a visited set keyed on `(callee,
-    origin)`, and `_HELPER_DEPTH`, whose exhaustion files one `routing_depth`
+    origin)`, and `HELPER_DEPTH`, whose exhaustion files one `routing_depth`
     question and NO row (A2 — a row would claim an address nobody read).
 
     Declined, each on its own conjunct: a callee that is not module-local, or
@@ -394,7 +394,7 @@ def _helper_routes(site: dict[str, Any], scope: _Scope) -> list[_Route]:
             (
                 position
                 for position, argument in enumerate(site["arguments"])
-                if _is_the_origin(argument, scope)
+                if is_the_origin(argument, scope)
             ),
             None,
         )
@@ -405,11 +405,11 @@ def _helper_routes(site: dict[str, Any], scope: _Scope) -> list[_Route]:
     key = (bare_descriptor(callee), origin)
     if key in scope.visited:
         return []
-    if scope.depth >= _HELPER_DEPTH:
+    if scope.depth >= HELPER_DEPTH:
         _ask_routing_depth(callee, scope)
         return []
     body = replace(
-        _scope_of(sites, context),
+        scope_of(sites, context),
         origin_parameter=origin,
         caller=scope.caller,
         follow_all=scope.follow_all,
@@ -419,17 +419,17 @@ def _helper_routes(site: dict[str, Any], scope: _Scope) -> list[_Route]:
     return _walked(body)
 
 
-def _ask_routing_depth(callee: str, scope: _Scope) -> None:
+def _ask_routing_depth(callee: str, scope: Scope) -> None:
     """One candidate for the run's `routing_depth` question (spec 2026-09-19 §4a): the
     first unread callee, the entry's caller — where a reader opens the file — and the
     bound that stopped the walk. Recorded once per (caller, callee): two branches of one
     tree giving up on the same helper are one chain."""
-    candidate = {"callee": callee, "caller": scope.caller, "depth": _HELPER_DEPTH}
+    candidate = {"callee": callee, "caller": scope.caller, "depth": HELPER_DEPTH}
     if candidate not in scope.context.deep_chains:
         scope.context.deep_chains.append(candidate)
 
 
-def _routing_depth_rows(context: _TreeContext, catalog: Catalog) -> list[dict[str, Any]]:
+def routing_depth_rows(context: TreeContext, catalog: Catalog) -> list[dict[str, Any]]:
     """The run's `routing_depth` question: ONE row, or none. An `open_questions` row is
     identified by `(protocol, method, path, question)` (`open_question_identity`), and
     this row's method and path are NULL on purpose — both genuinely unread, the verb may
@@ -448,14 +448,14 @@ def _routing_depth_rows(context: _TreeContext, catalog: Catalog) -> list[dict[st
             "protocol": catalog.protocol,
             "method": None,
             "path": None,
-            "question": _ROUTING_DEPTH,
+            "question": ROUTING_DEPTH,
             "candidates": json.dumps(ordered, sort_keys=True, separators=(",", ":")),
             "evidence": "; and ".join(sorted({str(c["caller"]) for c in ordered})),
         }
     ]
 
 
-def _verb_routes(site: dict[str, Any], rule: dict[str, Any], scope: _Scope) -> list[_Route]:
+def _verb_routes(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -> list[Route]:
     """A route-declaring verb's routes: its own constraints with its handler
     attached — NULL for `handler: none`, a route served with no handler method
     (spec §6) — and, when the rule extends its receiver, the routes of the
@@ -465,30 +465,30 @@ def _verb_routes(site: dict[str, Any], rule: dict[str, Any], scope: _Scope) -> l
     handler = (
         None
         if rule.get("handler") == "none"
-        else _handler_of(
+        else handler_of(
             site["arguments"], frozenset({rule["handler_arg"]}), scope.context.method_symbols
         )
     )
     own = [
         replace(_served(constraint), handler=handler)
-        for constraint in _verb_constraints(site, rule, scope)
+        for constraint in verb_constraints(site, rule, scope)
     ]
     if rule.get("extends_receiver"):
         # The chain's routes and this verb's own are all registered on whatever the
         # chain's HEAD sits on: where the body's rule named the origin parameter and
         # the head is not it, every one of them is a route on another builder (spec
         # §13 case 6), so the poison lands on each — never one row beside them.
-        head = _chain_head_on_the_origin(site, scope)
-        return [_merged(head, route) for route in (*_chained_routes(site, scope), *own)]
+        head = chain_head_on_the_origin(site, scope)
+        return [merged_route(head, route) for route in (*_chained_routes(site, scope), *own)]
     # A verb that carries no chain is its own chain's head: a DSL's `GET("/x") { }`
     # registers on whatever it was called on, so where the body's rule named the
     # origin parameter, the verb must sit on it (spec §12 word 1) — and where it
     # does not, its OWN row is the wrong one, so the poison lands on it.
-    head = _head_on_the_origin(site, scope)
-    return [_merged(head, route) for route in own]
+    head = head_on_the_origin(site, scope)
+    return [merged_route(head, route) for route in own]
 
 
-def _terminal_routes(site: dict[str, Any], rule: dict[str, Any], scope: _Scope) -> list[_Route]:
+def _terminal_routes(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -> list[Route]:
     """A terminal's routes (spec §12 word 4): its receiver chain folded as
     constraints, one branch per `or()` the chain opened, each merged with the
     terminal's own — the verb, path or predicate positions its rule declares,
@@ -506,40 +506,40 @@ def _terminal_routes(site: dict[str, Any], rule: dict[str, Any], scope: _Scope) 
     handler = (
         None
         if rule.get("handler") == "none"
-        else _handler_of(
+        else handler_of(
             site["arguments"], frozenset({rule["handler_arg"]}), scope.context.method_symbols
         )
     )
     routes = [
-        _merged(branch, own)
-        for branch in _chained_constraints(site, scope)
-        for own in _verb_constraints(site, rule, scope)
+        merged_route(branch, own)
+        for branch in chained_constraints(site, scope)
+        for own in verb_constraints(site, rule, scope)
     ]
     if scope.context.serves_urls:
         routes = [_served(route) for route in routes]
     else:
         routes = [
-            route if route.path_parts else _merged(route, _Route(poisons=(_PATH,)))
+            route if route.path_parts else merged_route(route, Route(poisons=(PATH,)))
             for route in routes
         ]
     return [replace(route, handler=handler) for route in routes]
 
 
-def _served(route: _Route) -> _Route:
+def _served(route: Route) -> Route:
     """A route that is about to become a row and folded NO path part without
     its path being poisoned is a catch-all — a verb with only a handler, a
     media-only predicate — and it serves EVERY path: the framework's any-path
     pattern is its address (spec §7 case 3 as ruled). Contributed HERE, by the
     route that read no path, so a prefix over it composes as `/api/**` rather
-    than `/api` — `_merged` puts the prefix in front of whatever the route
+    than `/api` — `merged_route` puts the prefix in front of whatever the route
     carries, and by the time `_path_of` runs the prefix is already folded in.
     Anything with a path part, or a poisoned path, is returned as it is."""
-    if route.path_parts or _PATH in route.poisons:
+    if route.path_parts or PATH in route.poisons:
         return route
-    return replace(route, path_parts=(_ANY_PATH,))
+    return replace(route, path_parts=(ANY_PATH,))
 
 
-def _argument_routes(argument: dict[str, Any] | None, scope: _Scope) -> list[_Route]:
+def _argument_routes(argument: dict[str, Any] | None, scope: Scope) -> list[Route]:
     """A routing-position argument's own routes — or, where its producing call
     declares only constraints, those constraints, for the caller to attach its
     handler to. Nothing readable at all poisons the whole identity: this is
@@ -547,16 +547,16 @@ def _argument_routes(argument: dict[str, Any] | None, scope: _Scope) -> list[_Ro
     design, checkpoint (1a) shows the facts would support following it), and
     spec §1c requires one unresolved row for it rather than silence."""
     if argument is None:
-        return [_Route(poisons=_IDENTITY_POISON)]
-    producing = _producing_site(argument.get("source"), scope)
+        return [Route(poisons=IDENTITY_POISON)]
+    producing = producing_site(argument.get("source"), scope)
     if producing is not None:
-        folded = _routes_of(producing, scope) or _constraints_of(producing, scope)
+        folded = routes_of(producing, scope) or constraints_of(producing, scope)
         if folded:
             return folded
-    return [_Route(poisons=_IDENTITY_POISON)]
+    return [Route(poisons=IDENTITY_POISON)]
 
 
-def _handler_of(
+def handler_of(
     arguments: list[dict[str, Any]],
     positions: frozenset[int],
     method_symbols: dict[str, str],

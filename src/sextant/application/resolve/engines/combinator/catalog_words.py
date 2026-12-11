@@ -3,8 +3,8 @@
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.engines.combinator.context import _declares_a_route
-from sextant.application.resolve.engines.combinator.model import _FOLLOW_ALL, _NO_VERB
+from sextant.application.resolve.engines.combinator.context import declares_a_route
+from sextant.application.resolve.engines.combinator.model import FOLLOW_ALL, NO_VERB
 from sextant.application.resolve.shapes.inbound_routes import MEDIA_FIELDS, validated_path_join
 from sextant.application.resolve.shapes.member_values import names_members
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
@@ -28,7 +28,7 @@ _REQUIREMENT_KINDS = ("header", "query", "cookie", "param")
 _REQUIREMENT_LEVELS = ("required", "optional", "absent")
 
 
-def _validate_matches(catalog: Catalog) -> None:
+def validate_matches(catalog: Catalog) -> None:
     """Refuses a broken catalog before any call site is matched (the
     `single_call.catalog_words.validate_methods`/`interface_implementation._validate_matches`
     precedent): an entry that is neither of the two declared shapes, and a
@@ -163,14 +163,14 @@ def _validate_matches(catalog: Catalog) -> None:
         registered = rule.get("registered_verb")
         if "registered_verb" in rule and (
             role != "verbs"
-            or rule.get("verb") != _NO_VERB
+            or rule.get("verb") != NO_VERB
             or not isinstance(registered, str)
             or not registered.isupper()
         ):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{name}` declares "
                 f"`registered_verb: {registered!r}` — an upper-case verb, on a verb rule "
-                f"declaring `verb: {_NO_VERB}` (D02 §2's `combinator` style)"
+                f"declaring `verb: {NO_VERB}` (D02 §2's `combinator` style)"
             )
         if "terminal" in rule and role != "verbs":
             raise CatalogError(
@@ -180,12 +180,12 @@ def _validate_matches(catalog: Catalog) -> None:
         if "follow_calls" in rule and (
             "body_arg" not in rule
             or role not in ("entries", "prefixes")
-            or rule["follow_calls"] != _FOLLOW_ALL
+            or rule["follow_calls"] != FOLLOW_ALL
         ):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{name}` declares "
                 f"`follow_calls: {rule.get('follow_calls')!r}` — the only value is "
-                f"`{_FOLLOW_ALL}`, on a rule that links a body (`body_arg`), an entry or a "
+                f"`{FOLLOW_ALL}`, on a rule that links a body (`body_arg`), an entry or a "
                 f"prefix (D02 §2's `combinator` style)"
             )
     # Spec 2026-09-19 §5c: a `request_requirement` vocabulary rule is a constraint
@@ -228,7 +228,7 @@ def _validate_matches(catalog: Catalog) -> None:
         # Spec 2026-09-21 §7a: a verb rule on a name a `media` rule also reads is one
         # OVERLOAD of that name (the handler-taking form), and the media rule reads the
         # others; a call falls to the media rule only when no verb rule accepts it
-        # (`_falls_to_media`). A verb rule with no `arity` accepts every call of the name,
+        # (`falls_to_media`). A verb rule with no `arity` accepts every call of the name,
         # so the media rule would never be reached — every route under that guard reading
         # its media column NULL, silently. Refused so the split is stated.
         if (_catalog_symbol(rule["owner"]), rule["method"]) in media_names and rule.get(
@@ -253,7 +253,7 @@ def _validate_matches(catalog: Catalog) -> None:
                 f"`verb` nor `verb_arg` — only a `terminal` may leave its verb to the scope "
                 f"(D02 §2's `combinator` style)"
             )
-        if rule.get("terminal") and not _declares_a_route(rule):
+        if rule.get("terminal") and not declares_a_route(rule):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{rule.get('method')}` declares "
                 f"`terminal` without `handler_arg` or `handler: none` — a terminal "
@@ -286,7 +286,7 @@ def _validate_matches(catalog: Catalog) -> None:
                 f"loading catalog {catalog.source}: `{rule.get('method')}` declares both "
                 f"`handler_arg` and `handler: none` (D02 §2's `combinator` style)"
             )
-        if rule.get("extends_receiver") and not _declares_a_route(rule):
+        if rule.get("extends_receiver") and not declares_a_route(rule):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{rule.get('method')}` declares "
                 f"`extends_receiver` without `handler_arg` or `handler: none` — a verb "
@@ -435,7 +435,7 @@ def _validate_overloads(catalog: Catalog) -> None:
                     )
         for index, left in enumerate(rules):
             for right in rules[index + 1 :]:
-                # Compared in the symbol form `_matching_rule` compares — two spellings
+                # Compared in the symbol form `matching_rule` compares — two spellings
                 # of one owner are one owner to the matcher, so they are one here.
                 if (_catalog_symbol(left["owner"]), left["method"]) != (
                     _catalog_symbol(right["owner"]),

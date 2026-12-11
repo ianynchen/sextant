@@ -7,11 +7,11 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.combinator.model import (
-    _IDENTITY_POISON,
-    _Continuation,
-    _Route,
-    _Scope,
-    _TreeContext,
+    IDENTITY_POISON,
+    Continuation,
+    Route,
+    Scope,
+    TreeContext,
 )
 from sextant.application.resolve.shapes.arguments import _arg_at
 from sextant.application.resolve.shapes.member_values import member_table
@@ -24,7 +24,7 @@ from sextant.domain.symbols import bare_descriptor, descriptor_parameter_types
 _STATIC = "static"
 
 
-def _context_of(workspace: Workspace, catalog: Catalog) -> _TreeContext:
+def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
     matches = catalog.matches
     raw_entries = matches.get("entries", [])
     entries = tuple(
@@ -72,7 +72,7 @@ def _context_of(workspace: Workspace, catalog: Catalog) -> _TreeContext:
     prefixes = _rules_of(vocabulary.get("prefixes", []))
     origins = _rules_of(matches.get("origins", []))
     request_requirements = _rules_of(vocabulary.get("request_requirement", []))
-    context = _TreeContext(
+    context = TreeContext(
         entries=entries,
         body_entries=body_entries,
         verbs=verbs,
@@ -122,7 +122,7 @@ def _context_of(workspace: Workspace, catalog: Catalog) -> _TreeContext:
     return replace(context, linked_bodies=_linked_bodies(call_sites, context))
 
 
-def _linked_bodies(call_sites: list[dict[str, Any]], context: _TreeContext) -> frozenset[str]:
+def _linked_bodies(call_sites: list[dict[str, Any]], context: TreeContext) -> frozenset[str]:
     """The bare symbol of every `lambda`-kind argument at a linking position: a
     body-linked entry's `body_arg`, a prefix rule's `body_arg`, a nest-shaped
     continuation's `subtree_arg`. Only a LINKING call names a body; a lambda
@@ -131,14 +131,14 @@ def _linked_bodies(call_sites: list[dict[str, Any]], context: _TreeContext) -> f
     bodies: set[str] = set()
     for site in call_sites:
         positions: list[int] = []
-        entry = _matching_body_entry(site, context)
+        entry = matching_body_entry(site, context)
         if entry is not None:
             positions.append(entry["body_arg"])
         if (str(site["owner"]), str(site["name"])) in context.prefix_names:
-            rule = _matching_rule(site, context.prefixes)
+            rule = matching_rule(site, context.prefixes)
             if rule is not None and "body_arg" in rule:
                 positions.append(rule["body_arg"])
-        continuation = _matching_continuation(site, context)
+        continuation = matching_continuation(site, context)
         if continuation is not None and continuation.subtree_arg is not None:
             positions.append(continuation.subtree_arg)
         for position in positions:
@@ -150,15 +150,15 @@ def _linked_bodies(call_sites: list[dict[str, Any]], context: _TreeContext) -> f
     return frozenset(bodies)
 
 
-def _continuations_of(declared: list[Any]) -> tuple[_Continuation, ...]:
+def _continuations_of(declared: list[Any]) -> tuple[Continuation, ...]:
     """`continuations`' two forms, normalized to one: a plain method name is
     the owner-free continuation, a mapping carries the same `name` plus
     whichever of `owner`/`path_arg`/`subtree_arg`/`pass_through` the catalog
-    declared. Only ever called on entries `_validate_matches` already passed."""
+    declared. Only ever called on entries `validate_matches` already passed."""
     return tuple(
-        _Continuation(name=entry, owner=None, path_arg=None, subtree_arg=None, pass_through=False)
+        Continuation(name=entry, owner=None, path_arg=None, subtree_arg=None, pass_through=False)
         if isinstance(entry, str)
-        else _Continuation(
+        else Continuation(
             name=entry["name"],
             owner=_catalog_symbol(entry["owner"]) if "owner" in entry else None,
             path_arg=entry.get("path_arg"),
@@ -181,9 +181,7 @@ def _rules_of(rules: list[dict[str, Any]]) -> tuple[dict[str, Any], ...]:
     return tuple({**rule, "owner": _catalog_symbol(rule["owner"])} for rule in rules)
 
 
-def _matching_rule(
-    site: dict[str, Any], rules: tuple[dict[str, Any], ...]
-) -> dict[str, Any] | None:
+def matching_rule(site: dict[str, Any], rules: tuple[dict[str, Any], ...]) -> dict[str, Any] | None:
     """The one rule that accepts this call: owner and name equal, `arity` equal where
     the rule declares one, and every position in `arg_types` carrying that type in
     the call's own erased descriptor. Positions a rule does not type are unconstrained.
@@ -210,7 +208,7 @@ def _matching_rule(
     return None
 
 
-def _scope_of(sites: list[dict[str, Any]], context: _TreeContext) -> _Scope:
+def scope_of(sites: list[dict[str, Any]], context: TreeContext) -> Scope:
     by_result: dict[int, dict[str, Any]] = {}
     consumed: list[int] = []
     for site in sites:
@@ -223,7 +221,7 @@ def _scope_of(sites: list[dict[str, Any]], context: _TreeContext) -> _Scope:
         # every bound method reference (2E checkpoint (1a), ruling 5) — is not
         # part of anyone's tree, and counting it would silence the root that
         # produced it.
-        if not _claimed(site, context):
+        if not claimed(site, context):
             continue
         consumed.extend(
             int(argument["source"])
@@ -235,7 +233,7 @@ def _scope_of(sites: list[dict[str, Any]], context: _TreeContext) -> _Scope:
         # extends, so that expression is not a tree of its own either.
         if receiver is not None and _extends_a_receiver(site, context):
             consumed.append(int(receiver))
-    return _Scope(
+    return Scope(
         context=context,
         sites=tuple(sites),
         by_result=by_result,
@@ -243,7 +241,7 @@ def _scope_of(sites: list[dict[str, Any]], context: _TreeContext) -> _Scope:
     )
 
 
-def _claimed(site: dict[str, Any], context: _TreeContext) -> bool:
+def claimed(site: dict[str, Any], context: TreeContext) -> bool:
     """Whether any declared rule claims this call at all — including an
     owner-free continuation, which never roots but is genuinely part of the
     tree it extends, so the routing value it takes as its receiver is really
@@ -259,13 +257,13 @@ def _claimed(site: dict[str, Any], context: _TreeContext) -> bool:
         or key in context.chain_composers
         or key in context.negators
         or key in context.origin_names
-        or _matching_entry(site, context) is not None
-        or _matching_body_entry(site, context) is not None
-        or _matching_continuation(site, context) is not None
+        or matching_entry(site, context) is not None
+        or matching_body_entry(site, context) is not None
+        or matching_continuation(site, context) is not None
     )
 
 
-def _extends_a_receiver(site: dict[str, Any], context: _TreeContext) -> bool:
+def _extends_a_receiver(site: dict[str, Any], context: TreeContext) -> bool:
     """Whether this call's receiver is the expression it extends — a composer,
     a continuation, or a verb/prefix rule declaring `extends_receiver` (a
     builder verb, spec §4). The receiver of such a call is consumed by it, so
@@ -280,23 +278,23 @@ def _extends_a_receiver(site: dict[str, Any], context: _TreeContext) -> bool:
         key in context.composers
         or key in context.chain_composers
         or key in context.negators
-        or _matching_continuation(site, context) is not None
+        or matching_continuation(site, context) is not None
     ):
         return True
     if key in context.verb_names:
-        rule = _matching_rule(site, context.verbs)
+        rule = matching_rule(site, context.verbs)
     elif key in context.prefix_names:
-        rule = _matching_rule(site, context.prefixes)
+        rule = matching_rule(site, context.prefixes)
     else:
         return False
     return rule is not None and bool(rule.get("extends_receiver") or rule.get("terminal"))
 
 
-def _matching_continuation(site: dict[str, Any], context: _TreeContext) -> _Continuation | None:
+def matching_continuation(site: dict[str, Any], context: TreeContext) -> Continuation | None:
     """The one declared continuation matching this call, or None — `fluent`'s
     own `_matching_step` rule verbatim: the name must match, and an entry's
     `owner`, where it declares one, narrows it to that type.
-    `_validate_matches` already refused a catalog where two entries could match
+    `validate_matches` already refused a catalog where two entries could match
     the same call, so at most one ever applies."""
     name = str(site["name"])
     return next(
@@ -309,7 +307,7 @@ def _matching_continuation(site: dict[str, Any], context: _TreeContext) -> _Cont
     )
 
 
-def _is_root_candidate(site: dict[str, Any], scope: _Scope) -> bool:
+def is_root_candidate(site: dict[str, Any], scope: Scope) -> bool:
     """Whether this call could start a tree: an entry of either shape, an
     OWNER-DECLARING continuation (which roots the chain it ends —
     `route(...).and(...)` is rooted at the `and`, since the `route` is consumed
@@ -345,16 +343,16 @@ def _is_root_candidate(site: dict[str, Any], scope: _Scope) -> bool:
     nobody wrote.
     """
     context = scope.context
-    continuation = _matching_continuation(site, context)
+    continuation = matching_continuation(site, context)
     return (
-        _matching_entry(site, context) is not None
-        or _matching_body_entry(site, context) is not None
+        matching_entry(site, context) is not None
+        or matching_body_entry(site, context) is not None
         or (continuation is not None and continuation.owner is not None)
         or _is_statement_verb_or_prefix(site, scope)
     )
 
 
-def _is_statement_verb_or_prefix(site: dict[str, Any], scope: _Scope) -> bool:
+def _is_statement_verb_or_prefix(site: dict[str, Any], scope: Scope) -> bool:
     """A receiver-extending verb OR prefix rule accepting this call — a builder's
     `path`/`nest` are prefixes and are written as statements exactly as its verbs
     are — whose receiver a call in this same method produced (never itself), and
@@ -362,26 +360,26 @@ def _is_statement_verb_or_prefix(site: dict[str, Any], scope: _Scope) -> bool:
     head is a builder body's, and the body walk folds it (checkpoint F4)."""
     key = (str(site["owner"]), str(site["name"]))
     if key in scope.context.verb_names:
-        rule = _matching_rule(site, scope.context.verbs)
+        rule = matching_rule(site, scope.context.verbs)
     elif key in scope.context.prefix_names:
-        rule = _matching_rule(site, scope.context.prefixes)
+        rule = matching_rule(site, scope.context.prefixes)
     else:
         return False
     if rule is None or not rule.get("extends_receiver"):
         return False
-    extended = _producing_site(site["receiver"], scope, exclude=site)
+    extended = producing_site(site["receiver"], scope, exclude=site)
     return extended is not None and _chain_head(extended, scope).get("receiver_parameter") is None
 
 
-def _chain_head(site: dict[str, Any], scope: _Scope) -> dict[str, Any]:
+def _chain_head(site: dict[str, Any], scope: Scope) -> dict[str, Any]:
     """The first call of the receiver chain `site` ends — the one whose receiver
     no call in this method produced."""
-    while (previous := _producing_site(site["receiver"], scope, exclude=site)) is not None:
+    while (previous := producing_site(site["receiver"], scope, exclude=site)) is not None:
         site = previous
     return site
 
 
-def _matching_entry(site: dict[str, Any], context: _TreeContext) -> dict[str, Any] | None:
+def matching_entry(site: dict[str, Any], context: TreeContext) -> dict[str, Any] | None:
     return next(
         (
             entry
@@ -392,7 +390,7 @@ def _matching_entry(site: dict[str, Any], context: _TreeContext) -> dict[str, An
     )
 
 
-def _matching_body_entry(site: dict[str, Any], context: _TreeContext) -> dict[str, Any] | None:
+def matching_body_entry(site: dict[str, Any], context: TreeContext) -> dict[str, Any] | None:
     """The one body-linked entry accepting this call — owner, name, and `arity`/
     `arg_types` where the entry declares them, through the same matcher a verb or a
     prefix rule goes through (spec §3). Two overloads of one name linking their body
@@ -400,10 +398,10 @@ def _matching_body_entry(site: dict[str, Any], context: _TreeContext) -> dict[st
     entry claimed both, and the other overload's body was read at a position it does
     not have. `_linked_bodies` asks this same question, so a body linked by either
     overload stays out of the root scan."""
-    return _matching_rule(site, context.body_entries)
+    return matching_rule(site, context.body_entries)
 
 
-def _falls_to_media(site: dict[str, Any], context: _TreeContext) -> bool:
+def falls_to_media(site: dict[str, Any], context: TreeContext) -> bool:
     """Whether a call on a name BOTH a verb rule and a media rule read is the media
     rule's to fold (spec 2026-09-21 §7a): the verb rules accept none of its overloads.
     `accept(MediaType, Function1)` declares a route and is a verb rule at arity 2;
@@ -413,28 +411,28 @@ def _falls_to_media(site: dict[str, Any], context: _TreeContext) -> bool:
     through; on any other name an unaccepted overload is still the one unresolved
     row spec §3 demands."""
     key = (str(site["owner"]), str(site["name"]))
-    return key in context.media and _matching_rule(site, context.verbs) is None
+    return key in context.media and matching_rule(site, context.verbs) is None
 
 
-def _declares_a_route(rule: dict[str, Any]) -> bool:
+def declares_a_route(rule: dict[str, Any]) -> bool:
     """Whether a verb rule declares a whole route on its own — it names where
     the handler sits, or says there is none — rather than a bare predicate."""
     return "handler_arg" in rule or rule.get("handler") == "none"
 
 
-def _is_the_origin(argument: dict[str, Any], scope: _Scope) -> bool:
+def is_the_origin(argument: dict[str, Any], scope: Scope) -> bool:
     """Whether this argument IS the body's origin parameter — the one test
-    `_receiver_argument_is_the_origin` makes, on an argument a helper call
+    `receiver_argument_is_the_origin` makes, on an argument a helper call
     hands on rather than one a rule named."""
     return bool(
         argument.get("kind") == "parameter" and argument.get("value") == scope.origin_parameter
     )
 
 
-def _head_on_the_origin(site: dict[str, Any], scope: _Scope) -> _Route:
+def head_on_the_origin(site: dict[str, Any], scope: Scope) -> Route:
     """Spec §12 word 1, on the HEAD of a chain — the call whose receiver no call
     in this method produced. The body's chain starts on the lambda's own
-    parameter, and the rule said which one (`_Scope.origin_parameter`): a head
+    parameter, and the rule said which one (`Scope.origin_parameter`): a head
     on that parameter is clean, and the empty route returned folds into
     anything as nothing; any other head — a field, another parameter, a value
     the extractor could not follow — is not the origin, and the identity
@@ -445,14 +443,14 @@ def _head_on_the_origin(site: dict[str, Any], scope: _Scope) -> _Route:
     instead (word 2)."""
     origin = scope.origin_parameter
     if origin is None or site["invoke_kind"] == _STATIC:
-        return _Route()
+        return Route()
     if site["receiver"] is None and site.get("receiver_parameter") == origin:
-        return _Route()
-    return _Route(poisons=_IDENTITY_POISON)
+        return Route()
+    return Route(poisons=IDENTITY_POISON)
 
 
-def _chain_head_on_the_origin(site: dict[str, Any], scope: _Scope) -> _Route:
-    """`_head_on_the_origin` for a call that EXTENDS its receiver: the head is
+def chain_head_on_the_origin(site: dict[str, Any], scope: Scope) -> Route:
+    """`head_on_the_origin` for a call that EXTENDS its receiver: the head is
     the first call of the chain this one ends (`_chain_head`, which follows
     receivers through pass-throughs and verbs alike), and the answer is folded
     into every route the chain yields — a verb's own, the chain's, a nested
@@ -462,12 +460,12 @@ def _chain_head_on_the_origin(site: dict[str, Any], scope: _Scope) -> _Route:
     and the §4b rule — an unread head costs the routes to its LEFT as one row,
     the rest derive — stands exactly as it was."""
     if scope.origin_parameter is None:
-        return _Route()
-    return _head_on_the_origin(_chain_head(site, scope), scope)
+        return Route()
+    return head_on_the_origin(_chain_head(site, scope), scope)
 
 
-def _receiver_argument_is_the_origin(
-    site: dict[str, Any], rule: dict[str, Any], scope: _Scope
+def receiver_argument_is_the_origin(
+    site: dict[str, Any], rule: dict[str, Any], scope: Scope
 ) -> bool:
     """`receiver_arg` (spec §12 word 2): the argument at that position must be
     the enclosing body's origin parameter — the extension receiver the framework
@@ -483,8 +481,8 @@ def _receiver_argument_is_the_origin(
     )
 
 
-def _producing_site(
-    value_id: Any, scope: _Scope, exclude: dict[str, Any] | None = None
+def producing_site(
+    value_id: Any, scope: Scope, exclude: dict[str, Any] | None = None
 ) -> dict[str, Any] | None:
     """The call in this same method whose `result` is `value_id` (D00 §5's ids
     are meaningless across methods). `exclude` keeps a call that reports its
