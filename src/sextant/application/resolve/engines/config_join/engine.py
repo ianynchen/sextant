@@ -9,6 +9,35 @@ from sextant.application.resolve.agreed_config import agreed_value_of, config_va
 from sextant.application.resolve.config import _DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.dependencies import _declared_coordinates, unmet_dependency
 from sextant.application.resolve.effective_annotations import folded_rows
+from sextant.application.resolve.engines.config_join.words import (
+    _ADDRESS,
+    _ALL,
+    _ANNOTATION_VALUE,
+    _ATTRIBUTE,
+    _BEAN_NAME,
+    _BINDER_PROTOCOL,
+    _BINDING,
+    _CHANNEL_DESTINATION,
+    _CHANNELS,
+    _CONNECTORS,
+    _CONTAINER,
+    _DIRECTION_BY_TYPE,
+    _EXACT,
+    _GATHER_LIST_TAIL_FLAG,
+    _GATHERS,
+    _IGNORING_CASE,
+    _INDEXED,
+    _INJECTED,
+    _MEDIA,
+    _NO_AGREED_VALUE,
+    _READ_BY_PROTOCOL,
+    _SOLE,
+    _SOLE_CONNECTOR,
+    _UNSELECTED,
+    _UNSELECTED_VALUES,
+    _WIRING,
+    _parallel,
+)
 from sextant.application.resolve.engines.injected_client import _field_types
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of
@@ -17,20 +46,7 @@ from sextant.domain.closed_sets import Direction, Protocol
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.symbols import bare_descriptor, method_name
 
-_ADDRESS = "address_from_config"
-_MEDIA = "media_from_config"
-# The third address form (spec 2026-09-21 §7b): `{prefix, item}` — items are the
-# `<prefix>[N]` keys the config layer flattens a list to, and `item` says which fields
-# to read and how. Every word in it is catalog data: the predicate names, the field
-# order each one binds its positional arguments into, the positional-key prefix the
-# framework spells (`positional`), and which names narrow WHO is served and are passed
-# through. The engine knows one grammar, `shortcut` — `Name=a,b`, split on the first
-# `=`, tokenised on `,` — and two ways a predicate gathers its positional arguments.
-_INDEXED = "indexed"
 _SHORTCUT = "shortcut"
-_GATHER_LIST = "list"
-_GATHER_LIST_TAIL_FLAG = "list_tail_flag"
-_GATHERS = (_GATHER_LIST, _GATHER_LIST_TAIL_FLAG)
 # The four requirement kinds the stash's readers know (`request_requirements.py`,
 # the combinator's `_REQUIREMENT_KINDS`) — closed for the same reason `_FILLABLE` is.
 _REQUIREMENT_KINDS = ("header", "query", "cookie", "param")
@@ -38,58 +54,8 @@ _REQUIREMENT_KINDS = ("header", "query", "cookie", "param")
 # spec §7 case 3 as ruled for the combinator: a host-only route serves every path).
 _ANY_PATH = "/**"
 _ENVIRONMENT_DIVERGENCE = "environment_divergence"
-# The one placeholder a key template carries. A template names the binding
-# it is asking about; everything else in the key is literal.
-_BINDING = "{binding}"
-# The two `binding.from` sources this engine implements. A catalog naming
-# anything else is refused rather than silently read as one of them.
-#
-# `bean_name` (D02 §2d: "its bean name is the method's own name") was the
-# only one until Task 9. `annotation_value` is the second: the name is the
-# value of the argument `channels` declares, on the annotation `channels`
-# declares. Measured before it was built on (§8.1) — the probe found those
-# arguments reaching the fact stream verbatim, keyed by attribute name, on
-# both the consuming and the producing side of one flow
-# (`scripts/probes/spring-integration-destinations.md`, Q2/Q3).
-_BEAN_NAME = "bean_name"
-_ANNOTATION_VALUE = "annotation_value"
 _BINDING_SOURCES = (_ANNOTATION_VALUE, _BEAN_NAME)
-# `annotation_value`'s own rule list: one entry per `(annotation, argument)`
-# pair the framework spells a name with, each carrying the direction that
-# argument means. A framework uses more than one annotation and more than one
-# attribute for this, and which attribute means which direction is exactly
-# the knowledge that must stay in the catalog.
-_CHANNELS = "channels"
-# A `channels` rule's repeatable CONTAINER (spec 2026-10-24 §3a): two uses of one
-# repeatable annotation on one method reach the class file as the container alone (JLS
-# 9.7.5), so a rule naming only the member reads neither. `annotation_driven`'s
-# `mapping.annotations[].container` is the same word one style over, folded by the same
-# `effective_annotations.folded_rows`.
-_CONTAINER = "container"
-# `annotation_value`'s second rule list: a channel named on an INJECTION POINT — a field,
-# or a method or constructor parameter — rather than on a method. Its direction is the
-# injected TYPE's (`direction_by_type`), which is how the framework tells a producer
-# handle from a stream (CP-49 rows 21, 26), and the declaration carrying it is the row's
-# handler or caller.
-_INJECTED = "injected"
-_DIRECTION_BY_TYPE = "direction_by_type"
-# The channel WIRING (spec 2026-10-24 §3a, rulings 1-2): which connector a channel is
-# wired to, from configuration or from the dependency set, and so which protocol it speaks and
-# which configured attribute names its destination. Every word in it is catalog data;
-# the engine knows one attachment rule and two ways to compare a connector's name.
-_WIRING = "wiring"
-_CONNECTORS = "connectors"
-_ATTRIBUTE = "{attribute}"
-# The one attachment rule implemented: every orphan of a direction takes that direction's
-# connector when exactly one is in the module's dependency set (CP-50 rows 7, 17).
-_SOLE_CONNECTOR = "sole_connector"
-# The key whose presence makes a connector-table entry READ: an entry with no `protocol`
-# names a connector the framework counts (CP-50 rows 6, 16) and this catalog cannot read a
-# wire for — MQTT, Camel — so it decides attachment and is a question wherever it wires.
-_READ_BY_PROTOCOL = "protocol"
 _ATTACH_RULES = (_SOLE_CONNECTOR,)
-_EXACT = "exact"
-_IGNORING_CASE = "ignoring_case"
 _NAME_MATCHING = (_EXACT, _IGNORING_CASE)
 # D01 §3's two media columns — the closed set `fills` may name.
 _FILLABLE = ("consumes", "produces")
@@ -101,11 +67,6 @@ _FILLABLE = ("consumes", "produces")
 # spelling even before a second framework family declares its own.
 _SELECTION_SEPARATOR = ";"
 _COMPOSITION_SEPARATOR = "|"
-# The 2K hand-off this style files (2G design §6's closed set, extended by 2O
-# design §0 — `resolve/open_questions.py` is where the set lives and where a
-# value outside it is refused).
-_CHANNEL_DESTINATION = "channel_destination"
-_BINDER_PROTOCOL = "binder_protocol"
 _UNSELECTED_BINDING = "unselected_binding"
 _UNCHOSEN = (
     "{count} candidates were found and the selection key names none of them, so which one "
@@ -125,7 +86,6 @@ _NO_KEY_TEMPLATE = (
     "this catalog declares no destination key template, so no configuration "
     "key names this channel's destination"
 )
-_NO_AGREED_VALUE = "resolved_config carries no value every environment agrees on for `{key}`"
 # Why a wired channel's wire or destination went unread, in the words the question's
 # candidate carries — the candidate, not the trail, is what the rendered document prints.
 _SPELLINGS_DISAGREE = (
@@ -509,15 +469,6 @@ def _implemented_interfaces(workspace: Workspace) -> dict[str, list[str]]:
     }
 
 
-# F2 §3.4's cardinality conjunct: what binds when the selection key names
-# nobody. `all` is every candidate; `sole` is the one candidate where there is
-# exactly one, and NOTHING where there are several.
-_UNSELECTED = "unselected_binds"
-_ALL = "all"
-_SOLE = "sole"
-_UNSELECTED_VALUES = (_ALL, _SOLE)
-
-
 def _unselected(binding: dict[str, Any], candidates: dict[str, _Candidate]) -> list[str]:
     """Which candidates bind when the selection key names nobody.
 
@@ -671,12 +622,6 @@ def _rule_bindings(rule: dict[str, Any], catalog: Catalog) -> list[tuple[str, st
         (suffixes[index], str(directions[index]), int(payload_args[index]))
         for index in range(len(suffixes))
     ]
-
-
-def _parallel(value: Any, count: int) -> list[Any]:
-    """A scalar repeated, or a list taken as written — `_validate_matches`
-    has already refused a list of the wrong length."""
-    return list(value) if isinstance(value, list) else [value] * count
 
 
 def _request_shape(
