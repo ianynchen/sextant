@@ -88,7 +88,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.effective_annotations import _synthesis_target
 from sextant.application.resolve.engines import annotation_driven
-from sextant.application.resolve.engines.combinator import _handler_of
+from sextant.application.resolve.engines.combinator.engine import _handler_of
 from sextant.application.resolve.shapes.arguments import (
     _CAPTURED_AT,
     _arg_at,
