@@ -495,7 +495,7 @@ def _paired_destinations(
     read_destination: Callable[[dict[str, Any] | None], tuple[str | None, str | None, str]],
 ) -> Destinations:
     """The paired destination: two values at the call, joined by the catalog's separator."""
-    # THE PAIRED DESTINATION. `_validate_methods` already refused this
+    # THE PAIRED DESTINATION. `validate_methods` already refused this
     # row alongside `url_arg`, `record_arg` and `channel_via`, so the
     # first half is always `channel_arg`'s verbatim read and the
     # second is read the same way — a routing key is an opaque
@@ -535,7 +535,7 @@ def _channel_via_destinations(
     #
     # **THE LADDER STAYS A LADDER.** The literal read runs FIRST, through the same
     # reader every other branch uses, and the walk answers only where it did not
-    # resolve — which is also what preserves the 2F field ladder above: where
+    # resolve — which is also what preserves the 2F field ladder (`engine._matched`): where
     # `address_argument` replaced this argument with a configuration expression,
     # that expression resolves HERE and the walk is never consulted, exactly as
     # before. Fixture-neutral for every catalog shipped so far, for the reason the
@@ -551,7 +551,7 @@ def _channel_via_destinations(
     # two unresolved rows where this ladder minted one. Order is the walk's own,
     # which is deterministic (NFR-1), and `dict.fromkeys` keeps it.
     #
-    # `channel_of_answer` and not `read_destination`: `_validate_methods` already
+    # `channel_of_answer` and not `read_destination`: `validate_methods` already
     # refuses `channel_via` beside `url_arg`, so a `channel_via` row is
     # channel-only by construction and the url reader can never be the right one
     # here. There is deliberately no `url_of_answer` to reach for.
@@ -576,7 +576,7 @@ def _channel_via_destinations(
     # to the declared slot — so one look at the argument's own `source` settles it
     # and the walk needs no new parameter.
     literal = read_destination(matched.url_argument)
-    # `_validate_methods` already refuses `channel_via` on a row declaring neither
+    # `validate_methods` already refuses `channel_via` on a row declaring neither
     # position, so the slot is always there; narrowed rather than cast so the
     # guarantee stays checkable if that validator ever changes.
     declared_slot = matched.method.get("url_arg", matched.method.get("channel_arg"))
@@ -615,7 +615,7 @@ def _declared_destinations(
     # capability 9.15 that array carries its own `elements` (2O Task
     # 13). `channels_of` reads them, one destination tuple per
     # registered path, and answers `channel_of`'s single verbatim
-    # tuple for every slot that is not an array; the loop below
+    # tuple for every slot that is not an array; `engine._write_rows`
     # already mints one row per tuple.
     #
     # `url_arg` deliberately does NOT get the same treatment: an
@@ -653,14 +653,14 @@ def _declared_destinations(
     #
     # **The literal read stays first**, so this can only ADD an answer: a `concat`
     # is never a `string`, and the 2F field ladder has already replaced a
-    # config-fed field with its expression above, so neither reaches here.
+    # config-fed field with its expression (`engine._matched`), so neither reaches here.
     #
     # **Read from the row's OWN declared position**, re-read here rather than
     # taken from `url_argument`: that variable may have travelled — a
     # `lambda_arg` row's address lives in a synthetic method whose frame is not
     # this `site`'s, and a `default_address` row's came off the receiver's
     # configuration. Walking `site` for either would resolve a slot of the wrong
-    # call. A `concat` is never a `field`, so the 2F ladder above cannot have
+    # call. A `concat` is never a `field`, so the 2F ladder (`engine._matched`) cannot have
     # replaced it, and this re-read is the same argument the literal read saw.
     # **AND THE SAME ARGUMENT FOR A VALUE HELD IN A BINDING** (spec
     # 2026-10-18-the-sixth-edge-design.md): a `field` argument is not a hop either.

@@ -113,12 +113,12 @@ class Destinations(NamedTuple):
     destinations: Sequence[tuple[str | None, str | None, str]]
     # **The verb per destination, where the walk answered it** (spec 2026-10-21 merged
     # values, measured on `apollo-portal`): the wrapper's `exchange(parseHost + path,
-    # method, …)` takes its VERB as a parameter too, and `_verb_of` reads the argument
+    # method, …)` takes its VERB as a parameter too, and `verb_of` reads the argument
     # verbatim, so 51 of its 61 walked rows carried a path and no verb. The walk resolves
     # every slot of a site per binding, so the verb's answer is already in the same
     # binding as the path's — read from there, it is the enum literal the wrapper's own
     # `post()`/`put()`/`delete()` handed in, on the same calling path as the path. None
-    # here means the loop below mints `(verb, destination)` pairs as it always has.
+    # here means `engine._mint` mints `(verb, destination)` pairs as it always has.
     walked_pairs: list[tuple[str | None, tuple[str | None, str | None, str]]] | None = None
     # Whether each walked pair's path was read inexactly (rule 9), in `walked_pairs`' order.
     walked_inexact: Sequence[bool] = ()

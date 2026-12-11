@@ -3767,7 +3767,7 @@ publish `OrderEvent` alone. §5.8 states the row.
 principles sweep §3.3). Each previously declared the arity its fixture happened to call:
 `KafkaProducer.send(record, callback)`, `KafkaConsumer.subscribe(topics, rebalanceListener)`
 and the four partition- or timestamp-carrying `KafkaTemplate` forms derived **nothing at all**,
-because `_matching_method` filters candidates on `row.get("arity") in (None, len(arguments))`
+because `matching_method` filters candidates on `row.get("arity") in (None, len(arguments))`
 **before** it consults a descriptor — so a call at an undeclared arity never reaches any row.
 The first two are the idiomatic asynchronous producer call and the idiomatic consumer-group
 call, and this section listed all three catalogs "✅ shipped" with no arity qualification.

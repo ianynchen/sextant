@@ -108,7 +108,7 @@ def _rows_with_a_destination_type(document: object) -> list[dict]:
 
 def _conforms(got: str, want: str, table: list[dict]) -> bool:
     """The engine's own rule, restated nowhere: equality, then the declared links walked
-    transitively. Kept in step with `single_call._conforms` by this module's last test,
+    transitively. Kept in step with `single_call.arguments._conforms` by this module's last test,
     which asserts the two agree on every pair the catalogs produce."""
     if got == want:
         return True
@@ -224,7 +224,7 @@ def test_every_conformance_entry_is_reachable_from_a_catalog():
 
 def test_the_engines_conformance_rule_and_this_tests_agree():
     """Two readings of one rule drift (§0a), so this asserts they have not. If
-    `single_call._conforms` is changed and this is not, the disagreement fails here rather
+    `single_call.arguments._conforms` is changed and this is not, the disagreement fails here rather
     than becoming a gate that passes while the engine refuses."""
     from sextant.application.resolve.engines.single_call.arguments import (
         _conforms as engine_conforms,

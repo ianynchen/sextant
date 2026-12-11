@@ -161,7 +161,7 @@ def matching_method(
     `descriptor`'s PARAMETER PORTION is compared against the call's own
     `target.descriptor` (`storage/duckdb/schema.sql:243`), which is the ERASED
     JVM descriptor: it discriminates the declared parameter types of an
-    overload, never the payload's own type (`_IdentityFacts` below reads the
+    overload, never the payload's own type (`context.IdentityFacts` reads the
     caller's signature for that, and says why). *This said "compared verbatim"
     until F2 §4.1 — the return type is in the descriptor and is NOT part of
     method identity (JLS 8.4.2), and comparing it tied every row to a library

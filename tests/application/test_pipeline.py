@@ -2722,7 +2722,7 @@ def test_a_kafka_templates_message_send_derives_a_second_distinct_unresolved_row
     `KafkaTemplate.send` overload, alongside `send(ProducerRecord<K,V>)` —
     `spring-kafka-template.yml`'s existing `send, arity: 1, record_arg: 0`
     row matches it by name+arity alone (never argument type), and
-    `_record_arguments` degrades honestly to `(None, None)` since `Message`
+    `record_arguments` degrades honestly to `(None, None)` since `Message`
     carries no `record_wrappers` entry of its own — `path` NULL,
     `resolution: unresolved` (I1), exactly as that row's own comment
     anticipated before this call existed anywhere in the fixture.
@@ -2843,7 +2843,7 @@ def test_the_sqs_builder_lambda_derives_the_queue_inside_it(
     because the two overloads were "indistinguishable by name+arity alone". Both
     halves stopped being true. Descriptors arrived and separate the two — the
     destination-less `send(T)` is `(Ljava/lang/Object;)` and this is
-    `(Ljava/util/function/Consumer;)`, and `_matching_method` claims an arity
+    `(Ljava/util/function/Consumer;)`, and `matching_method` claims an arity
     once any candidate declares a descriptor — and reading a literal the fact
     stream records under the symbol this call's own argument names is reading,
     not guessing. It is `OI-73` one engine over, where the same framing cost a

@@ -37,7 +37,7 @@ matches:
   # evidence and this was an application of it to the wrong evidence: the
   # framework's overload set is a fact about the framework, and
   # `producer.send(record, (m, e) -> …)` is the IDIOMATIC asynchronous producer
-  # call, not an exotic one (`A-M6`). `_matching_method` filters candidates on
+  # call, not an exotic one (`A-M6`). `matching_method` filters candidates on
   # `row.get("arity") in (None, len(arguments))` BEFORE consulting descriptors,
   # so a two-argument call never saw the arity-1 row and derived NOTHING —
   # while `docs/COVERAGE.md` listed this catalog "✅ shipped" with no arity

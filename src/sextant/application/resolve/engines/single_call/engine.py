@@ -130,7 +130,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         # `record_arg` names an argument whose *linked constructor*
         # carries both identity and payload (D02 §2, Task 7) —
         # `send(ProducerRecord)`'s one argument is the record, not the
-        # topic or the value. `_validate_methods` already refused a row
+        # topic or the value. `validate_methods` already refused a row
         # declaring `record_arg` alongside `url_arg`/`channel_arg`/
         # `body_arg`/`response_arg`, so this is the row's only source
         # for both.
@@ -142,7 +142,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         body_declared = True
     else:
         # `channel_arg` is `url_arg`'s alias for a destination-shaped
-        # identity (D02 §2) — `_validate_methods` already refused a row
+        # identity (D02 §2) — `validate_methods` already refused a row
         # declaring both, so at most one of the two is ever present
         # here.
         url_argument = first_written(arguments, method.get("url_arg", method.get("channel_arg")))
@@ -177,7 +177,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
             # one unrelated parameter in front does not.
             #
             # Swapping the frame WHOLESALE is sound because a `lambda_arg` row
-            # reads nothing at the call site at all: `_validate_methods`
+            # reads nothing at the call site at all: `validate_methods`
             # refuses it beside every outer position, so no argument left here
             # belongs to the enclosing frame.
             if lambda_caller is not None:
@@ -204,7 +204,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # READER (final review, IMPORTANT): a destination is an opaque
     # expression, never a URL to split. SQS's canonical destination is a
     # whole queue URL, and `url_of` would turn it into a fabricated peer
-    # plus a truncated path. `_validate_methods` already refused a row
+    # plus a truncated path. `validate_methods` already refused a row
     # naming both, so this test is unambiguous.
     #
     # `channel_via` (Task 7) reads the destination off the call that
@@ -221,7 +221,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # ladder, D02 §2's own new `channel_via` paragraph): a
     # `channel_via`-declared row still tries the
     # literal read FIRST, through the SAME reader (`channel_of`/`url_of`)
-    # the non-`channel_via` branch below uses — some APIs genuinely
+    # the non-`channel_via` branch (`destination.destinations_of`) uses — some APIs genuinely
     # overload a destination-taking method with both a literal-string
     # and a linked-instance form — and only falls back to the linked
     # call when the literal itself did not resolve. Fixture-neutral for
@@ -234,8 +234,8 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # the field ladder first (`address_argument`, 2F design §4): where the
     # catalog's own `field_sources` block lets it name the configuration
     # expression behind that field, the argument is replaced by that
-    # expression as a string literal, and every rung below — the literal
-    # read, `channel_via`, CP-2's split — behaves exactly as it does for a
+    # expression as a string literal, and every rung after it (`destination.destinations_of`)
+    # — the literal read, `channel_via`, CP-2's split — behaves exactly as it does for a
     # url written at the call site. Where it cannot, the argument is
     # untouched and this is the pre-2F path unchanged.
     url_argument = address_argument(url_argument, per_run.field_sources, facts, caller)

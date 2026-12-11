@@ -1,7 +1,7 @@
 """Dropping the return type from a catalog's descriptor must not make two rows
 ambiguous (F2 §4.1, JLS 8.4.2).
 
-`single_call._matching_method` compares PARAMETER TYPES, not the whole descriptor: a
+`single_call.catalog_words.matching_method` compares PARAMETER TYPES, not the whole descriptor: a
 method is identified by its name and parameter types, and comparing the return type as
 well made every row version-dependent by accident — ten `spring-kafka-template` rows
 declare `CompletableFuture`, the Spring Kafka 3.x return, and the identical call in a
@@ -11,7 +11,7 @@ declare `CompletableFuture`, the Spring Kafka 3.x return, and the identical call
 decision was made on a measurement of the catalogs as they stood. This file is what
 keeps the measurement true: a catalog added later that declares two rows with the same
 owner, name and parameter list, differing only in what they return, would make
-`_matching_method`'s first-match-wins arbitrary — and arbitrary in a way no test of
+`matching_method`'s first-match-wins arbitrary — and arbitrary in a way no test of
 that catalog's own rows would reveal, because either row looks correct alone.
 
 A covariant-return bridge genuinely does put two such methods in one class file. That

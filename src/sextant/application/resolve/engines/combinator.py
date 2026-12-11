@@ -2276,7 +2276,7 @@ def _media_unioned(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _validate_matches(catalog: Catalog) -> None:
     """Refuses a broken catalog before any call site is matched (the
-    `single_call._validate_methods`/`interface_implementation._validate_matches`
+    `single_call.catalog_words.validate_methods`/`interface_implementation._validate_matches`
     precedent): an entry that is neither of the two declared shapes, and a
     media rule filling a column that does not exist, are both broken files
     rather than degraded runs — the second especially, since a typo there

@@ -42,7 +42,7 @@ matches:
   # `descriptor`, so each overload reaches its own row. That row declares NO
   # capture keys at all, following `spring-sqs-template.yml`'s own precedent,
   # and the reason is that it preserves today's answer EXACTLY. Before the
-  # split, a `Message` call reached the `record_arg` row and `_record_arguments`
+  # split, a `Message` call reached the `record_arg` row and `record_arguments`
   # degraded honestly to `(None, None)` — `path` NULL, `resolution:
   # unresolved` — because a `Message` symbol names no `record_wrappers` entry.
   # A capture-less row derives the same honest empty row. Without it, the
@@ -66,7 +66,7 @@ matches:
   # and the note that stood here said of them "the fixture never calls; only
   # the exercised arity is declared" (`A-M6`). That is the fixture's own
   # vocabulary encoded as the framework's, §8.1 rule 1's shape: a call to any
-  # of them derived NOTHING, because `_matching_method` filters on arity before
+  # of them derived NOTHING, because `matching_method` filters on arity before
   # descriptors, while COVERAGE listed this catalog "✅ shipped" with no arity
   # qualification.
   #

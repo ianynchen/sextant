@@ -289,7 +289,7 @@ def measured_signatures(question: str) -> dict[str, set[str]]:
 
 def test_the_kafka_catalogs_declare_every_overload_that_names_a_destination():
     """`A-M6`. Three catalogs declared the arity the fixture happened to call
-    and nothing else, and `_matching_method` filters candidates on arity BEFORE
+    and nothing else, and `matching_method` filters candidates on arity BEFORE
     it consults a descriptor — so `producer.send(record, callback)`,
     `consumer.subscribe(topics, listener)` and
     `kafkaTemplate.send(topic, partition, key, value)` each matched no row and

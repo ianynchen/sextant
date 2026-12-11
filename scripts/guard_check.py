@@ -10627,7 +10627,7 @@ GUARDS: dict[str, Guard] = {
         ),
     ),
     "single_call.a-malformed-request-url-or-address-parts-is-refused": Guard(
-        what="`_validate_client_rows` refuses a `request_url` with no base or no default port, "
+        what="`validate_client_rows` refuses a `request_url` with no base or no default port, "
         "a malformed `request_url`, and `address_parts` that names no positions",
         why="each loads silently otherwise: a `request_url` nothing can render, or "
         "`address_parts: 2`, which reads no part and so joins a host-bearing call onto the "

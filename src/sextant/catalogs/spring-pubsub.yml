@@ -28,7 +28,7 @@ matches:
   # TWO ROWS, ONE PER OVERLOAD (descriptor sweep R3), each declaring its own
   # erased JVM `descriptor`. **The note that stood here said a second
   # `publish arity: 2` row "would never be reached at all, since
-  # `_matching_method`'s first match wins" — that was true of arity matching
+  # `matching_method`'s first match wins" — that was true of arity matching
   # and is false now.** Under descriptor matching the two rows are reached by
   # their own overloads and are the right shape; a second row is no longer dead
   # data. Both put the topic at 0 and the payload at 1, so nothing wrong was
@@ -59,7 +59,7 @@ matches:
   # consistent with `spring-kafka.yml`/`spring-jms.yml`/`spring-sqs.yml`'s
   # own inbound rows (verified live). `direction: inbound` also means this
   # row's deriving method lands in `handler`, not `caller`
-  # (`single_call.py`'s own inbound/outbound split, applied per row rather
+  # (`single_call/engine.py`'s own inbound/outbound split, applied per row rather
   # than per catalog). *This paragraph ended by saying the untyped
   # `subscribe(String, Consumer<BasicAcknowledgeablePubsubMessage>)` overload
   # "is not declared: no fixture call reaches it, and it carries no payload

@@ -30,7 +30,7 @@ def kept_row(
     else the record that keeps the new row; None for a row held back for `settle`."""
     kept: Kept | None = None
     if path is not None and (verb is not None or columns.verbless) and not ranked:
-        # `verb or ""` — single_call's own dedup key (`_matching_method`'s
+        # `verb or ""` — single_call's own dedup key (`matching_method`'s
         # caller): a verbless row has no method to distinguish it by, so
         # every verbless resolved identity collapses to `(protocol,
         # direction, "", path)`, deduping on `(protocol, direction, path)`

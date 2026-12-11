@@ -354,7 +354,7 @@ def test_a_wrapper_handing_both_verb_and_path_through_publishes_each_callers_pai
             ],
         ),
     ]
-    # Force the client-base join to run so the per-binding `inexact` flag reaches `_sent_to`.
+    # Force the client-base join to run so the per-binding `inexact` flag reaches `sent_to`.
     flags = []
 
     def _record(destination, *args):
@@ -366,7 +366,7 @@ def test_a_wrapper_handing_both_verb_and_path_through_publishes_each_callers_pai
     monkeypatch.setattr(sc_tables, "validate_client_rows", lambda *args: None)
     monkeypatch.setattr(sc_engine, "sent_to", _record)
     # The decision itself is `_inexact_but_whole`'s (these `<host>` rows would say False); the
-    # flag the walk answers is what must reach `_sent_to`, per binding.
+    # flag the walk answers is what must reach `sent_to`, per binding.
     monkeypatch.setattr(sc_destination, "_inexact_but_whole", lambda answer, read: True)
     workspace = _resolve_walked(tmp_path, facts)
     rows = sorted(
@@ -1629,7 +1629,7 @@ _BODY_THEN_CALLBACK = "(Ljava/lang/Object;Lcom/acme/messaging/Callback;)V"
 def test_a_row_declaring_a_descriptor_matches_only_the_overload_it_names(tmp_path: Path):
     """The positive half: `descriptor`'s parameter portion is compared against the call
     site's own `target.descriptor` (`storage/duckdb/schema.sql:243`, read at
-    `single_call.py:208`), so the row fires for the overload it names and the
+    `single_call/catalog_words.py:186`), so the row fires for the overload it names and the
     address it reads is that overload's own address argument."""
     matches = {
         "owner": "com.acme.messaging.Producer",
@@ -1679,7 +1679,7 @@ def test_a_claimed_arity_never_falls_through_to_a_descriptorless_sibling_row(tmp
     declares a descriptor, that arity is CLAIMED and an unmatched call derives
     NOTHING.
 
-    Delete the `if any(... ) : return None` guard in `_matching_method` and
+    Delete the `if any(... ) : return None` guard in `matching_method` and
     this test derives one endpoint at `path == 'SECRET PAYLOAD BODY'`,
     `resolution == 'resolved'` — verified by reverting the guard, not
     assumed."""
@@ -2349,7 +2349,7 @@ def test_a_row_declaring_record_arg_with_body_arg_is_refused_at_run_start(tmp_pa
     """`record_arg` IS the channel+payload source (D02 §2) — a row also
     declaring `body_arg` (or `url_arg`/`channel_arg`/`response_arg`) is
     contradictory evidence, not a richer row, and is refused before any call
-    site is matched, the same `_validate_methods` discipline as the
+    site is matched, the same `validate_methods` discipline as the
     `url_arg`+`channel_arg` conflict."""
     matches = {
         "owner": "com.acme.messaging.Producer",
@@ -2781,7 +2781,7 @@ def test_a_row_declaring_channel_via_without_channel_arg_or_url_arg_is_refused_a
     """`channel_via` says HOW to read an instance already named by
     `channel_arg`/`url_arg` — it is not itself a position. A row declaring
     it alone is missing the position it describes, refused before any call
-    site is matched, the same `_validate_methods` discipline as the
+    site is matched, the same `validate_methods` discipline as the
     `url_arg`+`channel_arg` conflict."""
     matches = {
         "owner": "jakarta.jms.Session",
@@ -3022,7 +3022,7 @@ def test_a_paired_destination_declared_in_a_shape_that_cannot_be_honoured_is_ref
     tmp_path: Path, matches_edit: dict, expected: str
 ):
     """Every check here catches a file that would derive a quietly WRONG
-    destination rather than fail — the `_validate_methods` discipline, and the
+    destination rather than fail — the `validate_methods` discipline, and the
     same stakes `annotation_driven/catalog_words.py::validate_naming` names. A separator
     declared with no paired row is the mirror case: the author believed they
     had asked for a composite identity and would silently get half of one."""
@@ -3150,7 +3150,7 @@ def test_addhandler_derives_a_verbless_inbound_row_off_its_registration(tmp_path
     # `handler`, not `caller` — the row's own `direction: inbound` (the
     # catalog's declared direction, unoverridden) means the deriving method
     # is treated as the consumer of the registration, the same rule
-    # `single_call.py::run` already applies to every other inbound row a
+    # `single_call/engine.py::_mint` already applies to every other inbound row a
     # `single_call` catalog derives.
     assert endpoint["handler"] == caller
     assert endpoint["caller"] is None
@@ -6669,7 +6669,7 @@ def test_an_unreadable_guard_poisons_the_argument_reads_and_leaves_the_literals_
 def test_a_malformed_when_guard_is_refused_at_run_start(tmp_path: Path, when: object):
     """A `when` guard must be `{arg: int, equals: str}` exactly — anything
     else is refused before any call site is matched, the same
-    `_validate_captures`/`_validate_methods` discipline every other
+    `_validate_captures`/`validate_methods` discipline every other
     catalog-shape check in this file keeps: an unchecked value does not
     stay in the file."""
     matches = {
@@ -11020,7 +11020,7 @@ def test_an_unannotated_argument_type_describes_no_payload_either(tmp_path: Path
     ],
 )
 def test_a_malformed_identity_rule_is_refused_at_run_start(tmp_path: Path, rule: object):
-    """The `_validate_methods` discipline: an unchecked value does not stay in
+    """The `validate_methods` discipline: an unchecked value does not stay in
     the file. Each shape here would otherwise derive a quietly WRONG identity
     or silently none at all — both worse than a refused catalog, because both
     are published at `resolved`/`compiler`."""
@@ -11735,7 +11735,7 @@ def test_a_kafka_receive_by_topic_partition_offsets_derives_nothing(tmp_path: Pa
     offset the caller already assembled — never a topic name the call site itself
     carries. Its arity is 2, the addressable row's (`receive(String, int, long,
     Duration)`) is 4, so `single_call`'s own name+arity filter
-    (`_matching_method`'s `candidates` comprehension) excludes this call from the
+    (`matching_method`'s `candidates` comprehension) excludes this call from the
     candidate list before any `descriptor` is even compared — the same "no row at
     this arity at all" shape as JMS's arity-1 `receiveSelected` twin above. Not
     `@pytest.mark.declines`: there is no same-name, same-arity descriptor collision
@@ -11743,7 +11743,7 @@ def test_a_kafka_receive_by_topic_partition_offsets_derives_nothing(tmp_path: Pa
     not assumed: `python scripts/guard_check.py single_call.claimed-arity` reports
     this test SURVIVED (not discriminating) while it carried
     `@pytest.mark.pins("single_call.claimed-arity")`, because `candidates` is
-    already empty at that point and `any(_DESCRIPTOR in row for row in candidates)`
+    already empty at that point and `any(DESCRIPTOR in row for row in candidates)`
     is `False` whether or not the guard's own conjunct is disabled — the same
     finding Task 2 made for JMS's arity-1 twin. `tests/architecture/
     test_guard_pins.py::test_every_declining_test_names_exactly_one_guard` is why
@@ -12058,7 +12058,7 @@ _CLAIMED_ARITIES = [
     ),
     # --- `A-M6`/`A-M7` (principles sweep §3.3): the overloads three broker
     # catalogs left undeclared, each of which derived NOTHING because
-    # `_matching_method` filters on arity before it consults a descriptor.
+    # `matching_method` filters on arity before it consults a descriptor.
     # Measured at CP-12 Q6/Q7/Q8/Q9 and pinned to bytecode by CP-10.
     pytest.param(
         "kafka-clients",
@@ -12786,7 +12786,7 @@ def test_javalin_add_http_handler_derives_nothing(tmp_path: Path):
     `addHttpHandler` at all (`javalin.yml`'s own comment states why: no word reads a
     verb off an argument), so this is a "no row at this NAME" near-miss, not a same-
     name-same-arity collision. Not `@pytest.mark.declines`: there is no descriptor
-    collision here for a guard to defend — `_matching_method`'s name+arity filter
+    collision here for a guard to defend — `matching_method`'s name+arity filter
     already excludes `addHttpHandler` from every candidate list before any descriptor
     is compared, so `python scripts/guard_check.py single_call.call-site-owner` and
     `single_call.claimed-arity` would both report this test SURVIVING while
@@ -13193,7 +13193,7 @@ _KAFKA_PRODUCER = "org/apache/kafka/clients/producer/KafkaProducer#"
 def test_the_kafka_producers_callback_overload_reads_the_records_own_topic(tmp_path: Path):
     """`A-M6`. `producer.send(new ProducerRecord<>("orders", event), (m, e) -> …)`
     is the idiomatic asynchronous producer call, and `kafka-clients.yml`
-    declared the arity-1 form alone. `_matching_method` filters candidates on
+    declared the arity-1 form alone. `matching_method` filters candidates on
     `row.get("arity") in (None, len(arguments))` BEFORE consulting descriptors,
     so this call never saw the arity-1 row and derived nothing — while
     `docs/COVERAGE.md` listed the catalog "✅ shipped" with no arity
@@ -13559,7 +13559,7 @@ def test_a_pubsub_overload_no_row_declares_derives_nothing(
     already carries `_CLAIMED_ARITIES`.
 
     A `descriptor:` is checked only for opening with `(`. A wrong one still CLAIMS
-    its candidate set in `_matching_method`, and every overload of that name then
+    its candidate set in `matching_method`, and every overload of that name then
     derives nothing at all, silently. So each of these nine rows makes a claim
     about the release that adds a sibling overload, and a test is the only thing
     that holds it.

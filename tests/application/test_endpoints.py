@@ -8477,7 +8477,7 @@ def test_every_shipped_alternate_owner_is_a_distinct_resolvable_symbol():
     """The list form across every shipped catalog, checked as a set rather than
     one catalog at a time: a repeated entry is a name that can never match twice
     and a typo is a name that can never match at all, and both are silent —
-    `_matching_method` simply finds no call site with that owner.
+    `matching_method` simply finds no call site with that owner.
 
     The measurement that these names EXIST in the libraries is CP-10's; this asks
     only that the catalog spells each one once and that it converts."""

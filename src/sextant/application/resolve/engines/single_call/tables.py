@@ -53,7 +53,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # A list, not a dict-by-name (Task 6): `arity` lets two rows share a
     # `name` — `send(topic, payload)` and `send(topic, key, payload)` — and a
     # dict keyed by name would let the second overwrite the first.
-    # `_matching_method` scans it per call site instead.
+    # `matching_method` scans it per call site instead.
     methods = list(matches["methods"])
     validate_methods(methods, catalog)
     # Spec 2026-10-26 §3g item 2: the client's base, read by the one reader `fluent` reads it
@@ -93,7 +93,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # the caller's signature has nothing to do with the field ladder.
     caller_parameters = workspace.once(declared_parameters_of)
     # `arguments` arrives decoded, once per load, from the workspace
-    # (`_DECODED_COLUMNS`): both the matching loop below and the `call_wrappers`
+    # (`_DECODED_COLUMNS`): both the matching loop (`engine.run`) and the `call_wrappers`
     # one-hop (over a *different* call site's own arguments,
     # `contracts._linked_constructor`) read the list, never the text.
     call_sites: list[dict[str, Any]] = effective_call_sites(workspace)
@@ -127,7 +127,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
         owners, default_address, call_sites, by_caller, field_sources, supertypes
     )
     rows: list[dict[str, Any]] = []
-    # `endpoint_metadata` entries this engine mints, written AFTER the endpoints below
+    # `endpoint_metadata` entries this engine mints, written AFTER the endpoints (`engine.run`)
     # for `fluent`'s stated reason: an entry names the endpoint it belongs to by that
     # row's own columns, so the row has to exist for the pair to mean anything to a
     # reader joining them. This engine had no metadata of its own until `OI-151`.
