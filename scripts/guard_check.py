@@ -7077,7 +7077,7 @@ GUARDS: dict[str, Guard] = {
         "`scheduled_work.declaration-is-a-method` is the same conjunct one table over",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="        if target not in methods:",
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
@@ -7129,7 +7129,7 @@ GUARDS: dict[str, Guard] = {
         "route that declares no address and no target",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="        if not (field.startswith(predicates) or field == peer):\n            continue",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            continue",
             ),
@@ -7151,7 +7151,7 @@ GUARDS: dict[str, Guard] = {
         "— the ratchet hole §3.4 names in the same breath as the defect",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="            if protocol is None:\n                # The configured binder maps to no protocol",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n                # The configured binder maps to no protocol",
             ),
@@ -7168,7 +7168,7 @@ GUARDS: dict[str, Guard] = {
         "for an application that serves neither",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="    if declared == _ALL or len(candidates) == 1:",
                 replace="    if True:  # guard disabled by scripts/guard_check.py",
             ),
@@ -7186,7 +7186,7 @@ GUARDS: dict[str, Guard] = {
         "boundaries the document does not show",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="        elif len(serving) == 1:\n            wired.append(_destined(",
                 replace="        elif False:  # guard disabled by scripts/guard_check.py\n"
                 "            wired.append(_destined(",
@@ -7204,7 +7204,7 @@ GUARDS: dict[str, Guard] = {
         "module whose only connector is MQTT silent where Quarkus does attach it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="        for connector in wiring[_CONNECTORS]\n"
                 "        if not declared.isdisjoint(",
                 replace="        for connector in wiring[_CONNECTORS]\n"
@@ -7222,7 +7222,7 @@ GUARDS: dict[str, Guard] = {
         "row, gap or question saying one was there",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="        else:\n            reason = _NO_TABLED_CONNECTOR",
                 replace="        elif False:  # guard disabled by scripts/guard_check.py\n"
                 "            reason = _NO_TABLED_CONNECTOR",
@@ -7240,7 +7240,7 @@ GUARDS: dict[str, Guard] = {
         "into any other service using the same topic name",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="        if channel.name in carried[other]:\n            continue",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
                 "            continue",
@@ -7257,7 +7257,7 @@ GUARDS: dict[str, Guard] = {
         "`resolve/endpoints.py` requires one of a row-minting file",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find='    protocol = str(connector["protocol"])',
                 replace='    protocol = "kafka"  # guard disabled by scripts/guard_check.py',
             ),
@@ -7273,7 +7273,7 @@ GUARDS: dict[str, Guard] = {
         "declined — `_bean_name_questions`' own defect, one mode over",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join.py",
+                path="sextant/application/resolve/engines/config_join/engine.py",
                 find="    if unmet_dependency(workspace, catalog) is not None:\n        return []\n"
                 "    rows: list[dict[str, Any]] = []\n    for wired in _wired(",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        return []\n"
