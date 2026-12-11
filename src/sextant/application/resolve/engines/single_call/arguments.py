@@ -5,10 +5,10 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.engines.single_call.catalog_words import (
-    _DESCRIPTOR,
-    _LAMBDA_ARG,
-    _LAMBDA_STEPS,
-    _METHOD_CASE,
+    DESCRIPTOR,
+    LAMBDA_ARG,
+    LAMBDA_STEPS,
+    METHOD_CASE,
 )
 from sextant.application.resolve.shapes.arguments import CallFacts, _arg_at, _linked_constructor
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
@@ -21,7 +21,7 @@ from sextant.domain.symbols import (
 )
 
 
-def _lambda_arguments(
+def lambda_arguments(
     method: dict[str, Any],
     arguments: list[dict[str, Any]],
     bare_callers: dict[str, set[str]],
@@ -71,7 +71,7 @@ def _lambda_arguments(
     naming none of the declared steps. The row then derives exactly what it
     derived before the key existed, which is an honest unresolved row.
     """
-    argument = _arg_at(arguments, method[_LAMBDA_ARG])
+    argument = _arg_at(arguments, method[LAMBDA_ARG])
     if argument is None or argument.get("kind") != "lambda":
         return None, None, None
     symbol = argument.get("symbol")
@@ -87,7 +87,7 @@ def _lambda_arguments(
         return None, None, None
     caller = next(iter(callers))
     sites = by_caller.get(caller, [])
-    steps = {str(step["method"]): step for step in method[_LAMBDA_STEPS]}
+    steps = {str(step["method"]): step for step in method[LAMBDA_STEPS]}
     # Every value this body made, and the ONE it was handed. The builder a lambda
     # configures is its own PARAMETER — `to` in `to -> to.queue(…)` — so the first
     # call on it has a receiver the body never produced, and a rule admitting only
@@ -117,13 +117,13 @@ def _lambda_arguments(
         if site["receiver"] is not None and site["receiver"] not in reachable:
             continue
         if "channel_arg" in step:
-            url_argument = _first_written(site["arguments"], step["channel_arg"])
+            url_argument = first_written(site["arguments"], step["channel_arg"])
         if "body_arg" in step:
             body_argument = _arg_at(site["arguments"], step["body_arg"])
     return url_argument, body_argument, caller
 
 
-def _wrappers_of(
+def wrappers_of(
     catalog: Catalog,
 ) -> tuple[dict[str, int], dict[str, list[tuple[str | None, int, int | str]]]]:
     """The two wrapper lookups, read from the HOISTED identity table rather than from the
@@ -208,7 +208,7 @@ def _conforms(got: str, want: str, conformance: list[dict[str, Any]]) -> bool:
     return False
 
 
-def _written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
+def written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
     """The written argument a catalog's `*_arg` reference names at `site`, the index the walk's
     slots are keyed by (`value_index.argument_slot`: a position counts positional arguments, a
     keyword form is read by name), or None where the call writes none or an unpacked value may
@@ -223,7 +223,7 @@ def _written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
     return None if slot is None or slot == UNPACKED_SLOT else slot
 
 
-def _producer_conforms(
+def producer_conforms(
     argument: dict[str, Any] | None,
     method: dict[str, Any],
     caller_sites: "Sequence[dict[str, Any]]",
@@ -261,15 +261,15 @@ def _producer_conforms(
         (site for site in caller_sites if site.get("result") == source),
         None,
     )
-    if producer is None or not producer.get(_DESCRIPTOR):
+    if producer is None or not producer.get(DESCRIPTOR):
         return True
-    returned = returned_type(str(producer[_DESCRIPTOR]))
+    returned = returned_type(str(producer[DESCRIPTOR]))
     if returned is None:
         return True
     return _conforms(returned, _catalog_symbol(declared[slot]), catalog.type_model)
 
 
-def _record_arguments(
+def record_arguments(
     record: dict[str, Any] | None,
     record_wrapper_args: dict[str, list[tuple[str | None, int, int | str]]],
     facts: CallFacts,
@@ -340,10 +340,10 @@ def _record_arguments(
     return channel_argument, payload_argument
 
 
-def _verb_from_answer(answer: Any, case: Any = None) -> str | None:
+def verb_from_answer(answer: Any, case: Any = None) -> str | None:
     """The verb a walked binding holds at the `method_arg` slot: an `enum` constant the
     walk carried as a `symbol` literal (`org/springframework/http/HttpMethod#POST.` reads
-    as `POST`, exactly as `_verb_of` reads the same symbol off a call-site argument), or a
+    as `POST`, exactly as `verb_of` reads the same symbol off a call-site argument), or a
     string literal written as the row's `method_case` says. None for anything else — a verb
     the walk could not reach stays NULL, as it always has."""
     if answer is None or answer.kind != "literal":
@@ -360,7 +360,7 @@ def _cased(verb: str, case: Any) -> str:
     return verb.upper() if case == "upper" else verb
 
 
-def _verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | None:
+def verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | None:
     """D02 §2's two ways a `methods` row states the verb: `http_method` is a
     literal the catalog already knows (`postForObject` is always a POST, so
     the catalog states it once); `method_arg` is a position the call site
@@ -378,7 +378,7 @@ def _verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | N
     arg = _arg_at(arguments, method.get("method_arg"))
     if arg is not None and arg.get("kind") == "string" and isinstance(arg.get("value"), str):
         # A verb the code states as text (plan 3 ruling R10), as the library sends it.
-        return _cased(str(arg["value"]), method.get(_METHOD_CASE))
+        return _cased(str(arg["value"]), method.get(METHOD_CASE))
     if arg is None or arg.get("kind") != "enum" or not arg.get("symbol"):
         return None
     return member_name(str(arg["symbol"]))
@@ -393,12 +393,12 @@ def _first_written_reference(arguments: list[dict[str, Any]], slots: Any, read: 
     return next((slot for slot in slots if read(arguments, slot) is not None), None)
 
 
-def _first_written(arguments: list[dict[str, Any]], slots: Any) -> dict[str, Any] | None:
+def first_written(arguments: list[dict[str, Any]], slots: Any) -> dict[str, Any] | None:
     """The argument the first written slot names, or None where the call writes none."""
     return _arg_at(arguments, _first_written_reference(arguments, slots, _arg_at))
 
 
-def _body_of(arguments: list[dict[str, Any]], declared: Any) -> tuple[dict[str, Any] | None, bool]:
+def body_of(arguments: list[dict[str, Any]], declared: Any) -> tuple[dict[str, Any] | None, bool]:
     """The body a row's `body_arg` reads, and whether the call declares one (ruling I1's
     `declared`).
 
@@ -410,7 +410,7 @@ def _body_of(arguments: list[dict[str, Any]], declared: Any) -> tuple[dict[str, 
     if declared is None:
         return None, False
     if isinstance(declared, list):
-        found = _first_written(arguments, declared)
+        found = first_written(arguments, declared)
         return found, found is not None
     found = _arg_at(arguments, declared)
     if isinstance(declared, dict) and found is None:

@@ -12,7 +12,7 @@ from sextant.application.resolve.values import cached_value_index
 
 
 @dataclass(frozen=True)
-class _IdentityFacts:
+class IdentityFacts:
     """What form 1's join reads, both loaded once per run rather than once per
     call site (the `field_facts` precedent).
 
@@ -51,7 +51,7 @@ class SingleCallRun:
     call_sites: list[dict[str, Any]]
     by_caller: dict[str, list[dict[str, Any]]]
     bare_callers: dict[str, set[str]]
-    identity_facts: _IdentityFacts | None
+    identity_facts: IdentityFacts | None
     referenced: list[str]
     configured_addresses: dict[str, dict[str, Any] | None]
     rows: list[dict[str, Any]]

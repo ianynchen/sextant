@@ -7,23 +7,23 @@ from typing import Any, cast
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.engines.single_call.arguments import (
-    _producer_conforms,
-    _verb_from_answer,
-    _written_slot,
+    producer_conforms,
+    verb_from_answer,
+    written_slot,
 )
 from sextant.application.resolve.engines.single_call.catalog_words import (
-    _ADDRESS_ARG_2,
-    _ADDRESS_PARTS,
-    _IDENTITY,
-    _LAMBDA_ARG,
-    _LAMBDA_STEPS,
-    _METHOD_CASE,
+    ADDRESS_ARG_2,
+    ADDRESS_PARTS,
+    IDENTITY,
+    LAMBDA_ARG,
+    LAMBDA_STEPS,
+    METHOD_CASE,
 )
 from sextant.application.resolve.engines.single_call.context import (
     Destinations,
+    IdentityFacts,
     Matched,
     SingleCallRun,
-    _IdentityFacts,
 )
 from sextant.application.resolve.shapes.arguments import (
     CallFacts,
@@ -77,11 +77,11 @@ def _channel_declared(method: dict[str, Any]) -> bool:
     truncated path, which is the mistake the alias exists to prevent.
     """
     return "channel_arg" in method or any(
-        "channel_arg" in step for step in method.get(_LAMBDA_STEPS, ())
+        "channel_arg" in step for step in method.get(LAMBDA_STEPS, ())
     )
 
 
-def _sent_to(
+def sent_to(
     destination: tuple[str | None, str | None, str],
     site: dict[str, Any],
     method: dict[str, Any],
@@ -118,7 +118,7 @@ def _sent_to(
     WebSocket's), split into peer and path by CP-2 for a `url_arg` row (an SSE stream's)."""
     peer, path, resolution = destination
     arguments = site["arguments"] or []
-    path_only = _ADDRESS_PARTS in method
+    path_only = ADDRESS_PARTS in method
     if path_only:
         # The text at the row's own position, never `destination`, which CP-2 may already
         # have split as if it were an address.
@@ -134,7 +134,7 @@ def _sent_to(
         path = str(stated["value"])
         if carries_expression(path):
             return destination
-        if any(_given(_arg_at(arguments, position)) for position in method[_ADDRESS_PARTS]):
+        if any(_given(_arg_at(arguments, position)) for position in method[ADDRESS_PARTS]):
             return None, path, str(Resolution.UNRESOLVED)
     elif (
         peer is not None
@@ -184,7 +184,7 @@ def _given(argument: dict[str, Any] | None) -> bool:
     return argument is not None and argument.get("kind") != "null"
 
 
-def _identity_facts(workspace: Workspace) -> _IdentityFacts:
+def identity_facts_of(workspace: Workspace) -> IdentityFacts:
     signatures: dict[str, dict[str, Any]] = {}
     for row in workspace.query("method_declarations"):
         signatures[str(row["symbol"])] = cast(dict[str, Any], row["signature"] or {})
@@ -197,14 +197,14 @@ def _identity_facts(workspace: Workspace) -> _IdentityFacts:
             (bare_descriptor(str(row["target"])), str(row["annotation"])),
             json.loads(str(row["args"] or "{}")) or {},
         )
-    return _IdentityFacts(signatures=signatures, annotations=annotations)
+    return IdentityFacts(signatures=signatures, annotations=annotations)
 
 
 def _argument_type_identity(
     arguments: list[dict[str, Any]],
     rule: dict[str, Any],
     caller: str,
-    facts: _IdentityFacts | None,
+    facts: IdentityFacts | None,
 ) -> tuple[str | None, str | None]:
     """Form 1's whole resolution: the wire identity a call's payload argument
     names, and the declared type it named it through.
@@ -315,14 +315,14 @@ def _attribute(args: dict[str, Any], name: str) -> str | None:
     return None if value is None else str(value)
 
 
-def _declaring_type(caller: str) -> str | None:
+def declaring_type(caller: str) -> str | None:
     """The type whose body makes a call — the scope form 2's lookup is
     confined to. None for a free function, which declares nothing to
     configure."""
     return owner_of(bare_descriptor(caller))
 
 
-def _configured_addresses(
+def configured_addresses_of(
     owners: tuple[str, ...],
     setup: dict[str, Any] | None,
     call_sites: list[dict[str, Any]],
@@ -355,7 +355,7 @@ def _configured_addresses(
         if site["owner"] not in owners or site["name"] != setup["method"]:
             continue
         caller = str(site["caller"])
-        declaring = _declaring_type(caller)
+        declaring = declaring_type(caller)
         if declaring is None:
             continue
         # `referenced` is EMPTY here rather than the run's own accumulator: the
@@ -465,9 +465,9 @@ def destinations_of(per_run: SingleCallRun, matched: Matched) -> Destinations:
     # identity's to fill instead. The two captures are independent: an
     # unreadable address still leaves the operation named, and an
     # unreadable operation still leaves the peer.
-    if _IDENTITY in matched.method:
+    if IDENTITY in matched.method:
         return _identity_destinations(per_run, matched)
-    elif _ADDRESS_ARG_2 in matched.method:
+    elif ADDRESS_ARG_2 in matched.method:
         return _paired_destinations(per_run, matched, read_destination)
     elif "channel_via" in matched.method:
         return _channel_via_destinations(per_run, matched, read_destination)
@@ -480,7 +480,7 @@ def _identity_destinations(per_run: SingleCallRun, matched: Matched) -> Destinat
     the argument handed over carries."""
     peer, address_resolution = peer_of(matched.url_argument)
     path, identity_type = _argument_type_identity(
-        matched.arguments, matched.method[_IDENTITY], matched.caller, per_run.identity_facts
+        matched.arguments, matched.method[IDENTITY], matched.caller, per_run.identity_facts
     )
     resolved = path is not None and (
         not matched.address_declared or address_resolution == "resolved"
@@ -505,7 +505,7 @@ def _paired_destinations(
         _paired_destination(
             read_destination(matched.url_argument),
             address_argument(
-                _arg_at(matched.arguments, matched.method[_ADDRESS_ARG_2]),
+                _arg_at(matched.arguments, matched.method[ADDRESS_ARG_2]),
                 per_run.field_sources,
                 matched.facts,
                 matched.caller,
@@ -582,10 +582,10 @@ def _channel_via_destinations(
     declared_slot = matched.method.get("url_arg", matched.method.get("channel_arg"))
     # The written argument the catalog's reference names (`argument_slot`), which is
     # what the walk's slots are keyed by: a position counts positional arguments.
-    channel_slot = _written_slot(matched.site, declared_slot)
+    channel_slot = written_slot(matched.site, declared_slot)
     if literal[2] == "resolved" or not matched.method["channel_via"]:
         destinations = [literal]
-    elif not _producer_conforms(
+    elif not producer_conforms(
         matched.url_argument, matched.method, matched.facts.caller_call_sites, per_run.catalog
     ):
         destinations = [(None, None, "unresolved")]
@@ -676,7 +676,7 @@ def _declared_destinations(
     # configuration expression, `url_argument` is a `string` here and neither this
     # arm nor the concat one is reached.
     declared_url = matched.method.get("url_arg", matched.method.get("channel_arg"))
-    url_slot = _written_slot(matched.site, declared_url)
+    url_slot = written_slot(matched.site, declared_url)
     assembled_kinds = (_CONCAT, _FIELD)
     if (
         url_slot is not None
@@ -686,7 +686,7 @@ def _declared_destinations(
         # `site`'s (W57's Critical, one layer out), and a `default_address` row's
         # came off the receiver's configuration rather than any argument. Walking
         # `site` for either resolves a slot of the wrong call.
-        and _LAMBDA_ARG not in matched.method
+        and LAMBDA_ARG not in matched.method
         and not matched.configured
         and isinstance(matched.url_argument, dict)
         and (
@@ -735,14 +735,14 @@ def _walked_destinations(
     # **Whether either slot the row reads is one of several branches** (ruling 7):
     # a `narrowed` verb or path makes the row `narrowed`, decided per binding
     # because `with_authority` below re-derives the resolution from the text.
-    verb_slot = None if matched.verb is not None else _written_slot(matched.site, method_slot)
+    verb_slot = None if matched.verb is not None else written_slot(matched.site, method_slot)
     walked = list(
         dict.fromkeys(
             (
                 matched.verb
                 if verb_slot is None
-                else _verb_from_answer(
-                    binding.slots.get(verb_slot), matched.method.get(_METHOD_CASE)
+                else verb_from_answer(
+                    binding.slots.get(verb_slot), matched.method.get(METHOD_CASE)
                 ),
                 read_answer(binding.slots.get(url_slot)),
                 _is_narrowed(binding.slots.get(url_slot))

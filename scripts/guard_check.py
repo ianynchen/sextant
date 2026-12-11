@@ -3155,8 +3155,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
-                find="                else _verb_from_answer(\n"
-                "                    binding.slots.get(verb_slot), matched.method.get(_METHOD_CASE)\n"
+                find="                else verb_from_answer(\n"
+                "                    binding.slots.get(verb_slot), matched.method.get(METHOD_CASE)\n"
                 "                ),\n",
                 replace="                else None,  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -5015,7 +5015,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/catalog_words.py",
-                find="    if any(_DESCRIPTOR in row for row in candidates):",
+                find="    if any(DESCRIPTOR in row for row in candidates):",
                 replace="    if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -10576,7 +10576,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
                 find="        if any(_given(_arg_at(arguments, position)) for position in "
-                "method[_ADDRESS_PARTS]):\n"
+                "method[ADDRESS_PARTS]):\n"
                 "            return None, path, str(Resolution.UNRESOLVED)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10592,7 +10592,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
-                find="    path_only = _ADDRESS_PARTS in method\n",
+                find="    path_only = ADDRESS_PARTS in method\n",
                 replace="    path_only = False  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

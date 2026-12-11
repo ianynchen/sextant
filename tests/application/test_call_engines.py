@@ -362,9 +362,9 @@ def test_a_wrapper_handing_both_verb_and_path_through_publishes_each_callers_pai
         return destination
 
     monkeypatch.setattr(sc_tables, "client_base_of", lambda *args: {})
-    monkeypatch.setattr(sc_tables, "_refuse_options_rung", lambda *args: None)
-    monkeypatch.setattr(sc_tables, "_validate_client_rows", lambda *args: None)
-    monkeypatch.setattr(sc_engine, "_sent_to", _record)
+    monkeypatch.setattr(sc_tables, "refuse_options_rung", lambda *args: None)
+    monkeypatch.setattr(sc_tables, "validate_client_rows", lambda *args: None)
+    monkeypatch.setattr(sc_engine, "sent_to", _record)
     # The decision itself is `_inexact_but_whole`'s (these `<host>` rows would say False); the
     # flag the walk answers is what must reach `_sent_to`, per binding.
     monkeypatch.setattr(sc_destination, "_inexact_but_whole", lambda answer, read: True)
@@ -14821,14 +14821,12 @@ def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
     declared = {"client_arg": CLIENT_IS_RECEIVER}
     destination = (None, "/u/{id}", "partial")
-    assert sc_destination._sent_to(destination, site, {}, declared, None, None, True) == (
+    assert sc_destination.sent_to(destination, site, {}, declared, None, None, True) == (
         "api.x",
         "/v1/u/{id}",
         "partial",
     )
-    assert (
-        sc_destination._sent_to(destination, site, {}, declared, None, None, False) == destination
-    )
+    assert sc_destination.sent_to(destination, site, {}, declared, None, None, False) == destination
 
 
 def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_partial(monkeypatch):
@@ -14838,14 +14836,14 @@ def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_part
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
     declared = {"client_arg": CLIENT_IS_RECEIVER}
     relative = (None, "/x", "partial")
-    assert sc_destination._sent_to(relative, site, {}, declared, None, None, True) == (
+    assert sc_destination.sent_to(relative, site, {}, declared, None, None, True) == (
         "d.example",
         "/x",
         "partial",
     )
     # Not inexact: a partial address is never joined; an exact one is, at resolved.
-    assert sc_destination._sent_to(relative, site, {}, declared, None, None) == relative
-    assert sc_destination._sent_to((None, "/x", "resolved"), site, {}, declared, None, None) == (
+    assert sc_destination.sent_to(relative, site, {}, declared, None, None) == relative
+    assert sc_destination.sent_to((None, "/x", "resolved"), site, {}, declared, None, None) == (
         "d.example",
         "/x",
         "resolved",

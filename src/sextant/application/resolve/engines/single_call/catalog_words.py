@@ -14,7 +14,7 @@ _DIRECTIONS = sorted(member.value for member in Direction)
 
 # 2I design §4, form 1's catalog key — spelled once because the run loop tests
 # for it, normalizes it and reads it.
-_IDENTITY = "path_from_argument_type"
+IDENTITY = "path_from_argument_type"
 
 # The keys form 1 may carry, split by whether the rule means anything without
 # them. `arg` is the position handed over, `annotation` the type-level
@@ -42,25 +42,25 @@ _DEFAULT_ADDRESS_KEYS = frozenset({"method", "arg"})
 # character the framework's own rendering of the pair puts between them, and
 # it is CATALOG data rather than row data because how a protocol spells its
 # composite identity is a property of the protocol, not of one overload.
-_ADDRESS_ARG_2 = "address_arg_2"
+ADDRESS_ARG_2 = "address_arg_2"
 # `OI-74` (W57). A row whose whole send is handed over as ONE builder lambda:
 # the argument at `lambda_arg` is that lambda, and `lambda_steps` names the
 # methods called INSIDE it and which of their arguments carry what.
-_LAMBDA_ARG = "lambda_arg"
-_LAMBDA_STEPS = "lambda_steps"
+LAMBDA_ARG = "lambda_arg"
+LAMBDA_STEPS = "lambda_steps"
 # Spec 2026-10-26 §3g item 4. The positions of a call's OTHER address parts — a scheme, a
 # host, a port — beside the one `url_arg`/`channel_arg` reads: Ktor's `webSocket(method, host,
 # port, path)` and `sse(scheme, host, port, path)` (CP-54 row 28, 32). Where any of them is
 # given, the address is assembled from parts, which no shipped rule does, so the part read is
 # kept and never taken for the whole address. A `null` at a part is the part not given.
-_ADDRESS_PARTS = "address_parts"
+ADDRESS_PARTS = "address_parts"
 
 
 # How the library writes a verb its call is handed as text (`request("get", url)`, plan 3
 # ruling R10): `upper`, the one case rule measured (requests and httpx upper-case it, probe
 # `requests_httpx_rules.md` "Verb case"). A row reading a text verb with no rule reads it as
 # written.
-_METHOD_CASE = "method_case"
+METHOD_CASE = "method_case"
 _METHOD_CASES = ("upper",)
 
 
@@ -75,10 +75,10 @@ _ADDRESS_SEPARATOR = "address_separator"
 # own erased JVM descriptor (`storage/duckdb/schema.sql:243`, projected onto
 # every `call_sites` row), and a row declaring `descriptor` is matched on it
 # exactly.
-_DESCRIPTOR = "descriptor"
+DESCRIPTOR = "descriptor"
 
 
-def _refuse_options_rung(declared: Mapping[str, Any] | None, catalog: Catalog) -> None:
+def refuse_options_rung(declared: Mapping[str, Any] | None, catalog: Catalog) -> None:
     """Refuses an options-object `client_base` (`setters`, `fill_authority`), whatever its
     `client_arg`: this style reads a block ladder's base and joins it with
     `against_client_base`, and its call has no chain whose root a client could be the receiver
@@ -94,33 +94,33 @@ def _refuse_options_rung(declared: Mapping[str, Any] | None, catalog: Catalog) -
         )
 
 
-def _validate_client_rows(rows: list[dict[str, Any]], declared: Any, catalog: Catalog) -> None:
+def validate_client_rows(rows: list[dict[str, Any]], declared: Any, catalog: Catalog) -> None:
     """Refuses a broken `request_url` or `address_parts` before any call site is matched, the
-    `_validate_methods` discipline: `request_url` through the client base's own reader, which
+    `validate_methods` discipline: `request_url` through the client base's own reader, which
     also refuses it on a catalog with no base to join; `address_parts` as a non-empty list of
     argument positions."""
     for row in rows:
         where = f"loading catalog {catalog.source}: `{row['name']}`"
         request_url_of(row, declared, where)
-        case = row.get(_METHOD_CASE)
+        case = row.get(METHOD_CASE)
         if case is not None and (case not in _METHOD_CASES or "method_arg" not in row):
             raise CatalogError(
-                f"{where} declares `{_METHOD_CASE}: {case!r}`, which is one of "
+                f"{where} declares `{METHOD_CASE}: {case!r}`, which is one of "
                 f"{list(_METHOD_CASES)} beside a `method_arg` (D02 §2's single_call style)"
             )
-        parts = row.get(_ADDRESS_PARTS)
+        parts = row.get(ADDRESS_PARTS)
         if parts is not None and not (
             isinstance(parts, list)
             and parts
             and all(isinstance(p, int) and not isinstance(p, bool) and p >= 0 for p in parts)
         ):
             raise CatalogError(
-                f"{where} declares `{_ADDRESS_PARTS}: {parts!r}`, which is a non-empty list of "
+                f"{where} declares `{ADDRESS_PARTS}: {parts!r}`, which is a non-empty list of "
                 f"argument positions (D02 §2's single_call style)"
             )
 
 
-def _matching_method(
+def matching_method(
     rows: list[dict[str, Any]], name: str, descriptor: Any, arguments: list[dict[str, Any]]
 ) -> dict[str, Any] | None:
     """The one `methods` row matching a call site's own name, argument count
@@ -185,14 +185,14 @@ def _matching_method(
     # match, and both are semantically one method because the bridge delegates.
     wanted = parameter_types(str(descriptor)) if descriptor is not None else None
     for row in candidates:
-        if _DESCRIPTOR in row and parameter_types(str(row[_DESCRIPTOR])) == wanted:
+        if DESCRIPTOR in row and parameter_types(str(row[DESCRIPTOR])) == wanted:
             return row
-    if any(_DESCRIPTOR in row for row in candidates):
+    if any(DESCRIPTOR in row for row in candidates):
         return None
     return candidates[0] if candidates else None
 
 
-def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
+def validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a broken `methods` row before any call site is matched — the
     `chains._validate_steps` precedent: an unchecked value does not stay in
     the file (`ports/catalogs.py`'s own discipline), so this runs once, at
@@ -226,11 +226,11 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     for row in rows:
         if (
             isinstance(row.get("channel_arg"), list)
-            and {"channel_via", _ADDRESS_ARG_2, _ADDRESS_PARTS} & row.keys()
+            and {"channel_via", ADDRESS_ARG_2, ADDRESS_PARTS} & row.keys()
         ):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{row['name']}` declares a LIST "
-                f"`channel_arg` beside `channel_via`, `{_ADDRESS_ARG_2}` or `{_ADDRESS_PARTS}` "
+                f"`channel_arg` beside `channel_via`, `{ADDRESS_ARG_2}` or `{ADDRESS_PARTS}` "
                 f"— the list reads one destination from the first slot the call writes, and "
                 f"the other three read it from a linked call, pair a second one, or read the "
                 f"text at one position (D02 §2, ruled 2026-12-02)"
@@ -247,10 +247,10 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
         # never names the place, which derives an unresolved row while LOOKING
         # like it declares an address — the shape `address_declared` would then
         # count as declared and the reader would never fill.
-        if (_LAMBDA_ARG in row) != (_LAMBDA_STEPS in row):
+        if (LAMBDA_ARG in row) != (LAMBDA_STEPS in row):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{row['name']}` declares "
-                f"`{_LAMBDA_ARG}` without `{_LAMBDA_STEPS}` or the reverse — one names the "
+                f"`{LAMBDA_ARG}` without `{LAMBDA_STEPS}` or the reverse — one names the "
                 f"argument that IS the builder lambda and the other what to read inside it, "
                 f"and a row carrying only one of them names no readable position at all "
                 f"(D02 §2, `OI-74`)"
@@ -266,26 +266,26 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
             "record_arg",
             "response_arg",
             "channel_via",
-            _ADDRESS_ARG_2,
+            ADDRESS_ARG_2,
         } & row.keys()
-        if _LAMBDA_ARG in row and outer:
+        if LAMBDA_ARG in row and outer:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{row['name']}` declares "
-                f"`{_LAMBDA_ARG}` beside {sorted(outer)} — a builder lambda IS the whole "
+                f"`{LAMBDA_ARG}` beside {sorted(outer)} — a builder lambda IS the whole "
                 f"call, so every position is read inside it, and the values inside belong "
                 f"to a different frame from the ones outside (D02 §2, `OI-74`)"
             )
-        if _LAMBDA_STEPS in row and not row[_LAMBDA_STEPS]:
+        if LAMBDA_STEPS in row and not row[LAMBDA_STEPS]:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{row['name']}` declares an EMPTY "
-                f"`{_LAMBDA_STEPS}` — the row then says it reads a position inside the "
+                f"`{LAMBDA_STEPS}` — the row then says it reads a position inside the "
                 f"lambda and names none, which is the shape the paired-key refusal above "
                 f"exists to prevent (D02 §2, `OI-74`)"
             )
-        for step in row.get(_LAMBDA_STEPS, ()):
+        for step in row.get(LAMBDA_STEPS, ()):
             if "owner" not in step:
                 raise CatalogError(
-                    f"loading catalog {catalog.source}: a `{_LAMBDA_STEPS}` entry on "
+                    f"loading catalog {catalog.source}: a `{LAMBDA_STEPS}` entry on "
                     f"`{row['name']}` names no `owner` — a step matched on NAME alone "
                     f"reads any call in the body that happens to share it, on any type, "
                     f"which publishes an unrelated literal as this row's destination "
@@ -293,21 +293,21 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
                 )
             if "method" not in step:
                 raise CatalogError(
-                    f"loading catalog {catalog.source}: a `{_LAMBDA_STEPS}` entry on "
+                    f"loading catalog {catalog.source}: a `{LAMBDA_STEPS}` entry on "
                     f"`{row['name']}` names no `method` — a step is matched by the name of "
                     f"the builder method called inside the lambda, and one without a name "
                     f"matches every call in the body (D02 §2, `OI-74`)"
                 )
             if not {"channel_arg", "body_arg"} & step.keys():
                 raise CatalogError(
-                    f"loading catalog {catalog.source}: the `{_LAMBDA_STEPS}` entry "
+                    f"loading catalog {catalog.source}: the `{LAMBDA_STEPS}` entry "
                     f"`{step['method']}` on `{row['name']}` declares neither `channel_arg` "
                     f"nor `body_arg` — a step that reads nothing is a name with no consumer "
                     f"(D02 §2, `OI-74`)"
                 )
             if "url_arg" in step:
                 raise CatalogError(
-                    f"loading catalog {catalog.source}: the `{_LAMBDA_STEPS}` entry "
+                    f"loading catalog {catalog.source}: the `{LAMBDA_STEPS}` entry "
                     f"`{step['method']}` on `{row['name']}` declares `url_arg` — a "
                     f"destination read inside a builder lambda is an opaque CHANNEL, kept "
                     f"whole, and CP-2's peer/path split has nothing to say about it. Use "
@@ -341,7 +341,7 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
                     f"`channel_via` entry that must be `{{owner, method, "
                     f'arg: int|"all_strings", arity?: int, class_arg?: int}}`, got {entry!r}'
                 )
-        if _ADDRESS_ARG_2 in row:
+        if ADDRESS_ARG_2 in row:
             # The second half of a PAIR, so it means nothing without the
             # first. Read as "no pair", a stray `address_arg_2` would publish
             # the exchange alone as the whole identity — a destination the
@@ -350,7 +350,7 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
             if "channel_arg" not in row:
                 raise CatalogError(
                     f"loading catalog {catalog.source}: `{row['name']}` declares "
-                    f"`{_ADDRESS_ARG_2}` without `channel_arg` — it names the SECOND half of a "
+                    f"`{ADDRESS_ARG_2}` without `channel_arg` — it names the SECOND half of a "
                     f"composite destination, never a position on its own (D02 §2's single_call "
                     f"style)"
                 )
@@ -364,22 +364,22 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
             if paired_conflicts:
                 raise CatalogError(
                     f"loading catalog {catalog.source}: `{row['name']}` declares "
-                    f"`{_ADDRESS_ARG_2}` together with {', '.join(paired_conflicts)} — a paired "
+                    f"`{ADDRESS_ARG_2}` together with {', '.join(paired_conflicts)} — a paired "
                     f"destination is read verbatim on both halves, and neither of those readers "
                     f"can answer for half of one (D02 §2's single_call style)"
                 )
-        if _DESCRIPTOR in row and not (
-            isinstance(row[_DESCRIPTOR], str)
-            and row[_DESCRIPTOR].startswith("(")
+        if DESCRIPTOR in row and not (
+            isinstance(row[DESCRIPTOR], str)
+            and row[DESCRIPTOR].startswith("(")
             # `)` as well as `(` since F2 §4.1: the match now PARSES the parameter
             # portion out, so a value with no `)` raises where it used to merely fail
             # to match — and it would raise from `domain/symbols.py`, naming neither
             # the catalog nor the row. A load-time refusal names both.
-            and ")" in row[_DESCRIPTOR]
+            and ")" in row[DESCRIPTOR]
         ):
             # Checked rather than trusted, because the failure is INVISIBLE:
             # a `descriptor` that no call site can ever equal claims its arity
-            # all the same (`_matching_method` above), so the whole overload
+            # all the same (`matching_method` above), so the whole overload
             # set silently derives nothing. A target descriptor always opens
             # its parameter list with `(`, which is the cheapest check that
             # separates a real one from a source-level signature someone wrote
@@ -392,7 +392,7 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
             # engine may not assume which one that is.
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{row['name']}` declares "
-                f"`{_DESCRIPTOR}: {row[_DESCRIPTOR]!r}`, which is not a method "
+                f"`{DESCRIPTOR}: {row[DESCRIPTOR]!r}`, which is not a method "
                 f"descriptor — its parameter portion is compared against a call site's own "
                 f"`target.descriptor`, so it must be spelled the way the extractor "
                 f"records one, opening with `(` (D02 §2's single_call style)"
@@ -400,7 +400,7 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
         if "record_arg" in row:
             conflicts = [
                 key
-                for key in ("url_arg", "channel_arg", _ADDRESS_ARG_2, "body_arg", "response_arg")
+                for key in ("url_arg", "channel_arg", ADDRESS_ARG_2, "body_arg", "response_arg")
                 if key in row
             ]
             if conflicts:
@@ -419,9 +419,9 @@ def _validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
             )
 
 
-def _default_address(matches: dict[str, Any], catalog: Catalog) -> dict[str, Any] | None:
+def default_address_of(matches: dict[str, Any], catalog: Catalog) -> dict[str, Any] | None:
     """Form 2's declaration, refused at run start where its shape cannot be
-    honoured — the `_validate_methods` discipline. A block naming no method,
+    honoured — the `validate_methods` discipline. A block naming no method,
     or naming a position that is not one, would silently resolve every
     address-less call to nothing, which is indistinguishable from the catalog
     never declaring the word at all."""
@@ -443,11 +443,11 @@ def _default_address(matches: dict[str, Any], catalog: Catalog) -> dict[str, Any
     return dict(declared)
 
 
-def _address_separator(
+def address_separator_of(
     matches: dict[str, Any], methods: list[dict[str, Any]], catalog: Catalog
 ) -> str | None:
     """The character joining the two halves of a PAIRED destination, checked
-    against the rows that need it — the `_validate_methods` discipline, and
+    against the rows that need it — the `validate_methods` discipline, and
     the same stakes `annotation_driven/catalog_words.py::validate_naming` names for
     `path_separator`.
 
@@ -460,11 +460,11 @@ def _address_separator(
     composing a destination the broker does not route to.
     """
     declared = matches.get(_ADDRESS_SEPARATOR)
-    if not any(_ADDRESS_ARG_2 in row for row in methods):
+    if not any(ADDRESS_ARG_2 in row for row in methods):
         if declared is not None:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{_ADDRESS_SEPARATOR}: {declared!r}` is "
-                f"declared with no `methods` row naming `{_ADDRESS_ARG_2}` — it describes how a "
+                f"declared with no `methods` row naming `{ADDRESS_ARG_2}` — it describes how a "
                 f"composite destination composes, and this catalog reads none (D02 §2's "
                 f"single_call style)"
             )
@@ -481,7 +481,7 @@ def _address_separator(
 
 def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
     """Refuses a form 1 rule whose shape the resolution cannot honour — the
-    `_validate_methods` discipline, and the same stakes `annotation_driven/
+    `validate_methods` discipline, and the same stakes `annotation_driven/
     catalog_words.py::validate_naming` names: every check here catches a file that would derive
     a quietly WRONG identity rather than fail, and a wrong one is published at
     `resolved`/`compiler` where nothing downstream can tell it from an
@@ -494,12 +494,12 @@ def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
     `qualifier_from` — or the reverse — states half a composition: the two
     are declared together or not at all, exactly as `qualifier_format` and
     `qualifier_from` are on the annotation-driven side."""
-    rule = row.get(_IDENTITY)
+    rule = row.get(IDENTITY)
     if rule is None:
         return
     if "record_arg" in row:
         raise CatalogError(
-            f"loading catalog {catalog.source}: `{row['name']}` declares `{_IDENTITY}` "
+            f"loading catalog {catalog.source}: `{row['name']}` declares `{IDENTITY}` "
             f"together with `record_arg` — the record IS the payload source, so the two "
             f"name one capture twice (D02 §2's single_call style)"
         )
@@ -512,7 +512,7 @@ def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
         # failed. No shipped catalog declares the pair; refusing it at load is what
         # keeps that true, rather than a comment asking the next author to know.
         raise CatalogError(
-            f"loading catalog {catalog.source}: `{row['name']}` declares `{_IDENTITY}` "
+            f"loading catalog {catalog.source}: `{row['name']}` declares `{IDENTITY}` "
             f"together with `body_arg` — the identity rule already resolves the payload "
             f"from the argument's declared type, so the two name one capture twice and "
             f"the row would report a failed body capture as resolved (D02 §2)"
@@ -529,7 +529,7 @@ def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
     )
     if not valid:
         raise CatalogError(
-            f"loading catalog {catalog.source}: `{row['name']}` declares `{_IDENTITY}` that "
+            f"loading catalog {catalog.source}: `{row['name']}` declares `{IDENTITY}` that "
             f"must name `arg` (int), `annotation` (a type or a list of them) and "
             f"`name_from`, optionally "
             f"`qualifier_from` and `format`, got {rule!r} (2I design §4)"
@@ -538,13 +538,13 @@ def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
     if ("qualifier_from" in rule) != ("format" in rule):
         raise CatalogError(
             f"loading catalog {catalog.source}: `{row['name']}` declares one of "
-            f"`qualifier_from`/`format` on `{_IDENTITY}` without the other — a scope and "
+            f"`qualifier_from`/`format` on `{IDENTITY}` without the other — a scope and "
             f"how it composes are one declaration (2I design §4)"
         )
     if fmt is not None and fmt not in _IDENTITY_FORMATS:
         raise CatalogError(
             f"loading catalog {catalog.source}: `{row['name']}` declares "
-            f"`{_IDENTITY}.format: {fmt}`, which is not one of "
+            f"`{IDENTITY}.format: {fmt}`, which is not one of "
             f"{', '.join(sorted(_IDENTITY_FORMATS))} (2I design §4)"
         )
 
@@ -552,8 +552,8 @@ def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
 def _channel_via_entries(method: dict[str, Any]) -> list[Any]:
     """`channel_via`'s `{owner, method, arg}` | `[{...}, ...]` grammar,
     normalized to a list without touching the entries themselves — shared by
-    `_validate_methods` (which must not crash reading `owner`/`method` off a
-    malformed entry) and `_channel_via_forms` below (which converts each
+    `validate_methods` (which must not crash reading `owner`/`method` off a
+    malformed entry) and `channel_via_forms` below (which converts each
     `owner` once a row is already known-valid)."""
     via = method.get("channel_via")
     if via is None:
@@ -561,9 +561,9 @@ def _channel_via_entries(method: dict[str, Any]) -> list[Any]:
     return via if isinstance(via, list) else [via]
 
 
-def _channel_via_forms(method: dict[str, Any]) -> list[dict[str, Any]]:
+def channel_via_forms(method: dict[str, Any]) -> list[dict[str, Any]]:
     """Task 7's `channel_via` entries, each declared `owner` converted to
-    the SCIP symbol form once. Only ever called on a row `_validate_methods`
+    the SCIP symbol form once. Only ever called on a row `validate_methods`
     already passed, from the `methods` normalization at `run` start."""
     return [
         {
@@ -576,9 +576,9 @@ def _channel_via_forms(method: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _validate_record_wrappers(rows: list[dict[str, Any]], catalog: Catalog) -> None:
+def validate_record_wrappers(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a broken `record_wrappers` block before any call site is
-    matched — the same `_validate_methods` discipline, applied to the
+    matched — the same `validate_methods` discipline, applied to the
     catalog-level block a `record_arg` row's lookup depends on. Each entry
     must be `{type, channel_ctor_arg, payload_ctor_arg, descriptor?}`: `type` a
     string, `channel_ctor_arg` an int, `payload_ctor_arg` either an int or the

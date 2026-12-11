@@ -12,22 +12,22 @@ from sextant.application.resolve.effective_calls import (
     effective_call_sites,
     open_positions,
 )
-from sextant.application.resolve.engines.single_call.arguments import _wrappers_of
+from sextant.application.resolve.engines.single_call.arguments import wrappers_of
 from sextant.application.resolve.engines.single_call.catalog_words import (
-    _IDENTITY,
-    _LAMBDA_STEPS,
-    _address_separator,
-    _channel_via_forms,
-    _default_address,
-    _refuse_options_rung,
-    _validate_client_rows,
-    _validate_methods,
-    _validate_record_wrappers,
+    IDENTITY,
+    LAMBDA_STEPS,
+    address_separator_of,
+    channel_via_forms,
+    default_address_of,
+    refuse_options_rung,
+    validate_client_rows,
+    validate_methods,
+    validate_record_wrappers,
 )
 from sextant.application.resolve.engines.single_call.context import SingleCallRun
 from sextant.application.resolve.engines.single_call.destination import (
-    _configured_addresses,
-    _identity_facts,
+    configured_addresses_of,
+    identity_facts_of,
 )
 from sextant.application.resolve.shapes.arguments import (
     CarrierRules,
@@ -55,28 +55,28 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # dict keyed by name would let the second overwrite the first.
     # `_matching_method` scans it per call site instead.
     methods = list(matches["methods"])
-    _validate_methods(methods, catalog)
+    validate_methods(methods, catalog)
     # Spec 2026-10-26 §3g item 2: the client's base, read by the one reader `fluent` reads it
     # through, and None for every catalog declaring no `client_base` — whose rows are then
     # exactly what they were.
     client_base = client_base_of(matches, catalog.source)
-    _refuse_options_rung(client_base, catalog)
-    _validate_client_rows(methods, client_base, catalog)
-    # Read once per run, beside `_validate_methods`, because it is checked
+    refuse_options_rung(client_base, catalog)
+    validate_client_rows(methods, client_base, catalog)
+    # Read once per run, beside `validate_methods`, because it is checked
     # against the rows: a separator with no paired row, or a paired row with
     # no separator, is a file that cannot be honoured either way.
-    address_separator = _address_separator(matches, methods, catalog)
+    address_separator = address_separator_of(matches, methods, catalog)
     methods = _hoisted_methods(methods, catalog)
     # 2I design §4, form 2: how this client type is CONFIGURED with the
     # address its address-less calls use. Catalog-level rather than per-row
     # because it describes the owner, not one of its methods.
-    default_address = _default_address(matches, catalog)
+    default_address = default_address_of(matches, catalog)
     # **Validated on the RAW key, read from the HOISTED table** (Task 8 step 2b, user
     # ruling 2026-10-16). The engine's own validator is a second line of defence that only
     # a hand-built catalog ever reaches — the loader refuses a malformed wrapper block on
     # hoist — so it keeps reading the declaration, and Task 10 retires the two together.
-    _validate_record_wrappers(list(matches.get("record_wrappers", [])), catalog)
-    call_wrappers, record_wrapper_args = _wrappers_of(catalog)
+    validate_record_wrappers(list(matches.get("record_wrappers", [])), catalog)
+    call_wrappers, record_wrapper_args = wrappers_of(catalog)
     carrier_rules = CarrierRules(
         rules=_rules_of(catalog),
         enums=_enum_symbols(workspace),
@@ -116,14 +116,14 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # Both read once per run, the `field_facts`/`_rules_of` precedent, and
     # both empty-and-inert for every catalog declaring neither word.
     identity_facts = (
-        _identity_facts(workspace) if any(_IDENTITY in row for row in methods) else None
+        identity_facts_of(workspace) if any(IDENTITY in row for row in methods) else None
     )
 
     # A list, not a set: the order call sites reach a shape decides the
     # order shape rows are written (NFR-1) — the same discipline
     # derive_endpoint_shapes keeps for its own `referenced` accumulator.
     referenced: list[str] = []
-    configured_addresses = _configured_addresses(
+    configured_addresses = configured_addresses_of(
         owners, default_address, call_sites, by_caller, field_sources, supertypes
     )
     rows: list[dict[str, Any]] = []
@@ -215,7 +215,7 @@ def _hoisted_methods(methods: list[dict[str, Any]], catalog: Catalog) -> list[di
     # the catalog's own dict: `matches` is the loaded file, and a normalizing
     # pass must not rewrite it in place.
     methods = [
-        {**row, "channel_via": _channel_via_forms(row)} if "channel_via" in row else row
+        {**row, "channel_via": channel_via_forms(row)} if "channel_via" in row else row
         for row in methods
     ]
     # 2I design §4, form 1: the identity rule's declared annotation converted
@@ -224,8 +224,8 @@ def _hoisted_methods(methods: list[dict[str, Any]], catalog: Catalog) -> list[di
     methods = [
         {
             **row,
-            _IDENTITY: {
-                **row[_IDENTITY],
+            IDENTITY: {
+                **row[IDENTITY],
                 # A LIST or a scalar (§3.1). `annotations` plural, so a consumer
                 # still doing a single dict lookup fails rather than looking up a
                 # tuple and finding nothing. This key is NOT one of F2 §3.1's
@@ -236,12 +236,12 @@ def _hoisted_methods(methods: list[dict[str, Any]], catalog: Catalog) -> list[di
                 # the old spelling got a SOAP endpoint with no operation on it
                 # (W11, `scripts/probes/w11_javax_jakarta.md` finding 3).
                 "annotations": catalog_symbols(
-                    row[_IDENTITY]["annotation"],
-                    f"{catalog.source}: {_IDENTITY}.annotation",
+                    row[IDENTITY]["annotation"],
+                    f"{catalog.source}: {IDENTITY}.annotation",
                 ),
             },
         }
-        if _IDENTITY in row
+        if IDENTITY in row
         else row
         for row in methods
     ]
@@ -253,18 +253,18 @@ def _hoisted_methods(methods: list[dict[str, Any]], catalog: Catalog) -> list[di
     methods = [
         {
             **row,
-            _LAMBDA_STEPS: [
+            LAMBDA_STEPS: [
                 {
                     **step,
                     "owners": catalog_symbols(
                         step["owner"],
-                        f"{catalog.source}: {row['name']}.{_LAMBDA_STEPS}[].owner",
+                        f"{catalog.source}: {row['name']}.{LAMBDA_STEPS}[].owner",
                     ),
                 }
-                for step in row[_LAMBDA_STEPS]
+                for step in row[LAMBDA_STEPS]
             ],
         }
-        if _LAMBDA_STEPS in row
+        if LAMBDA_STEPS in row
         else row
         for row in methods
     ]

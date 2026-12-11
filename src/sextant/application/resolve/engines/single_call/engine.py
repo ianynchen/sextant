@@ -5,18 +5,18 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.engines.single_call.arguments import (
-    _body_of,
-    _first_written,
-    _lambda_arguments,
-    _record_arguments,
-    _verb_of,
+    body_of,
+    first_written,
+    lambda_arguments,
+    record_arguments,
+    verb_of,
 )
 from sextant.application.resolve.engines.single_call.catalog_words import (
-    _ADDRESS_PARTS,
-    _DESCRIPTOR,
-    _LAMBDA_ARG,
-    _LAMBDA_STEPS,
-    _matching_method,
+    ADDRESS_PARTS,
+    DESCRIPTOR,
+    LAMBDA_ARG,
+    LAMBDA_STEPS,
+    matching_method,
 )
 from sextant.application.resolve.engines.single_call.context import (
     Destinations,
@@ -24,9 +24,9 @@ from sextant.application.resolve.engines.single_call.context import (
     SingleCallRun,
 )
 from sextant.application.resolve.engines.single_call.destination import (
-    _declaring_type,
-    _sent_to,
+    declaring_type,
     destinations_of,
+    sent_to,
 )
 from sextant.application.resolve.engines.single_call.tables import start_run
 from sextant.application.resolve.shapes.arguments import (
@@ -100,12 +100,12 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     ):
         return None
     arguments = site["arguments"]
-    method = _matching_method(per_run.methods, site["name"], site[_DESCRIPTOR], arguments)
+    method = matching_method(per_run.methods, site["name"], site[DESCRIPTOR], arguments)
     if method is None:
         return None
     # A row declaring neither `http_method` nor `method_arg` is verbless
     # by declaration (D02 §2) — a topic has no verb. Its `verb` reads
-    # None too (`_verb_of` finds neither key), but that must not read as
+    # None too (`verb_of` finds neither key), but that must not read as
     # I2's "the verb could not be captured": `verbless` tells the two
     # apart wherever `verb is not None` alone would otherwise stand in
     # for "a verb was declared and read".
@@ -118,7 +118,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # calls something over HTTP" disappear on the strength of the one
     # column nobody could fill; `method` NULL on an `unresolved` row
     # says it instead (D02 §2's unresolved-is-an-answer).
-    verb = _verb_of(method, arguments)
+    verb = verb_of(method, arguments)
     caller = str(site["caller"])
     facts = CallFacts(
         supertypes=per_run.supertypes,
@@ -135,7 +135,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         # `body_arg`/`response_arg`, so this is the row's only source
         # for both.
         record = _arg_at(arguments, method["record_arg"])
-        url_argument, body_argument = _record_arguments(record, per_run.record_wrapper_args, facts)
+        url_argument, body_argument = record_arguments(record, per_run.record_wrapper_args, facts)
         # `record_arg` is always a declared position (the row is only
         # reached here because it has one) — always True, the same
         # sentinel a `body_arg` row's own presence check collapses to.
@@ -145,9 +145,9 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         # identity (D02 §2) — `_validate_methods` already refused a row
         # declaring both, so at most one of the two is ever present
         # here.
-        url_argument = _first_written(arguments, method.get("url_arg", method.get("channel_arg")))
-        body_argument, body_declared = _body_of(arguments, method.get("body_arg"))
-        if _LAMBDA_ARG in method:
+        url_argument = first_written(arguments, method.get("url_arg", method.get("channel_arg")))
+        body_argument, body_declared = body_of(arguments, method.get("body_arg"))
+        if LAMBDA_ARG in method:
             # THE DESTINATION IS INSIDE THE ARGUMENT (`OI-74`, W57).
             # `sqsTemplate.send(to -> to.queue("shipments-lambda").payload(event))`
             # hands the whole send over as one builder lambda, so every
@@ -155,7 +155,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
             # itself. The queue name is a string literal in the synthetic
             # method that lambda compiled to, and the fact stream records it
             # there under the symbol the argument names.
-            lambda_url, lambda_body, lambda_caller = _lambda_arguments(
+            lambda_url, lambda_body, lambda_caller = lambda_arguments(
                 method, arguments, per_run.bare_callers, per_run.by_caller
             )
             if lambda_url is not None:
@@ -163,7 +163,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
             if lambda_body is not None:
                 body_argument = lambda_body
             body_declared = body_declared or any(
-                "body_arg" in step for step in method[_LAMBDA_STEPS]
+                "body_arg" in step for step in method[LAMBDA_STEPS]
             )
             # AND THE FRAME MOVES WITH THEM (W57 review, Critical 1). Every
             # value these arguments refer to — a `parameter` INDEX, a `source`
@@ -194,12 +194,12 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # word AND the row names no position of its own: a declared position
     # is the call's own answer and always wins.
     configured = per_run.default_address is not None and not (
-        {"url_arg", "channel_arg", "record_arg", _LAMBDA_ARG} & method.keys()
+        {"url_arg", "channel_arg", "record_arg", LAMBDA_ARG} & method.keys()
     )
     if configured:
-        declaring = _declaring_type(caller)
+        declaring = declaring_type(caller)
         url_argument = None if declaring is None else per_run.configured_addresses.get(declaring)
-    address_declared = configured or bool({"url_arg", "channel_arg", _LAMBDA_ARG} & method.keys())
+    address_declared = configured or bool({"url_arg", "channel_arg", LAMBDA_ARG} & method.keys())
     # `channel_arg` aliases `url_arg` in the grammar but not in the
     # READER (final review, IMPORTANT): a destination is an opaque
     # expression, never a URL to split. SQS's canonical destination is a
@@ -305,13 +305,13 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
     # **A relative address joins the client's base** (spec 2026-10-26 §3g item 2), and an
     # address one of several parts is kept unjoined (item 4). Only for a catalog declaring
     # either, so every other row is minted exactly as before.
-    if per_run.client_base is not None or _ADDRESS_PARTS in matched.method:
+    if per_run.client_base is not None or ADDRESS_PARTS in matched.method:
         if per_run.client_base is not None:
             per_run.value_index()
         minted = [
             (
                 row_verb,
-                _sent_to(
+                sent_to(
                     destination,
                     matched.site,
                     matched.method,
