@@ -169,11 +169,11 @@ _ENDPOINTS_DRIVER = "sextant/application/resolve/endpoints.py"
 _EFFECTIVE_ANNOTATIONS = "sextant/application/resolve/effective_annotations.py"
 _EFFECTIVE_CALLS = "sextant/application/resolve/effective_calls.py"
 _CHAIN_TEXT = "sextant/application/resolve/shapes/chain_text.py"
-_SCHEDULED_CHAIN = "sextant/application/resolve/engines/scheduled_chain/engine.py"
 _SCHEDULED_CHAIN_MODEL = "sextant/application/resolve/engines/scheduled_chain/model.py"
 _SCHEDULED_CHAIN_JOBS = "sextant/application/resolve/engines/scheduled_chain/jobs.py"
 _SCHEDULED_CHAIN_SCHEDULES = "sextant/application/resolve/engines/scheduled_chain/schedules.py"
 _SCHEDULED_CHAIN_PAIRING = "sextant/application/resolve/engines/scheduled_chain/pairing.py"
+_SCHEDULED_CHAIN_ROWS = "sextant/application/resolve/engines/scheduled_chain/rows.py"
 _QUARTZ_CATALOG = "sextant/catalogs/quartz.yml"
 _VERTX_WEBCLIENT_CATALOG = "sextant/catalogs/vertx-webclient.yml"
 _VERTX_WEB_CATALOG = "sextant/catalogs/vertx-web.yml"
@@ -271,7 +271,7 @@ GUARDS: dict[str, Guard] = {
         "dropping those entries would report no schedule for any of them",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            expression, resolution, source = _expression(answers.get(_VALUE), "
                 "root, slot, context)\n",
                 replace="            expression, resolution, source = _expression(answers.get(_VALUE), "
@@ -332,7 +332,7 @@ GUARDS: dict[str, Guard] = {
         "without collapsing, one trigger reads as two schedules of the same work",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            row.untied,\n            refused,\n        )\n",
                 replace="            row.untied,\n            refused,\n            id(row),  # guard "
                 "disabled by scripts/guard_check.py\n        )\n",
@@ -346,7 +346,7 @@ GUARDS: dict[str, Guard] = {
         "narrowed would say only one of them runs, when every caller's job does",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="                narrowed=narrowed,\n            )\n        )\n    return found\n",
                 replace="                narrowed=True,  # guard disabled by scripts/guard_check.py\n"
                 "            )\n        )\n    return found\n",
@@ -359,7 +359,7 @@ GUARDS: dict[str, Guard] = {
         "claim both run",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="row.narrowed and len(branched) > 1",
                 replace="False",
             ),
@@ -373,7 +373,7 @@ GUARDS: dict[str, Guard] = {
         "four `resolved` rows, two of them a job at a time nobody scheduled it",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="        resolve_positions(context.workspace, positions, context.index, "
                 "within=anchor)\n",
                 replace="        [dict(zip(positions, combo)) for combo in __import__('itertools')"
@@ -391,7 +391,7 @@ GUARDS: dict[str, Guard] = {
         "cron is published `resolved` beside every job (R19: seven rows, four false)",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="        resolve_positions(context.workspace, positions, context.index, "
                 "within=anchor)\n",
                 replace="        resolve_positions(context.workspace, positions, context.index)"
@@ -407,7 +407,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved` beside every cron, two of four rows false",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            anchor = schedule.path.joined(path)",
                 replace="            anchor = path  # guard disabled by scripts/guard_check.py",
             ),
@@ -419,7 +419,7 @@ GUARDS: dict[str, Guard] = {
         "pairing of name and schedule nothing in the code makes",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            name=names.pop() if len(names) == 1 else None,",
                 replace="            name=next(iter(names), None),"
                 "  # guard disabled by scripts/guard_check.py",
@@ -433,7 +433,7 @@ GUARDS: dict[str, Guard] = {
         "the value in the code and stops trusting the table (ruled 2026-10-29)",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            untied=tuple(part for part, varies in untied.items() if varies),",
                 replace="            untied=(),  # guard disabled by scripts/guard_check.py",
             ),
@@ -463,7 +463,7 @@ GUARDS: dict[str, Guard] = {
         "beside each job states pairings no execution builds, even at `partial` (R20)",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            if len(expressions) == 1\n",
                 replace="            if True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -518,7 +518,7 @@ GUARDS: dict[str, Guard] = {
         "and claim the body both certainly and possibly runs",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            resolution\n            if key not in rows_by_key\n"
                 "            else _weaker_schedule_word(rows_by_key[key], resolution)\n",
                 replace="            resolution  # guard disabled by scripts/guard_check.py\n",
@@ -5318,7 +5318,7 @@ GUARDS: dict[str, Guard] = {
         "two false rows at `resolved` (Review Focus 2 in Quartz rows, ruling 5)",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="        if end.path is not None:\n            on_end = ",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
                 "            on_end = ",
@@ -11789,7 +11789,7 @@ GUARDS: dict[str, Guard] = {
         "the document entirely, though the code schedules it",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            if not escaped:\n                continue\n            handlers:",
                 replace="            if True:  # guard disabled by scripts/guard_check.py\n"
                 "                continue\n            handlers:",
@@ -12082,7 +12082,7 @@ GUARDS: dict[str, Guard] = {
         why="a trigger built in a helper with two branched calls publishes its row `resolved`",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_ROWS,
                 find="            if row.tied and not row.undecided and not end.inexact\n",
                 replace="            if row.tied and not row.undecided  # guard disabled\n",
             ),
