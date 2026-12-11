@@ -172,6 +172,7 @@ _CHAIN_TEXT = "sextant/application/resolve/shapes/chain_text.py"
 _SCHEDULED_CHAIN = "sextant/application/resolve/engines/scheduled_chain/engine.py"
 _SCHEDULED_CHAIN_MODEL = "sextant/application/resolve/engines/scheduled_chain/model.py"
 _SCHEDULED_CHAIN_JOBS = "sextant/application/resolve/engines/scheduled_chain/jobs.py"
+_SCHEDULED_CHAIN_SCHEDULES = "sextant/application/resolve/engines/scheduled_chain/schedules.py"
 _QUARTZ_CATALOG = "sextant/catalogs/quartz.yml"
 _VERTX_WEBCLIENT_CATALOG = "sextant/catalogs/vertx-webclient.yml"
 _VERTX_WEB_CATALOG = "sextant/catalogs/vertx-web.yml"
@@ -256,7 +257,7 @@ GUARDS: dict[str, Guard] = {
         "and is not derived at all",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_SCHEDULES,
                 find='    return context.kinds.get(returned_type(str(producer["descriptor"])) or "")',
                 replace="    return None  # guard disabled by scripts/guard_check.py",
             ),
@@ -489,7 +490,7 @@ GUARDS: dict[str, Guard] = {
         "first example; without the default that trigger, and the job it runs, is missing",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_SCHEDULES,
                 find="        return [context.default_schedule]",
                 replace="        return []  # guard disabled by scripts/guard_check.py",
             ),
@@ -502,7 +503,7 @@ GUARDS: dict[str, Guard] = {
         "is read at runtime, which says nothing about where it comes from",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_SCHEDULES,
                 find='        if not (call["arguments"] or []) and returned_type(',
                 replace='        if False and not (call["arguments"] or []) and returned_type(  '
                 "# guard disabled by scripts/guard_check.py",
@@ -11831,7 +11832,7 @@ GUARDS: dict[str, Guard] = {
         "document shows only the other path's cron as though it were the only one",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_SCHEDULES,
                 find="    if chains:\n        found.extend(\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n"
                 "        found.extend(\n",
