@@ -4,7 +4,7 @@ from typing import Any
 
 from sextant.application.resolve.engines.fluent.columns import _ChainColumns
 from sextant.application.resolve.engines.fluent.context import _DeriveContext, _Kept
-from sextant.application.resolve.engines.fluent.side_rows import _recipe_roots, _registered
+from sextant.application.resolve.engines.fluent.side_rows import _registered
 from sextant.application.resolve.registration_conditions import Existence
 from sextant.application.resolve.shapes.chains import _site_key
 
@@ -20,7 +20,6 @@ def _kept_row(
     path_kind: str | None,
     row_request_shape: str | None,
     entries: list[dict[str, Any]],
-    recipes: tuple[str, ...],
     resolution: str,
     alternatives: Existence | None,
     ranked: bool,
@@ -86,9 +85,6 @@ def _kept_row(
             entries,
         )
         seen = context.seen.get(key)
-        _recipe_roots(
-            context, (*recipes, *columns.through), verb, path, columns.method_kind, path_kind
-        )
         if seen is not None:
             seen.merged(published, resolution)
             _registered(context, seen.rows, alternatives)
@@ -130,9 +126,6 @@ def _kept_row(
             entries,
         )
         seen = context.exact.get(one_call)
-        _recipe_roots(
-            context, (*recipes, *columns.through), verb, path, columns.method_kind, path_kind
-        )
         if seen is not None:
             seen.merged(published, resolution)
             _registered(context, seen.rows, alternatives)

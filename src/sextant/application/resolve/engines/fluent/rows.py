@@ -24,6 +24,7 @@ from sextant.application.resolve.engines.fluent.served_paths import _accepted_pa
 from sextant.application.resolve.engines.fluent.side_rows import (
     _edge,
     _existence,
+    _recipe_roots,
     _registered,
     _registered_at,
 )
@@ -319,6 +320,11 @@ def _derive_row(
     )
     if parts is None:
         return
+    # Every row not held back writes the `roots` rows of its recipes (N11), a merged one too.
+    if not parts.ranked:
+        _recipe_roots(
+            context, (*parts.recipes, *columns.through), verb, path, columns.method_kind, path_kind
+        )
     merged, kept = _kept_row(
         context,
         direction=direction,
@@ -329,7 +335,6 @@ def _derive_row(
         path_kind=path_kind,
         row_request_shape=parts.request_shape,
         entries=parts.entries,
-        recipes=parts.recipes,
         resolution=parts.resolution,
         alternatives=alternatives,
         ranked=parts.ranked,
