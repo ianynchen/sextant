@@ -7129,7 +7129,7 @@ GUARDS: dict[str, Guard] = {
         "route that declares no address and no target",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join/engine.py",
+                path="sextant/application/resolve/engines/config_join/indexed.py",
                 find="        if not (field.startswith(predicates) or field == peer):\n            continue",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            continue",
             ),
