@@ -173,6 +173,7 @@ _SCHEDULED_CHAIN = "sextant/application/resolve/engines/scheduled_chain/engine.p
 _SCHEDULED_CHAIN_MODEL = "sextant/application/resolve/engines/scheduled_chain/model.py"
 _SCHEDULED_CHAIN_JOBS = "sextant/application/resolve/engines/scheduled_chain/jobs.py"
 _SCHEDULED_CHAIN_SCHEDULES = "sextant/application/resolve/engines/scheduled_chain/schedules.py"
+_SCHEDULED_CHAIN_PAIRING = "sextant/application/resolve/engines/scheduled_chain/pairing.py"
 _QUARTZ_CATALOG = "sextant/catalogs/quartz.yml"
 _VERTX_WEBCLIENT_CATALOG = "sextant/catalogs/vertx-webclient.yml"
 _VERTX_WEB_CATALOG = "sextant/catalogs/vertx-web.yml"
@@ -287,7 +288,7 @@ GUARDS: dict[str, Guard] = {
         "Quartz never runs for it",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="            (job, path, stored(path)) for job in (context.jobs_by_key "
                 "or {}).get(named, ())\n",
                 replace="            (job, path, stored(path)) for key, jobs in "
@@ -446,7 +447,7 @@ GUARDS: dict[str, Guard] = {
         "cron, two of four rows false (R20)",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="            (job, path, stored(path)) for job in (context.jobs_by_key "
                 "or {}).get(named, ())\n",
                 replace="            (job, _ANY_PATH, stored(_ANY_PATH)) for job in "
@@ -476,7 +477,7 @@ GUARDS: dict[str, Guard] = {
         "execution builds, callers-squared of them (R21: four callers, twelve false rows)",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="for trigger in triggers if trigger.two_calls_of_one_helper(path)]",
                 replace="for trigger in triggers]  # guard disabled by scripts/guard_check.py",
             ),
@@ -11889,7 +11890,7 @@ GUARDS: dict[str, Guard] = {
         "published as running on the trigger's schedule",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="    return _Refusal(bound_to=bound)\n",
                 replace="    return _ACCEPTED  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11902,7 +11903,7 @@ GUARDS: dict[str, Guard] = {
         "though Quartz's check accepts it",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="    return one.key == other.key\n",
                 replace="    return False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11961,7 +11962,7 @@ GUARDS: dict[str, Guard] = {
         'though Quartz throws "Trigger does not reference given job!"',
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="    binds: list[tuple[_Bound | None, Path]] = []\n",
                 replace="    return None  # guard disabled by scripts/guard_check.py\n"
                 "    binds: list[tuple[_Bound | None, Path]] = []\n",
@@ -11975,7 +11976,7 @@ GUARDS: dict[str, Guard] = {
         "running, a refusal Quartz may well make guessed away",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="        if len(binds) != 1 or None in binds:\n            known = False\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
                 "            known = False\n",
@@ -12031,7 +12032,7 @@ GUARDS: dict[str, Guard] = {
         "it as a root, though C runs whenever `useB` is false",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="    return trigger.ran_before(\n",
                 replace="    return True or trigger.ran_before(  # guard disabled\n",
             ),
@@ -12094,7 +12095,7 @@ GUARDS: dict[str, Guard] = {
         "second `scheduleJob` is published as running though its unique key differs",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="            and one.path.joined(other.path) is not None\n",
                 replace="            # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12107,7 +12108,7 @@ GUARDS: dict[str, Guard] = {
         "makes it a root, though Quartz stores nothing",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="        return replace(relevant[0], never_stored=True)\n",
                 replace="        return _ACCEPTED  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12120,7 +12121,7 @@ GUARDS: dict[str, Guard] = {
         "stored, and its job loses its root",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="        unsure = unsure or not paired\n",
                 replace="        # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12160,7 +12161,7 @@ GUARDS: dict[str, Guard] = {
         "call as the binder and publishes CJob as running, though Quartz refuses both",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="    for frame in reversed(trigger.stated_by_frame()):\n",
                 replace="    for frame in trigger.stated_by_frame():  # guard disabled by "
                 "scripts/guard_check.py\n",
@@ -12173,7 +12174,7 @@ GUARDS: dict[str, Guard] = {
         why="a `forJob` job whose only storing call may be refused is published `resolved`",
         edits=(
             Edit(
-                path=_SCHEDULED_CHAIN,
+                path=_SCHEDULED_CHAIN_PAIRING,
                 find="                storing.append((_ANY_PATH, _UNDECIDED))\n",
                 replace="                unsure = True  # guard disabled by scripts/guard_check.py\n",
             ),
