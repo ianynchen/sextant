@@ -7,11 +7,11 @@ from typing import Any, cast
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.context import (
-    _REFUSED_RESPONSE,
-    _DeriveContext,
-    _Judged,
-    _Response,
-    _ResponseFallback,
+    REFUSED_RESPONSE,
+    DeriveContext,
+    Judged,
+    Response,
+    ResponseFallback,
 )
 from sextant.application.resolve.shapes.arguments import (
     _CAPTURED_AT,
@@ -27,7 +27,7 @@ from sextant.application.resolve.values import resolve_positions
 from sextant.domain.symbols import ANY_TYPE, UNION_TYPE, names_a_type
 
 
-def _subtype_of(
+def subtype_of(
     symbol: str, types: frozenset[str], ancestors: Mapping[str, Sequence[tuple[str, str, bool]]]
 ) -> bool:
     """Whether `symbol` is one of `types` or a subtype of one, by the module's type hierarchy
@@ -45,7 +45,7 @@ def _subtype_of(
     return False
 
 
-def _response_descriptor(
+def response_descriptor(
     argument: dict[str, Any] | None,
     response_is: str | None,
     facts: CallFacts,
@@ -72,18 +72,18 @@ def _response_descriptor(
 _INIT = "<init>"
 
 
-def _declared_returns(workspace: Workspace) -> dict[str, Any]:
+def declared_returns(workspace: Workspace) -> dict[str, Any]:
     """Each declared method's written return type (D00 §5a), by full symbol; None where the
-    method writes none. The `Workspace.once` builder `_handler_response` reads."""
+    method writes none. The `Workspace.once` builder `handler_response` reads."""
     return {
         str(row["symbol"]): cast(dict[str, Any], row["signature"] or {}).get("returns")
         for row in workspace.query("method_declarations")
     }
 
 
-def _handler_response(
-    answering: _Judged | None, fallback: _ResponseFallback, context: "_DeriveContext"
-) -> _Response:
+def handler_response(
+    answering: Judged | None, fallback: ResponseFallback, context: "DeriveContext"
+) -> Response:
     """The response of a route whose response capture writes nothing (N9), from the handler:
     - its written return type: none for a `none_types` type or a subtype of one, refused for a
       union naming one beside other types, unread for a union or the unknown type (several
@@ -94,21 +94,21 @@ def _handler_response(
     A handler that is not read reads no response."""
     handler = None if answering is None else answering.symbol
     if handler is None:
-        return _Response(None, True, whole=False)
+        return Response(None, True, whole=False)
     written = fallback.returns.get(handler)
     if isinstance(written, dict):
         symbol = str(written.get("symbol"))
         if symbol == UNION_TYPE:
             members = [str(member.get("symbol")) for member in written.get("arguments") or ()]
             if any(_is_none_type(member, fallback) for member in members):
-                return _REFUSED_RESPONSE
-            return _Response(None, True, whole=False)
+                return REFUSED_RESPONSE
+            return Response(None, True, whole=False)
         if symbol == ANY_TYPE:
-            return _Response(None, True, whole=False)
+            return Response(None, True, whole=False)
         if _is_none_type(symbol, fallback):
-            return _Response(None, True)
+            return Response(None, True)
         rules = context.carrier_rules
-        return _Response(
+        return Response(
             payload_descriptor(
                 written, rules.rules, rules.enums, context.facts.referenced, rules.rules.wrappers
             ),
@@ -124,13 +124,13 @@ def _handler_response(
         for entry in typed
     ]
     if none and all(none):
-        return _Response(None, True)
+        return Response(None, True)
     if any(none):
-        return _Response(None, True, whole=False)
+        return Response(None, True, whole=False)
     shapes = {argument_descriptor(entry, context.facts, context.carrier_rules) for entry in typed}
     if len(shapes) != 1 or None in shapes:
-        return _Response(None, True, whole=False)
-    return _Response(shapes.pop(), True)
+        return Response(None, True, whole=False)
+    return Response(shapes.pop(), True)
 
 
 def _constructed(
@@ -149,13 +149,13 @@ def _constructed(
     return {**entry, "kind": "instance", "symbol": str(site["owner"])}
 
 
-def _is_none_type(symbol: str, fallback: _ResponseFallback) -> bool:
+def _is_none_type(symbol: str, fallback: ResponseFallback) -> bool:
     """Whether `symbol` is one of the `none_types` or a subtype of one, by the module's type
     hierarchy (a type whose supertypes were not read is neither)."""
-    return _subtype_of(symbol, fallback.none_types, fallback.ancestors)
+    return subtype_of(symbol, fallback.none_types, fallback.ancestors)
 
 
-def _class_named(argument: Any, context: "_DeriveContext") -> Any:
+def class_named(argument: Any, context: "DeriveContext") -> Any:
     """A captured argument that is a module name (`field`) holding a class, as that class
     (`class`): the value walk reads the name on the chain's own path, and only where every
     path answers the same type is it that type. A value a call made, where it is a type form

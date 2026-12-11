@@ -6,8 +6,8 @@ from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.engines.fluent.context import _DeriveContext, _Judged
-from sextant.application.resolve.engines.fluent.handlers import _handler_symbol, _walked_handler
+from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
+from sextant.application.resolve.engines.fluent.handlers import handler_symbol, walked_handler
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, declared_parameters_of
 from sextant.application.resolve.shapes.chains import ChainEnd
 from sextant.application.resolve.shapes.pass_through import (
@@ -24,13 +24,13 @@ from sextant.application.resolve.value_index import ValueIndex
 from sextant.domain.symbols import bare_descriptor
 
 
-def _judge(
+def judge(
     ends: Sequence[ChainEnd],
     rule: PassThroughRule,
     index: ValueIndex,
     method_symbols: dict[str, str],
     workspace: Workspace,
-) -> dict[Any, _Judged]:
+) -> dict[Any, Judged]:
     """Every handler argument the chains name, judged once (Vert.x spec §3b): what it runs
     (`HandlerReader`, one producer read per argument that is not a lambda, and its declared
     static type where that read reaches no construction) and then whether that passes the
@@ -65,13 +65,13 @@ def _judged_of(
     handler: Handler,
     outcomes: Mapping[str, str],
     unread: Mapping[str, tuple[tuple[str, str], ...]],
-) -> _Judged:
+) -> Judged:
     """One handler argument's outcome from its methods' (`handler_outcomes`): it passes on if
     any of them does, is not readable here if any is (a method with no body among them
     included), and answers otherwise. Where dispatch can run several bodies, each is judged
     on its own as an alternative, with its own reasons alone."""
     if handler.outcome is not None:
-        return _Judged(None, handler.outcome, (handler.unread,) if handler.unread else ())
+        return Judged(None, handler.outcome, (handler.unread,) if handler.unread else ())
     found = {outcomes[symbol] for symbol in handler.symbols}
     names = {entry for symbol in handler.symbols for entry in unread.get(symbol, ())}
     # A handler method with no body among them (`HandlerReader._runs`) is not readable here
@@ -79,13 +79,13 @@ def _judged_of(
     if handler.unread is not None:
         found.add(UNREADABLE)
         names.add(handler.unread)
-    alternatives: tuple[_Judged, ...] = ()
+    alternatives: tuple[Judged, ...] = ()
     if len(handler.alternatives) > 1:
         # The no-body reason belongs to the method that has no body, never to an alternative
         # whose own body was read.
         bodiless = handler.bodiless
         alternatives = tuple(
-            _Judged(
+            Judged(
                 symbol,
                 UNREADABLE if symbol == bodiless else outcomes[symbol],
                 tuple(
@@ -99,7 +99,7 @@ def _judged_of(
             )
             for symbol in handler.alternatives
         )
-    return _Judged(
+    return Judged(
         handler.symbols[0],
         next(o for o in (PASSES_ON, UNREADABLE, ANSWERS) if o in found),
         tuple(sorted(names)),
@@ -124,26 +124,26 @@ def _handler_key(argument: dict[str, Any]) -> tuple[Any, ...]:
     return (argument.get("kind"), str(argument.get("symbol")), argument.get(_CAPTURED_AT))
 
 
-def _answering(captured: Any, context: "_DeriveContext") -> _Judged | None:
+def answering_of(captured: Any, context: "DeriveContext") -> Judged | None:
     """The handler a chain's row names (Vert.x spec §3b): the first of its handlers, in call
     order, that does not pass the request on, or None where every one does. A catalog
     declaring no `passes_on` has none that passes on, so its first handler answers."""
     arguments = captured if isinstance(captured, tuple) else (captured,)
     if context.judged is None:
         first = arguments[0] if arguments else None
-        walked = _walked_handler(first, context)
+        walked = walked_handler(first, context)
         if walked is not None:
             return walked
-        return _Judged(_handler_symbol(first, context.method_symbols), ANSWERS)
+        return Judged(handler_symbol(first, context.method_symbols), ANSWERS)
     for argument in arguments:
         judged = context.judged.get(_handler_key(argument)) if isinstance(argument, dict) else None
         if judged is None:
-            return _Judged(_handler_symbol(argument, context.method_symbols), ANSWERS)
+            return Judged(handler_symbol(argument, context.method_symbols), ANSWERS)
         if judged.outcome != PASSES_ON:
             return judged
     return None
 
 
-def _answering_symbol(captured: Any, context: "_DeriveContext") -> str | None:
-    answering = _answering(captured, context)
+def answering_symbol(captured: Any, context: "DeriveContext") -> str | None:
+    answering = answering_of(captured, context)
     return answering.symbol if answering is not None else None

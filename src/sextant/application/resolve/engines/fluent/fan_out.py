@@ -5,20 +5,20 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.engines.fluent.addresses import (
-    _composed_field,
-    _with_request_options,
+    composed_field_of,
+    with_request_options,
 )
-from sextant.application.resolve.engines.fluent.context import _DeriveContext
-from sextant.application.resolve.engines.fluent.parts import _OPTIONS
-from sextant.application.resolve.engines.fluent.rows import _derive_captured
-from sextant.application.resolve.engines.fluent.urls import _class_paths
+from sextant.application.resolve.engines.fluent.context import DeriveContext
+from sextant.application.resolve.engines.fluent.parts import OPTIONS
+from sextant.application.resolve.engines.fluent.rows import derive_captured
+from sextant.application.resolve.engines.fluent.urls import class_paths
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
 from sextant.application.resolve.shapes.chains import _COMPOSE, _DIRECTION, CLASS_PATH, ChainEnd
 from sextant.application.resolve.shapes.mounts import Prefix
 from sextant.application.resolve.values import Path, resolve_positions_on_paths
 
 
-def _derive(end: ChainEnd, context: "_DeriveContext") -> None:
+def derive(end: ChainEnd, context: "DeriveContext") -> None:
     """One chain's row (or, for an inbound chain that linked a channel, its
     `fed_by` edge instead — the join pass mints the row).
 
@@ -47,13 +47,13 @@ def _derive(end: ChainEnd, context: "_DeriveContext") -> None:
     ):
         prefixes = context.routers.of_route(end.root, end.path)
         for path, served in _per_call(prefixes, context.path):
-            _derive(end, replace(context, path=path, prefixes=served))
+            derive(end, replace(context, path=path, prefixes=served))
         return
     if not context.per_caller:
         callers = _callers_of_url(end.captures, context)
         if callers:
             for path in callers:
-                _derive(end, replace(context, path=path, per_caller=True))
+                derive(end, replace(context, path=path, per_caller=True))
             return
     captures = dict(end.captures)
     if CLASS_PATH in captures:
@@ -66,25 +66,25 @@ def _derive(end: ChainEnd, context: "_DeriveContext") -> None:
             and end.root.get("receiver_field") is None
             and any(argument.get("keyword") for argument in end.root["arguments"] or ())
         )
-        for filled, exact in _class_paths(captures, context):
-            _derive_captured(
+        for filled, exact in class_paths(captures, context):
+            derive_captured(
                 end if exact and not named else replace(end, inexact=True), filled, context
             )
         return
     if _COMPOSE in captures:
         composed_field, halves, join = captures[_COMPOSE]
-        captures = {**captures, composed_field: _composed_field(halves, join, captures, context)}
-    if _OPTIONS not in captures:
-        _derive_captured(end, captures, context)
+        captures = {**captures, composed_field: composed_field_of(halves, join, captures, context)}
+    if OPTIONS not in captures:
+        derive_captured(end, captures, context)
         return
     # A request made from an options object (spec 2026-11-02 rule 4): one reading per path the
     # object is read on, each its own row, never one merged answer. An inexact path is no surer
     # than `partial`, as a chain the walk back reached inexactly is.
-    for filled, exact in _with_request_options(captures, context):
-        _derive_captured(end if exact else replace(end, inexact=True), filled, context)
+    for filled, exact in with_request_options(captures, context):
+        derive_captured(end if exact else replace(end, inexact=True), filled, context)
 
 
-def _callers_of_url(captures: Mapping[str, Any], context: "_DeriveContext") -> list[Path]:
+def _callers_of_url(captures: Mapping[str, Any], context: "DeriveContext") -> list[Path]:
     """The paths a registration in a helper is derived on, one per caller, where its `url` and
     its `handler` are both read at a position and the url is read through two calls or more
     (`def add(view, url): api.add_resource(view, url)`): each caller's url is read with that
@@ -120,7 +120,7 @@ def _callers_of_url(captures: Mapping[str, Any], context: "_DeriveContext") -> l
 def _per_call(
     prefixes: tuple[Prefix, ...], within: Path | None
 ) -> list[tuple[Path | None, tuple[Prefix, ...]]]:
-    """The paths a route is derived on, each with the prefixes served on it (`_derive`): one
+    """The paths a route is derived on, each with the prefixes served on it (`derive`): one
     per distinct path the prefixes' routers were reached on (`Prefix.places`), where there are
     several; otherwise the one path the end was walked on, with every prefix. A prefix whose
     router was reached on no path of its own is served on every one."""

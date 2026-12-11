@@ -2,10 +2,10 @@
 
 from typing import Any, NamedTuple
 
-from sextant.application.resolve.engines.fluent.columns import _ChainColumns
-from sextant.application.resolve.engines.fluent.context import _DeriveContext, _Judged
-from sextant.application.resolve.engines.fluent.parameters import _row_parameters
-from sextant.application.resolve.engines.fluent.side_rows import _host_entries, _metadata_row
+from sextant.application.resolve.engines.fluent.columns import ChainColumns
+from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
+from sextant.application.resolve.engines.fluent.parameters import row_parameters
+from sextant.application.resolve.engines.fluent.side_rows import host_entries, metadata_row
 from sextant.application.resolve.shapes.arguments import QUERY_KIND, _capture_resolved
 from sextant.application.resolve.shapes.chains import _COLLECTED
 from sextant.application.resolve.shapes.inbound_routes import file_refusal
@@ -15,7 +15,7 @@ from sextant.domain.closed_sets import Resolution
 
 
 class _RowParts(NamedTuple):
-    """What one row publishes beside its address (`_row_parts`)."""
+    """What one row publishes beside its address (`row_parts`)."""
 
     request_shape: str | None
     # The recipes the handler's parameters run, written as `roots` rows (N11).
@@ -23,17 +23,17 @@ class _RowParts(NamedTuple):
     resolution: str
     # The resolution before the handler's own doubt, each dispatch body's starting word.
     read_resolution: str
-    # Held back for `_settle`.
+    # Held back for `settle`.
     ranked: bool
     entries: list[dict[str, Any]]
 
 
-def _row_parts(
-    columns: _ChainColumns,
+def row_parts(
+    columns: ChainColumns,
     captures: dict[str, Any],
-    context: "_DeriveContext",
+    context: "DeriveContext",
     direction: str,
-    answering: "_Judged",
+    answering: "Judged",
     verb: str | None,
     path: str | None,
     url_resolution: str,
@@ -42,7 +42,7 @@ def _row_parts(
 ) -> _RowParts | None:
     """What one row publishes beside its address: its request shape, the recipes its handler's
     parameters run, its resolution, that resolution before the handler's own doubt, whether it
-    is held back for `_settle`, and its metadata entries. None where the handler's parameters
+    is held back for `settle`, and its metadata entries. None where the handler's parameters
     refuse the route, the refusal filed."""
     # Checkpoint ruling I1, folded in from single_call: a capture that
     # WAS reached but which the scanner could not read drops the row's
@@ -79,7 +79,7 @@ def _row_parts(
         and direction == "inbound"
         and columns.handler is not None
     ):
-        refused_by, row_request_shape, parameter_entries, recipes = _row_parameters(
+        refused_by, row_request_shape, parameter_entries, recipes = row_parameters(
             columns.handler,
             verb,
             path,
@@ -130,7 +130,7 @@ def _row_parts(
     unreadable = answering.outcome == UNREADABLE
     if unreadable and resolution == str(Resolution.RESOLVED):
         resolution = str(Resolution.PARTIAL)
-    # An inbound row of a catalog declaring `passes_on` is held back (`_settle`): which of
+    # An inbound row of a catalog declaring `passes_on` is held back (`settle`): which of
     # the routes on its verb and path answers is decided once every chain is read, and the
     # dedup key below is applied there, among the routes that answer.
     ranked = (
@@ -139,16 +139,16 @@ def _row_parts(
         and path is not None
         and (verb is not None or columns.verbless)
     )
-    # Through `_metadata_row` like every other entry this engine writes, so the value is
+    # Through `metadata_row` like every other entry this engine writes, so the value is
     # masked by the same redactor on the same rule — a query parameter named
     # `access_token` is exactly the shape that matters.
     entries = [
         *(
-            _metadata_row(entry, context, direction, verb, path)
+            metadata_row(entry, context, direction, verb, path)
             for entry in captures.get(_COLLECTED) or ()
         ),
         *(
-            _metadata_row(
+            metadata_row(
                 {
                     "kind": QUERY_KIND,
                     "name": {"kind": "string", "value": name},
@@ -162,7 +162,7 @@ def _row_parts(
             for name, value in query
         ),
         *parameter_entries,
-        *_host_entries(prefix, context, direction, verb, path, columns.handler),
+        *host_entries(prefix, context, direction, verb, path, columns.handler),
     ]
     return _RowParts(
         request_shape=row_request_shape,

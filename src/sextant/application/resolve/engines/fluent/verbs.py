@@ -4,8 +4,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.engines.fluent.context import _DeriveContext
-from sextant.application.resolve.engines.fluent.handlers import _decorator_stack, _maker
+from sextant.application.resolve.engines.fluent.context import DeriveContext
+from sextant.application.resolve.engines.fluent.handlers import decorator_stack, making_call
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _string_value
 from sextant.application.resolve.shapes.chains import (
     VERBS_TO_READ,
@@ -20,7 +20,7 @@ from sextant.application.resolve.value_index import ABSENT, LITERAL, STRING
 from sextant.application.resolve.values import Path, Producer, resolve_positions_on_paths
 
 
-def _root_verb(end: ChainEnd, context: "_DeriveContext") -> str | None:
+def root_verb(end: ChainEnd, context: "DeriveContext") -> str | None:
     """The verb the chain's ROOT call named — `get("bad")`'s GET, `route(PUT, "bad")`'s PUT —
     or None for a root naming none (`route("bad")`), read as the root walk read it."""
     root = _matching_root(dict(end.root), context.roots) if end.root else None
@@ -31,11 +31,11 @@ def _root_verb(end: ChainEnd, context: "_DeriveContext") -> str | None:
     # A verb list (N8) names the root's verb only where it holds exactly one.
     if isinstance(verb, tuple):
         verb = verb[0] if len(verb) == 1 else None
-    return _verb_of(verb, context)
+    return verb_of(verb, context)
 
 
-def _root_method_kind(end: ChainEnd, context: "_DeriveContext") -> str | None:
-    """`_root_verb`'s marker (Vert.x spec §3a): `verbless_serves` for a root that names no verb
+def root_method_kind(end: ChainEnd, context: "DeriveContext") -> str | None:
+    """`root_verb`'s marker (Vert.x spec §3a): `verbless_serves` for a root that names no verb
     (`route("bad")` answers every verb), None for one that names a verb, read or not, and for
     a root the catalog's roots do not match, whose verb nobody read."""
     root = _matching_root(dict(end.root), context.roots) if end.root else None
@@ -44,7 +44,7 @@ def _root_method_kind(end: ChainEnd, context: "_DeriveContext") -> str | None:
     return context.verbless_serves
 
 
-def _verb_of(argument: Any, context: "_DeriveContext") -> str | None:
+def verb_of(argument: Any, context: "DeriveContext") -> str | None:
     """One verb a chain captured: a literal the catalog spelled is that literal; one read off
     an argument (`A-C2`) is the string it reads as, or the static field `verb_values` names,
     and None where nothing could read it — the honest gap, not the root's default."""
@@ -53,17 +53,17 @@ def _verb_of(argument: Any, context: "_DeriveContext") -> str | None:
     return _string_value(argument) or static_field_value(argument, context.verb_fields)
 
 
-def _narrowed_verbs(
+def narrowed_verbs(
     handler: Any,
     narrowing: Sequence[Mapping[str, Any]],
-    context: "_DeriveContext",
+    context: "DeriveContext",
     paths: Sequence[tuple[Producer, Path]],
 ) -> tuple[tuple[str | None, ...] | None, bool]:
     """The methods a handler serves where it passed a call `annotations` names (D02 §2's
-    `fluent` style), read on each path of the handler value (`paths`, `_handler_paths`): the
+    `fluent` style), read on each path of the handler value (`paths`, `handler_paths_of`): the
     stated calls the value walk passed through on that path (`Path.passed`), and on a path the
     walk read to no function, the calls written between the registration and the def as well
-    (`_decorator_stack`), which the walk did not reach. On one path, each such call's methods,
+    (`decorator_stack`), which the walk did not reach. On one path, each such call's methods,
     intersected where several apply (each allows a method or refuses it), in the order of the
     outermost; an unread method list is no method at all (one row, `unresolved`). None where no
     path passed such a call: the route stays as its root declared it.
@@ -71,7 +71,7 @@ def _narrowed_verbs(
     Where the paths give different methods (a decorator that applies `require_POST` on one
     branch only), every method of every path, or None, the any-method row, where a path passed
     no such call; and True: no row is surer than `partial`, as a path of a class view's handler
-    value that names no class leaves every row unsure (`_class_view`)."""
+    value that names no class leaves every row unsure (`class_view`)."""
     argument = handler[0] if isinstance(handler, tuple) and handler else handler
     at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
@@ -85,11 +85,15 @@ def _narrowed_verbs(
         calls = list(path.passed())
         if producer.ended_at is None:
             if written is None:
-                stack = _decorator_stack(index, str(at[0]), argument, context.method_symbols)
+                stack = decorator_stack(index, str(at[0]), argument, context.method_symbols)
                 written = [
                     (method, int(str(named["ordinal"])))
                     for method, row in stack.calls
-                    if (named := _maker(index, method, row) if row["name"] == "__call__" else row)
+                    if (
+                        named := making_call(index, method, row)
+                        if row["name"] == "__call__"
+                        else row
+                    )
                     is not None
                 ]
             calls.extend(written)
@@ -126,7 +130,7 @@ def _narrowed_verbs(
 
 
 def _narrowing_verbs(
-    declared: Any, row: Mapping[str, Any], context: "_DeriveContext", path: Path
+    declared: Any, row: Mapping[str, Any], context: "DeriveContext", path: Path
 ) -> tuple[str | None, ...]:
     """One `annotations` entry's methods on the call `row`: its literal verb or verbs, or the
     list its argument reference reads, as written (the list form's read, `_listed_verbs`), read
@@ -136,20 +140,20 @@ def _narrowing_verbs(
     if isinstance(declared, list):
         return tuple(declared)
     listed = _listed_verbs(declared, dict(row))
-    if _unread_verbs(listed):
-        listed, _ = _walked_verbs(listed, replace(context, path=path))
+    if unread_verbs(listed):
+        listed, _ = walked_verbs(listed, replace(context, path=path))
     values = listed if isinstance(listed, tuple) else (listed,)
-    return tuple(dict.fromkeys(_verb_of(each, context) for each in values)) or (None,)
+    return tuple(dict.fromkeys(verb_of(each, context) for each in values)) or (None,)
 
 
-def _unread_verbs(declared: Any) -> bool:
+def unread_verbs(declared: Any) -> bool:
     """Whether an `http_method` capture is a verb list the call did not write as literals
     (`chains._listed_verbs`), which the value walk reads."""
     return isinstance(declared, dict) and VERBS_TO_READ in declared
 
 
-def _walked_verbs(
-    declared: Any, context: "_DeriveContext"
+def walked_verbs(
+    declared: Any, context: "DeriveContext"
 ) -> tuple[Any, dict[Any, tuple[tuple[tuple[str, str], ...], ...]]]:
     """A verb list read through the value walk (N8, M1): one verb per value the walk reads
     (a module constant's elements, a parameter's arguments), respelled; the `absent` verb for

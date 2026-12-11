@@ -2,11 +2,11 @@
 
 from typing import Any
 
-from sextant.application.resolve.engines.fluent.class_views import _with_tail
-from sextant.application.resolve.engines.fluent.columns import _ChainColumns
-from sextant.application.resolve.engines.fluent.context import _DeriveContext
+from sextant.application.resolve.engines.fluent.class_views import with_tail
+from sextant.application.resolve.engines.fluent.columns import ChainColumns
+from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
-from sextant.application.resolve.engines.fluent.verbs import _root_method_kind
+from sextant.application.resolve.engines.fluent.verbs import root_method_kind
 from sextant.application.resolve.shapes.arguments import query_entries
 from sextant.application.resolve.shapes.chains import ChainEnd
 from sextant.application.resolve.shapes.inbound_routes import (
@@ -22,7 +22,7 @@ from sextant.domain.closed_sets import PATH_KIND_PATTERN, Resolution
 from sextant.domain.paths import canonical_http_path
 
 
-def _accepted_path(
+def accepted_path(
     path: str,
     url_resolution: str,
     path_kind: str | None,
@@ -30,7 +30,7 @@ def _accepted_path(
     refused_verb: str | None,
     end: ChainEnd,
     handler: str | None,
-    context: "_DeriveContext",
+    context: "DeriveContext",
     direction: str,
 ) -> str | None:
     """The served path as the framework accepts it, canonicalised where it cleans paths; None
@@ -58,7 +58,7 @@ def _accepted_path(
             context.refusals,
             protocol=context.catalog.protocol,
             method=refused_verb,
-            method_kind=_root_method_kind(end, context),
+            method_kind=root_method_kind(end, context),
             path=path,
             reason=UNROOTED_PATH,
             caller=context.caller,
@@ -72,7 +72,7 @@ def _accepted_path(
     return path
 
 
-def _served_path(
+def served_path(
     path: str | None,
     *,
     peer: str | None,
@@ -81,9 +81,9 @@ def _served_path(
     verb: str | None,
     prefix: Prefix,
     captures: dict[str, Any],
-    context: "_DeriveContext",
+    context: "DeriveContext",
     direction: str,
-    columns: _ChainColumns,
+    columns: ChainColumns,
 ) -> tuple[str | None, tuple[tuple[str, str | None], ...], str] | None:
     """The path one row publishes, its query string and its word, under the row's prefix and
     the catalog's own; None where the framework refuses the joined path, the refusal filed."""
@@ -97,7 +97,7 @@ def _served_path(
     # The mount's prefix goes in front of the address the route itself named and the
     # framework accepted (spec §3c), at the weaker of the two words.
     if path is not None and PATH_TAIL in captures:
-        path = _with_tail(path, *captures[PATH_TAIL])
+        path = with_tail(path, *captures[PATH_TAIL])
     if context.mounts is not None and path is not None:
         # A route expression's own text behind a prefix drops its leading `^`, as the
         # framework's route text does (probe: `_join_route('a/', '^in$')` is `a/in$`).

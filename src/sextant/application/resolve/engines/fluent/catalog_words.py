@@ -6,18 +6,18 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.engines.fluent.context import _ClassDispatch, _ResponseFallback
+from sextant.application.resolve.engines.fluent.context import ClassDispatch, ResponseFallback
 from sextant.application.resolve.engines.fluent.parts import (
-    _ADDRESS_FIELDS,
-    _DESTINATION,
-    _LAST,
-    _OPTIONS,
-    _ORDER,
-    _SERVES,
-    _UNREAD_DESTINATION,
-    _URL_IS,
+    ADDRESS_FIELDS,
+    DESTINATION,
+    LAST,
+    OPTIONS,
+    ORDER,
+    SERVES,
+    UNREAD_DESTINATION,
+    URL_IS,
 )
-from sextant.application.resolve.engines.fluent.responses import _declared_returns
+from sextant.application.resolve.engines.fluent.responses import declared_returns
 from sextant.application.resolve.shapes.chains import (
     _ARG_REFERENCE,
     HANDLER_THROUGH,
@@ -35,9 +35,9 @@ _DIRECTIONS = sorted(member.value for member in Direction)
 _HANDLER_RETURN = "handler_return"
 
 
-def _response_fallback_of(
+def response_fallback_of(
     matches: Mapping[str, Any], catalog: Catalog, workspace: Workspace
-) -> _ResponseFallback | None:
+) -> ResponseFallback | None:
     """`matches.response_fallback`, checked (D02 §2's `fluent` style): `from: handler_return`
     and a non-empty `none_types` list of types, and nothing else. None where it is not
     declared. Anything else is a broken file, never read as absent."""
@@ -58,16 +58,16 @@ def _response_fallback_of(
             f"{_HANDLER_RETURN}, none_types: [<type>, ...]}}`, got {declared!r} (D02 §2's "
             f"`fluent` style)"
         )
-    return _ResponseFallback(
+    return ResponseFallback(
         none_types=frozenset(_catalog_symbol(each) for each in none_types),
         ancestors=workspace.once(dispatch_of).ancestors,
-        returns=workspace.once(_declared_returns),
+        returns=workspace.once(declared_returns),
     )
 
 
-def _class_dispatch(
+def class_dispatch_of(
     matches: dict[str, Any], catalog: Catalog, roots: Sequence[dict[str, Any]]
-) -> _ClassDispatch | None:
+) -> ClassDispatch | None:
     """The dispatch table a root's class handler is read by: required where a root's handler
     is given through a call, and refused where none is (it would be read by nothing). Python
     has no overloads, so an entry names its method by name alone (no `parameters`)."""
@@ -153,7 +153,7 @@ def _class_dispatch(
             f"`{{fqn, method_from: {{keyword, absent, case}}, path_from: {{keyword}}, "
             f"item_from: {{keyword}}}}` (D02 §2's `fluent` style)"
         )
-    return _ClassDispatch(
+    return ClassDispatch(
         tuple(
             (entry.get("name"), entry.get("method"), bool(entry.get("item")), entry.get("path"))
             for entry in verbs
@@ -173,14 +173,14 @@ def _class_dispatch(
     )
 
 
-def _validate_url_channel_exclusivity(
+def validate_url_channel_exclusivity(
     roots: list[dict[str, Any]], steps: list[dict[str, Any]], catalog: Catalog
 ) -> None:
     """Refuses a catalog whose `roots`/`steps`, TAKEN TOGETHER, declare both
     an address capture (`url`, or 2F's `base` half of one) and a `channel`
     capture anywhere — the two are
     different readings of the same identity position (D02 §2's `fluent` style, mirroring
-    `single_call`'s own `url_arg`/`channel_arg` exclusivity), and `_derive`
+    `single_call`'s own `url_arg`/`channel_arg` exclusivity), and `derive`
     only ever reads one of the two (`"channel" in captures` wins outright,
     `url_of(captures.get("url"))` otherwise).
 
@@ -189,7 +189,7 @@ def _validate_url_channel_exclusivity(
     step by step as the walk proceeds (`_walk`'s own last-wins fold), so
     `channel` declared on one step and `url` declared on a DIFFERENT step
     in the SAME catalog still collide in that one running dict by the time
-    `_derive` reads it — a per-entry-only check let exactly this load with
+    `derive` reads it — a per-entry-only check let exactly this load with
     no error at all, silently discarding whichever capture folded in
     first."""
     fields: set[str] = set()
@@ -200,7 +200,7 @@ def _validate_url_channel_exclusivity(
         # for this check exactly as a step's own would be.
         if entry.get("compose") is not None:
             fields.add(entry["compose"][0])
-    address = sorted(field for field in _ADDRESS_FIELDS if field in fields)
+    address = sorted(field for field in ADDRESS_FIELDS if field in fields)
     if address and "channel" in fields:
         raise CatalogError(
             f"loading catalog {catalog.source}: this catalog's roots/steps declare both "
@@ -210,7 +210,7 @@ def _validate_url_channel_exclusivity(
         )
 
 
-def _validated_direction(root: dict[str, Any], catalog: Catalog) -> str | None:
+def validated_direction(root: dict[str, Any], catalog: Catalog) -> str | None:
     """A root's own `direction:` (spec 2026-09-21 §4), checked against D00's
     closed set exactly as `single_call` checks a `methods` row's — or None for
     the root that declares none and keeps the catalog's."""
@@ -224,7 +224,7 @@ def _validated_direction(root: dict[str, Any], catalog: Catalog) -> str | None:
     return None if direction is None else str(direction)
 
 
-def _refuses_unrooted_path(matches: dict[str, Any], catalog: Catalog) -> bool:
+def refuses_unrooted_path(matches: dict[str, Any], catalog: Catalog) -> bool:
     """`matches.refuses_unrooted_path` (DR-6): true for a framework that throws on a served
     path with no leading `/`, absent for one that repairs it. Anything but a boolean is a
     broken file (D02 §2's `fluent` style), never read as absent."""
@@ -237,7 +237,7 @@ def _refuses_unrooted_path(matches: dict[str, Any], catalog: Catalog) -> bool:
     return declared
 
 
-def _verb_fields(matches: dict[str, Any], catalog: Catalog) -> dict[tuple[str, str], str]:
+def verb_fields_of(matches: dict[str, Any], catalog: Catalog) -> dict[tuple[str, str], str]:
     """`matches.verb_values.fields` as the table `static_field_value` reads (spec
     2026-10-26 §3a): the static fields that name a verb, `"<owner>#<field>": <verb>`, for a
     library whose builder is handed `HttpMethod.Put` as a `getstatic` and not a string.
@@ -258,7 +258,7 @@ def _verb_fields(matches: dict[str, Any], catalog: Catalog) -> dict[tuple[str, s
     return member_table(fields)
 
 
-def _pathless_serves(matches: dict[str, Any], catalog: Catalog) -> str | None:
+def pathless_serves_of(matches: dict[str, Any], catalog: Catalog) -> str | None:
     """`matches.pathless_serves` (Vert.x spec §3a): the path a route that names none serves,
     in the framework's own spelling (`/*`). Anything but a non-empty string is a broken file,
     never read as absent."""
@@ -271,7 +271,7 @@ def _pathless_serves(matches: dict[str, Any], catalog: Catalog) -> str | None:
     return declared
 
 
-def _path_prefix(matches: dict[str, Any], catalog: Catalog) -> str | None:
+def path_prefix_of(matches: dict[str, Any], catalog: Catalog) -> str | None:
     """`matches.path_prefix`: the literal every inbound address is served behind (Django's
     leading `/`). Only a `concatenate` join composes it as written: anything but a non-empty
     string, or a prefix under another join, is a broken file, never read as absent."""
@@ -286,41 +286,41 @@ def _path_prefix(matches: dict[str, Any], catalog: Catalog) -> str | None:
     return declared
 
 
-def _validate_route_captures(entries: list[dict[str, Any]], catalog: Catalog) -> None:
+def validate_route_captures(entries: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a `url_is` capture outside its closed set and a `serves` capture that is not a
     boolean (Vert.x spec §3a): either would load, read as some other answer, and publish a
     route the framework does not serve, or none it does."""
     for entry in entries:
         captures = entry["captures"]
-        if "url_is" in captures and captures["url_is"] not in _URL_IS:
+        if "url_is" in captures and captures["url_is"] not in URL_IS:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{entry['method']}` captures "
                 f"`url_is: {captures['url_is']!r}`, which is one of "
-                f"{', '.join(sorted(_URL_IS))} (D02 §2's `fluent` style)"
+                f"{', '.join(sorted(URL_IS))} (D02 §2's `fluent` style)"
             )
-        if _ORDER in captures and not (
-            captures[_ORDER] == _LAST or _ARG_REFERENCE.match(str(captures[_ORDER]))
+        if ORDER in captures and not (
+            captures[ORDER] == LAST or _ARG_REFERENCE.match(str(captures[ORDER]))
         ):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{entry['method']}` captures "
-                f"`order: {captures[_ORDER]!r}`, which reads `argN` or is `{_LAST}` (D02 §2's "
+                f"`order: {captures[ORDER]!r}`, which reads `argN` or is `{LAST}` (D02 §2's "
                 f"`fluent` style)"
             )
-        if _DESTINATION in captures and captures[_DESTINATION] != _UNREAD_DESTINATION:
+        if DESTINATION in captures and captures[DESTINATION] != UNREAD_DESTINATION:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{entry['method']}` captures "
-                f"`{_DESTINATION}: {captures[_DESTINATION]!r}`, which is only "
-                f"`{_UNREAD_DESTINATION}` (D02 §2's `fluent` style)"
+                f"`{DESTINATION}: {captures[DESTINATION]!r}`, which is only "
+                f"`{UNREAD_DESTINATION}` (D02 §2's `fluent` style)"
             )
-        if _SERVES in captures and not isinstance(captures[_SERVES], bool):
+        if SERVES in captures and not isinstance(captures[SERVES], bool):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{entry['method']}` captures "
-                f"`serves: {captures[_SERVES]!r}`, which is true or false (D02 §2's `fluent` "
+                f"`serves: {captures[SERVES]!r}`, which is true or false (D02 §2's `fluent` "
                 f"style)"
             )
 
 
-def _validate_options_capture(
+def validate_options_capture(
     entries: list[dict[str, Any]], client_base: Mapping[str, Any] | None, catalog: Catalog
 ) -> None:
     """Refuses an `options` capture in a catalog whose `client_base` declares no `setters`:
@@ -328,7 +328,7 @@ def _validate_options_capture(
     if client_base is not None and "setters" in client_base:
         return
     for entry in entries:
-        if _OPTIONS in entry["captures"]:
+        if OPTIONS in entry["captures"]:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{entry['method']}` captures `options`, "
                 f"which is read by the `setters` of an options-object `client_base` this "

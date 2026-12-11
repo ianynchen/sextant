@@ -5,8 +5,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.engines.fluent.context import _DeriveContext
-from sextant.application.resolve.engines.fluent.responses import _subtype_of
+from sextant.application.resolve.engines.fluent.context import DeriveContext
+from sextant.application.resolve.engines.fluent.responses import subtype_of
 from sextant.application.resolve.parameter_markers import (
     parameter_markers,
     producing_calls,
@@ -37,13 +37,13 @@ from sextant.application.resolve.values import Path, recipe_bodies
 from sextant.domain.closed_sets import Evidence, Resolution
 
 
-def _row_parameters(
+def row_parameters(
     handler: str,
     verb: str | None,
     path: str | None,
     address: str,
     rules: ParameterRules,
-    context: "_DeriveContext",
+    context: "DeriveContext",
     dependencies: Any = None,
     prefix: Prefix = ROOT,
 ) -> tuple[str | None, str | None, list[dict[str, Any]], tuple[str, ...]]:
@@ -160,12 +160,12 @@ def _row_parameters(
 
 
 def _dependency_calls(
-    dependencies: Any, prefix: Prefix, context: "_DeriveContext"
+    dependencies: Any, prefix: Prefix, context: "DeriveContext"
 ) -> tuple[Mapping[str, Any], ...]:
     """The recipe calls the `dependencies=` a row runs name (N6): the route's own captured
     argument, read on the row's path, then every router's and include's it is served through
     (`MountReader.dependencies_of`), each element of a list its own call, each position read
-    once per path (`_DeriveContext.dependency_calls`)."""
+    once per path (`DeriveContext.dependency_calls`)."""
     index = context.values
     if index is None:
         return ()
@@ -197,7 +197,7 @@ def _embeds_one(
     parameter: Mapping[str, Any],
     reading: ParameterReading,
     declared: Mapping[str, Any],
-    context: "_DeriveContext",
+    context: "DeriveContext",
 ) -> bool:
     """Whether the framework embeds its ONE body parameter in an object (FastAPI's
     `_should_embed_body_fields`): its marker writes `request_body.embed_arg` as the literal
@@ -221,14 +221,14 @@ def _embeds_one(
         return False
     ancestors = context.workspace.once(dispatch_of).ancestors
     models = frozenset(_catalog_symbol(name) for name in markers["unless_subtype_of"])
-    return not _subtype_of(str(parameter["type"].get("symbol")), models, ancestors)
+    return not subtype_of(str(parameter["type"].get("symbol")), models, ancestors)
 
 
 def _embedded_body(
     every: list[tuple[int, dict[str, Any]]],
     reading: ParameterReading,
     declared: Mapping[str, Any],
-    context: "_DeriveContext",
+    context: "DeriveContext",
 ) -> str:
     """The body a framework assembles from its body parameters (FastAPI's
     `_should_embed_body_fields`: several, or one it embeds, `_embeds_one`): an object with one

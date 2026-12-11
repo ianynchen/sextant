@@ -7,9 +7,9 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.engines.fluent.class_views import _below
-from sextant.application.resolve.engines.fluent.context import _DeriveContext, _Judged, _RequestFlow
-from sextant.application.resolve.engines.fluent.handlers import _handler_paths
+from sextant.application.resolve.engines.fluent.class_views import is_below
+from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged, RequestFlow
+from sextant.application.resolve.engines.fluent.handlers import handler_paths_of
 from sextant.application.resolve.request_requirements import method_reads
 from sextant.application.resolve.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.values import (
@@ -23,10 +23,10 @@ from sextant.application.resolve.values import (
 from sextant.domain.symbols import bare_descriptor
 
 
-def _request_flow(
+def request_flow_of(
     index: ValueIndex, catalog: Catalog, workspace: Workspace
-) -> "_RequestFlow | None":
-    """`_RequestFlow` for one run; None where the catalog declares no `kind: method` read. A
+) -> "RequestFlow | None":
+    """`RequestFlow` for one run; None where the catalog declares no `kind: method` read. A
     read of the method is a call the catalog's `request_reads` names with `kind: method`, made
     on a parameter with no argument: on the type the entry names or a type below it, or on a
     value whose class the facts do not name. A parameter is handed on along the index's own
@@ -57,7 +57,7 @@ def _request_flow(
             and not site["arguments"]
             and (
                 owner is None
-                or _below(
+                or is_below(
                     str(owner), [type_ for type_, name in named if name == site["name"]], dispatch
                 )
             )
@@ -114,7 +114,7 @@ def _request_flow(
     # there the read is a doubt, as before.
     for key in sorted(handed & set(compared)):
         reads.setdefault(key, compared.pop(key))
-    return _RequestFlow(
+    return RequestFlow(
         reads,
         {key: tuple(value) for key, value in hands.items()},
         calls,
@@ -125,8 +125,8 @@ def _request_flow(
     )
 
 
-def _wrapper_methods(
-    captures: Mapping[str, Any], context: "_DeriveContext"
+def wrapper_methods(
+    captures: Mapping[str, Any], context: "DeriveContext"
 ) -> tuple[str, tuple[str, ...]] | None:
     """The module wrapper a request to this route runs through that hands it to the handler
     for some methods only, and those methods (approved 2026-12-01, decisions 2 and 3 of the
@@ -145,7 +145,7 @@ def _wrapper_methods(
     if flow is None or index is None or not (flow.texts or flow.named):
         return None
     found: set[tuple[str, tuple[str, ...]] | None] = set()
-    for _, path in _handler_paths(captures.get("handler"), context):
+    for _, path in handler_paths_of(captures.get("handler"), context):
         if context.path is not None and path.joined(context.path) is None:
             continue
         let = {
@@ -161,7 +161,7 @@ def _wrapper_methods(
 _EVERY_METHOD = "every method"
 
 
-def _reads_below(body: str, flow: _RequestFlow) -> bool:
+def _reads_below(body: str, flow: RequestFlow) -> bool:
     """Whether module code `body` hands its request (parameter 0) to reads the method."""
     pending = list(flow.hands.get((body, 0), ()))
     seen: set[tuple[str, int]] = set()
@@ -182,9 +182,9 @@ def _reads_below(body: str, flow: _RequestFlow) -> bool:
 
 
 def _let_through(
-    body: str, flow: _RequestFlow, context: "_DeriveContext", path: Path
+    body: str, flow: RequestFlow, context: "DeriveContext", path: Path
 ) -> tuple[str, ...] | str | None:
-    """`_wrapper_methods` for one wrapper body: the methods under which it hands its request
+    """`wrapper_methods` for one wrapper body: the methods under which it hands its request
     (parameter 0) on, the same for every call that does; `_EVERY_METHOD` where no test of the
     method is on any of them (the wrapper refuses none); None where that is not read: no such
     call is seen, a test of two parts reads the method, a compared value is not read as
@@ -244,7 +244,7 @@ def _let_through(
 
 
 def _compared_texts(
-    body: str, value: tuple[int, Mapping[str, Any]] | None, context: "_DeriveContext", path: Path
+    body: str, value: tuple[int, Mapping[str, Any]] | None, context: "DeriveContext", path: Path
 ) -> tuple[str, ...] | None:
     """The written texts the value a read in `body` is compared with holds
     (`call_site.compared_to`), read by the value walk on `path`, the path the walk took to the
@@ -265,10 +265,10 @@ def _compared_texts(
     return tuple(dict.fromkeys(texts)) or None
 
 
-def _any_method_doubted(
+def any_method_doubted(
     handler: Any,
-    judged: "_Judged | None",
-    context: "_DeriveContext",
+    judged: "Judged | None",
+    context: "DeriveContext",
     paths: Sequence[tuple[Producer, Path]],
     registered: tuple[str, int],
 ) -> tuple[str, str, int | None] | None:
@@ -280,7 +280,7 @@ def _any_method_doubted(
     through to reach it, reads the method off the request it received, in its own body or in
     module code it hands that request to, as far as the module's code goes, or hands the
     request to another handler. A request handed to a library function is no reason. `paths`
-    are the handler value's (`_handler_paths`)."""
+    are the handler value's (`handler_paths_of`)."""
     flow, index = context.request_flow, context.values
     if flow is None or index is None:
         return None

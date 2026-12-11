@@ -7,7 +7,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.supertype_derived.catalog_words import _BINDING_METHOD
+from sextant.application.resolve.engines.supertype_derived.catalog_words import BINDING_METHOD
 from sextant.application.resolve.shapes.identity_calls import (
     all_string_arguments,
     caller_outer_class,
@@ -33,7 +33,7 @@ from sextant.domain.symbols import (
 
 
 @dataclass(frozen=True)
-class _ClassMatch:
+class ClassMatch:
     """One implementer this workspace's own facts prove overrides at least
     one method of a LOCALLY SCANNED gRPC service base — `run`/`gaps` each
     walk this list once rather than repeating the join, since one is written
@@ -65,7 +65,7 @@ class _ClassMatch:
     contenders: tuple[str, ...] = ()
 
 
-def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
+def class_matches(workspace: Workspace, catalog: Catalog) -> list[ClassMatch]:
     marker = catalog.matches["supertype_marker"]
     service_owner, service_method = split_call(marker["service_name_call"])
     method_owner, method_method = split_call(marker["method_name_call"])
@@ -100,9 +100,9 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
     service_supertype = catalog.matches.get("service_supertype")
     delegated = delegated_outers(call_sites, marked, hosts) if service_supertype else {}
     identities = _Identities(marked, delegated, service_supertype, parents, hosts)
-    served = _served(workspace, catalog.matches.get("served_by_annotation"))
+    served = annotated_symbols(workspace, catalog.matches.get("served_by_annotation"))
 
-    matches: list[_ClassMatch] = []
+    matches: list[ClassMatch] = []
     for row in workspace.query("superclasses"):
         implementer = str(row["symbol"])
         supertype = str(row["superclass"])
@@ -134,7 +134,7 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
         )
         if match is not None:
             matches.append(match)
-    binding = catalog.matches.get(_BINDING_METHOD)
+    binding = catalog.matches.get(BINDING_METHOD)
     if binding is not None:
         known_by_bare = {bare_descriptor(symbol): symbol for symbol in known_symbols}
         # One class serving one SERVICE once: a class extending one service's base and
@@ -192,7 +192,7 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
                 # CP-53 row 9: the framework takes the first in its index's
                 # order, which nothing here can read. No handler; a gap.
                 matches.append(
-                    _ClassMatch(implementer=handlers[0], supertype=base, contenders=tuple(handlers))
+                    ClassMatch(implementer=handlers[0], supertype=base, contenders=tuple(handlers))
                 )
                 continue
             match = (
@@ -278,7 +278,7 @@ def _matched(
     implementer_methods: dict[str, tuple[str, str]],
     service_name: str | None,
     wires: list[str],
-) -> _ClassMatch | None:
+) -> ClassMatch | None:
     """`implementer`'s public methods named in `candidate_names`, correlated to
     the identity's wire names — or `None` when it declares none of them."""
     overridden_public = {
@@ -294,7 +294,7 @@ def _matched(
     if service_name is None or not wires:
         # The marker call is there (the gate) and its argument is not —
         # CP-8(b)/(d) falsified for this class. Unresolved, plus a gap.
-        return _ClassMatch(implementer=implementer, supertype=supertype, unreadable=True)
+        return ClassMatch(implementer=implementer, supertype=supertype, unreadable=True)
     return _correlated(implementer, supertype, service_name, wires, overridden_public)
 
 
@@ -324,7 +324,7 @@ class _Identities:
         return self.delegated[outer]
 
 
-def _served(workspace: Workspace, annotation: str | None) -> set[str] | None:
+def annotated_symbols(workspace: Workspace, annotation: str | None) -> set[str] | None:
     """Every symbol carrying `annotation` itself — `annotations` holds the
     annotations a class file declares, never inherited ones, which is what the
     framework reads (CP-53 row 9). `None` when the catalog names none."""
@@ -453,7 +453,7 @@ def _correlated(
     service_name: str,
     wires: list[str],
     overridden_public: dict[str, str],
-) -> _ClassMatch:
+) -> ClassMatch:
     """The wire-name-to-override correlation, and the two ways it can refuse
     to answer (fix round 2, I-1).
 
@@ -471,7 +471,7 @@ def _correlated(
     """
     by_candidate: dict[str, list[str]] = {}
     for wire_name in wires:
-        by_candidate.setdefault(_decapitalized(wire_name), []).append(wire_name)
+        by_candidate.setdefault(decapitalized(wire_name), []).append(wire_name)
     resolved: dict[str, str] = {}
     ambiguous: list[str] = []
     for candidate, spellings in by_candidate.items():
@@ -484,7 +484,7 @@ def _correlated(
     # Both the resolved and the refused candidates are ACCOUNTED FOR; what is
     # left is an override the wire-name inventory never named at all.
     uncorrelated = tuple(sorted(set(overridden_public) - set(by_candidate)))
-    return _ClassMatch(
+    return ClassMatch(
         implementer=implementer,
         supertype=supertype,
         resolved=resolved,
@@ -570,7 +570,7 @@ def _inherited_names(
     return names
 
 
-def _decapitalized(name: str) -> str:
+def decapitalized(name: str) -> str:
     """The one casing transform this module performs, and only to build a
     LOOKUP candidate against a name bytecode itself already declared — the
     module docstring's own distinction from deriving a WIRE name by casing,

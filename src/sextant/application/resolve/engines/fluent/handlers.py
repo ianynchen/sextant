@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.engines.fluent.context import _DeriveContext, _Judged
+from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE
 from sextant.application.resolve.value_index import UNPACKED_SLOT, Answer, ValueIndex, argument_slot
@@ -28,7 +28,7 @@ from sextant.domain.symbols import (
 )
 
 
-def _handler_paths(handler: Any, context: "_DeriveContext") -> tuple[tuple[Producer, Path], ...]:
+def handler_paths_of(handler: Any, context: "DeriveContext") -> tuple[tuple[Producer, Path], ...]:
     """Every path of a handler argument, read as a call of it is (`producer_paths(...,
     functions=True)`); none where the argument names no site the walk can be asked about."""
     argument = handler[0] if isinstance(handler, tuple) and handler else handler
@@ -40,7 +40,7 @@ def _handler_paths(handler: Any, context: "_DeriveContext") -> tuple[tuple[Produ
     return producer_paths(index, site, int(at[2]), frozenset(), functions=True)
 
 
-def _entry_handlers(
+def entry_handlers(
     index: ValueIndex,
     site: Mapping[str, Any],
     slot: int,
@@ -92,7 +92,7 @@ def _called_object(index: ValueIndex, answer: Answer) -> str | None:
     return None
 
 
-def _handler_symbol(argument: Any, method_symbols: dict[str, str]) -> str | None:
+def handler_symbol(argument: Any, method_symbols: dict[str, str]) -> str | None:
     """The full method symbol a captured `handler` names (spec 2026-09-21
     §3c), or None. Only a `lambda` argument is read here — a bound method
     reference names the real method, an inline block the synthetic body the
@@ -101,23 +101,23 @@ def _handler_symbol(argument: Any, method_symbols: dict[str, str]) -> str | None
     name joins to a symbol fact: a handler nothing else in the graph could
     follow is no handler. `combinator._handler_of`, restated for a capture
     rather than a position. Everything else reads None and moves nothing (the
-    `_derive` docstring)."""
+    `derive` docstring)."""
     if not isinstance(argument, dict) or argument.get("kind") != "lambda":
         return None
     symbol = argument.get("symbol")
     return method_symbols.get(str(symbol)) if symbol is not None else None
 
 
-def _walked_handler(argument: Any, context: "_DeriveContext") -> "_Judged | None":
+def walked_handler(argument: Any, context: "DeriveContext") -> "Judged | None":
     """The function a handler argument that is not itself a function names (design
     2026-11-06-reading-decorators §3d): followed back as a call of it would be, through each
     decorator a value model states hands the function back and into module code, to each
     function a path reaches — one answering handler, or one alternative each. Where no path
     reaches a function because a library call no value model states made the value, the
     handler is not read here (`external`, the call named). The same where the argument is
-    made through calls (`_decorator_stack`, a name a decorated `def` binds entered once) of
+    made through calls (`decorator_stack`, a name a decorated `def` binds entered once) of
     which one no value model states, down to a function the module defines, whether that call
-    is a decorator on the def or a wrapper the registration writes (ruling R13): `_blocked`,
+    is a decorator on the def or a wrapper the registration writes (ruling R13): `blocked_handler`,
     `external` or `not_readable`. None otherwise, and for an argument the walk cannot be asked
     about, which reads as it always has."""
     if not isinstance(argument, dict) or argument.get("kind") == "lambda" or context.values is None:
@@ -129,13 +129,13 @@ def _walked_handler(argument: Any, context: "_DeriveContext") -> "_Judged | None
     slot = int(at[2])
     unread: list[str] = []
     through: list[str] = []
-    handlers = _entry_handlers(
+    handlers = entry_handlers(
         context.values, site, slot, context.method_symbols, context.path, unread, through
     )
     if not handlers and through:
         # A module wrapper hands the request on, and what it hands it to is not read: never the
         # wrapper (design 2026-11-23 §9a).
-        return _Judged(
+        return Judged(
             None,
             UNREADABLE,
             (
@@ -151,7 +151,7 @@ def _walked_handler(argument: Any, context: "_DeriveContext") -> "_Judged | None
     if handlers and unread:
         # One path names a function and another was not read: the handler is one of those
         # read, or one that was not. No function is named as the one that answers.
-        return _Judged(
+        return Judged(
             None,
             UNREADABLE,
             (
@@ -165,22 +165,22 @@ def _walked_handler(argument: Any, context: "_DeriveContext") -> "_Judged | None
         )
     handlers = handlers or (_bound_methods(argument, context))
     if handlers:
-        alternatives = tuple(_Judged(symbol, ANSWERS) for symbol in handlers)
-        return _Judged(handlers[0], ANSWERS, (), alternatives if len(handlers) > 1 else ())
-    stack = _decorator_stack(context.values, str(at[0]), argument, context.method_symbols)
+        alternatives = tuple(Judged(symbol, ANSWERS) for symbol in handlers)
+        return Judged(handlers[0], ANSWERS, (), alternatives if len(handlers) > 1 else ())
+    stack = decorator_stack(context.values, str(at[0]), argument, context.method_symbols)
     # Only a value a library call made OF a function the module defines (a decorator applied to
     # it, a wrapper handed it): any other object a library builds is no function at all, and
     # its handler reads as it always has.
     if argument.get("kind") == "unresolved" and argument.get("source") is None:
         # A value the facts state nothing about (an attribute of a local object, `s.h`):
         # which function it is, is not read here.
-        return _Judged(
+        return Judged(
             None,
             UNREADABLE,
             ((NOT_READABLE, "the handler is a value whose source the scanned facts do not state"),),
         )
     if argument.get("kind") == "field" and not _written(argument, context.values):
-        return _Judged(
+        return Judged(
             None,
             UNREADABLE,
             (
@@ -195,19 +195,19 @@ def _walked_handler(argument: Any, context: "_DeriveContext") -> "_Judged | None
         )
     made = undecorated_maker(context.values, site, slot)
     if made is None:
-        return _blocked(stack, context)
+        return blocked_handler(stack, context)
     made_with, maker = made
     if maker.get("owner") is None or not any(
         argument.get("kind") == "lambda" for argument in made_with["arguments"] or ()
     ):
-        return _blocked(stack, context)
+        return blocked_handler(stack, context)
     ended = {
         producer.reason
         for producer, _ in producer_paths(context.values, site, slot, frozenset(), functions=True)
     }
     if ended != {EXTERNAL}:
         return None
-    return _Judged(
+    return Judged(
         None,
         UNREADABLE,
         (
@@ -224,7 +224,7 @@ def _walked_handler(argument: Any, context: "_DeriveContext") -> "_Judged | None
 
 @dataclass(frozen=True)
 class _Stack:
-    """The calls a handler argument was made through, outermost first (`_decorator_stack`),
+    """The calls a handler argument was made through, outermost first (`decorator_stack`),
     each with the method it is in; the first of them no value model states, None where every
     one is stated; and whether the walk ended at a function the module defines."""
 
@@ -239,7 +239,7 @@ def _names_function(name: str, symbol: str) -> bool:
     return symbol.startswith(name.removesuffix(".") + "(")
 
 
-def _decorator_stack(
+def decorator_stack(
     index: "ValueIndex", method: str, held: Mapping[str, Any], functions: Iterable[str]
 ) -> _Stack:
     """The calls between a handler argument and the function it names, read as decorators
@@ -270,7 +270,7 @@ def _decorator_stack(
         row = index.sites.get((method, min(made))) if made else None
         if row is None:
             return _Stack(tuple(calls), blocked)
-        position = _handed_back(index, method, row)
+        position = handed_back(index, method, row)
         if blocked is None and position is None:
             blocked = (method, row)
         calls.append((method, row))
@@ -281,7 +281,7 @@ def _decorator_stack(
         held = arguments[slot]
 
 
-def _handed_back(index: "ValueIndex", method: str, row: Mapping[str, Any]) -> int | None:
+def handed_back(index: "ValueIndex", method: str, row: Mapping[str, Any]) -> int | None:
     """The position of the argument a value model states `row` hands on (`returns_argument`),
     in the spelling the call is written in: a `__call__` whose receiver a `result_returns`
     call made, or a call stated `returns` or `result_calls` itself. None for any other call,
@@ -289,21 +289,23 @@ def _handed_back(index: "ValueIndex", method: str, row: Mapping[str, Any]) -> in
     `lru_cache(f)`, makes a decorator nothing states). An entry of two uses is read by the
     spelling the call is written in (`ValueIndex.stated_of`)."""
     if row["name"] == "__call__":
-        maker = _maker(index, method, row)
+        maker = making_call(index, method, row)
         stated = None if maker is None else index.stated_of(maker)
         return stated[1] if stated is not None and stated[0] == "result_returns" else None
     stated = index.stated_of(row)
     return stated[1] if stated is not None and stated[0] in ("returns", "result_calls") else None
 
 
-def _maker(index: "ValueIndex", method: str, row: Mapping[str, Any]) -> Mapping[str, Any] | None:
+def making_call(
+    index: "ValueIndex", method: str, row: Mapping[str, Any]
+) -> Mapping[str, Any] | None:
     """The call in `method` that made what `row` is called on; None where none did."""
     receiver = row.get("receiver")
     made = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
     return index.sites.get((method, min(made))) if made else None
 
 
-def _blocked(stack: _Stack, context: "_DeriveContext") -> "_Judged | None":
+def blocked_handler(stack: _Stack, context: "DeriveContext") -> "Judged | None":
     """The handler of a function the module defines, reached through a call no value model
     states (`_Stack.blocked`): which function runs is not read here, `external` where the
     call's body is not in the scanned code and `not_readable` where it is. None where nothing
@@ -313,9 +315,9 @@ def _blocked(stack: _Stack, context: "_DeriveContext") -> "_Judged | None":
     if stack.blocked is None or not stack.reaches_function or index is None:
         return None
     method, row = stack.blocked
-    call = row if row["name"] != "__call__" else (_maker(index, method, row) or row)
+    call = row if row["name"] != "__call__" else (making_call(index, method, row) or row)
     outside = (method, int(str(row["ordinal"]))) not in index.reached
-    return _Judged(
+    return Judged(
         None,
         UNREADABLE,
         (
@@ -338,7 +340,7 @@ def _written(argument: Mapping[str, Any], index: "ValueIndex") -> bool:
     )
 
 
-def _bound_methods(argument: Mapping[str, Any], context: "_DeriveContext") -> tuple[str, ...]:
+def _bound_methods(argument: Mapping[str, Any], context: "DeriveContext") -> tuple[str, ...]:
     """The methods a `field` argument nothing writes names on its class (`self.endpoint`, a
     method read through its receiver's type, rulings R29 and R33): for the class and each of
     its subtypes, the first type of its lookup order defining a method of that name, each

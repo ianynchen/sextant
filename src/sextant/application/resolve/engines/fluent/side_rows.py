@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from sextant.application.resolve.engines.fluent.context import _DeriveContext
+from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.registration_conditions import Conjunction, Existence, Site
 from sextant.application.resolve.shapes.arguments import _string_value
 from sextant.application.resolve.shapes.chains import ChainEnd, _site_key
@@ -25,11 +25,11 @@ from sextant.domain.redaction import REDACTED, Redactor
 _REDACTOR = Redactor.from_rules()
 
 
-def _existence(
+def existence_of(
     end: ChainEnd,
     prefix: Prefix,
     direction: str,
-    context: "_DeriveContext",
+    context: "DeriveContext",
     through: tuple[tuple[tuple[str, str], ...], ...] = ((),),
 ) -> Existence | None:
     """Where the calls making an inbound row run (OI-368, `registration_conditions`): every
@@ -89,25 +89,25 @@ def _existence(
     return Existence(frozenset(found), frozenset(untied), tuple(own))
 
 
-def _registered(
-    context: "_DeriveContext", rows: Iterable[dict[str, Any]], existence: Existence | None
+def registered(
+    context: "DeriveContext", rows: Iterable[dict[str, Any]], existence: Existence | None
 ) -> None:
-    """Each of `rows` made by calls that run where `existence` says (`_existence`)."""
+    """Each of `rows` made by calls that run where `existence` says (`existence_of`)."""
     if existence is None or context.registrations is None:
         return
     context.registrations.extend((row, existence) for row in rows)
 
 
-def _registered_at(end: ChainEnd) -> tuple[str, int]:
+def registered_at(end: ChainEnd) -> tuple[str, int]:
     root = end.root
     return (str(root["caller"]), int(str(root["ordinal"]))) if root else (end.caller, -1)
 
 
-def _edge(
+def edge(
     role: str,
     channel: str,
     symbol: str,
-    context: _DeriveContext,
+    context: DeriveContext,
     direction: str,
     destination: str | None = None,
     resolution: str = "resolved",
@@ -133,9 +133,9 @@ def _edge(
     }
 
 
-def _metadata_row(
+def metadata_row(
     entry: dict[str, Any],
-    context: "_DeriveContext",
+    context: "DeriveContext",
     direction: str,
     verb: str | None,
     path: str | None,
@@ -197,9 +197,9 @@ def _metadata_row(
     }
 
 
-def _host_entries(
+def host_entries(
     prefix: Prefix,
-    context: "_DeriveContext",
+    context: "DeriveContext",
     direction: str,
     verb: str | None,
     path: str | None,
@@ -212,7 +212,7 @@ def _host_entries(
     if prefix.host is None:
         return []
     text, resolution = prefix.host
-    row = _metadata_row(
+    row = metadata_row(
         {
             "kind": "host",
             "name": {"kind": "string", "value": "Host"},
@@ -226,8 +226,8 @@ def _host_entries(
     return [{**row, "caller": handler, "resolution": resolution}]
 
 
-def _recipe_roots(
-    context: "_DeriveContext",
+def recipe_roots(
+    context: "DeriveContext",
     recipes: Sequence[str],
     verb: str | None,
     path: str | None,

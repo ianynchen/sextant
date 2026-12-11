@@ -6,8 +6,8 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.engines.fluent.class_views import _below
-from sextant.application.resolve.engines.fluent.context import _DeriveContext
+from sextant.application.resolve.engines.fluent.class_views import is_below
+from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.shapes.arguments import (
     _CAPTURED_AT,
     _address_read,
@@ -36,11 +36,11 @@ from sextant.application.resolve.values import (
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import field_type, names_a_type
 
-# D00 §5's kind for an address the code ASSEMBLES. Spelled here because `_url_arguments`
+# D00 §5's kind for an address the code ASSEMBLES. Spelled here because `url_arguments_of`
 # treats it as the catalog's own declared position rather than as a hop - see there.
 _CONCAT = "concat"
 # D00 §5's kind for a value the method was HANDED: by a caller, or by the site that created
-# the lambda whose captured value it is. Read in `_url_arguments` by the same no-identity walk.
+# the lambda whose captured value it is. Read in `url_arguments_of` by the same no-identity walk.
 _PARAMETER = "parameter"
 # D00 §5's kind for a value with several producers; one whose candidates carry the Python tests
 # they are chosen under (`candidates[].guards`) is read by the same walk, per candidate.
@@ -141,8 +141,8 @@ def _assembled_text(answer: "Answer | None") -> tuple[str | None, str | None, st
     return None, None, str(Resolution.UNRESOLVED)
 
 
-def _url_arguments(
-    captures: dict[str, Any], context: _DeriveContext
+def url_arguments_of(
+    captures: dict[str, Any], context: DeriveContext
 ) -> list[dict[str, Any] | None]:
     """The `url` capture as the address readers should see it (A2 Task 8, spec §12), one per
     address it may be (a parameter handed several values, below; one everywhere else):
@@ -224,7 +224,7 @@ def _url_arguments(
         assembled = _walked_with(argument, context, (), reader=_assembled_text, within=context.path)
         # **An inbound row states the test an arm was chosen under** (ruling R18 (b)): where the
         # module's conditions are read, a text read through a test not decided is served under
-        # that test (`_url_writes` names it, `_existence` records it), so it is that arm's
+        # that test (`url_writes_of` names it, `existence_of` records it), so it is that arm's
         # text exactly, not one of several (ruling R17's `narrowed`, for a row with no
         # condition).
         if (
@@ -288,7 +288,7 @@ def _url_arguments(
     return [{"kind": "string", "value": resolved[0]}]
 
 
-def _chooses_under_tests(sites: "Iterable[Mapping[str, Any]]") -> bool:
+def chooses_under_tests(sites: "Iterable[Mapping[str, Any]]") -> bool:
     """Whether a call argument of `sites` holds a value a Python test chose
     (D00 §5 `candidates[].guards`): a test its rows are named under (`Path.written_under`)."""
 
@@ -308,7 +308,7 @@ def _chooses_under_tests(sites: "Iterable[Mapping[str, Any]]") -> bool:
 
 
 def _stated_texts(
-    captures: dict[str, Any], context: _DeriveContext
+    captures: dict[str, Any], context: DeriveContext
 ) -> list[tuple[str | None, str | None, str]] | None:
     """The `url` capture's texts as `_assembled_text` gives them, each answer read on a path
     that names the test it was chosen under (`Path.written_under`) taken as that arm's value
@@ -337,12 +337,12 @@ def _stated_texts(
     )
 
 
-def _url_writes(
-    captures: dict[str, Any], context: _DeriveContext
+def url_writes_of(
+    captures: dict[str, Any], context: DeriveContext
 ) -> dict[str, tuple[tuple[tuple[str, str], ...], ...]]:
     """The writes under a test each text of the `url` capture was read through, one entry per
     path that read it (`Path.written_under`), keyed by the text `_assembled_text` gives:
-    `_walked_verbs`' record, for an address that is one of several."""
+    `walked_verbs`' record, for an address that is one of several."""
     argument = _address_read(captures.get("url"), context)
     at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
     site = (
@@ -386,8 +386,8 @@ def _each_callers_url(
     return distinct if len(distinct) > 1 else None
 
 
-def _class_paths(
-    captures: dict[str, Any], context: "_DeriveContext"
+def class_paths(
+    captures: dict[str, Any], context: "DeriveContext"
 ) -> list[tuple[dict[str, Any], bool]]:
     """The captures of a root whose `url` argument is a class (`CLASS_PATH`), once per class
     the value walk reads there, the `url` the text the class stands for
@@ -407,7 +407,7 @@ def _class_paths(
     rules = class_label_rules(context.catalog.matches, context.catalog.source)
     owners = [owner for rule in rules for owner in rule.get("owners", ())]
     below = {
-        owner: [type_ for type_ in dispatch.ancestors if _below(type_, [owner], dispatch)]
+        owner: [type_ for type_ in dispatch.ancestors if is_below(type_, [owner], dispatch)]
         for owner in owners
     }
     types: dict[str, bool] = {}
@@ -466,7 +466,7 @@ def _class_paths(
         read.append(
             (
                 # The place stays on the reading: a handler that is not written is read at
-                # the call the `url` was captured at (`_class_view`).
+                # the call the `url` was captured at (`class_view`).
                 {**base, "url": {"kind": "string", "value": text, _CAPTURED_AT: at}},
                 labelled and not other and not inexact,
             )
@@ -475,7 +475,7 @@ def _class_paths(
 
 
 def _class_field_values(
-    type_: str, field: str, site: Mapping[str, Any], context: "_DeriveContext"
+    type_: str, field: str, site: Mapping[str, Any], context: "DeriveContext"
 ) -> list[tuple[str | None, bool]]:
     """The values of the field `field` of the class `type_`, each a text or None where it is
     not read, and whether it is exact. The first class in the lookup order that writes the

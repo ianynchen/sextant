@@ -3805,10 +3805,10 @@ def test_a_base_composed_with_an_inexact_url_publishes_partial_never_resolved():
     captures = {"base": {"kind": "string", "value": "http://a.example"}, "url": {}}
     exact = {"kind": "string", "value": "/seed-a"}
     inexact = {**exact, "inexact": True}
-    assert addresses._composed_address(captures, _NoFields(), exact) == [
+    assert addresses.composed_address(captures, _NoFields(), exact) == [
         ("a.example", "/seed-a", "resolved")
     ]
-    assert addresses._composed_address(captures, _NoFields(), inexact) == [
+    assert addresses.composed_address(captures, _NoFields(), inexact) == [
         ("a.example", "/seed-a", "partial")
     ]
 

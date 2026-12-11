@@ -9,11 +9,11 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.engines.fluent.context import _DeriveContext, _Judged
-from sextant.application.resolve.engines.fluent.handlers import _blocked, _decorator_stack
+from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
+from sextant.application.resolve.engines.fluent.handlers import blocked_handler, decorator_stack
 from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
-from sextant.application.resolve.engines.fluent.routers import _bound_owners
-from sextant.application.resolve.engines.fluent.verbs import _narrowed_verbs
+from sextant.application.resolve.engines.fluent.routers import bound_owners
+from sextant.application.resolve.engines.fluent.verbs import narrowed_verbs
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _arg_at, _string_value
 from sextant.application.resolve.shapes.chains import (
     HANDLER_THROUGH,
@@ -44,7 +44,7 @@ from sextant.domain.symbols import (
 )
 
 
-def _with_tail(path: str, parts: tuple[str | None, ...], suffix: str) -> str:
+def with_tail(path: str, parts: tuple[str | None, ...], suffix: str) -> str:
     """A registered path with the parts a class row adds below it (`item_segment`, a member
     route's own part), joined by `/`, and the `path_suffix` after it. An empty path is left
     out of the join, and an empty join takes no suffix, as the framework builds it (probe:
@@ -53,9 +53,9 @@ def _with_tail(path: str, parts: tuple[str | None, ...], suffix: str) -> str:
     return joined + suffix if joined else joined
 
 
-def _class_view(
-    captures: dict[str, Any], context: "_DeriveContext"
-) -> list[tuple[dict[str, Any], "_Judged | None", bool]] | _Judged | None:
+def class_view(
+    captures: dict[str, Any], context: "DeriveContext"
+) -> list[tuple[dict[str, Any], "Judged | None", bool]] | Judged | None:
     """A handler that is a class below the catalog's `supertype` (`HANDLER_THROUGH`): where the
     value walk reads the handler argument as such a class, the captures of each row the class
     serves (`_class_rows`), each no surer than `partial` where another path of the value names
@@ -104,7 +104,7 @@ def _class_view(
         assert rule.absent is not None
         return _owner_rows([rule.absent], {}, (), captures, rule, context, site, None, False)
     assert isinstance(argument, dict)
-    stack = _decorator_stack(index, str(at[0]), argument, context.method_symbols)
+    stack = decorator_stack(index, str(at[0]), argument, context.method_symbols)
     if not owners and stack.blocked is None and rule.absent is not None:
         # A handler that is written and is read as no class below the `supertype` (a class
         # whose library ancestors were not read): the rows of the stated class, none surer
@@ -126,9 +126,9 @@ def _class_view(
             )
         ):
             return None
-        return _blocked(replace(stack, reaches_function=True), context)
+        return blocked_handler(replace(stack, reaches_function=True), context)
     narrowed, unsure = (
-        _narrowed_verbs(argument, captures[NARROWED_BY], context, paths)
+        narrowed_verbs(argument, captures[NARROWED_BY], context, paths)
         if NARROWED_BY in captures
         else (None, False)
     )
@@ -146,16 +146,16 @@ def _owner_rows(
     written: tuple[Any, ...],
     captures: dict[str, Any],
     rule: HandlerClass,
-    context: "_DeriveContext",
+    context: "DeriveContext",
     site: Mapping[str, Any],
     narrowed: tuple[str | None, ...] | None,
     unsure: bool,
-) -> list[tuple[dict[str, Any], "_Judged | None", bool]]:
-    """`_class_view`'s rows for the classes `owners` the handler of the registration `site`
+) -> list[tuple[dict[str, Any], "Judged | None", bool]]:
+    """`class_view`'s rows for the classes `owners` the handler of the registration `site`
     was read as, `written` the arguments of the calls it was made through and `passed` those
     of the calls each class's paths passed; every row no surer than `partial` where `unsure`."""
     assert context.values is not None
-    rows: list[tuple[dict[str, Any], _Judged | None, bool]] = []
+    rows: list[tuple[dict[str, Any], Judged | None, bool]] = []
     changed = _changed_router(site, context) or _configured_router(site, context)
     for owner in dict.fromkeys(owners):
         made = {
@@ -177,7 +177,7 @@ def _owner_rows(
     return rows
 
 
-def _changed_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
+def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
     """Whether the registration `site` is made on an object of a class the module writes that
     defines a method of its own, there or in a class of the module it extends (`class
     R(DefaultRouter)` that overrides `get_lookup_regex`, or changes `self.routes` in its
@@ -197,7 +197,7 @@ def _changed_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
         and any(held[0] in written for written in (index.constants, index.writers, index.produced))
     ):
         return True
-    owner = site.get("owner") or context.workspace.once(_bound_owners).get(_site_key(site))
+    owner = site.get("owner") or context.workspace.once(bound_owners).get(_site_key(site))
     dispatch = context.workspace.once(dispatch_of)
     if owner is None or owner not in dispatch.scanned:
         return False
@@ -220,7 +220,7 @@ def _changed_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
     return any(type_ in dispatch.scanned and type_ in written for type_ in below)
 
 
-def _configured_router(site: Mapping[str, Any], context: "_DeriveContext") -> bool:
+def _configured_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
     """Whether the object the registration `site` is made on was built with an argument, for a
     catalog whose paths take a `path_suffix` the object holds (`SimpleRouter(trailing_slash=
     False)` serves `users`, not `users/`): the catalog states the default alone, so a
@@ -257,7 +257,7 @@ def _view_class(
         or held.kind != LITERAL
         or held.literal_kind != SYMBOL
         or not names_a_type(str(held.value))
-        or not _below(str(held.value), owners, dispatch)
+        or not is_below(str(held.value), owners, dispatch)
     ):
         return False
     if held.class_object:
@@ -266,7 +266,7 @@ def _view_class(
     return unread is None and not any((type_, "__call__") in members for type_ in order)
 
 
-def _below(owner: str, owners: Sequence[str], dispatch: Dispatch) -> bool:
+def is_below(owner: str, owners: Sequence[str], dispatch: Dispatch) -> bool:
     """Whether the type `owner` is one of `owners` or has one among its read ancestors."""
     pending, seen = [owner], set()
     while pending:
@@ -284,10 +284,10 @@ def _class_rows(
     row: Mapping[str, Any],
     captures: dict[str, Any],
     framework: Sequence[str],
-    context: "_DeriveContext",
+    context: "DeriveContext",
     narrowed: tuple[str | None, ...] | None = None,
     stated: bool = False,
-) -> list[tuple[dict[str, Any], _Judged | None, bool]]:
+) -> list[tuple[dict[str, Any], Judged | None, bool]]:
     """The rows the class `owner` serves through the call `row` (D02 §2's `fluent` style), each
     as its captures, its handler and whether it is no surer than `partial`. Each member is
     looked up in the class's lookup order (`Dispatch.order_through_headers`), on the types whose
@@ -371,21 +371,21 @@ def _class_rows(
                 unread_bypass = unread_bypass or symbol
                 continue
             if not delegates:
-                return _narrowed_rows([(base, _Judged(symbol, ANSWERS), inexact)], narrowed)
+                return _narrowed_rows([(base, Judged(symbol, ANSWERS), inexact)], narrowed)
     tailed = table.item_segment is not None or table.path_suffix is not None
 
     def tail(*parts: str | None) -> dict[str, Any]:
-        """The path parts a row adds below the registered path (`_with_tail`)."""
+        """The path parts a row adds below the registered path (`with_tail`)."""
         return {PATH_TAIL: (tuple(parts), table.path_suffix or "")} if tailed else {}
 
-    rows: list[tuple[dict[str, Any], _Judged | None, bool]] = [
+    rows: list[tuple[dict[str, Any], Judged | None, bool]] = [
         (
             {
                 **base,
                 **({} if verb is None else {"http_method": verb}),
                 **tail(table.item_segment if item else None, part),
             },
-            _Judged(symbol, ANSWERS),
+            Judged(symbol, ANSWERS),
             inexact,
         )
         for name, verb, item, part in table.verbs
@@ -400,15 +400,15 @@ def _class_rows(
                     "http_method": verb,
                     **tail(table.item_segment if item_part else None, own),
                 },
-                _Judged(symbol, ANSWERS),
+                Judged(symbol, ANSWERS),
                 inexact or unsure,
             )
             for verb in verbs
         )
     if not rows and unread is not None and unread not in framework:
-        return _narrowed_rows([(base, _Judged(None, ANSWERS), True)], narrowed)
+        return _narrowed_rows([(base, Judged(None, ANSWERS), True)], narrowed)
     if not rows and unread_bypass is not None:
-        return _narrowed_rows([(base, _Judged(unread_bypass, ANSWERS), True)], narrowed)
+        return _narrowed_rows([(base, Judged(unread_bypass, ANSWERS), True)], narrowed)
     return _narrowed_rows(rows, narrowed)
 
 
@@ -416,7 +416,7 @@ def _member_routes(
     order: Sequence[str],
     framework: Sequence[str],
     members: Mapping[tuple[str, str], str],
-    context: "_DeriveContext",
+    context: "DeriveContext",
 ) -> list[tuple[str, tuple[str | None, ...], bool, str, bool]]:
     """The routes the methods of a class are by a `member_routes` decorator (`@action(detail=
     True, methods=['post'], url_path='set')` on a viewset method): for each name, the first
@@ -537,14 +537,14 @@ def _decorated_members(workspace: "Workspace") -> dict[str, list[Mapping[str, An
 
 
 def _narrowed_rows(
-    rows: list[tuple[dict[str, Any], _Judged | None, bool]], narrowed: tuple[str | None, ...] | None
-) -> list[tuple[dict[str, Any], _Judged | None, bool]]:
-    """A class's rows where a call `annotations` names wraps the registration (`_narrowed_verbs`):
+    rows: list[tuple[dict[str, Any], Judged | None, bool]], narrowed: tuple[str | None, ...] | None
+) -> list[tuple[dict[str, Any], Judged | None, bool]]:
+    """A class's rows where a call `annotations` names wraps the registration (`narrowed_verbs`):
     each verb row the narrowing allows, and an any-method row as one row per allowed method.
     Unchanged where no such call wraps it."""
     if narrowed is None:
         return rows
-    kept: list[tuple[dict[str, Any], _Judged | None, bool]] = []
+    kept: list[tuple[dict[str, Any], Judged | None, bool]] = []
     for captures, handled, inexact in rows:
         if "http_method" not in captures:
             kept.extend(({**captures, "http_method": verb}, handled, inexact) for verb in narrowed)

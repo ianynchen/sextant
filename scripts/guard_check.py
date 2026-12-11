@@ -1836,7 +1836,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/engines/fluent/answering.py",
                 find="            return judged\n    return None\n",
-                replace="            return judged\n    return _Judged(None, ANSWERS)  # guard disabled by scripts/guard_check.py\n",
+                replace="            return judged\n    return Judged(None, ANSWERS)  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1901,7 +1901,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/route_order.py",
-                find="        return then_order == _LAST\n",
+                find="        return then_order == LAST\n",
                 replace="        return False  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -1914,8 +1914,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/catalog_words.py",
-                find="            captures[_ORDER] == _LAST or "
-                "_ARG_REFERENCE.match(str(captures[_ORDER]))\n",
+                find="            captures[ORDER] == LAST or "
+                "_ARG_REFERENCE.match(str(captures[ORDER]))\n",
                 replace="            True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2353,7 +2353,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/addresses.py",
-                find="        if captures.get(_DESTINATION) == _UNREAD_DESTINATION:\n",
+                find="        if captures.get(DESTINATION) == UNREAD_DESTINATION:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2365,8 +2365,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/catalog_words.py",
-                find="        if _DESTINATION in captures and captures[_DESTINATION] != "
-                "_UNREAD_DESTINATION:\n",
+                find="        if DESTINATION in captures and captures[DESTINATION] != "
+                "UNREAD_DESTINATION:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2885,7 +2885,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/engines/fluent/columns.py",
                 find="        destinations = [(None, context.pathless_serves, str(Resolution.RESOLVED))]\n",
-                replace="        destinations = [_composed_address(captures, context)]\n",
+                replace="        destinations = [composed_address(captures, context)]\n",
             ),
         ),
     ),
@@ -2897,7 +2897,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/columns.py",
-                find='    path_kind = _URL_IS.get(str(captures.get("url_is")))\n',
+                find='    path_kind = URL_IS.get(str(captures.get("url_is")))\n',
                 replace="    path_kind = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2936,7 +2936,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/columns.py",
-                find="    serving = captures.get(_SERVES, True) is True\n",
+                find="    serving = captures.get(SERVES, True) is True\n",
                 replace="    serving = True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2950,7 +2950,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_FLUENT,
-                find="    _validate_route_captures([*roots, *bean_roots, *steps], catalog)\n",
+                find="    validate_route_captures([*roots, *bean_roots, *steps], catalog)\n",
                 replace="",
             ),
             Edit(
@@ -10071,9 +10071,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/fan_out.py",
-                find="    if _OPTIONS not in captures:\n        _derive_captured(end, captures, context)\n",
+                find="    if OPTIONS not in captures:\n        derive_captured(end, captures, context)\n",
                 replace="    if True:  # guard disabled by scripts/guard_check.py\n"
-                "        _derive_captured(end, captures, context)\n",
+                "        derive_captured(end, captures, context)\n",
             ),
         ),
     ),

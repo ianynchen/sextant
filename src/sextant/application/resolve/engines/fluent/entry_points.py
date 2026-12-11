@@ -5,10 +5,10 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.fluent.context import _EntryPoints
-from sextant.application.resolve.engines.fluent.handlers import _entry_handlers
+from sextant.application.resolve.engines.fluent.context import EntryPoints
+from sextant.application.resolve.engines.fluent.handlers import entry_handlers
 from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS
-from sextant.application.resolve.engines.fluent.routers import _mounts
+from sextant.application.resolve.engines.fluent.routers import mounts_of
 from sextant.application.resolve.request_requirements import request_param_calls, request_param_rows
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, declared_parameters_of
 from sextant.application.resolve.shapes.chains import (
@@ -38,7 +38,7 @@ from sextant.domain.closed_sets import Evidence, RootKind
 from sextant.domain.symbols import bare_descriptor, method_name
 
 
-def _run_entry_points(
+def run_entry_points(
     workspace: Workspace,
     catalog: Catalog,
     matches: Mapping[str, Any],
@@ -67,7 +67,7 @@ def _run_entry_points(
     - **The rows are this engine's own**, written to `roots` beside the two kinds
       `record_roots` derives, which keeps them (`roots.record_roots`)."""
     where = f"loading catalog {catalog.source}"
-    entry_points = _EntryPoints(
+    entry_points = EntryPoints(
         fallback=validated_word_fallback(matches.get("path_fallback"), where),
         root_fallbacks=tuple(
             (
@@ -100,7 +100,7 @@ def _run_entry_points(
     mounts: MountReader | None = None
     mounted: dict[tuple[str, int], Mount] = {}
     if mount_rules is not None:
-        mounts, mounted, _ = _mounts(
+        mounts, mounted, _ = mounts_of(
             ends, mount_rules, index, workspace, refuses_unrooted, catalog, entry_points
         )
     roots: dict[tuple[str | None, str | None], None] = {}
@@ -127,7 +127,7 @@ def _run_entry_points(
         site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         if site is None or at is None:
             continue
-        handlers = _entry_handlers(index, site, int(at[2]), entry_points.method_symbols)
+        handlers = entry_handlers(index, site, int(at[2]), entry_points.method_symbols)
         if not handlers:
             # The walk ended at a library decorator no value model states (`pass_context`,
             # `with_appcontext`): the command is registered, and which function runs is not
@@ -187,7 +187,7 @@ def _entry_paths(
     end: ChainEnd,
     handler: str | None,
     mounts: MountReader | None,
-    entry_points: _EntryPoints,
+    entry_points: EntryPoints,
     workspace: Workspace,
     index: ValueIndex,
 ) -> tuple[str | None, ...]:
@@ -235,7 +235,7 @@ def _made_on_something(site: Mapping[str, Any]) -> bool:
 def _own_words(
     end: ChainEnd,
     handler: str | None,
-    entry_points: _EntryPoints,
+    entry_points: EntryPoints,
     workspace: Workspace,
     index: ValueIndex,
 ) -> tuple[str | None, ...]:

@@ -5,17 +5,17 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.supertype_derived.catalog_words import _validate_matches
+from sextant.application.resolve.engines.supertype_derived.catalog_words import validate_matches
 from sextant.application.resolve.engines.supertype_derived.matching import (
-    _ClassMatch,
-    _decapitalized,
-    _matches,
+    ClassMatch,
+    class_matches,
+    decapitalized,
 )
 from sextant.domain.symbols import bare_descriptor
 
 # CP-8(b)/(d) falsifying for one implementer — the marker calls ARE on the
 # supertype's own generated class (that is what made this a match at all,
-# `_matches`'s own gate), and their arguments could not be read — is what
+# `class_matches`'s own gate), and their arguments could not be read — is what
 # earns the `service_identity` gap (2O design §1b). A class whose supertype
 # makes no marker call at all earns neither this nor a row: nothing proves it
 # is a service, and saying otherwise is the fabrication (fix round 2, C-1).
@@ -65,7 +65,7 @@ _CONTENDED = (
 
 
 def run(workspace: Workspace, catalog: Catalog) -> None:
-    """One row per `(wire method, overriding method)` pair `_matches` found
+    """One row per `(wire method, overriding method)` pair `class_matches` found
     resolved, plus — for an implementer whose identity could not be read at
     all, or one whose wire names collide onto a single override (I-1) — one
     row at `resolution: unresolved`, `path` the supertype's own bare
@@ -80,10 +80,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     handler AND the descriptor's own request/response contracts and streaming
     word. 2O design §1's redundancy is a merge of both halves, not a choice
     between them (fix round 2, C-2)."""
-    _validate_matches(catalog)
+    validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str, str]] = set()
-    for match in _matches(workspace, catalog):
+    for match in class_matches(workspace, catalog):
         if match.service_name is not None:
             for wire_name, handler in match.resolved.items():
                 path = f"{match.service_name}/{wire_name}"
@@ -113,15 +113,15 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
 def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     """The `service_identity` open-question rows this catalog's own
     unresolved matches earn (2O design §1b, 2G design §6) — re-walks
-    `_matches` rather than reading `endpoints` back (`resolve/
+    `class_matches` rather than reading `endpoints` back (`resolve/
     service_identity.py`'s own docstring: the unresolved row's `path` names
     the SUPERTYPE, and this ledger's own vocabulary — `open_questions.py`'s
     comment beside `service_identity` — wants the flagged CLASS, which only
     the match itself still carries)."""
-    _validate_matches(catalog)
+    validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for match in _matches(workspace, catalog):
+    for match in class_matches(workspace, catalog):
         reason = _reason(match)
         if reason is None:
             continue
@@ -147,7 +147,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     return rows
 
 
-def _reason(match: _ClassMatch) -> str | None:
+def _reason(match: ClassMatch) -> str | None:
     """What this match leaves unanswered, or `None` when it leaves nothing.
 
     Three independent failures can co-occur on one class — an unreadable
@@ -166,7 +166,7 @@ def _reason(match: _ClassMatch) -> str | None:
         # the identical sentence (NFR-1).
         grouped: dict[str, list[str]] = {}
         for wire_name in match.ambiguous:
-            grouped.setdefault(_decapitalized(wire_name), []).append(wire_name)
+            grouped.setdefault(decapitalized(wire_name), []).append(wire_name)
         reasons.extend(
             _AMBIGUOUS.format(names=", ".join(names), candidate=candidate)
             for candidate, names in sorted(grouped.items())

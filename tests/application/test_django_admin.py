@@ -344,4 +344,6 @@ def test_a_changed_by_that_is_not_well_formed_is_refused():
     (catalog,) = (c for c in source.load() if c.id == "django-admin")
     matches = {**catalog.matches, "changed_by": ["get_urls"]}
     with pytest.raises(CatalogError, match="changed_by"):
-        fluent.catalog_words._class_dispatch(matches, catalog, [{"captures": {HANDLER_THROUGH: 1}}])
+        fluent.catalog_words.class_dispatch_of(
+            matches, catalog, [{"captures": {HANDLER_THROUGH: 1}}]
+        )

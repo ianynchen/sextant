@@ -2,18 +2,18 @@
 
 from typing import Any
 
-from sextant.application.resolve.engines.fluent.columns import _ChainColumns
-from sextant.application.resolve.engines.fluent.context import _DeriveContext, _Kept
-from sextant.application.resolve.engines.fluent.side_rows import _registered
+from sextant.application.resolve.engines.fluent.columns import ChainColumns
+from sextant.application.resolve.engines.fluent.context import DeriveContext, Kept
+from sextant.application.resolve.engines.fluent.side_rows import registered
 from sextant.application.resolve.registration_conditions import Existence
 from sextant.application.resolve.shapes.chains import _site_key
 
 
-def _kept_row(
-    context: "_DeriveContext",
+def kept_row(
+    context: "DeriveContext",
     *,
     direction: str,
-    columns: _ChainColumns,
+    columns: ChainColumns,
     verb: str | None,
     path: str | None,
     peer: str | None,
@@ -25,10 +25,10 @@ def _kept_row(
     ranked: bool,
     source: str | None,
     read: str | None,
-) -> tuple[bool, _Kept | None]:
+) -> tuple[bool, Kept | None]:
     """Whether an earlier row of the row's identity took it in (its resolution merged), and
-    else the record that keeps the new row; None for a row held back for `_settle`."""
-    kept: _Kept | None = None
+    else the record that keeps the new row; None for a row held back for `settle`."""
+    kept: Kept | None = None
     if path is not None and (verb is not None or columns.verbless) and not ranked:
         # `verb or ""` — single_call's own dedup key (`_matching_method`'s
         # caller): a verbless row has no method to distinguish it by, so
@@ -87,9 +87,9 @@ def _kept_row(
         seen = context.seen.get(key)
         if seen is not None:
             seen.merged(published, resolution)
-            _registered(context, seen.rows, alternatives)
+            registered(context, seen.rows, alternatives)
             return True, None
-        kept = _Kept(published)
+        kept = Kept(published)
         context.seen[key] = kept
     elif not ranked:
         # **One call gives one row** (ruled by the user 2026-11-05). A row the key above
@@ -128,8 +128,8 @@ def _kept_row(
         seen = context.exact.get(one_call)
         if seen is not None:
             seen.merged(published, resolution)
-            _registered(context, seen.rows, alternatives)
+            registered(context, seen.rows, alternatives)
             return True, None
-        kept = _Kept(published)
+        kept = Kept(published)
         context.exact[one_call] = kept
     return False, kept

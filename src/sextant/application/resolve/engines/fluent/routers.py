@@ -7,10 +7,10 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
-from sextant.application.resolve.engines.fluent.context import _EntryPoints
-from sextant.application.resolve.engines.fluent.handlers import _handed_back, _handler_symbol
-from sextant.application.resolve.engines.fluent.parts import _ORDER, _URL_IS
-from sextant.application.resolve.engines.fluent.route_order import _order_of
+from sextant.application.resolve.engines.fluent.context import EntryPoints
+from sextant.application.resolve.engines.fluent.handlers import handed_back, handler_symbol
+from sextant.application.resolve.engines.fluent.parts import ORDER, URL_IS
+from sextant.application.resolve.engines.fluent.route_order import order_of
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
 from sextant.application.resolve.shapes.chains import ChainEnd, _site_key, configuring_calls
 from sextant.application.resolve.shapes.inbound_routes import fallback_word
@@ -30,24 +30,24 @@ from sextant.domain.closed_sets import PATH_KIND_PATTERN
 from sextant.domain.symbols import bare_descriptor, method_name
 
 
-def _fallback_word(end: ChainEnd, entry_points: _EntryPoints) -> str | None:
+def _fallback_word(end: ChainEnd, entry_points: EntryPoints) -> str | None:
     """A mount chain's own word from its handler's name (`path_fallback`), or None where its
     handler is not a function this module names or no fallback is declared."""
     fallback = entry_points.fallback_of(end.root)
-    handler = _handler_symbol(end.captures.get("handler"), dict(entry_points.method_symbols))
+    handler = handler_symbol(end.captures.get("handler"), dict(entry_points.method_symbols))
     if fallback is None or handler is None:
         return None
     return fallback_word(fallback, method_name(bare_descriptor(handler)))
 
 
-def _mounts(
+def mounts_of(
     ends: Sequence[ChainEnd],
     rules: MountRules,
     index: ValueIndex,
     workspace: Workspace,
     refuses_unrooted: bool,
     catalog: Catalog,
-    entry_points: "_EntryPoints | None" = None,
+    entry_points: "EntryPoints | None" = None,
 ) -> tuple[MountReader | None, dict[tuple[str, int], Mount], dict[int, int]]:
     """The module's mounts (Vert.x spec §3c), by the mount call's site, the reader of the
     prefixes they give, and which way to its mount each mount chain end is (by `id`, for
@@ -92,10 +92,10 @@ def _mounts(
         way = MountPath(
             end.root or None,
             None if read is None or at is None else (read, int(at[2])),
-            pattern=_URL_IS.get(str(end.captures.get("url_is"))) == PATH_KIND_PATTERN,
+            pattern=URL_IS.get(str(end.captures.get("url_is"))) == PATH_KIND_PATTERN,
             within=end.path,
             unread="url" in end.captures and read is None and named is None,
-            order=_order_of(end.captures.get(_ORDER)),
+            order=order_of(end.captures.get(ORDER)),
             made=terminal if rule.router_arg == CHAIN_RESULT else None,
             named=named,
         )
@@ -116,7 +116,7 @@ def _mounts(
     }
     # A mount call on another file's variable (`from app.notes import api`, `api.init_app(app)`)
     # has the owner the binding gave it, as a chain's root has (`bound_call_site_index`).
-    owners = _bound_owners(workspace)
+    owners = bound_owners(workspace)
     for site in index.sites.values():
         bound = owners.get(_site_key(site))
         owned = site if bound is None else {**site, "owner": bound}
@@ -183,7 +183,7 @@ def _mounts(
     if not found and not rules.holds and not made_on_nothing and rules.root_setting is None:
         return None, {}, {}
     mounts = {key: Mount(rule, site, tuple(paths)) for key, (rule, site, paths) in found.items()}
-    reader = _router_reader(
+    reader = router_reader(
         index,
         workspace,
         rules,
@@ -196,7 +196,7 @@ def _mounts(
     return reader, mounts, ways
 
 
-def _bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
+def bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
     """The one owner the binding gave each call whose facts name none (`settled_owners`), by
     the call's site."""
     sites = effective_call_sites(workspace)
@@ -205,13 +205,13 @@ def _bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
     }
 
 
-def _unread_router(end: ChainEnd, rules: MountRules, index: ValueIndex) -> bool:
+def unread_router(end: ChainEnd, rules: MountRules, index: ValueIndex) -> bool:
     """Whether `end` is a route made by a call that may be a mount (`MountRule.registers`,
     not one here: `mounts_a_router`) whose router argument the walk reads as no value on any
     path (`include(router.urls)` on an object no code here builds, `include(lib.urls())`): it
     reaches no function, as a call of it would, and no path ends at a library call a value
     model states hands on what it wraps (`login_required(view)`, judged by the handler reader,
-    `_walked_handler`)."""
+    `walked_handler`)."""
     terminal = end.terminal
     rule = next(
         (
@@ -233,12 +233,12 @@ def _unread_router(end: ChainEnd, rules: MountRules, index: ValueIndex) -> bool:
             continue
         made = producer.made_by
         site = None if made is None else index.sites.get(made)
-        if made is None or site is None or _handed_back(index, made[0], site) is not None:
+        if made is None or site is None or handed_back(index, made[0], site) is not None:
             return False
     return True
 
 
-def _router_reader(
+def router_reader(
     index: ValueIndex,
     workspace: Workspace,
     rules: MountRules,

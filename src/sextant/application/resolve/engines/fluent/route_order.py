@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from sextant.application.resolve.engines.fluent.context import _Candidate
-from sextant.application.resolve.engines.fluent.parts import _LAST
+from sextant.application.resolve.engines.fluent.context import Candidate
+from sextant.application.resolve.engines.fluent.parts import LAST
 from sextant.application.resolve.shapes.mounts import ANY_ROUTER, Place, Prefix, same_router
 from sextant.application.resolve.shapes.pass_through import file_unread
 from sextant.domain.closed_sets import Resolution
@@ -12,23 +12,23 @@ from sextant.domain.closed_sets import Resolution
 _UNREAD_ORDER = "unread"
 
 
-def _order_of(captured: Any) -> int | str | None:
+def order_of(captured: Any) -> int | str | None:
     """The order a chain set (`order: argN` or `order: last`, last call wins): a literal
     integer, `last`, None where none was set, or `_UNREAD_ORDER` where the argument is not a
     literal."""
     if captured is None:
         return None
-    if captured == _LAST:
-        return _LAST
+    if captured == LAST:
+        return LAST
     if isinstance(captured, dict) and isinstance(captured.get("value"), int):
         return int(captured["value"])
     return _UNREAD_ORDER
 
 
-def _placed(
+def placed(
     prefix: Prefix, registered: tuple[str, int], order: int | str | None
 ) -> frozenset[Place]:
-    """Where a route stands (`_Candidate.places`): the places its prefix was reached on, or a
+    """Where a route stands (`Candidate.places`): the places its prefix was reached on, or a
     router nothing names, each ending with the route's own registration and order."""
     return frozenset(
         (*place[:-1], (place[-1][0], (registered, order)))
@@ -36,7 +36,7 @@ def _placed(
     )
 
 
-def _runs_before(first: _Candidate, then: _Candidate) -> bool:
+def _runs_before(first: Candidate, then: Candidate) -> bool:
     """Whether Vert.x certainly tries `first` before `then` (spec §3b): wherever either
     stands, the other stands on a router it meets, and every meeting tries `first` first
     (`_meets`). A router orders its own routes alone; a route on a router the other is not
@@ -75,8 +75,8 @@ def _tried_before(
     (registered, order), (then_registered, then_order) = first, then
     if _UNREAD_ORDER in (order, then_order):
         return False
-    if (order == _LAST) != (then_order == _LAST):
-        return then_order == _LAST
+    if (order == LAST) != (then_order == LAST):
+        return then_order == LAST
     if isinstance(order, int) and isinstance(then_order, int) and order != then_order:
         return order < then_order
     if (order is None) != (then_order is None):
@@ -84,8 +84,8 @@ def _tried_before(
     return registered[0] == then_registered[0] and registered[1] < then_registered[1]
 
 
-def _settle(
-    candidates: list[_Candidate],
+def settle(
+    candidates: list[Candidate],
     rows: list[dict[str, Any]],
     metadata: list[dict[str, Any]],
     unread: dict[tuple[str, str | None, str | None], dict[str, Any]],
@@ -97,7 +97,7 @@ def _settle(
     `narrowed` — one of them answers, the code does not say which. Only where they can be on
     one router (`_may_share_router`): each router answers its own requests, so two routers'
     routes on one verb and path are each their router's answer (`OI-263`)."""
-    groups: dict[tuple[Any, ...], list[_Candidate]] = {}
+    groups: dict[tuple[Any, ...], list[Candidate]] = {}
     for candidate in candidates:
         row = candidate.row
         groups.setdefault((row["protocol"], row["method"] or "", row["path"]), []).append(candidate)
@@ -109,7 +109,7 @@ def _settle(
             for candidate in group
             if not any(_runs_before(other, candidate) for other in group if other is not candidate)
         ]
-        kept: dict[Any, _Candidate] = {}
+        kept: dict[Any, Candidate] = {}
         rivalled: set[Any] = set()
         for candidate in standing:
             key = _row_key(candidate)
@@ -128,13 +128,13 @@ def _settle(
                 file_unread(unread, row, candidate.unread)
 
 
-def _row_key(candidate: _Candidate) -> Any:
-    """`_settle`'s row key: the handler, or the registration for a handler nothing names."""
+def _row_key(candidate: Candidate) -> Any:
+    """`settle`'s row key: the handler, or the registration for a handler nothing names."""
     handler = candidate.row["handler"]
     return handler if handler is not None else candidate.registered
 
 
-def _may_share_router(first: _Candidate, then: _Candidate) -> bool:
+def _may_share_router(first: Candidate, then: Candidate) -> bool:
     """Whether two routes can meet on one router (`_meets`): unless every place of each is on
     routers made by other calls than the other's."""
     return any(_meets(one, other) is not None for one in first.places for other in then.places)

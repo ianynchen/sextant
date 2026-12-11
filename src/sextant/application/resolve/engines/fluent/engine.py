@@ -7,37 +7,37 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.engines.fluent.answering import _judge
+from sextant.application.resolve.engines.fluent.answering import judge
 from sextant.application.resolve.engines.fluent.catalog_words import (
-    _class_dispatch,
-    _path_prefix,
-    _pathless_serves,
-    _refuses_unrooted_path,
-    _response_fallback_of,
-    _validate_options_capture,
-    _validate_route_captures,
-    _validate_url_channel_exclusivity,
-    _validated_direction,
-    _verb_fields,
+    class_dispatch_of,
+    path_prefix_of,
+    pathless_serves_of,
+    refuses_unrooted_path,
+    response_fallback_of,
+    validate_options_capture,
+    validate_route_captures,
+    validate_url_channel_exclusivity,
+    validated_direction,
+    verb_fields_of,
 )
 from sextant.application.resolve.engines.fluent.context import (
-    _Candidate,
-    _DeriveContext,
-    _Judged,
-    _Kept,
+    Candidate,
+    DeriveContext,
+    Judged,
+    Kept,
 )
-from sextant.application.resolve.engines.fluent.entry_points import _run_entry_points
-from sextant.application.resolve.engines.fluent.fan_out import _derive
+from sextant.application.resolve.engines.fluent.entry_points import run_entry_points
+from sextant.application.resolve.engines.fluent.fan_out import derive
 from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS
-from sextant.application.resolve.engines.fluent.request_flow import _request_flow
-from sextant.application.resolve.engines.fluent.route_order import _settle
+from sextant.application.resolve.engines.fluent.request_flow import request_flow_of
+from sextant.application.resolve.engines.fluent.route_order import settle
 from sextant.application.resolve.engines.fluent.routers import (
-    _mounts,
-    _router_reader,
-    _unread_router,
+    mounts_of,
+    router_reader,
+    unread_router,
 )
-from sextant.application.resolve.engines.fluent.urls import _chooses_under_tests
-from sextant.application.resolve.engines.fluent.verbs import _root_method_kind, _root_verb
+from sextant.application.resolve.engines.fluent.urls import chooses_under_tests
+from sextant.application.resolve.engines.fluent.verbs import root_method_kind, root_verb
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.registration_conditions import (
     Conditions,
@@ -116,15 +116,15 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     matches = catalog.matches
     roots, bean_roots, steps = _declared_entries(catalog, workspace.once(dispatch_of))
     for root in matches.get("roots", []):
-        _validated_direction(root, catalog)
-    _validate_url_channel_exclusivity([*roots, *bean_roots], steps, catalog)
-    verb_fields = _verb_fields(matches, catalog)
-    refuses_unrooted = _refuses_unrooted_path(matches, catalog)
+        validated_direction(root, catalog)
+    validate_url_channel_exclusivity([*roots, *bean_roots], steps, catalog)
+    verb_fields = verb_fields_of(matches, catalog)
+    refuses_unrooted = refuses_unrooted_path(matches, catalog)
     verbless_serves = validated_verbless_serves(matches, catalog.source, "fluent")
-    pathless_serves = _pathless_serves(matches, catalog)
-    path_prefix = _path_prefix(matches, catalog)
-    class_dispatch = _class_dispatch(matches, catalog, [*roots, *steps])
-    _validate_route_captures([*roots, *bean_roots, *steps], catalog)
+    pathless_serves = pathless_serves_of(matches, catalog)
+    path_prefix = path_prefix_of(matches, catalog)
+    class_dispatch = class_dispatch_of(matches, catalog, [*roots, *steps])
+    validate_route_captures([*roots, *bean_roots, *steps], catalog)
     pass_through = pass_through_of(matches, catalog.source)
     mount_rules = mount_rules_of(matches, catalog.source, words=catalog.root_kind is not None)
     # A subclass that inherits a mount or a router constructor is called through its own name
@@ -166,10 +166,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         returns_arguments=catalog.returns_arguments,
     )
     client_base = client_base_of(matches, catalog.source)
-    _validate_options_capture([*roots, *bean_roots, *steps], client_base, catalog)
-    response_fallback = _response_fallback_of(matches, catalog, workspace)
+    validate_options_capture([*roots, *bean_roots, *steps], client_base, catalog)
+    response_fallback = response_fallback_of(matches, catalog, workspace)
     if catalog.root_kind is not None:
-        _run_entry_points(
+        run_entry_points(
             workspace,
             catalog,
             matches,
@@ -199,10 +199,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     # derive_call_endpoints.sql's own contract — it only guards against what
     # is already in the table, not against duplicates arriving in the same
     # `$rows` batch.
-    seen: dict[tuple[str, str, str, str, str | None, str | None, str | None], _Kept] = {}
-    # The rows `seen` does not hold, by the call each came from (`_derive_captured`): the
+    seen: dict[tuple[str, str, str, str, str | None, str | None, str | None], Kept] = {}
+    # The rows `seen` does not hold, by the call each came from (`derive_captured`): the
     # paths of one chain are one row.
-    exact: dict[tuple[Any, ...], _Kept] = {}
+    exact: dict[tuple[Any, ...], Kept] = {}
     # F5 §6.2 (W29). Accumulated across every caller and inserted once, the `rows`
     # discipline: a per-caller insert would be one statement per method in the module.
     caller_parameters = workspace.once(declared_parameters_of)
@@ -220,8 +220,8 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     # name, before any row is derived — the chains are read whole first, because each
     # handler's outcome is one backward walk per `passes_on` call over the whole module.
     ends: Iterable[ChainEnd] = chain_ends(workspace, catalog, PUBLISHED_PARTS)
-    judged: dict[Any, _Judged] | None = None
-    candidates: list[_Candidate] | None = None
+    judged: dict[Any, Judged] | None = None
+    candidates: list[Candidate] | None = None
     unread: dict[tuple[str, str | None, str | None], dict[str, Any]] = {}
     # Spec §3c: the mounts are found among the chain ends too, before any route's prefix is
     # read.
@@ -230,7 +230,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         read_whole = list(ends)
         ends = read_whole
     if pass_through is not None:
-        judged = _judge(read_whole, pass_through, walk_index, method_symbols, workspace)
+        judged = judge(read_whole, pass_through, walk_index, method_symbols, workspace)
         candidates = []
     mounts: MountReader | None = None
     mounted: dict[tuple[str, int], Mount] = {}
@@ -240,14 +240,14 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     # Why a row's method or path was not read (`not_read`), filed for the rows the run keeps.
     not_read: dict[tuple[str, str | None, str | None], dict[str, Any]] = {}
     if mount_rules is not None:
-        mounts, mounted, ways = _mounts(
+        mounts, mounted, ways = mounts_of(
             read_whole, mount_rules, walk_index, workspace, refuses_unrooted, catalog
         )
-    # Which router each held-back route is made on (`_settle`): the mount reader's own reads
+    # Which router each held-back route is made on (`settle`): the mount reader's own reads
     # where the module mounts, one with no mounts where it does not.
     routers = mounts
     if routers is None and candidates is not None and mount_rules is not None:
-        routers = _router_reader(walk_index, workspace, mount_rules, [], refuses_unrooted, catalog)
+        routers = router_reader(walk_index, workspace, mount_rules, [], refuses_unrooted, catalog)
     # A model marked as a set of request parameters is read by the shape model (R25), once.
     models = None if parameters is None else model_fields(workspace, catalog)
     # OI-368: the tests the module's calls run under, read once per resolve; an inbound row
@@ -262,21 +262,21 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         if (
             not conditions.guards
             and (mount_rules is None or mount_rules.root_setting is None)
-            and not (walk_index is not None and _chooses_under_tests(walk_index.sites.values()))
+            and not (walk_index is not None and chooses_under_tests(walk_index.sites.values()))
         ):
             conditions = None
     # §4d of design 2026-11-23: read once per run, for the any-method rows it may doubt.
     request_flow = (
-        _request_flow(walk_index, catalog, workspace)
+        request_flow_of(walk_index, catalog, workspace)
         if catalog.direction == "inbound" and verbless_serves is not None
         else None
     )
-    context: _DeriveContext | None = None
+    context: DeriveContext | None = None
     for end in ends:
         # Ends arrive caller by caller, so the caller's own facts are built once per
         # caller, as the walk builds its own.
         if context is None or context.caller != end.caller:
-            context = _DeriveContext(
+            context = DeriveContext(
                 workspace=workspace,
                 values=walk_index,
                 caller=end.caller,
@@ -337,8 +337,8 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 file_refusal(
                     refusals,
                     protocol=catalog.protocol,
-                    method=_root_verb(end, context),
-                    method_kind=_root_method_kind(end, context),
+                    method=root_verb(end, context),
+                    method_kind=root_method_kind(end, context),
                     path=path,
                     reason=reason,
                     caller=end.caller,
@@ -348,7 +348,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             # handler: the capture names the router, never a handler.
             if "handler" not in end.captures or mount.rule.registers:
                 continue
-        elif mount_rules is not None and _unread_router(end, mount_rules, walk_index):
+        elif mount_rules is not None and unread_router(end, mount_rules, walk_index):
             # A call that may be a mount whose router argument reads as no value at all: a
             # route or a mount, which is not read, so the row is no surer than `partial`
             # (design 2026-11-23 §9b).
@@ -360,10 +360,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             held = replace(held, path=end.path)
         if client_base is not None and client_base["client_arg"] == CLIENT_IS_RECEIVER:
             held = replace(held, root=end.root)
-        _derive(end, held)
+        derive(end, held)
 
     if candidates is not None:
-        _settle(candidates, rows, metadata, unread)
+        settle(candidates, rows, metadata, unread)
     # A mount made by a call of its own (`prefix_arg`) is no chain: its refusals are filed
     # here, under no verb, as the route the framework builds for it names none.
     if mounts is not None:

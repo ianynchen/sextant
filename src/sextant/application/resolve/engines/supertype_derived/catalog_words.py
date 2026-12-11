@@ -12,14 +12,14 @@ _OPTIONAL_TYPES = ("service_supertype", "served_by_annotation")
 # The generated static method that turns an implementation into a served definition
 # (ruled 2026-10-30, option B), named by its method name alone: its owner is the generated
 # class of each service, which the marker calls already identify.
-_BINDING_METHOD = "binding_method"
+BINDING_METHOD = "binding_method"
 _DELEGATING_BEAN = ("implements", "delegate_field")
 # The client side (spec 2026-10-25 §3d), read by `resolve/rpc_hops.py` and not by this
 # engine; checked here so a malformed catalog is refused like the keys above.
 CLIENT_KEYS = ("client_stub_supertype", "client_call_owner")
 
 
-def _validate_matches(catalog: Catalog) -> None:
+def validate_matches(catalog: Catalog) -> None:
     """Refuses a broken catalog before any class is matched — the
     `interface_implementation._validate_matches` precedent."""
     matches = catalog.matches
@@ -56,10 +56,10 @@ def _validate_matches(catalog: Catalog) -> None:
                 f"loading catalog {catalog.source}: `matches.{key}` must name one type, "
                 f"got {matches[key]!r} (spec 2026-10-25 §3a, §3b)"
             )
-    if _BINDING_METHOD in matches and not isinstance(matches[_BINDING_METHOD], str):
+    if BINDING_METHOD in matches and not isinstance(matches[BINDING_METHOD], str):
         raise CatalogError(
-            f"loading catalog {catalog.source}: `matches.{_BINDING_METHOD}` must name one "
-            f"method, got {matches[_BINDING_METHOD]!r} (ruled 2026-10-30, option B)"
+            f"loading catalog {catalog.source}: `matches.{BINDING_METHOD}` must name one "
+            f"method, got {matches[BINDING_METHOD]!r} (ruled 2026-10-30, option B)"
         )
     if "delegating_bean" in matches:
         bean = matches["delegating_bean"]

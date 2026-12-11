@@ -3,12 +3,12 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sextant.application.resolve.engines.fluent.context import _DeriveContext
+from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.parts import (
-    _DESTINATION,
-    _OPTIONS,
-    _SERVES,
-    _UNREAD_DESTINATION,
+    DESTINATION,
+    OPTIONS,
+    SERVES,
+    UNREAD_DESTINATION,
 )
 from sextant.application.resolve.shapes.arguments import (
     _HOLE,
@@ -56,7 +56,7 @@ def _inexact_but_whole(url_argument: dict[str, Any] | None) -> bool:
     return url_of({**url_argument, "inexact": False})[2] == str(Resolution.RESOLVED)
 
 
-def _expression_destinations(
+def expression_destinations(
     destinations: Sequence[tuple[str | None, str | None, str]],
 ) -> tuple[list[tuple[str | None, str | None, str]], dict[tuple[str | None, str | None, str], str]]:
     """Each destination whose path is a route expression read whole, as the paths its
@@ -79,12 +79,12 @@ def _expression_destinations(
     return list(dict.fromkeys(found)), kinds
 
 
-def _composed_address(
-    captures: dict[str, Any], context: _DeriveContext, url_argument: dict[str, Any] | None
+def composed_address(
+    captures: dict[str, Any], context: DeriveContext, url_argument: dict[str, Any] | None
 ) -> list[tuple[str | None, str | None, str]]:
     """One chain's peer/path/resolution from its `base` and `url` captures
     together (2F design §4's base composition), `url_argument` being one of
-    the addresses `_url_arguments` reads the `url` capture as (None without one).
+    the addresses `url_arguments_of` reads the `url` capture as (None without one).
 
     A chain declaring no `base` at all is exactly what it was before 2F: the
     `url` capture alone, through `url_of` (which answers `unresolved` for a
@@ -126,7 +126,7 @@ def _composed_address(
         # read (`destination: unread`, a root's word: Vert.x's `SocketAddress` forms, CP-56
         # rows 325-326) names no peer, whatever its URL's authority or a later host or port
         # step says, and no client base is joined to it. The path is the address's own.
-        if captures.get(_DESTINATION) == _UNREAD_DESTINATION:
+        if captures.get(DESTINATION) == UNREAD_DESTINATION:
             return [(None, read[1], read[2])]
         if context.client_base is not None and context.client_base["join"] == FILL_AUTHORITY:
             found = []
@@ -169,7 +169,7 @@ def _composed_address(
 def _with_stated_authority(
     address: tuple[str | None, str | None, str],
     captures: dict[str, Any],
-    context: _DeriveContext,
+    context: DeriveContext,
 ) -> tuple[str | None, str | None, str]:
     """`address` with the `host` and `port` the call states apart from its path composed into
     ONE peer (Vert.x spec §3d): `host`, or `host:port` where a port is stated — the authority
@@ -218,11 +218,11 @@ def _with_stated_authority(
     return stated_peer, path, resolution
 
 
-def _stated_part(captures: dict[str, Any], field: str, context: _DeriveContext) -> str | None:
+def _stated_part(captures: dict[str, Any], field: str, context: DeriveContext) -> str | None:
     """The text of a captured `host` or `port`, read as the `url` capture is: the literal at
     the call (a port is an integer literal, CP-56 row 317), the configuration expression the
     field ladder names (`_address_read`), and otherwise the backward walk the assembled `url`
-    takes (`_url_arguments`), with no identity entries and within the chain's path, so a host
+    takes (`url_arguments_of`), with no identity entries and within the chain's path, so a host
     handed in as a parameter is the literal its callers pass. None where it was not read
     whole: no answer, several, or one with an unread hole."""
     argument = _address_read(captures.get(field), context)
@@ -271,7 +271,7 @@ def _authority_parts(peer: str | None) -> tuple[str | None, str | None]:
 def _with_client_defaults(
     address: tuple[str | None, str | None, str],
     captures: dict[str, Any],
-    context: _DeriveContext,
+    context: DeriveContext,
 ) -> list[tuple[dict[str, Any] | None, bool]]:
     """`captures` with the client's default host and port filling the parts the request does
     not name — the `fill_authority` join, Vert.x's (CP-56 row group (e)): `x(uri)` takes both,
@@ -323,8 +323,8 @@ def _with_client_defaults(
     return readings
 
 
-def _with_request_options(
-    captures: dict[str, Any], context: _DeriveContext
+def with_request_options(
+    captures: dict[str, Any], context: DeriveContext
 ) -> list[tuple[dict[str, Any], bool]]:
     """`captures` with the options object a request is made from read into the request's own
     parts (Vert.x's `request(m, RequestOptions)`, spec §3d), ONE reading per path the object is
@@ -341,7 +341,7 @@ def _with_request_options(
         return [(captures, True)]
     readings: list[tuple[dict[str, Any], bool]] = []
     for each in options_parts(
-        context.workspace, context.values, captures[_OPTIONS], context.client_base, context.path
+        context.workspace, context.values, captures[OPTIONS], context.client_base, context.path
     ):
         filled = dict(captures)
         for part, field in _OPTION_CAPTURES.items():
@@ -352,7 +352,7 @@ def _with_request_options(
             if field == "url":
                 # The object names an address whether or not it was read here: an unread one is
                 # a row the address reader marks, never a request dropped.
-                filled[_SERVES] = True
+                filled[SERVES] = True
         readings.append((filled, each.exact))
     return readings
 
@@ -368,7 +368,7 @@ def _part_argument(text: str) -> dict[str, Any]:
 def _against_client_base(
     address: tuple[str | None, str | None, str],
     captures: dict[str, Any],
-    context: _DeriveContext,
+    context: DeriveContext,
     inexact: bool = False,
 ) -> tuple[str | None, str | None, str]:
     """`address` where the catalog says a relative address is relative to a base the
@@ -404,7 +404,7 @@ def _against_client_base(
     # The decision is the shared one (`shapes.client_base.against_client_base`), which
     # `single_call`'s WebSocket and SSE rows make too. A configuration base (`${pricing.url}`)
     # comes back rendered exactly as a `base` capture fed by configuration is
-    # (`_composed_address`: `base + path`, the two concatenated as written, peer NULL; the
+    # (`composed_address`: `base + path`, the two concatenated as written, peer NULL; the
     # `${billing.url}/invoices` pins) — and `partial`, never joined.
     joined, resolution = against_client_base(
         context.workspace, context.values, client, context.client_base, path
@@ -417,7 +417,7 @@ def _against_client_base(
     return peer, joined_path, joined_resolution
 
 
-def _client_of(captures: dict[str, Any], context: _DeriveContext) -> dict[str, Any] | None:
+def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, Any] | None:
     """The client the chain's request is issued on (spec 2026-10-26 §3c): the executing
     call's `client_base.client_arg` argument, stamped with where it was read — Ktor's
     `HttpStatement(builder, client)`. None for a catalog not declaring `client_base`, and
@@ -458,8 +458,8 @@ def _address_of(composed: str) -> tuple[str | None, str | None, str]:
     return peer, path, "resolved"
 
 
-def _composed_field(
-    halves: tuple[str, ...], join: str, captures: dict[str, Any], context: _DeriveContext
+def composed_field_of(
+    halves: tuple[str, ...], join: str, captures: dict[str, Any], context: DeriveContext
 ) -> Any:
     """Spec 2026-09-21 §4's `compose:` — the field's value as ONE string
     argument joined from its halves in declared order, each half read through
@@ -468,7 +468,7 @@ def _composed_field(
     whole). A half never captured, or captured and unreadable, leaves the
     whole field unresolved (§0b A3: the framework fills an unset half from
     defaults the walk does not read, so half an address is no address) —
-    `_composed_address`'s own rule for `base`+`url`, restated for a
+    `composed_address`'s own rule for `base`+`url`, restated for a
     destination.
 
     An EMPTY first half is the composite's own degenerate spelling and the
