@@ -5446,7 +5446,7 @@ GUARDS: dict[str, Guard] = {
         "the fixed-index design's wrong row with nothing saying the receiver was not read",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/context.py",
                 find='    if site["receiver"] is None and site.get("receiver_parameter") == origin:',
                 replace='    if site["receiver"] is None and True:  # guard disabled by scripts/guard_check.py',
             ),
@@ -5460,7 +5460,7 @@ GUARDS: dict[str, Guard] = {
         "`GET /api/x`, an address the framework never serves, resolved",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/context.py",
                 find='        and argument.get("value") == scope.origin_parameter',
                 replace="        and True  # guard disabled by scripts/guard_check.py",
             ),
@@ -5527,7 +5527,7 @@ GUARDS: dict[str, Guard] = {
         "a router nobody registered",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/context.py",
                 find='            if site["owner"] == entry["owner"] and site["name"] in entry["methods"]',
                 replace='            if site["name"] in entry["methods"]  # guard disabled',
             ),
@@ -5535,7 +5535,7 @@ GUARDS: dict[str, Guard] = {
             # beside owner and name, A2 Task 7); the weakening hands each entry the
             # site re-owned as that entry's own type, so only the owner conjunct falls.
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/context.py",
                 find="    return _matching_rule(site, context.body_entries)\n",
                 replace="    return next(  # guard disabled by scripts/guard_check.py\n"
                 "        (\n"
