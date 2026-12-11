@@ -1,6 +1,6 @@
 """Reads what one row of a chain publishes beside its address."""
 
-from typing import Any
+from typing import Any, NamedTuple
 
 from sextant.application.resolve.engines.fluent.columns import _ChainColumns
 from sextant.application.resolve.engines.fluent.context import _DeriveContext, _Judged
@@ -14,6 +14,20 @@ from sextant.application.resolve.shapes.pass_through import UNREADABLE
 from sextant.domain.closed_sets import Resolution
 
 
+class _RowParts(NamedTuple):
+    """What one row publishes beside its address (`_row_parts`)."""
+
+    request_shape: str | None
+    # The recipes the handler's parameters run, written as `roots` rows (N11).
+    recipes: tuple[str, ...]
+    resolution: str
+    # The resolution before the handler's own doubt, each dispatch body's starting word.
+    read_resolution: str
+    # Held back for `_settle`.
+    ranked: bool
+    entries: list[dict[str, Any]]
+
+
 def _row_parts(
     columns: _ChainColumns,
     captures: dict[str, Any],
@@ -25,7 +39,7 @@ def _row_parts(
     url_resolution: str,
     query: tuple[tuple[str, str | None], ...],
     prefix: Prefix,
-) -> tuple[str | None, tuple[str, ...], str, str, bool, list[dict[str, Any]]] | None:
+) -> _RowParts | None:
     """What one row publishes beside its address: its request shape, the recipes its handler's
     parameters run, its resolution, that resolution before the handler's own doubt, whether it
     is held back for `_settle`, and its metadata entries. None where the handler's parameters
@@ -150,4 +164,11 @@ def _row_parts(
         *parameter_entries,
         *_host_entries(prefix, context, direction, verb, path, columns.handler),
     ]
-    return row_request_shape, recipes, resolution, read_resolution, ranked, entries
+    return _RowParts(
+        request_shape=row_request_shape,
+        recipes=recipes,
+        resolution=resolution,
+        read_resolution=read_resolution,
+        ranked=ranked,
+        entries=entries,
+    )

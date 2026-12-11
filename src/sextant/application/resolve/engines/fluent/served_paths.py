@@ -74,6 +74,7 @@ def _accepted_path(
 
 def _served_path(
     path: str | None,
+    *,
     peer: str | None,
     url_resolution: str,
     path_kind: str | None,

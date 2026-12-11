@@ -11,6 +11,7 @@ from sextant.application.resolve.shapes.chains import _site_key
 
 def _kept_row(
     context: "_DeriveContext",
+    *,
     direction: str,
     columns: _ChainColumns,
     verb: str | None,

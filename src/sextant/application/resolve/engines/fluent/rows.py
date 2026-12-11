@@ -251,15 +251,15 @@ def _derive_rows(
             continue
         served = _served_path(
             path,
-            peer,
-            url_resolution,
-            path_kind,
-            verb,
-            prefix,
-            captures,
-            context,
-            direction,
-            columns,
+            peer=peer,
+            url_resolution=url_resolution,
+            path_kind=path_kind,
+            verb=verb,
+            prefix=prefix,
+            captures=captures,
+            context=context,
+            direction=direction,
+            columns=columns,
         )
         if served is None:
             continue
@@ -267,26 +267,27 @@ def _derive_rows(
         _derive_row(
             captures,
             context,
-            direction,
-            answering,
-            last_handler,
-            read,
-            source,
-            columns,
-            verb,
-            peer,
-            path,
-            url_resolution,
-            query,
-            prefix,
-            path_kind,
-            alternatives,
+            direction=direction,
+            answering=answering,
+            last_handler=last_handler,
+            read=read,
+            source=source,
+            columns=columns,
+            verb=verb,
+            peer=peer,
+            path=path,
+            url_resolution=url_resolution,
+            query=query,
+            prefix=prefix,
+            path_kind=path_kind,
+            alternatives=alternatives,
         )
 
 
 def _derive_row(
     captures: dict[str, Any],
     context: "_DeriveContext",
+    *,
     direction: str,
     answering: "_Judged",
     last_handler: str | None,
@@ -318,31 +319,32 @@ def _derive_row(
     )
     if parts is None:
         return
-    row_request_shape, recipes, resolution, read_resolution, ranked, entries = parts
     merged, kept = _kept_row(
         context,
-        direction,
-        columns,
-        verb,
-        path,
-        peer,
-        path_kind,
-        row_request_shape,
-        entries,
-        recipes,
-        resolution,
-        alternatives,
-        ranked,
-        source,
-        read,
+        direction=direction,
+        columns=columns,
+        verb=verb,
+        path=path,
+        peer=peer,
+        path_kind=path_kind,
+        row_request_shape=parts.request_shape,
+        entries=parts.entries,
+        recipes=parts.recipes,
+        resolution=parts.resolution,
+        alternatives=alternatives,
+        ranked=parts.ranked,
+        source=source,
+        read=read,
     )
     if merged:
         return
-    metadata: list[dict[str, Any]] = [] if ranked else context.metadata
+    metadata: list[dict[str, Any]] = [] if parts.ranked else context.metadata
     # Below the dedup `continue` on purpose: a row the key already saw writes no second
     # copy of its own metadata either.
-    metadata.extend(entries)
-    if not _write_edges(context, direction, columns, last_handler, read, source, path, resolution):
+    metadata.extend(parts.entries)
+    if not _write_edges(
+        context, direction, columns, last_handler, read, source, path, parts.resolution
+    ):
         return
     row = {
         "protocol": context.catalog.protocol,
@@ -358,10 +360,10 @@ def _derive_row(
         "caller": context.caller,
         "peer": peer,
         "handler_signature": None,
-        "resolution": resolution,
+        "resolution": parts.resolution,
         "evidence": "compiler",
         "catalog_id": context.catalog.id,
-        "request_shape": row_request_shape,
+        "request_shape": parts.request_shape,
         "response_shape": columns.response_shape,
         "consumes": columns.consumes,
         "produces": columns.produces,
@@ -372,15 +374,15 @@ def _derive_row(
     _write_variants(
         captures,
         context,
-        answering,
-        columns,
-        row,
-        read_resolution,
-        ranked,
-        metadata,
-        prefix,
-        alternatives,
-        kept,
+        answering=answering,
+        columns=columns,
+        row=row,
+        read_resolution=parts.read_resolution,
+        ranked=parts.ranked,
+        metadata=metadata,
+        prefix=prefix,
+        alternatives=alternatives,
+        kept=kept,
     )
 
 
@@ -482,6 +484,7 @@ def _file_unread_columns(
 def _write_variants(
     captures: dict[str, Any],
     context: "_DeriveContext",
+    *,
     answering: "_Judged",
     columns: _ChainColumns,
     row: dict[str, Any],

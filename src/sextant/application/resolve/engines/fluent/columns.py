@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from itertools import product
-from typing import Any
+from typing import Any, NamedTuple
 
 from sextant.application.resolve.engines.fluent.addresses import (
     _composed_address,
@@ -60,6 +60,20 @@ _Destination = tuple[str | None, str | None, str]
 _Writes = dict[Any, tuple[tuple[tuple[str, str], ...], ...]]
 
 
+class _ChainVerbs(NamedTuple):
+    """The verbs of one reading of a chain (`_read_verbs`), with the end their reading
+    narrowed."""
+
+    end: ChainEnd
+    declared_verb: Any
+    verb_writes: _Writes
+    verbs: list[str | None]
+    verbless: bool
+    through: tuple[str, ...]
+    doubt: tuple[str, str, int | None] | None
+    method_kind: str | None
+
+
 @dataclass(frozen=True)
 class _ChainColumns:
     """What one reading of a chain gives every row it derives (`_derive_captured`): the
@@ -103,9 +117,7 @@ def _read_columns(
 ) -> _ChainColumns | None:
     """The columns of one reading of the chain's captures; None where the framework refuses the
     registration, the refusal filed."""
-    end, declared_verb, verb_writes, verbs, verbless, through, doubt, method_kind = _read_verbs(
-        end, captures, context, direction, answering
-    )
+    chain_verbs = _read_verbs(end, captures, context, direction, answering)
     # What the address is (`url_is`): a pattern is published verbatim and linked by nothing.
     path_kind = _URL_IS.get(str(captures.get("url_is")))
     # Per destination below: a route expression decides each one's own.
@@ -152,19 +164,19 @@ def _read_columns(
     # framework cannot build (N9).
     refused = (
         NO_METHODS
-        if declared_verb == ()
+        if chain_verbs.declared_verb == ()
         else INVALID_RESPONSE_TYPE
         if response is _REFUSED_RESPONSE
         else None
     )
     if refused is not None:
         if direction == "inbound" and context.refusals is not None:
-            for verb, (_, path, _) in product(verbs or [None], destinations):
+            for verb, (_, path, _) in product(chain_verbs.verbs or [None], destinations):
                 file_refusal(
                     context.refusals,
                     protocol=context.catalog.protocol,
                     method=verb,
-                    method_kind=method_kind,
+                    method_kind=chain_verbs.method_kind,
                     path=path,
                     reason=refused,
                     caller=context.caller,
@@ -174,24 +186,24 @@ def _read_columns(
     # Vert.x throws at `route("bad")`, before any `method(…)` on the route runs: a refused path
     # is ONE refusal, under the verb the root named, however many verbs the chain went on to
     # add (`file_refusal` keeps one row per address).
-    refused_verb = _root_verb(end, context) if context.refuses_unrooted else None
+    refused_verb = _root_verb(chain_verbs.end, context) if context.refuses_unrooted else None
     # Spec §3c: every prefix the route's router is served under, one row each; the root alone
     # where no mount received it. Read by the router reader of a module that mounts nothing
     # too, for the router each prefix places the route on (`_settle`).
     prefixes: tuple[Prefix, ...] = (ROOT,)
     if context.prefixes is not None and direction == "inbound":
         prefixes = context.prefixes
-    elif context.routers is not None and direction == "inbound" and end.root:
-        prefixes = context.routers.of_route(end.root, end.path)
+    elif context.routers is not None and direction == "inbound" and chain_verbs.end.root:
+        prefixes = context.routers.of_route(chain_verbs.end.root, chain_verbs.end.path)
     return _ChainColumns(
-        end=end,
-        verbs=verbs,
-        verbless=verbless,
-        verb_writes=verb_writes,
+        end=chain_verbs.end,
+        verbs=chain_verbs.verbs,
+        verbless=chain_verbs.verbless,
+        verb_writes=chain_verbs.verb_writes,
         url_writes=url_writes,
-        through=through,
-        doubt=doubt,
-        method_kind=method_kind,
+        through=chain_verbs.through,
+        doubt=chain_verbs.doubt,
+        method_kind=chain_verbs.method_kind,
         declared_path_kind=declared_path_kind,
         serving=serving,
         body_argument=body_argument,
@@ -217,16 +229,7 @@ def _read_verbs(
     context: "_DeriveContext",
     direction: str,
     answering: "_Judged | None",
-) -> tuple[
-    ChainEnd,
-    Any,
-    _Writes,
-    list[str | None],
-    bool,
-    tuple[str, ...],
-    tuple[str, str, int | None] | None,
-    str | None,
-]:
+) -> _ChainVerbs:
     """The verbs of one reading of the chain, with the end their reading narrowed: the verb as
     declared, the writes each walked verb was read under, the verbs, whether the chain is
     verbless, the module wrappers the request runs through, the doubt of an any-method row and
@@ -297,7 +300,16 @@ def _read_verbs(
     # (`method_kind`, Vert.x spec §3a), never by the NULL method alone, which reads as "nobody
     # read the verb".
     method_kind = context.verbless_serves if verbless and direction == "inbound" else None
-    return end, declared_verb, verb_writes, verbs, verbless, through, doubt, method_kind
+    return _ChainVerbs(
+        end=end,
+        declared_verb=declared_verb,
+        verb_writes=verb_writes,
+        verbs=verbs,
+        verbless=verbless,
+        through=through,
+        doubt=doubt,
+        method_kind=method_kind,
+    )
 
 
 def _read_destinations(
