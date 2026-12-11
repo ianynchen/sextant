@@ -5505,7 +5505,7 @@ GUARDS: dict[str, Guard] = {
         "resolved: the one path the route does NOT serve, presented as its address",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/constraints.py",
                 find="        if key in context.negators:\n"
                 "            return [_Route(poisons=_IDENTITY_POISON)]",
                 replace="        if key in context.negators:\n"
@@ -9885,7 +9885,7 @@ GUARDS: dict[str, Guard] = {
         "where they should stay unresolved rows",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/constraints.py",
                 find="        if any(declared == owner for declared, _ in scope.context.verb_fields):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9903,7 +9903,7 @@ GUARDS: dict[str, Guard] = {
         "reads `unresolved` with `method` NULL, where the evidence says PUT",
         edits=(
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/constraints.py",
                 find="    field_verb = static_field_value(argument, scope.context.verb_fields)\n",
                 replace="    field_verb = None  # guard disabled by scripts/guard_check.py\n",
             ),

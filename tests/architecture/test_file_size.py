@@ -25,11 +25,11 @@ HARD: dict[str, int] = {
     "src/sextant/application/resolve/engines/scheduled_chain.py": 1267,
     "src/sextant/application/resolve/bean_conditions.py": 1141,
     "src/sextant/application/resolve/request_requirements.py": 1110,
-    "src/sextant/application/resolve/engines/combinator/engine.py": 1109,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
     "src/sextant/application/resolve/shapes/client_base.py": 963,
     "src/sextant/application/resolve/shapes/arguments.py": 917,
     "src/sextant/application/resolve/receiver_binding.py": 882,
+    "src/sextant/application/resolve/engines/combinator/engine.py": 863,
     "src/sextant/ingress/detect/maven.py": 836,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
 }
