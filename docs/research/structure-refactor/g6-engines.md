@@ -586,3 +586,60 @@ at the end of each engine):
 Not checked: the import-line estimates are counted, not formatted by ruff (error about ±10
 lines per module); `docs/superpowers/` records were not searched (history, per
 `test_source_citations.py`).
+
+---
+
+## G. As built (2026-12-11)
+
+- **Modules: 39, not 37** (with the five `__init__.py`, and `resolve/agreed_config.py`).
+  `single_call` has 6 modules and `__init__.py`, not 4: D7 added `tables.py` and
+  `context.py` (below). The other engines have the modules of A4, B4, C4 and E4, with the
+  names and jobs the map gives:
+  - `annotation_driven/`: `engine.py`, `catalog_words.py`, `direction.py`,
+    `effective_uses.py`, `corroboration.py`, `registrations.py`;
+  - `single_call/`: `engine.py`, `tables.py`, `context.py`, `catalog_words.py`,
+    `arguments.py`, `destination.py`;
+  - `combinator/`: `engine.py`, `model.py`, `context.py`, `constraints.py`, `routes.py`,
+    `catalog_words.py`;
+  - `config_join/`: `engine.py`, `words.py`, `rows.py`, `catalog_words.py`, `bindings.py`,
+    `indexed.py`, `channels.py`, `wiring.py`;
+  - `scheduled_chain/`: `engine.py`, `model.py`, `catalog_words.py`, `jobs.py`,
+    `schedules.py`, `pairing.py`, `rows.py`.
+  Largest module: `config_join/catalog_words.py` 478 code lines; no module is over 500 and
+  no file of the five packages is in `test_file_size.py`.
+- **`resolve/agreed_config.py`** holds `config_values` and `agreed_value_of`, not
+  `agreed`: `agreed` is a local in the functions that call it (`config_join.wiring._attribute`,
+  `derived_resource._base_path`). `config_join`, `derived_resource` and
+  `format.py` import them; `derived_resource`'s two copies are deleted (proved identical
+  first). `path_prefix.py` keeps its own `_per_environment` and `_agreed`: its `_agreed`
+  drops `None` before it counts (section 0).
+- **D7 (`single_call.run`) as built**, with these deviations from D7's text:
+  - the refusals and the hoisting are their own module `tables.py` (`start_run`, which
+    returns the core): in `engine.py` they would put it at 526 code lines, over the 500 it
+    had left;
+  - the steps (`_matched`, `destinations_of` and its four forms, `_mint`, `_write_rows`)
+    are functions that take the core `context.SingleCallRun`, not its methods: the core is
+    in `context.py`, which `destination.py` imports, so methods that call `destination`
+    would make an import cycle; `flush()` is the last lines of `run`;
+  - a second record, `context.Destinations` (the four address forms return one value),
+    beside the `Matched` record D7 names.
+  `run` is 10 code lines; no function D7 wrote is over 100.
+- **Renames: 180 names, 15 under another name** (ruling 4C-names: the bare name is a local,
+  parameter or definition in the defining or an importing module):
+  - step 0: 2 (`agreed_value_of`);
+  - `annotation_driven`: 14, none;
+  - `single_call`: 29 (34 before D7), 4: `address_separator_of`, `default_address_of`,
+    `configured_addresses_of`, `identity_facts_of`;
+  - `combinator`: 39, 1: `merged_route`;
+  - `config_join`: 41, 1: `binding_row`;
+  - `scheduled_chain`: 55 (C6 counted 54: it counted `TriggerEntry`, public already, and
+    9 from `jobs`, where 11 cross, and missed `_Refusal`), 8: `handler_of`,
+    `job_class_of`, `captured_key`, `captured_keys` (`key_of` is `_key_of`'s new name),
+    `position_of`, `pairings_of`, `expression_of`, `source_of`.
+  Functions with their module's name: `annotation_driven.registrations.registrations`,
+  `config_join.channels.channels`, `scheduled_chain.schedules.schedules`; no `monkeypatch`
+  passes through them.
+- **Guards:** `scheduled_chain`'s 37 Edits name a path constant per module
+  (`_SCHEDULED_CHAIN_MODEL`, `_JOBS`, `_SCHEDULES`, `_PAIRING`, `_ROWS`), as C6 says; the
+  other engines' moved Edits name their module as a string, as `repoint_guards.py` writes
+  them.
