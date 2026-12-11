@@ -57,6 +57,7 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.config import _DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.dependencies import _declared_coordinates, unmet_dependency
 from sextant.application.resolve.effective_annotations import folded_rows
@@ -368,7 +369,7 @@ def _derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
     binding = address["binding"]
     key_template = str(address["key"])
     suffix_rules = list(binding["suffix"])
-    config = _config_values(workspace)
+    config = config_values(workspace)
     candidates = _candidates(workspace, suffix_rules)
     entries = _selected_entries(config, binding, candidates)
 
@@ -432,7 +433,7 @@ def _derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
                 # not resolve — where a row would have asserted a wire nobody
                 # read (F2 §3.4).
                 continue
-            resolved = _agreed(config, key_template.replace(_BINDING, name))
+            resolved = agreed_value_of(config, key_template.replace(_BINDING, name))
             destination = None if resolved is None else _addressed(resolved, protocol, direction)
             if destination is not None:
                 identity = (protocol, direction, destination)
@@ -794,9 +795,9 @@ def _protocol_of(
     template = address.get("binder_key")
     configured = None
     if template is not None:
-        configured = _agreed(config, str(template).replace(_BINDING, name))
+        configured = agreed_value_of(config, str(template).replace(_BINDING, name))
     if configured is None and address.get("default_binder_key") is not None:
-        configured = _agreed(config, str(address["default_binder_key"]))
+        configured = agreed_value_of(config, str(address["default_binder_key"]))
     if configured is None:
         return catalog.protocol
     mapped = protocols.get(configured)
@@ -909,7 +910,7 @@ def _indexed_items(
     block reads — the predicate list and the peer field. `id`, `order`, `metadata` and
     `filters[…]` are not read: the served path is the predicate's, and a filter that
     rewrites it changes the UPSTREAM path (spec §7b's stated boundary). Each read key
-    is settled across environments three ways — `_agreed`'s one answer, split (fix
+    is settled across environments three ways — `agreed_value_of`'s one answer, split (fix
     round 1): one value everywhere is the value; a value in SOME environments, or two
     values, is true divergence (`diverged` — `run` mints nothing for the item, `gaps`
     files the question); declared and unresolved EVERYWHERE — `uri: ${ORDERS_URL}`
@@ -1102,7 +1103,7 @@ def _derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
     peer_field = str(item_block["peer"]["field"])
     peer_direction = str(item_block["peer"].get("direction", catalog.direction))
     inbound = str(Direction.INBOUND)
-    config = _config_values(workspace)
+    config = config_values(workspace)
     _, items = _indexed_items(config, catalog)
     # Insertion-ordered by wire identity: a later item on an address already minted
     # folds into the row rather than adding one or being dropped.
@@ -1262,7 +1263,7 @@ def _indexed_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str,
     no row) — keyed on the item's own prefix key, every disagreeing key and its
     per-environment values as the candidates, the shape `derived_resource.gaps` files
     for a base path."""
-    config = _config_values(workspace)
+    config = config_values(workspace)
     prefix, items = _indexed_items(config, catalog)
     rows: list[dict[str, Any]] = []
     for item in items:
@@ -1352,7 +1353,7 @@ def _derive_channels(workspace: Workspace, catalog: Catalog) -> None:
     """
     address = catalog.matches[_ADDRESS]
     template = address.get("key")
-    config = _config_values(workspace)
+    config = config_values(workspace)
     placeholders = catalog.config_model.get("placeholders", _DEFAULT_PLACEHOLDERS)
     rows: list[dict[str, Any]] = []
     readers: list[dict[str, Any]] = []
@@ -1390,7 +1391,7 @@ def _derive_channels(workspace: Workspace, catalog: Catalog) -> None:
             # published `None` as a protocol is exactly what this change exists
             # to stop.
             continue
-        resolved = _agreed(config, str(template).replace(_BINDING, channel.name))
+        resolved = agreed_value_of(config, str(template).replace(_BINDING, channel.name))
         if resolved is None:
             continue
         destination = _addressed(resolved, protocol, channel.direction)
@@ -1564,7 +1565,7 @@ def _channel_name(
 ) -> tuple[str, str]:
     """The channel name the framework subscribes a handler to, and whether it was read:
     `(value, "resolved")` for a name whose every placeholder configuration answered
-    with one value (`_agreed`), `(raw, "unresolved")` where any placeholder went
+    with one value (`agreed_value_of`), `(raw, "unresolved")` where any placeholder went
     unanswered, and `(raw, "resolved")` for a name carrying no placeholder at all —
     nothing was asked, so nothing went unanswered.
 
@@ -1590,7 +1591,7 @@ def _channel_name(
             parts.append(raw[index:])
             break
         key = raw[start + len(open_) : end].split(separator, 1)[0]
-        value = _agreed(config, key)
+        value = agreed_value_of(config, key)
         if value is None:
             return raw, "unresolved"
         parts.append(raw[index:start])
@@ -1702,7 +1703,7 @@ def _wired(workspace: Workspace, catalog: Catalog) -> list[_Wired]:
     Read once per call over `_channels`, `resolved_config` and the module's dependency
     set (GUIDELINES §8.7) — `run` and `gaps` each call it once."""
     wiring = catalog.matches[_ADDRESS][_WIRING]
-    config = _config_values(workspace)
+    config = config_values(workspace)
     declared = _declared_coordinates(workspace) or set()
     # EVERY connector in the dependency set counts, a protocol-less entry included: the
     # framework counts every `@Connector` bean (CP-50 rows 6, 16), so Kafka beside MQTT is
@@ -1840,7 +1841,7 @@ def _attribute(
         return _ABSENT
     values: dict[str, str] = {}
     for key in present:
-        agreed = _agreed(config, key)
+        agreed = agreed_value_of(config, key)
         if agreed is None:
             return _Read(True, None, _NO_AGREED_VALUE.format(key=key), present)
         values[key] = agreed
@@ -1881,7 +1882,7 @@ def _attaching(config: dict[str, dict[str, str | None]], wiring: dict[str, Any])
     unless = orphans.get("unless")
     if not unless:
         return True
-    return _boolean(wiring, _agreed(config, str(unless["key"]))) is not unless["is"]
+    return _boolean(wiring, agreed_value_of(config, str(unless["key"]))) is not unless["is"]
 
 
 def _boolean(wiring: dict[str, Any], raw: str | None) -> bool | None:
@@ -2049,7 +2050,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     if _WIRING in address:
         return indexed + _wired_questions(workspace, catalog)
     template = address.get("key")
-    config = _config_values(workspace)
+    config = config_values(workspace)
     placeholders = catalog.config_model.get("placeholders", _DEFAULT_PLACEHOLDERS)
     # A channel some engine FED (spec 2026-09-21 §3b) has its destination answered — the
     # join pass minted the row, or the feeder's own chain derived it — so the question
@@ -2071,7 +2072,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     seen: set[tuple[str, str]] = set()
     for channel in _channels(workspace, catalog):
         key = None if template is None else str(template).replace(_BINDING, channel.name)
-        if key is not None and _agreed(config, key) is not None:
+        if key is not None and agreed_value_of(config, key) is not None:
             continue
         name, resolution = _channel_name(config, placeholders, channel.name)
         if resolution == "resolved" and name in fed:
@@ -2128,7 +2129,7 @@ def _bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[st
         return []
     address = catalog.matches[_ADDRESS]
     binding = address.get("binding") or {}
-    config = _config_values(workspace)
+    config = config_values(workspace)
     rules = binding.get("suffix") or []
     candidates = _candidates(workspace, rules)
     entries = _selected_entries(config, binding, candidates)
@@ -2165,9 +2166,9 @@ def _bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[st
             configured = None
             template = address.get("binder_key")
             if template is not None:
-                configured = _agreed(config, str(template).replace(_BINDING, name))
+                configured = agreed_value_of(config, str(template).replace(_BINDING, name))
             if configured is None and address.get("default_binder_key") is not None:
-                configured = _agreed(config, str(address["default_binder_key"]))
+                configured = agreed_value_of(config, str(address["default_binder_key"]))
             if configured is None or configured in protocols:
                 continue
             if (name, configured) in seen:
@@ -2226,9 +2227,9 @@ def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
     """
     media = catalog.matches[_MEDIA]
     values = media.get("values") or {}
-    config = _config_values(workspace)
+    config = config_values(workspace)
     for rule in media["rules"]:
-        declared = _agreed(config, str(rule["key"]))
+        declared = agreed_value_of(config, str(rule["key"]))
         if declared is None:
             continue
         mime = values.get(declared)
@@ -2245,42 +2246,6 @@ def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
             protocol=str(on["protocol"]),
             direction=str(on["direction"]),
         )
-
-
-# --- reading `resolved_config` -------------------------------------------
-
-
-def _config_values(workspace: Workspace) -> dict[str, dict[str, str | None]]:
-    """`resolved_config` as `key -> {environment: value}`, read once per job
-    rather than once per lookup — the whole table is one small answer and
-    every lookup below is a membership test against it.
-
-    A value of `None` is an environment that has the key but could not
-    resolve it (D01's unresolved-with-a-reason row); a key missing from the
-    outer dict was never declared in any environment at all. Both are
-    answers, and `_agreed` treats them the same way deliberately."""
-    values: dict[str, dict[str, str | None]] = {}
-    for row in workspace.query("resolved_config"):
-        environments = values.setdefault(str(row["key"]), {})
-        environments[str(row["environment"])] = None if row["value"] is None else str(row["value"])
-    return values
-
-
-def _agreed(config: dict[str, dict[str, str | None]], key: str) -> str | None:
-    """The one value every environment gives `key`, or None.
-
-    None means all four of "never declared", "declared but unresolved
-    everywhere", "resolved in some environments only" and "resolved
-    differently per environment" — deliberately one answer, because every
-    column this feeds is single-valued and every one of those four cases is
-    the same honest "configuration did not tell us one thing"."""
-    per_environment = config.get(key)
-    if not per_environment:
-        return None
-    distinct = set(per_environment.values())
-    if len(distinct) != 1:
-        return None
-    return distinct.pop()
 
 
 # --- catalog validation ---------------------------------------------------
