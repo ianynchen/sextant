@@ -10742,7 +10742,7 @@ GUARDS: dict[str, Guard] = {
                 replace="    own = route.verb  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path=_COMBINATOR,
+                path="sextant/application/resolve/engines/combinator/model.py",
                 find="    if verbless:\n        verb = None\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        verb = None\n",
             ),
