@@ -5,36 +5,36 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from sextant.application.resolve.engines.scheduled_chain.jobs import (
-    _built_jobs,
-    _handler,
-    _job_class,
-    _key_of,
-    _keys,
-    _position,
+    built_jobs,
+    captured_keys,
+    handler_of,
+    job_class_of,
+    key_of,
+    position_of,
 )
 from sextant.application.resolve.engines.scheduled_chain.model import (
-    _CLASS,
-    _GROUP,
-    _NAME,
-    _NARROWED,
-    _PARTIAL,
-    _RESOLVED,
-    _UNREAD_ENDS,
-    _UNRESOLVED,
-    _VALUE,
+    CLASS,
+    GROUP,
+    NAME,
+    NARROWED,
+    PARTIAL,
+    RESOLVED,
+    UNREAD_ENDS,
+    UNRESOLVED,
+    VALUE,
+    Context,
+    Schedule,
     TriggerEntry,
-    _Context,
-    _Schedule,
 )
 from sextant.application.resolve.engines.scheduled_chain.pairing import (
-    _bound_name,
-    _pairings,
-    _Refusal,
+    Refusal,
+    bound_name,
+    pairings_of,
 )
 from sextant.application.resolve.engines.scheduled_chain.schedules import (
-    _expression,
-    _schedules,
-    _source,
+    expression_of,
+    schedules,
+    source_of,
 )
 from sextant.application.resolve.shapes.chains import ChainEnd
 from sextant.application.resolve.values import Path, producer_paths, resolve_positions
@@ -43,7 +43,7 @@ from sextant.domain.symbols import bare_descriptor
 
 @dataclass(frozen=True)
 class _Found:
-    """One path's row, before rows equal but for their resolution are one (`_entries_of`)."""
+    """One path's row, before rows equal but for their resolution are one (`entries_of`)."""
 
     name: str | None
     trigger: str | None
@@ -69,13 +69,13 @@ class _Found:
     undecided: bool = False
 
 
-def _entries_of(end: ChainEnd, context: _Context) -> Iterator[TriggerEntry]:
+def entries_of(end: ChainEnd, context: Context) -> Iterator[TriggerEntry]:
     """The rows of one chain end, one per distinct row the paths give.
 
     **A row is `resolved` only when every part of it comes from ONE binding of one read**
     (`_on_paths`): the trigger's key, the literal cron and the job's class, read together
     WITHIN the path the schedule took to the trigger and the path the trigger and the job
-    took to the call that paired them (`_pairings`). So the `addJob(jobClass, cron)` helper
+    took to the call that paired them (`pairings_of`). So the `addJob(jobClass, cron)` helper
     two callers call is two rows, and a trigger built in `trigger(cron)` and scheduled by
     each of its callers keeps each caller's cron with that caller's job. A pairing no path
     can hold is read part by part (`_apart`), and such a row is never `resolved`.
@@ -85,9 +85,9 @@ def _entries_of(end: ChainEnd, context: _Context) -> Iterator[TriggerEntry]:
     its callers is one end per caller, and its key, read in the helper, is that caller's
     argument. So each schedule's path is joined with the end's, and a schedule on a path
     the end's disagrees with is not this end's."""
-    pairings = _pairings(end, context)
+    pairings = pairings_of(end, context)
     found: list[_Found] = []
-    for schedule in _schedules(end.captures, context):
+    for schedule in schedules(end.captures, context):
         if end.path is not None:
             on_end = schedule.path.joined(end.path)
             if on_end is None:
@@ -126,7 +126,7 @@ def _entries_of(end: ChainEnd, context: _Context) -> Iterator[TriggerEntry]:
             # A trigger chain the walk back reached on an inexact path (spec 2026-11-02 rule 9,
             # review 3 re-review M-B) is kept, never surer than `partial`.
             if row.tied and not row.undecided and not end.inexact
-            else _PARTIAL
+            else PARTIAL
         )
         named = f"trigger {row.name + ' ' if row.name else ''}"
         refused = (
@@ -179,18 +179,18 @@ def _entries_of(end: ChainEnd, context: _Context) -> Iterator[TriggerEntry]:
         )
 
 
-def _refused(rows: list[_Found], refusal: "_Refusal", context: _Context) -> list[_Found]:
+def _refused(rows: list[_Found], refusal: "Refusal", context: Context) -> list[_Found]:
     """`rows` with what `_refusal` read of the call they come from: the job the trigger is
     already bound to where the framework refuses it, `undecided` where that is not known."""
     if refusal.bound_to is not None:
-        named = _bound_name(refusal.bound_to, context)
+        named = bound_name(refusal.bound_to, context)
         return [replace(row, refused=named, never_stored=refusal.never_stored) for row in rows]
     if refusal.undecided:
         return [replace(row, undecided=True) for row in rows]
     return rows
 
 
-def _unread_triggers(context: _Context) -> list[TriggerEntry]:
+def unread_triggers(context: Context) -> list[TriggerEntry]:
     """**A job whose trigger the walk cannot read keeps its row, the trigger unknown** — the
     user's ruling of 2026-11-02 (spec 2026-11-02 rule 4's "own row, unknown part", applied to
     this reader). A pairing call in the module whose trigger argument the walk answers
@@ -223,26 +223,26 @@ def _unread_triggers(context: _Context) -> list[TriggerEntry]:
                     context.built,
                     past_accessors=context.dispatch.ancestors,
                 )
-                if producer.reason in _UNREAD_ENDS
+                if producer.reason in UNREAD_ENDS
             ]
             if not escaped:
                 continue
             handlers: dict[str | None, bool] = {}
-            for job, path in _built_jobs(consumer, pairing.job, context):
+            for job, path in built_jobs(consumer, pairing.job, context):
                 if job is None or context.rules.class_arg >= len(job.root["arguments"] or []):
                     continue
                 anchors = [both for one in escaped if (both := one.joined(path)) is not None]
                 for anchor in anchors or [path]:
                     read = resolve_positions(
                         context.workspace,
-                        {_CLASS: (job.root, context.rules.class_arg)},
+                        {CLASS: (job.root, context.rules.class_arg)},
                         context.index,
                         within=anchor,
                     )
                     for answers in read or [{}]:
-                        job_class, _ = _job_class(answers.get(_CLASS))
+                        job_class, _ = job_class_of(answers.get(CLASS))
                         handlers.setdefault(
-                            None if job_class is None else _handler(job_class, context), True
+                            None if job_class is None else handler_of(job_class, context), True
                         )
             entries.extend(
                 TriggerEntry(
@@ -253,14 +253,14 @@ def _unread_triggers(context: _Context) -> list[TriggerEntry]:
                         "name": None,
                         "expression": None,
                         "expression_source": None,
-                        "resolution": _PARTIAL,
+                        "resolution": PARTIAL,
                         "evidence": "compiler",
                         "catalog_id": context.catalog.id,
                         "untied": None,
                         "refused": None,
                     },
                 )
-                # Neither a kind nor a job says nothing (§3a), as in `_entries_of`.
+                # Neither a kind nor a job says nothing (§3a), as in `entries_of`.
                 for handler in handlers
                 if handler is not None
             )
@@ -268,32 +268,32 @@ def _unread_triggers(context: _Context) -> list[TriggerEntry]:
 
 
 def _positions(
-    end: ChainEnd, schedule: _Schedule, job: ChainEnd | None, context: _Context
+    end: ChainEnd, schedule: Schedule, job: ChainEnd | None, context: Context
 ) -> tuple[dict[str, tuple[Mapping[str, Any], int | str]], Mapping[str, Any] | None]:
     """The positions a row is read from — the trigger's key, the literal root's argument,
     the job root's class — and the literal root, where the schedule has one."""
     positions: dict[str, tuple[Mapping[str, Any], int | str]] = {}
-    name = _position(end.captures.get(_NAME), context)
-    group = _position(end.captures.get(_GROUP), context)
+    name = position_of(end.captures.get(NAME), context)
+    group = position_of(end.captures.get(GROUP), context)
     if name is not None:
-        positions[_NAME] = name
+        positions[NAME] = name
         if group is not None:
-            positions[_GROUP] = group
+            positions[GROUP] = group
     root = None if schedule.literal is None else context.index.sites[schedule.literal]
     slot = int(context.literal["arg"])
     if root is not None and slot < len(root["arguments"] or []):
-        positions[_VALUE] = (root, slot)
+        positions[VALUE] = (root, slot)
     if job is not None and context.rules.class_arg < len(job.root["arguments"] or []):
-        positions[_CLASS] = (job.root, context.rules.class_arg)
+        positions[CLASS] = (job.root, context.rules.class_arg)
     return positions, root
 
 
 def _on_paths(
     end: ChainEnd,
-    schedule: _Schedule,
+    schedule: Schedule,
     job: ChainEnd | None,
     anchor: Path,
-    context: _Context,
+    context: Context,
 ) -> list[_Found]:
     """A row per binding of ONE read of every position (`values.resolve_positions`),
     within `anchor`: on each, the values that binding gives and no other's. Where no
@@ -311,16 +311,16 @@ def _on_paths(
     for answers in paths:
         expression, resolution, source = schedule.expression, schedule.resolution, schedule.source
         if root is not None:
-            expression, resolution, source = _expression(answers.get(_VALUE), root, slot, context)
-        job_class, narrowed = _job_class(answers.get(_CLASS))
+            expression, resolution, source = expression_of(answers.get(VALUE), root, slot, context)
+        job_class, narrowed = job_class_of(answers.get(CLASS))
         found.append(
             _Found(
-                name=_key_of(answers, context),
+                name=key_of(answers, context),
                 trigger=schedule.kind,
                 expression=expression,
                 resolution=resolution,
                 source=source,
-                handler=None if job_class is None else _handler(job_class, context),
+                handler=None if job_class is None else handler_of(job_class, context),
                 narrowed=narrowed,
             )
         )
@@ -328,12 +328,12 @@ def _on_paths(
 
 
 def _apart(
-    end: ChainEnd, schedule: _Schedule, job: ChainEnd | None, context: _Context
+    end: ChainEnd, schedule: Schedule, job: ChainEnd | None, context: Context
 ) -> list[_Found]:
     """The row of a pairing no single binding holds, every part read on its own, `partial`.
 
     **A part no binding ties to the row is kept only where every path agrees on it;
-    otherwise it is NULL** — the name (`_keys`), the cron, the job's class alike. Two paths
+    otherwise it is NULL** — the name (`captured_keys`), the cron, the job's class alike. Two paths
     giving two values say nothing about which one THIS pairing ran with, and publishing each
     beside the other parts would state pairings no execution builds. A cron that varies is
     NULL with `expression_source` naming where the walk stopped (`_varies_at`). **Each part
@@ -347,30 +347,30 @@ def _apart(
         read = (
             resolve_positions(
                 context.workspace,
-                {_VALUE: positions[_VALUE]},
+                {VALUE: positions[VALUE]},
                 context.index,
                 within=schedule.path,
             )
-            if _VALUE in positions
+            if VALUE in positions
             else []
         )
         expressions = {
-            _expression(answers.get(_VALUE), root, slot, context) for answers in read or [{}]
+            expression_of(answers.get(VALUE), root, slot, context) for answers in read or [{}]
         }
         cron_varies = len(expressions) > 1
         expression, resolution, source = (
             expressions.pop()
             if len(expressions) == 1
-            else (None, _PARTIAL, _varies_at(root, slot, context))
+            else (None, PARTIAL, _varies_at(root, slot, context))
         )
     read = (
-        resolve_positions(context.workspace, {_CLASS: positions[_CLASS]}, context.index)
-        if _CLASS in positions
+        resolve_positions(context.workspace, {CLASS: positions[CLASS]}, context.index)
+        if CLASS in positions
         else []
     )
-    classes = {_job_class(answers.get(_CLASS)) for answers in read or [{}]}
+    classes = {job_class_of(answers.get(CLASS)) for answers in read or [{}]}
     job_class, narrowed = classes.pop() if len(classes) == 1 else (None, False)
-    names = _keys(end.captures.get(_NAME), end.captures.get(_GROUP), context, end.path)
+    names = captured_keys(end.captures.get(NAME), end.captures.get(GROUP), context, end.path)
     untied = {
         "handler": len(classes) > 1,
         "name": len(names) > 1,
@@ -383,7 +383,7 @@ def _apart(
             expression=expression,
             resolution=resolution,
             source=source,
-            handler=None if job_class is None else _handler(job_class, context),
+            handler=None if job_class is None else handler_of(job_class, context),
             narrowed=narrowed,
             tied=False,
             untied=tuple(part for part, varies in untied.items() if varies),
@@ -391,21 +391,21 @@ def _apart(
     ]
 
 
-def _varies_at(root: Mapping[str, Any], slot: int, context: _Context) -> str | None:
+def _varies_at(root: Mapping[str, Any], slot: int, context: Context) -> str | None:
     """Where the walk to a cron that differs between paths stopped being one value: the
     method whose PARAMETER the argument is, where it is one (each caller hands its own), as
-    its bare symbol; else the call `_source` names."""
+    its bare symbol; else the call `source_of` names."""
     arguments = root["arguments"] or []
     argument = arguments[slot] if slot < len(arguments) else None
     if isinstance(argument, Mapping) and argument.get("kind") == "parameter":
         return bare_descriptor(str(root["caller"]))
-    return _source(root, slot, context)
+    return source_of(root, slot, context)
 
 
 # The resolution words from the strongest claim to the weakest, in this engine's own §3a
 # reading: `unresolved` is ONE gap (a placeholder), so it is stronger than a branch and than
 # `partial`. Deliberately not `shapes.mounts.weaker`, whose `unresolved` is the weakest word.
-_SCHEDULE_STRENGTH = (_RESOLVED, _UNRESOLVED, _NARROWED, _PARTIAL)
+_SCHEDULE_STRENGTH = (RESOLVED, UNRESOLVED, NARROWED, PARTIAL)
 
 
 def _weaker_schedule_word(one: str, other: str) -> str:
@@ -415,8 +415,8 @@ def _weaker_schedule_word(one: str, other: str) -> str:
 def _row_resolution(handler: str | None, narrowed: bool, expression: str) -> str:
     """§3a, from the handler and the expression's own resolution: one gap of one kind is
     that kind's word, a missing half or two gaps at once are `partial`."""
-    if handler is None or expression == _PARTIAL:
-        return _PARTIAL
+    if handler is None or expression == PARTIAL:
+        return PARTIAL
     if narrowed:
-        return _NARROWED if expression in (_RESOLVED, _NARROWED) else _PARTIAL
+        return NARROWED if expression in (RESOLVED, NARROWED) else PARTIAL
     return expression

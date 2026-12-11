@@ -272,9 +272,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_ROWS,
-                find="            expression, resolution, source = _expression(answers.get(_VALUE), "
+                find="            expression, resolution, source = expression_of(answers.get(VALUE), "
                 "root, slot, context)\n",
-                replace="            expression, resolution, source = _expression(answers.get(_VALUE), "
+                replace="            expression, resolution, source = expression_of(answers.get(VALUE), "
                 "root, slot, context)\n            if expression is None:\n                continue"
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -450,7 +450,7 @@ GUARDS: dict[str, Guard] = {
                 path=_SCHEDULED_CHAIN_PAIRING,
                 find="            (job, path, stored(path)) for job in (context.jobs_by_key "
                 "or {}).get(named, ())\n",
-                replace="            (job, _ANY_PATH, stored(_ANY_PATH)) for job in "
+                replace="            (job, ANY_PATH, stored(ANY_PATH)) for job in "
                 "(context.jobs_by_key or {}).get(named, ())  # guard disabled by "
                 "scripts/guard_check.py\n",
             ),
@@ -11799,28 +11799,28 @@ GUARDS: dict[str, Guard] = {
     "scheduled_chain.a-JOB-that-ESCAPES-keeps-its-row": Guard(
         what="a job the walk from a pairing's job argument answers `escapes` on a path is that "
         "path's job, unknown, so the path keeps its row naming no job (user ruling 2026-11-02, "
-        "`_built_jobs`)",
+        "`built_jobs`)",
         why="a trigger whose job something unread may have changed loses that caller's row, "
         "and the schedule disappears from the document though the code makes it",
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_JOBS,
-                find="        if producer.reason in _UNREAD_ENDS:\n            found.append((None, path))\n",
-                replace="        if producer.reason in _UNREAD_ENDS:  # guard disabled by "
+                find="        if producer.reason in UNREAD_ENDS:\n            found.append((None, path))\n",
+                replace="        if producer.reason in UNREAD_ENDS:  # guard disabled by "
                 "scripts/guard_check.py\n            pass\n",
             ),
         ),
     ),
     "scheduled_chain.a-KEY-that-ESCAPES-keeps-its-row": Guard(
         what="a `JobKey` the walk answers `escapes` on a path is that path's key, unknown, so "
-        "the path keeps its row naming no job (user ruling 2026-11-02, `_built_keys`)",
+        "the path keeps its row naming no job (user ruling 2026-11-02, `built_keys`)",
         why="a trigger whose job key something unread may have changed loses that caller's "
         "row, and the schedule disappears from the document though the code makes it",
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_JOBS,
-                find="        if producer.reason in _UNREAD_ENDS:\n            keys.append((None, path))\n",
-                replace="        if producer.reason in _UNREAD_ENDS:  # guard disabled by "
+                find="        if producer.reason in UNREAD_ENDS:\n            keys.append((None, path))\n",
+                replace="        if producer.reason in UNREAD_ENDS:  # guard disabled by "
                 "scripts/guard_check.py\n            pass\n",
             ),
         ),
@@ -11828,7 +11828,7 @@ GUARDS: dict[str, Guard] = {
     "scheduled_chain.a-SCHEDULE-that-ESCAPES-keeps-its-row": Guard(
         what="a schedule the walk answers `escapes` on one path, while another path reads a "
         "chain, is its own row with the declared kind and no expression (user ruling "
-        "2026-11-02, `_schedules`)",
+        "2026-11-02, `schedules`)",
         why="the path whose schedule something unread may have changed is dropped, and the "
         "document shows only the other path's cron as though it were the only one",
         edits=(
@@ -11891,7 +11891,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_PAIRING,
-                find="    return _Refusal(bound_to=bound)\n",
+                find="    return Refusal(bound_to=bound)\n",
                 replace="    return _ACCEPTED  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12071,8 +12071,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_MODEL,
-                find="_UNREAD_ENDS = (ESCAPES, CYCLE, NON_ENUMERABLE)\n",
-                replace="_UNREAD_ENDS = (ESCAPES, CYCLE)  # guard disabled\n",
+                find="UNREAD_ENDS = (ESCAPES, CYCLE, NON_ENUMERABLE)\n",
+                replace="UNREAD_ENDS = (ESCAPES, CYCLE)  # guard disabled\n",
             ),
         ),
     ),
@@ -12135,8 +12135,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_MODEL,
-                find="_UNREAD_ENDS = (ESCAPES, CYCLE, NON_ENUMERABLE)\n",
-                replace="_UNREAD_ENDS = (ESCAPES, NON_ENUMERABLE)  # guard disabled\n",
+                find="UNREAD_ENDS = (ESCAPES, CYCLE, NON_ENUMERABLE)\n",
+                replace="UNREAD_ENDS = (ESCAPES, NON_ENUMERABLE)  # guard disabled\n",
             ),
         ),
     ),
@@ -12175,7 +12175,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_PAIRING,
-                find="                storing.append((_ANY_PATH, _UNDECIDED))\n",
+                find="                storing.append((ANY_PATH, _UNDECIDED))\n",
                 replace="                unsure = True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

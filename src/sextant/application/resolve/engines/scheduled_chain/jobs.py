@@ -5,10 +5,10 @@ from typing import Any
 
 from sextant.application.resolve.beans import Unresolved, injected_bean
 from sextant.application.resolve.engines.scheduled_chain.model import (
-    _GROUP,
-    _NAME,
-    _UNREAD_ENDS,
-    _Context,
+    GROUP,
+    NAME,
+    UNREAD_ENDS,
+    Context,
 )
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, declared_parameters_of
 from sextant.application.resolve.shapes.chains import ChainEnd
@@ -17,15 +17,15 @@ from sextant.application.resolve.values import Path, producer_paths, resolve_pos
 from sextant.domain.symbols import method_descriptor
 
 
-def _trigger_paths(
-    consumer: Mapping[str, Any], slot: int, end: ChainEnd, context: _Context
+def trigger_paths(
+    consumer: Mapping[str, Any], slot: int, end: ChainEnd, context: Context
 ) -> list[Path]:
     """The paths by which the value walk from `consumer`'s argument at `slot` reaches
     `end`'s own `build()`: a pairing call joins the trigger it is handed in its trigger
     argument, on each such path."""
     if end.terminal is None:
         return []
-    terminal = _site_key(end.terminal)
+    terminal = site_key(end.terminal)
     return [
         path
         for producer, path in producer_paths(
@@ -39,25 +39,25 @@ def _trigger_paths(
     ]
 
 
-def _built_jobs(
-    site: Mapping[str, Any], slot: int, context: _Context
+def built_jobs(
+    site: Mapping[str, Any], slot: int, context: Context
 ) -> list[tuple[ChainEnd | None, Path]]:
     """The job chains whose `build()` the value walk from `site`'s argument at `slot`
     reaches, in this method or across returns and parameters, each with its path.
 
     An accessor on the built detail is let past (`past_accessors`): RuoYi's
     `jobDetail.getJobDataMap().put(KEY, job)` does not change which `build()` made it.
-    `_trigger_paths` asks the same question of the trigger and walks the same way.
+    `trigger_paths` asks the same question of the trigger and walks the same way.
 
     **A path the walk answers `escapes` is a job on that path that cannot be read: `None`**
     (the user's ruling of 2026-11-02, rule 4's own row with an unknown part), so the pairing
     still gives that path its row, naming no job, rather than losing it."""
-    ends = {_site_key(job.terminal): job for job in context.job_ends if job.terminal}
+    ends = {site_key(job.terminal): job for job in context.job_ends if job.terminal}
     found: list[tuple[ChainEnd | None, Path]] = []
     for producer, path in producer_paths(
         context.index, site, slot, context.built, past_accessors=context.dispatch.ancestors
     ):
-        if producer.reason in _UNREAD_ENDS:
+        if producer.reason in UNREAD_ENDS:
             found.append((None, path))
         elif (
             producer.caller is not None
@@ -68,7 +68,7 @@ def _built_jobs(
     return found
 
 
-def _injected_jobs(site: Mapping[str, Any], slot: int, context: _Context) -> list[ChainEnd]:
+def injected_jobs(site: Mapping[str, Any], slot: int, context: Context) -> list[ChainEnd]:
     """The job chain a `@Bean` method's own parameter is injected with (Controller ruling
     R2): Spring calls a factory method with the bean it picks for each parameter, by the
     bean model's rungs (`beans.injected_bean`), and the job is the chain that bean's own
@@ -107,8 +107,8 @@ def _injected_jobs(site: Mapping[str, Any], slot: int, context: _Context) -> lis
     ]
 
 
-def _built_keys(
-    site: Mapping[str, Any], slot: int, context: _Context
+def built_keys(
+    site: Mapping[str, Any], slot: int, context: Context
 ) -> list[tuple[str | None, Path]]:
     """The keys a `JobKey` argument is built from, each with the path the walk took to it:
     the value walk to the catalog's `job_key` call that made it, and that call's name and
@@ -123,7 +123,7 @@ def _built_keys(
     }
     keys: list[tuple[str | None, Path]] = []
     for producer, path in producer_paths(context.index, site, slot, declared):
-        if producer.reason in _UNREAD_ENDS:
+        if producer.reason in UNREAD_ENDS:
             keys.append((None, path))
             continue
         if producer.caller is None or producer.ordinal is None or producer.identity is None:
@@ -145,7 +145,7 @@ def _built_keys(
     return keys
 
 
-def _job_class(answer: Answer | None) -> tuple[str | None, bool]:
+def job_class_of(answer: Answer | None) -> tuple[str | None, bool]:
     """`(class, narrowed)` for one answer for the job root's class argument — a class
     literal by its bare type; None for anything else."""
     if (
@@ -158,7 +158,7 @@ def _job_class(answer: Answer | None) -> tuple[str | None, bool]:
     return None, False
 
 
-def _handler(job_class: str, context: _Context) -> str | None:
+def handler_of(job_class: str, context: Context) -> str | None:
     """The body Quartz runs for an instance of `job_class` (§3c, DR-6): the entry method's
     body by the JVM's own dispatch rule; where that is in a jar, the method the catalog
     says that jar type's template calls on the subclass, resolved the same way; else
@@ -180,31 +180,31 @@ def _handler(job_class: str, context: _Context) -> str | None:
     return bodies[0] if len(bodies) == 1 else None
 
 
-def _site_key(site: Mapping[str, Any]) -> tuple[str, int]:
+def site_key(site: Mapping[str, Any]) -> tuple[str, int]:
     return (str(site["caller"]), int(str(site["ordinal"])))
 
 
-def _key(
-    name: Mapping[str, Any] | None, group: Mapping[str, Any] | None, context: _Context
+def captured_key(
+    name: Mapping[str, Any] | None, group: Mapping[str, Any] | None, context: Context
 ) -> str | None:
     """The key two captures name, `group.name` (`_key_at`)."""
-    return _key_at(_position(name, context), _position(group, context), context)
+    return _key_at(position_of(name, context), position_of(group, context), context)
 
 
-def _keys(
+def captured_keys(
     name: Mapping[str, Any] | None,
     group: Mapping[str, Any] | None,
-    context: _Context,
+    context: Context,
     within: Path | None = None,
 ) -> set[str]:
     """Every key two captures name on some path (`_keys_at`), within `within` where given."""
-    return _keys_at(_position(name, context), _position(group, context), context, within)
+    return _keys_at(position_of(name, context), position_of(group, context), context, within)
 
 
 def _key_at(
     name: tuple[Mapping[str, Any], int] | None,
     group: tuple[Mapping[str, Any], int] | None,
-    context: _Context,
+    context: Context,
     within: Path | None = None,
 ) -> str | None:
     """`group.name` where the walk reads both as one string each, on every path (within
@@ -217,7 +217,7 @@ def _key_at(
 def _keys_at(
     name: tuple[Mapping[str, Any], int] | None,
     group: tuple[Mapping[str, Any], int] | None,
-    context: _Context,
+    context: Context,
     within: Path | None = None,
 ) -> set[str]:
     """Each `group.name` the walk reads as one string each on some path (within `within`,
@@ -225,28 +225,28 @@ def _keys_at(
     or a key read at runtime."""
     if name is None:
         return set()
-    positions = {_NAME: name}
+    positions = {NAME: name}
     if group is not None:
-        positions[_GROUP] = group
+        positions[GROUP] = group
     return {
         key
         for answers in resolve_positions(context.workspace, positions, context.index, within=within)
-        if (key := _key_of(answers, context)) is not None
+        if (key := key_of(answers, context)) is not None
     }
 
 
-def _key_of(answers: Mapping[str, Answer], context: _Context) -> str | None:
+def key_of(answers: Mapping[str, Answer], context: Context) -> str | None:
     """`group.name` on one path, where it reads both as one string each; a name with no
     group is in the default group. NULL for no name, or a key read at runtime."""
-    if _NAME not in answers:
+    if NAME not in answers:
         return None
-    name = _constant(answers[_NAME])
-    group = _constant(answers[_GROUP]) if _GROUP in answers else context.default_group
+    name = _constant(answers[NAME])
+    group = _constant(answers[GROUP]) if GROUP in answers else context.default_group
     return None if name is None or group is None else f"{group}.{name}"
 
 
-def _position(
-    argument: Mapping[str, Any] | None, context: _Context
+def position_of(
+    argument: Mapping[str, Any] | None, context: Context
 ) -> tuple[Mapping[str, Any], int] | None:
     """The `(site, slot)` a capture was read at (`chains._captured_at`), or None for a
     capture the chain does not carry, or one at a position its call does not have."""

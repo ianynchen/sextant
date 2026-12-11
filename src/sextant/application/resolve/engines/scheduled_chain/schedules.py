@@ -4,16 +4,16 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.engines.scheduled_chain.jobs import _position, _site_key
+from sextant.application.resolve.engines.scheduled_chain.jobs import position_of, site_key
 from sextant.application.resolve.engines.scheduled_chain.model import (
-    _NARROWED,
-    _PARTIAL,
-    _RESOLVED,
-    _SCHEDULE,
-    _UNREAD_ENDS,
-    _UNRESOLVED,
-    _Context,
-    _Schedule,
+    NARROWED,
+    PARTIAL,
+    RESOLVED,
+    SCHEDULE,
+    UNREAD_ENDS,
+    UNRESOLVED,
+    Context,
+    Schedule,
 )
 from sextant.application.resolve.shapes.arguments import (
     CallFacts,
@@ -28,7 +28,7 @@ from sextant.application.resolve.values import RECEIVER, producer_paths, produce
 from sextant.domain.symbols import method_descriptor, parameter_types, returned_type
 
 
-def _schedules(captures: Mapping[str, Any], context: _Context) -> list[_Schedule]:
+def schedules(captures: Mapping[str, Any], context: Context) -> list[Schedule]:
     """Each distinct schedule the walk finds handed to the trigger, in its order; the
     catalog's `default_schedule` where none is (Quartz's own `build()`, CP-55).
 
@@ -39,14 +39,14 @@ def _schedules(captures: Mapping[str, Any], context: _Context) -> list[_Schedule
     walk came through, never another caller's. A call the catalog declares
     `returns_receiver: true`, made on the builder in a statement of its own, is in the
     chain too (`configuring`, ruling 4)."""
-    if _SCHEDULE not in captures:
+    if SCHEDULE not in captures:
         return [context.default_schedule]
-    position = _position(captures.get(_SCHEDULE), context)
+    position = position_of(captures.get(SCHEDULE), context)
     if position is None:
         return []
     site, slot = position
     declared_kind = _declared_kind(site, slot, context)
-    found: list[_Schedule] = []
+    found: list[Schedule] = []
     ends = producer_paths(
         context.index,
         site,
@@ -61,16 +61,16 @@ def _schedules(captures: Mapping[str, Any], context: _Context) -> list[_Schedule
     # 2026-11-02), never dropped because another path read one.
     if chains:
         found.extend(
-            _Schedule(declared_kind, path=path)
+            Schedule(declared_kind, path=path)
             for producer, path in ends
-            if producer.reason in _UNREAD_ENDS
+            if producer.reason in UNREAD_ENDS
         )
     for producer, path in chains:
         sites = [context.index.sites[key] for key in producer.chain]
         if not producer.rooted:
             # A builder call was found and its root was not: the kind is the builder call's
             # own type, which is a `kinds` key by construction of the stop set.
-            found.append(_Schedule(context.kinds.get(str(sites[0]["owner"])), path=path))
+            found.append(Schedule(context.kinds.get(str(sites[0]["owner"])), path=path))
             continue
         kind = context.kinds[str(sites[0]["owner"])]
         if _is_literal_root(sites[0], context):
@@ -80,18 +80,18 @@ def _schedules(captures: Mapping[str, Any], context: _Context) -> list[_Schedule
         # known, so it has no text.
         text = None if producer.inexact else _text(sites, context)
         found.append(
-            _Schedule(kind, text, _RESOLVED, path=path)
+            Schedule(kind, text, RESOLVED, path=path)
             if text is not None
-            else _Schedule(kind, path=path)
+            else Schedule(kind, path=path)
         )
     if not chains:
         # The walk ends before any builder call (§3b): a factory in a jar, a helper whose body
         # it cannot read. The kind is still the type the producing call is declared to return.
-        found.append(_Schedule(declared_kind))
+        found.append(Schedule(declared_kind))
     return list(dict.fromkeys(found))
 
 
-def _text(sites: list[Mapping[str, Any]], context: _Context) -> str | None:
+def _text(sites: list[Mapping[str, Any]], context: Context) -> str | None:
     """The chain as written: each method's run of calls by `chain_text`, whose nested
     arguments are value ids of that method alone, joined in chain order."""
     parts: list[str] = []
@@ -108,7 +108,7 @@ def _text(sites: list[Mapping[str, Any]], context: _Context) -> str | None:
     return None if part is None else ".".join([*parts, part])
 
 
-def _declared_kind(site: Mapping[str, Any], slot: int, context: _Context) -> str | None:
+def _declared_kind(site: Mapping[str, Any], slot: int, context: Context) -> str | None:
     """The kind of the type the call producing `site`'s argument at `slot` is DECLARED to
     return, read off that call's descriptor — a fact the compiler wrote, not a model of the
     call's body (§3b, §3g). None where the argument is not a call's result in this method,
@@ -126,7 +126,7 @@ def _declared_kind(site: Mapping[str, Any], slot: int, context: _Context) -> str
     return context.kinds.get(returned_type(str(producer["descriptor"])) or "")
 
 
-def _is_literal_root(root: Mapping[str, Any], context: _Context) -> bool:
+def _is_literal_root(root: Mapping[str, Any], context: Context) -> bool:
     literal = context.literal
     return (
         root["owner"] in literal["owners"]
@@ -139,10 +139,10 @@ def _is_literal_root(root: Mapping[str, Any], context: _Context) -> bool:
     )
 
 
-def _literal(root: Mapping[str, Any], kind: str, context: _Context) -> _Schedule:
+def _literal(root: Mapping[str, Any], kind: str, context: Context) -> Schedule:
     """The `literal_expression` root's schedule: the field ladder's `${…}` for a configured
     field or parameter, which no path changes; else its argument, read on each path with
-    the trigger's key and job (`_on_paths`, `_expression`). Steps after the root are not
+    the trigger's key and job (`_on_paths`, `expression_of`). Steps after the root are not
     part of the expression, as they are not for `@Scheduled` (§3b)."""
     slot = int(context.literal["arg"])
     arguments = root["arguments"] or []
@@ -152,12 +152,12 @@ def _literal(root: Mapping[str, Any], kind: str, context: _Context) -> _Schedule
         argument, context.field_sources, _call_facts(caller, context), caller
     )
     if configured is not None:
-        return _Schedule(kind, configured, _resolution_of(configured, False, context))
-    return _Schedule(kind, literal=_site_key(root))
+        return Schedule(kind, configured, _resolution_of(configured, False, context))
+    return Schedule(kind, literal=site_key(root))
 
 
-def _expression(
-    answer: Answer | None, root: Mapping[str, Any], slot: int, context: _Context
+def expression_of(
+    answer: Answer | None, root: Mapping[str, Any], slot: int, context: Context
 ) -> tuple[str | None, str, str | None]:
     """`(expression, resolution, expression_source)` for one path's answer for the literal
     root's argument: a string verbatim, a `${…}` verbatim, else read at runtime (ruling 2) —
@@ -175,17 +175,17 @@ def _expression(
         and context.opener in str(answer.value)
         and not answer.inexact
     ):
-        return str(answer.value), _UNRESOLVED, None
-    return None, _PARTIAL, _source(root, slot, context)
+        return str(answer.value), UNRESOLVED, None
+    return None, PARTIAL, source_of(root, slot, context)
 
 
-def _resolution_of(expression: str, narrowed: bool, context: _Context) -> str:
+def _resolution_of(expression: str, narrowed: bool, context: Context) -> str:
     if narrowed:
-        return _NARROWED
-    return _UNRESOLVED if context.opener in expression else _RESOLVED
+        return NARROWED
+    return UNRESOLVED if context.opener in expression else RESOLVED
 
 
-def _source(root: Mapping[str, Any], slot: int, context: _Context) -> str | None:
+def source_of(root: Mapping[str, Any], slot: int, context: Context) -> str | None:
     """The method whose result the argument is — the call the walk reached and could read
     no value from (`row.getCron()`), as its bare symbol; None where the walk ends anywhere
     else (a parameter nothing calls, a field), or at several such calls."""
@@ -201,7 +201,7 @@ def _source(root: Mapping[str, Any], slot: int, context: _Context) -> str | None
 def _reading_calls(
     site: Mapping[str, Any],
     slot: int | str,
-    context: _Context,
+    context: Context,
     seen: frozenset[tuple[str, int]],
 ) -> list[Mapping[str, Any]]:
     """The calls the walk from `site`'s `slot` stops at, each read back past a call made ON
@@ -225,7 +225,7 @@ def _reading_calls(
     return found
 
 
-def _effective(caller: str, context: _Context) -> dict[Any, Mapping[str, Any]]:
+def _effective(caller: str, context: Context) -> dict[Any, Mapping[str, Any]]:
     """`caller`'s call sites by the value id each one produces, for `chain_text`'s nested
     arguments: a constructor's value is its `receiver` (CP-3; its `result` for a virtual `<init>`), every
     other call's its `result` (`value_index.object_of`)."""
@@ -233,7 +233,7 @@ def _effective(caller: str, context: _Context) -> dict[Any, Mapping[str, Any]]:
     return {object_of(site): site for site in sites if object_of(site) is not None}
 
 
-def _call_facts(caller: str, context: _Context) -> CallFacts:
+def _call_facts(caller: str, context: Context) -> CallFacts:
     """The field ladder's per-caller facts — its getter rung reads the caller's own sites."""
     workspace = context.workspace
     return CallFacts(

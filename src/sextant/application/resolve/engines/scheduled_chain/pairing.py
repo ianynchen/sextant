@@ -5,38 +5,38 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sextant.application.resolve.engines.scheduled_chain.jobs import (
-    _built_jobs,
-    _built_keys,
-    _injected_jobs,
-    _job_class,
-    _key,
-    _position,
-    _site_key,
-    _trigger_paths,
+    built_jobs,
+    built_keys,
+    captured_key,
+    injected_jobs,
+    job_class_of,
+    position_of,
+    site_key,
+    trigger_paths,
 )
 from sextant.application.resolve.engines.scheduled_chain.model import (
-    _ANY_PATH,
-    _CLASS,
-    _GROUP,
-    _JOB_DETAIL,
-    _JOB_GROUP,
-    _JOB_KEY_FIELD,
-    _JOB_NAME,
-    _NAME,
-    _Context,
-    _Pairing,
+    ANY_PATH,
+    CLASS,
+    GROUP,
+    JOB_DETAIL,
+    JOB_GROUP,
+    JOB_KEY_FIELD,
+    JOB_NAME,
+    NAME,
+    Context,
+    Pairing,
 )
 from sextant.application.resolve.shapes.chains import ChainEnd
 from sextant.application.resolve.values import Path, entered_position, resolve_positions
 from sextant.domain.symbols import simple_name
 
 
-def _pairings(
-    end: ChainEnd, context: _Context
-) -> list[tuple[ChainEnd | None, Path | None, "_Refusal"]]:
+def pairings_of(
+    end: ChainEnd, context: Context
+) -> list[tuple[ChainEnd | None, Path | None, "Refusal"]]:
     """The job chains the trigger of `end` runs, by every pairing Quartz honours (§3c), each
     with the path that ties it to the trigger, in order and once each: the pairing calls its
-    built value reaches, then its `forJob`. `(None, _ANY_PATH)` where no job is found.
+    built value reaches, then its `forJob`. `(None, ANY_PATH)` where no job is found.
 
     A pairing call's path is the trigger's path to it JOINED with the job's: both values
     are what one call was handed. Where every join disagrees on a caller crossed out to,
@@ -45,16 +45,16 @@ def _pairings(
     holds it, and the path is None (`_apart` reads the row). A job named by a constant
     `forJob(name)` key, or injected as a bean, is paired on any path, being the same on
     every one; a job named by a key a `job_key` call builds is paired on the path to that
-    call (`_built_keys`).
+    call (`built_keys`).
 
     **Each pairing call carries whether Quartz refuses it** (`_refusal`, spec 2026-11-02 rule
     7): read on the trigger's own path to that call, from what the calls the trigger was
     handed to before it did to the trigger, as the catalog states."""
-    found: list[tuple[ChainEnd | None, Path | None, _Refusal]] = []
+    found: list[tuple[ChainEnd | None, Path | None, Refusal]] = []
     for_job = _for_job_binds(end, context)
     # What each call that would STORE the trigger does with it, on each of the trigger's paths
     # (`_stored`): the refusal a `forJob` row takes where every such call refuses (M1).
-    storing: list[tuple[Path, _Refusal]] = []
+    storing: list[tuple[Path, Refusal]] = []
     unsure = False
     for consumer in end.consumers:
         paired = False
@@ -66,9 +66,9 @@ def _pairings(
             ):
                 continue
             paired = True
-            triggers = _trigger_paths(consumer, pairing.trigger, end, context)
+            triggers = trigger_paths(consumer, pairing.trigger, end, context)
             before = len(storing)
-            for job, path in _built_jobs(consumer, pairing.job, context) if triggers else []:
+            for job, path in built_jobs(consumer, pairing.job, context) if triggers else []:
                 joined = [
                     (both, trigger)
                     for trigger in triggers
@@ -90,26 +90,24 @@ def _pairings(
             # A pairing call the walk read no pairing from may store the trigger all the same,
             # and whether Quartz refuses it is not known (review 2, N3): undecided on any path.
             if len(storing) == before:
-                storing.append((_ANY_PATH, _UNDECIDED))
+                storing.append((ANY_PATH, _UNDECIDED))
         # A call the reader does not pair (`scheduleJob(Trigger)`) may store the trigger.
         unsure = unsure or not paired
     stored = _stored_by(storing, unsure)
-    position = _position(end.captures.get(_JOB_DETAIL), context)
+    position = position_of(end.captures.get(JOB_DETAIL), context)
     if position is not None:
-        found.extend((job, path, stored(path)) for job, path in _built_jobs(*position, context))
+        found.extend((job, path, stored(path)) for job, path in built_jobs(*position, context))
         # A bean is the one the container injects, whichever path reached the method that
         # takes it: the pairing holds on any path.
-        found.extend(
-            (job, _ANY_PATH, stored(_ANY_PATH)) for job in _injected_jobs(*position, context)
-        )
-    # A `forJob(name[, group])` key is one constant on EVERY path (`_key`), so the job it
+        found.extend((job, ANY_PATH, stored(ANY_PATH)) for job in injected_jobs(*position, context))
+    # A `forJob(name[, group])` key is one constant on EVERY path (`captured_key`), so the job it
     # names is paired on any path; a key built by a `job_key` call is paired on the path
-    # the walk took to that call (`_built_keys`).
-    key = _key(end.captures.get(_JOB_NAME), end.captures.get(_JOB_GROUP), context)
-    position = _position(end.captures.get(_JOB_KEY_FIELD), context)
-    keys: list[tuple[str | None, Path]] = [(key, _ANY_PATH)] if key is not None else []
+    # the walk took to that call (`built_keys`).
+    key = captured_key(end.captures.get(JOB_NAME), end.captures.get(JOB_GROUP), context)
+    position = position_of(end.captures.get(JOB_KEY_FIELD), context)
+    keys: list[tuple[str | None, Path]] = [(key, ANY_PATH)] if key is not None else []
     if position is not None:
-        keys.extend(_built_keys(*position, context))
+        keys.extend(built_keys(*position, context))
     for named, path in keys:
         if named is None:
             found.append((None, path, stored(path)))
@@ -119,14 +117,14 @@ def _pairings(
         )
     unique = {
         (
-            None if job is None or job.terminal is None else _site_key(job.terminal),
+            None if job is None or job.terminal is None else site_key(job.terminal),
             path,
             refusal.undecided,
             None if refusal.bound_to is None else refusal.bound_to.identity,
         ): (job, path, refusal)
         for job, path, refusal in found
     }
-    return list(unique.values()) or [(None, _ANY_PATH, _ACCEPTED)]
+    return list(unique.values()) or [(None, ANY_PATH, _ACCEPTED)]
 
 
 @dataclass(frozen=True)
@@ -141,18 +139,18 @@ class _Bound:
     unique: bool = False
     # The path the walk reached the job's `build()` on: which EXECUTION of that site built it
     # (review 2, C2). One site reached through two calls of a helper is two jobs.
-    path: Path = _ANY_PATH
+    path: Path = ANY_PATH
 
     @property
     def identity(self) -> tuple[Any, ...]:
         """What tells two binds apart: the `build()` that made the job and the execution that
         ran it, else its key."""
         built = None if self.end is None or self.end.terminal is None else self.end.terminal
-        return (None if built is None else _site_key(built), self.key, self.unique, self.path)
+        return (None if built is None else site_key(built), self.key, self.unique, self.path)
 
 
 @dataclass(frozen=True)
-class _Refusal:
+class Refusal:
     """Whether the framework refuses one pairing call (spec 2026-11-02 rule 7): `bound_to`
     is the job the trigger was already bound to where the call is refused, `undecided` where
     whether it is cannot be read. Neither: the call is accepted."""
@@ -163,11 +161,11 @@ class _Refusal:
     never_stored: bool = False
 
 
-_ACCEPTED = _Refusal()
-_UNDECIDED = _Refusal(undecided=True)
+_ACCEPTED = Refusal()
+_UNDECIDED = Refusal(undecided=True)
 
 
-def _stored_by(storing: list[tuple[Path, _Refusal]], unsure: bool) -> Callable[[Path], _Refusal]:
+def _stored_by(storing: list[tuple[Path, Refusal]], unsure: bool) -> Callable[[Path], Refusal]:
     """What a job `forJob` names takes, on a path, from the calls that would store the
     trigger (review 2, M1): Quartz runs it on the trigger only through a call that stores the
     trigger, so where EVERY such call on the path is refused, nothing is stored and the job
@@ -176,7 +174,7 @@ def _stored_by(storing: list[tuple[Path, _Refusal]], unsure: bool) -> Callable[[
     pair (`unsure`), or where no call reaches it, the row stands as it is: a trigger nothing
     stores is the pre-existing case, logged, not decided here."""
 
-    def stored(path: Path) -> _Refusal:
+    def stored(path: Path) -> Refusal:
         relevant = [refusal for trigger, refusal in storing if trigger.joined(path) is not None]
         if (
             unsure
@@ -191,20 +189,22 @@ def _stored_by(storing: list[tuple[Path, _Refusal]], unsure: bool) -> Callable[[
     return stored
 
 
-def _bound_of(job: ChainEnd, context: _Context, path: Path = _ANY_PATH) -> _Bound:
+def _bound_of(job: ChainEnd, context: Context, path: Path = ANY_PATH) -> _Bound:
     """A built job as a bind, on the path its `build()` was reached by: its key where it has
     one, else the unique key Quartz gives it."""
-    if _NAME not in job.captures:
+    if NAME not in job.captures:
         return _Bound(end=job, unique=True, path=path)
     return _Bound(
-        end=job, key=_key(job.captures.get(_NAME), job.captures.get(_GROUP), context), path=path
+        end=job,
+        key=captured_key(job.captures.get(NAME), job.captures.get(GROUP), context),
+        path=path,
     )
 
 
 def _first_binder(
     trigger: Path,
     effects: Mapping[tuple[str, str, str, int], Mapping[str, Any]],
-    context: _Context,
+    context: Context,
 ) -> tuple[str, int, int, tuple[tuple[str, int], ...]] | None:
     """The stated call that bound the trigger FIRST on `trigger`'s path, in RUN order (review
     2, N1), or None where no stated call on it binds. One of the two places order is decided
@@ -229,7 +229,7 @@ def _ran_before(
     binder: tuple[str, int, int, tuple[tuple[str, int], ...]],
     consumer: Mapping[str, Any],
     trigger: Path,
-    context: _Context,
+    context: Context,
 ) -> bool:
     """Whether the stated call at `binder` runs before `consumer` on every path that reaches
     both — the one place a refusal from an EARLIER call rests on order (C1, C2 and M1 of
@@ -243,7 +243,7 @@ def _ran_before(
     )
 
 
-def _for_job_binds(end: ChainEnd, context: _Context) -> list[tuple[_Bound | None, Path]] | None:
+def _for_job_binds(end: ChainEnd, context: Context) -> list[tuple[_Bound | None, Path]] | None:
     """**The trigger's FIRST bind, where its builder makes it**: `forJob(…)`, every overload
     the catalog lists, binds the trigger before `build()` and so before any call it is handed
     to. Each bind the walk reads, with the path it holds on — `None` for one it cannot read
@@ -251,40 +251,40 @@ def _for_job_binds(end: ChainEnd, context: _Context) -> list[tuple[_Bound | None
     then unbound until a stated call binds it (`_refusal`)."""
     if not any(
         field_name in end.captures
-        for field_name in (_JOB_DETAIL, _JOB_NAME, _JOB_GROUP, _JOB_KEY_FIELD)
+        for field_name in (JOB_DETAIL, JOB_NAME, JOB_GROUP, JOB_KEY_FIELD)
     ):
         return None
     binds: list[tuple[_Bound | None, Path]] = []
-    position = _position(end.captures.get(_JOB_DETAIL), context)
+    position = position_of(end.captures.get(JOB_DETAIL), context)
     if position is not None:
         binds.extend(
             (None if job is None else _bound_of(job, context, path), path)
-            for job, path in _built_jobs(*position, context)
+            for job, path in built_jobs(*position, context)
         )
         binds.extend(
-            (_bound_of(job, context), _ANY_PATH) for job in _injected_jobs(*position, context)
+            (_bound_of(job, context), ANY_PATH) for job in injected_jobs(*position, context)
         )
-    if _JOB_NAME in end.captures:
-        key = _key(end.captures.get(_JOB_NAME), end.captures.get(_JOB_GROUP), context)
-        binds.append((None if key is None else _Bound(key=key), _ANY_PATH))
-    position = _position(end.captures.get(_JOB_KEY_FIELD), context)
+    if JOB_NAME in end.captures:
+        key = captured_key(end.captures.get(JOB_NAME), end.captures.get(JOB_GROUP), context)
+        binds.append((None if key is None else _Bound(key=key), ANY_PATH))
+    position = position_of(end.captures.get(JOB_KEY_FIELD), context)
     if position is not None:
         binds.extend(
             (None if key is None else _Bound(key=key), path)
-            for key, path in _built_keys(*position, context)
+            for key, path in built_keys(*position, context)
         )
     return binds
 
 
 def _refusal(
     consumer: Mapping[str, Any],
-    pairing: "_Pairing",
+    pairing: "Pairing",
     job: ChainEnd | None,
     job_path: Path,
     trigger: Path,
     for_job: list[tuple[_Bound | None, Path]] | None,
-    context: _Context,
-) -> _Refusal:
+    context: Context,
+) -> Refusal:
     """Whether Quartz refuses `consumer`, handed `job` and the trigger on `trigger`'s path,
     **from what the catalog states** (`Catalog.hand_off_effects`, spec 2026-11-02 rule 7,
     ruled by the user that day; measured in CP-55 rows 24-48), never from a model of our own.
@@ -335,7 +335,7 @@ def _refusal(
                 None if one is None else (built := _bound_of(one, context, path)).identity: (
                     None if one is None else built
                 )
-                for one, path in _built_jobs(read_at, to, context)
+                for one, path in built_jobs(read_at, to, context)
                 if trigger.joined(path) is not None
             }
             if len(binders) != 1 or None in binders:
@@ -352,7 +352,7 @@ def _refusal(
         return _UNDECIDED
     if same or own["refuses"] != "bound_elsewhere":
         return _ACCEPTED
-    return _Refusal(bound_to=bound)
+    return Refusal(bound_to=bound)
 
 
 def _same_job(one: _Bound, other: _Bound) -> bool | None:
@@ -365,7 +365,7 @@ def _same_job(one: _Bound, other: _Bound) -> bool | None:
         if (
             mine is not None
             and theirs is not None
-            and _site_key(mine) == _site_key(theirs)
+            and site_key(mine) == site_key(theirs)
             # The same EXECUTION of that `build()` (review 2, C2): the two paths agree on
             # every call they crossed, so neither reached it through another call of a helper.
             and one.path.joined(other.path) is not None
@@ -378,7 +378,7 @@ def _same_job(one: _Bound, other: _Bound) -> bool | None:
     return one.key == other.key
 
 
-def _bound_name(bound: _Bound, context: _Context) -> str:
+def bound_name(bound: _Bound, context: Context) -> str:
     """The job a refused call's trigger is already bound to, as the refusal names it: its
     class's simple name (the user's own example: "already bound to BJob"), where the walk
     reads one; else the job's key (`job DEFAULT.report`), as a `forJob(name)` gives it; else
@@ -388,10 +388,10 @@ def _bound_name(bound: _Bound, context: _Context) -> str:
         return "another job" if bound.key is None else f"job {bound.key}"
     if context.rules.class_arg < len(job.root["arguments"] or []):
         classes = {
-            _job_class(answers.get(_CLASS))[0]
+            job_class_of(answers.get(CLASS))[0]
             for answers in resolve_positions(
                 context.workspace,
-                {_CLASS: (job.root, context.rules.class_arg)},
+                {CLASS: (job.root, context.rules.class_arg)},
                 context.index,
                 # On the path that reached the bound job: a helper's class parameter is the
                 # class THAT call handed in.
