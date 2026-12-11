@@ -169,7 +169,7 @@ _ENDPOINTS_DRIVER = "sextant/application/resolve/endpoints.py"
 _EFFECTIVE_ANNOTATIONS = "sextant/application/resolve/effective_annotations.py"
 _EFFECTIVE_CALLS = "sextant/application/resolve/effective_calls.py"
 _CHAIN_TEXT = "sextant/application/resolve/shapes/chain_text.py"
-_SCHEDULED_CHAIN = "sextant/application/resolve/engines/scheduled_chain.py"
+_SCHEDULED_CHAIN = "sextant/application/resolve/engines/scheduled_chain/engine.py"
 _QUARTZ_CATALOG = "sextant/catalogs/quartz.yml"
 _VERTX_WEBCLIENT_CATALOG = "sextant/catalogs/vertx-webclient.yml"
 _VERTX_WEB_CATALOG = "sextant/catalogs/vertx-web.yml"
@@ -11785,7 +11785,7 @@ GUARDS: dict[str, Guard] = {
         "the document entirely, though the code schedules it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="            if not escaped:\n                continue\n            handlers:",
                 replace="            if True:  # guard disabled by scripts/guard_check.py\n"
                 "                continue\n            handlers:",
@@ -11800,7 +11800,7 @@ GUARDS: dict[str, Guard] = {
         "and the schedule disappears from the document though the code makes it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="        if producer.reason in _UNREAD_ENDS:\n            found.append((None, path))\n",
                 replace="        if producer.reason in _UNREAD_ENDS:  # guard disabled by "
                 "scripts/guard_check.py\n            pass\n",
@@ -11814,7 +11814,7 @@ GUARDS: dict[str, Guard] = {
         "row, and the schedule disappears from the document though the code makes it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="        if producer.reason in _UNREAD_ENDS:\n            keys.append((None, path))\n",
                 replace="        if producer.reason in _UNREAD_ENDS:  # guard disabled by "
                 "scripts/guard_check.py\n            pass\n",
@@ -11829,7 +11829,7 @@ GUARDS: dict[str, Guard] = {
         "document shows only the other path's cron as though it were the only one",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="    if chains:\n        found.extend(\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n"
                 "        found.extend(\n",
@@ -11886,7 +11886,7 @@ GUARDS: dict[str, Guard] = {
         "published as running on the trigger's schedule",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="    return _Refusal(bound_to=bound)\n",
                 replace="    return _ACCEPTED  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11899,7 +11899,7 @@ GUARDS: dict[str, Guard] = {
         "though Quartz's check accepts it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="    return one.key == other.key\n",
                 replace="    return False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11958,7 +11958,7 @@ GUARDS: dict[str, Guard] = {
         'though Quartz throws "Trigger does not reference given job!"',
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="    binds: list[tuple[_Bound | None, Path]] = []\n",
                 replace="    return None  # guard disabled by scripts/guard_check.py\n"
                 "    binds: list[tuple[_Bound | None, Path]] = []\n",
@@ -11972,7 +11972,7 @@ GUARDS: dict[str, Guard] = {
         "running, a refusal Quartz may well make guessed away",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="        if len(binds) != 1 or None in binds:\n            known = False\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
                 "            known = False\n",
@@ -12028,7 +12028,7 @@ GUARDS: dict[str, Guard] = {
         "it as a root, though C runs whenever `useB` is false",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="    return trigger.ran_before(\n",
                 replace="    return True or trigger.ran_before(  # guard disabled\n",
             ),
@@ -12066,7 +12066,7 @@ GUARDS: dict[str, Guard] = {
         why="a job whose trigger window passes the cap loses its row",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="_UNREAD_ENDS = (ESCAPES, CYCLE, NON_ENUMERABLE)\n",
                 replace="_UNREAD_ENDS = (ESCAPES, CYCLE)  # guard disabled\n",
             ),
@@ -12078,7 +12078,7 @@ GUARDS: dict[str, Guard] = {
         why="a trigger built in a helper with two branched calls publishes its row `resolved`",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="            if row.tied and not row.undecided and not end.inexact\n",
                 replace="            if row.tied and not row.undecided  # guard disabled\n",
             ),
@@ -12091,7 +12091,7 @@ GUARDS: dict[str, Guard] = {
         "second `scheduleJob` is published as running though its unique key differs",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="            and one.path.joined(other.path) is not None\n",
                 replace="            # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12104,7 +12104,7 @@ GUARDS: dict[str, Guard] = {
         "makes it a root, though Quartz stores nothing",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="        return replace(relevant[0], never_stored=True)\n",
                 replace="        return _ACCEPTED  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12117,7 +12117,7 @@ GUARDS: dict[str, Guard] = {
         "stored, and its job loses its root",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="        unsure = unsure or not paired\n",
                 replace="        # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12130,7 +12130,7 @@ GUARDS: dict[str, Guard] = {
         "loses its root",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="_UNREAD_ENDS = (ESCAPES, CYCLE, NON_ENUMERABLE)\n",
                 replace="_UNREAD_ENDS = (ESCAPES, NON_ENUMERABLE)  # guard disabled\n",
             ),
@@ -12157,7 +12157,7 @@ GUARDS: dict[str, Guard] = {
         "call as the binder and publishes CJob as running, though Quartz refuses both",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="    for frame in reversed(trigger.stated_by_frame()):\n",
                 replace="    for frame in trigger.stated_by_frame():  # guard disabled by "
                 "scripts/guard_check.py\n",
@@ -12170,7 +12170,7 @@ GUARDS: dict[str, Guard] = {
         why="a `forJob` job whose only storing call may be refused is published `resolved`",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/scheduled_chain.py",
+                path=_SCHEDULED_CHAIN,
                 find="                storing.append((_ANY_PATH, _UNDECIDED))\n",
                 replace="                unsure = True  # guard disabled by scripts/guard_check.py\n",
             ),
