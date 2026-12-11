@@ -6,22 +6,22 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.engines.annotation_driven.catalog_words import (
-    _FALLBACK_PREFIX_ATTR,
-    _FALLBACK_SCOPE_SEPARATOR,
-    _NAMESPACE_DEFAULTS,
-    _PATH_FALLBACKS,
-    _mapping_annotation,
-    _sibling_sources,
-    _type_media_sources,
-    _validate_naming,
+    FALLBACK_PREFIX_ATTR,
+    FALLBACK_SCOPE_SEPARATOR,
+    NAMESPACE_DEFAULTS,
+    PATH_FALLBACKS,
+    mapping_annotation,
+    sibling_sources,
+    type_media_sources,
+    validate_naming,
 )
-from sextant.application.resolve.engines.annotation_driven.corroboration import _corroboration
+from sextant.application.resolve.engines.annotation_driven.corroboration import corroboration
 from sextant.application.resolve.engines.annotation_driven.direction import (
-    _direction_flip,
-    _locally_implemented,
+    direction_flip,
+    locally_implemented,
 )
 from sextant.application.resolve.engines.annotation_driven.effective_uses import (
-    _synthetic_annotations,
+    synthetic_annotations,
 )
 from sextant.application.resolve.shapes import made_by
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
@@ -98,7 +98,7 @@ def _derives(catalog: Catalog) -> bool:
     """Whether this catalog derives rows at all — false for a corroboration-only
     catalog, which `stage` and `insert` both leave alone for the reason `stage`
     states."""
-    return _corroboration(catalog) is None or "mapping" in catalog.matches
+    return corroboration(catalog) is None or "mapping" in catalog.matches
 
 
 def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
@@ -114,7 +114,7 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
     `DuckDbWorkspace.derive` keeps for hand-built test rows, not one a
     production row may take."""
     mapping = catalog.matches["mapping"]
-    _validate_naming(catalog, mapping)
+    validate_naming(catalog, mapping)
     declared_on = _declared_on(catalog)
     type_annotation = catalog.matches.get("type_annotation")
     # A LIST or a scalar (§3.1), and optional — None where the catalog declares no
@@ -124,7 +124,7 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         if type_annotation is None
         else list(catalog_symbols(type_annotation, f"{catalog.source}: type_annotation"))
     )
-    flip = _direction_flip(workspace, catalog)
+    flip = direction_flip(workspace, catalog)
     prefix_annotation = mapping["prefix_annotation"]
     # Optional too (Retrofit, spring-jms): no class-level prefix shape.
     prefix_fqns = (
@@ -148,7 +148,7 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         if peer_annotation is None
         else list(catalog_symbols(peer_annotation, f"{catalog.source}: mapping.peer_annotation"))
     )
-    mapping_annotations = [_mapping_annotation(mapping, m) for m in mapping["annotations"]]
+    mapping_annotations = [mapping_annotation(mapping, m) for m in mapping["annotations"]]
     return {
         "protocol": catalog.protocol,
         "direction": catalog.direction,
@@ -168,7 +168,7 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # every other catalog binds an empty list and the fence's own
         # `$direction`/`$declared_on` test already evaluates false for it.
         "locally_implemented": (
-            _locally_implemented(workspace)
+            locally_implemented(workspace)
             if catalog.direction == "outbound" and declared_on == "interface"
             else []
         ),
@@ -194,20 +194,20 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # composed address is exactly what it was. The ordinal is attached HERE
         # rather than relied on in the query, because a list's order is not a
         # column and `min_by` needs one to be able to say "first present".
-        "path_from_siblings": _sibling_sources(catalog, mapping),
+        "path_from_siblings": sibling_sources(catalog, mapping),
         # Spec 2026-09-18 §3b word 1: the media siblings — `@Produces`/`@Consumes` on a
         # JAX-RS method sit beside a verb annotation that declares no attribute at
         # all (CP-18 row 1). Same closed shape and order rule as the path siblings;
         # read only where every `produces_from`/`consumes_from` alias is absent.
-        "produces_from_siblings": _sibling_sources(catalog, mapping, "produces_from_siblings"),
-        "consumes_from_siblings": _sibling_sources(catalog, mapping, "consumes_from_siblings"),
+        "produces_from_siblings": sibling_sources(catalog, mapping, "produces_from_siblings"),
+        "consumes_from_siblings": sibling_sources(catalog, mapping, "consumes_from_siblings"),
         # Spec 2026-09-18 §3b word 2: the class-level media DEFAULT — `@Produces`/
         # `@Consumes` on the resource TYPE, applied only where the method itself
         # (including its own siblings, above) declared none. A different word from
         # the two above it because the sibling being read sits on the TYPE rather
-        # than the method, and `_type_media_sources` keys it by `produces`/
+        # than the method, and `type_media_sources` keys it by `produces`/
         # `consumes` rather than by ordinal position in a single list.
-        "type_media_from_siblings": _type_media_sources(catalog, mapping),
+        "type_media_from_siblings": type_media_sources(catalog, mapping),
         "prefix_from": list(mapping["prefix_from"]),
         "peer_from": list(mapping.get("peer_from", [])),
         "method_from": mapping["method_from"],
@@ -237,7 +237,7 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # carries no mapping annotation to read a per-annotation word off — an
         # unannotated exposed member (`$members`). Empty where the catalog
         # declares no fallback at all, and empty for `construct_name`.
-        "path_fallback_prefixes": list(_PATH_FALLBACKS.get(str(mapping.get("path_fallback")), ())),
+        "path_fallback_prefixes": list(PATH_FALLBACKS.get(str(mapping.get("path_fallback")), ())),
         # Spec 2026-09-22 §2b: WHICH attribute of the declaring type's own
         # `type_annotation` use carries the prefix
         # `prefixed_capitalized_construct_name` composes. NULL for every
@@ -246,7 +246,7 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # composition is inert. `_validate_fallback_prefix_attr` above refuses
         # the word without the attribute and the attribute without the word, so
         # this is never NULL on a catalog whose fallback reads it.
-        "fallback_prefix_attr": mapping.get(_FALLBACK_PREFIX_ATTR),
+        "fallback_prefix_attr": mapping.get(FALLBACK_PREFIX_ATTR),
         # Spec 2026-09-22 §1d: the punctuation `declaring_type_scoped_name`
         # puts between the declaring type's simple name and the name that won.
         # NULL for every catalog that declares no such word, so the
@@ -254,7 +254,7 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # byte-identical. `_validate_fallback_scope_separator` refuses the word
         # without it and it without the word, so this is never NULL on a
         # catalog whose fallback composes with it.
-        "fallback_scope_separator": mapping.get(_FALLBACK_SCOPE_SEPARATOR),
+        "fallback_scope_separator": mapping.get(FALLBACK_SCOPE_SEPARATOR),
         "qualifier_from": list(mapping.get("qualifier_from", [])),
         "qualifier_separator": mapping.get("qualifier_separator"),
         # 2I design §2's two QName forms, both optional and both inert unless
@@ -266,10 +266,10 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # which for a spec that defines that default is a fact about the
         # framework rather than a guess.
         "qualifier_format": mapping.get("qualifier_format"),
-        # The declared word's TEMPLATE, not the word: see `_NAMESPACE_DEFAULTS`.
+        # The declared word's TEMPLATE, not the word: see `NAMESPACE_DEFAULTS`.
         # NULL where the catalog declares no default, which is what keeps the
         # derivation below inert for every catalog but the ones that ask.
-        "namespace_template": _NAMESPACE_DEFAULTS.get(str(mapping.get("namespace_default"))),
+        "namespace_template": NAMESPACE_DEFAULTS.get(str(mapping.get("namespace_default"))),
         # 2I design §2, word 3: the class-gate MEMBER rule. NULL where a
         # catalog declares none, which is every catalog whose framework
         # exposes only what an annotation marks.
@@ -324,12 +324,12 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # type transitively meta-annotated with one of them PLUS, for a
         # catalog that declares its own type-level gate, every mapping a
         # scanned interface/superclass method declares that an implementing
-        # method doesn't repeat (Task 7, spec §3 — see `_synthetic_annotations`
+        # method doesn't repeat (Task 7, spec §3 — see `synthetic_annotations`
         # for why the inheritance half is gated), computed once per catalog
         # (its own mapping fqns seed a different closure and a different
         # inheritance walk each time) and handed to the SQL as synthetic
         # `annotations` rows rather than as a second code path there.
-        "synthetic_annotations": _synthetic_annotations(
+        "synthetic_annotations": synthetic_annotations(
             workspace, catalog, mapping_annotations, prefix_fqns, type_annotation_fqns
         ),
     }
@@ -395,7 +395,7 @@ _DECLARED_ON = frozenset({"class", "interface"})
 
 def _declared_on(catalog: Catalog) -> str | None:
     """The construct kind this catalog's declarations sit on, checked against
-    the closed set — the `_validate_naming` discipline, at the one place the
+    the closed set — the `validate_naming` discipline, at the one place the
     value is still cheap to fix (NFR-5, `yaml_source.py`'s own reason for
     checking `protocol`/`direction` at the edge).
 

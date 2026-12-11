@@ -13,14 +13,14 @@ from sextant.application.resolve.effective_annotations import (
     type_hierarchy,
 )
 from sextant.application.resolve.engines.annotation_driven.catalog_words import (
-    _CONTAINER,
-    _mapping_annotation,
+    CONTAINER,
+    mapping_annotation,
 )
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor
 
 
-def _synthetic_annotations(
+def synthetic_annotations(
     workspace: Workspace,
     catalog: Catalog,
     mapping_annotations: list[dict[str, object]],
@@ -186,9 +186,9 @@ def _containers(catalog: Catalog) -> dict[str, str]:
     downstream compares a catalog spelling against a fact spelling.
     """
     return {
-        _catalog_symbol(entry[_CONTAINER]): _catalog_symbol(entry["fqn"])
+        _catalog_symbol(entry[CONTAINER]): _catalog_symbol(entry["fqn"])
         for entry in catalog.matches["mapping"]["annotations"]
-        if entry.get(_CONTAINER) is not None
+        if entry.get(CONTAINER) is not None
     }
 
 
@@ -300,10 +300,10 @@ def effective_annotation_uses(
     synthetic: list[dict[str, Any]] = []
     if mapping is not None:
         type_annotation = catalog.matches.get("type_annotation")
-        synthetic = _synthetic_annotations(
+        synthetic = synthetic_annotations(
             workspace,
             catalog,
-            [_mapping_annotation(mapping, m) for m in mapping["annotations"]],
+            [mapping_annotation(mapping, m) for m in mapping["annotations"]],
             None
             if mapping["prefix_annotation"] is None
             else list(

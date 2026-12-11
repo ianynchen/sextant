@@ -60,7 +60,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     `derive_endpoints`, so the table is complete when it is read.
     """
     unresolvable = _unresolvable_framework_questions(workspace, catalog)
-    declared = _corroboration(catalog)
+    declared = corroboration(catalog)
     if declared is None:
         return unresolvable
     flagged = {_catalog_symbol(fqn) for fqn in declared}
@@ -212,7 +212,7 @@ def _unresolvable_framework_questions(
     ]
 
 
-def _corroboration(catalog: Catalog) -> list[str] | None:
+def corroboration(catalog: Catalog) -> list[str] | None:
     """This catalog's declared corroboration annotations, or `None` where it
     declares none — which is every catalog but the one this block was added
     for. Refused rather than ignored when malformed, the

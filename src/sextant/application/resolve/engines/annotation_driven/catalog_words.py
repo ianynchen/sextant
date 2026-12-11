@@ -3,7 +3,7 @@
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.engines.annotation_driven.direction import _direction_rule
+from sextant.application.resolve.engines.annotation_driven.direction import direction_rule
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.domain.closed_sets import Direction
 
@@ -13,7 +13,7 @@ from sextant.domain.closed_sets import Direction
 # a typo is refused rather than read as "no fallback", which would silently
 # restore the empty path this form exists to remove.
 #
-# A MAPPING rather than a set since `OI-5`, and for `_NAMESPACE_DEFAULTS`'
+# A MAPPING rather than a set since `OI-5`, and for `NAMESPACE_DEFAULTS`'
 # reason: each word owes the derivation a rule as well as a name, and the rule
 # here is WHICH bean-accessor prefixes the word strips off the construct's own
 # name before publishing it. `construct_name` strips none, which is what it
@@ -106,9 +106,9 @@ from sextant.domain.closed_sets import Direction
 # naming a framework in code. `_validate_fallback_scope_separator` refuses the
 # word without it and it without the word.
 _SCOPED_FALLBACK = "declaring_type_scoped_name"
-_FALLBACK_SCOPE_SEPARATOR = "fallback_scope_separator"
+FALLBACK_SCOPE_SEPARATOR = "fallback_scope_separator"
 
-_PATH_FALLBACKS: dict[str, tuple[str, ...]] = {
+PATH_FALLBACKS: dict[str, tuple[str, ...]] = {
     "construct_name": (),
     "read_accessor_property": ("get", "is"),
     "write_accessor_property": ("set",),
@@ -130,10 +130,10 @@ _PATH_FALLBACKS: dict[str, tuple[str, ...]] = {
 # machinery inert (`prefix_from: []`, no `path_prefix`/`path_separator`) and
 # states the attribute here instead.
 _PREFIXED_FALLBACK = "prefixed_capitalized_construct_name"
-_FALLBACK_PREFIX_ATTR = "fallback_prefix_attr"
+FALLBACK_PREFIX_ATTR = "fallback_prefix_attr"
 
 
-def _mapping_annotation(mapping: dict[str, Any], entry: dict[str, Any]) -> dict[str, object]:
+def mapping_annotation(mapping: dict[str, Any], entry: dict[str, Any]) -> dict[str, object]:
     """One `mapping.annotations` entry as the STRUCT row the derivation binds.
 
     Every field but `fqn` answers "what differs about THIS annotation", which is
@@ -162,11 +162,11 @@ def _mapping_annotation(mapping: dict[str, Any], entry: dict[str, Any]) -> dict[
         # otherwise. Resolved here rather than coalesced in the query, so the
         # SQL reads one value and never has to know which level wrote it.
         "path_fallback": fallback,
-        # `.get`: a word outside `_PATH_FALLBACKS` is refused before any derivation
-        # (`_validate_naming`), but a registration catalog's `payload_type` reaches here
+        # `.get`: a word outside `PATH_FALLBACKS` is refused before any derivation
+        # (`validate_naming`), but a registration catalog's `payload_type` reaches here
         # through `effective_annotation_uses`, which reads the annotations and never the
         # name rule — it strips no prefix.
-        "path_fallback_prefixes": list(_PATH_FALLBACKS.get(fallback, ())) if fallback else [],
+        "path_fallback_prefixes": list(PATH_FALLBACKS.get(fallback, ())) if fallback else [],
     }
 
 
@@ -178,7 +178,7 @@ def _entry_fallback(mapping: dict[str, Any], entry: dict[str, Any]) -> str | Non
     return None if declared is None else str(declared)
 
 
-def _sibling_sources(
+def sibling_sources(
     catalog: Catalog,
     mapping: dict[str, Any],
     key: str = "path_from_siblings",
@@ -192,7 +192,7 @@ def _sibling_sources(
     sibling exactly the way its name does.
 
     `shown`, where given, names the mapping key printed in the refusal instead
-    of `key` — for `_type_media_sources` (Spec 2026-09-18 §3b word 2), which
+    of `key` — for `type_media_sources` (Spec 2026-09-18 §3b word 2), which
     reuses this function's shape check under a synthetic one-key mapping
     (`{"_": [...]}`) so it does not have to duplicate the check, and needs the
     refusal to name the real key (`type_media_from_siblings.produces`) rather
@@ -205,7 +205,7 @@ def _sibling_sources(
     carried as a column because a list's order is not one, and the query's
     "first present wins" is a `min_by` over it.
 
-    Refused rather than ignored when malformed, the `_validate_naming`
+    Refused rather than ignored when malformed, the `validate_naming`
     discipline: an unread entry is indistinguishable from a typo, and a typo
     here leaves the operation published under the name the framework does not
     serve it at — a wrong address, which is what this key exists to remove.
@@ -241,7 +241,7 @@ def _sibling_sources(
     ]
 
 
-def _type_media_sources(catalog: Catalog, mapping: dict[str, Any]) -> list[dict[str, object]]:
+def type_media_sources(catalog: Catalog, mapping: dict[str, Any]) -> list[dict[str, object]]:
     """`mapping.type_media_from_siblings` flattened to `{column, ordinal, annotation, arg}`
     rows — the class-level media default read off a TYPE-level sibling (spec 2026-09-18
     §3b word 2). Refused unless a mapping of `produces`/`consumes` to sibling lists."""
@@ -260,7 +260,7 @@ def _type_media_sources(catalog: Catalog, mapping: dict[str, Any]) -> list[dict[
     rows: list[dict[str, object]] = []
     for column in ("produces", "consumes"):
         if column in declared:
-            for source in _sibling_sources(
+            for source in sibling_sources(
                 catalog, {"_": declared[column]}, "_", shown=f"type_media_from_siblings.{column}"
             ):
                 rows.append({"column": column, **source})
@@ -284,14 +284,14 @@ _SIBLING_KEYS = frozenset({"annotation", "arg"})
 # that is NOT `@Repeatable`, whose post-processor registers the union of the
 # direct use and every member. The class file is the same shape either way, so
 # this reads them the same way and asks whose it is nowhere.
-_CONTAINER = "container"
+CONTAINER = "container"
 
 # How a scope composes with the name it qualifies, where a single separator
 # cannot say it (2I design §2, word 1). Today's one word is 'qname': the
 # XML-namespace notation `{scope}name`, one bracketed token whose closing
 # brace has no separator equivalent at all — which is exactly why it is a
 # format word and not a two-character `qualifier_separator`, a value
-# `_validate_naming` refuses outright because the seam dedupe trims a SET of
+# `validate_naming` refuses outright because the seam dedupe trims a SET of
 # characters. Absent means the separator composition, which is what every
 # catalog written before this word already gets.
 _QUALIFIER_FORMATS = frozenset({"qname"})
@@ -305,7 +305,7 @@ _QUALIFIER_FORMATS = frozenset({"qname"})
 # independent `PackageUtils#getNamespace`, which agree character for
 # character, trailing slash included).
 #
-# A closed vocabulary rather than a boolean for `_PATH_FALLBACKS`'s reason,
+# A closed vocabulary rather than a boolean for `PATH_FALLBACKS`'s reason,
 # and the stakes are higher here: a typo read as "no default" still derives
 # every row, just without the namespace the framework gives them — a wrong
 # address that looks like a right one, at `resolved`/`compiler` where nothing
@@ -319,7 +319,7 @@ _QUALIFIER_FORMATS = frozenset({"qname"})
 # so the SQL composes the package half and this layer supplies the wrapper it
 # goes in. The `%s` is DuckDB's `printf` placeholder, filled with the reversed
 # dot-joined package.
-_NAMESPACE_DEFAULTS = {"reversed_package": "http://%s/"}
+NAMESPACE_DEFAULTS = {"reversed_package": "http://%s/"}
 
 # What a CLASS GATE exposes on its own, with no member-level annotation
 # anywhere (2I design §2, word 3). Today's one word is 'public_methods': the
@@ -327,7 +327,7 @@ _NAMESPACE_DEFAULTS = {"reversed_package": "http://%s/"}
 # rule overrides the member rule for the member it names — one row per member,
 # never two.
 #
-# A closed vocabulary for `_PATH_FALLBACKS`'s reason, and an especially sharp
+# A closed vocabulary for `PATH_FALLBACKS`'s reason, and an especially sharp
 # one here: this is the only word in the mapping vocabulary that derives rows
 # for declarations carrying NO annotation at all, so a word read as something
 # it is not mints endpoints out of ordinary methods.
@@ -370,7 +370,7 @@ _MEMBER_RULES = frozenset({"public_methods", "declared_type_methods"})
 # declaring no word keeps the mapping-only own-check and Spring's
 # per-annotation merge, exactly as before the word existed.
 #
-# A closed vocabulary for `_PATH_FALLBACKS`'s reason: a typo read as "no
+# A closed vocabulary for `PATH_FALLBACKS`'s reason: a typo read as "no
 # rule" silently restores the wrong address (an inherited `@GET` with no
 # `@Path` beside it) the word exists to remove.
 _INHERIT_SIBLINGS = frozenset({"all_or_nothing"})
@@ -391,7 +391,7 @@ _INHERIT_UNOVERRIDDEN = frozenset({True, False})
 _UNLESS_KEYS = frozenset({"attribute", "equals"})
 
 
-def _validate_naming(catalog: Catalog, mapping: dict[str, Any]) -> None:
+def validate_naming(catalog: Catalog, mapping: dict[str, Any]) -> None:
     """Refuses a mapping block whose naming vocabulary cannot be honoured.
 
     Every check here catches a file that would otherwise derive a quietly
@@ -450,12 +450,12 @@ def _validate_naming(catalog: Catalog, mapping: dict[str, Any]) -> None:
                 f"an address the framework does not serve"
             )
     fallback = mapping.get("path_fallback")
-    if fallback is not None and fallback not in _PATH_FALLBACKS:
+    if fallback is not None and fallback not in PATH_FALLBACKS:
         # An unrecognised word would fall through to the empty default,
         # silently restoring the empty path the form exists to remove.
         raise CatalogError(
             f"loading catalog {catalog.source}: `mapping.path_fallback: {fallback}` is not one "
-            f"of {', '.join(sorted(_PATH_FALLBACKS))} (2H design §1)"
+            f"of {', '.join(sorted(PATH_FALLBACKS))} (2H design §1)"
         )
     members = mapping.get("members")
     if members is not None:
@@ -511,7 +511,7 @@ def _validate_naming(catalog: Catalog, mapping: dict[str, Any]) -> None:
     # closed-set check above says what is actually wrong, so it runs first.
     _validate_fallback_prefix_attr(catalog, mapping)
     _validate_fallback_scope_separator(catalog, mapping)
-    _sibling_sources(catalog, mapping)
+    sibling_sources(catalog, mapping)
     inherit_siblings = mapping.get("inherit_siblings")
     if inherit_siblings is not None and inherit_siblings not in _INHERIT_SIBLINGS:
         # An unrecognised word read as "no rule" keeps the mapping-only walk,
@@ -541,10 +541,10 @@ def _validate_naming(catalog: Catalog, mapping: dict[str, Any]) -> None:
             f"not one of {', '.join(sorted(_QUALIFIER_FORMATS))} (2I design §2)"
         )
     namespace_default = mapping.get("namespace_default")
-    if namespace_default is not None and namespace_default not in _NAMESPACE_DEFAULTS:
+    if namespace_default is not None and namespace_default not in NAMESPACE_DEFAULTS:
         raise CatalogError(
             f"loading catalog {catalog.source}: `mapping.namespace_default: {namespace_default}` "
-            f"is not one of {', '.join(sorted(_NAMESPACE_DEFAULTS))} (2I design §2)"
+            f"is not one of {', '.join(sorted(NAMESPACE_DEFAULTS))} (2I design §2)"
         )
     if qualifier_format is not None and mapping.get("qualifier_separator") is not None:
         # Two composition rules for one seam is one too many: which of them
@@ -630,7 +630,7 @@ def metadata_from(catalog: Catalog) -> list[dict[str, Any]]:
     engine's — a `metadata_from` entry names an ANNOTATION and one of its
     attributes, which is the same vocabulary `mapping.annotations` is written
     in — and because the one check that needs the catalog's direction rule
-    (`_direction_rule`) lives in this module.
+    (`direction_rule`) lives in this module.
     """
     declared = catalog.matches.get("metadata_from")
     if declared is None:
@@ -683,7 +683,7 @@ def _validate_metadata_from(catalog: Catalog, where: str) -> None:
             f"`absent_value` would be written against every endpoint as though the default "
             f"had been measured there"
         )
-    rule = _direction_rule(catalog)
+    rule = direction_rule(catalog)
     reachable = {catalog.direction} | ({rule[0]} if rule is not None else set())
     if Direction.INBOUND.value in reachable:
         return
@@ -780,7 +780,7 @@ def _validate_entry_fallback(catalog: Catalog, entry: dict[str, Any]) -> None:
     """Refuses an annotation entry whose own fallback word is not one this
     engine knows (`OI-5`).
 
-    The catalog-level word is checked in `_validate_naming` above and this is
+    The catalog-level word is checked in `validate_naming` above and this is
     the same check one level down, for the same reason and with higher stakes:
     an unrecognised word read as "no fallback" restores the empty path the form
     exists to remove, and one read as a fallback it does not mean publishes the
@@ -789,10 +789,10 @@ def _validate_entry_fallback(catalog: Catalog, entry: dict[str, Any]) -> None:
     file.
     """
     declared = entry.get("path_fallback")
-    if declared is not None and declared not in _PATH_FALLBACKS:
+    if declared is not None and declared not in PATH_FALLBACKS:
         raise CatalogError(
             f"loading catalog {catalog.source}: `path_fallback: {declared}` on "
-            f"`{entry.get('fqn')}` is not one of {', '.join(sorted(_PATH_FALLBACKS))} (`OI-5`)"
+            f"`{entry.get('fqn')}` is not one of {', '.join(sorted(PATH_FALLBACKS))} (`OI-5`)"
         )
 
 
@@ -820,7 +820,7 @@ def _validate_fallback_prefix_attr(catalog: Catalog, mapping: dict[str, Any]) ->
     declared |= {
         entry.get("path_fallback") for entry in mapping["annotations"] if isinstance(entry, dict)
     }
-    attribute = mapping.get(_FALLBACK_PREFIX_ATTR)
+    attribute = mapping.get(FALLBACK_PREFIX_ATTR)
     if _PREFIXED_FALLBACK in declared:
         # A non-string scalar or an empty name is refused rather than read as
         # absent, the `path_prefix` precedent: `str()` of a YAML int is an
@@ -829,7 +829,7 @@ def _validate_fallback_prefix_attr(catalog: Catalog, mapping: dict[str, Any]) ->
         if not isinstance(attribute, str) or attribute == "":
             raise CatalogError(
                 f"loading catalog {catalog.source}: `path_fallback: {_PREFIXED_FALLBACK}` is "
-                f"declared with no `mapping.{_FALLBACK_PREFIX_ATTR}` naming a non-empty "
+                f"declared with no `mapping.{FALLBACK_PREFIX_ATTR}` naming a non-empty "
                 f"attribute — got {attribute!r}. The word composes the declaring type's own "
                 f"prefix, and with nothing to read it from every row would carry the bare "
                 f"member name the framework does not serve (spec 2026-09-22 §2b)"
@@ -846,14 +846,14 @@ def _validate_fallback_prefix_attr(catalog: Catalog, mapping: dict[str, Any]) ->
         if catalog.matches.get("type_annotation") is None:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `path_fallback: {_PREFIXED_FALLBACK}` is "
-                f"declared with no `type_annotation` — `mapping.{_FALLBACK_PREFIX_ATTR}: "
+                f"declared with no `type_annotation` — `mapping.{FALLBACK_PREFIX_ATTR}: "
                 f"{attribute}` is read off the declaring type's own `type_annotation` use, so "
                 f"with no such gate every row would compose the bare member name without the "
                 f"prefix in front of it (spec 2026-09-22 §2b)"
             )
     elif attribute is not None:
         raise CatalogError(
-            f"loading catalog {catalog.source}: `mapping.{_FALLBACK_PREFIX_ATTR}: {attribute}` is "
+            f"loading catalog {catalog.source}: `mapping.{FALLBACK_PREFIX_ATTR}: {attribute}` is "
             f"declared with no `path_fallback: {_PREFIXED_FALLBACK}` to read it — no other word "
             f"composes a prefix, so the attribute names a rule nothing runs "
             f"(spec 2026-09-22 §2b)"
@@ -888,7 +888,7 @@ def _validate_fallback_scope_separator(catalog: Catalog, mapping: dict[str, Any]
     declared |= {
         entry.get("path_fallback") for entry in mapping["annotations"] if isinstance(entry, dict)
     }
-    separator = mapping.get(_FALLBACK_SCOPE_SEPARATOR)
+    separator = mapping.get(FALLBACK_SCOPE_SEPARATOR)
     if _SCOPED_FALLBACK in declared:
         # A non-string scalar and an empty string are refused rather than read
         # as absent, `_validate_fallback_prefix_attr`'s own reading: an empty
@@ -896,14 +896,14 @@ def _validate_fallback_scope_separator(catalog: Catalog, mapping: dict[str, Any]
         if not isinstance(separator, str) or separator == "":
             raise CatalogError(
                 f"loading catalog {catalog.source}: `path_fallback: {_SCOPED_FALLBACK}` is "
-                f"declared with no `mapping.{_FALLBACK_SCOPE_SEPARATOR}` naming a non-empty "
+                f"declared with no `mapping.{FALLBACK_SCOPE_SEPARATOR}` naming a non-empty "
                 f"separator — got {separator!r}. The word joins the declaring type's simple "
                 f"name to the declared name, and with nothing between them every row would "
                 f"carry one token that is neither half (spec 2026-09-22 §1d)"
             )
     elif separator is not None:
         raise CatalogError(
-            f"loading catalog {catalog.source}: `mapping.{_FALLBACK_SCOPE_SEPARATOR}: "
+            f"loading catalog {catalog.source}: `mapping.{FALLBACK_SCOPE_SEPARATOR}: "
             f"{separator!r}` is declared with no `path_fallback: {_SCOPED_FALLBACK}` to read "
             f"it — no other word composes a scope, so the separator names a rule nothing runs "
             f"(spec 2026-09-22 §1d)"
@@ -918,12 +918,12 @@ def _validate_container(catalog: Catalog, entry: dict[str, Any]) -> None:
     NOTHING, beside a single-use neighbour that derives normally — and an
     absence is the harder of the two failures to notice, because there is no
     wrong row to see. So it is refused rather than ignored, the
-    `_validate_naming` discipline.
+    `validate_naming` discipline.
     """
-    declared = entry.get(_CONTAINER)
+    declared = entry.get(CONTAINER)
     if declared is not None and not (isinstance(declared, str) and declared):
         raise CatalogError(
-            f"loading catalog {catalog.source}: `{_CONTAINER}: {declared!r}` on "
+            f"loading catalog {catalog.source}: `{CONTAINER}: {declared!r}` on "
             f"`{entry.get('fqn')}` is not a non-empty annotation fqn — it names the container "
             f"annotation whose `value` array holds uses of that annotation (`OI-36`)"
         )

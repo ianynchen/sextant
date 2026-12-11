@@ -21,7 +21,7 @@ from sextant.domain.symbols import bare_descriptor, member_name
 _IMPLEMENTS_NOTHING = frozenset({str(ConstructKind.INTERFACE), str(ConstructKind.ANNOTATION)})
 
 
-def _locally_implemented(workspace: Workspace) -> list[str]:
+def locally_implemented(workspace: Workspace) -> list[str]:
     """Every interface this module's own classes implement (D00 §5a's
     `implemented_interfaces`, closed over each one's superinterfaces), as BARE descriptors.
     Only a class counts: an interface extending another implements nothing, and a Retrofit
@@ -114,7 +114,7 @@ class _DirectionFlip:
     `owners` are BARE type descriptors, and each `handlers` entry pairs a bare
     DECLARATION descriptor with the module-prefixed symbol that handles it —
     the `{declaration, handler}` STRUCT shape the SQL unnests. The same strip
-    `_locally_implemented` makes, for the same reason: an interface's own
+    `locally_implemented` makes, for the same reason: an interface's own
     symbols and the `implemented_interfaces` entries naming it are prefixed by
     whichever module's scan wrote them, and only the descriptor is ever
     compared (D00 §5a).
@@ -126,14 +126,14 @@ class _DirectionFlip:
     canonical_path: bool
 
 
-def _direction_flip(workspace: Workspace, catalog: Catalog) -> _DirectionFlip:
+def direction_flip(workspace: Workspace, catalog: Catalog) -> _DirectionFlip:
     """This catalog's `resolves.direction` rule, evaluated against the facts.
 
     Returns the inert flip for a catalog that declares none, which is every
     catalog but one — and the workspace is not queried at all in that case, so
     the pass costs nothing where nothing asked for it.
     """
-    rule = _direction_rule(catalog)
+    rule = direction_rule(catalog)
     if rule is None:
         return _DirectionFlip(None, [], [], False)
     resolved, annotations = rule
@@ -141,7 +141,7 @@ def _direction_flip(workspace: Workspace, catalog: Catalog) -> _DirectionFlip:
     return _DirectionFlip(resolved, owners, handlers, serves_urls(catalog.protocol, resolved))
 
 
-def _direction_rule(catalog: Catalog) -> tuple[str, list[str]] | None:
+def direction_rule(catalog: Catalog) -> tuple[str, list[str]] | None:
     """The declared `(then, condition annotations)` pair, or `None` where this
     catalog declares no direction resolution.
 
