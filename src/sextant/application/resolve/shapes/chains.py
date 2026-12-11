@@ -180,7 +180,7 @@ _POISONED = MappingProxyType({"kind": "unresolved", "reason": "poisoned"})
 
 # Two more reserved keys inside `captures`, the `_COLLECTED` precedent: a root's
 # own `direction:` override and its `compose:` declaration ride with the chain
-# they start, because `_derive` reads them where it reads the captures and the
+# they start, because `derive` reads them where it reads the captures and the
 # walk already copies `captures` per branch.
 _DIRECTION = "\x00direction"
 _COMPOSE = "\x00compose"
@@ -191,7 +191,7 @@ _COMPOSE = "\x00compose"
 # exactly when a link step of ANY readability preceded the handler, holding
 # that link's value as it stood then — which is what makes that handler a
 # READER of the linked channel rather than the wire's (or the source's) own
-# consumer (`_derive`'s `read_by` edge). The VALUE, not a flag, and never
+# consumer (`derive`'s `read_by` edge). The VALUE, not a flag, and never
 # reset by a later link (residual fix, 2026-09-21): a link after the handler
 # overwrites `channel_link` but not what the handler read, so
 # `.channel("b").handle(h).channel("c")` keeps `b` here while `channel_link`
@@ -208,7 +208,7 @@ NARROWED_BY = "\x00narrowed_by"
 # (`HandlerClass`) rides with the chain under this key.
 HANDLER_THROUGH = "\x00handler_through"
 # A root whose `url` capture names a class, not a text (`class_path`, approved 2026-11-30):
-# `(template, case)`, the path the class stands for, read by the engine (`fluent._class_path`).
+# `(template, case)`, the path the class stands for, read by the engine (`fluent.urls.class_paths`).
 CLASS_PATH = "\x00class_path"
 _READS_LINK = "\x00reads_link"
 # The handler a `channel_link` was captured AFTER (fix round 1, finding 3) —
@@ -279,7 +279,7 @@ VERBS_TO_READ = "\x00verbs_to_read"
 @dataclass(frozen=True)
 class ChainEnd:
     """One executable chain's end, as the walk leaves it: the chain a consumer turns into
-    rows (`engines/fluent/fan_out.py`'s `_derive`)."""
+    rows (`engines/fluent/fan_out.py`'s `derive`)."""
 
     caller: str  # the method symbol the chain is in
     root: Mapping[str, Any]  # the root call site
@@ -2320,7 +2320,7 @@ def _validate_captures(
     time, where the site is known.
 
     `url`/`channel` exclusivity is NOT checked here, per entry — that is
-    `_validate_url_channel_exclusivity`'s own job, over the UNION of every
+    `validate_url_channel_exclusivity`'s own job, over the UNION of every
     root's and every step's own captures (fix round 1: a per-entry-only
     check let `channel` on one step and `url` on a DIFFERENT step load with
     no error at all, silently discarding the url capture at derive time —
@@ -2630,14 +2630,14 @@ def _literal_of(field: str, end: dict[str, Any], context: _ChainContext) -> Any:
     THAT BEAN'S OWN METHOD (fix round 1, finding 1) and handed back as a
     literal-shaped argument carrying no value id: value ids are per method
     (D00 §5), so a `source` the container's chain captured must never reach
-    the adapter's `_derive`, where the field ladder's getter join and the
+    the adapter's `derive`, where the field ladder's getter join and the
     `channel_via` ladder would search the ADAPTER method's sites for it — a
     same-numbered value there is unrelated, and reading it fabricates.
 
-    So the read `_derive` would do runs here, against the collecting
+    So the read `derive` would do runs here, against the collecting
     context's own facts: the field ladder (`_address_read`), then for a
     destination the array read and the end's own `channel_via` ladder,
-    exactly as `_derive` orders them. The answer is a `string`, an `array`
+    exactly as `derive` orders them. The answer is a `string`, an `array`
     whose elements are strings (an unreadable element stays an `unresolved`
     element, so the adapter's read degrades as `channels_of` always has), a
     catalog poison as itself, or `unresolved`."""
@@ -3166,7 +3166,7 @@ def _handed_before_use(
     hand-off into code we do not have (`escapes`, `cycle`), or into a body that does anything to
     it. Read per consumer (re-review, minor): a hand-off after the first execute leaves that
     execute's request as built, and the one row of one identity keeps the most exact reading
-    (`fluent.context._Kept`), so only a hand-off before the first consumer makes the row `partial`.
+    (`fluent.context.Kept`), so only a hand-off before the first consumer makes the row `partial`.
     A call the catalog itself reads (`_declared_use`: a step, a consumer) is read by its words,
     not here."""
     if context.hand_offs is None:

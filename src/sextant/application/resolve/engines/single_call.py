@@ -1188,7 +1188,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                         # An unread value is `unresolved` and not a missing entry: *this call
                         # sends a `petId` parameter whose value we could not read* is a
                         # different statement from *it sends none*, which is the distinction
-                        # the trust columns exist for (`fluent.side_rows._metadata_row`).
+                        # the trust columns exist for (`fluent.side_rows.metadata_row`).
                         "resolution": str(
                             Resolution.UNRESOLVED if value is None else Resolution.RESOLVED
                         ),

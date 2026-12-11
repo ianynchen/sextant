@@ -1499,7 +1499,7 @@ def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Re
 def _on_an_unnamed_parameter(producer: dict[str, Any], name: str) -> bool:
     """Whether `producer` is the read `name` made, with no argument, on a parameter of the
     body whose class the facts do not name (`def view(request): request.GET`): the rule a
-    `kind: method` read has (`fluent/request_flow.py::_request_flow`). Only a language whose
+    `kind: method` read has (`fluent/request_flow.py::request_flow_of`). Only a language whose
     parameters may carry no type writes such a call; a JVM call always names its owner."""
     return (
         producer["owner"] is None

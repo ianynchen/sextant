@@ -1088,7 +1088,7 @@ def test_require_post_written_on_a_wrappers_inner_function_narrows(tmp_path: Pat
 def test_require_post_on_one_branch_of_a_project_decorator_is_partial(tmp_path: Path, libraries):
     """One path of the handler value passes `require_POST`, the other does not: the view may
     serve POST alone or every method. The rows of the paths, each no surer than `partial` (the
-    rule `_class_view` applies to a handler value with a path that names no class): here the
+    rule `class_view` applies to a handler value with a path that names no class): here the
     any-method row, which holds POST."""
     rows = _view(
         tmp_path,

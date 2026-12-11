@@ -2982,7 +2982,7 @@ GUARDS: dict[str, Guard] = {
         what="a `collects` entry's `name` may be a literal name the framework fixes (`name: "
         "Host`), read as that string, beside an `argN` position (Vert.x plan, Task 8 fix "
         "round 1)",
-        why="without it `virtualHost(h)`'s entry has no name, and `_metadata_row` masks a "
+        why="without it `virtualHost(h)`'s entry has no name, and `metadata_row` masks a "
         "value whose name is unread: the host is published as `«redacted»`",
         edits=(
             Edit(

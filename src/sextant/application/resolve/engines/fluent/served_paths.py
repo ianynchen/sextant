@@ -88,8 +88,8 @@ def served_path(
     """The path one row publishes, its query string and its word, under the row's prefix and
     the catalog's own; None where the framework refuses the joined path, the refusal filed."""
     # **The query string is not part of the address** (`OI-151`), and it comes off HERE —
-    # after the canonicaliser and before the dedup key below, which is built from the
-    # path and must be built from the one the row publishes. `single_call` makes the same
+    # after the canonicaliser and before the dedup key (`identities.kept_row`), which is built
+    # from the path and must be built from the one the row publishes. `single_call` makes the same
     # call at the same point in its own loop; one function answers for both, which is
     # `OI-144`'s lesson about two engines and one piece of evidence.
     # A pattern's `?` is a quantifier, not a query string: it keeps every character.

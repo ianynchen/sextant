@@ -200,7 +200,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     # is already in the table, not against duplicates arriving in the same
     # `$rows` batch.
     seen: dict[tuple[str, str, str, str, str | None, str | None, str | None], Kept] = {}
-    # The rows `seen` does not hold, by the call each came from (`derive_captured`): the
+    # The rows `seen` does not hold, by the call each came from (`identities.kept_row`): the
     # paths of one chain are one row.
     exact: dict[tuple[Any, ...], Kept] = {}
     # F5 §6.2 (W29). Accumulated across every caller and inserted once, the `rows`

@@ -342,8 +342,8 @@ def _derive_row(
     if merged:
         return
     metadata: list[dict[str, Any]] = [] if parts.ranked else context.metadata
-    # Below the dedup `continue` on purpose: a row the key already saw writes no second
-    # copy of its own metadata either.
+    # After the dedup (`identities.kept_row`'s `return`) on purpose: a row the key already saw
+    # writes no second copy of its own metadata either.
     metadata.extend(parts.entries)
     if not _write_edges(
         context, direction, columns, last_handler, read, source, path, parts.resolution

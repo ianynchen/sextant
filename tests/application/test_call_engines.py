@@ -6371,7 +6371,7 @@ def test_a_verb_held_in_an_enum_constant_derives_the_call_without_the_verb(tmp_p
 # `when` guard's string-literal comparison against a real `setHeader(String,
 # Object)` chain is sound. The invented catalog below stays HTTP-shaped (an
 # extra `setHeader` step folded into the WebClient chain) rather than
-# reaching for the real Kafka shape — `fluent`'s own `_derive` still requires
+# reaching for the real Kafka shape — `fluent`'s own `derive` still requires
 # a root-seeded `http_method` today, and shipping the real
 # `spring-kafka-message.yml` catalog is a later task's job, not this one's.
 
@@ -6585,7 +6585,7 @@ _GUARDED_CHANNEL_MATCHES = {
             "channel_via": [{"owner": "com.acme.msg.TopicName", "method": "of", "arg": 0}],
         },
         # Rewrites `channel` alone, so a ladder poisoned by the step above
-        # is never overwritten and survives all the way into `_derive`.
+        # is never overwritten and survives all the way into `derive`.
         {"method": "setDestination", "captures": {"channel": "arg0"}},
     ],
     "terminal": ["retrieve"],
@@ -7230,7 +7230,7 @@ def test_a_request_with_two_branched_calls_keeps_its_row_partial(tmp_path: Path)
 @pytest.mark.pins("fluent.an-INEXACT-chain-end-is-at-most-partial")
 def test_a_request_whose_branched_calls_agree_is_still_partial(tmp_path: Path):
     """Two branched `queueUrl` calls that both set the queue the root set: every path gives one
-    and the same row, so no difference between rows marks it (`fluent.context._Kept`); only the walk
+    and the same row, so no difference between rows marks it (`fluent.context.Kept`); only the walk
     back's inexact end does. Two calls on branches set a published part, so the row is
     `partial` (ruled 2026-11-03), never `resolved` (review 3 re-review 2: the two-`messageBody`
     test above no longer tells this rule from the rows-of-one-identity rule)."""
@@ -9910,7 +9910,7 @@ def test_a_url_and_a_channel_capture_on_the_same_entry_is_refused_at_run_start(
 ):
     """The plain case (fix round 1, closing MINOR-6's untested per-entry
     refusal): one root declaring both `url` and `channel` is refused —
-    `_derive` only ever reads one of the two."""
+    `derive` only ever reads one of the two."""
     matches = {
         "roots": [
             {
@@ -9940,7 +9940,7 @@ def test_a_url_on_one_step_and_a_channel_on_a_different_step_is_refused_at_run_s
     """The mutation-proven case (fix round 1, MAJOR): `url` declared on ONE
     step and `channel` declared on a DIFFERENT step, in the same chain,
     used to load with no error at all — a per-entry-only check never saw
-    the two together, and `_derive` silently discarded whichever one folded
+    the two together, and `derive` silently discarded whichever one folded
     in first (a real okhttp-shaped probe: resolved became unresolved with
     no diagnostic). Refused now: the check runs over the UNION of every
     root's and every step's own captures, not one entry at a time."""
@@ -10476,7 +10476,7 @@ def test_a_base_capture_and_a_channel_capture_together_are_refused_at_run_start(
 ):
     """`base` is half of an address, so it collides with `channel` for the
     same reason `url` does — the two are different readings of one identity
-    position, and `_derive` only ever reads one of them. Refused by name at
+    position, and `derive` only ever reads one of them. Refused by name at
     load rather than silently discarding the base."""
     matches = {
         "roots": [{"owner": "com.acme.http.WebClient", "method": "get", "captures": {}}],

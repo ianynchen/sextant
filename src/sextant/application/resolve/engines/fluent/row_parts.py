@@ -132,7 +132,7 @@ def row_parts(
         resolution = str(Resolution.PARTIAL)
     # An inbound row of a catalog declaring `passes_on` is held back (`settle`): which of
     # the routes on its verb and path answers is decided once every chain is read, and the
-    # dedup key below is applied there, among the routes that answer.
+    # dedup key (`identities.kept_row`) is applied there, among the routes that answer.
     ranked = (
         context.candidates is not None
         and direction == "inbound"

@@ -73,7 +73,7 @@ class DeriveContext:
     field_sources: FieldFacts | None
     rows: list[dict[str, Any]]
     seen: dict[tuple[str, str, str, str, str | None, str | None, str | None], "Kept"]
-    # The rows of no identity `seen` holds, by the call each came from (`derive_captured`).
+    # The rows of no identity `seen` holds, by the call each came from (`identities.kept_row`).
     exact: dict[tuple[Any, ...], "Kept"]
     # F5 §6.2 (W29). One entry per metadata item the chains carried — a header, a query
     # parameter — already redacted. Separate from `rows` because it is per ENTRY and a

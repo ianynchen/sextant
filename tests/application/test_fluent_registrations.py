@@ -3793,7 +3793,7 @@ def test_a_void_call_that_sets_nothing_on_a_branch_is_no_split(tmp_path: Path):
 
 
 class _NoFields:
-    """The context `_composed_address` reads a literal base through: no field facts."""
+    """The context `composed_address` reads a literal base through: no field facts."""
 
     field_sources = None
     facts = None
