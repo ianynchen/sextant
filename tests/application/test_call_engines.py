@@ -17,6 +17,7 @@ from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.engines.single_call import catalog_words as sc_catalog_words
 from sextant.application.resolve.engines.single_call import engine as sc_engine
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
@@ -11281,7 +11282,7 @@ def test_the_declared_format_is_what_composes_the_identity(
     UNRESOLVED rather than silently composed as a QName. A hardcoded
     composition would have published `{ns}name` for a format nobody
     implemented."""
-    monkeypatch.setattr(sc_engine, "_IDENTITY_FORMATS", frozenset({"qname", "curie"}))
+    monkeypatch.setattr(sc_catalog_words, "_IDENTITY_FORMATS", frozenset({"qname", "curie"}))
     caller = _MODULE + SOAPISH_CLIENT + "place(sig_a)."
     matches = {
         "owner": "com.acme.soapish.Template",

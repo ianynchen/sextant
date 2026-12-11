@@ -24,7 +24,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/shapes/chains.py::chain_ends": 172,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java::ClassScanner.Visitor.visitMethod": 160,
     "src/sextant/ingress/extract/python/statements.py::Statements._statement": 158,
-    "src/sextant/application/resolve/engines/single_call/engine.py::_validate_methods": 157,
+    "src/sextant/application/resolve/engines/single_call/catalog_words.py::_validate_methods": 157,
     "src/sextant/application/resolve/bean_conditions.py::_routes": 146,
     "src/sextant/ingress/extract/python/callees.py::Callees.callee": 130,
     "src/sextant/api.py::system_analyze": 128,

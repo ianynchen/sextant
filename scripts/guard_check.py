@@ -5014,7 +5014,7 @@ GUARDS: dict[str, Guard] = {
         "PAYLOAD as an AMQP destination, a JMS destination and a SOAP service address",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/catalog_words.py",
                 find="    if any(_DESCRIPTOR in row for row in candidates):",
                 replace="    if False:  # guard disabled by scripts/guard_check.py",
             ),
@@ -10133,7 +10133,7 @@ GUARDS: dict[str, Guard] = {
         "with a KeyError, naming no file",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/catalog_words.py",
                 find='    if "setters" in declared:\n        raise CatalogError(\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n"
                 "        raise CatalogError(\n",
@@ -10631,7 +10631,7 @@ GUARDS: dict[str, Guard] = {
         "base — the base's service published for a call Ktor sends elsewhere",
         edits=(
             Edit(
-                path=_SINGLE_CALL,
+                path="sextant/application/resolve/engines/single_call/catalog_words.py",
                 find="    for row in rows:\n"
                 "        where = f\"loading catalog {catalog.source}: `{row['name']}`\"\n",
                 replace="    for row in []:  # guard disabled by scripts/guard_check.py\n"

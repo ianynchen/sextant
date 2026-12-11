@@ -24,7 +24,7 @@ HARD: dict[str, int] = {
     "src/sextant/application/resolve/shapes/mounts.py": 1459,
     "src/sextant/api.py": 1294,
     "src/sextant/application/resolve/engines/scheduled_chain.py": 1267,
-    "src/sextant/application/resolve/engines/single_call/engine.py": 1201,
+    "src/sextant/application/resolve/engines/single_call/engine.py": 884,
     "src/sextant/application/resolve/bean_conditions.py": 1141,
     "src/sextant/application/resolve/request_requirements.py": 1110,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
