@@ -19,7 +19,7 @@ HARD: dict[str, int] = {
     "src/sextant/ingress/catalogs/yaml_source.py": 1959,
     "src/sextant/ingress/extract/python/libraries.py": 1882,
     "src/sextant/storage/duckdb/workspace.py": 1715,
-    "src/sextant/application/resolve/engines/config_join/engine.py": 1617,
+    "src/sextant/application/resolve/engines/config_join/engine.py": 1570,
     "src/sextant/application/resolve/shapes/mounts.py": 1459,
     "src/sextant/api.py": 1294,
     "src/sextant/application/resolve/engines/scheduled_chain.py": 1267,
