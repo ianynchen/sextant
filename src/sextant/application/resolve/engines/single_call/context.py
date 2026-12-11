@@ -6,7 +6,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.shapes.arguments import CarrierRules, FieldFacts
+from sextant.application.resolve.shapes.arguments import CallFacts, CarrierRules, FieldFacts
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import cached_value_index
 
@@ -83,3 +83,23 @@ class SingleCallRun:
                 returns_arguments=self.catalog.returns_arguments,
             )
         return self.values
+
+
+@dataclass(frozen=True)
+class Matched:
+    """One call site matched to the catalog row it calls, with what the call's arguments
+    write: what every later step of the loop reads of it."""
+
+    position: int
+    site: dict[str, Any]
+    arguments: list[dict[str, Any]]
+    method: dict[str, Any]
+    verbless: bool
+    verb: str | None
+    caller: str
+    facts: CallFacts
+    url_argument: dict[str, Any] | None
+    body_argument: dict[str, Any] | None
+    body_declared: bool
+    configured: bool
+    address_declared: bool

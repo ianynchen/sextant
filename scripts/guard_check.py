@@ -3156,7 +3156,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/engines/single_call/engine.py",
                 find="                            else _verb_from_answer(\n"
-                "                                binding.slots.get(verb_slot), method.get(_METHOD_CASE)\n"
+                "                                binding.slots.get(verb_slot), matched.method.get(_METHOD_CASE)\n"
                 "                            ),\n",
                 replace="                            else None,  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -5046,11 +5046,11 @@ GUARDS: dict[str, Guard] = {
             # the same conjunct, so it is disabled with it.
             Edit(
                 path=_SINGLE_CALL,
-                find="        if (\n"
-                '            site["owner"] not in per_run.owners\n'
-                '            and (site["owner"], site["name"]) not in per_run.inherited\n'
-                "        ):\n",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n",
+                find="    if (\n"
+                '        site["owner"] not in per_run.owners\n'
+                '        and (site["owner"], site["name"]) not in per_run.inherited\n'
+                "    ):\n",
+                replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
