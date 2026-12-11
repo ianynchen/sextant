@@ -7151,7 +7151,7 @@ GUARDS: dict[str, Guard] = {
         "— the ratchet hole §3.4 names in the same breath as the defect",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join/engine.py",
+                path="sextant/application/resolve/engines/config_join/bindings.py",
                 find="            if protocol is None:\n                # The configured binder maps to no protocol",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n                # The configured binder maps to no protocol",
             ),
@@ -7168,7 +7168,7 @@ GUARDS: dict[str, Guard] = {
         "for an application that serves neither",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/config_join/engine.py",
+                path="sextant/application/resolve/engines/config_join/bindings.py",
                 find="    if declared == _ALL or len(candidates) == 1:",
                 replace="    if True:  # guard disabled by scripts/guard_check.py",
             ),
