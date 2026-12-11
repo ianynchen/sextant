@@ -210,7 +210,7 @@ def _hoisted_methods(methods: list[dict[str, Any]], catalog: Catalog) -> list[di
     """The catalog's `methods` rows with each declared symbol in the SCIP symbol form."""
     # `channel_via`'s declared `owner`s converted to the SCIP symbol form
     # once, at run start, rather than once per matched call site — the
-    # `record_wrapper_args` precedent below, and the same binding-seam
+    # `record_wrapper_args` precedent (`start_run`), and the same binding-seam
     # discipline `call_wrappers`/`record_wrappers` keep. A copied row, never
     # the catalog's own dict: `matches` is the loaded file, and a normalizing
     # pass must not rewrite it in place.

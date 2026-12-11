@@ -1,4 +1,4 @@
-"""Holds the records the single_call engine's steps pass to one another."""
+"""Holds what the single_call engine's steps share within one run."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -65,8 +65,8 @@ class SingleCallRun:
     # The walk's index, built on the FIRST `channel_via` row that reaches it and not
     # before (Task 7's own measurement): building it eagerly charges every module that
     # declares none of the framework — 0.16s on `mall-admin` — and most catalogs on most
-    # modules never take that branch. Named `values` because `index` here is already the
-    # call-site index this engine has always had.
+    # modules never take that branch. Named `values` because `index` in `start_run` is already
+    # the call-site index this engine has always had.
     values: ValueIndex | None = None
 
     def value_index(self) -> ValueIndex:

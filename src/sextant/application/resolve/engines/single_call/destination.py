@@ -720,7 +720,8 @@ def _walked_destinations(
     url_argument: dict[str, Any],
 ) -> Destinations:
     """The walk's answer for the address at `url_slot`, with the verb per path, where it reads
-    one; else `destinations` as the literal read gave them."""
+    one; else `destinations` as the literal read gave them. `url_argument` is
+    `matched.url_argument` as the caller's `isinstance` check narrowed it, not a second value."""
     values = per_run.value_index()
     # One tuple per DISTINCT destination, as the `channel_via` branch above:
     # several paths routinely agree about this slot (§1c), and 64 callers

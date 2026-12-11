@@ -221,8 +221,8 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # ladder, D02 §2's own new `channel_via` paragraph): a
     # `channel_via`-declared row still tries the
     # literal read FIRST, through the SAME reader (`channel_of`/`url_of`)
-    # the non-`channel_via` branch (`destination.destinations_of`) uses — some APIs genuinely
-    # overload a destination-taking method with both a literal-string
+    # the non-`channel_via` branch (`destination._declared_destinations`) uses — some APIs
+    # genuinely overload a destination-taking method with both a literal-string
     # and a linked-instance form — and only falls back to the linked
     # call when the literal itself did not resolve. Fixture-neutral for
     # every catalog shipped so far: `jakarta-jms.yml`/`kafka-consumer.yml`'s
