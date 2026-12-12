@@ -1267,7 +1267,8 @@ _CONDITION_KINDS = ("profile", "property", "other")
 
 
 # D02 §1b, §2f, §2g: the keys a shape model may hold, the keys its `serialization` block may
-# hold, and N12's generator strategy words and `required` rule (`shapes.model_fields`).
+# hold, and N12's generator strategy words and `required` rule (`shapes.model_naming`,
+# `shapes.model_fields`).
 _SHAPE_MODEL_KEYS = frozenset(
     {"id", "displayName", "serialization", "nullability", "known_types", "wrappers"}
 )

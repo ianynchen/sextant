@@ -26,20 +26,42 @@ field with a class-body value, and one configuration fold per class, each kept f
   not a literal, an unpacked `**kwargs`, two paths that disagree, a configuration not read.
 """
 
-import json
-import re
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import ancestry_of
 from sextant.application.resolve.parameter_markers import _ANNOTATED, _site
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
+from sextant.application.resolve.shapes.model_class_facts import (
+    _NO_VALUE,
+    _UNREAD,
+    _VALUE_NOT_READ,
+    LibraryBody,
+    _argument,
+    _call_of,
+    _class_bodies,
+    _class_body_writes,
+    _class_keywords,
+    _class_methods,
+    _closure,
+    _first,
+    _literal,
+    _merged,
+    _named,
+    library_bodies,
+)
+from sextant.application.resolve.shapes.model_naming import (
+    _PARTIAL,
+    _RESOLVED,
+    _UNRESOLVED,
+    STRATEGIES,
+    FieldName,
+    Naming,
+    weaker,
+)
+from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import EXTERNAL, RECEIVER, held_at_end, producer_paths
-from sextant.domain.closed_sets import Resolution
-from sextant.domain.symbols import bare_descriptor, owner_of
 
 # The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per
 # stop set, since a path's end depends on it.
@@ -55,220 +77,8 @@ _CALL_OF_VALUE = "__call__"
 _NONE_WRITTEN = "none_written"
 _WRITTEN = "written"
 _NOT_READ_DEFAULT = "not_read"
-# A class body's own method (D00 §5a): the value a class-body annotation writes is made there.
-_CLASS_BODY = "<clinit>("
-# An argument written as something no literal reading answers.
-_UNREAD = object()
 # The one `required` rule (N12): a field is required when it writes no default.
 NO_DEFAULT = "no_default"
-
-_RESOLVED = str(Resolution.RESOLVED)
-_PARTIAL = str(Resolution.PARTIAL)
-_UNRESOLVED = str(Resolution.UNRESOLVED)
-# The three a field's naming can reach, strongest first.
-_STRENGTH = (_RESOLVED, _PARTIAL, _UNRESOLVED)
-
-
-def weaker(one: str, other: str) -> str:
-    """The weaker of two of a field's resolution words (`mounts.weaker`'s rule; that module
-    cannot be imported from beside the expansion it reaches)."""
-    return max(one, other, key=lambda word: _STRENGTH.index(word) if word in _STRENGTH else 1)
-
-
-def _pascal(name: str) -> str:
-    """pydantic 2.14's `alias_generators.to_pascal`, verbatim."""
-    camel = name.title()
-    return re.sub("([0-9A-Za-z])_(?=[0-9A-Z])", lambda m: m.group(1), camel)
-
-
-def _camel(name: str) -> str:
-    """pydantic 2.14's `alias_generators.to_camel`, verbatim."""
-    if re.match("^[a-z]+[A-Za-z0-9]*$", name) and not re.search(r"\d[a-z]", name):
-        return name
-    return re.sub("(^_*[A-Z])", lambda m: m.group(1).lower(), _pascal(name))
-
-
-_HUMPS_UNDERSCORE = re.compile(r"(?<=[^\-_])[\-_]+[^\-_]")
-
-
-def _humps_camelize(name: str) -> str:
-    """pyhumps 3.8's `humps.main.camelize` on a string, verbatim (`humps_camelize.md`): it
-    differs from `to_camel` on a digit after an underscore, an upper-case word and a doubled
-    underscore (plan 2 final review M2)."""
-    text = re.sub(r"\s+", "", name)
-    if text.isupper() or text.isnumeric():
-        return name
-    if len(text) != 0 and not text[:2].isupper():
-        text = text[0].lower() + text[1:]
-    return _HUMPS_UNDERSCORE.sub(lambda m: m.group(0)[-1].upper(), text)
-
-
-# N12's strategy words, each a generator function exactly. A `functions` entry naming
-# another is refused by the loader.
-STRATEGIES: dict[str, Callable[[str], str]] = {
-    "camel": _camel,
-    "pascal": _pascal,
-    "humps_camelize": _humps_camelize,
-}
-
-
-@dataclass(frozen=True)
-class Naming:
-    """A shape model's call-read naming (module docstring), every dotted name converted.
-
-    `name_from`/`input_name_from` are `(call, argument reference)` in written order; `defaults`
-    `(call, default references, required_when reference, equals field symbol)`; `functions` a
-    generator function's field symbol to its strategy word."""
-
-    name_from: tuple[tuple[tuple[str, str], Any], ...]
-    input_name_from: tuple[tuple[tuple[str, str], Any], ...]
-    alias_priority: tuple[tuple[str, str], Any, int] | None
-    defaults: tuple[tuple[tuple[str, str], tuple[Any, ...], Any, str | None], ...]
-    config_field: str | None
-    config_calls: frozenset[tuple[str, str]]
-    generator_arg: Any
-    by_name_args: tuple[Any, ...]
-    functions: Mapping[str, str]
-    required: str | None
-    private_prefix: str | None
-    # `excluded_when` (task 9 review M4, ruled 2026-11-09): the argument of a naming call, and
-    # the literal it is written as, that drops the field from output. None where not declared.
-    excluded_when: tuple[Any, Any] | None = None
-    # `open_when` (task 9c, approved 2026-11-09): the configuration argument, and the literals
-    # it may be written as, that let a model take keys no field declares. None where not
-    # declared.
-    open_when: tuple[Any, frozenset[str]] | None = None
-    # `output_fields`: each decorator whose method is a field written on output and never read,
-    # with the argument naming it and the one whose presence lets it be left out.
-    output_fields: tuple[tuple[tuple[str, str], Any, Any], ...] = ()
-    # `output_open_when`: the decorators whose method writes the output itself, and the methods
-    # that build the schema (`(name, also_input, declared_by_default)`: whether the input is
-    # built too, and the class whose own declaration is the default no one overrides).
-    output_open_decorators: frozenset[tuple[str, str]] = frozenset()
-    output_open_methods: tuple[tuple[str, bool, str | None], ...] = ()
-
-    @property
-    def calls(self) -> frozenset[tuple[str, str]]:
-        """Every call a field's value is read at: the walk's stops."""
-        return frozenset(
-            [call for call, _ in self.name_from]
-            + [call for call, _ in self.input_name_from]
-            + [call for call, *_ in self.defaults]
-            + ([self.alias_priority[0]] if self.alias_priority else [])
-        )
-
-
-def _call(dotted: str) -> tuple[str, str]:
-    owner, _, method = dotted.rpartition(".")
-    return (_catalog_symbol(owner), method)
-
-
-def _function(dotted: str) -> str:
-    """A module-level function's field symbol (D00 §5's `field` kind)."""
-    owner, _, name = dotted.rpartition(".")
-    return f"{_catalog_symbol(owner)}{name}."
-
-
-def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
-    """The call-read naming a `serialization` block declares, None where it declares none, as
-    every annotation-read model does (the loader checks each key's form)."""
-    calls = [entry for entry in serialization.get("name_from", []) if "call" in entry]
-    generator = serialization.get("name_generator") or {}
-    if not (
-        calls
-        or generator
-        or "required" in serialization
-        or "private_prefix" in serialization
-        or "input_name_from" in serialization
-        or "excluded_when" in serialization
-        or "open_when" in serialization
-        or "output_fields" in serialization
-        or "output_open_when" in serialization
-    ):
-        return None
-    priority = serialization.get("alias_priority")
-    excluded = serialization.get("excluded_when")
-    opened = serialization.get("open_when")
-    config_calls = generator.get("config_call", [])
-    hooks = serialization.get("output_open_when", [])
-    return Naming(
-        name_from=tuple((_call(entry["call"]), entry["arg"]) for entry in calls),
-        input_name_from=tuple(
-            (_call(entry["call"]), entry["arg"])
-            for entry in serialization.get("input_name_from", [])
-        ),
-        alias_priority=None
-        if priority is None
-        else (_call(priority["call"]), priority["arg"], int(priority["generator_wins"])),
-        defaults=tuple(_defaults(entry) for entry in serialization.get("defaults", [])),
-        config_field=generator.get("config_field"),
-        config_calls=frozenset(
-            _call(call)
-            for call in ([config_calls] if isinstance(config_calls, str) else config_calls)
-        ),
-        generator_arg=generator.get("arg"),
-        by_name_args=tuple(generator.get("by_name") or []),
-        functions={
-            _function(entry["function"]): str(entry["strategy"])
-            for entry in generator.get("functions", [])
-        },
-        required=serialization.get("required"),
-        private_prefix=serialization.get("private_prefix"),
-        excluded_when=None
-        if excluded is None
-        else ({"keyword": excluded["keyword"]}, excluded["value"]),
-        open_when=None
-        if opened is None
-        else (opened["arg"], frozenset(str(value) for value in opened["values"])),
-        output_fields=tuple(
-            (_call(entry["decorator"]), entry.get("name_from"), entry.get("absent_when"))
-            for entry in serialization.get("output_fields", [])
-        ),
-        output_open_decorators=frozenset(
-            _call(entry["decorator"]) for entry in hooks if "decorator" in entry
-        ),
-        output_open_methods=tuple(
-            (
-                str(entry["method"]),
-                bool(entry.get("also_input", False)),
-                _catalog_symbol(entry["except_declared_by"])
-                if "except_declared_by" in entry
-                else None,
-            )
-            for entry in hooks
-            if "method" in entry
-        ),
-    )
-
-
-def _defaults(entry: Mapping[str, Any]) -> tuple[tuple[str, str], tuple[Any, ...], Any, str | None]:
-    """One `defaults` entry: its call, its default references, and its `required_when`
-    reference with the field symbol that makes the call write none."""
-    when = entry.get("required_when") or {}
-    return (
-        _call(entry["call"]),
-        tuple(entry.get("default_arg") or []),
-        when.get("arg"),
-        _function(str(when["equals_field"])) if when else None,
-    )
-
-
-@dataclass(frozen=True)
-class FieldName:
-    """One field as the shape model names it: `output` its name on the wire out (None where it
-    is not read), `input` the name a request is read under first (None likewise), `required`
-    whether a request must carry it (None where the model has no `required` rule); `resolution`
-    the field's (its output name, and
-    N13's agreement of the input names with it), `input_resolution` the input name's alone."""
-
-    output: str | None
-    input: str | None
-    required: bool | None
-    resolution: str
-    input_resolution: str
-    # Whether an output option drops the field (`excluded_when`): None where that option is
-    # written as no literal.
-    excluded: bool | None = False
 
 
 # A model's generator, as its configuration states it: none set, a known strategy word, a
@@ -832,159 +642,3 @@ class ModelNames:
         if self._ancestry is None:
             self._ancestry = ancestry_of(self.workspace)[0]
         return self._ancestry
-
-
-# `_paths`' answers where the class body writes no value, and where it writes one no path of
-# which the walk gives.
-_NO_VALUE: Mapping[str, Any] = {}
-_VALUE_NOT_READ: Mapping[str, Any] = {"arguments": []}
-
-
-def _class_bodies(workspace: Workspace) -> dict[str, str]:
-    """Each class's body method, `<clinit>`, by bare class symbol (D00 §5a). Read through
-    `Workspace.once`: facts only."""
-    found: dict[str, str] = {}
-    for row in workspace.query("declared_symbols"):
-        symbol = str(row["symbol"])
-        bare = bare_descriptor(symbol)
-        owner = owner_of(bare)
-        if owner is not None and bare.startswith(owner + _CLASS_BODY):
-            found[owner] = symbol
-    return found
-
-
-@dataclass(frozen=True)
-class LibraryBody:
-    """A library class whose type header read its body (fact schema 12, task 9c): the
-    functions it defines, by name. Its names, their values and the calls that made them are
-    the header document's own facts, read as a module class's are."""
-
-    methods: Mapping[str, Mapping[str, Any]]
-
-
-def library_bodies(workspace: Workspace) -> dict[str, LibraryBody]:
-    """Each library class whose header read its body, by bare class symbol. Read through
-    `Workspace.once`: facts only."""
-    return {
-        bare_descriptor(str(row["symbol"])): LibraryBody(
-            methods={str(entry["name"]): entry for entry in _json(row["methods"]) or []}
-        )
-        for row in workspace.query("type_header_bodies")
-    }
-
-
-def _class_keywords(workspace: Workspace) -> dict[str, list[Any]]:
-    """Each class's class-statement keywords, a module class's and a library class's alike, by
-    bare class symbol. Read through `Workspace.once`: facts only."""
-    return {
-        bare_descriptor(str(row["symbol"])): list(_json(row["keywords"]) or [])
-        for row in workspace.query("class_keywords")
-    }
-
-
-def _json(value: Any) -> Any:
-    """A JSON column as the workspace hands it back: text, or already read."""
-    return json.loads(value) if isinstance(value, str) else value
-
-
-def _class_methods(workspace: Workspace) -> dict[str, dict[str, Any]]:
-    """Each module class's methods, by bare class symbol, each name to its declared return.
-    Read through `Workspace.once`: facts only."""
-    found: dict[str, dict[str, Any]] = {}
-    for row in workspace.query("method_declarations"):
-        bare = bare_descriptor(str(row["symbol"]))
-        owner = owner_of(bare)
-        if owner is None:
-            continue
-        name = bare[len(owner) :].split("(")[0]
-        signature = _json(row["signature"]) or {}
-        found.setdefault(owner, {}).setdefault(
-            name, signature.get("returns") if isinstance(signature, dict) else None
-        )
-    return found
-
-
-def _class_body_writes(workspace: Workspace) -> dict[str, list[tuple[str, Mapping[str, Any]]]]:
-    """Each field's writes its own class's body makes, `(writer, value)`, by bare field symbol.
-    Read through `Workspace.once`: facts only."""
-    found: dict[str, list[tuple[str, Mapping[str, Any]]]] = {}
-    for row in workspace.query("field_writes"):
-        written, writer, symbol = row.get("value"), row.get("written_by"), row.get("field")
-        if written is None or writer is None or symbol is None:
-            continue
-        owner = owner_of(str(symbol))
-        if owner is None or not bare_descriptor(str(writer)).startswith(owner + _CLASS_BODY):
-            continue
-        entry = json.loads(str(written)) if isinstance(written, str) else written
-        if isinstance(entry, dict):
-            found.setdefault(str(symbol), []).append((str(writer), entry))
-    return found
-
-
-def _closure(start: str, ancestry: Mapping[str, list[tuple[str, str, bool]]]) -> list[str]:
-    """`start` and its ancestors, breadth-first in written order."""
-    order: list[str] = []
-    queue = [start]
-    while queue:
-        current = queue.pop(0)
-        if current in order:
-            continue
-        order.append(current)
-        queue.extend(parent for parent, _, _ in ancestry.get(current, []))
-    return order
-
-
-def _call_of(site: Mapping[str, Any] | None) -> tuple[str, str] | None:
-    if not site:
-        return None
-    return (str(site.get("owner")), str(site.get("name")))
-
-
-def _argument(arguments: list[Any], reference: Any) -> dict[str, Any] | None:
-    """The argument a catalog reference names, None where it is not written; an unpacked value
-    that may be it is not read."""
-    if reference is None or not arguments:
-        return None
-    slot = argument_slot(arguments, reference)
-    if slot == UNPACKED_SLOT:
-        return {"kind": "unresolved"}
-    return None if slot is None else arguments[slot]
-
-
-def _literal(argument: dict[str, Any] | None) -> Any:
-    """An argument's literal value; None where it is not written or written `None`, `_UNREAD`
-    where it is written as anything else."""
-    if argument is None or argument.get("kind") == "null":
-        return None
-    if argument.get("kind") in ("string", "int", "long", "boolean"):
-        return argument.get("value")
-    return _UNREAD
-
-
-def _first(
-    arguments: list[Any],
-    call: tuple[str, str] | None,
-    entries: tuple[tuple[tuple[str, str], Any], ...],
-) -> Any:
-    """The first of `entries` written on `call` as a string, `_UNREAD` where the first written
-    is anything else, None where none is written."""
-    for declared, reference in entries:
-        if declared != call:
-            continue
-        value = _literal(_argument(arguments, reference))
-        if value is None:
-            continue
-        return value if isinstance(value, str) else _UNREAD
-    return None
-
-
-def _merged(earlier: Any, later: Any) -> Any:
-    """One attribute merged over two calls: the later call's where it writes one."""
-    return earlier if later is None else later
-
-
-def _named(written: Any, generated: str | None) -> str | None:
-    """A name: the one written, else the generator's (None where it is not read)."""
-    if isinstance(written, str):
-        return written
-    return generated

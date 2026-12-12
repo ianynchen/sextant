@@ -16,14 +16,9 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.conditions import AnnotationArg, parse_condition
 from sextant.application.resolve.dispatch import ancestry_of
-from sextant.application.resolve.shapes.model_fields import (
-    FieldName,
-    ModelNames,
-    Naming,
-    library_bodies,
-    naming_of,
-    weaker,
-)
+from sextant.application.resolve.shapes.model_class_facts import library_bodies
+from sextant.application.resolve.shapes.model_fields import ModelNames
+from sextant.application.resolve.shapes.model_naming import FieldName, Naming, naming_of, weaker
 from sextant.application.resolve.shapes.nullability import _nullability_of, _scope_prefixes
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, root_type
 from sextant.application.resolve.values import cached_value_index
@@ -396,7 +391,7 @@ class _Rules:
     known_types: dict[str, dict[str, Any]]
     name_from: list[dict[str, str]]
     # N12: the naming a shape model reads off the calls that make a field's value, None for a
-    # model naming fields by annotation alone (`model_fields.naming_of`).
+    # model naming fields by annotation alone (`model_naming.naming_of`).
     naming: Naming | None
     ignore: tuple[str, ...]
     default_strategy: str

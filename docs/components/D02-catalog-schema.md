@@ -6390,8 +6390,8 @@ correctly omits it.
 
 A serialiser that names a field by the call that made its class-body value (pydantic's
 `price: Decimal = Field(alias="Price")`) is declared with these keys, all in
-`catalogs/shape-models/pydantic.yml`; `shapes/model_fields.py` reads them and knows no
-serialiser by name. The field's class-body value is read through the value walk
+`catalogs/shape-models/pydantic.yml`; `shapes/model_naming.py` and `shapes/model_fields.py` read
+them and know no serialiser by name. The field's class-body value is read through the value walk
 (`values.producer_paths`), so a helper returning the call is followed; one read per field with
 a value, one configuration fold per class, each kept for the pass.
 

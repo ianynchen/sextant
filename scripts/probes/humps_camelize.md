@@ -1,7 +1,7 @@
 # `humps.main.camelize`, copied exactly (plan 2, final review M2)
 
 Backs the `humps_camelize` strategy word (approved by the user on 2026-11-09) in
-`catalogs/shape-models/pydantic.yml` and `shapes/model_fields._humps_camelize`.
+`catalogs/shape-models/pydantic.yml` and `shapes/model_naming._humps_camelize`.
 `scripts/probes/humps_camelize.py` produced every result below.
 
 **Version scope.** pyhumps **3.8.0** (the version mealie locks) on Python **3.14.10**, as the
