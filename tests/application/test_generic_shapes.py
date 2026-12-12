@@ -36,8 +36,8 @@ from test_shapes import (  # noqa: F401
 from sextant.application.resolve.shapes.expansion import (
     bindings_of,
     derive_shapes,
-    parameterised_id,
 )
+from sextant.application.resolve.shapes.shape_rows import parameterised_id
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.facts import Document
 from sextant.storage.duckdb.workspace import DuckDbWorkspace

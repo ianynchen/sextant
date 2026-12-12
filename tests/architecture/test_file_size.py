@@ -32,7 +32,6 @@ HARD: dict[str, int] = {
 }
 
 TARGET: dict[str, tuple[int, str]] = {
-    "src/sextant/application/resolve/shapes/expansion.py": (526, _NOT_YET),
     "src/sextant/ingress/extract/python/imports.py": (678, _NOT_YET),
     "src/sextant/ingress/extract/python/project.py": (578, _NOT_YET),
     "src/sextant/ingress/detect/python.py": (571, _NOT_YET),

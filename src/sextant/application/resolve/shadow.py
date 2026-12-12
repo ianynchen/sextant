@@ -107,7 +107,7 @@ Measured over the 101 shipped catalogs, 2026-09-23.
   an annotation ATTRIBUTE, not an index at all. `conditions.py:131-168` parses the block into
   `AnnotationArg(annotation, names, equals, parses_true)`, where `names` are attribute names.
 * **`serialization.name_from[].arg` — 70 occurrences in 70 files** — likewise an attribute
-  NAME, a string such as `"value"`: `shapes/expansion.py:903-904` reads
+  NAME, a string such as `"value"`: `shapes/shape_rows.py`'s `_wire_name` reads
   `json.loads(use["args"]).get(source["arg"])`.
 * **`suffix[].payload_arg` — 3 occurrences, inside `matches`** (`spring-cloud-stream.yml`), so
   this reader DOES see the key and drops it. It is refused for the same reason as `wrappers`,

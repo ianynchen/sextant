@@ -599,7 +599,7 @@ def test_exchange_resolves_the_enum_verb_the_http_entity_hop_and_the_ptr_respons
         "shape_id": ORDER_REQUEST,
     }
     # The PTR follow: the anonymous subclass's own declared supertype names
-    # List<OrderView>, fed to expansion._described exactly as a field
+    # List<OrderView>, fed to shape_rows._described exactly as a field
     # reference — the array-ness survives, and the item roots OrderView.
     assert json.loads(endpoint["response_shape"]) == {
         "wire_type": "array",

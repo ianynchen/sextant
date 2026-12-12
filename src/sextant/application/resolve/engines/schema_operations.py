@@ -446,7 +446,7 @@ def _declared_response(field: dict[str, Any]) -> str:
 
     Reshaped, never re-derived: the interpreter that understands the schema
     format already answered every one of these in D00 §5b's wire vocabulary
-    (`shapes/expansion.py`'s `_declared_rows_of` reshapes the same fields the
+    (`shapes/shape_rows.py`'s `_declared_rows_of` reshapes the same fields the
     same way for a shape's own field rows). The reference it produces is a
     SCHEMA-NAME identity — a shape id within the declared universe — and no
     join to a bytecode-derived class is attempted anywhere on this path: two

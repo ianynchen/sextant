@@ -11,13 +11,10 @@ from sextant.application.resolve.conditions import (
     holds,
     member_annotations_by_type,
 )
-from sextant.application.resolve.shapes.expansion import (
-    ExpandedShapes,
-    _described,
-    derive_shapes,
-)
+from sextant.application.resolve.shapes.expansion import ExpandedShapes, derive_shapes
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, _matching_wrapper, root_type
 from sextant.application.resolve.shapes.shape_fields import _enum_symbols
+from sextant.application.resolve.shapes.shape_rows import _described
 from sextant.application.resolve.shapes.shape_rules import _Rules, _rules_of
 from sextant.domain.symbols import ANY_TYPE, LITERAL_TYPES, UNION_TYPE, names_a_type
 

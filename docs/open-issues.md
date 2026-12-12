@@ -2587,7 +2587,7 @@ published as its own symbol, now carrying `bridge_of: "greet"` beside its `synth
 (D00 §5a). A call site names the bridge by its own descriptor, so a fact for it has to exist
 for the call to resolve to anything; `bridge_of` is what lets a consumer follow it back to the
 declaration. Every consumer that filters `synthetic: true` (`derive_endpoints.sql`'s
-member rule, `shapes/expansion.py`, `effective_annotations._is_synthetic`) already excludes
+member rule, `shapes/shape_fields.py`, `effective_annotations._is_synthetic`) already excludes
 it, so the field is informational until dispatch reuses it. The bridge's parameterized slots
 stay erased at the type level — it carries no `Signature`, and a `List<String?>`'s element
 is not invented from metadata; only the declared nullability at each level the two agree on
