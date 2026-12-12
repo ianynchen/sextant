@@ -17,6 +17,7 @@ from fixture_python import FIXTURES
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.resolve.engines import fluent
+from sextant.application.resolve.shapes.chains import HANDLER_THROUGH
 from sextant.application.resolve.shapes.class_paths import class_label_rules
 from sextant.application.resolve.shapes.rooting import router_object_of
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -343,4 +344,6 @@ def test_a_changed_by_that_is_not_well_formed_is_refused():
     (catalog,) = (c for c in source.load() if c.id == "django-admin")
     matches = {**catalog.matches, "changed_by": ["get_urls"]}
     with pytest.raises(CatalogError, match="changed_by"):
-        fluent._class_dispatch(matches, catalog, [{"captures": {fluent.HANDLER_THROUGH: 1}}])
+        fluent.catalog_words.class_dispatch_of(
+            matches, catalog, [{"captures": {HANDLER_THROUGH: 1}}]
+        )

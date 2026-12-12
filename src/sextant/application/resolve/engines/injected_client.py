@@ -76,7 +76,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.supertype_derived import _served
+from sextant.application.resolve.engines.supertype_derived.matching import annotated_symbols
 from sextant.application.resolve.shapes.identity_calls import (
     calling_classes,
     delegated_outers,
@@ -320,7 +320,7 @@ def _fenced_outer_classes(workspace: Workspace, annotation: str | None) -> set[s
     the class below it is served through its edge."""
     hosts = nest_hosts(workspace)
     edges = workspace.query("superclasses")
-    served = _served(workspace, annotation)
+    served = annotated_symbols(workspace, annotation)
     serving = _serving(served, edges) if served is not None else None
     fenced: set[str] = set()
     for row in edges:
@@ -413,7 +413,7 @@ def _validate_matches(catalog: Catalog) -> None:
 
 def _validate_call(catalog: Catalog, declared: Any, key: str) -> None:
     """Refuses a marker whose shape the read cannot honour — the
-    `supertype_derived._validate_call` precedent, and the same reason:
+    `supertype_derived.catalog_words._validate_call` precedent, and the same reason:
     `test_catalogs_use_one_fqn_notation` refuses any catalog value carrying
     `#`, which is reserved for the SCIP symbol form the fact stream uses."""
     valid = (

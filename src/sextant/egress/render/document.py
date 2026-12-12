@@ -1404,7 +1404,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
             f"via {candidate['why']} at {candidate['hops']} hop(s)"
         )
     if question == "service_identity":
-        # All three writers (`resolve/engines/supertype_derived.py`,
+        # All three writers (`resolve/engines/supertype_derived/`,
         # `injected_client.py`, `annotation_driven.py`'s `gaps`) file the same
         # two keys — the flagged class and why its identity did not resolve —
         # verified against each engine's own `candidates` line rather than
@@ -1430,7 +1430,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
         # in Task 6, which this comment said it was waiting for until the 2O
         # documentation sweep (`A-Mi23`). Sorted so two runs compose the
         # identical sentence (NFR-1), the same discipline
-        # `supertype_derived._reason` already keeps for its own composed text.
+        # `supertype_derived.engine._reason` already keeps for its own composed text.
         per_environment = ", ".join(
             f"{env}={value}"
             for env, value in sorted(cast(dict[str, object], candidate["values"]).items())

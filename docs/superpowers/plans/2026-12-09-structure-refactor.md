@@ -20,10 +20,12 @@
 - **Tests:** in a test that reaches into moved code, edit only the imports, the monkeypatch targets and the source paths. No re-export keeps an old private path alive.
 - **State scope:** each memo, cache, budget and flag keeps its exact scope.
 - **Import contracts:** `lint-imports` shows 4 kept. A big module becomes a package of the same name, and its `__init__.py` re-exports only the names other packages import today.
-- **Gates per commit:**
-  - suite `.venv/bin/python -m pytest tests -q -n 6 --dist loadfile -p no:cacheprovider` (baseline: 8314 passed, 11 skipped, 7 xfailed);
-  - `PATH=.venv/bin:$PATH scripts/check.sh --lint`;
-  - `tests/architecture/test_guard_pins.py`.
+- **Gates per commit** (the user, 2026-12-10: the full suite once per part, not per commit, "but don't sacrifice quality"):
+  - `scripts/compare_moves.py`, with every difference explained in the commit body;
+  - `scripts/facts_diff.py` on the fixtures (facts and every `workspace.duckdb` table), all the same;
+  - `PYTHONPATH=src PATH=.venv/bin:$PATH scripts/check.sh --lint` (without `PYTHONPATH=src`, `lint-imports` reads the checkout the shared `.venv` points at);
+  - all of `tests/architecture`, and the tests of the package the commit changes.
+- **Gates per part** (a task is cut into parts that one context can hold; each part is reviewed): the full suite `.venv/bin/python -m pytest tests -q -n 6 --dist loadfile -p no:cacheprovider` after the last code commit (baseline in the worktree: 8381 passed, 11 skipped, 7 xfailed). A red suite is bisected, fixed in a new commit and run again before the review.
 - **Gates per group (before its PR):**
   - all 13 Python pins and all 6 JVM pins: `.venv/bin/python scripts/field_check.py <pin>`, run from the main checkout `/Users/yining/programming/ai/sextant` with `PYTHONPATH=<frozen copy>/src`, where the frozen copy is `git archive HEAD src | tar -x -C <dir>`;
   - the HA peak memory footprint at most 9.91 GB (`/usr/bin/time -l`, peak memory footprint), with the time recorded and not gated.

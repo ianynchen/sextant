@@ -237,7 +237,7 @@ def writes_only_the_channel_edge(catalog: Catalog) -> bool:
     already says such a file "may sort anywhere"). It has one thing to order
     BEFORE them: the names it writes are what a bean-resolving engine reads to
     tell a channel a handler subscribes to from a parameter name that is
-    nothing (spec §3a's name rung, `fluent._READ_BY`), and that engine runs
+    nothing (spec §3a's name rung, `fluent.rows._READ_BY`), and that engine runs
     in the same loop. `gaps` is unaffected: it runs from the `service_identity`
     seam, after everything.
 

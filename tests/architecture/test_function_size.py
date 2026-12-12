@@ -10,10 +10,9 @@ or an anonymous class counting in its method).
 from ratchet import REPO, code_lines, ratchet
 
 FUNCTIONS: dict[str, int] = {
-    "src/sextant/application/resolve/engines/fluent.py::_derive_captured": 545,
     "src/sextant/application/resolve/engines/single_call.py::run": 405,
     "src/sextant/application/resolve/bean_conditions.py::_presence_verdicts": 269,
-    "src/sextant/application/resolve/engines/fluent.py::run": 258,
+    "src/sextant/application/resolve/engines/fluent/engine.py::run": 258,
     "src/sextant/application/resolve/engines/combinator.py::_validate_matches": 250,
     "src/sextant/application/resolve/values/writes.py::BindingWrites.binding_writes": 242,
     "src/sextant/egress/render/document.py::assemble_module_document": 239,
@@ -32,7 +31,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/shapes/mounts.py::MountReader._list_tree": 127,
     "src/sextant/application/resolve/values/producers.py::Producers._produced": 126,
     "src/sextant/application/resolve/engines/annotation_driven.py::_validate_naming": 123,
-    "src/sextant/application/resolve/engines/fluent.py::_mounts": 123,
+    "src/sextant/application/resolve/engines/fluent/routers.py::mounts_of": 123,
     "src/sextant/application/stitch/links.py::_one": 118,
     "src/sextant/application/resolve/engines/interface_implementation.py::run": 112,
     "src/sextant/ingress/catalogs/yaml_source.py::YamlCatalogSource.server_model": 111,
@@ -40,12 +39,12 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/ingress/catalogs/yaml_source.py::_check_bean_model": 110,
     "src/sextant/application/resolve/receiver_binding.py::_paths": 108,
     "src/sextant/application/resolve/shapes/mounts.py::_rule": 108,
-    "src/sextant/application/resolve/engines/fluent.py::_run_entry_points": 107,
+    "src/sextant/application/resolve/engines/fluent/entry_points.py::run_entry_points": 107,
     "src/sextant/application/resolve/receiver_binding.py::_with_new_callers": 106,
-    "src/sextant/application/resolve/engines/fluent.py::_row_parameters": 105,
-    "src/sextant/application/resolve/engines/supertype_derived.py::_matches": 105,
+    "src/sextant/application/resolve/engines/fluent/parameters.py::row_parameters": 105,
+    "src/sextant/application/resolve/engines/supertype_derived/matching.py::class_matches": 105,
     "src/sextant/application/resolve/values/stated.py::StatedValues._stated_on_ancestor": 104,
-    "src/sextant/application/resolve/engines/fluent.py::_class_dispatch": 103,
+    "src/sextant/application/resolve/engines/fluent/catalog_words.py::class_dispatch_of": 103,
     "src/sextant/ingress/extract/python/libraries.py::Libraries._class_bodies": 102,
 }
 

@@ -3498,7 +3498,7 @@ alone — embedded in generated code, or a `.proto` file on disk — whether or 
 generated-class bytecode ever reaches the workspace.
 
 **Task 5 adds the JVM bytecode half — two new engine styles, both `supertype_derived`
-`src/sextant/application/resolve/engines/supertype_derived.py` and `injected_client`
+`src/sextant/application/resolve/engines/supertype_derived/` and `injected_client`
 `src/sextant/application/resolve/engines/injected_client.py`**, both reading a call-site
 argument the generated class's own identity-building calls carry (R11 — the checkpoint that
 falsified the brief's original `constant: SERVICE_NAME` field-value read;

@@ -83,9 +83,9 @@ from sextant.domain.symbols import (
 )
 
 # The redactor every ORIGIN writer of `endpoint_metadata` holds, built as
-# `engines/fluent.py`, `resolve/endpoint_attributes.py` and `resolve/request_requirements.py`
-# build theirs: the built-ins alone, because no redactor reaches a resolve engine from the
-# composition root (`OI-71`).
+# `engines/fluent/side_rows.py`, `resolve/endpoint_attributes.py` and
+# `resolve/request_requirements.py` build theirs: the built-ins alone, because no redactor
+# reaches a resolve engine from the composition root (`OI-71`).
 #
 # `schema.sql`'s `value` column states the invariant — a metadata value is masked AT THE
 # ORIGIN, because nothing downstream masks one and `endpoint_metadata` is exported whole.
@@ -1188,7 +1188,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                         # An unread value is `unresolved` and not a missing entry: *this call
                         # sends a `petId` parameter whose value we could not read* is a
                         # different statement from *it sends none*, which is the distinction
-                        # the trust columns exist for (`fluent._metadata_row`).
+                        # the trust columns exist for (`fluent.side_rows.metadata_row`).
                         "resolution": str(
                             Resolution.UNRESOLVED if value is None else Resolution.RESOLVED
                         ),
@@ -1224,8 +1224,9 @@ def _sent_to(
     """Where a call whose catalog declares `client_base` sends `destination`, the address
     its own position states (spec 2026-10-26 §3g items 2 and 4).
 
-    Only an address read in full and naming no peer moves — `fluent._against_client_base`'s
-    rule, and the decision is the same shared one (`shapes.client_base.against_client_base`):
+    Only an address read in full and naming no peer moves —
+    `fluent.addresses._against_client_base`'s rule, and the decision is the same shared one
+    (`shapes.client_base.against_client_base`):
     an absolute address is the whole address, a relative one joins the base of the client at
     `client_arg` — stamped where it was read, as the reader asks — under the row's
     `request_url`, and where no base is read or the join declines, the address is a path and

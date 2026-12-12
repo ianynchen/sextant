@@ -399,7 +399,7 @@ class Catalog:
     # `roots` as a program entry point, with no wire identity, so the catalog declares no
     # `protocol` or `direction`. None for every catalog whose rows are endpoints. Checked by
     # the loader (D00 §4's `root_kind`, the one member a catalog produces); read by
-    # `resolve/engines/fluent.py` and `resolve/endpoints.py`.
+    # `resolve/engines/fluent/` and `resolve/endpoints.py`.
     root_kind: str | None = None
 
     # What a stated library call does with one of its arguments (`value-models/`'s

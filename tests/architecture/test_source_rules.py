@@ -10,7 +10,9 @@ until it passes is worse than no rule, because it still reads as enforcement.
 
 import ast
 from collections.abc import Iterator
+from functools import cache
 
+import pytest
 import yaml
 from rules import SRC, offenders, python_files, sql_files, yaml_files
 
@@ -150,6 +152,102 @@ def test_the_protocol_set_policed_here_is_the_whole_set():
 
 # The one statement whose rows carry a value nothing downstream will ever mask.
 _METADATA_INSERT = "endpoint_metadata_insert"
+_FLUENT = "application/resolve/engines/fluent/"
+
+
+@cache
+def _parsed(text: str) -> ast.Module:
+    return ast.parse(text)
+
+
+@cache
+def _calls_the_insert(tree: ast.AST) -> bool:
+    return any(
+        isinstance(node, ast.Call)
+        and any(
+            isinstance(argument, ast.Constant) and argument.value == _METADATA_INSERT
+            for argument in node.args
+        )
+        for node in ast.walk(tree)
+    )
+
+
+def _builds_a_redactor(tree: ast.AST) -> bool:
+    return any(
+        isinstance(node, ast.Attribute) and node.attr == "from_rules" for node in ast.walk(tree)
+    )
+
+
+def _row_values(tree: ast.AST) -> list[ast.expr]:
+    """The `value` of each metadata row a module builds: a dict literal with a `requirement`
+    (a column no call argument has), or a copy that replaces the value (`{**row, "value": x}`;
+    one that writes a `kind` too is a D00 §5 argument)."""
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Dict):
+            continue
+        written = {key.value: value for key, value in zip(node.keys, node.values) if _is_text(key)}
+        copies = None in node.keys and "kind" not in written
+        if "value" in written and ("requirement" in written or copies):
+            found.append(written["value"])
+    return found
+
+
+def _is_text(node: ast.AST | None) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, str)
+
+
+def _is_none(value: ast.expr) -> bool:
+    return isinstance(value, ast.Constant) and value.value is None
+
+
+def _is_masked(value: ast.expr) -> bool:
+    """Whether every arm of `value` is None, the mask, or what the redactor hands back."""
+    if isinstance(value, ast.IfExp):
+        return _is_masked(value.body) and _is_masked(value.orelse)
+    return (
+        _is_none(value)
+        or (isinstance(value, ast.Name) and value.id == "REDACTED")
+        or (
+            isinstance(value, ast.Call)
+            and isinstance(value.func, ast.Attribute)
+            and value.func.attr == "redact_value"
+        )
+    )
+
+
+def _unmasked_origins(sources: dict[str, str]) -> list[str]:
+    """What breaks the rule below, over `sources` (each module's text by its path in `SRC`)."""
+    trees = {path: _parsed(text) for path, text in sources.items()}
+    found = []
+    for path, tree in trees.items():
+        if not _calls_the_insert(tree) or _builds_a_redactor(tree):
+            continue
+        if path == f"{_FLUENT}engine.py":
+            masks = trees[f"{_FLUENT}side_rows.py"]
+            if not _builds_a_redactor(masks) or not _row_values(masks):
+                found.append(f"{path}: side_rows.py builds no redactor, or no row")
+            found += [
+                f"{path}: {built} builds a row with an unmasked value: {ast.unparse(value)}"
+                for built, other in trees.items()
+                if built.startswith(_FLUENT)
+                for value in _row_values(other)
+                if not _is_masked(value)
+            ]
+        elif path == f"{_FLUENT}entry_points.py":
+            values = _row_values(tree)
+            if not values or not all(map(_is_none, values)):
+                found.append(f"{path}: its rows have a value: {[*map(ast.unparse, values)]}")
+        else:
+            found.append(f"{path}: no redactor")
+    return found
+
+
+def _module_sources() -> dict[str, str]:
+    return {
+        path.relative_to(SRC).as_posix(): path.read_text(encoding="utf-8")
+        for path in python_files()
+    }
 
 
 def test_every_origin_writing_endpoint_metadata_holds_a_redactor():
@@ -164,6 +262,13 @@ def test_every_origin_writing_endpoint_metadata_holds_a_redactor():
     `endpoint_metadata_insert` builds a `Redactor`. It does not check that the redactor is
     USED on the right column, but it does mean a fourth origin cannot be written without
     meeting this, which is how the first two got in.
+
+    Two modules insert with no redactor of their own, each named in `_unmasked_origins` and
+    held to what makes it safe. `fluent/engine.py` inserts the rows its package builds:
+    `side_rows.py` builds a redactor and masks the value, and no module of the package builds
+    a row with an unmasked one. `fluent/entry_points.py` writes rows whose value is the
+    constant None. An engine package is not exempt as a whole: a module added to one meets
+    the rule as any other does.
 
     **A STRONGER rule exists and this is not it**, which is worth stating plainly because
     an earlier draft of this docstring claimed no source rule could go further. One can:
@@ -182,26 +287,69 @@ def test_every_origin_writing_endpoint_metadata_holds_a_redactor():
     Structural rather than textual: the docstrings of these modules name the statement
     while explaining the invariant, and a rule that fired on its own rationale would be
     deleted (`rules.py`'s own note)."""
-    missing = []
-    for path in python_files():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        writes = any(
-            isinstance(node, ast.Call)
-            and any(
-                isinstance(argument, ast.Constant) and argument.value == _METADATA_INSERT
-                for argument in node.args
-            )
-            for node in ast.walk(tree)
-        )
-        if not writes:
-            continue
-        holds = any(
-            isinstance(node, ast.Attribute) and node.attr == "from_rules" for node in ast.walk(tree)
-        )
-        if not holds:
-            missing.append(str(path.relative_to(SRC)))
+    missing = _unmasked_origins(_module_sources())
 
-    assert missing == [], f"origins writing {_METADATA_INSERT} with no redactor: {missing}"
+    assert missing == [], f"origins writing {_METADATA_INSERT} unmasked: {missing}"
+
+
+_RAW_INSERT = """
+def run(workspace, value):
+    workspace.derive("endpoint_metadata_insert", rows=[{"kind": "header", "value": value}])
+"""
+
+
+@pytest.mark.parametrize(
+    ("path", "find", "replace", "offender"),
+    [
+        (
+            f"{_FLUENT}side_rows.py",
+            "Redactor.from_rules()",
+            "None",
+            f"{_FLUENT}engine.py: side_rows.py builds no redactor, or no row",
+        ),
+        (
+            f"{_FLUENT}side_rows.py",
+            "_REDACTOR.redact_value(name, literal)",
+            "literal",
+            f"{_FLUENT}engine.py: {_FLUENT}side_rows.py builds a row with an unmasked value",
+        ),
+        (
+            f"{_FLUENT}side_rows.py",
+            '{**row, "caller"',
+            '{**row, "value": text, "caller"',
+            f"{_FLUENT}engine.py: {_FLUENT}side_rows.py builds a row with an unmasked value",
+        ),
+        (
+            f"{_FLUENT}parameters.py",
+            '"value": None',
+            '"value": name',
+            f"{_FLUENT}engine.py: {_FLUENT}parameters.py builds a row with an unmasked value",
+        ),
+        (
+            f"{_FLUENT}entry_points.py",
+            '"value": None',
+            '"value": name',
+            f"{_FLUENT}entry_points.py: its rows have a value",
+        ),
+        (f"{_FLUENT}zz.py", "", _RAW_INSERT, f"{_FLUENT}zz.py: no redactor"),
+        (
+            "application/resolve/engines/zz.py",
+            "",
+            _RAW_INSERT,
+            "application/resolve/engines/zz.py: no redactor",
+        ),
+    ],
+)
+def test_an_unmasked_metadata_value_is_an_offender(
+    path: str, find: str, replace: str, offender: str
+):
+    """The near-misses of the rule above, each one edit away from the source as it is; a path
+    with no module yet is a new one."""
+    sources = _module_sources()
+    assert sources.get(path, "").count(find) == 1
+    sources[path] = sources.get(path, "").replace(find, replace)
+
+    assert [one for one in _unmasked_origins(sources) if one.startswith(offender)] != []
 
 
 def test_jvm_names_stay_in_the_jvm_extractor():

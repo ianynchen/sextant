@@ -1069,7 +1069,7 @@ def test_install_default_request_declines_the_read_base(tmp_path: Path):
 def test_a_configuration_key_base_is_carried_at_partial(tmp_path: Path):
     """`defaultRequest { url("${pricing.base-url}") }` (Kotlin's escaped `\\$`): the base is a configuration key.
     It is rendered as a configuration-fed `base` capture already is (`fluent.
-    _composed_address`, pinned by `test_call_engines`' `${billing.url}/invoices`): base and
+    addresses.composed_address`, pinned by `test_call_engines`' `${billing.url}/invoices`): base and
     path concatenated as written, peer NULL. It is `partial`, because Ktor's join depends on
     whether the deployed value ends in `/` — which is also why `quotes` reads as glued on."""
     facts = [

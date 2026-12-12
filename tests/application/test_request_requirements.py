@@ -211,7 +211,7 @@ def test_a_stashed_value_whose_name_could_not_be_read_is_masked_whole(tmp_path: 
     """The combinator reads both literals off a CALL ARGUMENT and writes `name` NULL where
     the name was not one (`combinator._Requirement`). An unread name is an unanswerable
     question — `redact_value("", literal)` answers it *not a secret*, which is the one
-    direction this must not guess in — so the value is masked whole, `engines/fluent.py`'s
+    direction this must not guess in — so the value is masked whole, `engines/fluent/side_rows.py`'s
     rule verbatim and for its own reason. A header assembled from a constant field beside
     a compiled-in credential is exactly that shape.
 

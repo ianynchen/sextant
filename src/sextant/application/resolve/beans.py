@@ -414,7 +414,7 @@ def known_channels(workspace: Workspace) -> frozenset[str]:
     RESOLVED reader's name counts: one still spelled as a placeholder configuration never
     answered names nothing. The rows are there when the chain walk runs because
     `resolve/endpoints.py` runs the index's catalog first (`_writes_only_the_channel_edge`).
-    Moved verbatim from `engines/fluent.py` with the walk that reads it."""
+    Moved verbatim from the `fluent` engine with the walk that reads it."""
     return frozenset(
         str(row["channel"])
         for row in workspace.query("channel_bindings")

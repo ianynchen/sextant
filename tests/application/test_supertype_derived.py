@@ -95,7 +95,7 @@ def _document(document_id: str = "doc_1") -> Document:
 def _supertype_facts(*method_names: str) -> list[SymbolFact]:
     """The generated `<Service>ImplBase`'s own class fact, plus one declared
     method per name — capability 9.13's `superclass` join target
-    (`supertype_derived._matches`'s own "the extends target is itself in the
+    (`supertype_derived.matching.class_matches`'s own "the extends target is itself in the
     module's facts" test) needs the class fact to exist at all; the method
     facts are what `overridden_public_methods` compares an implementer's own
     declared methods against."""

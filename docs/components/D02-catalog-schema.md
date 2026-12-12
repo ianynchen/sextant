@@ -2957,7 +2957,7 @@ it (`path('admin/', admin.site.urls)`). Where the program writes the name
 (`class R(DefaultRouter)` with `get_lookup_regex`, or an `__init__` that changes `routes`)
 gives rows no surer than `partial` (approved 2026-11-29, decision 3): the class may change
 which routes a registration gives, and a catalog cannot state that. An empty subclass changes
-nothing. This holds for every catalog whose root's handler is a class (`fluent._changed_router`).
+nothing. This holds for every catalog whose root's handler is a class (`fluent.class_views._changed_router`).
 
 **An `annotations` entry's `method_from` takes `absent`** (and `case`), as the `http_method`
 capture's list form does: `{fqn: rest_framework.decorators.api_view, method_from: {arg: 0,
@@ -3134,7 +3134,7 @@ makes. The reader answers ONE base or none:
   compiler's null check and `install(WebSockets)` stay allowed beside a declared base;
 - **the setter is handed a configuration key** (`url("${pricing.base-url}")`, a value carrying
   a `${…}` key): the key is the base, rendered exactly as a configuration-fed `base` capture is
-  (`fluent._composed_address`: base and path concatenated as written, `peer` NULL —
+  (`fluent.addresses.composed_address`: base and path concatenated as written, `peer` NULL —
   `${billing.url}` + `/invoices` is `${billing.url}/invoices`), at `partial`, never joined,
   because the join depends on whether the deployed value ends in `/`. An assembled value naming no key (`https://{}/`)
   declines;
@@ -3505,7 +3505,7 @@ matches:
   matching **`beans:`** root — a list validated exactly like `roots` (and refusing
   `direction`, `compose`, `method_annotation`, `via_argument_of`, which nothing reads there)
   whose entries never start a chain of their own — in the bean method's OWN context, and
-  the field is read there as `_derive` would read it (the ladder, the array read, the
+  the field is read there as `derive` would read it (the ladder, the array read, the
   `channel_via` ladder against THAT method's sites), because value ids are per method and a
   cross-method `source` read is a fabrication path. Every chain end must agree or the field
   is `unresolved`; ONE hop — a `bean_via` met inside the collecting walk is a poison there.

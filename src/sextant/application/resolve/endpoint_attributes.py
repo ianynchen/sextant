@@ -65,7 +65,7 @@ from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 
 # The redactor every ORIGIN writer of `endpoint_metadata` holds, built the same way
-# `engines/fluent.py` and `enrich/validate.py` build theirs: the built-ins alone, because
+# `engines/fluent/side_rows.py` and `enrich/validate.py` build theirs: the built-ins alone, because
 # no redactor reaches a resolve engine from the composition root (`OI-71`, stated there).
 #
 # It is here because `storage/duckdb/schema.sql`'s `value` column states the invariant
@@ -281,7 +281,7 @@ def _entry(endpoint: dict[str, object], *, kind: str, value: str) -> dict[str, A
     and the value itself still goes through `redact_text` — URL userinfo stripping and a
     repository's own value patterns.
 
-    **Not `fluent._entry`'s mask-whole-when-nameless rule**, though the row shape is
+    **Not `fluent.side_rows.metadata_row`'s mask-whole-when-nameless rule**, though the row shape is
     identical and that module reaches for it there. `fluent` reads a name off a call
     argument, so an unread one is an unanswerable question; here the name is absent BY
     CONSTRUCTION on every row — a task queue, a consumer group, a selector have none — and

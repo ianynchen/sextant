@@ -23,7 +23,7 @@ matches:
   # previously held five, which was the fixture's verb vocabulary rather than
   # the framework's (`A-M3`), and the cost is total rather than partial: a
   # chain rooted on an undeclared starter is never rooted, so nothing reaches a
-  # terminal and NO row is derived (`fluent.py`'s own contract). Pinned by
+  # terminal and NO row is derived (`fluent`'s own contract). Pinned by
   # `tests/architecture/test_sweep_round1b_framework_surfaces.py` against the
   # probe, so a ninth starter fails the suite instead of going quiet.
   roots:

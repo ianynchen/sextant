@@ -367,7 +367,7 @@ def _addressed(candidate: Mapping[str, Any], base: _Base) -> tuple[str | None, s
         return None, path, weaker(resolution, _PARTIAL)
     if carries_expression(joined):
         # A configuration key is never split into a peer: the whole address is kept, as a
-        # `fluent` base composed with an expression is (`fluent._address_of`).
+        # `fluent` base composed with an expression is (`fluent.addresses._address_of`).
         return None, joined, weaker(resolution, base.resolution)
     peer, joined_path = split_url(joined)
     if peer is None:

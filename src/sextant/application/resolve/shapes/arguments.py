@@ -217,7 +217,7 @@ _AUTHORITY = "authority"
 # `<>`.
 _UNREADABLE_HOST = "<host>"
 # The same marker, for the engines: once the peer is known by its own evidence the path no
-# longer has an unread half, so the marker comes off (`fluent._with_authority`). Exported
+# longer has an unread half, so the marker comes off (`with_authority`). Exported
 # rather than re-spelled, so the two places cannot drift.
 UNREADABLE_HOST = _UNREADABLE_HOST
 # The walk's hole, exported for the same reason: `inbound_routes` asks whether a path starts

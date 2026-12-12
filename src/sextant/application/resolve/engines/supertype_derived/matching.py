@@ -1,122 +1,13 @@
-"""`supertype_derived` engine for endpoint derivation (D02 §2's
-`supertype_derived` style, 2O design §1b).
-
-No shipped engine before this one derives from a SUPERCLASS:
-`interface_implementation` is registration-gated and joins direct
-`implemented_interfaces` only, and gRPC's own generated server base
-(`<Service>ImplBase`) is neither — a Spring/net.devh gRPC service registers
-by BEAN SCANNING, so there is no registration call to gate on, and it is
-reached by `extends`, not `implements`. The evidence this style reads instead
-is structural and pattern-free: protoc compiles the generated
-`<Service>Grpc`/`<Service>ImplBase` classes INTO the module's own output, so
-both the extends edge (capability 9.13's `superclass`, D00 §4's
-`relationship_kind: extends`) and the identity-building call sites the
-generated class makes are already in the workspace's own facts — no glob
-grammar naming a class, no JVM-form name matching either would break D02's
-naming rules and neither is needed here.
-
-**Where the identity comes from** — R11, superseding the brief's original
-`identity_marker: {constant: SERVICE_NAME}` shape (`shapes/identity_calls.py`
-states the general mechanism and why): the service identity is
-`ServiceDescriptor.newBuilder("<protoPackage>.<Service>")`'s own first
-argument, read on the class whose facts declare the marker call — never a
-field-value read. The wire method name is `MethodDescriptor.
-generateFullMethodName(SERVICE_NAME, "<Method>")`'s own SECOND argument
-(CP-8(d)), proto-cased, verbatim — **never derived by casing the compiled
-override's own method name**, which is not invertible (a `mixedLower`-shaped
-transform can collapse more than one proto spelling onto one compiled
-identifier, `scripts/probes/cp3_cp8_grpc_facts.md`'s own caution). The one
-casing operation this module performs runs the OTHER way — decapitalizing
-the proto-cased wire name it already read to find the matching CANDIDATE
-override name — and its result is used only to LOOK UP a name bytecode
-itself already declared (`overridden_public_methods`, below); the row's own
-`path`/wire method name always carries the literal call-site string, never
-the computed candidate. **That lookup is not injective either, and it
-REFUSES rather than guesses** (fix round 2, I-1, `_correlated`): where two
-wire names decapitalize onto one override, both are refused — the row would
-otherwise attribute one handler to two RPCs, at least one of them falsely —
-and where an override no wire name reaches (`mixedLower` moved further than
-decapitalization) is found beside siblings that correlated, it is filed as a
-`service_identity` gap instead of dropped.
-
-**The match itself is gated on the marker CALL's presence, before any of
-that** (fix round 2, C-1). Extending a module-local class and publicly
-overriding one of its methods is ordinary class inheritance, not evidence of
-a gRPC service — every abstract-base/template-method pair in a real
-repository is shaped that way — so the supertype's own outer class must be
-one this workspace's facts show MAKING the identity-building marker call
-before anything matches at all. Whether that call's ARGUMENTS can be read is
-a separate question, answered after the match, and it decides only
-resolved-versus-unresolved: 2O design §1b states the match as "a class whose
-extends target is itself in the module's facts AND declares the marker", and
-both conjuncts are load-bearing. No marker call is NO ROW AND NO QUESTION;
-an unreadable marker argument is the unresolved row plus the question.
-
-**`overridden_public_methods`** (D02 §2's catalog word for this style's
-`members` block) is evidence-shaped, not name-shaped: a method the
-implementing class declares under the SAME NAME as one the supertype
-INHERITS-OR-DECLARES — its own methods plus those of every type above it, its
-superclasses and the interfaces it implements, transitively, default methods
-included (module-local facts, `superclasses`/`implementations`/
-`method_visibility`; `_inherited_names`). Not the supertype's own declarations
-alone: protoc's gRPC plugin puts every handler as a default method on
-`<Service>Grpc$AsyncService`, which `<Service>ImplBase` implements while
-declaring only its constructor and `bindService`. With the implementer's OWN
-declared visibility `public` — never the supertype's,
-since an overriding method may only be at least as visible as the one it
-overrides (never narrower), so checking the implementer's own copy is both
-sufficient and the only fact this style needs to read once.
-
-**The published-stubs-jar boundary** (2O design §1b, COVERAGE §5.7): a module
-whose `OrderServiceImpl` extends a `<Service>ImplBase` shipped in a
-dependency jar still carries the extends EDGE — capability 9.13 reads it off
-the implementer's own class file regardless of where the target lives — but
-that target's own facts never reach this workspace unless the shipped
-`.sextant.yml` library opt-in (D02 §4a) is used, so nothing here can read its
-`SERVICE_NAME` constant, and inventing an identity from the class's simple
-name would be exactly the glob-grammar guess this style refuses. Such a
-class derives NOTHING from this engine — not even the unresolved fallback,
-which is reserved for a supertype this workspace CAN see but whose marker
-calls could not be read (CP-8(b)/(d) falsifying, not the supertype being
-absent altogether). COVERAGE states the boundary; the `@GrpcService`/net.devh
-annotation corroboration spec §1b describes for this exact case — surfacing
-the class as a `service_identity` question when the supertype match sees
-nothing at all — now ships beside it, on `annotation_driven.gaps`
-(`grpc-spring.yml`), so silence is no longer the outcome for an annotated
-service built against published stubs.
-
-**Three optional `matches` keys** (spec 2026-10-25 §3a, §3b, CP-53) serve a
-generated WRAPPER around the generated service class, where the wrapper's own
-outer class makes no marker call:
-- `service_supertype`: a supertype implementing this type matches too, when
-  its nest's code reaches exactly one marked class (`delegated_outers`); the
-  identity and wire names are that class's.
-- `served_by_annotation`: an implementer matches only if it declares this
-  annotation itself.
-- `delegating_bean`: a module class implementing `implements` and holding a
-  `delegate_field` is a generated bean that forwards to a module class; that
-  class is the handler, under the bean's base's identity. The bean itself is
-  never a handler, because it carries no `served_by_annotation`.
-A catalog declaring none of them matches exactly as before.
-
-**`binding_method`** (ruled 2026-10-30, option B) serves the other half of what protoc
-generates: a class implementing the nested `<Service>Grpc$AsyncService` directly, never
-extending `<Service>ImplBase`. Such a class is not a `BindableService`, so nothing serves it
-until the code hands an instance of it to the generated static `<Service>Grpc.bindService`,
-and that call is the evidence. Every static call of that name owned by a marked class is
-read through the value walk (`resolve_site`): each path's argument that resolves to a
-constructed class names an implementer, matched against what the call's own parameter type
-declares, exactly as an `extends` match is against its base. A class nothing binds derives
-nothing. The `ImplBase` path does not ask this, because frameworks register a
-`BindableService` bean with no call in the module's code at all (OI-252)."""
+"""Matches each implementer to the generated base it serves."""
 
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.engines.supertype_derived.catalog_words import BINDING_METHOD
 from sextant.application.resolve.shapes.identity_calls import (
     all_string_arguments,
     caller_outer_class,
@@ -140,73 +31,9 @@ from sextant.domain.symbols import (
     owner_of,
 )
 
-_REQUIRED_MATCHES = ("supertype_marker", "members")
-_REQUIRED_MARKER = ("service_name_call", "method_name_call")
-_MEMBERS = "overridden_public_methods"
-# The optional keys (spec 2026-10-25 §3a, §3b), each naming one type.
-_OPTIONAL_TYPES = ("service_supertype", "served_by_annotation")
-# The generated static method that turns an implementation into a served definition
-# (ruled 2026-10-30, option B), named by its method name alone: its owner is the generated
-# class of each service, which the marker calls already identify.
-_BINDING_METHOD = "binding_method"
-_DELEGATING_BEAN = ("implements", "delegate_field")
-# The client side (spec 2026-10-25 §3d), read by `resolve/rpc_hops.py` and not by this
-# engine; checked here so a malformed catalog is refused like the keys above.
-CLIENT_KEYS = ("client_stub_supertype", "client_call_owner")
-
-# CP-8(b)/(d) falsifying for one implementer — the marker calls ARE on the
-# supertype's own generated class (that is what made this a match at all,
-# `_matches`'s own gate), and their arguments could not be read — is what
-# earns the `service_identity` gap (2O design §1b). A class whose supertype
-# makes no marker call at all earns neither this nor a row: nothing proves it
-# is a service, and saying otherwise is the fabrication (fix round 2, C-1).
-_UNREADABLE = (
-    "SERVICE_NAME/wire method-name constants unreadable — the generated class "
-    "this implementer extends makes the ServiceDescriptor.newBuilder/"
-    "generateFullMethodName marker call, but no resolved string literal reached "
-    "the argument carrying the identity (CP-8(b)/(d))"
-)
-
-# Two wire method names decapitalizing onto ONE candidate override name
-# (`GetOrder` and `getOrder` are different RPCs and both compile to the one
-# override `getOrder` — CP-8(d)'s own caution, and why the reverse derivation is
-# refused outright). Deriving a row for each against the one override
-# attributes the same handler twice, and at least one of those attributions is
-# false — so neither derives, and the ambiguity is what the ledger carries
-# instead (fix round 2, I-1).
-_AMBIGUOUS = (
-    "wire method names {names} all decapitalize to the single override "
-    "`{candidate}` — which of them that override serves is not derivable, and "
-    "attributing it to each would publish a false handler (CP-8(d))"
-)
-
-# An override the generated class names no wire method for: the stub
-# generator's own `mixedLower` transform of a proto method name can exceed
-# decapitalization (`rpc list_orders` compiles to `listOrders`), and it is not
-# invertible. Dropping such a method silently — no row and no gap, while its
-# PascalCase siblings derive normally — is the failure this reason refuses
-# (fix round 2, I-1).
-_UNCORRELATED = (
-    "overridden public methods {names} correlate to no wire method name the "
-    "generated class declares — the wire-name-to-compiled-name transform is not "
-    "invertible by decapitalization alone, so which operation each serves is "
-    "unread (CP-8(d))"
-)
-
-# Two or more classes carrying the serving annotation implement the type a
-# delegating bean's field is declared as. The framework delegates to the first
-# its class index yields, and nothing in the bytecode fixes that order, so
-# naming one of them as the handler would be a guess (CP-53 row 9).
-_CONTENDED = (
-    "classes {names} all implement the type the generated bean delegates to and "
-    "carry the serving annotation — the framework delegates to the first one its "
-    "class index yields, an order nothing in the facts fixes, so which of them "
-    "handles these RPCs is not derivable (CP-53 row 9)"
-)
-
 
 @dataclass(frozen=True)
-class _ClassMatch:
+class ClassMatch:
     """One implementer this workspace's own facts prove overrides at least
     one method of a LOCALLY SCANNED gRPC service base — `run`/`gaps` each
     walk this list once rather than repeating the join, since one is written
@@ -238,121 +65,7 @@ class _ClassMatch:
     contenders: tuple[str, ...] = ()
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
-    """One row per `(wire method, overriding method)` pair `_matches` found
-    resolved, plus — for an implementer whose identity could not be read at
-    all, or one whose wire names collide onto a single override (I-1) — one
-    row at `resolution: unresolved`, `path` the supertype's own bare
-    descriptor verbatim (2O design §1b's own words: "expression = the
-    supertype fqn verbatim"), never a fabricated package.
-
-    `request_shape`/`response_shape` are written NULL here because this style
-    contributes the handler symbol only — and, where a descriptor covers the
-    same identity, they do NOT stay NULL: `schema_operations` STAMPS both
-    columns onto this row afterwards (it is in `resolve/endpoints.py`'s
-    `_RUNS_LAST` precisely so it can), so the merged row carries this side's
-    handler AND the descriptor's own request/response contracts and streaming
-    word. 2O design §1's redundancy is a merge of both halves, not a choice
-    between them (fix round 2, C-2)."""
-    _validate_matches(catalog)
-    rows: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str, str]] = set()
-    for match in _matches(workspace, catalog):
-        if match.service_name is not None:
-            for wire_name, handler in match.resolved.items():
-                path = f"{match.service_name}/{wire_name}"
-                key = (catalog.protocol, catalog.direction, path, handler)
-                if key in seen:
-                    continue
-                seen.add(key)
-                rows.append(_row(catalog, path, handler, "resolved"))
-        if match.resolved and not match.ambiguous:
-            # Everything readable about this class was read, and every wire
-            # name it named correlated to exactly one override. An
-            # `uncorrelated` override alone earns the ledger row `gaps` files
-            # and no endpoint row: its siblings already published this
-            # service's presence, and a second row at the supertype's own
-            # descriptor would count the same boundary twice (fix round 2,
-            # I-1).
-            continue
-        path = bare_descriptor(match.supertype)
-        key = (catalog.protocol, catalog.direction, path, "")
-        if key in seen:
-            continue
-        seen.add(key)
-        rows.append(_row(catalog, path, None, "unresolved"))
-    workspace.derive("call_endpoints", rows=rows)
-
-
-def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
-    """The `service_identity` open-question rows this catalog's own
-    unresolved matches earn (2O design §1b, 2G design §6) — re-walks
-    `_matches` rather than reading `endpoints` back (`resolve/
-    service_identity.py`'s own docstring: the unresolved row's `path` names
-    the SUPERTYPE, and this ledger's own vocabulary — `open_questions.py`'s
-    comment beside `service_identity` — wants the flagged CLASS, which only
-    the match itself still carries)."""
-    _validate_matches(catalog)
-    rows: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for match in _matches(workspace, catalog):
-        reason = _reason(match)
-        if reason is None:
-            continue
-        path = bare_descriptor(match.supertype)
-        if path in seen:
-            continue
-        seen.add(path)
-        named = match.contenders or (match.implementer,)
-        rows.append(
-            {
-                "protocol": catalog.protocol,
-                "method": None,
-                "path": path,
-                "question": "service_identity",
-                "candidates": json.dumps(
-                    [{"class": name, "reason": reason} for name in named],
-                    sort_keys=True,
-                    separators=(",", ":"),
-                ),
-                "evidence": reason,
-            }
-        )
-    return rows
-
-
-def _reason(match: _ClassMatch) -> str | None:
-    """What this match leaves unanswered, or `None` when it leaves nothing.
-
-    Three independent failures can co-occur on one class — an unreadable
-    identity, an ambiguous wire-name collision, an override no wire name
-    accounts for — so the reason is composed rather than picked: a ledger row
-    naming only the first would hide the rest, which is the same silent drop
-    I-1 exists to refuse.
-    """
-    reasons: list[str] = []
-    if match.unreadable:
-        reasons.append(_UNREADABLE)
-    if match.ambiguous:
-        # Regrouped rather than carried pre-grouped: `ambiguous` is the flat
-        # list of REFUSED wire names, which is what `run` reads, and one class
-        # can collide on more than one candidate. Sorted so two runs compose
-        # the identical sentence (NFR-1).
-        grouped: dict[str, list[str]] = {}
-        for wire_name in match.ambiguous:
-            grouped.setdefault(_decapitalized(wire_name), []).append(wire_name)
-        reasons.extend(
-            _AMBIGUOUS.format(names=", ".join(names), candidate=candidate)
-            for candidate, names in sorted(grouped.items())
-        )
-    if match.uncorrelated:
-        reasons.append(_UNCORRELATED.format(names=", ".join(match.uncorrelated)))
-    if match.contenders:
-        reasons.append(_CONTENDED.format(names=", ".join(match.contenders)))
-    return "; ".join(reasons) if reasons else None
-
-
-def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
+def class_matches(workspace: Workspace, catalog: Catalog) -> list[ClassMatch]:
     marker = catalog.matches["supertype_marker"]
     service_owner, service_method = split_call(marker["service_name_call"])
     method_owner, method_method = split_call(marker["method_name_call"])
@@ -387,9 +100,9 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
     service_supertype = catalog.matches.get("service_supertype")
     delegated = delegated_outers(call_sites, marked, hosts) if service_supertype else {}
     identities = _Identities(marked, delegated, service_supertype, parents, hosts)
-    served = _served(workspace, catalog.matches.get("served_by_annotation"))
+    served = annotated_symbols(workspace, catalog.matches.get("served_by_annotation"))
 
-    matches: list[_ClassMatch] = []
+    matches: list[ClassMatch] = []
     for row in workspace.query("superclasses"):
         implementer = str(row["symbol"])
         supertype = str(row["superclass"])
@@ -421,7 +134,7 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
         )
         if match is not None:
             matches.append(match)
-    binding = catalog.matches.get(_BINDING_METHOD)
+    binding = catalog.matches.get(BINDING_METHOD)
     if binding is not None:
         known_by_bare = {bare_descriptor(symbol): symbol for symbol in known_symbols}
         # One class serving one SERVICE once: a class extending one service's base and
@@ -479,7 +192,7 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
                 # CP-53 row 9: the framework takes the first in its index's
                 # order, which nothing here can read. No handler; a gap.
                 matches.append(
-                    _ClassMatch(implementer=handlers[0], supertype=base, contenders=tuple(handlers))
+                    ClassMatch(implementer=handlers[0], supertype=base, contenders=tuple(handlers))
                 )
                 continue
             match = (
@@ -565,7 +278,7 @@ def _matched(
     implementer_methods: dict[str, tuple[str, str]],
     service_name: str | None,
     wires: list[str],
-) -> _ClassMatch | None:
+) -> ClassMatch | None:
     """`implementer`'s public methods named in `candidate_names`, correlated to
     the identity's wire names — or `None` when it declares none of them."""
     overridden_public = {
@@ -581,7 +294,7 @@ def _matched(
     if service_name is None or not wires:
         # The marker call is there (the gate) and its argument is not —
         # CP-8(b)/(d) falsified for this class. Unresolved, plus a gap.
-        return _ClassMatch(implementer=implementer, supertype=supertype, unreadable=True)
+        return ClassMatch(implementer=implementer, supertype=supertype, unreadable=True)
     return _correlated(implementer, supertype, service_name, wires, overridden_public)
 
 
@@ -611,7 +324,7 @@ class _Identities:
         return self.delegated[outer]
 
 
-def _served(workspace: Workspace, annotation: str | None) -> set[str] | None:
+def annotated_symbols(workspace: Workspace, annotation: str | None) -> set[str] | None:
     """Every symbol carrying `annotation` itself — `annotations` holds the
     annotations a class file declares, never inherited ones, which is what the
     framework reads (CP-53 row 9). `None` when the catalog names none."""
@@ -740,7 +453,7 @@ def _correlated(
     service_name: str,
     wires: list[str],
     overridden_public: dict[str, str],
-) -> _ClassMatch:
+) -> ClassMatch:
     """The wire-name-to-override correlation, and the two ways it can refuse
     to answer (fix round 2, I-1).
 
@@ -758,7 +471,7 @@ def _correlated(
     """
     by_candidate: dict[str, list[str]] = {}
     for wire_name in wires:
-        by_candidate.setdefault(_decapitalized(wire_name), []).append(wire_name)
+        by_candidate.setdefault(decapitalized(wire_name), []).append(wire_name)
     resolved: dict[str, str] = {}
     ambiguous: list[str] = []
     for candidate, spellings in by_candidate.items():
@@ -771,7 +484,7 @@ def _correlated(
     # Both the resolved and the refused candidates are ACCOUNTED FOR; what is
     # left is an override the wire-name inventory never named at all.
     uncorrelated = tuple(sorted(set(overridden_public) - set(by_candidate)))
-    return _ClassMatch(
+    return ClassMatch(
         implementer=implementer,
         supertype=supertype,
         resolved=resolved,
@@ -857,7 +570,7 @@ def _inherited_names(
     return names
 
 
-def _decapitalized(name: str) -> str:
+def decapitalized(name: str) -> str:
     """The one casing transform this module performs, and only to build a
     LOOKUP candidate against a name bytecode itself already declared — the
     module docstring's own distinction from deriving a WIRE name by casing,
@@ -870,116 +583,3 @@ def _decapitalized(name: str) -> str:
     matches nothing. The first refuses both; the second leaves the override
     `uncorrelated`, which is a gap."""
     return name[:1].lower() + name[1:] if name else name
-
-
-def _row(catalog: Catalog, path: str, handler: str | None, resolution: str) -> dict[str, Any]:
-    return {
-        "protocol": catalog.protocol,
-        "direction": catalog.direction,
-        "method": None,
-        "path": path,
-        "handler": handler,
-        "caller": None,
-        "peer": None,
-        "handler_signature": None,
-        "resolution": resolution,
-        "evidence": "compiler",
-        "catalog_id": catalog.id,
-        "request_shape": None,
-        "response_shape": None,
-        "consumes": None,
-        "produces": None,
-        "path_kind": None,
-        "method_kind": None,
-    }
-
-
-def _validate_matches(catalog: Catalog) -> None:
-    """Refuses a broken catalog before any class is matched — the
-    `interface_implementation._validate_matches` precedent."""
-    matches = catalog.matches
-    missing = [key for key in _REQUIRED_MATCHES if key not in matches]
-    if missing:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` is missing "
-            f"{', '.join(missing)} — `supertype_derived` needs `supertype_marker` and "
-            f"`members` (2O design §1b)"
-        )
-    if matches["members"] != _MEMBERS:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches.members: {matches['members']}` "
-            f"is not `{_MEMBERS}` (2O design §1b's only vocabulary for this style)"
-        )
-    marker = matches["supertype_marker"]
-    missing_marker = (
-        [key for key in _REQUIRED_MARKER if key not in marker]
-        if isinstance(marker, dict)
-        else list(_REQUIRED_MARKER)
-    )
-    if missing_marker:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `supertype_marker` is missing "
-            f"{', '.join(missing_marker)} — needs `service_name_call` and `method_name_call`, "
-            f"each an `{{owner, method}}` marker (2O design §1b, R11)"
-        )
-    for key in _REQUIRED_MARKER:
-        if key in marker:
-            _validate_call(catalog, marker[key], key)
-    for key in _OPTIONAL_TYPES:
-        if key in matches and not isinstance(matches[key], str):
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `matches.{key}` must name one type, "
-                f"got {matches[key]!r} (spec 2026-10-25 §3a, §3b)"
-            )
-    if _BINDING_METHOD in matches and not isinstance(matches[_BINDING_METHOD], str):
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches.{_BINDING_METHOD}` must name one "
-            f"method, got {matches[_BINDING_METHOD]!r} (ruled 2026-10-30, option B)"
-        )
-    if "delegating_bean" in matches:
-        bean = matches["delegating_bean"]
-        valid = isinstance(bean, dict) and all(
-            isinstance(bean.get(key), str) for key in _DELEGATING_BEAN
-        )
-        if not valid:
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `matches.delegating_bean` must be "
-                f"`{{implements, delegate_field}}`, got {bean!r} (spec 2026-10-25 §3b)"
-            )
-    validate_client_keys(catalog)
-
-
-def validate_client_keys(catalog: Catalog) -> None:
-    """Refuses a catalog naming one client-side key without the other, or either as
-    anything but one type. Called by this engine for a catalog it runs, and by
-    `resolve/rpc_hops.py` for the one it reads, which may be a catalog this engine
-    skipped."""
-    present = [key for key in CLIENT_KEYS if key in catalog.matches]
-    if not present:
-        return
-    for key in CLIENT_KEYS:
-        if not isinstance(catalog.matches.get(key), str):
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `matches.{key}` must name one type, "
-                f"got {catalog.matches.get(key)!r}; `{CLIENT_KEYS[0]}` and "
-                f"`{CLIENT_KEYS[1]}` are declared together (spec 2026-10-25 §3d)"
-            )
-
-
-def _validate_call(catalog: Catalog, declared: Any, key: str) -> None:
-    """Refuses a marker whose shape the read cannot honour — `owner`/`method`
-    both present and both strings. `test_catalogs_use_one_fqn_notation`
-    (`tests/architecture`) is why this is `{owner, method}` rather than a
-    single `Owner.Fqn#method` string: every catalog value is refused if it
-    carries a `#`, which is reserved for the SCIP symbol form the fact stream
-    itself uses."""
-    valid = (
-        isinstance(declared, dict)
-        and isinstance(declared.get("owner"), str)
-        and isinstance(declared.get("method"), str)
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `supertype_marker.{key}` must be "
-            f"`{{owner, method}}`, got {declared!r} (2O design §1b, R11)"
-        )
