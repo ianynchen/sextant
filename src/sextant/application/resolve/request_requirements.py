@@ -111,7 +111,7 @@ def _entry(
 
     **A value whose NAME could not be read is masked WHOLE**, `engines/fluent/side_rows.py`'s rule
     verbatim and for its reason, which holds here for the same mechanical cause: the
-    combinator's stash reads both literals off a CALL ARGUMENT (`_Requirement`: `name` NULL
+    combinator's stash reads both literals off a CALL ARGUMENT (`Requirement`: `name` NULL
     where the name was not a literal), so an unread name is an unanswerable question, and
     `redact_value("", literal)` would answer it *not a secret*. A header assembled from a
     constant field beside a literal credential is exactly that shape. This differs from
@@ -1419,7 +1419,7 @@ def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Re
     """Every read in one handler body an entry names. An `owner` entry matches on the
     site's own `(owner, name, arity)`; a `via` entry on `(name, arity)` plus the site
     whose `result` is this site's `receiver` — the call that PRODUCED the value being
-    read, one step (`_producing_site`), the way the combinator's `_scope_of` keys a
+    read, one step (`producing_site`), the way the combinator's `scope_of` keys a
     body's values. `then` asks the reverse question of the matched site's own `result`:
     is it the receiver of a later call named `then.method`? `required_when_thrown` asks a
     third: does this body construct the named exception type with this read's own name

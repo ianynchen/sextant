@@ -80,7 +80,7 @@ matches:
     # (the peer) and `path` (the prefix) on the one annotation, but not here.
     # `peer_annotation` is the second-annotation key that measurement showed
     # was missing; every OTHER shipped catalog leaves it unset, so
-    # `annotation_driven.py::params_for` defaults it to `prefix_annotation`
+    # `annotation_driven/engine.py::params_for` defaults it to `prefix_annotation`
     # and derives exactly as it did before this key existed.
     peer_annotation: org.eclipse.microprofile.rest.client.inject.RegisterRestClient
     # `spring-cloud-openfeign.yml`'s own precedent, restated: `peer_from`

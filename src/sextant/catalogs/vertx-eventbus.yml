@@ -61,7 +61,7 @@ matches:
   # relied on arity, a `MessagePostProcessor` sitting where `channel_arg`
   # pointed published a message BODY as an AMQP destination at
   # `resolved`/`compiler`, indistinguishable from an observation. So EVERY row
-  # states its own erased JVM `descriptor`, which `_matching_method` compares
+  # states its own erased JVM `descriptor`, which `matching_method` compares
   # verbatim against the call site's own `target.descriptor`.
   #
   # THE CONSEQUENCE, stated: once any row for a name+arity declares a

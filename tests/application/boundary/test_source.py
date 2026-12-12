@@ -561,7 +561,7 @@ def test_requirements_conditions_and_headers_are_sorted_sets(
     Two handlers behind `GET /**`: A binds `@RequestParam(required = false) q` and
     `@RequestHeader("X-Id")` and sits under `@Profile("prod")`; B binds the same header.
     The header is one entry, the condition is A's declared one. The outbound header is
-    written as `engines/single_call.py` writes one — `caller` the calling method on both
+    written as `engines/single_call/engine.py` writes one — `caller` the calling method on both
     tables, so the dependency's join is on `caller`.
 
     Re-pinned by spec 2026-10-23-deployment-set-conditions (ruling 3): a row's conditions are

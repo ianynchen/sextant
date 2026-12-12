@@ -18,7 +18,7 @@ identity.
 DECLARES it, and every attribute this key reads sits on a listener or on an
 implementation — the receiving side. An outbound catalog declaring the key would
 state a peer's configuration as this module's own, so `_validate_metadata_from`
-refuses it there (`engines/annotation_driven.py`). A catalog that reaches `inbound`
+refuses it there (`engines/annotation_driven/catalog_words.py`). A catalog that reaches `inbound`
 through a `resolves.direction` flip is not refused, and the pass reads each ROW's own
 `direction` rather than the catalog's declared one, because by the time it runs the
 flip has already happened and the column is final.
@@ -232,7 +232,7 @@ def _text(value: object) -> str | None:
     `bool` is checked before `int` deliberately — Python's `bool` IS an `int`, so an
     `isinstance(value, int)` test alone would spell `True` as `1` — and a boolean is
     written lowercase, which is the text a JSON boolean reads back as and the spelling
-    `annotation_driven._unless_equals` already compares against. An EMPTY string is
+    `annotation_driven.catalog_words._unless_equals` already compares against. An EMPTY string is
     dropped by the caller: a row whose `value` is empty states a queue, a group or a
     selector named by nothing, and the absence of a row is the statement that the
     declaration named none.

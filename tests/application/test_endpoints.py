@@ -1682,7 +1682,7 @@ def test_a_qname_format_brackets_the_scope_in_front_of_the_name_it_qualifies(
     punctuation: the braces are part of the notation, and the closing one has
     no separator equivalent at all. That is why it is a `qualifier_format`
     word rather than a two-character `qualifier_separator` — which
-    `_validate_naming` refuses outright, and rightly, since `rtrim`-style
+    `validate_naming` refuses outright, and rightly, since `rtrim`-style
     dedupe over a `{`/`}` pair would compose a name nobody serves.
     """
     paths = _qname_paths(
@@ -5385,7 +5385,7 @@ def test_a_gateless_catalog_never_synthesizes_onto_an_implementing_class(tmp_pat
     under a GATELESS catalog must derive exactly the one row the interface
     method itself already carries — never a second, synthesized row for a
     class that merely implements that interface. Before the fix,
-    `annotation_driven.run` ran `inherited_rows` unconditionally, so this
+    `annotation_driven.engine.run` ran `inherited_rows` unconditionally, so this
     exact fixture minted a second row for `ClientImpl#fetch` with no
     annotation of its own."""
     _gateless_implementer_facts(tmp_path / "facts")
@@ -5513,7 +5513,7 @@ def test_a_type_level_mapping_annotation_mints_no_endpoint_of_its_own(tmp_path):
 
 
 # --- 2H Task 5 review, fix round 1: `spring-stomp.yml`'s `reply` block is
-# @SendTo-only — `annotation_driven.py::_derive_replies` reads a single
+# @SendTo-only — `annotation_driven/engine.py::_derive_replies` reads a single
 # `reply.annotation` fqn (D02 §2's block, never a list), the same forced
 # single-valued constraint the catalog's own `prefix_annotation` runs into
 # for jakarta/javax. `@SendToUser` is a DIFFERENT annotation
@@ -8294,7 +8294,7 @@ def test_two_controllers_implementing_one_exchange_interface_derive_one_row(tmp_
     """`G-110` (W54). `COVERAGE.md` states this boundary as *"one row, handled by
     the lexicographically first implementer — a deterministic tie-break (NFR-1)
     for an application the framework itself will not run"*, and nothing tested
-    it. The tie-break is ACTIVE: `resolve/engines/annotation_driven.py` sorts
+    it. The tie-break is ACTIVE: `resolve/engines/annotation_driven/direction.py` sorts
     `implementations` by symbol and `setdefault`s the handler, so the first
     implementer in symbol order wins.
 
@@ -8477,7 +8477,7 @@ def test_every_shipped_alternate_owner_is_a_distinct_resolvable_symbol():
     """The list form across every shipped catalog, checked as a set rather than
     one catalog at a time: a repeated entry is a name that can never match twice
     and a typo is a name that can never match at all, and both are silent —
-    `_matching_method` simply finds no call site with that owner.
+    `matching_method` simply finds no call site with that owner.
 
     The measurement that these names EXIST in the libraries is CP-10's; this asks
     only that the catalog spells each one once and that it converts."""

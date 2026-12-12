@@ -558,7 +558,7 @@ def test_the_bytecode_row_merges_with_the_descriptor_row(tmp_path: Path):
 def _corroboration_catalog() -> Catalog:
     """`grpc-spring.yml`'s own shape (2O design §1b, fix round 2's I-2): an
     `annotation_driven` catalog with a `corroborates` block and NO `mapping`
-    at all, so `annotation_driven.run` derives nothing and its `gaps` is the
+    at all, so `annotation_driven.engine.run` derives nothing and its `gaps` is the
     catalog's whole contribution."""
     return Catalog(
         id="test-grpc-spring",

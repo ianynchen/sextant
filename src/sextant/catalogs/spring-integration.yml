@@ -65,7 +65,7 @@ matches:
     # 9.15" section — its one-line headline says the opposite and is corrected
     # in place). Those elements are CALL-SITE arguments. This engine's address
     # input is `resolved_config` and nothing else
-    # (`application/resolve/engines/config_join.py`, `_config_values`), and
+    # (`application/resolve/agreed_config.py`, `config_values`), and
     # `resolved_config` is built from `config_entries` alone
     # (`application/resolve/config.py:107`) — configuration FILES, never a call
     # site. So the destination a 9.15 element carries cannot reach this join,

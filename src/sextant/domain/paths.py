@@ -35,7 +35,7 @@ its `$canonical_path` gate rather than calling in. That mirror is pinned
 against this module by `tests/application/test_endpoints.py::
 test_the_sql_path_seam_answers_exactly_what_the_domain_seam_answers`, which
 runs both over the SAME case table — the `derive_endpoints.sql`/
-`annotation_driven.py` precedent for a rule that has to be stated on both
+`annotation_driven/engine.py` precedent for a rule that has to be stated on both
 sides of the SQL boundary (`_destinations_of`'s own note), and the reason
 storage may not simply import this module: ARCHITECTURE §10 forbids a
 protocol name in `storage/`, and this seam's name is one.

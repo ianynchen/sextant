@@ -489,7 +489,7 @@ def _configuring_quartz() -> Catalog:
     """The shipped catalog, which declares its trigger steps and every schedule builder's own
     setters `returns_receiver: true`, as Quartz's builders do (ruling 4, spec 2026-10-30):
     each returns `this`. The `CronScheduleBuilder` step is what the chain reader that reads
-    the schedule (`_schedules`) takes as configuring."""
+    the schedule (`schedules`) takes as configuring."""
     catalog = _quartz(_catalogs())
     assert any(
         step["method"] == _MISFIRE and step.get("returns_receiver")
@@ -2174,7 +2174,7 @@ def test_a_job_whose_trigger_escapes_keeps_its_row(tmp_path: Path):
     `Lib.touch` is code this module does not have and no catalog states what it does, so the
     trigger CJob is scheduled with is unknown (rule 2). CJob keeps its row — trigger, name
     and cron unknown, `partial` — rather than disappearing (the user's ruling of 2026-11-02,
-    rule 4's own row with an unknown part; `_unread_triggers`)."""
+    rule 4's own row with an unknown part; `unread_triggers`)."""
     trigger_jvm, trigger = _cron_helper()
     caller = _MODULE + method_descriptor(_TRIGGERS, "y", "()V")
     facts = [
@@ -2900,7 +2900,7 @@ def test_a_job_handed_where_the_walk_cannot_follow_keeps_its_row(tmp_path: Path)
     """P6 with `k2()` handing its built job to `Lib.touch(job)` before `t(job, "c2")`: what
     the jar does to the job is not known (rule 2), so that path names no job. Its row stays,
     with no handler, beside k1's `AJob @ c1` (the user's ruling of 2026-11-02, rule 4's own row
-    with an unknown part; `_built_jobs`)."""
+    with an unknown part; `built_jobs`)."""
     jvm, helper = _for_job_helper("Lorg/quartz/JobDetail;")
     facts = [*_classes("AJob", "BJob"), *helper]
     for name, job, cron, touched in (("k1", "AJob", "c1", False), ("k2", "BJob", "c2", True)):
@@ -2927,7 +2927,7 @@ def test_a_job_handed_where_the_walk_cannot_follow_keeps_its_row(tmp_path: Path)
 @pytest.mark.pins("scheduled_chain.a-KEY-that-ESCAPES-keeps-its-row")
 def test_a_job_key_handed_where_the_walk_cannot_follow_keeps_its_row(tmp_path: Path):
     """P5 with `k2()` handing its `jobKey("b")` to `Lib.touch(key)` before `t(key, "c2")`:
-    the key on that path is not known, so its row stays naming no job (`_built_keys`)."""
+    the key on that path is not known, so its row stays naming no job (`built_keys`)."""
     jvm, helper = _for_job_helper("Lorg/quartz/JobKey;")
     facts = [
         *_classes("AJob", "BJob"),
@@ -2973,7 +2973,7 @@ def test_a_schedule_handed_where_the_walk_cannot_follow_keeps_its_row(tmp_path: 
     on the other, `cronSchedule("c2")` after handing it to `Lib.touch(b)`. The second path's
     schedule is not known: its own row, kind `cron` (what `pick` is declared to return) and
     no expression, beside `c1` — never dropped because another path read a chain
-    (`_schedules`)."""
+    (`schedules`)."""
     cron_type = "Lorg/quartz/CronScheduleBuilder;"
     pick_jvm = f"(){cron_type}"
     pick = _MODULE + method_descriptor(_TRIGGERS, "pick", pick_jvm)
