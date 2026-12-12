@@ -1,4 +1,4 @@
-"""Holds the run context and the catalog's typed rules."""
+"""Holds what the engine's other modules share: its constants, the records its steps pass on."""
 
 import re
 from collections.abc import Mapping
