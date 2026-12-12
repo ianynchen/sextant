@@ -3,11 +3,15 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.dispatch import ancestry_of
 from sextant.application.resolve.value_index import UNPACKED_SLOT, argument_slot
 from sextant.domain.symbols import bare_descriptor, owner_of
+
+if TYPE_CHECKING:
+    from sextant.application.resolve.shapes.model_fields import ModelNames
 
 # A class body's own method (D00 §5a): the value a class-body annotation writes is made there.
 _CLASS_BODY = "<clinit>("
@@ -169,3 +173,59 @@ def _named(written: Any, generated: str | None) -> str | None:
     if isinstance(written, str):
         return written
     return generated
+
+
+class ClassFacts:
+    """The class facts a model's names are read from, each folded on first ask and kept for the
+    pass.
+
+    One per `ModelNames`, built from its workspace: it needs nothing else of the `ModelNames`."""
+
+    def __init__(self, core: "ModelNames") -> None:
+        self.workspace = core.workspace
+        self._writes: dict[str, list[tuple[str, Mapping[str, Any]]]] | None = None
+        self._ancestry: dict[str, list[tuple[str, str, bool]]] | None = None
+        self._bodies: dict[str, str] | None = None
+        self._headers: dict[str, LibraryBody] | None = None
+        self._keyword_args: dict[str, list[Any]] | None = None
+        self._methods: dict[str, dict[str, Any]] | None = None
+
+    def class_bodies(self) -> dict[str, str]:
+        """Each class's body method (`<clinit>`), by bare class symbol."""
+        if self._bodies is None:
+            self._bodies = self.workspace.once(_class_bodies)
+        return self._bodies
+
+    def library(self) -> "dict[str, LibraryBody]":
+        """Each library class whose header read its body, by bare class symbol (task 9c): its
+        functions; its names are facts as a module class's are."""
+        if self._headers is None:
+            self._headers = self.workspace.once(library_bodies)
+        return self._headers
+
+    def keywords(self) -> dict[str, list[Any]]:
+        """Each class's class-statement keywords, by bare class symbol (task 9c review C1)."""
+        if self._keyword_args is None:
+            self._keyword_args = self.workspace.once(_class_keywords)
+        return self._keyword_args
+
+    def class_body_writes(self) -> dict[str, list[tuple[str, Mapping[str, Any]]]]:
+        """Each field's writes made by its own class's body, by bare field symbol."""
+        if self._writes is None:
+            self._writes = self.workspace.once(_class_body_writes)
+        return self._writes
+
+    def members(self, holder: str) -> Mapping[str, Any]:
+        """The functions `holder` defines, each to what it returns: a library class's off its
+        header, a module class's off its method facts."""
+        library = self.library().get(holder)
+        if library is not None:
+            return {name: method.get("returns") for name, method in library.methods.items()}
+        if self._methods is None:
+            self._methods = self.workspace.once(_class_methods)
+        return self._methods.get(holder, {})
+
+    def parents(self) -> dict[str, list[tuple[str, str, bool]]]:
+        if self._ancestry is None:
+            self._ancestry = ancestry_of(self.workspace)[0]
+        return self._ancestry
