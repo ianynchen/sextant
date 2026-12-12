@@ -37,7 +37,7 @@ matches:
   # nothing.
   declared_on: class
   # Deliberately NO `type_annotation`, and this is the one design decision the
-  # whole file turns on. `annotation_driven.py::run` reads it as a SINGLE fqn,
+  # whole file turns on. `annotation_driven/engine.py::run` reads it as a SINGLE fqn,
   # and this gate has TWO spellings that are the same annotation either side of
   # the Jakarta EE 9 package rename — both still in the wild, both in the
   # fixture, both `retention: runtime` and therefore both in the fact stream as

@@ -2215,7 +2215,7 @@ def _bound(params: dict[str, object]) -> dict[str, object]:
     struct field, which the Python route writes in DuckDB's own literal spelling
     (`{'k': [1, v]}`) and this route as JSON (`{"k":[1,"v"]}`). No production builder
     hands a bare dict or list to a VARCHAR field — every such value is JSON text already
-    (`annotation_driven.py`'s synthetic `args` and `derived_resource.py`'s `candidates`
+    (`annotation_driven/effective_uses.py`'s synthetic `args` and `derived_resource.py`'s `candidates`
     are `json.dumps`'d; `return_flow.py`'s `value` is `method_returns.value` carried
     through as the text it was read as), so the column holds the same text either way. The cost is not the same. Handed a Python list, the DuckDB client converts it one element at a time and,
     for each element, tries to `import pandas` to ask whether the element is a DataFrame;

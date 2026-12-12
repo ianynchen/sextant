@@ -94,7 +94,7 @@ which is the §5.1 failure of documenting a schema in one file and shipping it i
 consumers.** 9.13's `superclass` is read by `resolve/shapes/parse_binding.py`'s ancestry
 walk and by `error_advice`'s throwable-root walk; 9.14's `generic_interfaces` by
 `engines/derived_resource.py`. **9.15's `elements` has three consumers, all wired in 2O
-Task 13** — `engines/combinator.py`'s `media_values` predicate (through
+Task 13** — `engines/combinator/constraints.py`'s `media_values` predicate (through
 `shapes/arguments.py::_expanded_arguments`), `all_strings`
 (`shapes/arguments.py::_all_string_channels`), and `shapes/arguments.py::channels_of`, the
 array-aware sibling of `channel_of`. **9.16 has exactly one**: `engines/scheduled_work.py`'s

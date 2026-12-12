@@ -1697,7 +1697,7 @@ def test_a_stomp_handlers_sendto_reply_derives_a_resolved_outbound_row(
     block, spring-kafka.yml's own precedent, now pointed at a second
     protocol with zero engine change (the checkpoint's own ruling). The
     reply's payload is `place`'s own return type (`OrderView`), carried as
-    the reply row's `request_shape` exactly as `annotation_driven.py::
+    the reply row's `request_shape` exactly as `annotation_driven/engine.py::
     _reply_row` documents — a reply has no `response_shape` of its own."""
     _, report = resolved_fixture
     reply = _websocket_row(report, "outbound", "/topic/order-placed")
@@ -2722,7 +2722,7 @@ def test_a_kafka_templates_message_send_derives_a_second_distinct_unresolved_row
     `KafkaTemplate.send` overload, alongside `send(ProducerRecord<K,V>)` —
     `spring-kafka-template.yml`'s existing `send, arity: 1, record_arg: 0`
     row matches it by name+arity alone (never argument type), and
-    `_record_arguments` degrades honestly to `(None, None)` since `Message`
+    `record_arguments` degrades honestly to `(None, None)` since `Message`
     carries no `record_wrappers` entry of its own — `path` NULL,
     `resolution: unresolved` (I1), exactly as that row's own comment
     anticipated before this call existed anywhere in the fixture.
@@ -2843,7 +2843,7 @@ def test_the_sqs_builder_lambda_derives_the_queue_inside_it(
     because the two overloads were "indistinguishable by name+arity alone". Both
     halves stopped being true. Descriptors arrived and separate the two — the
     destination-less `send(T)` is `(Ljava/lang/Object;)` and this is
-    `(Ljava/util/function/Consumer;)`, and `_matching_method` claims an arity
+    `(Ljava/util/function/Consumer;)`, and `matching_method` claims an arity
     once any candidate declares a descriptor — and reading a literal the fact
     stream records under the symbol this call's own argument names is reading,
     not guessing. It is `OI-73` one engine over, where the same framing cost a
@@ -4561,17 +4561,17 @@ def test_the_reachability_table_is_written_by_the_pipeline(
 # `once` — or through a builder of its own — would build once per catalog again,
 # and this is the test that says so.
 _FOLDS_ONCE_PER_RESOLVE: dict[str, tuple[tuple[object, str], ...]] = {
-    "call_site_index": ((single_call, "call_site_index"),),
+    "call_site_index": ((single_call.tables, "call_site_index"),),
     "declared_parameters_of": (
-        (single_call, "declared_parameters_of"),
+        (single_call.tables, "declared_parameters_of"),
         (fluent.answering, "declared_parameters_of"),
         (fluent.engine, "declared_parameters_of"),
         (fluent.entry_points, "declared_parameters_of"),
         (fluent.parameters, "declared_parameters_of"),
     ),
     "field_declarations": ((arguments, "field_declarations"),),
-    "_annotation_rows": ((annotation_driven, "_annotation_rows"),),
-    "_type_hierarchy": ((annotation_driven, "_type_hierarchy"),),
+    "_annotation_rows": ((annotation_driven.effective_uses, "_annotation_rows"),),
+    "_type_hierarchy": ((annotation_driven.effective_uses, "_type_hierarchy"),),
     "_origin_tiers": ((expansion, "_origin_tiers"),),
 }
 

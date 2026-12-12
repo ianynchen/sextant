@@ -29,7 +29,7 @@
 -- `reply` block exists for it (D02 §2's amended annotation_driven engine,
 -- Task 8): it is `handler` on its own INBOUND row, whose real contract this
 -- update exists to fill in, and it is also `caller` on the OUTBOUND reply
--- row `_derive_replies` (annotation_driven.py) mints for it — a *different*
+-- row `_derive_replies` (annotation_driven/engine.py) mints for it — a *different*
 -- row, already carrying its own correct `request_shape`/`response_shape`
 -- (the reply payload, computed off the RETURN type; `response_shape`
 -- deliberately NULL, "a reply carries no response of its own"). Without

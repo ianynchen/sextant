@@ -20,7 +20,9 @@ from sextant.application.resolve.effective_annotations import (
     inherited_rows_over,
     type_hierarchy,
 )
-from sextant.application.resolve.engines.annotation_driven import _inherited_sibling_fqns
+from sextant.application.resolve.engines.annotation_driven.effective_uses import (
+    _inherited_sibling_fqns,
+)
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import AnnotationFact, AnnotationUse, Document, SymbolFact
@@ -310,7 +312,7 @@ def test_a_type_targeted_synthetic_prefix_row_does_not_leak_a_prefix(tmp_path: P
 #
 # Pure over hand-built rows, the same way `composed_mapping_rows` is tested
 # above — no workspace. `annotation_rows` here always plays the role of the
-# COMPOSED universe `annotation_driven._synthetic_annotations` builds (real
+# COMPOSED universe `annotation_driven.effective_uses.synthetic_annotations` builds (real
 # `annotations` rows plus `composed_mapping_rows`'s own output); scenario
 # (vii) below is the one that actually puts a composed-shaped row in it.
 
@@ -1081,7 +1083,7 @@ def test_a_same_name_overload_with_different_parameters_is_not_a_bridge():
 
 def test_a_composed_interface_side_row_inherits_onto_the_implementation():
     """(vii): `annotation_rows` here plays the COMPOSED universe
-    `annotation_driven._synthetic_annotations` actually builds — a row
+    `annotation_driven.effective_uses.synthetic_annotations` actually builds — a row
     shaped exactly like `composed_mapping_rows`'s own output, targeting the
     interface method, standing in for `@ApiGet` having already resolved to
     a real `@RequestMapping` on `OrdersApi#composed`. `inherited_rows` must

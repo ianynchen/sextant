@@ -6169,7 +6169,7 @@ def test_a_verb_selector_sets_the_verb_beneath_it_and_a_disagreeing_route_is_sil
     the routing root, `/`. `post("/y")` DISAGREES, and that subtree is a node the framework
     registers and can never dispatch (`HttpMethodRouteSelector.evaluate` returns the
     failure constant on a mismatch, CP-24 row 7): NOT a row of either verb, not an
-    unresolved row, nothing — the A2 ruling, dropped before `_merged` could poison it."""
+    unresolved row, nothing — the A2 ruling, dropped before `merged_route` could poison it."""
     facts = _selector_tree(
         ("method", [_by_source(9)], [("get", "/x"), ("get", None), ("post", "/y")]),
     )
@@ -6666,7 +6666,7 @@ def test_all_methods_and_a_verb_less_non_terminal_are_validated(tmp_path: Path):
         _resolve(tmp_path, [], _catalog(matches))
 
 
-# --- `_Route.requirements` → the stash → `endpoint_metadata` (spec 2026-09-19 §4d, §5c) ---
+# --- `Route.requirements` → the stash → `endpoint_metadata` (spec 2026-09-19 §4d, §5c) ---
 
 
 def _stash(workspace: DuckDbWorkspace) -> list[tuple]:
