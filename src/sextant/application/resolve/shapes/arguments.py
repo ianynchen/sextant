@@ -28,8 +28,8 @@ from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
-from sextant.application.resolve.shapes.expansion import _Rules
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.shape_rules import _Rules
 from sextant.application.resolve.value_index import (
     EXPRESSION,
     LITERAL,

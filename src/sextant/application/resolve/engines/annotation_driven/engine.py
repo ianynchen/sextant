@@ -25,9 +25,10 @@ from sextant.application.resolve.engines.annotation_driven.effective_uses import
 )
 from sextant.application.resolve.shapes import made_by
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
-from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of
+from sextant.application.resolve.shapes.expansion import _enum_symbols
 from sextant.application.resolve.shapes.inbound_routes import validated_verbless_serves
 from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.shape_rules import _rules_of
 from sextant.domain.paths import serves_urls
 
 

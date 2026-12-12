@@ -147,9 +147,9 @@ class Catalog:
     # D02 §2a, §2e, §2f, §2g. Default to empty so a catalog that declares none
     # of them — every catalog before Task 8, and the invented catalogs tests
     # construct by hand — still loads. **All four are read today**:
-    # `wrappers` by `resolve/shapes/expansion.py:125` and
-    # `engines/error_advice.py:230`, `nullability` by `expansion.py:122`,
-    # `serialization` by `:121`, and `known_types` by `:126`. *This comment read
+    # `wrappers` by `resolve/shapes/shape_rules.py`'s `_rules_of` and
+    # `engines/error_advice.py:230`, and `nullability`, `serialization` and
+    # `known_types` by the same `_rules_of`. *This comment read
     # "only Task 9's wrapper unwrapping reads `wrappers` today, the rest wait on
     # Tasks 10 and 11" until the 2O documentation sweep (`A-Mi10`); the wait
     # ended when those tasks landed and the sentence did not.*

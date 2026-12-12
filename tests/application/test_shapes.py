@@ -35,9 +35,9 @@ from sextant.application.resolve.shapes.contracts import (
     _owns,
     _wrappers_for,
 )
-from sextant.application.resolve.shapes.expansion import _rules_of
 from sextant.application.resolve.shapes.nullability import _scope_nullable
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.shape_rules import _rules_of
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.facts import DeclaredFieldFact, DeclaredShapeFact, Document
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

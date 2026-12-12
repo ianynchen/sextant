@@ -19,8 +19,9 @@ from sextant.application.resolve.engines.config_join.words import (
     parallel,
 )
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
-from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of
+from sextant.application.resolve.shapes.expansion import _enum_symbols
 from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.shape_rules import _rules_of
 from sextant.domain.symbols import bare_descriptor, method_name
 
 # The vocabulary's own default separators (D02 §2d): `selected_by` names a

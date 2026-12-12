@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Any
 from sextant.application.ports.workspace import Workspace
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.shapes.expansion import _Rules
+    from sextant.application.resolve.shapes.shape_rules import _Rules
 
 # The reserved file-class name the JVM compiles a package-level annotation
 # onto — the only spelling `_scope_prefix` strips, so a scope declared on an
