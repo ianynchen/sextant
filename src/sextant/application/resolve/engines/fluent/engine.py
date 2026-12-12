@@ -65,7 +65,7 @@ from sextant.application.resolve.shapes.chains import (
     chain_ends,
 )
 from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER, client_base_of
-from sextant.application.resolve.shapes.expansion import _enum_symbols, model_fields
+from sextant.application.resolve.shapes.expansion import model_fields
 from sextant.application.resolve.shapes.inbound_routes import (
     file_refusal,
     not_read_rows,
@@ -81,6 +81,7 @@ from sextant.application.resolve.shapes.mounts import (
 )
 from sextant.application.resolve.shapes.pass_through import pass_through_of, unread_rows
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.shape_fields import _enum_symbols
 from sextant.application.resolve.shapes.shape_rules import _rules_of
 from sextant.application.resolve.values import Tests, cached_value_index
 from sextant.domain.closed_sets import RootKind

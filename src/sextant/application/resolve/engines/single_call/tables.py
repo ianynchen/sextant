@@ -37,8 +37,8 @@ from sextant.application.resolve.shapes.arguments import (
     supertypes_of,
 )
 from sextant.application.resolve.shapes.client_base import client_base_of
-from sextant.application.resolve.shapes.expansion import _enum_symbols
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.shape_fields import _enum_symbols
 from sextant.application.resolve.shapes.shape_rules import _rules_of
 
 

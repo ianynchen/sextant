@@ -55,7 +55,8 @@ from sextant.application.resolve.shapes.contracts import (
     _payload_descriptor,
     declares_container,
 )
-from sextant.application.resolve.shapes.expansion import _enum_symbols, derive_shapes
+from sextant.application.resolve.shapes.expansion import derive_shapes
+from sextant.application.resolve.shapes.shape_fields import _enum_symbols
 from sextant.application.resolve.shapes.shape_rules import _rules_of
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 

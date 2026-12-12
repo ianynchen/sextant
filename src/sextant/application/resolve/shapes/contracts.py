@@ -14,10 +14,10 @@ from sextant.application.resolve.conditions import (
 from sextant.application.resolve.shapes.expansion import (
     ExpandedShapes,
     _described,
-    _enum_symbols,
     derive_shapes,
 )
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, _matching_wrapper, root_type
+from sextant.application.resolve.shapes.shape_fields import _enum_symbols
 from sextant.application.resolve.shapes.shape_rules import _Rules, _rules_of
 from sextant.domain.symbols import ANY_TYPE, LITERAL_TYPES, UNION_TYPE, names_a_type
 

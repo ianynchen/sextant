@@ -189,7 +189,7 @@ def _nullable_spellings(catalogs: list[Catalog]) -> frozenset[str]:
     (D02 §2e), in descriptor form — the union, because a catalog with no shape model
     carries an empty block and a `Nullable` spelling is a `Nullable` spelling whichever
     model listed it (ruled 2026-09-20). Read off the same `Catalog.nullability` field
-    `shapes/expansion.py` reads, never off the YAML a second way."""
+    `shapes/shape_rules.py` reads, never off the YAML a second way."""
     return frozenset(
         _catalog_symbol(name)
         for catalog in catalogs
