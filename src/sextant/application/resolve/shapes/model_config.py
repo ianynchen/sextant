@@ -1,20 +1,20 @@
 """Merges a model's configuration over its bases (R2)."""
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.model_class_facts import (
     _UNREAD,
+    ClassFacts,
     _argument,
     _call_of,
     _closure,
     _literal,
 )
+from sextant.application.resolve.shapes.model_naming import Naming
+from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import held_at_end, producer_paths
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.shapes.model_fields import ModelNames
 
 # The reader's key in the index's shared upward paths (`producer_paths(..., shared=)`): one per
 # stop set, since a path's end depends on it.
@@ -44,17 +44,18 @@ class _Config:
 class ModelConfig:
     """Merges a model's configuration over its bases (R2), each class folded once per pass.
 
-    One per `ModelNames`: it reaches the class facts through the `ModelNames` it holds."""
+    One per `ModelNames`, built from its naming, its index and its class facts."""
 
-    def __init__(self, core: "ModelNames") -> None:
-        self._core = core
-        self.naming = core.naming
-        self.index = core.index
+    def __init__(self, naming: Naming, index: ValueIndex, facts: ClassFacts) -> None:
+        self.naming = naming
+        self.index = index
+        self.facts = facts
         self._configs: dict[str, _Config] = {}
 
     def generator(self, model: str, holder: str) -> tuple[str, ...] | None:
-        """The first generator set on the way from `model` to `holder` (module docstring)."""
-        for current in _closure(model, self._core.facts.parents()):
+        """The first generator set on the way from `model` to `holder` (`model_fields`
+        module docstring)."""
+        for current in _closure(model, self.facts.parents()):
             generator = self.config(current).generator
             if generator is not None and generator != _NONE:
                 return generator
@@ -73,7 +74,7 @@ class ModelConfig:
         generator: tuple[str, ...] | None = None
         by_name: bool | None = False
         opened: Any = None
-        for parent, _, _ in self._core.facts.parents().get(symbol, []):
+        for parent, _, _ in self.facts.parents().get(symbol, []):
             inherited = self.config(parent)
             if inherited.generator is not None:
                 generator = inherited.generator
@@ -82,7 +83,7 @@ class ModelConfig:
                 opened = inherited.opened
         # The class's own `model_config`, then its class-statement keywords, which pydantic
         # merges last (`pydantic_field_sets.md` §13, task 9c review C1).
-        keywords = self._core.facts.keywords().get(symbol)
+        keywords = self.facts.keywords().get(symbol)
         for own in (
             self._own_config(symbol),
             None if keywords is None else self._config_call(keywords),
@@ -105,7 +106,7 @@ class ModelConfig:
         name = self.naming.config_field
         if name is None:
             return None
-        written = self._core.facts.class_body_writes().get(f"{symbol}{name}.")
+        written = self.facts.class_body_writes().get(f"{symbol}{name}.")
         if not written:
             return None
         readings: list[_Config] = []

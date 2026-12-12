@@ -3,15 +3,12 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import ancestry_of
 from sextant.application.resolve.value_index import UNPACKED_SLOT, argument_slot
 from sextant.domain.symbols import bare_descriptor, owner_of
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.shapes.model_fields import ModelNames
 
 # A class body's own method (D00 §5a): the value a class-body annotation writes is made there.
 _CLASS_BODY = "<clinit>("
@@ -179,10 +176,10 @@ class ClassFacts:
     """The class facts a model's names are read from, each folded on first ask and kept for the
     pass.
 
-    One per `ModelNames`, built from its workspace: it needs nothing else of the `ModelNames`."""
+    One per `ModelNames`, built from its workspace."""
 
-    def __init__(self, core: "ModelNames") -> None:
-        self.workspace = core.workspace
+    def __init__(self, workspace: Workspace) -> None:
+        self.workspace = workspace
         self._writes: dict[str, list[tuple[str, Mapping[str, Any]]]] | None = None
         self._ancestry: dict[str, list[tuple[str, str, bool]]] | None = None
         self._bodies: dict[str, str] | None = None
@@ -196,7 +193,7 @@ class ClassFacts:
             self._bodies = self.workspace.once(_class_bodies)
         return self._bodies
 
-    def library(self) -> "dict[str, LibraryBody]":
+    def _library(self) -> "dict[str, LibraryBody]":
         """Each library class whose header read its body, by bare class symbol (task 9c): its
         functions; its names are facts as a module class's are."""
         if self._headers is None:
@@ -218,7 +215,7 @@ class ClassFacts:
     def members(self, holder: str) -> Mapping[str, Any]:
         """The functions `holder` defines, each to what it returns: a library class's off its
         header, a module class's off its method facts."""
-        library = self.library().get(holder)
+        library = self._library().get(holder)
         if library is not None:
             return {name: method.get("returns") for name, method in library.methods.items()}
         if self._methods is None:

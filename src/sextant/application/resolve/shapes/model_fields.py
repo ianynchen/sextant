@@ -17,10 +17,11 @@ field with a class-body value, and one configuration fold per class, each kept f
   `input_name_from` entry written, else the generator's, else the name. A literal
   `alias_priority` equal to `generator_wins` lets the generator replace both (R3).
 - **The generator** is the class's configuration (`config_field`, made by a `config_call`)
-  merged over its written bases, the last base winning, then the class's own (R2). A field
-  takes the first generator set on its way from the model to the class declaring it, as
-  pydantic keeps the alias a parent's generator gave an inherited field. A generator no
-  `functions` entry names is not guessed at: the field's names are unresolved (§2g).
+  merged over its written bases, the last base winning, then the class's own (R2,
+  `model_config.py`). A field takes the first generator set on its way from the model to the
+  class declaring it, as pydantic keeps the alias a parent's generator gave an inherited
+  field. A generator no `functions` entry names is not guessed at: the field's names are
+  unresolved (§2g).
 - **Resolution.** A field whose accepted input names differ from its output name is `partial`
   (N13 option B), as is one whose names the code does not let us read: an argument that is
   not a literal, an unpacked `**kwargs`, two paths that disagree, a configuration not read.
@@ -81,9 +82,9 @@ class ModelNames:
     _values: dict[str, list[Mapping[str, Any] | None] | None] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        self.facts = ClassFacts(self)
-        self.config = ModelConfig(self)
-        self.output = OutputNames(self)
+        self.facts = ClassFacts(self.workspace)
+        self.config = ModelConfig(self.naming, self.index, self.facts)
+        self.output = OutputNames(self.naming, self.index, self.facts, self.config)
 
     def is_private(self, name: str) -> bool:
         """Whether a declared name is no field at all (`private_prefix`)."""

@@ -1,28 +1,28 @@
 """Reads the fields a model writes on output only."""
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.model_class_facts import (
     _UNREAD,
+    ClassFacts,
     _argument,
     _call_of,
     _closure,
     _literal,
 )
-from sextant.application.resolve.shapes.model_config import _NONE, _NOT_READ
+from sextant.application.resolve.shapes.model_config import _NONE, _NOT_READ, ModelConfig
 from sextant.application.resolve.shapes.model_naming import (
     _PARTIAL,
     _RESOLVED,
     _UNRESOLVED,
     STRATEGIES,
     FieldName,
+    Naming,
 )
+from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import RECEIVER, held_at_end, producer_paths
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.shapes.model_fields import ModelNames
 
 # The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per
 # stop set, since a path's end depends on it.
@@ -36,13 +36,16 @@ _CALL_OF_VALUE = "__call__"
 class OutputNames:
     """Reads the fields a model writes on output only, each decorator read once per pass.
 
-    One per `ModelNames`: it reaches the class facts and the configuration through the
-    `ModelNames` it holds."""
+    One per `ModelNames`, built from its naming, its index, its class facts and its
+    configuration."""
 
-    def __init__(self, core: "ModelNames") -> None:
-        self._core = core
-        self.naming = core.naming
-        self.index = core.index
+    def __init__(
+        self, naming: Naming, index: ValueIndex, facts: ClassFacts, config: ModelConfig
+    ) -> None:
+        self.naming = naming
+        self.index = index
+        self.facts = facts
+        self.config = config
         self._decorations: dict[
             tuple[str, str, frozenset[tuple[str, str]]],
             tuple[Mapping[str, Any], Mapping[str, Any] | None] | None,
@@ -69,7 +72,7 @@ class OutputNames:
             resolution = _PARTIAL
         written = _literal(_argument(arguments, named))
         generated: str | None = name
-        generator = self._core.config.generator(model, holder)
+        generator = self.config.generator(model, holder)
         if generator is not None and generator != _NONE:
             if generator[0] in STRATEGIES:
                 generated = STRATEGIES[generator[0]](name)
@@ -91,7 +94,7 @@ class OutputNames:
         decorators, or, for each method entry, the nearest declaration of that method on its
         way up where that is not the default one the entry names."""
         output = inputs = False
-        closure = _closure(model, self._core.facts.parents())
+        closure = _closure(model, self.facts.parents())
         decorators = self.naming.output_open_decorators
         if decorators and any(
             self._decorated(holder, name, decorators, _OUTPUT_OPEN_READER) is not None
@@ -101,7 +104,7 @@ class OutputNames:
             output = True
         for method, also_input, default in self.naming.output_open_methods:
             declarer = next(
-                (holder for holder in closure if method in self._core.facts.members(holder)), None
+                (holder for holder in closure if method in self.facts.members(holder)), None
             )
             if declarer is not None and declarer != default:
                 output = True
@@ -111,8 +114,8 @@ class OutputNames:
     def _decorated_names(self, holder: str) -> list[str]:
         """The functions `holder` defines whose name holds their decorators' result (D00
         §5a): those its body also writes as a name, a library class's as a module class's."""
-        writes = self._core.facts.class_body_writes()
-        return [name for name in self._core.facts.members(holder) if f"{holder}{name}." in writes]
+        writes = self.facts.class_body_writes()
+        return [name for name in self.facts.members(holder) if f"{holder}{name}." in writes]
 
     def _decorated(
         self, holder: str, name: str, stops: frozenset[tuple[str, str]], reader: str
@@ -125,8 +128,8 @@ class OutputNames:
         if key in self._decorations:
             return self._decorations[key]
         found: tuple[Mapping[str, Any], Mapping[str, Any] | None] | None = None
-        returns = self._core.facts.members(holder).get(name)
-        for writer, value in self._core.facts.class_body_writes().get(f"{holder}{name}.", []):
+        returns = self.facts.members(holder).get(name)
+        for writer, value in self.facts.class_body_writes().get(f"{holder}{name}.", []):
             site = self._decorator_site(writer, value, stops, reader)
             if site is not None:
                 found = (site, returns)
