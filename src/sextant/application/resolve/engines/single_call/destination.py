@@ -36,10 +36,8 @@ from sextant.application.resolve.shapes.arguments import (
     channels_of,
     parameter_index,
     peer_of,
-    url_of,
-    url_of_answer,
-    with_authority,
 )
+from sextant.application.resolve.shapes.call_urls import url_of, url_of_answer, with_authority
 from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER, against_client_base
 from sextant.application.resolve.shapes.mounts import weaker
 from sextant.application.resolve.value_index import ValueIndex

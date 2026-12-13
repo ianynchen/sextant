@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.application.resolve.shapes.arguments import HOLE, UNREADABLE_HOST
+from sextant.application.resolve.shapes.call_urls import HOLE, UNREADABLE_HOST
 from sextant.domain.closed_sets import ANY_METHOD
 from sextant.domain.paths import EXPRESSION_OPENS
 

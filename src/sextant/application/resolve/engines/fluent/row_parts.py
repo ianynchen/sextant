@@ -6,7 +6,8 @@ from sextant.application.resolve.engines.fluent.columns import ChainColumns
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.engines.fluent.parameters import row_parameters
 from sextant.application.resolve.engines.fluent.side_rows import host_entries, metadata_row
-from sextant.application.resolve.shapes.arguments import QUERY_KIND, _capture_resolved
+from sextant.application.resolve.shapes.arguments import _capture_resolved
+from sextant.application.resolve.shapes.call_urls import QUERY_KIND
 from sextant.application.resolve.shapes.chains import _COLLECTED
 from sextant.application.resolve.shapes.inbound_routes import file_refusal
 from sextant.application.resolve.shapes.mounts import Prefix

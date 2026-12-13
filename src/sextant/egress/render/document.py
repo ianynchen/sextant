@@ -51,7 +51,7 @@ from sextant.application.resolve.resolved_schedules import redact_schedule_value
 # addresses that reach it was made in `resolve/roots.py`, and re-making it here
 # is the derivation "Egress is read-only" exists to forbid.
 from sextant.application.resolve.roots import Root
-from sextant.application.resolve.shapes.arguments import _UNREADABLE_HOST
+from sextant.application.resolve.shapes.call_urls import _UNREADABLE_HOST
 from sextant.domain.closed_sets import (
     ANY_METHOD,
     PATH_KIND_PATTERN,

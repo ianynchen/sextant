@@ -11,14 +11,16 @@ from sextant.application.resolve.engines.fluent.parts import (
     UNREAD_DESTINATION,
 )
 from sextant.application.resolve.shapes.arguments import (
-    _HOLE,
-    _UNREADABLE_HOST,
     _address_read,
     _arg_at,
-    _holes,
     _string_value,
     _walked_with,
     carries_expression,
+)
+from sextant.application.resolve.shapes.call_urls import (
+    _HOLE,
+    _UNREADABLE_HOST,
+    _holes,
     split_url,
     url_of,
     with_authority,

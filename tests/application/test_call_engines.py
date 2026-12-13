@@ -24,7 +24,7 @@ from sextant.application.resolve.engines.single_call import tables as sc_tables
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
 from sextant.application.resolve.shapes import derive_endpoint_shapes
-from sextant.application.resolve.shapes.arguments import split_url, url_of, url_of_answer
+from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_of_answer
 from sextant.application.resolve.shapes.chains import (
     _resolve_captures,
     chain_ends,
@@ -1444,11 +1444,11 @@ def test_a_hole_is_spelled_the_way_the_walk_spells_it():
     """Two modules name the same character pair — the walk writes a hole and this reader
     recognises one — and a drift between them would silently stop every partly-known
     address publishing. Compared rather than imported so the two layers stay separable
-    (`arguments.py`'s own note at `_HOLE`)."""
-    from sextant.application.resolve.shapes import arguments
+    (`call_urls.py`'s own note at `_HOLE`)."""
+    from sextant.application.resolve.shapes import call_urls
     from sextant.application.resolve.values import terms
 
-    assert arguments._HOLE == terms.HOLE
+    assert call_urls._HOLE == terms.HOLE
 
 
 def test_url_of_answer_reads_the_walk_s_two_url_kinds_and_refuses_the_rest():
@@ -14725,22 +14725,22 @@ def test_a_hand_off_after_the_first_execute_leaves_that_request_as_built(tmp_pat
 
 
 def test_url_of_reads_an_inexact_string_as_partial():
-    from sextant.application.resolve.shapes.arguments import url_of
+    from sextant.application.resolve.shapes.call_urls import url_of
 
     assert url_of({"kind": "string", "value": "/x"}) == (None, "/x", "resolved")
     assert url_of({"kind": "string", "value": "/x", "inexact": True}) == (None, "/x", "partial")
 
 
 def test_an_inexact_template_answer_publishes_partial_and_the_exact_one_resolved(monkeypatch):
-    from sextant.application.resolve.shapes import arguments
-    from sextant.application.resolve.shapes.arguments import with_authority
+    from sextant.application.resolve.shapes import call_urls
+    from sextant.application.resolve.shapes.call_urls import with_authority
 
     exact = Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets")
     inexact = Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets", inexact=True)
     assert url_of_answer(exact) == (None, "/owners/{ownerId}/pets", "resolved")
     assert url_of_answer(inexact) == (None, "/owners/{ownerId}/pets", "partial")
     # `with_authority` keeps `partial` for an inexact input where it would otherwise raise it.
-    monkeypatch.setattr(arguments, "authority_of", lambda *args: "svc")
+    monkeypatch.setattr(call_urls, "authority_of", lambda *args: "svc")
     host = (None, "<host>/owners/{ownerId}", "partial")
     assert with_authority(host, None, None, None, None, ()) == (
         "svc",

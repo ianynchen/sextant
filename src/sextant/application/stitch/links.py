@@ -15,7 +15,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from sextant.application.resolve.shapes.arguments import UNREADABLE_HOST
+from sextant.application.resolve.shapes.call_urls import UNREADABLE_HOST
 from sextant.application.stitch.participants import Participant
 from sextant.domain.closed_sets import ANY_METHOD, PATH_KIND_PATTERN, Resolution
 from sextant.domain.redaction import authority_without_userinfo

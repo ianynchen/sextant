@@ -3873,7 +3873,7 @@ def test_an_inexact_template_never_publishes_resolved_on_the_fluent_path():
     so a template the walk read INEXACTLY (rule 9) lost its flag there, and `url_of` then
     published one with only named holes at `resolved`. The flag now travels to `url_of`; the
     SAME template read exactly on another path stays `resolved` (the exact path proves it)."""
-    from sextant.application.resolve.shapes.arguments import url_of
+    from sextant.application.resolve.shapes.call_urls import url_of
     from sextant.application.resolve.value_index import EXPRESSION, Answer
 
     exact = urls._assembled_text(Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets"))
@@ -3913,7 +3913,7 @@ def test_an_inexact_template_with_an_unread_host_takes_no_peer_from_the_client_b
     handing the row a peer the call does not use."""
     from types import SimpleNamespace
 
-    from sextant.application.resolve.shapes.arguments import url_of
+    from sextant.application.resolve.shapes.call_urls import url_of
 
     monkeypatch.setattr(addresses, "_client_of", lambda captures, context: None)
     monkeypatch.setattr(
@@ -3936,11 +3936,11 @@ def test_a_host_read_later_does_not_raise_an_inexact_template_to_resolved(monkey
     """`with_authority` fills a peer the join could not render and then says `resolved`,
     because the unread half has been read. A template the walk read inexactly stays
     `partial` there: the peer is read, the text it came with was not read in full."""
-    from sextant.application.resolve.shapes import arguments
+    from sextant.application.resolve.shapes import call_urls
 
-    monkeypatch.setattr(arguments, "authority_of", lambda *args: "customers-service")
+    monkeypatch.setattr(call_urls, "authority_of", lambda *args: "customers-service")
     address = (None, "<host>/owners/{ownerId}", "partial")
-    exact = arguments.with_authority(address, {}, None, None, None, ())
-    inexact = arguments.with_authority(address, {}, None, None, None, (), True)
+    exact = call_urls.with_authority(address, {}, None, None, None, ())
+    inexact = call_urls.with_authority(address, {}, None, None, None, (), True)
     assert exact == ("customers-service", "/owners/{ownerId}", "resolved")
     assert inexact == ("customers-service", "/owners/{ownerId}", "partial")

@@ -30,15 +30,14 @@ from sextant.application.resolve.engines.single_call.destination import (
 )
 from sextant.application.resolve.engines.single_call.tables import start_run
 from sextant.application.resolve.shapes.arguments import (
-    QUERY_KIND,
     CallFacts,
     _arg_at,
     _bare_reference,
     _capture_resolved,
     address_argument,
     argument_descriptor,
-    query_entries,
 )
+from sextant.application.resolve.shapes.call_urls import QUERY_KIND, query_entries
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.mounts import weaker
 from sextant.domain.closed_sets import Resolution

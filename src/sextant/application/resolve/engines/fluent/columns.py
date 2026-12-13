@@ -34,7 +34,6 @@ from sextant.application.resolve.engines.fluent.verbs import (
     walked_verbs,
 )
 from sextant.application.resolve.shapes.arguments import (
-    _UNREADABLE_HOST,
     _address_read,
     _capture_resolved,
     _string_value,
@@ -42,6 +41,7 @@ from sextant.application.resolve.shapes.arguments import (
     argument_descriptor,
     channels_of,
 )
+from sextant.application.resolve.shapes.call_urls import _UNREADABLE_HOST
 from sextant.application.resolve.shapes.chains import _LINK_SENDER, NARROWED_BY, ChainEnd
 from sextant.application.resolve.shapes.inbound_routes import (
     INVALID_RESPONSE_TYPE,

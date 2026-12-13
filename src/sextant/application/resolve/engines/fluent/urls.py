@@ -11,12 +11,12 @@ from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.shapes.arguments import (
     _CAPTURED_AT,
     _address_read,
-    _holes,
     _string_value,
     _walked_channels,
     _walked_with,
     carries_expression,
 )
+from sextant.application.resolve.shapes.call_urls import _holes
 from sextant.application.resolve.shapes.chains import _UNRESOLVED_ARGUMENT, CLASS_PATH, class_field
 from sextant.application.resolve.shapes.class_paths import class_label_rules, class_path
 from sextant.application.resolve.value_index import (

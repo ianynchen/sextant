@@ -750,7 +750,7 @@ GUARDS: dict[str, Guard] = {
         "indistinguishable from a path variable called host",
         edits=(
             Edit(
-                path=_ARGUMENTS,
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find="        leading = _holes(path)[:1] if path is not None else ()\n"
                 "        if path is not None and leading and path.startswith(leading[0]):",
                 replace="        leading = ()  # guard disabled by scripts/guard_check.py\n"
@@ -814,7 +814,7 @@ GUARDS: dict[str, Guard] = {
         "fill the peer column",
         edits=(
             Edit(
-                path=_ARGUMENTS,
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find="    named = authority_of(argument, caller, workspace, index, identities)",
                 replace="    named = None  # guard disabled by scripts/guard_check.py",
             ),
@@ -1688,7 +1688,7 @@ GUARDS: dict[str, Guard] = {
         "would promise the exact text sent, which the walk never read",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/arguments.py",
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find="        if answer.inexact and resolution == str(Resolution.RESOLVED):\n            resolution = str(Resolution.PARTIAL)\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            resolution = str(Resolution.PARTIAL)\n",
             ),
@@ -3096,7 +3096,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved` would publish each as THE address",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/arguments.py",
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find="        if answer.narrowed and resolution == str(Resolution.RESOLVED):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3609,7 +3609,7 @@ GUARDS: dict[str, Guard] = {
         "carried the password (found 2026-10-23)",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/arguments.py",
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find='    return authority_without_userinfo(match.group("authority")), '
                 'match.group("path") or ""\n',
                 replace='    return match.group("authority"), match.group("path") or ""  # guard disabled\n',
@@ -4041,7 +4041,7 @@ GUARDS: dict[str, Guard] = {
         "built from the path the row publishes",
         edits=(
             Edit(
-                path=_ARGUMENTS,
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find='    if path is None or "?" not in path:\n        return path, ()',
                 replace="    if True:  # guard disabled by scripts/guard_check.py\n"
                 "        return path, ()",
@@ -4081,7 +4081,7 @@ GUARDS: dict[str, Guard] = {
         "writers and a two-branch helper reach it by two other routes",
         edits=(
             Edit(
-                path=_ARGUMENTS,
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find="            or answer.yields != _AUTHORITY\n        ):\n            return None",
                 replace="            or answer.yields != _AUTHORITY\n        ):\n"
                 "            continue  # guard disabled by scripts/guard_check.py",
@@ -4172,7 +4172,7 @@ GUARDS: dict[str, Guard] = {
         "migration diff separates it from a right answer",
         edits=(
             Edit(
-                path=_ARGUMENTS,
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find='    if argument.get("kind") == EXPRESSION and _holes(text) and _without_holes(text):',
                 replace='    if argument.get("kind") == EXPRESSION and _holes(text):',
             ),
@@ -4189,7 +4189,7 @@ GUARDS: dict[str, Guard] = {
         "`carries_expression`'s own long-standing rule in one more notation",
         edits=(
             Edit(
-                path=_ARGUMENTS,
+                path="sextant/application/resolve/shapes/call_urls.py",
                 find="        if peer is not None and (_holes(peer) or carries_expression(peer)):\n"
                 "            peer = None",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"

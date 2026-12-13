@@ -34,7 +34,8 @@ from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import record_value_resolutions
-from sextant.application.resolve.shapes.arguments import channel_of_answer, url_of_answer
+from sextant.application.resolve.shapes.arguments import channel_of_answer
+from sextant.application.resolve.shapes.call_urls import url_of_answer
 from sextant.application.resolve.value_index import LITERAL, UNRESOLVED, Answer
 from sextant.application.resolve.values import (
     REASONS,
