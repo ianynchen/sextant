@@ -56,14 +56,10 @@ from sextant.application.resolve.shapes.arguments import (
     field_facts,
     supertypes_of,
 )
+from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_entries import _declared_entries, _resolves_beans
 from sextant.application.resolve.shapes.chain_match import _site_key
-from sextant.application.resolve.shapes.chains import (
-    ChainEnd,
-    _declared_entries,
-    _method_symbols,
-    _resolves_beans,
-    chain_ends,
-)
+from sextant.application.resolve.shapes.chains import _method_symbols, chain_ends
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, client_base_of
 from sextant.application.resolve.shapes.expansion import model_fields
 from sextant.application.resolve.shapes.inbound_routes import (
@@ -127,7 +123,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     pass_through = pass_through_of(matches, catalog.source)
     mount_rules = mount_rules_of(matches, catalog.source, words=catalog.root_kind is not None)
     # A subclass that inherits a mount or a router constructor is called through its own name
-    # and runs the declared owner's, as a root's heirs do (`chains._with_heirs`).
+    # and runs the declared owner's, as a root's heirs do (`chain_entries._with_heirs`).
     if mount_rules is not None and catalog.root_kind is None:
         mount_rules = with_heirs(mount_rules, workspace.once(dispatch_of))
     carrier_rules = CarrierRules(

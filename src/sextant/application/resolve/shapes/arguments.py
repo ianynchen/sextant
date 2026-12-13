@@ -1699,7 +1699,7 @@ def _walked_with(
     `branches` is `resolve_site`'s: False reads a branch between literals as the walk did
     before ruling 7.
 
-    `within` is the path a chain walked back across methods took (`chains.ChainEnd.path`,
+    `within` is the path a chain walked back across methods took (`chain_context.ChainEnd.path`,
     ruling 5, spec 2026-10-30): the argument is read as a further step of that path
     (`resolve_positions`), so a helper's parameter is the argument at the call the chain
     came through, never every caller the helper has. None reads every path, as before.

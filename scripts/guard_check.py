@@ -3003,7 +3003,7 @@ GUARDS: dict[str, Guard] = {
         "wrote",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/chains.py",
+                path="sextant/application/resolve/shapes/chain_entries.py",
                 find='            "collects": _validated_collects(step, catalog),\n',
                 replace='            "collects": step.get("collects"),\n',
             ),

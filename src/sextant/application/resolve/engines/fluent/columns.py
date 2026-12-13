@@ -42,8 +42,8 @@ from sextant.application.resolve.shapes.arguments import (
     channels_of,
 )
 from sextant.application.resolve.shapes.call_urls import _UNREADABLE_HOST
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_words import _LINK_SENDER, NARROWED_BY
-from sextant.application.resolve.shapes.chains import ChainEnd
 from sextant.application.resolve.shapes.inbound_routes import (
     INVALID_RESPONSE_TYPE,
     NO_METHODS,

@@ -6,8 +6,8 @@ from typing import Any
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.registration_conditions import Conjunction, Existence, Site
 from sextant.application.resolve.shapes.arguments import _string_value
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import _site_key
-from sextant.application.resolve.shapes.chains import ChainEnd
 from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Prefix
 from sextant.domain.redaction import REDACTED, Redactor
 

@@ -36,7 +36,7 @@ from sextant.application.resolve.engines.scheduled_chain.schedules import (
     schedules,
     source_of,
 )
-from sextant.application.resolve.shapes.chains import ChainEnd
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.values import Path, producer_paths, resolve_positions
 from sextant.domain.symbols import bare_descriptor
 

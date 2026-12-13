@@ -205,9 +205,9 @@ def mount_rules_of(
 
 def with_heirs(rules: MountRules, dispatch: Dispatch) -> MountRules:
     """`rules` with each mount's and hold's owners widened by `Dispatch.heirs` (declared
-    owners first), as a root's are (`chains._with_heirs`): a subclass that inherits the method
-    — `class App(FastAPI)`'s `include_router`, `class S(APIRouter)`'s constructor — is called
-    through its own name and runs the owner's."""
+    owners first), as a root's are (`chain_entries._with_heirs`): a subclass that inherits the
+    method — `class App(FastAPI)`'s `include_router`, `class S(APIRouter)`'s constructor — is
+    called through its own name and runs the owner's."""
 
     def widened(owners: tuple[str, ...], method: str) -> tuple[str, ...]:
         heirs = [heir for owner in owners for heir in dispatch.heirs(owner, method)]

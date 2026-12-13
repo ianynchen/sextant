@@ -18,7 +18,7 @@ from pathlib import Path
 
 from sextant.application.resolve.engines.fluent import PUBLISHED_PARTS, UNPUBLISHED_PARTS
 from sextant.application.resolve.shapes import client_options
-from sextant.application.resolve.shapes.chains import _declared_entries, _undeclared_steps
+from sextant.application.resolve.shapes.chain_entries import _declared_entries, _undeclared_steps
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 
 CATALOGS = Path(__file__).parents[2] / "src" / "sextant" / "catalogs"

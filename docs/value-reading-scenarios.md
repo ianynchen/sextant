@@ -404,11 +404,11 @@ format document; a test named here is a name match unless a table above cites it
 7. `captures.url: argN` (fluent) = `path_arg: N` / `path: ""` (combinator) = `path_from` / `path_from_siblings` (annotation_driven) = `address: {annotation, args}` (supertype_dispatch).
 8. Prefix: `prefix_annotation`+`prefix_from` (annotation_driven) / `vocabulary.prefixes[].path_arg` (combinator) / `mount[].prefix_arg` + `router_holds[].prefix_arg` (fluent) / `path_prefix` constant (annotation_driven).
 9. Join rule: `path_join` (fluent, combinator) vs `path_separator: "/"` (annotation_driven, `src/sextant/catalogs/spring-mvc.yml:107-110`: "joins a class prefix to a method path with exactly one `/`") — the same behaviour as `path_join: single_slash`.
-10. `url_via` = `channel_via` = value-model `identified_by` (D02 `:635-639`, `src/sextant/application/resolve/shapes/chains.py:2695-2698`: "one grammar, `{owner, method, arg}`, two positions").
+10. `url_via` = `channel_via` = value-model `identified_by` (D02 `:635-639`, `src/sextant/application/resolve/shapes/chain_capture_rules.py:183-185`: "one grammar, `{owner, method, arg}`, two positions").
 11. `pass_through: true` (combinator continuation) ~ a capture-less fluent step with `returns_receiver: true`: both mean "a call in the chain that carries it on and reads nothing". NOT the same as `passes_on` (which handler answers) or the `handler_pass_through` question. Three different things share the words "pass" / "through".
 12. `request_requirement` (combinator rule) = `request_requirement_attrs` (annotation_driven) = step `collects: {kind, name, value}` (fluent): "the route declaration demands this of the request".
 13. `inherit_unoverridden` (annotation_driven) vs the supertype_dispatch member union over scanned intermediates (`src/sextant/application/resolve/engines/supertype_dispatch.py:179-189`, no word): both answer "a handler declared on a scanned base class serves under the subclass".
-14. `terminal_via_argument` (on a terminal) vs `via_argument_of` + `continue` (on a root/step): the same join (chain result -> argument of a named call), declared from the two ends (`src/sextant/application/resolve/shapes/chains.py:2870-2874`: "`via_argument_of` without `continue` would be an execute-join on a root, which `terminal_via_argument` already is").
+14. `terminal_via_argument` (on a terminal) vs `via_argument_of` + `continue` (on a root/step): the same join (chain result -> argument of a named call), declared from the two ends (`src/sextant/application/resolve/shapes/chain_entries.py:572-574`: "`via_argument_of` without `continue` would be an execute-join on a root, which `terminal_via_argument` already is").
 
 
 ## Cases with no rule today

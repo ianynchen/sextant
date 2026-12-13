@@ -12,8 +12,9 @@ from sextant.application.resolve.engines.fluent.handlers import handed_back, han
 from sextant.application.resolve.engines.fluent.parts import ORDER, URL_IS
 from sextant.application.resolve.engines.fluent.route_order import order_of
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import _site_key
-from sextant.application.resolve.shapes.chains import ChainEnd, configuring_calls
+from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.shapes.inbound_routes import fallback_word
 from sextant.application.resolve.shapes.mount_places import Mount, MountPath
 from sextant.application.resolve.shapes.mount_rules import CHAIN_RESULT, MountRule, MountRules

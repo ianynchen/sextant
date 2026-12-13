@@ -8,7 +8,7 @@ from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
 from sextant.application.resolve.engines.fluent.verbs import root_method_kind
 from sextant.application.resolve.shapes.call_urls import query_entries
-from sextant.application.resolve.shapes.chains import ChainEnd
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.inbound_routes import (
     CONCATENATE,
     EMPTY_PATH,

@@ -26,7 +26,7 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     Context,
     Pairing,
 )
-from sextant.application.resolve.shapes.chains import ChainEnd
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.values import Path, entered_position, resolve_positions
 from sextant.domain.symbols import simple_name
 
