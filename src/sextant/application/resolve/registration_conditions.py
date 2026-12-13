@@ -43,7 +43,7 @@ value model states is read by key (`key_reads`: `settings.DEBUG` on Django's set
 and of a name of a settings module (an environment, `settings_modules`) is a read of a key
 the same way (ruling R3 of 2026-11-25), each environment's value as evidence.
 A condition a reader states itself on the value of a key (`having_value`: the routes of a
-root exist where the root setting names it, `shapes/mounts.py`) is a guard like the others,
+root exist where the root setting names it, `shapes/mount_lists.py`) is a guard like the others,
 and it is decided per environment like a test on a setting (ruled 2026-11-26).
 
 **A test on a setting is decided per environment** (the approved note's last step): in

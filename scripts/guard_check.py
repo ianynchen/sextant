@@ -1944,7 +1944,7 @@ GUARDS: dict[str, Guard] = {
         "routes every caller's prefix: `/groups/:userUuid` (OI-222's mixing)",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/mount_prefixes.py",
                 find='                self._workspace, {"prefix": at.prefix}, self._index, '
                 "within=path\n",
                 replace='                self._workspace, {"prefix": at.prefix}, self._index, '
@@ -2000,7 +2000,7 @@ GUARDS: dict[str, Guard] = {
         "router's routes under a prefix nothing serves",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/mount_prefixes.py",
                 find="        if text is not None and self._refusal(mount, at, *text) is not None:\n"
                 "            return None\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
@@ -2104,7 +2104,7 @@ GUARDS: dict[str, Guard] = {
         why="without it a refusal on the second caller's exact path is lost",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/mount_prefixes.py",
                 find="        found: list[tuple[int, str, str]] = []\n"
                 "        for way, at in enumerate(mount.paths):\n",
                 replace="        found: list[tuple[int, str, str]] = []\n"
@@ -2161,7 +2161,7 @@ GUARDS: dict[str, Guard] = {
         "under `<prefix>`",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/mount_prefixes.py",
                 find="        if wildcard is None or not (whole or not _UNREAD_END.search(text)):\n",
                 replace="        if wildcard is None or not whole:  # guard disabled by "
                 "scripts/guard_check.py\n",
@@ -2174,7 +2174,7 @@ GUARDS: dict[str, Guard] = {
         why="without it a mount Vert.x throws on vanishes without a word",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/mount_prefixes.py",
                 find="                reason = self._refusal(mount, at, *text)\n",
                 replace="                reason = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2187,7 +2187,7 @@ GUARDS: dict[str, Guard] = {
         "complete-looking path that is not the address",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/mount_prefixes.py",
                 find="        if text is None or not text[1]:\n            return self._hole(mount, "
                 "at, _read_as(answer))\n",
                 replace="        if text is None or not text[1]:  # guard disabled by "
@@ -4544,7 +4544,7 @@ GUARDS: dict[str, Guard] = {
         "parent's own routes and the mount route in order and only one ever runs",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/mount_nesting.py",
                 find="            (*place[:-1], (place[-1][0], mount), (made, None))\n",
                 replace="            ((made, None),)  # guard disabled by scripts/guard_check.py\n",
             ),

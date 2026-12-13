@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.mount_rules import MountRule
 from sextant.application.resolve.values import Path
 from sextant.domain.closed_sets import Resolution
@@ -14,7 +15,7 @@ from sextant.domain.closed_sets import Resolution
 UNREAD_PROGRAM = "<program>"
 # A template whose LAST piece is a hole (`{}`, `{name}`, `${…}`): what it ends with is unread.
 _UNREAD_END = re.compile(r"\{[^{}]*\}$")
-# Where the catalog's `router_object` is served, in the list tree (`MountReader._list_tree`).
+# Where the catalog's `router_object` is served, in the list tree (`ListTree.list_tree`).
 _OBJECT_KEY = ("\x00router_object", -1)
 
 _STRENGTH = (
@@ -113,9 +114,9 @@ class Prefix:
     # the route is read on the same call (M-1). Not part of what the prefix is.
     read_on: frozenset[Path] = field(default=frozenset(), compare=False)
     # The paths each mount's own prefix value was read on, joined across the mounts the prefix
-    # is behind (`_behind`): the calls that gave this prefix its words. Read only to say which
-    # calls a row's registration ran through (OI-368, task 10b re-review R1-1); empty where no
-    # value was walked. Not part of what the prefix is.
+    # is behind (`Nesting.behind`): the calls that gave this prefix its words. Read only to say
+    # which calls a row's registration ran through (OI-368, task 10b re-review R1-1); empty where
+    # no value was walked. Not part of what the prefix is.
     chosen_on: frozenset[Path] = field(default=frozenset(), compare=False)
     # The host the routes are served on (`host_arg`, OI-368): `(text, resolution)`, the text
     # None where the walk read no string whole (never guessed); None for every host. Part of
@@ -129,3 +130,23 @@ ROOT = Prefix(None, str(Resolution.RESOLVED))
 def weaker(one: str, other: str) -> str:
     """The weaker of two resolution words."""
     return max(one, other, key=_STRENGTH.index)
+
+
+def hole_at(call: Mapping[str, Any], at: MountPath, read: str) -> Prefix:
+    """The named hole for the prefix the call `call` gives (a mount, or a construction
+    holding one), read at `at`."""
+    site, argument = at.prefix if at.prefix is not None else (call, -1)
+    return Prefix(
+        UNREAD_PREFIX,
+        str(Resolution.PARTIAL),
+        (
+            UnreadPrefix(
+                mount=str(call["caller"]),
+                mount_ordinal=int(str(call["ordinal"])),
+                at=str(site["caller"]),
+                at_ordinal=int(str(site["ordinal"])),
+                argument=argument,
+                read=read,
+            ),
+        ),
+    )

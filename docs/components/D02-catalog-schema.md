@@ -2966,7 +2966,7 @@ keyword: http_method_names, absent: GET}}`; `@api_view()` serves GET.
 **A router object in a list** (`urlpatterns = router.urls`; `path('api/',
 include(router.urls))`): for a catalog whose mounts are members of lists (`router_named`), a
 router that is an object is placed by the same top-down read as a registration made on
-nothing (`MountReader._placed`): at each place the read reaches the object's construction,
+nothing (`mounts._placed`): at each place the read reaches the object's construction,
 through a mount that takes it or as the list itself. An object no list that a root reaches
 holds is behind the hole `<prefix>`, `partial`. `django.yml` and `django-rest-framework.yml`
 both name the router types, so the mount is a mount for both and a route for neither.

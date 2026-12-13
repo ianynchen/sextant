@@ -27,7 +27,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/bean_conditions.py::_routes": 146,
     "src/sextant/ingress/extract/python/callees.py::Callees.callee": 130,
     "src/sextant/api.py::system_analyze": 128,
-    "src/sextant/application/resolve/shapes/mounts.py::MountReader._list_tree": 127,
+    "src/sextant/application/resolve/shapes/mount_lists.py::ListTree.list_tree": 127,
     "src/sextant/application/resolve/values/producers.py::Producers._produced": 126,
     "src/sextant/application/resolve/engines/annotation_driven/catalog_words.py::validate_naming": 123,
     "src/sextant/application/resolve/engines/fluent/routers.py::mounts_of": 123,
