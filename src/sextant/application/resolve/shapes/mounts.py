@@ -87,8 +87,8 @@ from sextant.application.resolve.shapes.mount_holds import RouterHolds
 from sextant.application.resolve.shapes.mount_lists import ListTree
 from sextant.application.resolve.shapes.mount_nesting import Nesting
 from sextant.application.resolve.shapes.mount_places import (
-    _OBJECT_KEY,
     ANY_ROUTER,
+    OBJECT_KEY,
     ROOT,
     Mount,
     MountPath,
@@ -104,7 +104,7 @@ from sextant.application.resolve.shapes.mount_rules import (
     MountRule,
     MountRules,
 )
-from sextant.application.resolve.shapes.router_identity import _identity, _router
+from sextant.application.resolve.shapes.router_identity import identity, router_of
 from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.values import RECEIVER, Path, Producer, producer_paths
 from sextant.domain.closed_sets import Resolution
@@ -171,7 +171,7 @@ class MountReader:
             if tree is not None:
                 key = (str(root["caller"]), int(str(root["ordinal"])))
                 held: dict[Prefix, Prefix] = {}
-                for prefix, path in tree.get(_OBJECT_KEY if on_object else key, ()):
+                for prefix, path in tree.get(OBJECT_KEY if on_object else key, ()):
                     if within is not None and path.joined(within) is None:
                         continue
                     # The place is the registration on the path the read reached it by, so
@@ -285,7 +285,7 @@ class MountReader:
     def _served(
         self, made: tuple[str, str, int] | None, path: Path, mounting: frozenset[Any]
     ) -> list[Prefix]:
-        """The prefixes of the router `made` (`_identity`), as reached on `path`: one per mount
+        """The prefixes of the router `made` (`identity`), as reached on `path`: one per mount
         that received the same router on a path agreeing with it, behind that mount's own
         router's prefixes; and the root wherever an execution `path` allows reaches no mount
         (`_unmounted`). A mount the framework refuses gives no prefix, and the executions it
@@ -293,7 +293,7 @@ class MountReader:
         mounted into itself ends rather than recurses.
 
         The same router is the same producer — or, for a router handed in from outside, the
-        same parameter it arrived at (`_identity`): two ends there on agreeing paths are one
+        same parameter it arrived at (`identity`): two ends there on agreeing paths are one
         object."""
         if made is None:
             return [replace(ROOT, places=frozenset({ANY_ROUTER}))]
@@ -320,7 +320,7 @@ class MountReader:
                         for parent in self._parents(at, joined, mounting | {mount.key}):
                             # The router's place carries the path the mount agreed on, so
                             # what else the route reads is read on that same call (M-1).
-                            prefix = self._nesting.behind(parent, own, at, _router(made, joined))
+                            prefix = self._nesting.behind(parent, own, at, router_of(made, joined))
                             if own.text == "" and "empty_path" in mount.rule.refuses:
                                 prefix = replace(
                                     prefix,
@@ -330,7 +330,7 @@ class MountReader:
                             replaces = mount.rule.prefix_replaces_own and at.prefix is not None
                             (replaced if replaces else found).append(prefix)
         if self._unmounted(path, made[1], reached, frozenset()):
-            places = frozenset({((_router(made, path), None),)})
+            places = frozenset({((router_of(made, path), None),)})
             maker = self._index.sites.get((made[1], made[2])) if made[0] == "call" else None
             if maker is not None and any(
                 rule.only_mounted
@@ -398,7 +398,7 @@ class MountReader:
         parents = (
             self._routers_of(at.parent)
             if at.parent_arg is None
-            else tuple((_identity(p), on) for p, on in self._producers_of(at.parent, at.parent_arg))
+            else tuple((identity(p), on) for p, on in self._producers_of(at.parent, at.parent_arg))
         )
         for made, parent_path in parents:
             joined = path.joined(parent_path)
@@ -422,7 +422,7 @@ class MountReader:
     def _mounted(
         self, mount: Mount
     ) -> tuple[tuple[tuple[str, str, int] | None, Path, tuple[tuple[int, MountPath], ...]], ...]:
-        """Each router `mount` mounts (`_identity`), with the path it was reached on and the
+        """Each router `mount` mounts (`identity`), with the path it was reached on and the
         ways to the mount it is mounted by: the producers of its router argument, by every
         way; or, for a `chain_result` mount, the call that ends each way's chain, by that way
         alone."""
@@ -436,7 +436,7 @@ class MountReader:
             return tuple((made, path, ways) for made, path in self._routers_of(mount.site))
         if mount.rule.router_arg != CHAIN_RESULT:
             return tuple(
-                (_identity(producer), path, ways)
+                (identity(producer), path, ways)
                 for producer, path in self._producers_of(mount.site, mount.rule.router_arg)
             )
         return tuple(
@@ -460,7 +460,7 @@ class MountReader:
     ) -> tuple[tuple[tuple[str, str, int] | None, Path], ...]:
         """The routers the call `site` is made on, each with the path it was reached on: its
         receiver followed to its producers."""
-        return tuple((_identity(p), path) for p, path in self._producers_of(site, RECEIVER))
+        return tuple((identity(p), path) for p, path in self._producers_of(site, RECEIVER))
 
     def _producers_of(
         self, site: Mapping[str, Any], slot: Any

@@ -6,7 +6,7 @@ from typing import Any
 
 from sextant.application.resolve.shapes.mount_nesting import Nesting
 from sextant.application.resolve.shapes.mount_places import (
-    _OBJECT_KEY,
+    OBJECT_KEY,
     ROOT,
     Mount,
     MountPath,
@@ -16,7 +16,7 @@ from sextant.application.resolve.shapes.mount_places import (
 from sextant.application.resolve.shapes.mount_prefixes import MountPrefixes
 from sextant.application.resolve.shapes.mount_rules import MountRules
 from sextant.application.resolve.shapes.rooting import names_router_object
-from sextant.application.resolve.shapes.router_identity import _named_module
+from sextant.application.resolve.shapes.router_identity import named_module
 from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.values import Path, producer_paths, write_path
 from sextant.domain.symbols import type_descriptor
@@ -92,7 +92,7 @@ class ListTree:
             if isinstance(slot, int) and names_router_object(
                 self._rules.router_object, (source.get("arguments") or [None])[slot]
             ):
-                tree.setdefault(_OBJECT_KEY, []).append((parent, within or Path()))
+                tree.setdefault(OBJECT_KEY, []).append((parent, within or Path()))
                 return
             for producer, path in producer_paths(index, source, slot, stops, which_object=True):
                 joined = path if within is None else within.joined(path)
@@ -117,7 +117,7 @@ class ListTree:
                             members(made, taken, behind, joined, open_ | {producer.made_by})
                     continue
                 if producer.caller is None:
-                    module = _named_module(index, producer.ended_at, variables)
+                    module = named_module(index, producer.ended_at, variables)
                     if module is None:
                         continue
                     for variable in sorted(variables):

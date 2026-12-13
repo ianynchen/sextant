@@ -33,7 +33,7 @@ from sextant.domain.closed_sets import Resolution
 _UNREAD_END = re.compile(r"\{[^{}]*\}$")
 
 
-def _read_as(answer: Answer) -> str:
+def read_as(answer: Answer) -> str:
     """What an argument not read whole read as, in words: its text with the holes unfilled,
     or why the walk gave no value."""
     if answer.kind == EXPRESSION or answer.inexact:
@@ -43,7 +43,7 @@ def _read_as(answer: Answer) -> str:
     return f"no value ({answer.reason or answer.kind})"
 
 
-def _prefix_refusal(refuses: frozenset[str], text: str, whole: bool) -> str | None:
+def prefix_refusal(refuses: frozenset[str], text: str, whole: bool) -> str | None:
     """The word a framework's refusal of a PREFIX is filed under (plan 2026-11-08 N7, ruling
     R4), or None. The empty prefix is no prefix and is never refused here. `unrooted`: one not
     starting with `/`, decided where its first character was read (`is_unrooted`);
@@ -58,7 +58,7 @@ def _prefix_refusal(refuses: frozenset[str], text: str, whole: bool) -> str | No
     return None
 
 
-def _joined_text(
+def joined_text(
     parts: Sequence[Any], read: Sequence[tuple[str, bool] | None]
 ) -> tuple[str, bool] | None:
     """The text a held prefix's parts give, joined (`prefix_default`): each text as written,
@@ -79,7 +79,7 @@ def _joined_text(
     return "".join(texts), whole
 
 
-def _text_of(answer: Answer) -> tuple[str, bool] | None:
+def text_of(answer: Answer) -> tuple[str, bool] | None:
     """A mount path's text and whether it was read whole: an exact string literal (True), a
     template with its holes unfilled (False); None where nothing was read."""
     if answer.kind == LITERAL and answer.literal_kind == STRING and not answer.inexact:
@@ -89,7 +89,7 @@ def _text_of(answer: Answer) -> tuple[str, bool] | None:
     return None
 
 
-def _stated(answer: Answer, on: Path) -> Answer:
+def stated(answer: Answer, on: Path) -> Answer:
     """`answer` read on `on`, not `narrowed` where `on` names the test it was chosen under
     (`Path.written_under`): the row it gives states that test as its condition, so it is that
     arm's value exactly (ruling R18 (b), as `fluent`'s url reader)."""
@@ -131,7 +131,7 @@ class MountPrefixes:
             for answers in resolve_positions(
                 self._workspace, {"prefix": at.prefix}, self._index, within=at.within
             ):
-                text = _text_of(answers["prefix"])
+                text = text_of(answers["prefix"])
                 if text is None:
                     if at.pattern and "pattern" in mount.rule.refuses:
                         found.append((way, UNREAD_PREFIX, PATTERN_MOUNT_PATH))
@@ -167,7 +167,7 @@ class MountPrefixes:
             for on, answers in read:
                 found.extend(
                     replace(prefix, chosen_on=frozenset({on}))
-                    for prefix in self._prefixes_of(mount, at, _stated(answers["prefix"], on))
+                    for prefix in self._prefixes_of(mount, at, stated(answers["prefix"], on))
                 )
             if not read:
                 found.append(self._hole(mount, at, "nothing on this path"))
@@ -199,7 +199,7 @@ class MountPrefixes:
             self._workspace, {"host": host}, self._index, within=path
         ):
             answer = answers["host"]
-            text = _text_of(answer)
+            text = text_of(answer)
             if text is None:
                 read: tuple[str | None, str] = (None, str(Resolution.UNRESOLVED))
             elif not text[1]:
@@ -234,11 +234,11 @@ class MountPrefixes:
         return [replace(prefix, text=path) for path in paths]
 
     def _prefix_of(self, mount: Mount, at: MountPath, answer: Answer) -> Prefix | None:
-        text = _text_of(answer)
+        text = text_of(answer)
         if text is not None and self._refusal(mount, at, *text) is not None:
             return None
         if text is None or not text[1]:
-            return self._hole(mount, at, _read_as(answer))
+            return self._hole(mount, at, read_as(answer))
         mounted = text[0]
         wildcard = mount.rule.wildcard
         if wildcard is not None and mounted.endswith(wildcard):
@@ -271,7 +271,7 @@ class MountPrefixes:
             and is_unrooted(text, whole)
         ):
             return UNROOTED_PATH
-        refused = _prefix_refusal(refuses, text, whole)
+        refused = prefix_refusal(refuses, text, whole)
         if refused is not None:
             return refused
         wildcard = mount.rule.wildcard

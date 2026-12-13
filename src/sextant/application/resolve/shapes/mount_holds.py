@@ -15,14 +15,14 @@ from sextant.application.resolve.shapes.mount_places import (
     weaker,
 )
 from sextant.application.resolve.shapes.mount_prefixes import (
-    _joined_text,
-    _prefix_refusal,
-    _read_as,
-    _stated,
-    _text_of,
+    joined_text,
+    prefix_refusal,
+    read_as,
+    stated,
+    text_of,
 )
 from sextant.application.resolve.shapes.mount_rules import HoldRule, MountRules
-from sextant.application.resolve.shapes.router_identity import _is_a
+from sextant.application.resolve.shapes.router_identity import is_a
 from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.values import Path, resolve_positions, resolve_positions_on_paths
 from sextant.domain.closed_sets import Resolution
@@ -69,8 +69,8 @@ class RouterHolds:
             for answers in resolve_positions(
                 self._workspace, {"prefix": (site, slot)}, self._index
             ):
-                text = _text_of(answers["prefix"])
-                reason = None if text is None else _prefix_refusal(rule.refuses, *text)
+                text = text_of(answers["prefix"])
+                reason = None if text is None else prefix_refusal(rule.refuses, *text)
                 if text is not None and reason is not None:
                     key = (str(site["caller"]), int(str(site["ordinal"])), text[0], reason)
                     found.setdefault(key, (site, text[0], reason))
@@ -173,7 +173,7 @@ class RouterHolds:
         )
         if site["name"] != "<init>" or dispatch is None or owner in holders:
             return None
-        if not _is_a(owner, holders, dispatch.ancestors):
+        if not is_a(owner, holders, dispatch.ancestors):
             return None
         found: list[tuple[HoldRule, Mapping[str, Any], Path]] = []
         for body in dispatch.candidates(dict(site)):
@@ -187,7 +187,7 @@ class RouterHolds:
                     inner["name"] != "<init>"
                     or key in seen
                     or inner_owner == owner
-                    or not _is_a(owner, frozenset({inner_owner}), dispatch.ancestors)
+                    or not is_a(owner, frozenset({inner_owner}), dispatch.ancestors)
                 ):
                     continue
                 deeper = self.held_at(inner, entered, seen | {key}, holding)
@@ -237,15 +237,15 @@ class RouterHolds:
         )
         found: dict[Prefix, Prefix] = {}
         for on, answers in read:
-            text = _joined_text(parts, [_text_of(answers[str(i)]) for i in range(len(slots))])
+            text = joined_text(parts, [text_of(answers[str(i)]) for i in range(len(slots))])
             if text is not None and rule.strip_trailing is not None:
                 text = (text[0].rstrip(rule.strip_trailing), text[1])
-            if text is not None and _prefix_refusal(rule.refuses, *text) is not None:
+            if text is not None and prefix_refusal(rule.refuses, *text) is not None:
                 continue
             if text is None or not text[1]:
-                prefix = hole_at(site, at, _read_as(answers["0"]))
+                prefix = hole_at(site, at, read_as(answers["0"]))
             else:
-                narrowed = any(_stated(answer, on).narrowed for answer in answers.values())
+                narrowed = any(stated(answer, on).narrowed for answer in answers.values())
                 prefix = Prefix(
                     text[0], str(Resolution.NARROWED if narrowed else Resolution.RESOLVED)
                 )

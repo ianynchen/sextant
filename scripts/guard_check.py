@@ -2189,7 +2189,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/shapes/mount_prefixes.py",
                 find="        if text is None or not text[1]:\n            return self._hole(mount, "
-                "at, _read_as(answer))\n",
+                "at, read_as(answer))\n",
                 replace="        if text is None or not text[1]:  # guard disabled by "
                 "scripts/guard_check.py\n            return None\n",
             ),

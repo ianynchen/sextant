@@ -40,12 +40,12 @@ def mounts_a_router(
     for producer, _ in producer_paths(index, site, slot, stops, which_object=True):
         if producer.caller is not None and producer.identity in stops:
             return True
-        if _named_module(index, producer.ended_at, variables) is not None:
+        if named_module(index, producer.ended_at, variables) is not None:
             return True
     return False
 
 
-def _named_module(index: ValueIndex, ended: Answer | None, variables: frozenset[str]) -> str | None:
+def named_module(index: ValueIndex, ended: Answer | None, variables: frozenset[str]) -> str | None:
     """The module a value the walk ended at names (`router_named`, D02), as the descriptor its
     variables are members of: a string by its dotted name (a module not in the scan too, whose
     variable no write holds); the module object, a symbol, where one of `variables` is written
@@ -91,19 +91,19 @@ def router_producers(
         stated = index.stated_new.get(call)
         if stated is not None:
             # A call a value model states returns a new object (`returns_new`).
-            if _is_a(stated, router_types, ancestors):
+            if is_a(stated, router_types, ancestors):
                 found.add(call)
         elif site["name"] == "<init>":
-            if _is_a(call[0], router_types, ancestors):
+            if is_a(call[0], router_types, ancestors):
                 found.add(call)
         elif call in index.unscanned:
             returned = returned_type(str(descriptor))
-            if returned is not None and _is_a(returned, router_types, ancestors):
+            if returned is not None and is_a(returned, router_types, ancestors):
                 found.add(call)
     return frozenset(found)
 
 
-def _is_a(
+def is_a(
     type_: str,
     router_types: frozenset[str],
     ancestors: Mapping[str, Sequence[tuple[str, str, bool]]],
@@ -155,7 +155,7 @@ def programs_of(workspace: Workspace, index: ValueIndex) -> dict[tuple[str, int]
     return found
 
 
-def _router(made: tuple[str, str, int], path: Path) -> Router | None:
+def router_of(made: tuple[str, str, int], path: Path) -> Router | None:
     """A router as a `Place` names it: the call that made it and the path it was reached on,
     or None for one handed in from outside — two such parameters are two names, and the
     caller outside the module may hand both the same router, so it may be any router
@@ -171,7 +171,7 @@ def same_router(router: Router, other: Router) -> bool:
     return router[0] == other[0] and router[1].joined(other[1]) is not None
 
 
-def _identity(producer: Producer) -> tuple[str, str, int] | None:
+def identity(producer: Producer) -> tuple[str, str, int] | None:
     """Which object a producer-reader end names: the call that made it, or — for a router
     handed in from outside — the parameter it arrived at, `(method, index)`, the same object
     wherever it is read on agreeing paths. None for an end that names neither. The method is

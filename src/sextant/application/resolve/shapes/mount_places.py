@@ -13,7 +13,7 @@ from sextant.domain.closed_sets import Resolution
 # 2026-11-06-reading-decorators §4): the program is named by how it is installed.
 UNREAD_PROGRAM = "<program>"
 # Where the catalog's `router_object` is served, in the list tree (`ListTree.list_tree`).
-_OBJECT_KEY = ("\x00router_object", -1)
+OBJECT_KEY = ("\x00router_object", -1)
 
 _STRENGTH = (
     str(Resolution.RESOLVED),
@@ -83,8 +83,8 @@ class UnreadPrefix:
 
 
 # Where a route is served under a prefix: one `(router, mount)` step per router, the
-# outermost first, `router` the call that made it (`_identity`) with the path it was reached
-# on (`_router`) or None for a router that may be any, and `mount` the place
+# outermost first, `router` the call that made it (`identity`) with the path it was reached
+# on (`router_of`) or None for a router that may be any, and `mount` the place
 # `((method, ordinal), order)` on that router of the mount route that serves the next one;
 # None on the last step, the router the route itself is on.
 Router = tuple[tuple[str, str, int], Path]
