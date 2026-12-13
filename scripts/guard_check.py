@@ -1674,7 +1674,7 @@ GUARDS: dict[str, Guard] = {
         "the writer is the mistake this guard writes back",
         edits=(
             Edit(
-                path=_ARGUMENTS,
+                path="sextant/application/resolve/shapes/field_ladder.py",
                 find="        if writer is None:\n"
                 "            candidates = facts.constructor_parameters.get(owner, [])",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n"

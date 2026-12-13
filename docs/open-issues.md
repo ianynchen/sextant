@@ -2450,7 +2450,7 @@ an open question.*
 **Found by** W43, while checking that the new STOMP outbound rows behaved like their twin.
 They do — which is the point: the gap is uniform, and it is six catalogs wide.
 
-`_reference_of` (`application/resolve/shapes/arguments.py`) turns a call argument into the
+`_reference_of` (`application/resolve/shapes/payload_rooting.py`) turns a call argument into the
 type reference `_payload_descriptor` roots at. It answers for three kinds — a `class`
 literal, a scalar literal, and an `instance` — and returns `None` for everything else. Its
 own comment enumerates what falls through as *"`unresolved`, `null`, `lambda`"*, and

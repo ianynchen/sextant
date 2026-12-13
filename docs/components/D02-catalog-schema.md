@@ -2486,7 +2486,7 @@ file: a `field`-kind argument) is the class that name holds, read through the va
 chain's own path, where every path answers the same type. **A response written as a type form**
 (`response_model=ListResource[Order]`, `list[Order]`: the value of a `<form>#__class_getitem__`
 call, D00 §5a) is the type the form names, with its arguments, each a class, a name holding one,
-or a form in turn (plan 2026-11-08-python-fastapi-inbound R24, `arguments.type_form_reference`),
+or a form in turn (plan 2026-11-08-python-fastapi-inbound R24, `payload_rooting.type_form_reference`),
 **where the form's owner is a class**: one the module declares, or one the shape model's
 `known_types` gives a wire type (`list`). `Optional[X]` and `Union[...]` are the language's
 special forms, no class, so a value naming one, or holding one anywhere (`list[Optional[X]]`, an

@@ -290,7 +290,7 @@ matches:
     arg: 0
 
   # A cron handed in as a Spring `@Value` field or parameter reads as its `${…}` (the field
-  # ladder, `shapes/arguments.py`), the way every outbound catalog reads a configured address.
+  # ladder, `shapes/field_ladder.py`), the way every outbound catalog reads a configured address.
   field_sources:
     value_annotation: org.springframework.beans.factory.annotation.Value
     properties_annotation: org.springframework.boot.context.properties.ConfigurationProperties

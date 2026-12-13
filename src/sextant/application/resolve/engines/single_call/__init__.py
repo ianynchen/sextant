@@ -7,7 +7,7 @@ annotation facts: it matches each site against the catalog's declared
 symbol), splits the url argument into peer and path (CP-2) — or, for a
 `channel_arg` destination, keeps it whole and peerless — and resolves the
 request/response descriptors from the call's own arguments through
-`shapes.arguments.argument_descriptor` (D02 §2h). Framework knowledge — the
+`shapes.payload_rooting.argument_descriptor` (D02 §2h). Framework knowledge — the
 owner type, which argument is which, the PTR/call-wrapper rules — arrives as
 catalog data; this module never names a framework.
 """

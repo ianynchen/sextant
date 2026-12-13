@@ -38,7 +38,6 @@ from sextant.application.resolve.shapes.arguments import (
     _capture_resolved,
     _string_value,
     _walked_channels,
-    argument_descriptor,
     channels_of,
 )
 from sextant.application.resolve.shapes.call_urls import _UNREADABLE_HOST
@@ -52,6 +51,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     media_columns,
 )
 from sextant.application.resolve.shapes.mount_places import ROOT, Prefix
+from sextant.application.resolve.shapes.payload_rooting import argument_descriptor
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
 from sextant.domain.closed_sets import Resolution
 

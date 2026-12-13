@@ -48,7 +48,6 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.conditions import annotation_index, member_annotations_by_type
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.open_questions import record_open_questions
-from sextant.application.resolve.shapes.arguments import _bare_reference
 from sextant.application.resolve.shapes.call_facts import parameter_index
 from sextant.application.resolve.shapes.contracts import (
     _body_parameter,
@@ -57,6 +56,7 @@ from sextant.application.resolve.shapes.contracts import (
     declares_container,
 )
 from sextant.application.resolve.shapes.expansion import derive_shapes
+from sextant.application.resolve.shapes.payload_rooting import _bare_reference
 from sextant.application.resolve.shapes.shape_fields import _enum_symbols
 from sextant.application.resolve.shapes.shape_rules import _rules_of
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor

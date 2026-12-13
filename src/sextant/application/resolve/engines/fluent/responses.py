@@ -13,14 +13,14 @@ from sextant.application.resolve.engines.fluent.context import (
     Response,
     ResponseFallback,
 )
-from sextant.application.resolve.shapes.arguments import (
-    _CAPTURED_AT,
+from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules
+from sextant.application.resolve.shapes.contracts import payload_descriptor
+from sextant.application.resolve.shapes.payload_rooting import (
     TYPE_FORM,
     argument_descriptor,
     type_form_reference,
 )
-from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules
-from sextant.application.resolve.shapes.contracts import payload_descriptor
 from sextant.application.resolve.value_index import LITERAL, SYMBOL, ValueIndex
 from sextant.application.resolve.values import resolve_positions
 from sextant.domain.symbols import ANY_TYPE, UNION_TYPE, names_a_type

@@ -29,17 +29,13 @@ from sextant.application.resolve.engines.single_call.destination import (
     sent_to,
 )
 from sextant.application.resolve.engines.single_call.tables import start_run
-from sextant.application.resolve.shapes.arguments import (
-    _arg_at,
-    _bare_reference,
-    _capture_resolved,
-    address_argument,
-    argument_descriptor,
-)
+from sextant.application.resolve.shapes.arguments import _arg_at, _capture_resolved
 from sextant.application.resolve.shapes.call_facts import CallFacts
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND, query_entries
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
+from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.shapes.mount_places import weaker
+from sextant.application.resolve.shapes.payload_rooting import _bare_reference, argument_descriptor
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import Redactor
