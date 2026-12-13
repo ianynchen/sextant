@@ -498,3 +498,62 @@ the same commit. Lowest layers first, so a later step never edits a module that 
 
 Steps 2 and 11 are the only ones that edit method bodies. Run `field_check.py` on the pinned corpora after 2, 11
 and 15 as a cheap check that no row moved.
+
+## As built (2026-12-13)
+
+- **Modules: 37** (the 6 kept files and the 31 the map names, with the names and jobs it
+  gives), 7428 code lines in all. Largest: `chain_walk.py` 455; no module is over 500 and no
+  file of the six is in `test_file_size.py`. Code lines per module:
+  - model_fields: `model_fields` 265, `model_naming` 148, `model_class_facts` 148,
+    `model_config` 123, `model_output` 128;
+  - expansion: `expansion` 309, `shape_rules` 74, `shape_fields` 184, `shape_rows` 229;
+  - arguments: `arguments` 213, `call_urls` 134, `call_facts` 253, `field_ladder` 125,
+    `payload_rooting` 222;
+  - client_base: `client_base` 316, `client_base_key` 244, `url_join` 187,
+    `client_options` 260;
+  - mounts: `mounts` 343, `mount_rules` 339, `mount_places` 75, `mount_questions` 55,
+    `router_identity` 124, `mount_prefixes` 216, `mount_holds` 234, `mount_nesting` 73,
+    `mount_lists` 163;
+  - chains: `chains` 398, `chain_words` 70, `chain_match` 37, `chain_capture_rules` 269,
+    `chain_entries` 346, `chain_context` 59, `chain_captures` 257, `chain_joins` 237,
+    `chain_forks` 116, `chain_walk` 455.
+- **Order as run** (ruling 6-order): 1-4, 5, 8, 9, 10-11, 12-15, 6-7, 16. Step 6 adds import
+  lines to `chains.py` and `client_base.py`, which were in the ratchet lists then, and an
+  entry is never raised; after steps 8-15 neither is listed. Step 9's two modules are one
+  commit (both edit the same import block of `client_base.py`).
+- **`ModelNames` as built:** the collaborators take their own inputs, never the core (no
+  cycle, also at TYPE_CHECKING): `ClassFacts(workspace)`, `ModelConfig(naming, index,
+  facts)`, `OutputNames(naming, index, facts, config)`; the core builds the three. The reader
+  words go with their readers: `_CONFIG_READER`, `_NONE`, `_UNKNOWN`, `_NOT_READ`, `_Config`
+  to `model_config.py`; `_OUTPUT_FIELD_READER`, `_OUTPUT_OPEN_READER`, `_CALL_OF_VALUE` to
+  `model_output.py`. `model_naming.weaker` stays a copy of `mount_places.weaker`'s rule: the
+  import would make no cycle, but the bodies differ (here a word outside the three ranks as
+  partial; there it raises).
+- **`MountReader` as built:** the same rule. `MountPrefixes(workspace, index, rules,
+  refuses_unrooted)`, `RouterHolds(workspace, index, rules, dispatch, owners)`,
+  `Nesting(rules, programs)`, `ListTree(index, rules, declared, mounts, prefix_reads,
+  nesting)`, held as `_prefix_reads`, `_router_holds`, `_nesting`, `_lists`. The core keeps no
+  `_workspace` (it reads none after the split). `_hole_at` is `mount_places.hole_at`;
+  `_placed` is a module function of `mounts.py`, not a core method (it reads no `self`).
+  `_UNREAD_END` is in `mount_prefixes.py`, its only reader, not in `mount_places.py`.
+- **Map corrections:**
+  - `chain_context.py` came in step 13, not 12: `_ChainContext` has a field typed
+    `_JoinFilter`, which is in `chain_entries.py`; in step 12 it would make an import cycle.
+  - `_method_symbols` (now `method_symbols_of`) stays in `chains.py`, not `chain_context.py`:
+    its one walk reader `chain_ends` is there, and `dispatch_registrations.py` imports it on
+    one line with `chain_ends` (the move would have raised that file's entry).
+  - The function-level cycle the map says goes away with step 7 is still there, moved:
+    `payload_rooting` -> `contracts` -> `parse_binding` -> `payload_rooting` (imports inside
+    functions). It is in the scope of the coupling follow-up (SEXTANT-603).
+  - More code, docs and catalog comments named moved and renamed names than the Risks lists
+    say; each commit body lists them.
+- **Renames (step 16): 145 names, 14 not bare** (ruling 4C-names: the bare name is a local,
+  parameter or definition in the defining or an importing module): model_fields 15 (4:
+  `argument_of`, `written_closure_of` (`closure_of` is `shape_fields`' other walk),
+  `first_of`, `literal_of`); expansion 10 (1: `wire_descriptor_of`, as
+  `written_types.descriptor_of` exists); arguments 17 (2: `_HOLE` and `_UNREADABLE_HOST`
+  keep their `_`, their importers take the public `HOLE` and `UNREADABLE_HOST` that
+  `call_urls.py` already exports for the same objects); client_base 12 (1: `matches_call`);
+  mounts 10 (1: `router_of`); chains 81 (5: `fold_captures`, `spells_bean_via`,
+  `hand_offs_of`, `chain_key_of`, `method_symbols_of`). Names only tests reach keep their
+  `_`: `call_urls._HOLE`, `client_base._Ladder`, `chains._rootless_walk`, `chains._walk_back`.
