@@ -40,17 +40,17 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.shapes.arguments import carries_expression
 from sextant.application.resolve.shapes.call_facts import call_site_index
 from sextant.application.resolve.shapes.client_base_key import (
-    _BASE_ARG,
-    _DEFAULT_PORTS,
-    _FROM_RECEIVER,
-    _READ_AT,
-    _matches,
+    BASE_ARG,
+    DEFAULT_PORTS,
+    FROM_RECEIVER,
+    READ_AT,
+    matches_call,
 )
 from sextant.application.resolve.shapes.member_values import static_field_value
 from sextant.application.resolve.shapes.url_join import (
-    _has_host,
-    _marks_query_or_fragment,
+    has_host,
     join_url,
+    marks_query_or_fragment,
 )
 from sextant.application.resolve.value_index import (
     EXPRESSION,
@@ -135,7 +135,7 @@ def client_base(
     """
     if values is None:
         return None, NOT_READABLE
-    read_at = client_value.get(_READ_AT)
+    read_at = client_value.get(READ_AT)
     if read_at is None:
         return None, NOT_READABLE
     caller, ordinal, slot = read_at
@@ -204,7 +204,7 @@ class _Ladder:
         # WHICH construction built it, so a call made on the client in between (`aclose()`,
         # another request) does not make it another client (`which_object`, the object
         # reader's switch). A block ladder keeps the window it always had.
-        self._by_argument = any(_BASE_ARG in rung for rung in self._rungs)
+        self._by_argument = any(BASE_ARG in rung for rung in self._rungs)
 
     def base_of(
         self, site: Mapping[str, Any], slot: int | str, seen: tuple[tuple[str, int], ...]
@@ -265,14 +265,14 @@ class _Ladder:
             # The declared owner and method under an overload no rung declares: the call is
             # reached, and what its block means is not measured.
             return None, NOT_READABLE
-        if _BASE_ARG in rung:
+        if BASE_ARG in rung:
             return self._argument_base(site, rung)
         base, reason = self._block_base(site, rung)
         if reason is not None:
             return None, reason
         if base is not None:
             return base, None
-        if rung.get("parent") == _FROM_RECEIVER:
+        if rung.get("parent") == FROM_RECEIVER:
             return self.base_of(site, RECEIVER, seen)
         # No declared setter was reached. Not "no base": absence cannot be proven from the
         # bytecode, so the base is unread, as for an unreached construction.
@@ -294,9 +294,9 @@ class _Ladder:
         receiver = int(str(block.get("captures") or 0))
         base: str | None = None
         for inner in self._by_caller.get(body, []):
-            if self._setter is not None and _matches(inner, self._setter):
+            if self._setter is not None and matches_call(inner, self._setter):
                 address, reason = self._setter_value(inner)
-                if address is None or not (_has_host(address) or carries_expression(address)):
+                if address is None or not (has_host(address) or carries_expression(address)):
                     return None, reason or NOT_READABLE
                 base = address
                 continue
@@ -322,11 +322,11 @@ class _Ladder:
         construction handed none has no base — httpx then refuses a relative address
         (`UnsupportedProtocol`, probe "base_url") — so no join is made, as where a base is
         handed and not read."""
-        slot = argument_slot(site["arguments"] or [], rung[_BASE_ARG])
+        slot = argument_slot(site["arguments"] or [], rung[BASE_ARG])
         if slot is None or slot == UNPACKED_SLOT:
             return None, NOT_READABLE
         address, reason = self._setter_value(site, slot)
-        if address is None or not (_has_host(address) or carries_expression(address)):
+        if address is None or not (has_host(address) or carries_expression(address)):
             return None, reason or NOT_READABLE
         return address, None
 
@@ -361,7 +361,7 @@ class _Ladder:
         return distinct[0], None
 
     def _rung_of(self, site: Mapping[str, Any]) -> Mapping[str, Any] | None:
-        return next((rung for rung in self._rungs if _matches(site, rung)), None)
+        return next((rung for rung in self._rungs if matches_call(site, rung)), None)
 
     def _hands_off(self, site: Mapping[str, Any], receiver: int) -> bool:
         """Whether `site` hands the block's receiver to a method of THIS module —
@@ -474,9 +474,9 @@ def against_client_base(
     - **otherwise the address is a path, not the URL called**: no base is read (the client is
       not reached, or no setter is) or the join declines, so it is kept, `unresolved`.
     """
-    if path_only and _marks_query_or_fragment(address):
+    if path_only and marks_query_or_fragment(address):
         return address, str(Resolution.UNRESOLVED)
-    if not path_only and _has_host(address):
+    if not path_only and has_host(address):
         return address, str(Resolution.RESOLVED)
     base = None
     if client_value is not None and workspace is not None:
@@ -491,7 +491,7 @@ def against_client_base(
             address,
             str(declared["join"]),
             request,
-            declared.get(_DEFAULT_PORTS),
+            declared.get(DEFAULT_PORTS),
             path_only,
         )
     )

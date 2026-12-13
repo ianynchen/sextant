@@ -10,11 +10,11 @@ from weakref import WeakKeyDictionary
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.shapes.arguments import carries_expression
 from sextant.application.resolve.shapes.client_base_key import (
-    _CONFIGURES,
-    _PARTS,
-    _READ_AT,
-    _UNSET,
-    _matches,
+    CONFIGURES,
+    PARTS,
+    READ_AT,
+    UNSET,
+    matches_call,
 )
 from sextant.application.resolve.value_index import (
     EXPRESSION,
@@ -119,7 +119,7 @@ def options_parts(
 
 
 # Every part not known: an options object, a client or a factory the reader cannot read.
-_UNKNOWN: Parts = MappingProxyType(dict.fromkeys(_PARTS))
+_UNKNOWN: Parts = MappingProxyType(dict.fromkeys(PARTS))
 
 
 @dataclass(frozen=True)
@@ -171,14 +171,14 @@ class _Options:
             for setter in declared["setters"]
         ]
         # The framework's own value of each part an options object leaves unset (rule 5).
-        self._unset = {str(part): str(value) for part, value in declared.get(_UNSET, {}).items()}
+        self._unset = {str(part): str(value) for part, value in declared.get(UNSET, {}).items()}
         self._stops = frozenset((rung["owner"], str(rung["method"])) for rung in self._rungs)
         owners = {setter["owner"] for setter in self._setters}
         returns = {
             type_descriptor(str(entry["owner"])): {
                 type_descriptor(str(each)) for each in entry["returns"]
             }
-            for entry in declared.get(_CONFIGURES, ())
+            for entry in declared.get(CONFIGURES, ())
         }
         owners |= set(returns)
         self._owners = frozenset(owners)
@@ -200,7 +200,7 @@ class _Options:
             for site in values.sites.values()
             if site.get("descriptor")
             and (
-                any(_matches(site, setter) for setter in self._setters)
+                any(matches_call(site, setter) for setter in self._setters)
                 or returned_type(str(site["descriptor"])) in returns.get(str(site["owner"]), ())
             )
         )
@@ -212,7 +212,7 @@ class _Options:
         )
 
     def position(self, value: Mapping[str, Any]) -> tuple[Mapping[str, Any] | None, int | str]:
-        read_at = value.get(_READ_AT)
+        read_at = value.get(READ_AT)
         if read_at is None:
             return None, 0
         caller, ordinal, slot = read_at
@@ -245,7 +245,7 @@ class _Options:
             rung = (
                 None
                 if built is None
-                else next((r for r in self._rungs if _matches(built, r)), None)
+                else next((r for r in self._rungs if matches_call(built, r)), None)
             )
             # The factory under an overload no rung declares: what it does with its arguments
             # is not measured, so every part is unknown on this path — as for a client the walk
@@ -270,7 +270,7 @@ class _Options:
                         else self._unset.get(part)
                         if read.proven
                         else None
-                        for part in _PARTS
+                        for part in PARTS
                     },
                     exact and read.exact,
                 )
@@ -308,7 +308,7 @@ class _Options:
             parts: dict[str, str | None] = {}
             for caller, ordinal in producer.chain:
                 call = self._values.sites[(caller, ordinal)]
-                setter = next((one for one in self._setters if _matches(call, one)), None)
+                setter = next((one for one in self._setters if matches_call(call, one)), None)
                 if setter is not None:
                     parts[str(setter["part"])] = self._value(call, int(setter["value_arg"]), path)
             found.append((_Read(parts, self._built_bare(producer.chain[0]), exact), path))
@@ -351,7 +351,8 @@ class _Options:
         a split on a call that sets none (`setSsl`) is no split for the several-splits rule."""
         call = self._values.sites.get((method, ordinal))
         return call is not None and any(
-            _matches(call, setter) and setter["part"] in PUBLISHED_PARTS for setter in self._setters
+            matches_call(call, setter) and setter["part"] in PUBLISHED_PARTS
+            for setter in self._setters
         )
 
     def _value(self, site: Mapping[str, Any], slot: int, path: Path) -> str | None:

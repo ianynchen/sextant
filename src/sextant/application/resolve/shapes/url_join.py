@@ -19,12 +19,12 @@ FILL_AUTHORITY = "fill_authority"
 # the relative address's leading `/`s are stripped, and the rest is APPENDED — a leading `/`
 # never resets to the host's root — then dot segments are removed.
 APPEND_TO_BASE = "append_to_base"
-_JOINS = (REPLACE_LAST_SEGMENT, FILL_AUTHORITY, APPEND_TO_BASE)
+JOINS = (REPLACE_LAST_SEGMENT, FILL_AUTHORITY, APPEND_TO_BASE)
 # The joins a ladder of block or argument rungs may declare.
-_LADDER_JOINS = (REPLACE_LAST_SEGMENT, APPEND_TO_BASE)
+LADDER_JOINS = (REPLACE_LAST_SEGMENT, APPEND_TO_BASE)
 
 
-def _has_host(address: str) -> bool:
+def has_host(address: str) -> bool:
     """An absolute address: a scheme and a host, which is what replaces a base (CP-54
     rows 55, 85) where a relative one would be resolved against it (row 86)."""
     split = urlsplit(address)
@@ -55,7 +55,7 @@ def join_url(
     if rule == APPEND_TO_BASE and request is None and not path_only:
         return _append_to_base(base, relative)
     if rule != REPLACE_LAST_SEGMENT:
-        raise ValueError(f"no join rule {rule!r}; the rules are {list(_JOINS)}")
+        raise ValueError(f"no join rule {rule!r}; the rules are {list(JOINS)}")
     if request is None:
         if path_only:
             return _path_onto(base, relative)
@@ -95,7 +95,7 @@ def _with_request_scheme(
         if refused:
             return None
         if scheme is not None:
-            return relative if _has_host(relative) else None
+            return relative if has_host(relative) else None
         if len(relative) - len(relative.lstrip("/")) >= 2:
             return None
         joined = _replace_last_segment(base, relative)
@@ -129,7 +129,7 @@ def _path_onto(base: str, path: str) -> str | None:
     the path (rows 133-134), the request carrying none of its own. A `?` or `#` in the text
     declines — Ktor writes it as it stands (rows 126-127, 131), and how a base's query follows
     it is not measured."""
-    if _marks_query_or_fragment(path):
+    if marks_query_or_fragment(path):
         return None
     origin = urlsplit(base)
     segments = _concatenate_path(_encoded_segments(origin.path), _encoded_segments(path))
@@ -138,7 +138,7 @@ def _path_onto(base: str, path: str) -> str | None:
     )
 
 
-def _marks_query_or_fragment(text: str) -> bool:
+def marks_query_or_fragment(text: str) -> bool:
     """Whether a path the request is handed as it stands carries the mark that, in an
     address, starts a query or a fragment."""
     return any(mark in text for mark in "?#")

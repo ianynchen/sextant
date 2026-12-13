@@ -10190,7 +10190,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/shapes/client_base.py",
                 find="        base, reason = self._block_base(site, rung)\n",
-                replace='        if rung.get("parent") == _FROM_RECEIVER:  # guard disabled by '
+                replace='        if rung.get("parent") == FROM_RECEIVER:  # guard disabled by '
                 "scripts/guard_check.py\n"
                 "            return self.base_of(site, RECEIVER, seen)\n"
                 "        base, reason = self._block_base(site, rung)\n",
@@ -10234,7 +10234,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/client_base.py",
-                find="                if address is None or not (_has_host(address) or carries_expression(address)):\n",
+                find="                if address is None or not (has_host(address) or carries_expression(address)):\n",
                 replace="                if address is None:  # guard disabled by "
                 "scripts/guard_check.py\n",
             ),
