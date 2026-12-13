@@ -17,7 +17,8 @@ from sextant.application.resolve.shapes.inbound_routes import (
     file_refusal,
     is_unrooted,
 )
-from sextant.application.resolve.shapes.mounts import Prefix, file_unread_prefix, weaker
+from sextant.application.resolve.shapes.mount_places import Prefix, weaker
+from sextant.application.resolve.shapes.mount_questions import file_unread_prefix
 from sextant.domain.closed_sets import PATH_KIND_PATTERN, Resolution
 from sextant.domain.paths import canonical_http_path
 

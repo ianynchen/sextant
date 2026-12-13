@@ -7,7 +7,7 @@ from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.registration_conditions import Conjunction, Existence, Site
 from sextant.application.resolve.shapes.arguments import _string_value
 from sextant.application.resolve.shapes.chains import ChainEnd, _site_key
-from sextant.application.resolve.shapes.mounts import ANY_ROUTER, Prefix
+from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Prefix
 from sextant.domain.redaction import REDACTED, Redactor
 
 # F5 §6.2 (W29): the BUILT-IN rule set, used where a metadata value is read.

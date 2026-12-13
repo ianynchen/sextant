@@ -14,7 +14,7 @@ from sextant.application.resolve.engines.fluent.rows import derive_captured
 from sextant.application.resolve.engines.fluent.urls import class_paths
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
 from sextant.application.resolve.shapes.chains import _COMPOSE, _DIRECTION, CLASS_PATH, ChainEnd
-from sextant.application.resolve.shapes.mounts import Prefix
+from sextant.application.resolve.shapes.mount_places import Prefix
 from sextant.application.resolve.values import Path, resolve_positions_on_paths
 
 

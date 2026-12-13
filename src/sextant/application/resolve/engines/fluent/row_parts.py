@@ -10,7 +10,7 @@ from sextant.application.resolve.shapes.arguments import _capture_resolved
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND
 from sextant.application.resolve.shapes.chains import _COLLECTED
 from sextant.application.resolve.shapes.inbound_routes import file_refusal
-from sextant.application.resolve.shapes.mounts import Prefix
+from sextant.application.resolve.shapes.mount_places import Prefix
 from sextant.application.resolve.shapes.pass_through import UNREADABLE
 from sextant.domain.closed_sets import Resolution
 

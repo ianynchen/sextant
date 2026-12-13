@@ -1569,7 +1569,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
         )
     if question == "mount_prefix":
         # Vert.x spec §3c: a row served under a mount whose path was not read whole, filed by
-        # `resolve/shapes/mounts.py::file_unread_prefix` and verified against that writer's
+        # `resolve/shapes/mount_questions.py::file_unread_prefix` and verified against that writer's
         # own `candidates` line: the mount call, the argument its prefix is read at, and
         # what that argument read as.
         return (

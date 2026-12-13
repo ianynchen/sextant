@@ -16,7 +16,7 @@ _STRENGTH = (_RESOLVED, _PARTIAL, _UNRESOLVED)
 
 
 def weaker(one: str, other: str) -> str:
-    """The weaker of two of a field's resolution words (`mounts.weaker`'s rule; that module
+    """The weaker of two of a field's resolution words (`mount_places.weaker`'s rule; that module
     cannot be imported from beside the expansion it reaches)."""
     return max(one, other, key=lambda word: _STRENGTH.index(word) if word in _STRENGTH else 1)
 

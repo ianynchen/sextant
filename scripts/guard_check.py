@@ -1959,7 +1959,7 @@ GUARDS: dict[str, Guard] = {
         "the helper's factory and the helper call, and its routes take no prefix",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/router_identity.py",
                 find="        elif call in index.unscanned:\n",
                 replace="        else:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2120,7 +2120,7 @@ GUARDS: dict[str, Guard] = {
         "take no prefix from the mount that received it",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/router_identity.py",
                 find="        if call in found or not descriptor or (*call, str(descriptor)) in "
                 "configuring:\n",
                 replace="        if call in found or not descriptor:  # guard disabled by "
@@ -2148,7 +2148,7 @@ GUARDS: dict[str, Guard] = {
         why="without it a router handed in and mounted inside the module serves only at its root",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/router_identity.py",
                 find="    if producer.parameter is not None and producer.reason == EXTERNAL:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3854,7 +3854,7 @@ GUARDS: dict[str, Guard] = {
         "before it",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/router_identity.py",
                 find="    return router[0] == other[0] and router[1].joined(other[1]) is not None\n",
                 replace="    return router[0] == other[0]  # guard disabled\n",
             ),
@@ -4529,7 +4529,7 @@ GUARDS: dict[str, Guard] = {
         "handler each publish both `resolved`",
         edits=(
             Edit(
-                path=_MOUNTS,
+                path="sextant/application/resolve/shapes/router_identity.py",
                 find='    return (made, path) if made[0] == "call" else None\n',
                 replace="    return (made, path)  # guard disabled by scripts/guard_check.py\n",
             ),

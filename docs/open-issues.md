@@ -396,7 +396,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-390 | [SEXTANT-384](https://app.plane.so/portolan/browse/SEXTANT-384/) | Generic models in shapes: a nested type argument is lost, and a directly bound type variable has no nullability |
 | OI-391 | [SEXTANT-385](https://app.plane.so/portolan/browse/SEXTANT-385/) | pydantic configuration merge differs from pydantic in two contrived forms (breadth-first generator, unset vs False) |
 | OI-392 | [SEXTANT-386](https://app.plane.so/portolan/browse/SEXTANT-386/) | The known_types mirror test chooses entries by their by: suffix, so a duplicate type entry is not caught |
-| OI-393 | [SEXTANT-387](https://app.plane.so/portolan/browse/SEXTANT-387/) | model_fields imports private names (parameter_markers._site, rooting._catalog_symbol) and duplicates mounts.weaker; the mirror test imports the scanner module |
+| OI-393 | [SEXTANT-387](https://app.plane.so/portolan/browse/SEXTANT-387/) | model_fields imports private names (parameter_markers._site, rooting._catalog_symbol) and duplicates mount_places.weaker; the mirror test imports the scanner module |
 | OI-394 | [SEXTANT-388](https://app.plane.so/portolan/browse/SEXTANT-388/) | required differs from pydantic where a default is given twice (Annotated metadata and value) or by a constant holding `...` |
 | OI-395 | [SEXTANT-389](https://app.plane.so/portolan/browse/SEXTANT-389/) | response_model=List[X] (typing.List, Dict) is unresolved |
 | OI-396 | [SEXTANT-390](https://app.plane.so/portolan/browse/SEXTANT-390/) | 16 pydantic fields keep required NULL: Field arguments through *args (UpdatedAtField), a computed default |

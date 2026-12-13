@@ -1046,7 +1046,7 @@ def test_a_route_refused_at_import_says_the_application_does_not_start(reason: s
 
 
 def test_a_mount_prefix_question_names_the_mount_and_the_unread_argument():
-    """Vert.x spec §3c's arm. Candidate shape matches what `mounts.file_unread_prefix`
+    """Vert.x spec §3c's arm. Candidate shape matches what `mount_questions.file_unread_prefix`
     writes: the mount call, the argument its prefix is read at, what it read, and the method
     that registered the route."""
     report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})

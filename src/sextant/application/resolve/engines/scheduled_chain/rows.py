@@ -404,7 +404,7 @@ def _varies_at(root: Mapping[str, Any], slot: int, context: Context) -> str | No
 
 # The resolution words from the strongest claim to the weakest, in this engine's own §3a
 # reading: `unresolved` is ONE gap (a placeholder), so it is stronger than a branch and than
-# `partial`. Deliberately not `shapes.mounts.weaker`, whose `unresolved` is the weakest word.
+# `partial`. Deliberately not `shapes.mount_places.weaker`, whose `unresolved` is the weakest word.
 _SCHEDULE_STRENGTH = (RESOLVED, UNRESOLVED, NARROWED, PARTIAL)
 
 

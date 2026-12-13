@@ -23,15 +23,11 @@ from sextant.application.resolve.shapes.inbound_routes import (
     join_prefix,
     validated_word_fallback,
 )
-from sextant.application.resolve.shapes.mounts import (
-    ROOT,
-    UNREAD_PROGRAM,
-    Mount,
-    MountReader,
-    MountRules,
-    programs_of,
-)
+from sextant.application.resolve.shapes.mount_places import ROOT, UNREAD_PROGRAM, Mount
+from sextant.application.resolve.shapes.mount_rules import MountRules
+from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.router_identity import programs_of
 from sextant.application.resolve.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.values import decorators_passed, resolve_positions
 from sextant.domain.closed_sets import Evidence, RootKind

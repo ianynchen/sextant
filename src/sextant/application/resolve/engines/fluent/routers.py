@@ -14,16 +14,10 @@ from sextant.application.resolve.engines.fluent.route_order import order_of
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
 from sextant.application.resolve.shapes.chains import ChainEnd, _site_key, configuring_calls
 from sextant.application.resolve.shapes.inbound_routes import fallback_word
-from sextant.application.resolve.shapes.mounts import (
-    CHAIN_RESULT,
-    Mount,
-    MountPath,
-    MountReader,
-    MountRule,
-    MountRules,
-    mounts_a_router,
-    router_producers,
-)
+from sextant.application.resolve.shapes.mount_places import Mount, MountPath
+from sextant.application.resolve.shapes.mount_rules import CHAIN_RESULT, MountRule, MountRules
+from sextant.application.resolve.shapes.mounts import MountReader
+from sextant.application.resolve.shapes.router_identity import mounts_a_router, router_producers
 from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.values import EXTERNAL, producer_paths
 from sextant.domain.closed_sets import PATH_KIND_PATTERN

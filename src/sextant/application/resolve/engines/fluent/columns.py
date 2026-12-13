@@ -50,7 +50,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     file_refusal,
     media_columns,
 )
-from sextant.application.resolve.shapes.mounts import ROOT, Prefix
+from sextant.application.resolve.shapes.mount_places import ROOT, Prefix
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
 from sextant.domain.closed_sets import Resolution
 

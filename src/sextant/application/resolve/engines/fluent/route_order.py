@@ -4,8 +4,9 @@ from typing import Any
 
 from sextant.application.resolve.engines.fluent.context import Candidate
 from sextant.application.resolve.engines.fluent.parts import LAST
-from sextant.application.resolve.shapes.mounts import ANY_ROUTER, Place, Prefix, same_router
+from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Place, Prefix
 from sextant.application.resolve.shapes.pass_through import file_unread
+from sextant.application.resolve.shapes.router_identity import same_router
 from sextant.domain.closed_sets import Resolution
 
 # An order the chain set that could not be read: it orders against nothing.

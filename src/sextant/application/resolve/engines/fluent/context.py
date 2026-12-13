@@ -10,7 +10,8 @@ from sextant.application.resolve.registration_conditions import Conditions, Exis
 from sextant.application.resolve.request_requirements import ParameterRules
 from sextant.application.resolve.shapes.arguments import CallFacts, CarrierRules, FieldFacts
 from sextant.application.resolve.shapes.expansion import ModelFields
-from sextant.application.resolve.shapes.mounts import ANY_ROUTER, MountReader, Place, Prefix, weaker
+from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Place, Prefix, weaker
+from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import Path
 from sextant.domain.closed_sets import Resolution

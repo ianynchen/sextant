@@ -40,7 +40,7 @@ from sextant.application.resolve.shapes.arguments import (
 from sextant.application.resolve.shapes.call_urls import url_of, url_of_answer, with_authority
 from sextant.application.resolve.shapes.client_base import against_client_base
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
-from sextant.application.resolve.shapes.mounts import weaker
+from sextant.application.resolve.shapes.mount_places import weaker
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import RECEIVER, resolve_site
 from sextant.domain.closed_sets import Resolution

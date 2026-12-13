@@ -72,13 +72,10 @@ from sextant.application.resolve.shapes.inbound_routes import (
     refusal_rows,
     validated_verbless_serves,
 )
-from sextant.application.resolve.shapes.mounts import (
-    Mount,
-    MountReader,
-    mount_rules_of,
-    unread_prefix_rows,
-    with_heirs,
-)
+from sextant.application.resolve.shapes.mount_places import Mount
+from sextant.application.resolve.shapes.mount_questions import unread_prefix_rows
+from sextant.application.resolve.shapes.mount_rules import mount_rules_of, with_heirs
+from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.pass_through import pass_through_of, unread_rows
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.shapes.shape_fields import _enum_symbols

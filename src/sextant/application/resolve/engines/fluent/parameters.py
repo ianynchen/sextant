@@ -31,7 +31,7 @@ from sextant.application.resolve.shapes.contracts import (
     is_scalar,
     payload_descriptor,
 )
-from sextant.application.resolve.shapes.mounts import ROOT, Prefix, weaker
+from sextant.application.resolve.shapes.mount_places import ROOT, Prefix, weaker
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.values import Path, recipe_bodies
 from sextant.domain.closed_sets import Evidence, Resolution

@@ -40,7 +40,7 @@ from sextant.application.resolve.shapes.chains import (
     ChainEnd,
 )
 from sextant.application.resolve.shapes.inbound_routes import file_not_read
-from sextant.application.resolve.shapes.mounts import Prefix
+from sextant.application.resolve.shapes.mount_places import Prefix
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE, file_unread
 from sextant.application.resolve.values import NON_ENUMERABLE
 from sextant.domain.closed_sets import Resolution
