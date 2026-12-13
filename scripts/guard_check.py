@@ -9986,7 +9986,7 @@ GUARDS: dict[str, Guard] = {
         "as an absolute address Ktor never sends",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/url_join.py",
                 find="    if scheme is not None:\n        return None\n",
                 replace="    if scheme is not None:  # guard disabled by scripts/guard_check.py\n"
                 "        return relative\n",
@@ -10156,7 +10156,7 @@ GUARDS: dict[str, Guard] = {
         "publishes `/v1orders`, an address the module never calls",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/url_join.py",
                 find="    return _replace_last_segment(base, relative)\n",
                 replace="    return base + relative  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10558,7 +10558,7 @@ GUARDS: dict[str, Guard] = {
         "`https://api.example.com/chat`, a URL no WebSocket call reaches",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/url_join.py",
                 find="    if request is None:\n        if path_only:\n"
                 "            return _path_onto(base, relative)\n"
                 "        return _replace_last_segment(base, relative)\n"
@@ -10610,7 +10610,7 @@ GUARDS: dict[str, Guard] = {
         "Ktor never writes for it",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/url_join.py",
                 find='        if len(relative) - len(relative.lstrip("/")) >= 2:\n'
                 "            return None\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
@@ -10624,7 +10624,7 @@ GUARDS: dict[str, Guard] = {
         "publishes `ws://user@api.example.com:443/chat` as a fact",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/url_join.py",
                 find='    if joined is None or "@" in origin.netloc:\n',
                 replace="    if joined is None:  # guard disabled by scripts/guard_check.py\n",
             ),

@@ -32,13 +32,13 @@ from sextant.application.resolve.shapes.chains import (
 )
 from sextant.application.resolve.shapes.client_base import (
     CLIENT_IS_RECEIVER,
-    FILL_AUTHORITY,
     against_client_base,
     client_defaults,
     options_parts,
 )
 from sextant.application.resolve.shapes.mounts import weaker
 from sextant.application.resolve.shapes.route_expression import paths_of
+from sextant.application.resolve.shapes.url_join import FILL_AUTHORITY
 from sextant.application.resolve.value_index import EXPRESSION, INT, LITERAL, STRING, Answer
 from sextant.application.resolve.values import RECEIVER
 from sextant.domain.closed_sets import PATH_KIND_PATTERN, Resolution
