@@ -11,12 +11,8 @@ from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS
 from sextant.application.resolve.engines.fluent.routers import mounts_of
 from sextant.application.resolve.request_requirements import request_param_calls, request_param_rows
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, declared_parameters_of
-from sextant.application.resolve.shapes.chains import (
-    ChainEnd,
-    _matching_root,
-    _site_key,
-    chain_ends,
-)
+from sextant.application.resolve.shapes.chain_match import _matching_root, _site_key
+from sextant.application.resolve.shapes.chains import ChainEnd, chain_ends
 from sextant.application.resolve.shapes.inbound_routes import (
     WORDS,
     fallback_word,

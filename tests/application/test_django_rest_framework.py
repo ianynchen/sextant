@@ -19,7 +19,7 @@ from fixture_python import FIXTURES
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.resolve.engines import fluent
-from sextant.application.resolve.shapes.chains import HANDLER_THROUGH
+from sextant.application.resolve.shapes.chain_words import HANDLER_THROUGH
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 

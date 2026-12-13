@@ -56,12 +56,12 @@ from sextant.application.resolve.shapes.arguments import (
     field_facts,
     supertypes_of,
 )
+from sextant.application.resolve.shapes.chain_match import _site_key
 from sextant.application.resolve.shapes.chains import (
     ChainEnd,
     _declared_entries,
     _method_symbols,
     _resolves_beans,
-    _site_key,
     chain_ends,
 )
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, client_base_of

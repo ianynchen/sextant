@@ -31,14 +31,14 @@ from sextant.application.resolve.engines.fluent.side_rows import (
 from sextant.application.resolve.engines.fluent.verbs import narrowed_verbs, verb_of
 from sextant.application.resolve.registration_conditions import Existence
 from sextant.application.resolve.shapes.arguments import _string_value
-from sextant.application.resolve.shapes.chains import (
+from sextant.application.resolve.shapes.chain_words import (
     _DIRECTION,
     _LINK_SENDER,
     _READS_LINK,
     HANDLER_THROUGH,
     NARROWED_BY,
-    ChainEnd,
 )
+from sextant.application.resolve.shapes.chains import ChainEnd
 from sextant.application.resolve.shapes.inbound_routes import file_not_read
 from sextant.application.resolve.shapes.mount_places import Prefix
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE, file_unread

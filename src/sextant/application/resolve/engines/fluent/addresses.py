@@ -25,11 +25,8 @@ from sextant.application.resolve.shapes.call_urls import (
     url_of,
     with_authority,
 )
-from sextant.application.resolve.shapes.chains import (
-    _EXECUTED_BY,
-    _UNRESOLVED_ARGUMENT,
-    _captured_at,
-)
+from sextant.application.resolve.shapes.chain_words import _EXECUTED_BY, _UNRESOLVED_ARGUMENT
+from sextant.application.resolve.shapes.chains import _captured_at
 from sextant.application.resolve.shapes.client_base import against_client_base
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.shapes.client_options import client_defaults, options_parts

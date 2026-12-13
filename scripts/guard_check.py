@@ -2270,7 +2270,7 @@ GUARDS: dict[str, Guard] = {
         "row of the chain publishes no peer",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_words.py",
                 find='    "host",\n    "port",\n    "options",\n    "dependencies",\n)\n',
                 replace='    "options",\n    "dependencies",\n)  # guard disabled by scripts/guard_check.py\n',
             ),
@@ -5117,7 +5117,7 @@ GUARDS: dict[str, Guard] = {
         "there is an outbound call nothing makes",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_match.py",
                 find='            and site["name"] == root["method"]\n',
                 replace="            and True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -5134,7 +5134,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved`/`compiler` on evidence about a type the catalog never read",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_match.py",
                 find='            if site["owner"] in root["owners"]\n',
                 replace="            if True  # guard disabled by scripts/guard_check.py\n",
             ),

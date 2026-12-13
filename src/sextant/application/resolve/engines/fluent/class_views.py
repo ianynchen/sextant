@@ -15,14 +15,9 @@ from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
 from sextant.application.resolve.engines.fluent.routers import bound_owners
 from sextant.application.resolve.engines.fluent.verbs import narrowed_verbs
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _arg_at, _string_value
-from sextant.application.resolve.shapes.chains import (
-    HANDLER_THROUGH,
-    NARROWED_BY,
-    HandlerClass,
-    _listed_verbs,
-    _method_symbols,
-    _site_key,
-)
+from sextant.application.resolve.shapes.chain_match import _site_key
+from sextant.application.resolve.shapes.chain_words import HANDLER_THROUGH, NARROWED_BY
+from sextant.application.resolve.shapes.chains import HandlerClass, _listed_verbs, _method_symbols
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.pass_through import ANSWERS
 from sextant.application.resolve.shapes.rooting import catalog_symbols, router_object_of

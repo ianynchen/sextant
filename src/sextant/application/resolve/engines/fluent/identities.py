@@ -6,7 +6,7 @@ from sextant.application.resolve.engines.fluent.columns import ChainColumns
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Kept
 from sextant.application.resolve.engines.fluent.side_rows import registered
 from sextant.application.resolve.registration_conditions import Existence
-from sextant.application.resolve.shapes.chains import _site_key
+from sextant.application.resolve.shapes.chain_match import _site_key
 
 
 def kept_row(

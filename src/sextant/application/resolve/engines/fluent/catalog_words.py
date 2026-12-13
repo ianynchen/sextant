@@ -18,7 +18,7 @@ from sextant.application.resolve.engines.fluent.parts import (
     URL_IS,
 )
 from sextant.application.resolve.engines.fluent.responses import declared_returns
-from sextant.application.resolve.shapes.chains import (
+from sextant.application.resolve.shapes.chain_words import (
     _ARG_REFERENCE,
     HANDLER_THROUGH,
     _valid_verb_list,

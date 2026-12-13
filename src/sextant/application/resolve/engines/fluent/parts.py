@@ -1,6 +1,6 @@
 """Names the capture words a fluent chain may carry."""
 
-from sextant.application.resolve.shapes.chains import CLASS_PATH, HANDLER_THROUGH
+from sextant.application.resolve.shapes.chain_words import CLASS_PATH, HANDLER_THROUGH
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
 from sextant.domain.closed_sets import PATH_KIND_PATTERN
 

@@ -17,7 +17,8 @@ from sextant.application.resolve.shapes.arguments import (
     carries_expression,
 )
 from sextant.application.resolve.shapes.call_urls import _holes
-from sextant.application.resolve.shapes.chains import _UNRESOLVED_ARGUMENT, CLASS_PATH, class_field
+from sextant.application.resolve.shapes.chain_words import _UNRESOLVED_ARGUMENT, CLASS_PATH
+from sextant.application.resolve.shapes.chains import class_field
 from sextant.application.resolve.shapes.class_paths import class_label_rules, class_path
 from sextant.application.resolve.value_index import (
     ABSENT,
