@@ -3,7 +3,7 @@ where an owner's and its type's annotations are, once per load, and the
 `annotation_arg` condition built on top of them.
 
 Built through `Workspace.once` so the `annotations` decode runs once per load
-rather than once per catalog (`annotation_driven._annotation_rows`' reason).
+rather than once per catalog (`annotation_driven.effective_uses._annotation_rows`' reason).
 Read by the body rule (`shapes/contracts.py`), the conditional wrapper filter
 and the `protocol_hint` pass; written by none of them.
 """

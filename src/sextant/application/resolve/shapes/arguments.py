@@ -1068,7 +1068,7 @@ def declared_parameters_of(workspace: Workspace) -> dict[str, tuple[dict[str, An
 
 def _field_sources(declared: Any, catalog: Catalog) -> FieldSources:
     """Refuses a malformed `field_sources` block at run start, the
-    `_validate_methods`/`_validate_steps` discipline (`ports/catalogs.py`: an
+    `validate_methods`/`_validate_steps` discipline (`ports/catalogs.py`: an
     unchecked value does not stay in the file) — a block naming no annotation,
     or naming one as something other than a dotted type, would make the whole
     ladder a silent no-op, which is indistinguishable from the gate above."""

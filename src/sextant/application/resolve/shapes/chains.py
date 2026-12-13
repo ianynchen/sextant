@@ -350,7 +350,7 @@ def chain_ends(
     for caller_symbol, caller_sites in by_caller.items():
         by_bare_caller[bare_descriptor(caller_symbol)] = caller_sites
     # The method symbols a `handler` capture joins a lambda's bare body name to
-    # (spec 2026-09-21 §3c) — `combinator`'s own `_handler_of` join, keyed the
+    # (spec 2026-09-21 §3c) — `combinator`'s own `handler_of` join, keyed the
     # same way for the same reason (a call argument never repeats the module
     # coordinates a symbol fact carries). Read only where a catalog declares
     # the capture: every shipped request catalog declares none, and a read
@@ -601,7 +601,7 @@ def _declared_entries(
     matches = catalog.matches
     # Validated on the RAW (pre-`_catalog_symbol`) entries, before
     # `_channel_via_forms` ever dereferences an `owner` — the same two-phase
-    # discipline `single_call._validate_methods` keeps for its own
+    # discipline `single_call.catalog_words.validate_methods` keeps for its own
     # `channel_via` (shape first, symbol conversion only once shape is
     # known-good).
     _validate_channel_via_entries(matches.get("roots", []), catalog)
@@ -2035,7 +2035,7 @@ def _matching_root(site: dict[str, Any], roots: Sequence[dict[str, Any]]) -> dic
 def _same_overload(entry: dict[str, Any], site: dict[str, Any]) -> bool:
     """Whether `site` is the overload `entry` declares — every overload where the
     entry declares no `descriptor`, else the one whose PARAMETER TYPES are the
-    declared ones. The parameter portion alone, `single_call._matching_method`'s
+    declared ones. The parameter portion alone, `single_call.catalog_words.matching_method`'s
     own rule (F2 §4.1): a method is identified by its name and parameter types,
     and a return type moves between framework releases without a caller's source
     changing — ten `spring-kafka-template` rows once matched nothing in a 2.x
@@ -2898,7 +2898,7 @@ def _with_handler_through(captures: dict[str, Any], catalog: Catalog, where: str
 def _validate_channel_via_entries(entries: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a broken `channel_via` or `url_via` ladder before any call
     site is matched, on the RAW (pre-`_catalog_symbol`) `roots`/`steps`
-    entries — the same two-phase discipline `single_call._validate_methods`
+    entries — the same two-phase discipline `single_call.catalog_words.validate_methods`
     keeps for its own `channel_via` (shape checked here; `_channel_via_forms`'s
     symbol conversion only ever runs on an entry this already passed).
     A ladder without the capture it reads for (`channel_via` without

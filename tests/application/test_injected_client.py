@@ -75,7 +75,7 @@ def _injected_field(
 ) -> list[object]:
     """The one shape `injected_client` matches on: a field's own declared
     type (D00 §5a's typed signature — `Signature.returns`, bare, the
-    `single_call._argument_type_identity` precedent) plus the `@GrpcClient`
+    `single_call.destination._argument_type_identity` precedent) plus the `@GrpcClient`
     annotation on that SAME field, module-prefixed target (D00 §5a)."""
     return [
         SymbolFact(

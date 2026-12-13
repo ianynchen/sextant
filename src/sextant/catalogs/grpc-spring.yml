@@ -74,7 +74,7 @@ requires: [annotation_args]
 matches:
   # D02 §2's `corroborates` block — the one vocabulary an annotation catalog
   # that derives nothing carries. No `mapping`: there is no address, no verb
-  # and no member rule to declare, and `annotation_driven.run` returns
+  # and no member rule to declare, and `annotation_driven.engine.run` returns
   # immediately for a catalog shaped this way.
   corroborates:
     class_annotations:

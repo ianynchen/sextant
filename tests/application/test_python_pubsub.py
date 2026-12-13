@@ -575,12 +575,10 @@ def test_a_beam_read_writing_neither_topic_nor_subscription_is_one_unresolved_ro
 
 
 def test_a_list_reference_with_no_written_slot_has_no_slot():
-    from sextant.application.resolve.engines.single_call import _written_slot
+    from sextant.application.resolve.engines.single_call.arguments import written_slot
 
     site = {"arguments": [{"keyword": "x"}]}
-    assert (
-        _written_slot(site, [{"keyword": "topic"}, {"arg": 1, "keyword": "subscription"}]) is None
-    )
+    assert written_slot(site, [{"keyword": "topic"}, {"arg": 1, "keyword": "subscription"}]) is None
 
 
 def test_a_class_attribute_is_not_read_where_both_arms_write_the_field(tmp_path, libraries):

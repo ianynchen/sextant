@@ -78,7 +78,7 @@ matches:
   # a message body as a destination at `resolved`/`compiler`, indistinguishable
   # from an observation (§8: the failure mode is fabrication). So each address-
   # carrying row states its own erased JVM `descriptor`, which
-  # `_matching_method` compares verbatim against the call site's own
+  # `matching_method` compares verbatim against the call site's own
   # `target.descriptor`.
   #
   # THE CONSEQUENCE, which is the boundary that replaces the old one: once ANY

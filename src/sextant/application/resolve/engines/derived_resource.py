@@ -74,6 +74,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.pluralize import pluralize
@@ -660,13 +661,13 @@ def _strategy(workspace: Workspace, catalog: Catalog) -> frozenset[str] | None:
     declared = catalog.matches["detection_strategy"]
     strategies = dict(declared["strategies"])
     key = str(declared["key"])
-    config = _config(workspace)
+    config = config_values(workspace)
     # Absent and disagreeing are different answers here, unlike everywhere
-    # `_agreed` alone is enough: a key no environment declares IS the
+    # `agreed_value_of` alone is enough: a key no environment declares IS the
     # framework's default, while a key whose value differs between
     # environments means the module exposes different repositories in
     # different environments — which no single route set can state.
-    configured = _DEFAULT_STRATEGY if key not in config else _agreed(config, key)
+    configured = _DEFAULT_STRATEGY if key not in config else agreed_value_of(config, key)
     if configured is None:
         return None
     flags = strategies.get(configured.strip().lower())
@@ -680,40 +681,14 @@ def _base_path(workspace: Workspace, catalog: Catalog) -> _BasePath:
     `/`, and a catalog that named the capability in `requires` would be
     skipped on exactly those modules."""
     key = str(catalog.matches["base_path"]["key"])
-    config = _config(workspace)
+    config = config_values(workspace)
     per_environment = config.get(key)
     if not per_environment:
         return _BasePath(prefix="")
-    agreed = _agreed(config, key)
+    agreed = agreed_value_of(config, key)
     if agreed is not None:
         return _BasePath(prefix=agreed)
     return _BasePath(prefix="${" + key + "}", resolved=False, per_environment=per_environment)
-
-
-def _config(workspace: Workspace) -> dict[str, dict[str, str | None]]:
-    """`resolved_config` as `key -> {environment: value}` — the
-    `config_join._config_values` shape, read the same way for the same reason:
-    the whole table is one small answer and every lookup here is a membership
-    test against it."""
-    values: dict[str, dict[str, str | None]] = {}
-    for row in workspace.query("resolved_config"):
-        environments = values.setdefault(str(row["key"]), {})
-        environments[str(row["environment"])] = None if row["value"] is None else str(row["value"])
-    return values
-
-
-def _agreed(config: dict[str, dict[str, str | None]], key: str) -> str | None:
-    """The one value every environment gives `key`, or None — including for a
-    key no environment declares. `config_join._agreed`'s rule, restated here
-    rather than shared: that function is private to a different style, and the
-    four cases it collapses are the same four this one needs."""
-    per_environment = config.get(key)
-    if not per_environment:
-        return None
-    distinct = set(per_environment.values())
-    if len(distinct) != 1:
-        return None
-    return distinct.pop()
 
 
 # --- the facts ------------------------------------------------------------

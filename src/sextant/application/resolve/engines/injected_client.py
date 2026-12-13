@@ -283,7 +283,7 @@ def _annotated_parameters(
 def _field_types(workspace: Workspace) -> dict[str, str]:
     """Every declared field's own type, BARE (D00 §5a — a signature's type
     reference carries no module coordinates, the `single_call.
-    _argument_type_identity` precedent), keyed by the field's own FULL
+    destination._argument_type_identity` precedent), keyed by the field's own FULL
     symbol — the coordinate space `annotations.target` shares, which is what
     an `@GrpcClient` field's own target joins against."""
     result: dict[str, str] = {}

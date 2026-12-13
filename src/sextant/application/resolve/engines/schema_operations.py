@@ -471,7 +471,7 @@ def _declared_response(field: dict[str, Any]) -> str:
 
 def _validate_matches(catalog: Catalog) -> None:
     """Refuses a broken catalog before anything is read (the
-    `config_join._validate_matches` precedent): `schema_format` selects which
+    `config_join.catalog_words.validate_matches` precedent): `schema_format` selects which
     facts this catalog speaks for, and every `operations` value except
     `"operation"`'s own (`run`'s comment beside its `operations.get` call) is
     written straight into the `method` column, where a typo is

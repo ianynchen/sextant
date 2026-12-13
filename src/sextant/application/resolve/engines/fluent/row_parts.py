@@ -52,13 +52,13 @@ def row_parts(
     # declared field, even when the slot it addresses is empty (I4), so
     # `None` under a key that exists is a read failure while an absent
     # key is no claim at all. `verb is not None or verbless` is
-    # single_call's own rule (`_verb_of` callers): the missing verb
+    # single_call's own rule (`verb_of` callers): the missing verb
     # narrows a verbless row's resolution only when a verb was declared
     # but unreadable, never when none was ever declared at all — "this
     # method calls something over a channel" stays true and useful on
     # its own.
     # **THE ROW CARRIES THE ADDRESS'S OWN WORD**, which is `single_call`'s rule
-    # verbatim (`engines/single_call.py`, spec 2026-10-18 §5) and the other half of
+    # verbatim (`engines/single_call/engine.py`, spec 2026-10-18 §5) and the other half of
     # `OI-144`. Recomputing `resolved`/`unresolved` from it threw away the third word
     # the address reader can answer: `partial`, for an address the walk assembled and
     # read part of. Measured on `fixtures/orders-fluentaddress`: the path reached this

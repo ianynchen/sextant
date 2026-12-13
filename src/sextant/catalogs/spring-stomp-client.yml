@@ -42,7 +42,7 @@ matches:
   #   `(URI, WebSocketHttpHeaders, StompHeaders, handler)`    url at 0, one hop away
   #
   # each in a `ListenableFuture` and a `CompletableFuture` form. The return type is what
-  # separates the pairs and `_matching_method` compares PARAMETER types alone, so each is
+  # separates the pairs and `matching_method` compares PARAMETER types alone, so each is
   # declared at its own arity rather than relying on the return.
   #
   # `channel_arg` on every row, for the reason `jakarta-websocket-client.yml` states at

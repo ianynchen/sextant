@@ -64,7 +64,7 @@ matches:
   # overloads "remain undeclared, so they match no row at all — unchanged by
   # this", which was an accurate description of a silent drop rather than a
   # boundary: `consumer.subscribe(topics, rebalanceListener)` is the IDIOMATIC
-  # consumer-group call, `_matching_method` filters on arity before descriptors
+  # consumer-group call, `matching_method` filters on arity before descriptors
   # so it never reached the arity-1 rows, and it derived nothing while
   # `docs/COVERAGE.md` listed this catalog "✅ shipped" with no arity
   # qualification. Each arity-2 row carries the same `channel_arg`/`channel_via`

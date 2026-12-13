@@ -528,7 +528,7 @@ def test_a_composed_address_joins_both_captured_halves_in_declared_order(tmp_pat
 def test_a_composed_address_whose_first_half_is_empty_is_the_tail_alone(tmp_path: Path):
     """Final fix wave, item 2. `setExchangeName("").setRoutingKey("orders")` publishes
     through the default exchange, and the destination is `orders` — the spelling
-    `single_call._paired_destination` already gives the same wire (§8.1 rule 1), never
+    `single_call.destination._paired_destination` already gives the same wire (§8.1 rule 1), never
     `/orders`, which nothing routes to."""
     facts = _adapter(
         ("setExchangeName", [CallArgument(kind="string", value="")]),
@@ -3890,7 +3890,7 @@ def test_an_inexact_template_never_publishes_resolved_on_the_fluent_path():
 
 
 def test_only_an_inexact_url_an_exact_read_would_resolve_joins_the_client_base():
-    """`single_call._inexact_but_whole`'s rule, for this engine's argument: an inexact literal
+    """`single_call.destination._inexact_but_whole`'s rule, for this engine's argument: an inexact literal
     or named-hole template is whole and joins; an unread host or an anonymous hole would hand
     the row a peer the call does not use."""
     assert addresses._inexact_but_whole({"kind": "string", "value": "/x", "inexact": True})

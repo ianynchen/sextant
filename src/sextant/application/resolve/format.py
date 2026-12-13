@@ -58,7 +58,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.config_join import _agreed, _config_values
+from sextant.application.resolve.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.shapes.contracts import _shape_roots_of
 from sextant.domain.closed_sets import RESERVED_FORMATS, Direction, Evidence, Format, Resolution
@@ -76,7 +76,7 @@ _MEDIA_BLOCK = "media_from_config"
 _FORMAT_FROM = "format_from"
 
 # The one key a `json_default_markers` MAPPING entry may carry (2O design §7).
-# A closed word rather than "any single-key mapping", the `_PATH_FALLBACKS`
+# A closed word rather than "any single-key mapping", the `PATH_FALLBACKS`
 # precedent: a typo read as "some other marker form" would be a marker that
 # silently answers nothing, and rung 5 answering nothing is indistinguishable
 # from the converter genuinely being absent.
@@ -433,7 +433,7 @@ def _serializer_candidates(
     is where the configuration key and the rows it covers are stated; only
     the class-to-format table beside them is this pass's own. Agreement across
     environments is required exactly as the media stamp requires it
-    (`_agreed`): a key that resolved differently per environment, or in no
+    (`agreed_value_of`): a key that resolved differently per environment, or in no
     environment, said nothing one column can carry.
 
     A class absent from `format_from` contributes nothing — the same "a gap
@@ -442,7 +442,7 @@ def _serializer_candidates(
     refused by the engine that owns that vocabulary, at derivation time, and
     a second copy of that check here would be a second thing to keep in step.
     """
-    config = _config_values(workspace)
+    config = config_values(workspace)
     found: dict[tuple[str, str], list[dict[str, str]]] = {}
     for catalog in catalogs:
         block = _media_block(catalog)
@@ -453,7 +453,7 @@ def _serializer_candidates(
             key, on = rule.get("key"), rule.get("on")
             if not isinstance(key, str) or not isinstance(on, dict):
                 continue
-            declared = _agreed(config, key)
+            declared = agreed_value_of(config, key)
             if declared is None or declared not in formats:
                 continue
             identity = (str(on["protocol"]), str(on["direction"]))

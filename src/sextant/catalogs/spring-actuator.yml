@@ -46,7 +46,7 @@ matches:
     # overrides the base path is published under `/actuator` regardless.
     # *This named "only" two readers of `resolved_config` until the 2O
     # documentation sweep (`A-Mi11`). It was wrong when written: the table is
-    # queried at SEVEN call sites across FIVE files — `engines/config_join.py`,
+    # queried at SEVEN call sites across FIVE files — `agreed_config.py`,
     # `engines/derived_resource.py`, `api.py` twice (feeding render and the
     # metadata document), `enrich/brief.py` twice and `enrich/validate.py` for
     # the unresolved rows. The count was never the point, and not one of them

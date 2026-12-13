@@ -1,9 +1,9 @@
 """Every catalog `descriptor:` is pinned to bytecode somebody actually read.
 
-`single_call._validate_methods` refuses a `descriptor` that is not a string
+`single_call.catalog_words.validate_methods` refuses a `descriptor` that is not a string
 opening with `(`, and that is the whole of the load-time check. A descriptor
 with a wrong return type, a misspelled package or a stale erasure passes it,
-CLAIMS its candidate set in `_matching_method`, and makes every overload of that
+CLAIMS its candidate set in `matching_method`, and makes every overload of that
 name derive nothing — with no error, no COVERAGE row, and every test that
 asserts absence still passing. GUIDELINES §10 names that shape exactly: "could a
 change to it be WRONG without being INVALID?".

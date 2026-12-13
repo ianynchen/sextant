@@ -339,7 +339,7 @@ def _annotation_universe(workspace: Workspace, catalog: Catalog) -> list[dict[st
     """Every annotation this module declares, plus the composition pre-pass's
     synthesized rows for module-local composed annotations, `args` decoded.
 
-    `annotation_driven._synthetic_annotations`'s own read, kept here rather than
+    `annotation_driven.effective_uses.synthetic_annotations`'s own read, kept here rather than
     shared: that function serializes its result back to JSON text for a bound
     SQL parameter, and this engine's rows never reach SQL as annotations. The
     seeds differ too — this pass composes the CONTAINER annotations, never a

@@ -153,7 +153,7 @@ matches:
   # named, not only `@MessageMapping` ones).
   #
   # COVERAGE boundary (Task 5 review, fix round 1): `reply.annotation` is
-  # SINGLE-valued — `annotation_driven.py::_derive_replies` reads one fqn,
+  # SINGLE-valued — `annotation_driven/engine.py::_derive_replies` reads one fqn,
   # never a list, the same forced constraint `mapping.prefix_annotation`
   # runs into for jakarta/javax (this catalog's own sibling,
   # `jakarta-websocket.yml`). Spring STOMP ships a SECOND reply annotation,

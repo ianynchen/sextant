@@ -45,7 +45,7 @@ matches:
   # were "not exercised by the fixture, so neither is declared", which implied
   # no consequence; arity matching meant they WERE matched, and that rationale
   # was false. The arity-2 row now states its own erased JVM descriptor, which
-  # `_matching_method` compares verbatim against the call's own
+  # `matching_method` compares verbatim against the call's own
   # `target.descriptor`.
   #
   # THE CONSEQUENCE: the arity is claimed by that descriptor. For the

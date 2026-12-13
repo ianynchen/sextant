@@ -10,10 +10,9 @@ or an anonymous class counting in its method).
 from ratchet import REPO, code_lines, ratchet
 
 FUNCTIONS: dict[str, int] = {
-    "src/sextant/application/resolve/engines/single_call.py::run": 405,
     "src/sextant/application/resolve/bean_conditions.py::_presence_verdicts": 269,
     "src/sextant/application/resolve/engines/fluent/engine.py::run": 258,
-    "src/sextant/application/resolve/engines/combinator.py::_validate_matches": 250,
+    "src/sextant/application/resolve/engines/combinator/catalog_words.py::validate_matches": 250,
     "src/sextant/application/resolve/values/writes.py::BindingWrites.binding_writes": 242,
     "src/sextant/egress/render/document.py::assemble_module_document": 239,
     "src/sextant/ingress/extract/python/scanner.py::PythonScanner.scan": 217,
@@ -24,13 +23,13 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/shapes/chains.py::chain_ends": 172,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java::ClassScanner.Visitor.visitMethod": 160,
     "src/sextant/ingress/extract/python/statements.py::Statements._statement": 158,
-    "src/sextant/application/resolve/engines/single_call.py::_validate_methods": 157,
+    "src/sextant/application/resolve/engines/single_call/catalog_words.py::validate_methods": 157,
     "src/sextant/application/resolve/bean_conditions.py::_routes": 146,
     "src/sextant/ingress/extract/python/callees.py::Callees.callee": 130,
     "src/sextant/api.py::system_analyze": 128,
     "src/sextant/application/resolve/shapes/mounts.py::MountReader._list_tree": 127,
     "src/sextant/application/resolve/values/producers.py::Producers._produced": 126,
-    "src/sextant/application/resolve/engines/annotation_driven.py::_validate_naming": 123,
+    "src/sextant/application/resolve/engines/annotation_driven/catalog_words.py::validate_naming": 123,
     "src/sextant/application/resolve/engines/fluent/routers.py::mounts_of": 123,
     "src/sextant/application/stitch/links.py::_one": 118,
     "src/sextant/application/resolve/engines/interface_implementation.py::run": 112,

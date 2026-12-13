@@ -169,7 +169,7 @@ def test_parameter_types_refuses_a_descriptor_with_no_parameter_list():
 
     It is unreachable from real facts — the extractor writes what the class file holds —
     but it IS reachable from a hand-written catalog, which is why
-    `single_call._validate_methods` refuses such a row at load, where the message can
+    `single_call.catalog_words.validate_methods` refuses such a row at load, where the message can
     name the catalog and the row. This asserts the boundary the loader is protecting."""
     with pytest.raises(ValueError):
         parameter_types("no parentheses here")

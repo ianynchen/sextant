@@ -1405,7 +1405,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
         )
     if question == "service_identity":
         # All three writers (`resolve/engines/supertype_derived/`,
-        # `injected_client.py`, `annotation_driven.py`'s `gaps`) file the same
+        # `injected_client.py`, `annotation_driven/corroboration.py`'s `gaps`) file the same
         # two keys — the flagged class and why its identity did not resolve —
         # verified against each engine's own `candidates` line rather than
         # trusting `open_questions.py`'s comment (2O design §1b).
@@ -1413,7 +1413,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "channel_destination":
         # 2O §5: the channel name and the handler symbol
         # `spring-integration.yml` flags, verified against the writer's own
-        # `candidates` line (`resolve/engines/config_join.py`). *This comment
+        # `candidates` line (`resolve/engines/config_join/engine.py`). *This comment
         # said "Task 9, not yet shipped" until the 2O documentation sweep
         # (`A-Mi23`); Task 9 shipped the writer and left the arm's comment
         # describing the day before.*
@@ -1439,7 +1439,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "binder_protocol":
         # F2 §3.4: the binding and the configured binder name
         # `spring-cloud-stream.yml` could not map to a protocol, filed by
-        # `resolve/engines/config_join.py`'s `gaps` and verified against that
+        # `resolve/engines/config_join/`'s `gaps` and verified against that
         # writer's own `candidates` line.
         #
         # A wired channel's candidate (spec 2026-10-24 §3c) carries its own `reason`,
@@ -1451,7 +1451,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "unselected_binding":
         # F2 §3.4: one candidate the cardinality rule declined to choose between,
         # and the configuration key that would say which binds. Filed by
-        # `resolve/engines/config_join.py`'s `gaps`, and verified against that
+        # `resolve/engines/config_join/`'s `gaps`, and verified against that
         # writer's own `candidates` line.
         return f"{candidate['candidate']} (set `{candidate['selected_by']}` to choose)"
     if question == "registration_activation":
@@ -1471,7 +1471,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "handler_protocol":
         # F2 §3.6: the class, the annotation two frameworks share, and the wire
         # ONE of them would publish it on — filed by
-        # `resolve/engines/annotation_driven.py`'s `gaps` where the build settles
+        # `resolve/engines/annotation_driven/corroboration.py`'s `gaps` where the build settles
         # neither library. Verified against that writer's own `candidates` line.
         #
         # The protocol is what makes a candidate answerable (§3.6 review, finding
@@ -1509,7 +1509,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "routing_depth":
         # Spec 2026-09-19 §4a (A2): a routing body's helper chain the combinator engine
         # stopped following at its depth bound, filed by
-        # `resolve/engines/combinator.py::_routing_depth_rows` and verified against that
+        # `resolve/engines/combinator/routes.py::routing_depth_rows` and verified against that
         # writer's own `candidates` line — one row per run, one candidate per chain, the
         # bound carried on the candidate so this arm states what the engine did rather
         # than repeating its constant. The sentence names the entry's caller because

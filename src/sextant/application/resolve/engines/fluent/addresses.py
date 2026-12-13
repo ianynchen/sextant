@@ -48,7 +48,7 @@ _OPTION_CAPTURES = {"uri": "url", "host": "host", "port": "port"}
 
 def _inexact_but_whole(url_argument: dict[str, Any] | None) -> bool:
     """Whether `url_argument` is an address read INEXACTLY whose exact reading would be
-    `resolved` — `single_call._inexact_but_whole`'s rule, asked of this engine's argument. Only
+    `resolved` — `single_call.destination._inexact_but_whole`'s rule, asked of this engine's argument. Only
     such an address may join the client base: one with an unread host or an anonymous hole
     would take a peer from a base the call does not use."""
     if not url_argument or not url_argument.get("inexact"):
@@ -472,7 +472,7 @@ def composed_field_of(
     destination.
 
     An EMPTY first half is the composite's own degenerate spelling and the
-    field is then the tail alone — `single_call._paired_destination`'s rule,
+    field is then the tail alone — `single_call.destination._paired_destination`'s rule,
     restated here for the same wire (§8.1 rule 1: an exchange name of `""` is
     AMQP's default exchange, and the routing key alone names the queue), so
     the DSL sink and the template publish the same address for the same

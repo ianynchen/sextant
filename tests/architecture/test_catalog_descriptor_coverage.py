@@ -57,7 +57,7 @@ CATALOGS = REPO / "src" / "sextant" / "catalogs"
 # `spring-webflux-router`'s pair is the only one, and it is a ruling rather than
 # an obstacle (descriptor sweep, R8). `matches.entries[*].methods` in a
 # `combinator` catalog is a bare list of NAMES matched by
-# `engines/combinator.py` on owner and name alone — a different grammar from
+# `engines/combinator/context.py` on owner and name alone — a different grammar from
 # `single_call`'s `methods` rows, which are mappings whose `descriptor` key pins
 # a row to one overload's erased signature. The combinator engine has no such
 # key, so closing the same overload question there is an engine change. The file

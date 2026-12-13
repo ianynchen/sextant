@@ -83,7 +83,7 @@ from sextant.domain.symbols import type_descriptor
 #     repository contract mentions no HTTP anywhere, so the framework's
 #     presence is the only thing that turns it into an API.
 #   * `config_join` is the second, and is why this set grew. Its candidate scan
-#     (`engines/config_join.py::_candidates`) reads EVERY declared method and
+#     (`engines/config_join/bindings.py::_candidates`) reads EVERY declared method and
 #     filters on the return TYPE — and the types `spring-cloud-stream.yml`
 #     filters on are the three standard function interfaces the PLATFORM ships,
 #     not the framework, so ordinary code satisfies them constantly. With no

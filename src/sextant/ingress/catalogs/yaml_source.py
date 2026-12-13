@@ -676,7 +676,7 @@ class YamlCatalogSource:
                     # target protocol is checked against D00's closed set.
                     protocol_hint=raw.get("protocol_hint", {}),
                     # D02 §2c — optional, checked where the engine reads it
-                    # (`resolve/engines/annotation_driven.py`), which is also
+                    # (`resolve/engines/annotation_driven/direction.py`), which is also
                     # where the resolved direction is checked against D00's
                     # closed set and the condition against the engine's own
                     # closed vocabulary.

@@ -1530,7 +1530,7 @@ mapping:
   `qualifier_format`, either word declared without `qualifier_from` is refused — both
   describe a scope, and neither means anything on a catalog that reads none.
 - **The scheme lives in the engine, not the query.** `storage/` may not name a protocol
-  (ARCHITECTURE §10), and a URI scheme is one, so `annotation_driven.py` maps the declared
+  (ARCHITECTURE §10), and a URI scheme is one, so `annotation_driven/catalog_words.py` maps the declared
   word to a `printf` template and the SQL composes only the package half into it.
 
 **Phase 2I generalises it a sixth time, for a framework that exposes what a class DECLARES
@@ -1895,11 +1895,11 @@ mapping:
   review; it used to fire for any catalog naming a sibling list, and
   `microprofile-graphql.yml` names one — `OI-35` — under a framework with no such rule, so
   an implementor method carrying only its own `@Name` lost the inherited `@Query`). Any
-  other word is refused by name (`annotation_driven.py::_validate_naming`). Where declared,
+  other word is refused by name (`annotation_driven/catalog_words.py::validate_naming`). Where declared,
   the inheritance walk (`effective_annotations.py::inherited_rows_over`) carries the
   annotations the catalog's `path_from_siblings`, `produces_from_siblings`,
   `consumes_from_siblings` and `protocol_hint.hint_annotations` lists name
-  (`annotation_driven.py::_inherited_sibling_fqns`); where absent it hands the walk an
+  (`annotation_driven/effective_uses.py::_inherited_sibling_fqns`); where absent it hands the walk an
   empty set and nothing below applies. When the walk synthesizes an interface or
   superclass method's mapping onto an implementor method, it synthesizes that SAME
   ancestor method's sibling annotations beside it, and it does so only where the
@@ -1949,7 +1949,7 @@ mapping:
 
 - **`inherit_unoverridden: true` — a concrete class serves the mapped methods it INHERITS
   without overriding, each under the class's own prefix.** A boolean, opt-in, and anything
-  but `true` or `false` is refused by name (`annotation_driven.py::_validate_naming`). Ruling
+  but `true` or `false` is refused by name (`annotation_driven/catalog_words.py::validate_naming`). Ruling
   8 of the 2026-10-30 object-identity design; switched on only where probe CP-58
   (`scripts/probes/cp58-inherited-mappings/RESULT.md`) measured the framework doing it —
   `spring-web`, `spring-mvc` (Spring MVC 6.2.18), `jakarta-jaxrs` (Jersey 3.1.11),
@@ -3824,7 +3824,7 @@ framework:**
   (the vararg factory `accept(MediaType…): RequestPredicate`, CP-29 row 10): a verb rule on a
   name a `media` rule also reads MUST declare an `arity`, else the media rule is unreachable;
   `fills` without `media_arg` (or the reverse) on a verb is refused; and a call on such a name
-  that no verb overload accepts falls to the media rule (`_falls_to_media`), so the arity-1
+  that no verb overload accepts falls to the media rule (`falls_to_media`), so the arity-1
   vararg still fills `produces` beside its arity-2 twin. `_carries_a_handler`'s unresolved row
   stays for a media name WITHOUT a verb rule.
 - **A verb-less terminal and `all_methods`** (spec 2026-09-19 §4c). A `terminal: true` verb
@@ -4321,7 +4321,7 @@ AFTER the engine loop ([M04](M04-resolver.md)); it rides the same seam
 catalog — whose unresolved bindings already answer for themselves with a row — and for a
 `media_from_config`-only one.
 
-**Two more words on this source**, both optional and both read by `_channels` whatever
+**Two more words on this source**, both optional and both read by `channels` whatever
 else the catalog declares (spec 2026-10-24 §3a):
 
 - **`container`** on a `channels` rule names the repeatable CONTAINER of the rule's
@@ -4546,7 +4546,7 @@ like every other protocol a catalog writes.
   filed none at first, on the reasoning that the framework binds nothing so "no row" is
   the complete answer — which needed the count taken by the engine to EQUAL the count the
   framework takes. It does not: the framework counts registered BEANS, and
-  `config_join._candidates` counts every declared method returning one of the declared
+  `config_join.bindings._candidates` counts every declared method returning one of the declared
   interfaces, with no `@Bean` conjunct. A suppression here is therefore not evidence that
   the framework suppressed, and suppressing silently lost a real single-bean binding
   (OI-60).
@@ -7419,7 +7419,7 @@ matches:
   - `value_arg` — a constant the value must equal, by identity (`key_value`);
   - `predicate_arg` — a predicate the registration also tests: it never shadows a later
     one. With no class and no value (`onCommand(Predicate, h)`) it tests every value;
-  - `handler_arg` — the handler, a method reference or lambda (`combinator._handler_of`);
+  - `handler_arg` — the handler, a method reference or lambda (`combinator.routes.handler_of`);
   - `returns_value` — the handler's return is a value handed to its own receiver
     (`delivers`): `resolve/dispatch_hops.py` continues the hop from each class it returns.
 - **A `fluent` catalog carrying `dispatch_registrations`** describes registrations: its chain

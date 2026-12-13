@@ -314,7 +314,7 @@ def test_a_channel_spelled_as_a_placeholder_is_written_under_the_name_configurat
 ):
     """The fixture's `@ServiceActivator(inputChannel = "${probe.audit-channel}")` case
     (§0c B5): the name the framework subscribes the handler to is the configured VALUE,
-    so the edge is written under it — resolved through `_agreed`, so one value every
+    so the edge is written under it — resolved through `agreed_value_of`, so one value every
     environment gives — and a feeder of that channel joins it."""
     workspace = _workspace(
         tmp_path,

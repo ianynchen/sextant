@@ -36,7 +36,7 @@ matches:
   # The `Message` row declares NO capture keys at all
   # (`spring-sqs-template.yml`'s precedent), and that preserves today's answer
   # exactly: before the split a `Message` call reached the `record_arg` row and
-  # `_record_arguments` degraded honestly to `(None, None)` — `path` NULL,
+  # `record_arguments` degraded honestly to `(None, None)` — `path` NULL,
   # `resolution: unresolved` — because a `Message` symbol names no
   # `record_wrappers` entry. Without the row, the `ProducerRecord` descriptor
   # would claim arity 1 and the call would derive NOTHING; an honest empty row

@@ -583,7 +583,7 @@ _ENGINES: dict[str, Callable[[Workspace, Catalog], None]] = {
     # The per-catalog HALF of the staged style (`_STAGED`): `derive_endpoints`
     # stages every annotation-driven catalog's rows in one statement before
     # the turns begin, and this moves one catalog's rows into `endpoints` at
-    # its turn. `annotation_driven.run` — stage a batch of one, then insert —
+    # its turn. `annotation_driven.engine.run` — stage a batch of one, then insert —
     # is the entry for a caller that hands the engine a single catalog.
     "annotation_driven": annotation_driven.insert,
     "single_call": single_call.run,

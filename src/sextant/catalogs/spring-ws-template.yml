@@ -138,13 +138,13 @@ matches:
     # second form, and this row read its position 0 — the SOAP request BODY —
     # as the address. Because the row also declares `path_from_argument_type`,
     # that address is read by `peer_of` rather than `url_of`
-    # (`single_call.py`'s identity branch), so the message payload was
+    # (`single_call/destination.py`'s identity branch), so the message payload was
     # published WHOLE as `peer`: the remote SOAP service this module calls,
     # at `evidence: compiler`, which the system tier later resolves against
     # `participants`. Reproduced end-to-end, not reasoned about.
     #
     # So the row states its own erased JVM `descriptor`, which
-    # `_matching_method` compares verbatim against the call site's own
+    # `matching_method` compares verbatim against the call site's own
     # `target.descriptor`.
     #
     # THE CONSEQUENCE, which replaces the false claim above: the descriptor

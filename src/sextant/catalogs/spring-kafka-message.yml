@@ -73,7 +73,7 @@ matches:
 # catalog (deriving the resolved topic row, above) and by
 # `spring-kafka-template.yml`'s own arity-1 `record_arg` row, which degrades
 # to a path-NULL unresolved row: a `Message` argument's own symbol names no
-# `record_wrappers` entry, so `_record_arguments` reads `(None, None)`
+# `record_wrappers` entry, so `record_arguments` reads `(None, None)`
 # rather than crashing or guessing — exactly as 2D shipped and
 # unit-tested, zero behavior change there. Both rows stand for that one
 # call: "unresolved is an answer, never an omission" outranks tidiness,

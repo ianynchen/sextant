@@ -58,7 +58,7 @@ matches:
 
     # THE SCHEDULE BUILDERS' OWN SETTERS (ruling 4). They capture nothing: the schedule is
     # read BACKWARD from `withSchedule`'s argument, as the builder chain written there
-    # (`_schedules`), and a call on the held builder that the chain reader does not know
+    # (`schedules`), and a call on the held builder that the chain reader does not know
     # configures it is a use of the value it cannot account for, so the schedule loses its
     # text. Declared here so `cron.withMisfireHandlingInstructionDoNothing();` in a
     # statement of its own is a link of that chain. Every instance method the four `kinds`

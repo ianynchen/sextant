@@ -490,7 +490,7 @@ def _implemented_interfaces(workspace: Workspace) -> dict[str, list[str]]:
 
 def _validate_matches(catalog: Catalog) -> None:
     """Refuses a broken catalog before any call site is matched
-    (`ports/catalogs.py`'s own discipline, the `single_call._validate_methods`
+    (`ports/catalogs.py`'s own discipline, the `single_call.catalog_words.validate_methods`
     precedent): a `matches` block missing `interface`/`handler_method`/
     `registration`, a `registration` missing one of its own required keys, or
     a malformed `channel_via` entry, is a broken file, not a degraded run."""
@@ -529,7 +529,7 @@ def _validate_matches(catalog: Catalog) -> None:
 def _channel_via_entries(registration: dict[str, Any]) -> list[Any]:
     """`channel_via`'s `{owner, method, arg}` | `[{...}, ...]` grammar,
     normalized to a list without touching the entries themselves — the
-    `single_call._channel_via_entries` precedent, shared in spirit rather
+    `single_call.catalog_words._channel_via_entries` precedent, shared in spirit rather
     than in code (this module owns its own `registration` shape, not a
     `methods` row)."""
     via = registration.get("channel_via")

@@ -366,7 +366,7 @@ column as text) and `metadata.json` compare equal before and after each step on 
 |---|---|---|---|
 | before | — | 9.5s | 2.6s |
 | 1 | `CallSiteIndex` (`call_sites` by caller, by bare caller, positions by owner) — `single_call` reads the sites on its owners instead of testing every site (`run` own time 0.81s → 0.00s under cProfile) | **8.6s** | 2.6s |
-| 2 | `annotations` rows with `args` decoded; `TypeHierarchy` for the inheritance walk (`_synthetic_annotations` 1.27s → 0.56s, `inherited_rows` 1.15s → 0.51s) | **8.3s** | 2.6s |
+| 2 | `annotations` rows with `args` decoded; `TypeHierarchy` for the inheritance walk (`synthetic_annotations` 1.27s → 0.56s, `inherited_rows` 1.15s → 0.51s) | **8.3s** | 2.6s |
 | 3 | `_origin_tiers` (0.96s over 79 calls → 0.03s, one call) | **7.7s** | 2.6s |
 | 4 | `declared_parameters_of` (0.79s/31 → 0.01s/1) and `FieldDeclarations`, the four catalog-independent maps of `FieldFacts` (0.47s/31 → 0.02s) | **7.1s** | 2.5s |
 | 5 | `fluent` reads the same `CallSiteIndex` (`run` 0.50s → 0.44s) | **7.0s** | 2.5s |
@@ -409,7 +409,7 @@ the table it always saw — the interleaving, the reply rows a catalog derives a
 insert, and the content-negotiation pairs one catalog mints for one route (which the
 brief's `row_number()` shape would have collapsed to one) all come out as before, by
 construction rather than by proof. The engine is `params_for` (the 32 values, a pure
-function of the catalog and the fact tables — `_direction_flip` reads facts only),
+function of the catalog and the fact tables — `direction_flip` reads facts only),
 `stage(workspace, catalogs)` and `insert(workspace, catalog)`; `run` is a batch of one for
 a caller with one catalog. The per-catalog statement costs ~1ms; the batch statement ~110ms
 for 30 catalogs.

@@ -45,7 +45,7 @@ matches:
   #
   # WHY IT HAD TO BE ALL OR NOTHING, and the single most dangerous edit anyone
   # could make to this file: an arity-less row is a candidate at EVERY argument
-  # count (`_matching_method`), and the claim a descriptor makes is computed
+  # count (`matching_method`), and the claim a descriptor makes is computed
   # over that candidate set. So adding ONE descriptor to ONE arity-less row here
   # would have claimed every argument count for that name and made every other
   # overload of it derive NOTHING — silently, since a claimed arity has no error

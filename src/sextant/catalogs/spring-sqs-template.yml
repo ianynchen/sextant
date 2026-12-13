@@ -40,7 +40,7 @@ matches:
   # because it reads something now** (`OI-74`, W57). This comment said the two
   # overloads were "indistinguishable by name+arity alone" and concluded that
   # NEITHER row could declare a capture. The premise expired: every row here
-  # declares its own erased `descriptor`, and `_matching_method` claims an arity
+  # declares its own erased `descriptor`, and `matching_method` claims an arity
   # once any candidate declares one, so `(Ljava/lang/Object;)` and
   # `(Ljava/util/function/Consumer;)` are separated before any position is read.
   # `send(T)` still declares no capture, for the reason above. The builder row
@@ -87,7 +87,7 @@ matches:
     # Safe here and nowhere near the sibling: the arity-1 `(Ljava/lang/Object;)`
     # row above is the destination-LESS `send(T)`, whose argument 0 genuinely IS
     # the payload, and the two are separated by DESCRIPTOR rather than by arity —
-    # `_matching_method` claims an arity once any candidate declares one. That is
+    # `matching_method` claims an arity once any candidate declares one. That is
     # what makes this declarable at all, and the block at the top of `methods`
     # records why the older reasoning stopped applying.
     #
