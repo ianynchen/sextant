@@ -1,5 +1,6 @@
 """Reads the prefix one mount gives on one path."""
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
@@ -17,7 +18,6 @@ from sextant.application.resolve.shapes.inbound_routes import (
     is_unrooted,
 )
 from sextant.application.resolve.shapes.mount_places import (
-    _UNREAD_END,
     Mount,
     MountPath,
     Prefix,
@@ -28,6 +28,9 @@ from sextant.application.resolve.shapes.route_expression import paths_of
 from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer, ValueIndex
 from sextant.application.resolve.values import Path, resolve_positions, resolve_positions_on_paths
 from sextant.domain.closed_sets import Resolution
+
+# A template whose LAST piece is a hole (`{}`, `{name}`, `${…}`): what it ends with is unread.
+_UNREAD_END = re.compile(r"\{[^{}]*\}$")
 
 
 def _read_as(answer: Answer) -> str:

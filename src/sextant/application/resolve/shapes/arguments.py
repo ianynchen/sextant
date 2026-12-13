@@ -7,16 +7,10 @@ field ladder in `field_ladder.py`, and call-payload rooting (D02 §2h) in
 
 `single_call` (Task 9) and `fluent` (Task 11) both derive an endpoint from
 a captured call-site argument rather than from a handler's declared
-signature, and both need the very same answers: how a captured url splits
-into peer and path and what that says about the row's own resolution, how
-one D00 §5 argument roots at a payload descriptor, the one-hop D02 §2h
-follow through a `call_wrappers` constructor or a `type_carriers`
-supertype, which declared type carries a PTR supertype, and — 2F design
-§4 — how an address argument that is a FIELD read rather than a literal
-climbs the field ladder to the configuration expression behind it. Shared here
-rather than duplicated per style — and, since it depends on nothing in
-Catalog orchestration, born in its own module rather than riding along
-inside `contracts.py` (2E-prep design §1e).
+signature, and both need the very same answers. Shared here and in the
+modules above rather than duplicated per style — and, since it depends on
+nothing in Catalog orchestration, born in its own module rather than riding
+along inside `contracts.py` (2E-prep design §1e).
 """
 
 from collections.abc import Callable, Sequence

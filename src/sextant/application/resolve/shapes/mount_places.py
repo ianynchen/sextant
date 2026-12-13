@@ -1,6 +1,5 @@
 """Defines the prefix values a mount reading yields."""
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -13,8 +12,6 @@ from sextant.domain.closed_sets import Resolution
 # The named hole a program's name is where no entry point names the router (design
 # 2026-11-06-reading-decorators §4): the program is named by how it is installed.
 UNREAD_PROGRAM = "<program>"
-# A template whose LAST piece is a hole (`{}`, `{name}`, `${…}`): what it ends with is unread.
-_UNREAD_END = re.compile(r"\{[^{}]*\}$")
 # Where the catalog's `router_object` is served, in the list tree (`ListTree.list_tree`).
 _OBJECT_KEY = ("\x00router_object", -1)
 

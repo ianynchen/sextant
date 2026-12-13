@@ -1,12 +1,7 @@
 """Walks a chain forward from one site to its ends.
 
-`terminal` marks *executability*, not the walk's end: captures keep folding
-past it, exactly as a real WebClient chain's `bodyToMono` follows `retrieve`.
-The walk only stops, and derives one endpoint per path that ever reached a
-terminal, once no further row's `receiver` matches the current row's own
-chain key — a constructor row's key is its `receiver` (its `result` is void,
-checkpoint ruling CP-3), every other row's key is its own `result`. A chain
-that never reaches a terminal derives nothing (D02 §4's "the true answer").
+Where the walk stops: `chains.py`'s docstring, the paragraph "`terminal` marks
+*executability*".
 """
 
 from collections.abc import Sequence

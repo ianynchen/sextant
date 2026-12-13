@@ -45,7 +45,7 @@ Parts = Mapping[str, str | None]
 # client model's setter declares to this set.
 PUBLISHED_PARTS = frozenset({"host", "port", "uri"})
 # One reader per declared ladder per workspace for one resolve, tied to the value index it
-# reads, as `_BUILT` is: the calls that configure an options object are read off the module
+# reads, as `client_base._BUILT` is: the calls that configure an options object are read off the module
 # once, and each options object's paths once, however many requests its client sends.
 _READERS: "WeakKeyDictionary[Workspace, tuple[ValueIndex, dict[str, _Options]]]" = (
     WeakKeyDictionary()
@@ -78,7 +78,7 @@ def client_defaults(
     2026-11-02 rules 4-5), read off the options object its factory was handed (an options-object
     `client_base`, Vert.x spec §3d). Never merged: two paths that differ are two answers.
 
-    `client_value` is stamped as `client_base` says (`captured_at`); `within` is the path the
+    `client_value` is stamped as `client_base.client_base` says (`captured_at`); `within` is the path the
     request was read on, which every answer agrees with. The client is found by the producer
     reader with every rung a stop, as the block ladder's is; the rung's `options_arg` is then
     read per path (`_Options.paths_of`). On each path a part is the text read, None where it was
@@ -102,7 +102,7 @@ def options_parts(
 ) -> tuple[PathParts, ...]:
     """What the options object in `options_value` sets, ONE per path — the reader
     `client_defaults` reads a client's options with, for an options object a REQUEST is made from
-    (Vert.x's `request(m, RequestOptions)`). Stamped as `client_base` says. A part proven unset is
+    (Vert.x's `request(m, RequestOptions)`). Stamped as `client_base.client_base` says. A part proven unset is
     absent (the request then takes the client's), so no framework default is applied here; an
     object not read is every part unknown."""
     reader = _options_reader(workspace, values, declared)

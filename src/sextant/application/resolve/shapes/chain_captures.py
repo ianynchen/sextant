@@ -1,9 +1,7 @@
 """Folds the captures each reached site adds to a chain.
 
-The same link is followed BACKWARD once, from each root, to fold whatever
-the chain already captured before it (2F design §4): a builder states its
-base address before the call that carries the verb, so a forward-only walk
-could never see it.
+Why captures fold backward from each root too: `chains.py`'s docstring, the paragraph "The
+same link is followed BACKWARD".
 """
 
 from collections.abc import Mapping, Sequence
@@ -539,7 +537,7 @@ def _own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[s
     the enclosing method's call 20, and its `parameter 1` is the enclosing signature's.
     So each argument carries its method, and its readers (`sites_of`, `parameters_of`)
     look it up there rather than in the chain's. The same discipline as the `bean_via`
-    marker above, for the same reason. The `parameter` rung of the field ladder (spec
+    marker `_resolve_captures` builds above, for the same reason. The `parameter` rung of the field ladder (spec
     2026-09-21 §3c) reads the same key."""
     if argument is None:
         return None

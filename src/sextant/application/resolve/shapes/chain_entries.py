@@ -1,20 +1,7 @@
 """Turns a catalog's roots, steps and terminals into checked walk entries at load.
 
-No single call carries the declaration here — the request is assembled
-across several calls on a builder, so the derivation is a walk over one
-caller's own `call_sites`, following each `result → receiver` link (D00 §5).
-`matches` names `roots` (an owner+method pair that starts a chain, seeding
-literal captures such as the verb), `steps` (a method name, owner-free by
-default, whose captures fold into the running chain wherever it is reached,
-last wins — an optional `owner` narrows a step to one type, needed only
-where a library reuses a method name for two different roles on two
-different types), and `terminal` (the method names — or, for the OkHttp
-join, a `{method, terminal_via_argument}` entry, `true` or an `{owner,
-method}` mapping that narrows the join, each half one name or a list —
-that make a chain executable). A root or step capturing `url` may also
-declare `url_via`, `channel_via`'s linked-call ladder applied to the
-address (`_url_argument`): the JDK client's `uri(URI.create("…"))` hands
-the step no string, and the address lives on `URI.create`'s own argument.
+What `matches`' `roots`, `steps`, `terminal` and `url_via` mean: `chains.py`'s docstring, the
+paragraph "No single call carries the declaration here".
 """
 
 from dataclasses import dataclass
