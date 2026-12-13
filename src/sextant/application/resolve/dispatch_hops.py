@@ -98,12 +98,8 @@ from sextant.application.resolve.dispatch_registrations import (
     reached_by,
     served_cases,
 )
-from sextant.application.resolve.shapes.arguments import (
-    _arg_at,
-    call_site_index,
-    channel_of_answer,
-    declared_call_sites,
-)
+from sextant.application.resolve.shapes.arguments import _arg_at, channel_of_answer
+from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
 from sextant.application.resolve.values import cached_value_index, resolve_site
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import (

@@ -48,7 +48,8 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.conditions import annotation_index, member_annotations_by_type
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.open_questions import record_open_questions
-from sextant.application.resolve.shapes.arguments import _bare_reference, parameter_index
+from sextant.application.resolve.shapes.arguments import _bare_reference
+from sextant.application.resolve.shapes.call_facts import parameter_index
 from sextant.application.resolve.shapes.contracts import (
     _body_parameter,
     _paths_by_owner,
@@ -63,7 +64,7 @@ from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 # D00 §5's argument kinds this pass reads. `parameter` is the whole join: it
 # is the one kind that says "this argument is the value my own caller handed
 # me", and `arguments.py` deliberately treats it as naming no value (its
-# `_UNREAD_KINDS`) — the read itself is `arguments.parameter_index`, one
+# `_UNREAD_KINDS`) — the read itself is `call_facts.parameter_index`, one
 # primitive shared with the identity join `single_call` resolves through the
 # same kind, so the two can never disagree about what "bare" means.
 _CLASS_KIND = "class"

@@ -8,7 +8,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.registration_conditions import Conditions, Existence
 from sextant.application.resolve.request_requirements import ParameterRules
-from sextant.application.resolve.shapes.arguments import CallFacts, CarrierRules, FieldFacts
+from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
 from sextant.application.resolve.shapes.expansion import ModelFields
 from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Place, Prefix, weaker
 from sextant.application.resolve.shapes.mounts import MountReader

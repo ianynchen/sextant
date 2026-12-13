@@ -22,7 +22,7 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     TriggerEntry,
 )
 from sextant.application.resolve.engines.scheduled_chain.rows import entries_of, unread_triggers
-from sextant.application.resolve.shapes.arguments import field_facts
+from sextant.application.resolve.shapes.call_facts import field_facts
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
 from sextant.application.resolve.values import cached_value_index

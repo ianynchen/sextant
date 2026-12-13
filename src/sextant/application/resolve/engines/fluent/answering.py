@@ -8,7 +8,8 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.engines.fluent.handlers import handler_symbol, walked_handler
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, declared_parameters_of
+from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.pass_through import (
     ANSWERS,

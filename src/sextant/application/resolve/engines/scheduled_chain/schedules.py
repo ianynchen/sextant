@@ -15,11 +15,11 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     Context,
     Schedule,
 )
-from sextant.application.resolve.shapes.arguments import (
+from sextant.application.resolve.shapes.arguments import field_expression
+from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
     call_site_index,
     declared_parameters_of,
-    field_expression,
     supertypes_of,
 )
 from sextant.application.resolve.shapes.chain_text import chain_text

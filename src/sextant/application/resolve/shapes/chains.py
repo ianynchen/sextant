@@ -49,10 +49,10 @@ from sextant.application.resolve.beans import (
 )
 from sextant.application.resolve.conditions import annotation_index
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.shapes.arguments import (
+from sextant.application.resolve.shapes.arguments import _arg_at
+from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
     FieldFacts,
-    _arg_at,
     bound_call_site_index,
     declared_parameters_of,
     field_facts,

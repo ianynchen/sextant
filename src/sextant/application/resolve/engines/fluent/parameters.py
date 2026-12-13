@@ -19,11 +19,8 @@ from sextant.application.resolve.request_requirements import (
     read_dependant,
     read_parameters,
 )
-from sextant.application.resolve.shapes.arguments import (
-    _CAPTURED_AT,
-    _arg_at,
-    declared_parameters_of,
-)
+from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _arg_at
+from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.contracts import (
     _body_type,
     _path_variables,

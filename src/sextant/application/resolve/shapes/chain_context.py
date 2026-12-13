@@ -8,7 +8,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.beans import BeanTable
-from sextant.application.resolve.shapes.arguments import CallFacts, FieldFacts
+from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts
 from sextant.application.resolve.shapes.chain_entries import _JoinFilter
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import Counting, Flow, HandOffs, Path

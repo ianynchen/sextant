@@ -9,7 +9,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.beans import BeanTable
 from sextant.application.resolve.dispatch import Dispatch
-from sextant.application.resolve.shapes.arguments import FieldFacts
+from sextant.application.resolve.shapes.call_facts import FieldFacts
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import CYCLE, ESCAPES, NON_ENUMERABLE, Path

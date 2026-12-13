@@ -26,17 +26,15 @@ from sextant.application.resolve.engines.single_call.context import (
     SingleCallRun,
 )
 from sextant.application.resolve.shapes.arguments import (
-    CallFacts,
-    FieldFacts,
     _arg_at,
     address_argument,
     carries_expression,
     channel_of,
     channel_of_answer,
     channels_of,
-    parameter_index,
     peer_of,
 )
+from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts, parameter_index
 from sextant.application.resolve.shapes.call_urls import url_of, url_of_answer, with_authority
 from sextant.application.resolve.shapes.client_base import against_client_base
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER

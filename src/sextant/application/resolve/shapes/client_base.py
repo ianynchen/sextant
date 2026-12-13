@@ -37,7 +37,8 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.shapes.arguments import call_site_index, carries_expression
+from sextant.application.resolve.shapes.arguments import carries_expression
+from sextant.application.resolve.shapes.call_facts import call_site_index
 from sextant.application.resolve.shapes.client_base_key import (
     _BASE_ARG,
     _DEFAULT_PORTS,

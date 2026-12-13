@@ -48,7 +48,7 @@ from sextant.application.resolve.registration_conditions import (
     settings_reads_of,
 )
 from sextant.application.resolve.request_requirements import parameter_rules
-from sextant.application.resolve.shapes.arguments import (
+from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
     CarrierRules,
     bound_call_site_index,

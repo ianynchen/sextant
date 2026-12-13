@@ -89,12 +89,8 @@ from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.effective_annotations import _synthesis_target
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.engines.combinator.routes import handler_of
-from sextant.application.resolve.shapes.arguments import (
-    _CAPTURED_AT,
-    _arg_at,
-    call_site_index,
-    declared_call_sites,
-)
+from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _arg_at
+from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
 from sextant.application.resolve.shapes.chains import _method_symbols, chain_ends
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.values import CYCLE, RECEIVER, cached_value_index, producer_paths

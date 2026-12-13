@@ -29,7 +29,7 @@ from sextant.application.resolve.engines.single_call.destination import (
     configured_addresses_of,
     identity_facts_of,
 )
-from sextant.application.resolve.shapes.arguments import (
+from sextant.application.resolve.shapes.call_facts import (
     CarrierRules,
     call_site_index,
     declared_parameters_of,

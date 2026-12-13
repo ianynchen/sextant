@@ -10,7 +10,8 @@ from sextant.application.resolve.engines.single_call.catalog_words import (
     LAMBDA_STEPS,
     METHOD_CASE,
 )
-from sextant.application.resolve.shapes.arguments import CallFacts, _arg_at, _linked_constructor
+from sextant.application.resolve.shapes.arguments import _arg_at
+from sextant.application.resolve.shapes.call_facts import CallFacts, _linked_constructor
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.value_index import UNPACKED_SLOT, argument_slot
 from sextant.domain.symbols import (

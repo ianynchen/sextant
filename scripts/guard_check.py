@@ -8132,7 +8132,7 @@ GUARDS: dict[str, Guard] = {
         "read as a blocking queue's send",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/arguments.py",
+                path="sextant/application/resolve/shapes/call_facts.py",
                 find="        for called in (owner, *dispatch.heirs(owner, method)):\n",
                 replace="        for called in list(index.positions_by_owner):  # guard disabled\n",
             ),
@@ -8146,7 +8146,7 @@ GUARDS: dict[str, Guard] = {
         "second, unread message",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/arguments.py",
+                path="sextant/application/resolve/shapes/call_facts.py",
                 find="                    and parameter_types(str(recorded)) == declared\n",
                 replace="                    and True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12292,7 +12292,7 @@ GUARDS: dict[str, Guard] = {
         "never carries, at `resolved`",
         edits=(
             Edit(
-                path=_ARGUMENTS,
+                path="sextant/application/resolve/shapes/call_facts.py",
                 find="    return reads.parameters_by_caller.get(str(caller), ())\n",
                 replace="    return reads.caller_parameters  # guard disabled by scripts/guard_check.py\n",
             ),

@@ -231,7 +231,7 @@ def _injected_channels(
     symbol.
 
     A parameter's annotations live inside its declaration's signature and are never their
-    own `annotation` fact (Task 6 checkpoint (3), `shapes/arguments.py`'s reader), so the
+    own `annotation` fact (Task 6 checkpoint (3), `shapes/call_facts.py`'s reader), so the
     parameter half is a second read — of the declarations, once, and only for a catalog
     declaring the word."""
     rules = catalog.matches[ADDRESS]["binding"].get(INJECTED) or []

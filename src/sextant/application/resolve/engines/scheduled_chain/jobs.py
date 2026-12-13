@@ -10,7 +10,8 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     UNREAD_ENDS,
     Context,
 )
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, declared_parameters_of
+from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.value_index import LITERAL, STRING, SYMBOL, Answer
 from sextant.application.resolve.values import Path, producer_paths, resolve_positions
