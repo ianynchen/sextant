@@ -89,7 +89,7 @@ from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.effective_annotations import _synthesis_target
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.engines.combinator.routes import handler_of
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _arg_at
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
 from sextant.application.resolve.shapes.chains import _method_symbols, chain_ends
 from sextant.application.resolve.shapes.rooting import catalog_symbols
@@ -596,7 +596,7 @@ def _function_handler(
     library object) or its class does not itself declare the method: the handler is not
     read, never guessed."""
     position = int(receive["handler_arg"])
-    argument = _arg_at(site["arguments"], position)
+    argument = arg_at(site["arguments"], position)
     kind = None if argument is None else argument.get("kind")
     if kind == _LAMBDA:
         return handler_of(
@@ -817,12 +817,12 @@ def _case(
     arguments = site["arguments"]
     key_type = None
     if registration["class_arg"] is not None:
-        literal = _arg_at(arguments, registration["class_arg"])
+        literal = arg_at(arguments, registration["class_arg"])
         if literal is not None and literal.get("kind") == "class":
             key_type = literal.get("symbol")
     key_value = None
     if registration["value_arg"] is not None:
-        constant = _arg_at(arguments, registration["value_arg"])
+        constant = arg_at(arguments, registration["value_arg"])
         if constant is not None and constant.get("kind") in _CONSTANT_KINDS:
             key_value = constant.get("symbol")
     return {
@@ -855,9 +855,9 @@ def _unread_case(group: str, position: int, match: str) -> dict[str, Any]:
 def _site_of(captured: Any, by_caller: Mapping[str, list[dict[str, Any]]]) -> dict[str, Any] | None:
     """The registration call a `case` capture was read at, or None for a part the walk did
     not read (it carries no place)."""
-    if not isinstance(captured, Mapping) or _CAPTURED_AT not in captured:
+    if not isinstance(captured, Mapping) or CAPTURED_AT not in captured:
         return None
-    caller, ordinal, _ = captured[_CAPTURED_AT]
+    caller, ordinal, _ = captured[CAPTURED_AT]
     return next(
         (site for site in by_caller.get(caller, ()) if int(site["ordinal"]) == int(ordinal)),
         None,

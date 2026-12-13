@@ -11,7 +11,7 @@ from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import handed_back, handler_symbol
 from sextant.application.resolve.engines.fluent.parts import ORDER, URL_IS
 from sextant.application.resolve.engines.fluent.route_order import order_of
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import _site_key
 from sextant.application.resolve.shapes.chains import configuring_calls
@@ -76,7 +76,7 @@ def mounts_of(
             continue
         mounted_by = end.root if rule.router_arg == CHAIN_RESULT else terminal
         url = end.captures.get("url")
-        at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
+        at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
         read = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         # The mount's own word from its handler, where its route writes none
         # (`path_fallback`, design §3c): the argument is absent, not unread.

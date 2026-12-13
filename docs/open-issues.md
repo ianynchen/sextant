@@ -1300,7 +1300,7 @@ answers about one piece of evidence** — which is the disease the walk was buil
 (spec 2026-09-22 §0a).
 
 **Why it was NOT widened in the same change, stated rather than quietly skipped.** `fluent`
-composes `base + path` and reads both halves with `_string_value`, so carrying an expression
+composes `base + path` and reads both halves with `string_value`, so carrying an expression
 through means deciding what a partly-known base composed with a known path IS — three new
 cases (expression base, expression path, both) in a function the spec did not design.
 

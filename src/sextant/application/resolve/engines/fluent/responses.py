@@ -13,7 +13,7 @@ from sextant.application.resolve.engines.fluent.context import (
     Response,
     ResponseFallback,
 )
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules
 from sextant.application.resolve.shapes.contracts import payload_descriptor
 from sextant.application.resolve.shapes.payload_rooting import (
@@ -166,7 +166,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
         and argument.get("source") is not None
         and context.values is not None
     ):
-        at = argument.get(_CAPTURED_AT)
+        at = argument.get(CAPTURED_AT)
         site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         if site is None or at is None:
             return argument
@@ -191,7 +191,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
         or context.values is None
     ):
         return argument
-    at = argument.get(_CAPTURED_AT)
+    at = argument.get(CAPTURED_AT)
     site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return argument

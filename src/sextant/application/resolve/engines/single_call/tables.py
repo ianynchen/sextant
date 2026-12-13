@@ -96,7 +96,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # `arguments` arrives decoded, once per load, from the workspace
     # (`_DECODED_COLUMNS`): both the matching loop (`engine.run`) and the `call_wrappers`
     # one-hop (over a *different* call site's own arguments,
-    # `contracts._linked_constructor`) read the list, never the text.
+    # `call_facts.linked_constructor`) read the list, never the text.
     call_sites: list[dict[str, Any]] = effective_call_sites(workspace)
     # Indexed once per load, not once per catalog (`Workspace.once`, `CallSiteIndex`).
     index = workspace.once(call_site_index)

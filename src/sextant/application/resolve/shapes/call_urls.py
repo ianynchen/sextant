@@ -87,7 +87,7 @@ def url_of(argument: dict[str, Any] | None) -> tuple[str | None, str | None, str
             path,
             str(Resolution.PARTIAL if argument.get("inexact") else Resolution.RESOLVED),
         )
-    if argument.get("kind") == EXPRESSION and _holes(text) and _without_holes(text):
+    if argument.get("kind") == EXPRESSION and holes(text) and _without_holes(text):
         peer, path = split_url(text)
         # **Whether the AUTHORITY went unread**, which is the first of `partial`'s two
         # causes and cannot be read back off the path afterwards. Both arms below set it,
@@ -98,10 +98,10 @@ def url_of(argument: dict[str, Any] | None) -> tuple[str | None, str | None, str
         # the path alone would publish that as a resolved RELATIVE call on a configured
         # base url — an address the code never wrote.
         authority_unread = False
-        if peer is not None and (_holes(peer) or carries_expression(peer)):
+        if peer is not None and (holes(peer) or carries_expression(peer)):
             peer = None
             authority_unread = True
-        leading = _holes(path)[:1] if path is not None else ()
+        leading = holes(path)[:1] if path is not None else ()
         if path is not None and leading and path.startswith(leading[0]):
             # **A LEADING hole is the HOST, and it is named `<host>`** (ruled by the user
             # 2026-10-18). `parseHost(service) + "/health"` leaves nothing before the first
@@ -113,7 +113,7 @@ def url_of(argument: dict[str, Any] | None) -> tuple[str | None, str | None, str
             # name is the route's own variable and makes the caller's row comparable with the
             # server's. In the authority position a local name says nothing about WHO is
             # called, which is why the walk leaves a leading hole anonymous and this renames
-            # it. Matched through `_holes` rather than against `{}` so the two stay one rule
+            # it. Matched through `holes` rather than against `{}` so the two stay one rule
             # if that ever changes.
             path = _UNREADABLE_HOST + path[len(leading[0]) :]
             authority_unread = True
@@ -248,9 +248,9 @@ def query_entries(path: str | None) -> tuple[str | None, tuple[tuple[str, str | 
     pairs: list[tuple[str, str | None]] = []
     for pair in query.split("&"):
         name, sign, value = pair.partition("=")
-        if not sign or not name or _holes(name) or carries_expression(name):
+        if not sign or not name or holes(name) or carries_expression(name):
             return path, ()
-        pairs.append((name, None if _holes(value) or carries_expression(value) else value))
+        pairs.append((name, None if holes(value) or carries_expression(value) else value))
     return address, tuple(pairs)
 
 
@@ -375,7 +375,7 @@ def with_authority(
 _HOLES = re.compile(r"(?<!\$)\{[^{}]*\}")
 
 
-def _holes(text: str) -> tuple[str, ...]:
+def holes(text: str) -> tuple[str, ...]:
     """Every hole in `text`, in order, as written."""
     return tuple(_HOLES.findall(text))
 
@@ -425,7 +425,7 @@ def url_of_answer(answer: "Answer | None") -> tuple[str | None, str | None, str]
         return peer, path, resolution
     if answer.kind == EXPRESSION:
         text = str(answer.value)
-        if carries_expression(text) and not _holes(text):
+        if carries_expression(text) and not holes(text):
             # **A deployment-set value the code read by name** (`os.getenv("HOST")`, plan 3
             # Task 3): the walk stated the whole address, so it stays WHOLE in `path`, peer NULL,
             # as a `${…}` literal does (`test_an_absolute_base_with_an_embedded_placeholder_is_

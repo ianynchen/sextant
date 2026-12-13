@@ -150,7 +150,7 @@ _WHEN_KEYS = {"arg", "equals"}
 # poisons a step's declared captures to when the guard's own argument cannot
 # be read as a string literal. Every downstream reader already treats this
 # kind as an honest read failure, never an omission: `url_of` falls through
-# to its own unresolved answer, and `_capture_resolved` (Task 4's unified
+# to its own unresolved answer, and `capture_resolved` (Task 4's unified
 # helper) reads a `kind != "unresolved"` argument as failed to resolve.
 # Immutable (GUIDELINES §8): every downstream reader only ever reads it —
 # never a template a caller mutates in place — so a plain `dict` invites a

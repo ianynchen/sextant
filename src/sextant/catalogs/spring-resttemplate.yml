@@ -63,7 +63,7 @@ matches:
   # `[Ljava/lang/Object;` and `Ljava/util/Map;` are the two uri-variable
   # spellings of one method, and both are declared: a varargs call site records
   # ONE trailing `array` argument, so the arity is the same for either, and the
-  # declared positions this row reads are all ahead of it (`_arg_at` answers
+  # declared positions this row reads are all ahead of it (`arg_at` answers
   # None past the end, which is how the `URI` overloads' shorter argument lists
   # already work). Re-running `scripts/probes/cp10_catalog_descriptors/run.sh`
   # is the check on all twenty-six.

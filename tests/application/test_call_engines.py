@@ -752,7 +752,7 @@ def test_an_instance_of_a_type_with_no_supertype_fact_honestly_resolves_no_paylo
     as a `ResponseEntity` built inline and passed on rather than returned.
     `workspace_types.supertypes.get(symbol)` misses; the type is not a
     declared `call_wrappers` entry either; `_reference_of` falls to
-    `_bare_reference`, which `root_type` then finds *is* one of the
+    `bare_reference`, which `root_type` then finds *is* one of the
     catalog's own declared `wrappers` (`ResponseEntity`) with nothing
     visible at its payload position — the same "declared envelope, nothing
     inside it" answer `_payload_descriptor` already gives an erased
@@ -2063,7 +2063,7 @@ def test_a_verbless_row_whose_channel_is_a_parameter_derives_unresolved_and_neve
 # amended) — `send(ProducerRecord)`'s one argument names neither the topic
 # nor the payload directly: both live on the record's own linked
 # constructor, found by the same `<init>` one-hop `call_wrappers` already
-# uses (`contracts._linked_constructor`), read at the catalog's declared
+# uses (`call_facts.linked_constructor`), read at the catalog's declared
 # `channel_ctor_arg`/`payload_ctor_arg` positions. Real fixture shapes
 # (`com/acme/orders/messaging/EventProducers`, checkpoint-verified at BASE):
 # `new ProducerRecord<>("order-audit", event)` (2-arg) and `new
@@ -3235,7 +3235,7 @@ def test_a_string_kind_channel_argument_is_read_as_itself_never_as_an_array(tmp_
     as itself, one row, verbatim. No element list exists to read, and none is
     invented from a slot that never claimed to be an array.
 
-    The conjunct measured is `_array_elements`' `kind == "array"` test, which
+    The conjunct measured is `array_elements`' `kind == "array"` test, which
     is what an `elements` read is ALLOWED by: 9.15 emits that kind only for an
     array it read end to end, so `elements` is always the complete contents.
     Read off anything else, the expansion would be asserting a completeness
@@ -4878,7 +4878,7 @@ def test_a_later_empty_capture_overwrites_the_good_one_and_drops_the_resolution(
     Probed here with the shape that produces it in real code: a zero-argument
     `bodyValue()` overload reached after `bodyValue(request)`. The capture
     was declared by a step this chain genuinely reached, so it is a declared
-    capture that failed to read — single_call's `_capture_resolved` has said
+    capture that failed to read — single_call's `capture_resolved` has said
     exactly that about a declared positional slot since ruling I1, and this
     is the same answer for a declared step capture."""
     caller = "com/acme/http/Client#reserveTwice()."
@@ -6475,7 +6475,7 @@ def test_a_guarded_step_whose_key_is_unresolved_poisons_the_capture_it_declares(
     every capture this step declares — here just `url` — poisons to
     unresolved, overwriting the resolved url an earlier `uri` step set, and
     dropping the row's own resolution (checkpoint ruling I1, unified in Task
-    4's `_capture_resolved`)."""
+    4's `capture_resolved`)."""
     caller = "com/acme/http/Client#sendUnresolvedKey()."
     facts = [
         _call(caller, WEBCLIENT, "get", 0, receiver=3, result=4),
@@ -8007,7 +8007,7 @@ def test_a_root_handed_a_constructed_uri_reads_its_address_off_the_constructor(t
     """`newBuilder(new URI("https://h/p")).GET().build()` handed to `send`: the root's
     argument is an `instance` whose `source` is the constructor's own `receiver` (CP-3:
     a constructor's `result` is void), and the `<init>` form of the ladder joins on
-    exactly that — `_linked_constructor`'s own rule, shared with `channel_via`. Run on
+    exactly that — `linked_constructor`'s own rule, shared with `channel_via`. Run on
     the SHIPPED catalog, whose form is `{<init>, arg: 0, arity: 1}` (fix round 1): the
     one-argument constructor is exactly the arity, so it is followed."""
     caller = "com/acme/http/Client#viaConstructor()."
@@ -8055,7 +8055,7 @@ def test_a_uri_from_a_call_no_url_via_form_names_derives_an_unresolved_address(t
     names `java.net.URI` and the linked call's owner is not that, so the form does not
     join and the address is unread: `path` NULL at `unresolved`.
 
-    The guard is the OWNER comparison in `_linked_constructor`. Without it the ladder
+    The guard is the OWNER comparison in `linked_constructor`. Without it the ladder
     would follow any same-named call the value happens to come from and publish
     `/p` at `resolved` for a URL a helper this catalog knows nothing about built — a
     resolved address on evidence about a different type."""

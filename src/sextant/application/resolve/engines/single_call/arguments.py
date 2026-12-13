@@ -10,8 +10,8 @@ from sextant.application.resolve.engines.single_call.catalog_words import (
     LAMBDA_STEPS,
     METHOD_CASE,
 )
-from sextant.application.resolve.shapes.arguments import _arg_at
-from sextant.application.resolve.shapes.call_facts import CallFacts, _linked_constructor
+from sextant.application.resolve.shapes.arguments import arg_at
+from sextant.application.resolve.shapes.call_facts import CallFacts, linked_constructor
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.value_index import UNPACKED_SLOT, argument_slot
 from sextant.domain.symbols import (
@@ -72,7 +72,7 @@ def lambda_arguments(
     naming none of the declared steps. The row then derives exactly what it
     derived before the key existed, which is an honest unresolved row.
     """
-    argument = _arg_at(arguments, method[LAMBDA_ARG])
+    argument = arg_at(arguments, method[LAMBDA_ARG])
     if argument is None or argument.get("kind") != "lambda":
         return None, None, None
     symbol = argument.get("symbol")
@@ -120,7 +120,7 @@ def lambda_arguments(
         if "channel_arg" in step:
             url_argument = first_written(site["arguments"], step["channel_arg"])
         if "body_arg" in step:
-            body_argument = _arg_at(site["arguments"], step["body_arg"])
+            body_argument = arg_at(site["arguments"], step["body_arg"])
     return url_argument, body_argument, caller
 
 
@@ -277,7 +277,7 @@ def record_arguments(
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """A `record_arg` row's channel and payload arguments (D02 §2's
     `record_wrappers`, Task 7): the record argument's own linked
-    constructor — the same one-hop `contracts._linked_constructor` already
+    constructor — the same one-hop `contracts.linked_constructor` already
     gives `call_wrappers` — read at the catalog's declared
     `channel_ctor_arg`/`payload_ctor_arg` positions, `"last"` meaning the
     constructor's own final argument. Returns the two raw argument dicts,
@@ -314,7 +314,7 @@ def record_arguments(
     entries = record_wrapper_args.get(symbol)
     if not entries:
         return None, None
-    constructor = _linked_constructor(symbol, record.get("source"), facts)
+    constructor = linked_constructor(symbol, record.get("source"), facts)
     if constructor is None:
         return None, None
     wrapper = next(
@@ -329,7 +329,7 @@ def record_arguments(
         return None, None
     _, channel_ctor_arg, payload_ctor_arg = wrapper
     ctor_arguments = constructor.get("arguments") or []
-    channel_argument = _arg_at(ctor_arguments, channel_ctor_arg)
+    channel_argument = arg_at(ctor_arguments, channel_ctor_arg)
     if isinstance(payload_ctor_arg, int):
         payload_index: int | None = payload_ctor_arg
     else:
@@ -337,7 +337,7 @@ def record_arguments(
     if payload_index is None or payload_index == channel_ctor_arg:
         payload_argument = None
     else:
-        payload_argument = _arg_at(ctor_arguments, payload_index)
+        payload_argument = arg_at(ctor_arguments, payload_index)
     return channel_argument, payload_argument
 
 
@@ -376,7 +376,7 @@ def verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | No
     literal = method.get("http_method")
     if literal is not None:
         return str(literal)
-    arg = _arg_at(arguments, method.get("method_arg"))
+    arg = arg_at(arguments, method.get("method_arg"))
     if arg is not None and arg.get("kind") == "string" and isinstance(arg.get("value"), str):
         # A verb the code states as text (plan 3 ruling R10), as the library sends it.
         return _cased(str(arg["value"]), method.get(METHOD_CASE))
@@ -388,7 +388,7 @@ def verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | No
 def _first_written_reference(arguments: list[dict[str, Any]], slots: Any, read: Any) -> Any:
     """The first reference of a LIST of slots the call writes, in the library's own precedence
     (plan 3 ruling R11; `channel_arg` takes the same list, ruled 2026-12-02), or a single
-    reference as it stands. `read` says what written means (`_arg_at`, `argument_slot`)."""
+    reference as it stands. `read` says what written means (`arg_at`, `argument_slot`)."""
     if not isinstance(slots, list):
         return slots
     return next((slot for slot in slots if read(arguments, slot) is not None), None)
@@ -396,7 +396,7 @@ def _first_written_reference(arguments: list[dict[str, Any]], slots: Any, read: 
 
 def first_written(arguments: list[dict[str, Any]], slots: Any) -> dict[str, Any] | None:
     """The argument the first written slot names, or None where the call writes none."""
-    return _arg_at(arguments, _first_written_reference(arguments, slots, _arg_at))
+    return arg_at(arguments, _first_written_reference(arguments, slots, arg_at))
 
 
 def body_of(arguments: list[dict[str, Any]], declared: Any) -> tuple[dict[str, Any] | None, bool]:
@@ -413,7 +413,7 @@ def body_of(arguments: list[dict[str, Any]], declared: Any) -> tuple[dict[str, A
     if isinstance(declared, list):
         found = first_written(arguments, declared)
         return found, found is not None
-    found = _arg_at(arguments, declared)
+    found = arg_at(arguments, declared)
     if isinstance(declared, dict) and found is None:
         return None, False
     return found, True

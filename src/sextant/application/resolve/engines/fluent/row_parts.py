@@ -6,7 +6,7 @@ from sextant.application.resolve.engines.fluent.columns import ChainColumns
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.engines.fluent.parameters import row_parameters
 from sextant.application.resolve.engines.fluent.side_rows import host_entries, metadata_row
-from sextant.application.resolve.shapes.arguments import _capture_resolved
+from sextant.application.resolve.shapes.arguments import capture_resolved
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND
 from sextant.application.resolve.shapes.chain_words import _COLLECTED
 from sextant.application.resolve.shapes.inbound_routes import file_refusal
@@ -108,7 +108,7 @@ def row_parts(
         (verb is not None or columns.verbless)
         # What the captures PRODUCED, the `single_call` change one engine along
         # (`OI-77`, W43's review): a body capture that filled its column did not fail.
-        and _capture_resolved("body" in captures, columns.body_argument, columns.request_shape)
+        and capture_resolved("body" in captures, columns.body_argument, columns.request_shape)
         and columns.response.read
     )
     resolution = (

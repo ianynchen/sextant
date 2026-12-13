@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.registration_conditions import Conjunction, Existence, Site
-from sextant.application.resolve.shapes.arguments import _string_value
+from sextant.application.resolve.shapes.arguments import string_value
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import _site_key
 from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Prefix
@@ -169,8 +169,8 @@ def metadata_row(
     materially different statement from *this call sends no such header*, and a table
     that recorded only readable values could not tell them apart.
     """
-    name = _string_value(entry["name"]) if entry["name"] is not None else None
-    literal = _string_value(entry["value"])
+    name = string_value(entry["name"]) if entry["name"] is not None else None
+    literal = string_value(entry["value"])
     return {
         "protocol": context.catalog.protocol,
         "direction": direction,

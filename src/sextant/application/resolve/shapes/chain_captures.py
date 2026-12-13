@@ -7,7 +7,7 @@ same link is followed BACKWARD".
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _arg_at, _string_value
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, string_value
 from sextant.application.resolve.shapes.chain_context import _ChainContext
 from sextant.application.resolve.shapes.chain_match import (
     _chain_key,
@@ -258,7 +258,7 @@ def _step_captures(step: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]
     when = step.get("when")
     if when is None:
         return {**poisoned, **_resolve_captures(step["captures"], site)}
-    guard = _arg_at(site["arguments"], when["arg"])
+    guard = arg_at(site["arguments"], when["arg"])
     if guard is not None and guard.get("kind") == "string" and isinstance(guard.get("value"), str):
         if guard["value"] == when["equals"]:
             return {**poisoned, **_resolve_captures(step["captures"], site)}
@@ -387,11 +387,11 @@ def _step_collects(step: dict[str, Any], site: dict[str, Any]) -> tuple[dict[str
     name = (
         None
         if declared_name is None
-        else _arg_at(arguments, _arg_index(declared_name))
+        else arg_at(arguments, _arg_index(declared_name))
         if _ARG_REFERENCE.match(str(declared_name))
         else {"kind": "string", "value": str(declared_name)}
     )
-    value = _arg_at(arguments, _arg_index(collects["value"]))
+    value = arg_at(arguments, _arg_index(collects["value"]))
     return tuple(
         {"kind": str(collects["kind"]), "name": name, "value": held} for held in _held_values(value)
     )
@@ -445,14 +445,14 @@ def _resolve_captures(declared: dict[str, Any], site: dict[str, Any]) -> dict[st
             # read against the enclosing method's.
             resolved[field] = {
                 "kind": _BEAN_VIA,
-                "argument": _arg_at(site["arguments"], _arg_index(value[_BEAN_VIA])),
+                "argument": arg_at(site["arguments"], _arg_index(value[_BEAN_VIA])),
                 "caller": site["caller"],
             }
         elif field == "http_method" and _is_verb_list(value):
             resolved[field] = _listed_verbs(value, site)
         elif _reads_an_argument(field, value):
             reference = _capture_reference(value)
-            read = _own_method(_arg_at(site["arguments"], reference), site)
+            read = _own_method(arg_at(site["arguments"], reference), site)
             # The written argument the reference names, which is the position the walk reads.
             slot = None if reference is None else argument_slot(site["arguments"], reference)
             # No slot, nothing to name: a capture that is not a positional read, an argument
@@ -473,14 +473,14 @@ def _listed_verbs(declared: Mapping[str, Any], site: dict[str, Any]) -> Any:
     tuple: no verb at all, which the engine reads as a refusal); and the argument itself where
     it is anything else, which reads as no verb, the honest gap."""
     reference = {key: declared[key] for key in _REFERENCE_KEYS if key in declared}
-    argument = _arg_at(site["arguments"], reference)
+    argument = arg_at(site["arguments"], reference)
     case = declared.get("case")
     absent = declared.get("absent")
     if argument is None or argument.get("kind") == "null":
         return None if absent is None else respell_verb(str(absent), case)
     elements = argument.get("elements")
     if argument.get("kind") == "array" and all(
-        _string_value(element) is not None for element in elements or ()
+        string_value(element) is not None for element in elements or ()
     ):
         return tuple(
             {**element, "value": respell_verb(str(element["value"]), case)}
@@ -522,9 +522,9 @@ def _captured_at(
     if argument is None:
         return None
     # An argument read through a hand-off already says where it was read (`_read_through`).
-    if _CAPTURED_AT in argument:
+    if CAPTURED_AT in argument:
         return argument
-    return {**argument, _CAPTURED_AT: (site["caller"], site["ordinal"], slot)}
+    return {**argument, CAPTURED_AT: (site["caller"], site["ordinal"], slot)}
 
 
 def _own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[str, Any] | None:
@@ -542,7 +542,7 @@ def _own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[s
     if argument is None:
         return None
     # An argument read through a hand-off already carries its own method (`_read_through`).
-    if _CAPTURED_AT in argument:
+    if CAPTURED_AT in argument:
         return argument
     stamped = {**argument, "caller": site["caller"]}
     for key in ("elements", "candidates"):

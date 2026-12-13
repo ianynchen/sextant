@@ -30,7 +30,7 @@ from sextant.application.resolve.engines.fluent.side_rows import (
 )
 from sextant.application.resolve.engines.fluent.verbs import narrowed_verbs, verb_of
 from sextant.application.resolve.registration_conditions import Existence
-from sextant.application.resolve.shapes.arguments import _string_value
+from sextant.application.resolve.shapes.arguments import string_value
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_words import (
     _DIRECTION,
@@ -152,9 +152,9 @@ def derive_captured(
     )
     last_handler = answering.symbol if answering is not None else None
     reads_link = _READS_LINK in captures
-    read = _string_value(captures[_READS_LINK]) if reads_link else None
+    read = string_value(captures[_READS_LINK]) if reads_link else None
     sourced = "channel_source" in captures
-    source = _string_value(captures.get("channel_source")) if sourced else None
+    source = string_value(captures.get("channel_source")) if sourced else None
     if sourced:
         if "channel" in captures:
             direction = "outbound"
@@ -170,7 +170,7 @@ def derive_captured(
                 if _LINK_SENDER in captures
                 else None
             )
-            sent = _string_value(captures.get("channel_link"))
+            sent = string_value(captures.get("channel_link"))
             if sent is not None and sender is not None:
                 context.bindings.append(edge(_SENDS_TO, sent, sender, context, "inbound"))
             return

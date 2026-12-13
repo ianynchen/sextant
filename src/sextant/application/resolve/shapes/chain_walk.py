@@ -10,10 +10,10 @@ from typing import Any
 
 from sextant.application.resolve.beans import UNREAD, BeanRef, Unresolved, injected_bean
 from sextant.application.resolve.shapes.arguments import (
-    _address_read,
-    _string_value,
-    _walked_channels,
+    address_read,
     channels_of,
+    string_value,
+    walked_channels,
 )
 from sextant.application.resolve.shapes.chain_captures import (
     _fold,
@@ -724,7 +724,7 @@ def _literal_of(field: str, end: dict[str, Any], context: _ChainContext) -> Any:
     same-numbered value there is unrelated, and reading it fabricates.
 
     So the read `derive` would do runs here, against the collecting
-    context's own facts: the field ladder (`_address_read`), then for a
+    context's own facts: the field ladder (`address_read`), then for a
     destination the array read and the end's own `channel_via` ladder,
     exactly as `derive` orders them. The answer is a `string`, an `array`
     whose elements are strings (an unreadable element stays an `unresolved`
@@ -733,9 +733,9 @@ def _literal_of(field: str, end: dict[str, Any], context: _ChainContext) -> Any:
     value = end[field]
     if value is _POISONED:
         return _POISONED
-    argument = _address_read(value, context)
+    argument = address_read(value, context)
     if field != "channel":
-        text = _string_value(argument)
+        text = string_value(argument)
         return (
             {"kind": "string", "value": text}
             if text is not None
@@ -752,7 +752,7 @@ def _literal_of(field: str, end: dict[str, Any], context: _ChainContext) -> Any:
         # and publish it as a destination; `test_a_same_numbered_value_in_the_ADAPTERS_
         # method_is_not_the_containers_queue` is the guard, and it was written before this
         # line changed for exactly that reason.
-        found = _walked_channels(argument, context, forms) or found
+        found = walked_channels(argument, context, forms) or found
     elements = [
         {"kind": "string", "value": path}
         if resolution == "resolved" and path is not None

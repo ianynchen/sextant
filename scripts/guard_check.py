@@ -751,7 +751,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/call_urls.py",
-                find="        leading = _holes(path)[:1] if path is not None else ()\n"
+                find="        leading = holes(path)[:1] if path is not None else ()\n"
                 "        if path is not None and leading and path.startswith(leading[0]):",
                 replace="        leading = ()  # guard disabled by scripts/guard_check.py\n"
                 "        if False:",
@@ -793,9 +793,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/urls.py",
-                find="        assembled = _walked_with(argument, context, (), "
+                find="        assembled = walked_with(argument, context, (), "
                 "reader=_assembled_text, within=context.path)",
-                replace="        assembled = _walked_with(argument, context, (), "
+                replace="        assembled = walked_with(argument, context, (), "
                 "within=context.path)  # guard disabled",
             ),
         ),
@@ -2314,7 +2314,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/addresses.py",
-                find="    walked = _walked_with(argument, context, (), reader=_part_answer, "
+                find="    walked = walked_with(argument, context, (), reader=_part_answer, "
                 "within=context.path)\n",
                 replace="    walked = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -2344,7 +2344,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/addresses.py",
-                find="    if answer.kind == EXPRESSION and not _holes(str(answer.value)):\n",
+                find="    if answer.kind == EXPRESSION and not holes(str(answer.value)):\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2427,7 +2427,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/addresses.py",
-                find="    if path is not None and path.startswith(_UNREADABLE_HOST):\n",
+                find="    if path is not None and path.startswith(UNREADABLE_HOST):\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4173,8 +4173,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/call_urls.py",
-                find='    if argument.get("kind") == EXPRESSION and _holes(text) and _without_holes(text):',
-                replace='    if argument.get("kind") == EXPRESSION and _holes(text):',
+                find='    if argument.get("kind") == EXPRESSION and holes(text) and _without_holes(text):',
+                replace='    if argument.get("kind") == EXPRESSION and holes(text):',
             ),
         ),
     ),
@@ -4190,7 +4190,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/call_urls.py",
-                find="        if peer is not None and (_holes(peer) or carries_expression(peer)):\n"
+                find="        if peer is not None and (holes(peer) or carries_expression(peer)):\n"
                 "            peer = None",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
                 "            peer = None",
@@ -5223,7 +5223,7 @@ GUARDS: dict[str, Guard] = {
     ),
     "fluent.a-chain-walked-back-reads-on-its-own-path": Guard(
         what="a chain end walked back across methods is derived with its captures read on "
-        "the path the walk took (`ChainEnd.path`, `_walked_with(..., within=)`)",
+        "the path the walk took (`ChainEnd.path`, `walked_with(..., within=)`)",
         why="a shared helper's parameter is one value per caller: read on every path, "
         '`req("svc-a")` and `req("svc-b")` gave each row both services, which is no '
         "address, and both rows lost their peer (Review Focus 2, ruling 5)",
@@ -5361,7 +5361,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 # **Re-anchored in Task 9, because the rule moved rather than
-                # weakened.** It used to live in `_linked_constructor`'s owner
+                # weakened.** It used to live in `linked_constructor`'s owner
                 # comparison, which every consuming engine reached through
                 # `linked_channels`. All four call sites now resolve through the walk
                 # — `single_call`'s channel ladder (Task 8) and `fluent`'s three
@@ -8000,8 +8000,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_DISPATCH_HOPS,
-                find='            argument = _arg_at(site["arguments"], send["value_arg"])\n',
-                replace='            argument = _arg_at(site["arguments"], 0)  # guard disabled\n',
+                find='            argument = arg_at(site["arguments"], send["value_arg"])\n',
+                replace='            argument = arg_at(site["arguments"], 0)  # guard disabled\n',
             ),
         ),
     ),
@@ -9913,8 +9913,8 @@ GUARDS: dict[str, Guard] = {
             ),
             Edit(
                 path="sextant/application/resolve/engines/fluent/verbs.py",
-                find="    return _string_value(argument) or static_field_value(argument, context.verb_fields)\n",
-                replace="    return _string_value(argument)  # guard disabled by scripts/guard_check.py\n",
+                find="    return string_value(argument) or static_field_value(argument, context.verb_fields)\n",
+                replace="    return string_value(argument)  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -10579,7 +10579,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
-                find="        if any(_given(_arg_at(arguments, position)) for position in "
+                find="        if any(_given(arg_at(arguments, position)) for position in "
                 "method[ADDRESS_PARTS]):\n"
                 "            return None, path, str(Resolution.UNRESOLVED)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",

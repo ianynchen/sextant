@@ -56,7 +56,7 @@ from sextant.application.resolve.shapes.contracts import (
     declares_container,
 )
 from sextant.application.resolve.shapes.expansion import derive_shapes
-from sextant.application.resolve.shapes.payload_rooting import _bare_reference
+from sextant.application.resolve.shapes.payload_rooting import bare_reference
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
@@ -380,7 +380,7 @@ def _names_parameter(argument: dict[str, Any] | None, parameter: int) -> bool:
 
 def _argument_at(site: dict[str, Any], index: int | None) -> dict[str, Any] | None:
     """The argument at a declared position, or None where the entry names none
-    or the real call carries fewer — `arguments._arg_at`'s rule, restated for
+    or the real call carries fewer — `arguments.arg_at`'s rule, restated for
     a site whose `arguments` this pass has already parsed."""
     arguments = site["arguments"]
     if index is None or index >= len(arguments):
@@ -443,12 +443,12 @@ def _descriptor_of(
     like any other root (Task 9 review, Finding C1: a `shape_id` with no
     `shapes` row behind it is a broken contract, not a degraded one).
 
-    Read through the same `_bare_reference`/`_payload_descriptor` pair a
+    Read through the same `bare_reference`/`_payload_descriptor` pair a
     captured call argument goes through, because that is exactly what this
     is: a type named by a call site rather than by a signature.
     """
     return _payload_descriptor(
-        _bare_reference(payload_type), rules, enums, referenced, rules.wrappers
+        bare_reference(payload_type), rules, enums, referenced, rules.wrappers
     )
 
 

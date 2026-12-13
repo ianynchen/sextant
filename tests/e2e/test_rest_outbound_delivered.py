@@ -203,7 +203,7 @@ def test_the_jdk_http_client_derives_every_request_it_builds_and_sends(outbound_
     captures a `body` — `POST(BodyPublishers.ofString(body))`, `method("PATCH",
     …ofString(body))` — and a `BodyPublisher` is never a payload type the shape pass can
     read, so the capture is reached and unread and demotes the row (ruling I1,
-    `_capture_resolved`). It is the exact answer `okhttp.yml` gives
+    `capture_resolved`). It is the exact answer `okhttp.yml` gives
     `post(RequestBody.create(…))` on this same fixture (`LegacyOkHttp.submitExport`,
     `unresolved`). A row saying "this method POSTs to `/v1/orders` with a body we could
     not read" is true; one saying `resolved` over a NULL `request_shape` would claim a

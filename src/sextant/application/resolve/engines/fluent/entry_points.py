@@ -10,7 +10,7 @@ from sextant.application.resolve.engines.fluent.handlers import entry_handlers
 from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS
 from sextant.application.resolve.engines.fluent.routers import mounts_of
 from sextant.application.resolve.request_requirements import request_param_calls, request_param_rows
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import _matching_root, _site_key
@@ -117,7 +117,7 @@ def run_entry_points(
         if str(end.root["caller"]) in borrowed:
             continue
         captured = end.captures.get("handler")
-        at = captured.get(_CAPTURED_AT) if isinstance(captured, dict) else None
+        at = captured.get(CAPTURED_AT) if isinstance(captured, dict) else None
         site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         if site is None or at is None:
             continue
@@ -243,7 +243,7 @@ def _own_words(
         if fallback is None or handler is None:
             return (None,)
         return (fallback_word(fallback, method_name(bare_descriptor(handler))),)
-    at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
+    at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
     site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return (None,)

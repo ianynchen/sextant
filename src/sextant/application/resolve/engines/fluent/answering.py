@@ -8,7 +8,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.engines.fluent.handlers import handler_symbol, walked_handler
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.pass_through import (
@@ -55,7 +55,7 @@ def judge(
         workspace.once(exact_methods),
     )
     read = {
-        key: reader.of(argument, argument.get(_CAPTURED_AT)) for key, argument in arguments.items()
+        key: reader.of(argument, argument.get(CAPTURED_AT)) for key, argument in arguments.items()
     }
     contexts = {symbol: handler.context for handler in read.values() for symbol in handler.symbols}
     outcomes, unread = handler_outcomes(index, rule.calls, contexts)
@@ -122,7 +122,7 @@ def _field_types(workspace: Workspace) -> dict[str, str]:
 
 def _handler_key(argument: dict[str, Any]) -> tuple[Any, ...]:
     """A handler argument's identity: what it names and the site and slot it was read at."""
-    return (argument.get("kind"), str(argument.get("symbol")), argument.get(_CAPTURED_AT))
+    return (argument.get("kind"), str(argument.get("symbol")), argument.get(CAPTURED_AT))
 
 
 def answering_of(captured: Any, context: "DeriveContext") -> Judged | None:

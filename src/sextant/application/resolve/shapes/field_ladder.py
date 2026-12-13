@@ -3,8 +3,8 @@
 from typing import Any
 
 from sextant.application.resolve.shapes.call_facts import (
-    _ANNOTATION_VALUE_ARG,
-    _PARAMETER_KIND,
+    ANNOTATION_VALUE_ARG,
+    PARAMETER_KIND,
     CallFacts,
     FieldFacts,
     parameter_index,
@@ -24,7 +24,7 @@ def address_argument(
     argument itself, unless the field ladder could name the configuration
     expression behind it, in which case the synthetic string literal that
     expression spells (2F design §4). Everything downstream — CP-2's split,
-    the verbless rules, dedup, `_capture_resolved` — then behaves for a
+    the verbless rules, dedup, `capture_resolved` — then behaves for a
     resolved field exactly as it does for a url written as a literal, which
     is the whole point of returning an expression from every rung.
 
@@ -84,7 +84,7 @@ def field_expression(
         )
     if kind == "unresolved":
         return _properties_getter_expression(argument, facts, workspace_types)
-    if kind == _PARAMETER_KIND:
+    if kind == PARAMETER_KIND:
         return _parameter_expression(argument, facts, caller)
     return None
 
@@ -109,7 +109,7 @@ def _parameter_expression(
     for use in parameters[index].get("annotations") or []:
         if use.get("annotation") != facts.sources.value_annotation:
             continue
-        expression = (use.get("args") or {}).get(_ANNOTATION_VALUE_ARG)
+        expression = (use.get("args") or {}).get(ANNOTATION_VALUE_ARG)
         if isinstance(expression, str):
             return expression
     return None
@@ -146,7 +146,7 @@ def _constructor_expression(field: str, facts: FieldFacts) -> str | None:
             for use in parameters[index].get("annotations") or []:
                 if use.get("annotation") != facts.sources.value_annotation:
                     continue
-                expression = (use.get("args") or {}).get(_ANNOTATION_VALUE_ARG)
+                expression = (use.get("args") or {}).get(ANNOTATION_VALUE_ARG)
                 if isinstance(expression, str):
                     return expression
     return None

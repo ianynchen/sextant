@@ -33,7 +33,7 @@ from urllib.parse import urljoin, urlsplit
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.shapes.arguments import _string_value, _walked_with
+from sextant.application.resolve.shapes.arguments import string_value, walked_with
 from sextant.application.resolve.shapes.call_urls import split_url
 from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.application.resolve.shapes.mount_places import weaker
@@ -100,7 +100,7 @@ def validated_made_by(catalog: Catalog) -> Mapping[str, Any] | None:
 
 @dataclass(frozen=True)
 class _Reads:
-    """What the value walk reads a captured argument with (`arguments._walked_with`)."""
+    """What the value walk reads a captured argument with (`arguments.walked_with`)."""
 
     workspace: Workspace
     values: ValueIndex
@@ -321,10 +321,10 @@ def _bases_of(
     if not isinstance(argument, dict):
         return (_NOT_READ,)
     cap = _PARTIAL if inexact else _RESOLVED
-    literal = _string_value(argument)
+    literal = string_value(argument)
     if literal is not None:
         return (_Base(literal, cap),)
-    walked = _walked_with(argument, reads, (), reader=_base_answer, within=within)
+    walked = walked_with(argument, reads, (), reader=_base_answer, within=within)
     return tuple(
         _Base(text, weaker(resolution, cap)) if text is not None else _NOT_READ
         for _, text, resolution in walked or ((None, None, _PARTIAL),)

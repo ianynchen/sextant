@@ -6,10 +6,10 @@ from typing import Any
 
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.call_facts import (
-    _PARAMETER_KIND,
+    PARAMETER_KIND,
     CallFacts,
     CarrierRules,
-    _linked_constructor,
+    linked_constructor,
     parameter_index,
     parameters_of,
 )
@@ -79,14 +79,14 @@ def _reference_of(
     kind = argument.get("kind")
     if kind == "class":
         symbol = argument.get("symbol")
-        return None if symbol is None else _bare_reference(str(symbol))
+        return None if symbol is None else bare_reference(str(symbol))
     if kind == TYPE_FORM:
         # A type form read as the type it names (`type_form_reference`, R24).
         reference = argument.get("reference")
         return reference if isinstance(reference, dict) else None
     if kind in _LITERAL_WIRE_TYPES:
         return _literal_reference(str(kind))
-    if kind == _PARAMETER_KIND:
+    if kind == PARAMETER_KIND:
         # **The payload was handed straight through from the caller's own signature**
         # (`OI-77`). The VALUE of a parameter lives in whatever called this method, which
         # is why `parameter` belongs in `_UNREAD_KINDS` and why a `channel_arg` reading one
@@ -132,7 +132,7 @@ def _reference_of(
         return carried[0] if carried else None
     payload_ctor_arg = catalog_rules.call_wrappers.get(symbol)
     if payload_ctor_arg is not None:
-        constructor = _linked_constructor(
+        constructor = linked_constructor(
             symbol, argument.get("source"), workspace_types, argument=argument
         )
         if constructor is None:
@@ -147,7 +147,7 @@ def _reference_of(
         # `call_wrappers` instance chain into a second hop the catalog never
         # asked for.
         return _terminal_reference(ctor_arguments[payload_ctor_arg])
-    return _bare_reference(symbol)
+    return bare_reference(symbol)
 
 
 def _serialized_model(
@@ -186,7 +186,7 @@ def _serialized_model(
             return None
     # What a serialiser writes is never None, and a Python reference states no format (D00
     # §5b), as the parameter a model is handed by does.
-    return {**_bare_reference(str(made["owner"])), "nullable": False, "wire_format": None}
+    return {**bare_reference(str(made["owner"])), "nullable": False, "wire_format": None}
 
 
 # The argument kind a reader gives a value it read as a type form (`type_form_reference`): never
@@ -231,7 +231,7 @@ def type_form_reference(
             and names_a_type(str(answer.value))
         ):
             # A name holding a class, as an argument of a form (`list[Alias]`).
-            reference = _bare_reference(str(answer.value))
+            reference = bare_reference(str(answer.value))
         else:
             return None
         if reference is None:
@@ -290,13 +290,13 @@ def _form_reference(
         if argument.get("keyword") is not None:
             return None
         if argument.get("kind") == "class" and argument.get("symbol") is not None:
-            arguments.append(_bare_reference(str(argument["symbol"])))
+            arguments.append(bare_reference(str(argument["symbol"])))
             continue
         nested = type_form_reference(index, form, slot, is_class)
         if nested is None:
             return None
         arguments.append(nested)
-    return {**_bare_reference(owner), "arguments": arguments}
+    return {**bare_reference(owner), "arguments": arguments}
 
 
 def _terminal_reference(argument: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -306,7 +306,7 @@ def _terminal_reference(argument: dict[str, Any] | None) -> dict[str, Any] | Non
     if argument is None or argument.get("kind") not in ("class", "instance"):
         return None
     symbol = argument.get("symbol")
-    return None if symbol is None else _bare_reference(str(symbol))
+    return None if symbol is None else bare_reference(str(symbol))
 
 
 # D00 §5's literal argument kinds, each projected into the one D00 §5b wire
@@ -347,7 +347,7 @@ def _literal_reference(kind: str) -> dict[str, Any]:
     }
 
 
-def _bare_reference(symbol: str) -> dict[str, Any]:
+def bare_reference(symbol: str) -> dict[str, Any]:
     """A D00 §5a type reference synthesised from a bare symbol — a `class`
     literal or a constructed `instance` carries only its type, never the
     `wire_type`/`nullable` projection a typed signature reference does.
@@ -366,7 +366,7 @@ def _bare_reference(symbol: str) -> dict[str, Any]:
     if symbol.endswith(_ARRAY_SUFFIX):
         return {
             "symbol": symbol,
-            "arguments": [_bare_reference(symbol[: -len(_ARRAY_SUFFIX)])],
+            "arguments": [bare_reference(symbol[: -len(_ARRAY_SUFFIX)])],
             "wire_type": "array",
             "wire_format": "",
             "nullable": True,

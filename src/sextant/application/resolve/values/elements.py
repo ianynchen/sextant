@@ -479,7 +479,7 @@ def enumerated(
 
     This is also what the consuming engines already do, so it makes the migration SAFER
     rather than riskier: `shapes/arguments.channels_of` reads an array through
-    `_all_string_channels`, whose own contract is "one tuple per readable element, plus
+    `all_string_channels`, whose own contract is "one tuple per readable element, plus
     one trailing unresolved tuple where any element could not be read, never one per
     failure". The walk now says the same thing in the same cases.
 

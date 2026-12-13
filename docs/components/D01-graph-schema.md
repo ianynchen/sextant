@@ -576,7 +576,7 @@ column on such a row is not by itself a claim of no payload.
 turned on a payload column that stayed NULL either way, which made the row the only place a
 read failure could be recorded. A body or response capture reading a bare `parameter` now
 resolves to the type the caller's own signature declares, so it fills that column and no
-longer drops the row — `_capture_resolved` asks what a capture PRODUCED, not what kind it
+longer drops the row — `capture_resolved` asks what a capture PRODUCED, not what kind it
 read. A capture that produced nothing still drops the row **where its argument is one of the
 kinds that names no value** — an `unresolved`, a `field`, a `concat`, or a `parameter` whose
 declared type roots to no payload at all. A `class` or `instance` argument that roots to no

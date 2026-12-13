@@ -40,7 +40,7 @@ from sextant.application.resolve.engines.combinator.model import (
     TreeContext,
     merged_route,
 )
-from sextant.application.resolve.shapes.arguments import _arg_at
+from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.domain.symbols import bare_descriptor, method_descriptor
 
 
@@ -113,7 +113,7 @@ def routes_of(site: dict[str, Any], scope: Scope) -> list[Route]:
     body_entry = matching_body_entry(site, context)
     if body_entry is not None:
         return _body_routes(
-            _arg_at(site["arguments"], body_entry["body_arg"]),
+            arg_at(site["arguments"], body_entry["body_arg"]),
             scope,
             origin_param=body_entry.get("origin_param"),
             follow_all=body_entry.get("follow_calls") == FOLLOW_ALL,
@@ -188,8 +188,8 @@ def _nest_continuation_routes(
     """
     arguments = site["arguments"]
     routes = list(_chained_routes(site, scope))
-    subtree = _subtree_routes(_arg_at(arguments, continuation.subtree_arg), scope)
-    prefixes = argument_constraints(_arg_at(arguments, continuation.path_arg), scope, (PATH,))
+    subtree = _subtree_routes(arg_at(arguments, continuation.subtree_arg), scope)
+    prefixes = argument_constraints(arg_at(arguments, continuation.path_arg), scope, (PATH,))
     routes.extend(merged_route(prefix, route) for prefix in prefixes for route in subtree)
     head = chain_head_on_the_origin(site, scope)
     return [merged_route(head, route) for route in routes]
@@ -255,10 +255,10 @@ def _nested_routes(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -> 
     """
     arguments = site["arguments"]
     if "subtree_arg" in rule:
-        subtree = _argument_routes(_arg_at(arguments, rule["subtree_arg"]), scope)
+        subtree = _argument_routes(arg_at(arguments, rule["subtree_arg"]), scope)
     elif "body_arg" in rule:
         subtree = _body_routes(
-            _arg_at(arguments, rule["body_arg"]),
+            arg_at(arguments, rule["body_arg"]),
             scope,
             origin_param=rule.get("origin_param"),
             follow_all=rule.get("follow_calls") == FOLLOW_ALL,
@@ -575,7 +575,7 @@ def handler_of(
     route still derives; only its handler is unread, and never invented.
     """
     for position in sorted(positions):
-        argument = _arg_at(arguments, position)
+        argument = arg_at(arguments, position)
         if argument is None or argument.get("kind") != "lambda":
             continue
         symbol = argument.get("symbol")

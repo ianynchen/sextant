@@ -29,13 +29,13 @@ from sextant.application.resolve.engines.single_call.destination import (
     sent_to,
 )
 from sextant.application.resolve.engines.single_call.tables import start_run
-from sextant.application.resolve.shapes.arguments import _arg_at, _capture_resolved
+from sextant.application.resolve.shapes.arguments import arg_at, capture_resolved
 from sextant.application.resolve.shapes.call_facts import CallFacts
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND, query_entries
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.shapes.mount_places import weaker
-from sextant.application.resolve.shapes.payload_rooting import _bare_reference, argument_descriptor
+from sextant.application.resolve.shapes.payload_rooting import argument_descriptor, bare_reference
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import Redactor
@@ -129,7 +129,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         # declaring `record_arg` alongside `url_arg`/`channel_arg`/
         # `body_arg`/`response_arg`, so this is the row's only source
         # for both.
-        record = _arg_at(arguments, method["record_arg"])
+        record = arg_at(arguments, method["record_arg"])
         url_argument, body_argument = record_arguments(record, per_run.record_wrapper_args, facts)
         # `record_arg` is always a declared position (the row is only
         # reached here because it has one) — always True, the same
@@ -254,7 +254,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
 def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> None:
     """The rows of the call `matched` sent to `addressed`, one per destination, with the
     captures every row of the call shares."""
-    response_argument = _arg_at(matched.arguments, matched.method.get("response_arg"))
+    response_argument = arg_at(matched.arguments, matched.method.get("response_arg"))
     # `direction` on a row overrides the catalog's own declared
     # direction (D02 §2) — Pub/Sub's `subscribe` is inbound even inside
     # an otherwise outbound file.
@@ -281,7 +281,7 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
     # whose payload this pass DID read.
     if request_shape is None and addressed.identity_type is not None:
         request_shape = _payload_descriptor(
-            _bare_reference(addressed.identity_type),
+            bare_reference(addressed.identity_type),
             per_run.carrier_rules.rules,
             per_run.carrier_rules.enums,
             per_run.referenced,
@@ -386,8 +386,8 @@ def _write_rows(
             # The descriptors are what these captures PRODUCED, and passing them is
             # what stops a row claiming a read failure over a column that was read
             # (`OI-77`, W43's review).
-            and _capture_resolved(matched.body_declared, matched.body_argument, request_shape)
-            and _capture_resolved(
+            and capture_resolved(matched.body_declared, matched.body_argument, request_shape)
+            and capture_resolved(
                 matched.method.get("response_arg") is not None,
                 response_argument,
                 response_shape,

@@ -49,7 +49,7 @@ from sextant.application.resolve.beans import (
 )
 from sextant.application.resolve.conditions import annotation_index
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.shapes.arguments import _arg_at
+from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
     FieldFacts,
@@ -651,6 +651,6 @@ def _receiver_of(site: dict[str, Any], extension_steps: dict[str, list[dict[str,
     if candidates:
         step = _matching_step(site, candidates)
         if step is not None:
-            argument = _arg_at(site["arguments"], step["receiver_arg"])
+            argument = arg_at(site["arguments"], step["receiver_arg"])
             return None if argument is None else argument.get("source")
     return site["receiver"]

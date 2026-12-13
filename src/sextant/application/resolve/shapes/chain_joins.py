@@ -116,7 +116,7 @@ def _has_execute_join(site: dict[str, Any], context: _ChainContext) -> bool:
     request is `new HttpPost("…")` handed straight over with no `build()`
     between — the Apache constructor form, a `<init>` root that is itself the
     terminal (A2 Task 8 fix round 1; reading `result` here made every such
-    chain derive nothing). `_walk` and `_linked_constructor` already key a
+    chain derive nothing). `_walk` and `linked_constructor` already key a
     constructor the same way."""
     return bool(_executing_calls(site, context))
 

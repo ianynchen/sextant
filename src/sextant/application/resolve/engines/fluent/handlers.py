@@ -6,7 +6,7 @@ from typing import Any
 
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE
 from sextant.application.resolve.value_index import UNPACKED_SLOT, Answer, ValueIndex, argument_slot
 from sextant.application.resolve.values import (
@@ -32,7 +32,7 @@ def handler_paths_of(handler: Any, context: "DeriveContext") -> tuple[tuple[Prod
     """Every path of a handler argument, read as a call of it is (`producer_paths(...,
     functions=True)`); none where the argument names no site the walk can be asked about."""
     argument = handler[0] if isinstance(handler, tuple) and handler else handler
-    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
+    at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
     site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
     if site is None or at is None or index is None:
@@ -122,7 +122,7 @@ def walked_handler(argument: Any, context: "DeriveContext") -> "Judged | None":
     about, which reads as it always has."""
     if not isinstance(argument, dict) or argument.get("kind") == "lambda" or context.values is None:
         return None
-    at = argument.get(_CAPTURED_AT)
+    at = argument.get(CAPTURED_AT)
     site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return None

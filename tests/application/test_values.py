@@ -3007,7 +3007,7 @@ def test_the_PLURAL_identity_rule_answers_with_every_argument_of_its_producer(wa
     `stream(List.of(..))` and `pekko-connectors-kafka`'s `plainSource(.., topics(..))`.
 
     The ORDER is the producer's own argument order, which is the order the engines publish
-    a topic list in (`_all_string_channels`: "in call order")."""
+    a topic list in (`all_string_channels`: "in call order")."""
     entry = {**_OF_TWO_IDENTITY, "arg": "all_strings"}
     bindings = _identified(walked, _symbol(_IDENTIFIED, "use", "()V"), 1, [entry])
     assert [binding.slots[0].value for binding in bindings] == ["a-project", "raw-notify"]
@@ -3042,7 +3042,7 @@ def test_a_HALF_READ_producer_keeps_what_it_read_plus_one_reason(walked):
     notice: no wrong row is left behind and the reader cannot tell it was ever there.
 
     ONE trailing unresolved, never one per failed member, matching
-    `shapes/arguments._all_string_channels` — and it carries the failing member's OWN
+    `shapes/arguments.all_string_channels` — and it carries the failing member's OWN
     reason, which is what makes the row actionable. This test asserted
     `["non_enumerable"]` when the arm first landed; both pins moved together with the
     ruling, which is why `test_call_engines.py`'s equivalent still passes untouched.
@@ -3065,7 +3065,7 @@ def test_the_plural_rule_answers_a_producer_called_with_NOTHING_absent(walked):
     reason here would contradict the facts it was read from.
 
     This is also where the walk and the engines' shipped reader are known to differ —
-    `_all_string_channels` never returns zero rows and answers one unresolved tuple instead.
+    `all_string_channels` never returns zero rows and answers one unresolved tuple instead.
     MEASURED: 21 of the estate's 27 `all_strings` sites carry no string argument, and NONE
     of them is reached from a position a catalog asks about, so the difference is logged
     rather than reconciled here."""

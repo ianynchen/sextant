@@ -508,7 +508,7 @@ def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
         # (W44's review). The identity rule resolves the payload from the argument's
         # DECLARED TYPE, and the run loop falls back to it whenever `body_arg` read
         # nothing — so a row declaring both would hand that fallback descriptor to
-        # `_capture_resolved` and answer `resolved` over a body capture that genuinely
+        # `capture_resolved` and answer `resolved` over a body capture that genuinely
         # failed. No shipped catalog declares the pair; refusing it at load is what
         # keeps that true, rather than a comment asking the next author to know.
         raise CatalogError(

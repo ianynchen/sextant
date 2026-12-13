@@ -31,7 +31,7 @@ def parameter_index(argument: dict[str, Any] | None) -> int | None:
     2G checkpoint), so a conditional producer names no parameter here and
     resolves to nothing — which is the honest answer, since either branch
     could have produced it."""
-    if argument is None or argument.get("kind") != _PARAMETER_KIND:
+    if argument is None or argument.get("kind") != PARAMETER_KIND:
         return None
     value = argument.get("value")
     return value if isinstance(value, int) else None
@@ -39,7 +39,7 @@ def parameter_index(argument: dict[str, Any] | None) -> int | None:
 
 # D00 §5's argument kind naming a value the caller was handed. Spelled once
 # here because two passes now compare against it.
-_PARAMETER_KIND = "parameter"
+PARAMETER_KIND = "parameter"
 
 
 @dataclass(frozen=True)
@@ -158,7 +158,7 @@ class FieldFacts:
 # catalog concern: it is the fact grammar's own spelling for "the argument
 # written without naming it", which is how every `@Value("${…}")`-shaped
 # expression reaches the facts.
-_ANNOTATION_VALUE_ARG = "value"
+ANNOTATION_VALUE_ARG = "value"
 
 
 @dataclass(frozen=True)
@@ -251,7 +251,7 @@ def field_facts(workspace: Workspace, catalog: Catalog) -> FieldFacts | None:
             continue
         args = json.loads(str(row["args"] or "{}"))
         key = (
-            _ANNOTATION_VALUE_ARG if annotation == sources.value_annotation else sources.prefix_from
+            ANNOTATION_VALUE_ARG if annotation == sources.value_annotation else sources.prefix_from
         )
         value = args.get(key)
         if not isinstance(value, str):
@@ -460,7 +460,7 @@ def supertypes_of(workspace: Workspace) -> dict[str, dict[str, Any]]:
     }
 
 
-def _linked_constructor(
+def linked_constructor(
     owner_symbol: str,
     source: int | None,
     workspace_types: CallFacts,

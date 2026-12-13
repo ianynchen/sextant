@@ -3377,7 +3377,7 @@ step.
 **A `url`-declaring entry may also declare `url_via`** (A2 Task 8, spec §12) — `channel_via`'s
 ladder applied to the `url` capture, verbatim: a `[{owner, method, arg}]` list, tried in
 order, followed only once the captured position itself is not a string literal, and joined
-to the linked call in the same method by owner AND method (`_linked_constructor`: a named
+to the linked call in the same method by owner AND method (`linked_constructor`: a named
 method through its `result`, `<init>` through the constructed value's `receiver`). The JDK
 client's address step is `uri(URI)` and its argument is never a string — `URI.create("…")`
 reaches the step as `unresolved`+`source` — so `jdk-httpclient.yml` writes

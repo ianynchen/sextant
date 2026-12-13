@@ -20,7 +20,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
     FieldFacts,
-    _linked_constructor,
+    linked_constructor,
 )
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.value_index import (
@@ -44,7 +44,7 @@ from sextant.domain.config_keys import carries_expression
 __all__ = ["carries_expression"]
 
 
-def _arg_at(arguments: list[dict[str, Any]], index: Any) -> dict[str, Any] | None:
+def arg_at(arguments: list[dict[str, Any]], index: Any) -> dict[str, Any] | None:
     """The argument at a call site's declared position, or None where the
     caller names no position at all (`body_arg`/`response_arg` are optional)
     or the real call site carries fewer arguments than the catalog expects —
@@ -68,7 +68,7 @@ def _arg_at(arguments: list[dict[str, Any]], index: Any) -> dict[str, Any] | Non
     return None if slot is None else arguments[slot]
 
 
-def _capture_resolved(
+def capture_resolved(
     declared: bool, argument: dict[str, Any] | None, resolved_to: str | None = None
 ) -> bool:
     """Whether a DECLARED capture (checkpoint ruling I1) read something the
@@ -129,7 +129,7 @@ def _capture_resolved(
 # `concat` joins them (W4): it carries a TEMPLATE with a hole, not a
 # value, so a capture cannot read one. Leaving it out let a body argument
 # built by concatenation flip a row to `resolved` over a NULL payload —
-# which is the exact thing `_capture_resolved` exists to prevent. Every
+# which is the exact thing `capture_resolved` exists to prevent. Every
 # kind added before it carried this rule explicitly in D00: an engine
 # that does not consult the kind treats it as it always treated
 # `unresolved`.
@@ -139,11 +139,11 @@ def _capture_resolved(
 # this method (2G). `parameter` joined this set the day the kind existed: it
 # is the same fact `unresolved` used to state less precisely.
 #
-# **Read only by `_capture_resolved`, and therefore only about BODY and RESPONSE
+# **Read only by `capture_resolved`, and therefore only about BODY and RESPONSE
 # captures.** An address capture never consults this set: `url_of`/`channel_of`
 # resolve a `kind: "string"` argument and nothing else, which is their own rule.
 # A body capture reading a parameter no longer fails, and that is not a change to
-# this set either — it is `_capture_resolved`'s `resolved_to`, which asks what the
+# this set either — it is `capture_resolved`'s `resolved_to`, which asks what the
 # capture PRODUCED rather than what kind it read.
 _UNREAD_KINDS = ("unresolved", "field", "parameter", "concat")
 
@@ -212,7 +212,7 @@ def channel_of_answer(answer: "Answer | None") -> tuple[None, str | None, str]:
     return None, str(answer.value), "resolved"
 
 
-def _array_elements(argument: dict[str, Any] | None) -> list[dict[str, Any]] | None:
+def array_elements(argument: dict[str, Any] | None) -> list[dict[str, Any]] | None:
     """The element arguments an `array`-kind slot carries (extractor
     capability 9.15's `elements`), or None for every other argument — the
     signal "this slot is not an array, read it as itself".
@@ -240,7 +240,7 @@ def _array_elements(argument: dict[str, Any] | None) -> list[dict[str, Any]] | N
     return elements if isinstance(elements, list) else []
 
 
-def _expanded_arguments(arguments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def expanded_arguments(arguments: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """`arguments` with every `array` slot replaced, in place, by its own
     elements — the shape a reader that wants VALUES rather than SLOTS needs.
 
@@ -251,7 +251,7 @@ def _expanded_arguments(arguments: list[dict[str, Any]]) -> list[dict[str, Any]]
     """
     expanded: list[dict[str, Any]] = []
     for argument in arguments:
-        elements = _array_elements(argument)
+        elements = array_elements(argument)
         expanded.extend([argument] if elements is None else elements)
     return expanded
 
@@ -271,15 +271,15 @@ def channels_of(argument: dict[str, Any] | None) -> list[tuple[None, str | None,
 
     A slot that is NOT an array reads exactly as it did before: one tuple,
     `channel_of`'s own verbatim answer. An array reads through
-    `_all_string_channels`, so the partially-readable case degrades the same
+    `all_string_channels`, so the partially-readable case degrades the same
     way `all_strings`' does — one tuple per readable element, plus one
     trailing unresolved tuple where any element could not be read, never one
     per failure.
     """
-    elements = _array_elements(argument)
+    elements = array_elements(argument)
     if elements is None:
         return [channel_of(argument)]
-    return _all_string_channels(elements)
+    return all_string_channels(elements)
 
 
 def peer_of(argument: dict[str, Any] | None) -> tuple[str | None, str]:
@@ -330,7 +330,7 @@ def linked_channels(
 
     `forms` are the catalog's declared `channel_via` entries — `{owner,
     method, arg}`, tried in turn; the first whose `owner`+`method` reach the
-    argument's actual linked call site (`_linked_constructor`'s generalised
+    argument's actual linked call site (`linked_constructor`'s generalised
     join, by owner symbol and method name rather than always `<init>`) wins
     — "matches at most one form", since a linked call is exactly one method
     and at most one form's owner+method can ever join it.
@@ -346,7 +346,7 @@ def linked_channels(
     tuple if any element failed to resolve as a string. A genuinely varargs
     factory (`Arrays.asList`) hands over ONE array slot instead, and since
     extractor capability 9.15 that slot carries its own `elements`, which
-    `_all_string_channels` reads as those positional arguments — so the two
+    `all_string_channels` reads as those positional arguments — so the two
     spellings answer alike. *This paragraph used to end "the scanner never
     unpacks an array argument into its elements, so a varargs factory's own
     single unresolved argument reads as zero resolved elements plus this one
@@ -378,14 +378,14 @@ def linked_channels(
 
     `argument` must be one that was never lifted out of a lambda body (no `caller` stamp,
     `sites_of`): its `source` is looked up among `facts.caller_call_sites` alone."""
-    elements = _array_elements(argument)
+    elements = array_elements(argument)
     if elements is not None:
         return [tuple_ for element in elements for tuple_ in linked_channels(element, facts, forms)]
     source = argument.get("source") if argument is not None else None
     if source is None:
         return [(None, None, "unresolved")]
     for form in forms:
-        site = _linked_constructor(
+        site = linked_constructor(
             form["owner"],
             source,
             facts,
@@ -400,7 +400,7 @@ def linked_channels(
 
 def valid_via_arity(form: object) -> bool:
     """Whether a via form's optional `arity` is well-formed: absent, or an
-    int — the linked call's argument count `_linked_constructor` compares.
+    int — the linked call's argument count `linked_constructor` compares.
     One helper for the three engines that validate a `channel_via`/`url_via`
     form (`single_call`, `interface_implementation`, `fluent`), because the
     rule is the reader's, not any engine's, and three copies of it would
@@ -418,11 +418,11 @@ def _read_channels(site: dict[str, Any], arg: int | str) -> list[tuple[None, str
         # VARARGS slot — `ContainerProperties(String... topics)`, one `array`
         # argument (9.15), one destination per element (spec 2026-09-21 §3c) —
         # and a slot that is not an array reads exactly as it always did.
-        return channels_of(_arg_at(site_arguments, arg))
-    return _all_string_channels(site_arguments)
+        return channels_of(arg_at(site_arguments, arg))
+    return all_string_channels(site_arguments)
 
 
-def _all_string_channels(
+def all_string_channels(
     arguments: list[dict[str, Any]],
 ) -> list[tuple[None, str | None, str]]:
     """`all_strings`: one resolved tuple per string-kind positional
@@ -434,7 +434,7 @@ def _all_string_channels(
     never-silently-drop-the-row discipline every other capture here keeps.
 
     A VARARGS call reads its one array slot's elements as those positional
-    arguments (2O Task 13, `_expanded_arguments`). `Arrays.asList("t1",
+    arguments (2O Task 13, `expanded_arguments`). `Arrays.asList("t1",
     "t2")` is a genuine varargs call — one `anewarray` argument in bytecode,
     disassembled from a real probe, never several positional ones — so
     before extractor capability 9.15 it contributed a single unreadable slot
@@ -446,7 +446,7 @@ def _all_string_channels(
     Positional means written without a keyword (design 2026-11-06-reading-decorators §3a): a
     keyword argument (`help="…"`) is no element of the list, and a `*` value is one that
     cannot be read. A JVM argument has no keyword, so every one is positional, as before."""
-    entries = _expanded_arguments(
+    entries = expanded_arguments(
         [argument for argument in arguments if argument.get("keyword") in (None, "*")]
     )
     resolved: list[tuple[None, str | None, str]] = [
@@ -463,7 +463,7 @@ def _all_string_channels(
 # says why the walk needs all three. Spelled with no `\x00` prefix because unlike
 # `_CONTINUE` below it is not a pseudo-field of `captures`: it rides on one ARGUMENT, in
 # the same namespace as the scanner's own keys, which is why the name is unmistakable.
-_CAPTURED_AT = "captured_at"
+CAPTURED_AT = "captured_at"
 
 
 class _Reads(Protocol):
@@ -484,7 +484,7 @@ class _Reads(Protocol):
     def values(self) -> "ValueIndex | None": ...
 
 
-def _address_read(argument: dict[str, Any] | None, context: _Reads) -> dict[str, Any] | None:
+def address_read(argument: dict[str, Any] | None, context: _Reads) -> dict[str, Any] | None:
     """One address-position argument as it should be READ (2F design §4): a
     `field`-kind argument — or a getter's own result — that the field ladder
     can name a configuration expression for is replaced by that expression as
@@ -504,14 +504,14 @@ def _address_read(argument: dict[str, Any] | None, context: _Reads) -> dict[str,
         return {
             **argument,
             "elements": [
-                _address_read(element, context) for element in argument.get("elements") or []
+                address_read(element, context) for element in argument.get("elements") or []
             ],
         }
     caller = argument.get("caller") if isinstance(argument, dict) else None
     return address_argument(argument, context.field_sources, context.facts, caller)
 
 
-def _walked_channels(
+def walked_channels(
     argument: dict[str, Any] | None,
     context: _Reads,
     forms: Sequence[dict[str, Any]] = (),
@@ -531,9 +531,9 @@ def _walked_channels(
     `single_call` and `interface_implementation` state: several paths routinely agree about
     this one slot, and keeping them apart would mint a second row for one registration.
 
-    `within` is `_walked_with`'s.
+    `within` is `walked_with`'s.
     """
-    # The provenance, the index and the site are all checked by `_walked_with`, which
+    # The provenance, the index and the site are all checked by `walked_with`, which
     # does the walk; what is decided HERE is only which identities it may consult.
     if not isinstance(argument, dict):
         return None
@@ -569,10 +569,10 @@ def _walked_channels(
     ]
     if not identities:
         return None
-    return _walked_with(argument, context, identities, within=within)
+    return walked_with(argument, context, identities, within=within)
 
 
-def _walked_with(
+def walked_with(
     argument: dict[str, Any],
     context: _Reads,
     identities: Sequence[dict[str, Any]],
@@ -580,7 +580,7 @@ def _walked_with(
     branches: bool = True,
     within: Path | None = None,
 ) -> Sequence[tuple[str | None, str | None, str]] | None:
-    """`_walked_channels`' walk, with the identity list decided by the caller.
+    """`walked_channels`' walk, with the identity list decided by the caller.
 
     `reader` turns one answer into `(peer, address, resolution)`. A CHANNEL is read with
     `channel_of_answer`, which refuses a template — a broker needs a whole destination — and
@@ -606,7 +606,7 @@ def _walked_with(
     """
     if context.values is None or context.workspace is None:
         return None
-    captured = argument.get(_CAPTURED_AT)
+    captured = argument.get(CAPTURED_AT)
     if captured is None:
         return None
     caller, ordinal, slot = captured
@@ -636,7 +636,7 @@ def _walked_with(
     return walked or [(None, None, "unresolved")]
 
 
-def _string_value(argument: dict[str, Any] | None) -> str | None:
+def string_value(argument: dict[str, Any] | None) -> str | None:
     """A captured argument's own string literal, or None for anything else —
     `url_of`'s own test, needed on its own here because composition works on
     the two halves' TEXT before either is read as an address. "Anything

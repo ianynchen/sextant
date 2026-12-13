@@ -51,7 +51,7 @@ from sextant.application.resolve.resolved_schedules import redact_schedule_value
 # addresses that reach it was made in `resolve/roots.py`, and re-making it here
 # is the derivation "Egress is read-only" exists to forbid.
 from sextant.application.resolve.roots import Root
-from sextant.application.resolve.shapes.call_urls import _UNREADABLE_HOST
+from sextant.application.resolve.shapes.call_urls import UNREADABLE_HOST
 from sextant.domain.closed_sets import (
     ANY_METHOD,
     PATH_KIND_PATTERN,
@@ -691,7 +691,7 @@ def _server_address_not_read(endpoint: dict[str, object]) -> bool:
     if endpoint.get("protocol") != "http" or endpoint.get("resolution") != "partial":
         return False
     path = str(endpoint.get("path"))
-    if path.startswith(_UNREADABLE_HOST):
+    if path.startswith(UNREADABLE_HOST):
         return True
     declared = endpoint.get("served_by") is not None
     return declared and not urlsplit(path).scheme and not path.startswith("//")

@@ -102,7 +102,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     — derives its `${…}` expression where it derived `unresolved`, and so does
     each element of a varargs slot. Every shipped fluent catalog sees it; it is
     more resolution in the direction the ladder already took, never a new claim
-    (`_own_method`, `_address_read`).
+    (`_own_method`, `address_read`).
 
     The walk is `shapes.chains.chain_ends`, which validates and reads the chain's own
     keys; this engine checks its own words first — a root's `direction:`, the

@@ -6,7 +6,7 @@ from typing import Any
 
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.handlers import decorator_stack, making_call
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _string_value
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT, string_value
 from sextant.application.resolve.shapes.chain_captures import _listed_verbs, _resolve_captures
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import _matching_root
@@ -46,7 +46,7 @@ def verb_of(argument: Any, context: "DeriveContext") -> str | None:
     and None where nothing could read it — the honest gap, not the root's default."""
     if isinstance(argument, str):
         return argument
-    return _string_value(argument) or static_field_value(argument, context.verb_fields)
+    return string_value(argument) or static_field_value(argument, context.verb_fields)
 
 
 def narrowed_verbs(
@@ -69,7 +69,7 @@ def narrowed_verbs(
     no such call; and True: no row is surer than `partial`, as a path of a class view's handler
     value that names no class leaves every row unsure (`class_view`)."""
     argument = handler[0] if isinstance(handler, tuple) and handler else handler
-    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
+    at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
     if at is None or index is None:
         return None, False
@@ -159,7 +159,7 @@ def walked_verbs(
     `resolve_positions_on_paths`). Beside the verbs, the writes under a test each was read through,
     one entry per path that read it (`Path.written_under`)."""
     case, absent = declared[VERBS_TO_READ]
-    at = declared.get(_CAPTURED_AT)
+    at = declared.get(CAPTURED_AT)
     site = (
         None
         if at is None or context.values is None

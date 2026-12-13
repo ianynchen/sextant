@@ -12,7 +12,7 @@ from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.parts import OPTIONS
 from sextant.application.resolve.engines.fluent.rows import derive_captured
 from sextant.application.resolve.engines.fluent.urls import class_paths
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_words import _COMPOSE, _DIRECTION, CLASS_PATH
 from sextant.application.resolve.shapes.mount_places import Prefix
@@ -92,11 +92,11 @@ def _callers_of_url(captures: Mapping[str, Any], context: "DeriveContext") -> li
     caller's handler, never with another's (M-1, as a prefix is). Each path holds the calls
     alone. Empty where the url is read on one call, so the end is derived as it stands."""
     url, handler = captures.get("url"), captures.get("handler")
-    at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
+    at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
     if (
         at is None
         or not isinstance(handler, dict)
-        or handler.get(_CAPTURED_AT) is None
+        or handler.get(CAPTURED_AT) is None
         or context.values is None
         or context.workspace is None
         or captures.get(_DIRECTION, context.catalog.direction) != "inbound"
