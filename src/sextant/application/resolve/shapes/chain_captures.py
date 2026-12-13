@@ -539,8 +539,8 @@ def own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[st
     the enclosing method's call 20, and its `parameter 1` is the enclosing signature's.
     So each argument carries its method, and its readers (`sites_of`, `parameters_of`)
     look it up there rather than in the chain's. The same discipline as the `bean_via`
-    marker `resolve_captures` builds above, for the same reason. The `parameter` rung of the field ladder (spec
-    2026-09-21 §3c) reads the same key."""
+    marker `resolve_captures` builds above, for the same reason. The `parameter` rung of the
+    field ladder (spec 2026-09-21 §3c) reads the same key."""
     if argument is None:
         return None
     # An argument read through a hand-off already carries its own method (`read_through`).
