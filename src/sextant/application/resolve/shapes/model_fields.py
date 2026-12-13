@@ -34,23 +34,23 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.parameter_markers import _ANNOTATED, _site
 from sextant.application.resolve.shapes.model_class_facts import (
-    _NO_VALUE,
-    _UNREAD,
-    _VALUE_NOT_READ,
+    NO_VALUE,
+    UNREAD,
+    VALUE_NOT_READ,
     ClassFacts,
-    _argument,
-    _call_of,
-    _first,
-    _literal,
-    _merged,
-    _named,
+    argument_of,
+    call_of,
+    first_of,
+    literal_of,
+    merged,
+    named,
 )
-from sextant.application.resolve.shapes.model_config import _NONE, _NOT_READ, ModelConfig
+from sextant.application.resolve.shapes.model_config import NONE, NOT_READ, ModelConfig
 from sextant.application.resolve.shapes.model_naming import (
-    _PARTIAL,
-    _RESOLVED,
-    _UNRESOLVED,
+    PARTIAL,
+    RESOLVED,
     STRATEGIES,
+    UNRESOLVED,
     FieldName,
     Naming,
     weaker,
@@ -104,11 +104,7 @@ class ModelNames:
                 name,
                 [
                     *calls,
-                    *(
-                        [value]
-                        if value is not None and _call_of(value) in self.naming.calls
-                        else []
-                    ),
+                    *([value] if value is not None and call_of(value) in self.naming.calls else []),
                 ],
                 value,
                 generator,
@@ -124,8 +120,8 @@ class ModelNames:
                 first.output,
                 first.input,
                 first.required,
-                _PARTIAL,
-                _PARTIAL,
+                PARTIAL,
+                PARTIAL,
                 first.excluded if agreed else None,
             )
         return first
@@ -141,7 +137,7 @@ class ModelNames:
         """One path's reading: `calls` the naming calls that made the field's information in
         pydantic's merge order, each overriding what it writes; `value` where the class-body
         value ended (`_paths`)."""
-        resolution = _PARTIAL if value is _VALUE_NOT_READ else _RESOLVED
+        resolution = PARTIAL if value is VALUE_NOT_READ else RESOLVED
         output: Any = None
         given: Any = None
         level: Any = None
@@ -150,58 +146,58 @@ class ModelNames:
             arguments = list(site.get("arguments") or [])
             if any(entry.get("keyword") in ("*", "**") for entry in arguments):
                 # Names in an unpacked value (`Field(**kwargs)`) are not written here (R3).
-                resolution = _PARTIAL
-            call = _call_of(site)
-            output = _merged(output, _first(arguments, call, self.naming.name_from))
-            given = _merged(given, _first(arguments, call, self.naming.input_name_from))
+                resolution = PARTIAL
+            call = call_of(site)
+            output = merged(output, first_of(arguments, call, self.naming.name_from))
+            given = merged(given, first_of(arguments, call, self.naming.input_name_from))
             priority = self.naming.alias_priority
             if priority is not None and call == priority[0]:
-                level = _merged(level, _literal(_argument(arguments, priority[1])))
+                level = merged(level, literal_of(argument_of(arguments, priority[1])))
             if self.naming.excluded_when is not None:
-                excluded = _merged(
-                    excluded, _literal(_argument(arguments, self.naming.excluded_when[0]))
+                excluded = merged(
+                    excluded, literal_of(argument_of(arguments, self.naming.excluded_when[0]))
                 )
         generated: str | None = name
-        if generator is not None and generator != _NONE:
+        if generator is not None and generator != NONE:
             if generator[0] in STRATEGIES:
                 generated = STRATEGIES[generator[0]](name)
-            elif generator == _NOT_READ:
-                resolution = weaker(resolution, _PARTIAL)
+            elif generator == NOT_READ:
+                resolution = weaker(resolution, PARTIAL)
             else:
                 generated = None
             priority = self.naming.alias_priority
-            if level is _UNREAD:
-                resolution = weaker(resolution, _PARTIAL)
+            if level is UNREAD:
+                resolution = weaker(resolution, PARTIAL)
             elif priority is not None and level == priority[2]:
                 output = given = None
-        output_name = _named(output, generated)
-        input_name = None if given is _UNREAD else _named(given, generated)
+        output_name = named(output, generated)
+        input_name = None if given is UNREAD else named(given, generated)
         # What is read of each name alone: written as no literal, partial; not read at all (a
         # generator no entry names), unresolved.
-        read_out = _UNRESOLVED if output_name is None and output is None else _RESOLVED
-        if output is _UNREAD:
-            read_out = _PARTIAL
-        read_in = _UNRESOLVED if input_name is None and given is None else _RESOLVED
-        if given is _UNREAD:
-            read_in = _PARTIAL
+        read_out = UNRESOLVED if output_name is None and output is None else RESOLVED
+        if output is UNREAD:
+            read_out = PARTIAL
+        read_in = UNRESOLVED if input_name is None and given is None else RESOLVED
+        if given is UNREAD:
+            read_in = PARTIAL
         accepted = {input_name}
         by_name = self.config.config(model).by_name
         if input_name != name:
             if by_name is None:
-                read_in = weaker(read_in, _PARTIAL)
+                read_in = weaker(read_in, PARTIAL)
             elif by_name:
                 accepted.add(name)
         if len(accepted) > 1:
-            read_in = weaker(read_in, _PARTIAL)
+            read_in = weaker(read_in, PARTIAL)
         required = self._required(calls, value)
         if required is None and self.naming.required == NO_DEFAULT:
             # Whether a default is written is not read (review M2): `required` is unknown.
-            resolution = weaker(resolution, _PARTIAL)
+            resolution = weaker(resolution, PARTIAL)
         # N13 B: a field read under names other than its output name is not wholly described
         # by that name.
         whole = weaker(resolution, weaker(read_out, read_in))
         if accepted != {output_name}:
-            whole = weaker(whole, _PARTIAL)
+            whole = weaker(whole, PARTIAL)
         return FieldName(
             output=output_name,
             input=input_name,
@@ -209,7 +205,7 @@ class ModelNames:
             resolution=whole,
             input_resolution=weaker(resolution, read_in),
             excluded=None
-            if excluded is _UNREAD
+            if excluded is UNREAD
             else (
                 self.naming.excluded_when is not None and excluded == self.naming.excluded_when[1]
             ),
@@ -228,12 +224,12 @@ class ModelNames:
         state: str = _NONE_WRITTEN
         for site in calls:
             arguments = list(site.get("arguments") or [])
-            call = _call_of(site)
+            call = call_of(site)
             for declared, references, when, ellipsis in self.naming.defaults:
                 if call != declared:
                     continue
-                written = [_argument(arguments, one) for one in references]
-                guarded = _argument(arguments, when) if when is not None else None
+                written = [argument_of(arguments, one) for one in references]
+                guarded = argument_of(arguments, when) if when is not None else None
                 if any(
                     one is not None and one.get("kind") == "unresolved" and "source" not in one
                     for one in [*written, guarded]
@@ -247,7 +243,7 @@ class ModelNames:
                     state = _NONE_WRITTEN
                 elif any(one is not None for one in written):
                     state = _WRITTEN
-        if value is _VALUE_NOT_READ:
+        if value is VALUE_NOT_READ:
             state = _NOT_READ_DEFAULT
         elif value is None:
             state = _WRITTEN
@@ -269,7 +265,7 @@ class ModelNames:
             self.index, held_at_end(body, annotation), 0, _ANNOTATED, shared=_FORM_READER
         ):
             form = _site(self.index, producer)
-            found.extend(self._metadata(form) if _call_of(form) in _ANNOTATED else [[]])
+            found.extend(self._metadata(form) if call_of(form) in _ANNOTATED else [[]])
         return found or [[]]
 
     def _metadata(self, form: Mapping[str, Any] | None) -> list[list[Mapping[str, Any]]]:
@@ -282,7 +278,7 @@ class ModelNames:
             for producer, _ in producer_paths(self.index, form, 0, _ANNOTATED, shared=_FORM_READER)
             for nested in (
                 self._metadata(_site(self.index, producer))
-                if _call_of(_site(self.index, producer)) in _ANNOTATED
+                if call_of(_site(self.index, producer)) in _ANNOTATED
                 else [[]]
             )
         ] or [[]]
@@ -295,18 +291,18 @@ class ModelNames:
                 )
             ]
             kept: list[list[Mapping[str, Any]]] = [
-                [one] if one is not None and _call_of(one) in stops else [] for one in made
+                [one] if one is not None and call_of(one) in stops else [] for one in made
             ] or [[]]
             combined = [chosen + one for chosen in combined for one in kept]
         return combined
 
     def _paths(self, symbol: str) -> list[Mapping[str, Any] | None]:
         """Each path of the field's class-body value: the naming call it ended at;
-        `_VALUE_NOT_READ` where it ended at another call, read or not (it may hand back field
-        information of its own); None where it ended at any other value (a default); `[_NO_VALUE]` where the class body
+        `VALUE_NOT_READ` where it ended at another call, read or not (it may hand back field
+        information of its own); None where it ended at any other value (a default); `[NO_VALUE]` where the class body
         writes no value. Read once per field."""
         if symbol in self._values:
-            return self._values[symbol] or [_NO_VALUE]
+            return self._values[symbol] or [NO_VALUE]
         written = self.facts.class_body_writes().get(symbol)
         ends: list[Mapping[str, Any] | None] | None = None
         if written:
@@ -317,22 +313,22 @@ class ModelNames:
                     self.index, held_at_end(writer, value), 0, stops, shared=_VALUE_READER
                 ):
                     site = _site(self.index, producer)
-                    if _call_of(site) in stops:
+                    if call_of(site) in stops:
                         ends.append(site)
                     elif site is not None or producer.reason == EXTERNAL:
                         # A call not read may hand back field information of its own.
-                        ends.append(_VALUE_NOT_READ)
+                        ends.append(VALUE_NOT_READ)
                     elif self._writes_none(producer, value):
                         # `x: int = ...`: the value that writes no default (re-review R2-3).
-                        ends.append(_NO_VALUE)
+                        ends.append(NO_VALUE)
                     else:
                         # Any other value the class body writes is the field's default (a
                         # literal, a display such as `{}`, a name).
                         ends.append(None)
             # A value whose every path the walk left out is a value not read.
-            ends = ends or [_VALUE_NOT_READ]
+            ends = ends or [VALUE_NOT_READ]
         self._values[symbol] = ends
-        return ends or [_NO_VALUE]
+        return ends or [NO_VALUE]
 
     def _writes_none(self, producer: Any, value: Mapping[str, Any]) -> bool:
         """Whether a class-body value is the one a `defaults` entry's `required_when` names as

@@ -5,19 +5,19 @@ from typing import Any
 
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.model_class_facts import (
-    _UNREAD,
+    UNREAD,
     ClassFacts,
-    _argument,
-    _call_of,
-    _closure,
-    _literal,
+    argument_of,
+    call_of,
+    literal_of,
+    written_closure_of,
 )
-from sextant.application.resolve.shapes.model_config import _NONE, _NOT_READ, ModelConfig
+from sextant.application.resolve.shapes.model_config import NONE, NOT_READ, ModelConfig
 from sextant.application.resolve.shapes.model_naming import (
-    _PARTIAL,
-    _RESOLVED,
-    _UNRESOLVED,
+    PARTIAL,
+    RESOLVED,
     STRATEGIES,
+    UNRESOLVED,
     FieldName,
     Naming,
 )
@@ -65,27 +65,27 @@ class OutputNames:
         if found is None:
             return None
         site, returns = found
-        named, absent = entries[_call_of(site)]  # type: ignore[index]
+        named, absent = entries[call_of(site)]  # type: ignore[index]
         arguments = list(site.get("arguments") or [])
-        resolution = _RESOLVED
+        resolution = RESOLVED
         if any(entry.get("keyword") in ("*", "**") for entry in arguments):
-            resolution = _PARTIAL
-        written = _literal(_argument(arguments, named))
+            resolution = PARTIAL
+        written = literal_of(argument_of(arguments, named))
         generated: str | None = name
         generator = self.config.generator(model, holder)
-        if generator is not None and generator != _NONE:
+        if generator is not None and generator != NONE:
             if generator[0] in STRATEGIES:
                 generated = STRATEGIES[generator[0]](name)
-            elif generator == _NOT_READ:
-                resolution = _PARTIAL
+            elif generator == NOT_READ:
+                resolution = PARTIAL
             else:
                 generated = None
-        if written is _UNREAD or (written is not None and not isinstance(written, str)):
-            resolution = _PARTIAL
+        if written is UNREAD or (written is not None and not isinstance(written, str)):
+            resolution = PARTIAL
         output = written if isinstance(written, str) else generated
         if output is None:
-            resolution = _UNRESOLVED
-        required = absent is None or _argument(arguments, absent) is None
+            resolution = UNRESOLVED
+        required = absent is None or argument_of(arguments, absent) is None
         return FieldName(output, None, required, resolution, resolution), returns
 
     def output_opens(self, model: str) -> tuple[bool, bool]:
@@ -94,7 +94,7 @@ class OutputNames:
         decorators, or, for each method entry, the nearest declaration of that method on its
         way up where that is not the default one the entry names."""
         output = inputs = False
-        closure = _closure(model, self.facts.parents())
+        closure = written_closure_of(model, self.facts.parents())
         decorators = self.naming.output_open_decorators
         if decorators and any(
             self._decorated(holder, name, decorators, _OUTPUT_OPEN_READER) is not None
@@ -148,7 +148,7 @@ class OutputNames:
             self.index, held_at_end(writer, value), 0, stops, shared=reader
         ):
             site = _site(self.index, producer)
-            if site is not None and _call_of(site) in stops:
+            if site is not None and call_of(site) in stops:
                 return site
         source = value.get("source")
         applied = None if source is None else self.index.sites.get((writer, int(source)))
@@ -161,6 +161,6 @@ class OutputNames:
             return None
         for producer, _ in producer_paths(self.index, applied, RECEIVER, stops, shared=reader):
             made = _site(self.index, producer)
-            if made is not None and _call_of(made) in stops:
+            if made is not None and call_of(made) in stops:
                 return made
         return None

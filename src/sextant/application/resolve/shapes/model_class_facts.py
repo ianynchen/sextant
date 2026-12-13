@@ -13,13 +13,13 @@ from sextant.domain.symbols import bare_descriptor, owner_of
 # A class body's own method (D00 §5a): the value a class-body annotation writes is made there.
 _CLASS_BODY = "<clinit>("
 # An argument written as something no literal reading answers.
-_UNREAD = object()
+UNREAD = object()
 
 
 # `_paths`' answers where the class body writes no value, and where it writes one no path of
 # which the walk gives.
-_NO_VALUE: Mapping[str, Any] = {}
-_VALUE_NOT_READ: Mapping[str, Any] = {"arguments": []}
+NO_VALUE: Mapping[str, Any] = {}
+VALUE_NOT_READ: Mapping[str, Any] = {"arguments": []}
 
 
 def _class_bodies(workspace: Workspace) -> dict[str, str]:
@@ -103,7 +103,9 @@ def _class_body_writes(workspace: Workspace) -> dict[str, list[tuple[str, Mappin
     return found
 
 
-def _closure(start: str, ancestry: Mapping[str, list[tuple[str, str, bool]]]) -> list[str]:
+def written_closure_of(
+    start: str, ancestry: Mapping[str, list[tuple[str, str, bool]]]
+) -> list[str]:
     """`start` and its ancestors, breadth-first in written order."""
     order: list[str] = []
     queue = [start]
@@ -116,13 +118,13 @@ def _closure(start: str, ancestry: Mapping[str, list[tuple[str, str, bool]]]) ->
     return order
 
 
-def _call_of(site: Mapping[str, Any] | None) -> tuple[str, str] | None:
+def call_of(site: Mapping[str, Any] | None) -> tuple[str, str] | None:
     if not site:
         return None
     return (str(site.get("owner")), str(site.get("name")))
 
 
-def _argument(arguments: list[Any], reference: Any) -> dict[str, Any] | None:
+def argument_of(arguments: list[Any], reference: Any) -> dict[str, Any] | None:
     """The argument a catalog reference names, None where it is not written; an unpacked value
     that may be it is not read."""
     if reference is None or not arguments:
@@ -133,39 +135,39 @@ def _argument(arguments: list[Any], reference: Any) -> dict[str, Any] | None:
     return None if slot is None else arguments[slot]
 
 
-def _literal(argument: dict[str, Any] | None) -> Any:
-    """An argument's literal value; None where it is not written or written `None`, `_UNREAD`
+def literal_of(argument: dict[str, Any] | None) -> Any:
+    """An argument's literal value; None where it is not written or written `None`, `UNREAD`
     where it is written as anything else."""
     if argument is None or argument.get("kind") == "null":
         return None
     if argument.get("kind") in ("string", "int", "long", "boolean"):
         return argument.get("value")
-    return _UNREAD
+    return UNREAD
 
 
-def _first(
+def first_of(
     arguments: list[Any],
     call: tuple[str, str] | None,
     entries: tuple[tuple[tuple[str, str], Any], ...],
 ) -> Any:
-    """The first of `entries` written on `call` as a string, `_UNREAD` where the first written
+    """The first of `entries` written on `call` as a string, `UNREAD` where the first written
     is anything else, None where none is written."""
     for declared, reference in entries:
         if declared != call:
             continue
-        value = _literal(_argument(arguments, reference))
+        value = literal_of(argument_of(arguments, reference))
         if value is None:
             continue
-        return value if isinstance(value, str) else _UNREAD
+        return value if isinstance(value, str) else UNREAD
     return None
 
 
-def _merged(earlier: Any, later: Any) -> Any:
+def merged(earlier: Any, later: Any) -> Any:
     """One attribute merged over two calls: the later call's where it writes one."""
     return earlier if later is None else later
 
 
-def _named(written: Any, generated: str | None) -> str | None:
+def named(written: Any, generated: str | None) -> str | None:
     """A name: the one written, else the generator's (None where it is not read)."""
     if isinstance(written, str):
         return written

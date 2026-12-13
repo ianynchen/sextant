@@ -8,11 +8,11 @@ from typing import Any
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.domain.closed_sets import Resolution
 
-_RESOLVED = str(Resolution.RESOLVED)
-_PARTIAL = str(Resolution.PARTIAL)
-_UNRESOLVED = str(Resolution.UNRESOLVED)
+RESOLVED = str(Resolution.RESOLVED)
+PARTIAL = str(Resolution.PARTIAL)
+UNRESOLVED = str(Resolution.UNRESOLVED)
 # The three a field's naming can reach, strongest first.
-_STRENGTH = (_RESOLVED, _PARTIAL, _UNRESOLVED)
+_STRENGTH = (RESOLVED, PARTIAL, UNRESOLVED)
 
 
 def weaker(one: str, other: str) -> str:

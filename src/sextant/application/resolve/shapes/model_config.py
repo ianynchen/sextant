@@ -5,12 +5,12 @@ from typing import Any
 
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.model_class_facts import (
-    _UNREAD,
+    UNREAD,
     ClassFacts,
-    _argument,
-    _call_of,
-    _closure,
-    _literal,
+    argument_of,
+    call_of,
+    literal_of,
+    written_closure_of,
 )
 from sextant.application.resolve.shapes.model_naming import Naming
 from sextant.application.resolve.value_index import ValueIndex
@@ -22,9 +22,9 @@ _CONFIG_READER = "model_fields:config"
 
 # A model's generator, as its configuration states it: none set, a known strategy word, a
 # function no entry names, or a configuration not read.
-_NONE = ("none",)
+NONE = ("none",)
 _UNKNOWN = ("unknown",)
-_NOT_READ = ("not_read",)
+NOT_READ = ("not_read",)
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ class _Config:
     generator: tuple[str, ...] | None
     by_name: bool | None
     # `open_when`'s argument: None where no class on the way writes it, True or False where
-    # the last one writing it writes a listed literal or another, `_UNREAD` where it is not
+    # the last one writing it writes a listed literal or another, `UNREAD` where it is not
     # read (task 9c).
     opened: Any = None
 
@@ -55,9 +55,9 @@ class ModelConfig:
     def generator(self, model: str, holder: str) -> tuple[str, ...] | None:
         """The first generator set on the way from `model` to `holder` (`model_fields`
         module docstring)."""
-        for current in _closure(model, self.facts.parents()):
+        for current in written_closure_of(model, self.facts.parents()):
             generator = self.config(current).generator
-            if generator is not None and generator != _NONE:
+            if generator is not None and generator != NONE:
                 return generator
             if current == holder:
                 break
@@ -119,40 +119,40 @@ class ModelConfig:
                 shared=_CONFIG_READER,
             ):
                 site = _site(self.index, producer)
-                if _call_of(site) not in self.naming.config_calls or site is None:
-                    readings.append(_Config(_NOT_READ, None, _UNREAD))
+                if call_of(site) not in self.naming.config_calls or site is None:
+                    readings.append(_Config(NOT_READ, None, UNREAD))
                     continue
                 readings.append(self._config_call(list(site.get("arguments") or [])))
         if not readings or any(reading != readings[0] for reading in readings[1:]):
-            return _Config(_NOT_READ, None, _UNREAD)
+            return _Config(NOT_READ, None, UNREAD)
         return readings[0]
 
     def _config_call(self, arguments: list[Any]) -> _Config:
         """One configuration call's generator and `by_name`, read off its arguments."""
         if any(entry.get("keyword") == "**" for entry in arguments):
-            return _Config(_NOT_READ, None, _UNREAD)
-        written = _argument(arguments, self.naming.generator_arg)
+            return _Config(NOT_READ, None, UNREAD)
+        written = argument_of(arguments, self.naming.generator_arg)
         generator: tuple[str, ...] | None
         if written is None:
             generator = None
         elif written.get("kind") == "null":
-            generator = _NONE
+            generator = NONE
         elif written.get("kind") == "field" and str(written.get("symbol")) in self.naming.functions:
             generator = (self.naming.functions[str(written.get("symbol"))],)
         else:
             generator = _UNKNOWN
         by_name: bool | None = False
         for reference in self.naming.by_name_args:
-            value = _literal(_argument(arguments, reference))
-            if value is _UNREAD or (value is not None and not isinstance(value, bool)):
+            value = literal_of(argument_of(arguments, reference))
+            if value is UNREAD or (value is not None and not isinstance(value, bool)):
                 by_name = None
             elif value is True and by_name is not None:
                 by_name = True
         opened: Any = None
         if self.naming.open_when is not None:
             reference, values = self.naming.open_when
-            literal = _literal(_argument(arguments, reference))
-            opened = literal if literal is None or literal is _UNREAD else literal in values
+            literal = literal_of(argument_of(arguments, reference))
+            opened = literal if literal is None or literal is UNREAD else literal in values
         return _Config(generator, by_name, opened)
 
     def opened(self, model: str) -> bool:
@@ -162,4 +162,4 @@ class ModelConfig:
         if self.naming.open_when is None:
             return False
         opened = self.config(model).opened
-        return opened is True or opened is _UNREAD
+        return opened is True or opened is UNREAD
