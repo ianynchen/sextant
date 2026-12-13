@@ -38,7 +38,6 @@ change in behaviour, so a second consumer can read the same walk.
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from types import MappingProxyType
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
@@ -55,7 +54,6 @@ from sextant.application.resolve.beans import (
 from sextant.application.resolve.conditions import annotation_index
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.shapes.arguments import (
-    _CAPTURED_AT,
     CallFacts,
     FieldFacts,
     _address_read,
@@ -69,15 +67,43 @@ from sextant.application.resolve.shapes.arguments import (
     supertypes_of,
 )
 from sextant.application.resolve.shapes.chain_capture_rules import _VIA_KEYS, _validate_captures
+from sextant.application.resolve.shapes.chain_captures import (
+    _fold,
+    _fold_lambda_captures,
+    _prefix_captures,
+    _resolve_captures,
+    _root_captures,
+    _step_captures,
+    _step_collects,
+)
 from sextant.application.resolve.shapes.chain_context import ChainEnd, _ChainContext
 from sextant.application.resolve.shapes.chain_entries import (
     _declared_entries,
-    _JoinFilter,
     _resolves_beans,
     _terminal_index,
     _undeclared_steps,
     _validate_poisons,
     _validate_steps,
+)
+from sextant.application.resolve.shapes.chain_forks import (
+    _configures,
+    _counts,
+    _gathered_site,
+    _handed,
+    _in_order,
+    _Outcomes,
+    _read_through,
+    _unread,
+    _unsure,
+    _without_rule_9,
+)
+from sextant.application.resolve.shapes.chain_joins import (
+    _continuations,
+    _end_consumers,
+    _executed_unread,
+    _hold_executing_call,
+    _joined_through_values,
+    _reaches_terminal,
 )
 from sextant.application.resolve.shapes.chain_match import (
     _chain_key,
@@ -86,40 +112,23 @@ from sextant.application.resolve.shapes.chain_match import (
     _site_key,
 )
 from sextant.application.resolve.shapes.chain_words import (
-    _ARG_REFERENCE,
     _BEAN_VIA,
     _CHANNEL_NAME_FIELDS,
     _COLLECTED,
-    _COLLECTED_PART,
-    _COMPOSE,
     _CONTINUE,
-    _DIRECTION,
-    _EXECUTED_BY,
     _FOLDS,
     _LINK_SENDER,
     _POISONED,
     _READS_LINK,
-    _REFERENCE_KEYS,
-    _RULE_9,
     _TRAIL,
     _UNPROVEN,
-    _UNRESOLVED_ARGUMENT,
     _WIDTH,
-    VERBS_TO_READ,
-    _arg_index,
-    _capture_reference,
-    _is_verb_list,
-    _reads_an_argument,
-    _valid_bean_via,
-    respell_verb,
 )
 from sextant.application.resolve.shapes.rooting import (
     router_object_of,
 )
 from sextant.application.resolve.value_index import (
-    UNPACKED_SLOT,
     ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.values import (
     CYCLE,
@@ -131,13 +140,8 @@ from sextant.application.resolve.values import (
     Flow,
     HandOffs,
     Path,
-    Producer,
     cached_value_index,
-    counts_split,
-    inexact,
     producer_paths,
-    producers_of,
-    read_through_hand_off,
     split_sites,
 )
 from sextant.domain.symbols import (
@@ -437,140 +441,6 @@ def _method_symbols(workspace: Workspace) -> dict[str, str]:
     for row in workspace.query("method_symbols"):
         method_symbols.setdefault(bare_descriptor(str(row["symbol"])), str(row["symbol"]))
     return method_symbols
-
-
-def _prefix_captures(
-    root_site: dict[str, Any], context: _ChainContext, roots: Sequence[dict[str, Any]] = ()
-) -> dict[str, Any]:
-    """The captures the chain already carried BEFORE its root — the same
-    `result → receiver` link `_walk` follows forward, followed backward from
-    the root instead (Task 6 checkpoint: "a pre-root backward walk is
-    well-defined", and 2F design §4's `base` capture is why one is needed at
-    all: `WebClient.builder().baseUrl(…).build().get()` puts the base address
-    two calls BEFORE the row that roots the chain, where a forward-only walk
-    can never see it).
-
-    Unambiguous by construction: a row's `receiver` is one value id, and the
-    row that produced it is the one whose own chain key (CP-3) IS that id —
-    never a search by proximity. Ties are broken by the caller's own ordinal
-    order (the `call_sites` query, NFR-1), and a value id already visited ends
-    the walk rather than looping. Captures fold in real chain order —
-    outermost producer first — so last-wins reads the same backward as
-    forward.
-
-    **Only steps that declare an `owner` fold backward** (fix round 1, two
-    fabrications proven by probe: an unrelated registry's own
-    `uri("registry-key")` reached backward from a WebClient root became that
-    row's address, and one chain's `uri` leaked into a DIFFERENT chain's root
-    through a shared prefix). This is `combinator`'s own owner-gated rooting
-    rule reapplied: an owner-free entry "matches any owner, which is useful
-    for reaching a step and reckless for deciding a chain belongs to this
-    catalog at all". Forward of a root the walk is already chain-rooted, so an
-    owner-free step there can only fold within a chain this catalog matched;
-    BACKWARD, the prefix is exactly the part of the chain no root has vouched
-    for yet, so the owner is what vouches for it instead.
-
-    `roots` (spec 2026-09-21 §5, the continuation) lets a producer that IS one
-    of the catalog's roots fold its own captures backward too — `from("ch")`
-    before `handle(sinkSpec)`, where the flow's source is a root and the walk
-    arrives at `handle` from the sink chain, never from that root. A root is
-    owner-gated by construction, so the rule above holds for it. Empty on the
-    root walk itself, whose prefix is what it always was.
-
-    **A flagged call on a value the chain passes through configures it** (ruling 4, spec
-    2026-10-30). `b = WebClient.builder(); b.baseUrl(x); b.build().get()` reads `b` at
-    `build()`, and `baseUrl` is a statement of its own on `b`, never a producer. A step
-    declared `returns_receiver: true` returns `b` itself, so each such call on a value
-    before the call that reads it folds after that value's producer, in ordinal order,
-    with what is called on its own result (`_configured_before`). Owner-gated like every
-    other backward fold, and bounded by the reading call's ordinal, so a call made after
-    the chain read the value never reaches it."""
-    # Each link is a value the chain reads, the call that reads it, and the call that
-    # produced it — None where nothing in this method did (a parameter, a field).
-    links: list[tuple[Any, dict[str, Any], dict[str, Any] | None]] = []
-    visited: set[Any] = set()
-    current = root_site
-    while True:
-        receiver = current.get("receiver")
-        if receiver is None or receiver in visited:
-            break
-        visited.add(receiver)
-        producer = next(
-            (
-                site
-                for site in context.sites
-                if site is not current and _chain_key(site) == receiver
-            ),
-            None,
-        )
-        links.append((receiver, current, producer))
-        if producer is None:
-            break
-        current = producer
-    owned = [step for step in context.steps if step["owners"] is not None]
-    configuring = [step for step in owned if step["returns_receiver"]]
-    captures: dict[str, Any] = {}
-    # `reversed`: `links` was collected from the root outward, so this
-    # folds the outermost producer first — real chain order, which is what
-    # makes last-wins mean the same thing on both sides of the root.
-    for receiver, reader, producer in reversed(links):
-        if producer is not None:
-            root = _matching_root(producer, roots)
-            if root is not None:
-                captures.update(_root_captures(root, producer, context))
-            else:
-                step = _matching_step(producer, owned)
-                if step is not None:
-                    _accumulate(captures, _step_captures(step, producer), step["repeats"])
-        if configuring:
-            for step, site in _configured_before(receiver, reader, configuring, context):
-                _accumulate(captures, _step_captures(step, site), step["repeats"])
-    return captures
-
-
-def _configured_before(
-    value: Any,
-    reader: dict[str, Any],
-    configuring: list[dict[str, Any]],
-    context: _ChainContext,
-) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    """The calls on `value` before `reader` reads it that match a `returns_receiver` step
-    in `configuring`, in ordinal order, each followed by the flagged calls made on its own
-    result (which is `value` again) before `reader` — the backward half of `_fold_or_fork`'s
-    in-place fold, for `_prefix_captures`."""
-    found: list[tuple[dict[str, Any], dict[str, Any]]] = []
-    for site in context.by_receiver.get(value, []):
-        if site is reader or int(site["ordinal"]) >= int(reader["ordinal"]):
-            continue
-        step = _matching_step(site, configuring)
-        if step is None:
-            continue
-        found.append((step, site))
-        same_object = _chain_key(site)
-        if same_object is not None:
-            found.extend(_configured_before(same_object, reader, configuring, context))
-    return found
-
-
-def _root_captures(
-    root: dict[str, Any], site: dict[str, Any], context: _ChainContext
-) -> dict[str, Any]:
-    """What one root contributes at its site: its captures (spec 2026-09-21
-    §4's `method_annotation` among them) and its direction and composition
-    under their reserved keys. Seeded by the root walk, and folded backward
-    where the continuation's prefix reaches a root (`_prefix_captures`) —
-    less `_CONTINUE`, which the root walk adds itself: it is the walk's own
-    instruction, not a capture, and a root reached backward is not handing
-    its value on."""
-    captures = {
-        **_resolve_captures(root["captures"], site),
-        **_method_annotation_capture(root, context),
-    }
-    if root["direction"] is not None:
-        captures[_DIRECTION] = root["direction"]
-    if root["compose"] is not None:
-        captures[_COMPOSE] = root["compose"]
-    return captures
 
 
 @dataclass(frozen=True)
@@ -993,99 +863,6 @@ def _fold_or_fork(
     return forked, terminal
 
 
-# The paths a hand-off of the chain's value takes, as the value walk reads them
-# (`values.HandOffs.of`): each one path's choices and the calls it gathered, or its reason.
-_Outcomes = tuple[tuple[tuple[Any, ...], tuple[tuple[str, int], ...] | str], ...]
-
-
-def _handed(
-    producer: dict[str, Any] | None,
-    nexts: Sequence[dict[str, Any]],
-    captures: dict[str, Any],
-    context: _ChainContext,
-) -> list[tuple[dict[str, Any], _Outcomes]]:
-    """The hand-offs of `producer`'s value after it, in ordinal order, each with the paths the
-    value walk reads it to take (rules 1 and 2, review 3 re-review 2, C-2): `values.HandOffs`,
-    the value walk's own code. A call the catalog itself reads (`_declared_use`) is not one: the
-    walk reads it by its own words. An outcome whose gathered calls fold nothing (`_acts`) is
-    the hand-off doing nothing, as a fold that changes nothing is no split."""
-    if producer is None or context.hand_offs is None:
-        return []
-    value = _chain_key(producer)
-    if value is None:
-        return []
-    method = str(producer["caller"])
-    on_it = {_site_key(site) for site in nexts}
-    by_ordinal: dict[int, dict[str, Any]] | None = None
-    found: list[tuple[dict[str, Any], _Outcomes]] = []
-    for ordinal, outcomes in context.hand_offs.of(
-        method, int(str(value)), int(producer["ordinal"])
-    ):
-        if by_ordinal is None:
-            by_ordinal = {int(site["ordinal"]): site for site in context.sites}
-        site = by_ordinal.get(ordinal)
-        if site is None or (method, ordinal) in on_it or _declared_use(site, captures, context):
-            continue
-        if all(
-            not isinstance(gathered, str)
-            and not any(_acts(*_gathered_site(*call, context)) for call in gathered)
-            for _, gathered in outcomes
-        ):
-            outcomes = (((), ()),)
-        found.append((site, outcomes))
-    return found
-
-
-def _in_order(
-    calls: Sequence[dict[str, Any]], handed: Sequence[tuple[dict[str, Any], _Outcomes]]
-) -> list[tuple[dict[str, Any], _Outcomes | None]]:
-    """The calls made on a value (None) and its hand-offs (their paths), in ordinal order."""
-    merged: list[tuple[dict[str, Any], _Outcomes | None]] = [(call, None) for call in calls]
-    if not handed:
-        return merged
-    merged.extend(handed)
-    return sorted(merged, key=lambda entry: int(entry[0]["ordinal"]))
-
-
-def _declared_use(site: dict[str, Any], captures: dict[str, Any], context: _ChainContext) -> bool:
-    """Whether a call the chain's value is handed to is one the catalog itself reads — a root, a
-    step, a terminal, or a consumer one of its joins declares — so the walk reads it by the
-    catalog's words, never as a hand-off."""
-    if _matching_step(site, context.steps) is not None:
-        return True
-    if _matching_root(site, context.roots) is not None:
-        return True
-    name = str(site["name"])
-    if name in context.terminal_names or name in context.via_argument_names:
-        return True
-    filters = [join for join in context.via_argument_names.values() if join is not None]
-    declared = captures.get(_CONTINUE)
-    if isinstance(declared, _JoinFilter):
-        filters.append(declared)
-    return any(_joins(site, join) for join in filters)
-
-
-def _gathered_site(
-    method: str, ordinal: int, context: _ChainContext
-) -> tuple[dict[str, Any], _ChainContext]:
-    """The call `(method, ordinal)` a path gathered, with the context of the method it is in:
-    a hand-off's body is read in its own frame, as the walk back reads a chain across methods."""
-    at = context
-    if method != context.caller and context.context_of is not None:
-        at = context.context_of(method)
-    return next(site for site in at.sites if int(site["ordinal"]) == ordinal), at
-
-
-def _acts(site: dict[str, Any], context: _ChainContext) -> bool:
-    """Whether folding `site` can change the chain (`_fold_site`): it matches a step, it is a
-    member of an undeclared owner the catalog poisons, or it is a terminal."""
-    return (
-        _matching_step(site, context.steps) is not None
-        or site["owner"] in context.undeclared_owners
-        or _reaches_terminal(site, context)
-    )
-
-
 def _apply(
     gathered: tuple[tuple[str, int], ...] | str,
     captures: dict[str, Any],
@@ -1128,43 +905,6 @@ def _apply(
         _fold_site(site, captures, at)
         if _reaches_terminal(site, at):
             _hold_executing_call(site, captures, at)
-
-
-def _read_through(
-    site: dict[str, Any], path: Path, context: _ChainContext
-) -> dict[str, Any] | None:
-    """`site` with each argument that is a parameter of the body it is in read where
-    `paths.read_through_hand_off` says — at the argument the call that entered the body handed
-    in, stamped with that call's method and position, so it is read in the frame that handed it
-    in — or None where that rule leaves an argument unread (the body entered twice with
-    different arguments)."""
-    assert context.values is not None
-    arguments = list(site["arguments"] or [])
-    for slot, argument in enumerate(arguments):
-        if not isinstance(argument, Mapping) or argument.get("kind") != "parameter":
-            continue
-        position = read_through_hand_off(context.values, path, site, slot)
-        if position is None:
-            return None
-        outer, outer_slot = position
-        if outer is site:
-            continue
-        # `outer_slot` is the index of a WRITTEN argument (`ValueIndex.argument_slots`), not a
-        # catalog's position, so it is read as an index.
-        outer_arguments = outer["arguments"] or []
-        held = outer_arguments[outer_slot] if 0 <= outer_slot < len(outer_arguments) else None
-        if held is None:
-            continue
-        arguments[slot] = _captured_at(
-            _own_method(dict(held), dict(outer)), dict(outer), outer_slot
-        )
-    return {**site, "arguments": arguments}
-
-
-def _unread(reason: str) -> Mapping[str, Any]:
-    """What a part holds where the walk could not read it, and why: immutable, as every
-    unresolved capture the walk writes is (`_POISONED`)."""
-    return MappingProxyType({"kind": "unresolved", "reason": reason})
 
 
 def _forked(
@@ -1279,48 +1019,6 @@ def _parts_of(
     return parts
 
 
-def _unsure(captures: Mapping[str, Any], context: _ChainContext) -> bool:
-    """Whether a chain end is inexact by rule 9: the choices its own walk made (`_TRAIL`), with
-    the value walk's back to its root where it walked back, counted by the value walk's one
-    rule (`splits.inexact`), or a part on its path not read (`_UNPROVEN`)."""
-    trail = (*captures.get(_TRAIL, ()), *(() if context.path is None else context.path.trail))
-    return inexact(Path(trail)) or bool(captures.get(_UNPROVEN))
-
-
-def _counts(
-    site: Mapping[str, Any] | None,
-    published: frozenset[str],
-    steps: list[dict[str, Any]],
-    undeclared_owners: tuple[str, ...],
-    undeclared_poisons: tuple[str, ...],
-) -> bool:
-    """Whether a call `site` a split gathered counts for rows showing `published`
-    (`splits.counts_split`): the parts it sets are the capture names its step declares
-    (`collects` as `collected`), or the poisons an undeclared member sets — the same data the
-    walk folds; a call no step names passes through uncaptured (D02 §4) and sets none. A site
-    this run cannot read sets parts not known, so it counts. A split is judged by every call
-    its paths gather, and one whose path ends at a reason (a hand-off into code we do not have)
-    counts whatever this says: its parts are not known (`splits._counted`, review 3 re-review
-    2, C-1)."""
-    if site is None:
-        return True
-    step = _matching_step(dict(site), steps)
-    if step is None:
-        parts = set(undeclared_poisons) if site.get("owner") in undeclared_owners else set()
-    else:
-        parts = set(step["captures"])
-        if step.get("collects"):
-            parts.add(_COLLECTED_PART)
-        if step.get("poisons"):
-            parts.update(step["poisons"])
-    return counts_split(parts, published)
-
-
-def _without_rule_9(captures: dict[str, Any]) -> dict[str, Any]:
-    """`captures` with the walk's own rule-9 bookkeeping taken out, as a row reads them."""
-    return {key: value for key, value in captures.items() if key not in _RULE_9}
-
-
 def _configured_for(
     site: dict[str, Any],
     consumer: dict[str, Any],
@@ -1363,50 +1061,6 @@ def _configured_for(
     return _forked(consumer, handed, (), context)
 
 
-def _hold_executing_call(
-    site: dict[str, Any], captures: dict[str, Any], context: _ChainContext
-) -> None:
-    """The call that executes `site`'s built value, held in `captures` under
-    `_EXECUTED_BY` for the chain's consumer — Ktor's `HttpStatement(builder, client)`,
-    whose `client` argument `fluent` reads (`_client_of`). Only where exactly one call
-    executes the value: a request handed to two would have two clients, and which one a
-    row means is not known. That holds across methods too — a helper's request sent from
-    two methods is two clients — and one executing call in another method is read in its
-    own frame, since `_client_of` stamps the argument with that call's own site."""
-    name = str(site["name"])
-    if name not in context.via_argument_names:
-        return
-    executing = _executing_calls(site, context)
-    if len(executing) != 1:
-        return
-    captures[_EXECUTED_BY] = executing[0]
-
-
-def _continuations(
-    site: dict[str, Any], captures: dict[str, Any], context: _ChainContext
-) -> list[dict[str, Any]]:
-    """The consumers that continue the chain from `site` (spec 2026-09-21 §5):
-    every row in this caller taking `site`'s own chain key as an argument
-    that matches a continuing join — the one the chain's root or a step
-    declared (`via_argument_of … continue: true`, riding in `captures`), or
-    the one a `terminal` entry of `site`'s own name declared (`build`'s
-    `terminal_via_argument … continue: true`). Empty for every chain of
-    every catalog that spells neither."""
-    filters: list[_JoinFilter] = []
-    declared = captures.get(_CONTINUE)
-    if isinstance(declared, _JoinFilter):
-        filters.append(declared)
-    terminal = context.via_argument_names.get(str(site["name"]))
-    if terminal is not None and terminal.continues:
-        filters.append(terminal)
-    found: list[dict[str, Any]] = []
-    for join_filter in filters:
-        for consumer in _consumers(site, context.sites, join_filter):
-            if all(consumer is not seen for seen in found):
-                found.append(consumer)
-    return found
-
-
 def _continue(consumer: dict[str, Any], captures: dict[str, Any], context: _ChainContext) -> None:
     """Continues the walk from `consumer` (spec 2026-09-21 §5): its own
     receiver ancestry first — `from("ch")` before `handle(sinkSpec)`, roots
@@ -1421,17 +1075,6 @@ def _continue(consumer: dict[str, Any], captures: dict[str, Any], context: _Chai
     _fold_bean_captures(continued, context)
     _fold_site(consumer, continued, context)
     _walk(consumer, continued, terminal=consumer, context=context)
-
-
-def _reaches_terminal(site: dict[str, Any], context: _ChainContext) -> bool:
-    """Whether `site` makes its chain executable: a plain terminal by name, or
-    a `terminal_via_argument` one whose built value some executing call
-    actually consumes — in this caller, or across returns and parameters
-    (`_executing_calls`)."""
-    name = str(site["name"])
-    return name in context.terminal_names or (
-        name in context.via_argument_names and _has_execute_join(site, context)
-    )
 
 
 def _fold_site(site: dict[str, Any], captures: dict[str, Any], context: _ChainContext) -> None:
@@ -1495,48 +1138,6 @@ def _fold_site(site: dict[str, Any], captures: dict[str, Any], context: _ChainCo
     _fold_bean_captures(captures, context)
 
 
-def _fold(captures: dict[str, Any], folded: dict[str, Any], repeats: Sequence[str] = ()) -> None:
-    """Last wins (D02 §4), except for a field a catalog poison already holds:
-    `_POISONED` stays to the chain's end, so the `handle` after a `divert`
-    never becomes the row's handler (spec 2026-09-21 §5, §0b A5). A guard's
-    own `_UNRESOLVED_ARGUMENT` is not a poison and is overwritten as it always
-    was. A field the step `repeats` is added to instead (`_appended`)."""
-    for field, value in folded.items():
-        if captures.get(field) is _POISONED:
-            continue
-        captures[field] = _appended(captures.get(field), value) if field in repeats else value
-
-
-def _accumulate(captures: dict[str, Any], folded: dict[str, Any], repeats: Sequence[str]) -> None:
-    """`captures.update(folded)` for the walk back across a producer chain, with the fields
-    the step `repeats` added to instead of overwritten."""
-    for field, value in folded.items():
-        captures[field] = _appended(captures.get(field), value) if field in repeats else value
-
-
-def _appended(earlier: Any, value: Any) -> Any:
-    """What a repeating field holds after one more call (spec 2026-10-30 §3g item 1): a
-    tuple, oldest first, so each branch of a fork keeps its own by copy, as `_COLLECTED`
-    does. A catalog poison is the value itself, not an entry to add to, so it replaces the
-    tuple and stays (`_fold`)."""
-    if value is _POISONED:
-        return value
-    if earlier is None:
-        return (value,)
-    return (*earlier, value) if isinstance(earlier, tuple) else (earlier, value)
-
-
-def _configures(site: dict[str, Any], context: _ChainContext) -> bool:
-    """Whether `site` returns the object it was called on (ruling 4, spec 2026-10-30): the
-    step it matches, or the terminal it names, is declared `returns_receiver: true`. Such a
-    call configures that object, so the walk folds it, and what is called on its result,
-    into the chain in place, as it folds a void setter, instead of forking."""
-    if _matching_step(site, context.receiver_terminals) is not None:
-        return True
-    step = _matching_step(site, context.steps)
-    return step is not None and step["returns_receiver"]
-
-
 def configuring_calls(
     catalog: Catalog, sites: Iterable[Mapping[str, Any]]
 ) -> frozenset[tuple[str, str, str]]:
@@ -1594,22 +1195,6 @@ def _receiver_of(site: dict[str, Any], extension_steps: dict[str, list[dict[str,
             argument = _arg_at(site["arguments"], step["receiver_arg"])
             return None if argument is None else argument.get("source")
     return site["receiver"]
-
-
-def _method_annotation_capture(root: dict[str, Any], context: _ChainContext) -> dict[str, Any]:
-    """The capture a root's `method_annotation` reads off the constructing
-    method (spec 2026-09-21 §4): `{into: <string argument>}` where the method
-    carries the annotation with that attribute as a string literal —
-    `@ServiceActivator(inputChannel = "orders")` on the factory method that
-    builds the outbound handler — and nothing at all otherwise. Absent is no
-    claim: the chain then derives exactly as it would without the word."""
-    if root["method_annotation"] is None:
-        return {}
-    annotation, arg, into = root["method_annotation"]
-    for used, args in context.annotations.get(context.caller, []):
-        if used == annotation and isinstance(args.get(arg), str):
-            return {into: {"kind": "string", "value": args[arg]}}
-    return {}
 
 
 def _fold_bean_captures(captures: dict[str, Any], context: _ChainContext) -> None:
@@ -1800,642 +1385,3 @@ def _literal_of(field: str, end: dict[str, Any], context: _ChainContext) -> Any:
         for _, path, resolution in found
     ]
     return elements[0] if len(elements) == 1 else {"kind": "array", "elements": elements}
-
-
-def _has_execute_join(site: dict[str, Any], context: _ChainContext) -> bool:
-    """Whether some executing call consumes `site`'s built value (`_executing_calls`).
-
-    Within the method, that is a row carrying an argument whose
-    `source` names `site`'s own `result` — the OkHttp `build()` → `newCall()`
-    split, joined through D00 §5's `arguments[].source` rather than through
-    `receiver`/`result` chaining, because `newCall`'s own receiver is the
-    client, not the request builder. The join filter, when the catalog
-    declared one, additionally requires the joining row itself to be that
-    exact owner+method — otherwise any consumer of the built value (a log
-    statement, an equality check) would count as executing it.
-
-    The value joined on is the row's CHAIN KEY (CP-3), not its `result`: a
-    constructor's `result` is void and the constructed value's id is its
-    `receiver`, which is what `execute`'s argument `source` names when the
-    request is `new HttpPost("…")` handed straight over with no `build()`
-    between — the Apache constructor form, a `<init>` root that is itself the
-    terminal (A2 Task 8 fix round 1; reading `result` here made every such
-    chain derive nothing). `_walk` and `_linked_constructor` already key a
-    constructor the same way."""
-    return bool(_executing_calls(site, context))
-
-
-def _end_consumers(
-    terminal: dict[str, Any] | None, context: _ChainContext
-) -> tuple[dict[str, Any], ...]:
-    """`ChainEnd.consumers`: the executing calls of the terminal a chain reached, or none
-    where it reached none or reached it by name alone (a plain terminal executes itself)."""
-    if terminal is None or str(terminal["name"]) not in context.via_argument_names:
-        return ()
-    return tuple(_executing_calls(terminal, context))
-
-
-def _executing_calls(site: dict[str, Any], context: _ChainContext) -> list[dict[str, Any]]:
-    """Every call that executes `site`'s built value (Quartz spec 2026-10-28 §3c): the
-    same-method consumers `_consumers` finds through an argument's own `source`, then those
-    the value walk pairs with `site` across returns and parameters (`context.joined`) — a
-    request built in a helper and returned to the method that sends it. One record per
-    call, by `(caller, ordinal)`; same-method calls first, in ordinal order (NFR-1).
-
-    Where neither finds one, those the value walk pairs only by identity (`context.identified`,
-    spec 2026-11-02 rules 4 and 8): the value is executed, though what was done to it before is
-    not read — the row is kept, `_executed_unread` capping it at `partial`."""
-    found = _consumers(site, context.sites, context.via_argument_names[str(site["name"])])
-    seen = {_site_key(consumer) for consumer in found}
-    for consumer in context.joined.get(_site_key(site), ()):
-        if _site_key(consumer) not in seen:
-            seen.add(_site_key(consumer))
-            found.append(consumer)
-    if not found:
-        found = list(context.identified.get(_site_key(site), ()))
-    return found
-
-
-def _executed_unread(terminal: dict[str, Any], context: _ChainContext) -> bool:
-    """Whether `terminal` is executed only by calls the value walk paired with it by identity,
-    its window not read (`_executing_calls`): what was done to the built value before it was
-    executed is not known, so the row is no surer than `partial` (rule 2)."""
-    if str(terminal["name"]) not in context.via_argument_names:
-        return False
-    here = _consumers(terminal, context.sites, context.via_argument_names[str(terminal["name"])])
-    if here and _handed_before_use(terminal, here, context):
-        return True
-    key = _site_key(terminal)
-    if key not in context.identified:
-        return False
-    return not here and not context.joined.get(key)
-
-
-def _handed_before_use(
-    terminal: dict[str, Any], consumers: Sequence[dict[str, Any]], context: _ChainContext
-) -> bool:
-    """Whether the value `terminal` built is handed on, between the terminal and EVERY consumer
-    in its own method, in a way the walk cannot read as nothing (item 2 review, C3; rule 2): a
-    hand-off into code we do not have (`escapes`, `cycle`), or into a body that does anything to
-    it. Read per consumer (re-review, minor): a hand-off after the first execute leaves that
-    execute's request as built, and the one row of one identity keeps the most exact reading
-    (`fluent.context.Kept`), so only a hand-off before the first consumer makes the row `partial`.
-    A call the catalog itself reads (`_declared_use`: a step, a consumer) is read by its words,
-    not here."""
-    if context.hand_offs is None:
-        return False
-    value = _chain_key(terminal) if str(terminal["name"]) == "<init>" else terminal.get("result")
-    if value is None:
-        return False
-    first = min(int(consumer["ordinal"]) for consumer in consumers)
-    by_ordinal = {int(site["ordinal"]): site for site in context.sites}
-    for ordinal, outcomes in context.hand_offs.of(
-        str(terminal["caller"]), int(str(value)), int(terminal["ordinal"])
-    ):
-        site = by_ordinal.get(ordinal)
-        if ordinal >= first or site is None or _declared_use(site, {}, context):
-            continue
-        if any(isinstance(gathered, str) or gathered for _, gathered in outcomes):
-            return True
-    return False
-
-
-def _joined_through_values(
-    workspace: Workspace,
-    values: ValueIndex,
-    via_argument_names: dict[str, _JoinFilter | None],
-    steps: list[dict[str, Any]],
-) -> tuple[
-    dict[tuple[str, int], tuple[dict[str, Any], ...]],
-    dict[tuple[str, int], tuple[dict[str, Any], ...]],
-    dict[tuple[tuple[str, int], tuple[str, int]], tuple[int | None, ...]],
-]:
-    """The execute-join, found through the value walk: each terminal site, by `(caller,
-    ordinal)`, mapped to the declared executing calls whose arguments `values.producers_of`
-    traces back to it — in the same method or across returns and parameters.
-
-    Built from the executing call's side because the walk runs backward: one producer walk
-    per argument of each declared call, where the other direction would walk every argument
-    of the module once per terminal. The walk stops at a call named like a joined terminal
-    on whatever owner the module calls it, so a path ends at the `build()` that made the
-    value and never reads past it.
-
-    **Only a call whose body is NOT in the module stops it** (`values.reached`). A catalog's
-    terminal is a library call, so the module's own `build()` — a helper, or a class whose
-    `build()` wraps the real chain (dolphinscheduler's `QuartzJobDetailBuilder`, Quartz spec
-    §2c) — is never one, and stopping there would pair the executing call with a site no
-    chain walk reaches as a terminal: the real chain inside would derive nothing, silently.
-    Not stopping, the walk crosses that body's return as it crosses any other, to the
-    library `build()` the chain does reach. A rule about where the body is, not a list of
-    owners: the terminal's owner is often no root's or step's (`SendMessageRequest.builder()`
-    roots the chain, `SendMessageRequest$Builder.build()` ends it, and steps are owner-free).
-
-    Only an `{owner, method}` join takes part. A bare `true` names no executing call, so
-    walking from "any row" would pair a built value with any use of it — the log statement
-    the mapping form exists to exclude — and it stays the same-method `source` match. A
-    continuing join (`continue: true`) stays there too: the walk continues from its consumer
-    in THIS caller's sites, and a consumer in another method could be counted but never
-    continued, which would derive the chain's pre-continuation captures as a row.
-
-    **The walk lets an accessor on the built value past** (`past_accessors`): the join asks
-    only WHICH `build()` made the argument, and `request.headers().put(k, v)` between the
-    build and the send writes into the request without changing which call built it.
-
-    **A path the window cannot read still pairs** (spec 2026-11-02 rules 4 and 8; item 2's B
-    list): where the walk ends at `escapes` or `cycle` — the request handed to code we do not
-    have between the build and the send — which `build()` made it is identity, which no
-    hand-off changes, so the pair is read by the object reader (`which_object`) and returned in
-    the second map. It is read only where nothing else executes the terminal
-    (`_executing_calls`): what was done to the request is not known, so the row is no surer
-    than `partial` (`_executed_unread`). Before, the request derived no row at all.
-
-    **The third map names the hand-off toward a send in another method**: for each pair whose
-    executing call is not in the terminal's method, the calls in the terminal's method that
-    hand the value on toward it (`send(p)`), read off the producer walk's own path, or None
-    where the path leaves the method by a return. It is where that method's steps are
-    decided (`_sends`).
-
-    **A step the chain walk folds is read** (controller ruling I-1 of the 2026-11-05 fix
-    review, and review round 2's N-1): a pairing whose window a step call opened
-    (`p.setUri(u)`, Ktor's `url(b, u)`) is read again with the steps of the producer's own
-    method as `read_sites` (`_read_in`), and joins where nothing else opens it. A step in any
-    other method on the way is not folded by the forward walk, so it keeps the pairing by
-    identity, its row `partial`."""
-    declared = {
-        name: join_filter
-        for name, join_filter in via_argument_names.items()
-        if join_filter is not None and not join_filter.continues
-    }
-    if not declared:
-        return {}, {}, {}
-    ancestors = workspace.once(dispatch_of).ancestors
-    terminals: set[tuple[str, str]] = set()
-    in_module: set[tuple[str, str]] = set()
-    executing: list[Mapping[str, Any]] = []
-    for site in values.sites.values():
-        name = str(site["name"])
-        if name in declared:
-            terminals.add((str(site["owner"]), name))
-            # One call to it whose body was read puts the method in the module, at every
-            # site that calls it.
-            if _site_key(site) in values.reached:
-                in_module.add((str(site["owner"]), name))
-        if any(_joins(site, join_filter) for join_filter in declared.values()):
-            executing.append(site)
-    terminals -= in_module
-    joined: dict[tuple[str, int], list[dict[str, Any]]] = {}
-    identified: dict[tuple[str, int], list[dict[str, Any]]] = {}
-    handed: dict[tuple[tuple[str, int], tuple[str, int]], list[int | None]] = {}
-    # The module's step calls by method: a step the forward walk folds is one in the chain's
-    # own method, before its reference, so only those are read (`_read_in`).
-    read_by_method: dict[str, set[tuple[str, int]]] = {}
-    for key, site in values.sites.items():
-        if _matching_step(dict(site), steps) is not None:
-            read_by_method.setdefault(key[0], set()).add(key)
-    for consumer in executing:
-        for slot in range(len(consumer["arguments"] or [])):
-            producers = producers_of(values, consumer, slot, terminals, past_accessors=ancestors)
-            identity_paths: tuple[tuple[Producer, Path], ...] = ()
-            if any(producer.reason in (ESCAPES, CYCLE) for producer in producers):
-                identity_paths = producer_paths(
-                    values, consumer, slot, terminals, which_object=True
-                )
-            by_identity = tuple(dict.fromkeys(producer for producer, _ in identity_paths))
-            read = tuple(
-                producer
-                for producer in by_identity
-                if _read_in(values, consumer, slot, terminals, ancestors, producer, read_by_method)
-            )
-            for producer, into in (
-                *((producer, joined) for producer in (*producers, *read)),
-                *((producer, identified) for producer in by_identity if producer not in read),
-            ):
-                if producer.caller is None or producer.ordinal is None or producer.identity is None:
-                    continue
-                if not _joins(consumer, declared[producer.identity[1]]):
-                    continue
-                pairs = into.setdefault((producer.caller, producer.ordinal), [])
-                if all(_site_key(paired) != _site_key(consumer) for paired in pairs):
-                    pairs.append(dict(consumer))
-            # Where a consumer in another method is reached from the producer's method: the
-            # calls there that hand the value on toward it (`Path.calls_out_of`), or None for a
-            # path that leaves the method by a return. Walked only for such a pair: most
-            # executing calls are in the method that built the value (GUIDELINES §8.7).
-            paths = identity_paths
-            if any(
-                producer.caller is not None and producer.caller != consumer["caller"]
-                for producer in producers
-            ):
-                paths += producer_paths(values, consumer, slot, terminals, past_accessors=ancestors)
-            for producer, path in paths:
-                if producer.caller is None or producer.ordinal is None:
-                    continue
-                if producer.caller == consumer["caller"]:
-                    continue
-                toward = handed.setdefault(
-                    ((producer.caller, producer.ordinal), _site_key(consumer)), []
-                )
-                for at in path.calls_out_of(producer.caller) or (None,):
-                    if at not in toward:
-                        toward.append(at)
-    return (
-        {key: tuple(pairs) for key, pairs in joined.items()},
-        {key: tuple(pairs) for key, pairs in identified.items()},
-        {key: tuple(toward) for key, toward in handed.items()},
-    )
-
-
-def _read_in(
-    values: ValueIndex,
-    consumer: Mapping[str, Any],
-    slot: int,
-    terminals: set[tuple[str, str]],
-    ancestors: Any,
-    producer: Producer,
-    read_by_method: Mapping[str, set[tuple[str, int]]],
-) -> bool:
-    """Whether a pairing the producer walk read only by identity (`escapes` on the way) is
-    read after all because every call that opened the window is a step the forward walk folds
-    (controller ruling I-1 of the 2026-11-05 fix review): the walk again, with the steps of the
-    producer's own method as `read_sites`, reaches `producer` and nothing it cannot read. The
-    forward walk folds a step only in the chain's own method, before its reference (the send,
-    or the hand-off toward it); a step in a method on the way (a send helper's `r.setUri(c)`)
-    is not folded, so it still opens the window and the row stays `partial`."""
-    if producer.caller is None or producer.caller not in read_by_method:
-        return False
-    again = producers_of(
-        values,
-        consumer,
-        slot,
-        terminals,
-        past_accessors=ancestors,
-        read_sites=frozenset(read_by_method[producer.caller]),
-    )
-    return any(
-        found.caller == producer.caller and found.ordinal == producer.ordinal for found in again
-    ) and not any(found.reason in (ESCAPES, CYCLE) for found in again)
-
-
-def _joins(site: Mapping[str, Any], join_filter: _JoinFilter) -> bool:
-    """Whether `site` is a call the join filter declares as executing."""
-    return site["owner"] in join_filter.owners and site["name"] in join_filter.methods
-
-
-def _consumers(
-    site: dict[str, Any], sites: list[dict[str, Any]], join_filter: _JoinFilter | None
-) -> list[dict[str, Any]]:
-    """The rows `_has_execute_join` asks after, themselves: every row in
-    this caller carrying `site`'s chain key as an argument `source`, narrowed
-    to the filter's owner+method where one is declared — in ordinal order,
-    which is the walk's (NFR-1)."""
-    result = _chain_key(site)
-    if result is None:
-        return []
-    found: list[dict[str, Any]] = []
-    for candidate in sites:
-        if join_filter is not None and (
-            candidate["owner"] not in join_filter.owners
-            or candidate["name"] not in join_filter.methods
-        ):
-            continue
-        if any(argument.get("source") == result for argument in candidate["arguments"]):
-            found.append(candidate)
-    return found
-
-
-def _step_captures(step: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
-    """The captures one matched step contributes for `site` — plain
-    `_resolve_captures` where the step declares no `when`, and D02 §2's
-    `fluent` style's three-way guard answer otherwise, read off `site`'s own
-    arguments:
-
-    - the guard argument is a string literal equal to `when["equals"]` —
-      the step's own captures apply, exactly as an unguarded step's would;
-    - the guard argument is a string literal, but a DIFFERENT one — the
-      step still matched the chain (D02 §2's `fluent` style: "the step
-      matches the chain either way"), only its captures do not apply, so nothing here
-      overwrites whatever an earlier step already folded in;
-    - anything else (no argument at that position, the wrong kind, or the
-      compiler's own `unresolved`) poisons every ARGUMENT capture this step
-      declares to `_UNRESOLVED_ARGUMENT` — it might have been the guarded
-      key, and an unreadable key must never let a chain preserve an
-      earlier confident answer.
-
-    Only the `_ARGUMENT_FIELDS` are poisoned (final review, minor): every
-    other declared field is a literal the catalog already knows, not a
-    position read off the call site, and none of their readers has an
-    `unresolved` form to fall through to. `channel_via` is the case that
-    proved it — `_merged_captures` folds a step's own ladder in under that
-    same key, so poisoning it replaced a list of `{owner, method, arg}`
-    forms with a one-key mapping, and `linked_channels` iterating that
-    mapping raised `TypeError: string indices must be integers` the moment
-    a later step rewrote `channel` with a readable argument. The same
-    poisoning wrote the mapping itself into `http_method`, which reaches
-    the `method` column unstringified. So a literal a guarded step declares
-    is simply not folded in when the guard could not be read — the step
-    contributed no readable evidence, and an earlier step's own literal is
-    left standing rather than replaced by a value nothing can interpret.
-
-    A step's `poisons:` (spec 2026-09-21 §4) come first, under whichever of
-    the three answers applies: the fields it names are unreadable from this
-    step on whatever its captures did, and a step that both poisons and
-    captures one field has the capture win, as an unguarded step's own
-    last-wins would."""
-    poisoned = dict.fromkeys(step.get("poisons") or (), _POISONED)
-    when = step.get("when")
-    if when is None:
-        return {**poisoned, **_resolve_captures(step["captures"], site)}
-    guard = _arg_at(site["arguments"], when["arg"])
-    if guard is not None and guard.get("kind") == "string" and isinstance(guard.get("value"), str):
-        if guard["value"] == when["equals"]:
-            return {**poisoned, **_resolve_captures(step["captures"], site)}
-        return poisoned
-    return {
-        **poisoned,
-        **{
-            field: _UNRESOLVED_ARGUMENT
-            for field, value in step["captures"].items()
-            if _reads_an_argument(field, value)
-        },
-    }
-
-
-def _fold_lambda_captures(captures: dict[str, Any], context: "_ChainContext") -> None:
-    """Replaces any captured value that is a LAMBDA with what that lambda's own body
-    captured, in place (`OI-73`).
-
-    `webClient.get().uri(b -> b.path("/v2/inventory/search").queryParam("q", term).build())`
-    is the idiomatic way to build a URL with query parameters, and before this the row
-    derived with `path` NULL and `resolution: unresolved` — the call recorded and its whole
-    address unread. The address IS the row's identity: DR-5 matches on the wire contract,
-    so a pathless outbound row links to nothing and tells a reader only that this method
-    calls out over HTTP.
-
-    **This is reading, not guessing**, which is the objection the earlier behaviour was
-    written against. The lambda is one argument of one call, the fact stream names the
-    synthetic method it compiled to, and that method's own call sites are a chain of their
-    own. There is no ambiguity about which builder belongs to this call — the argument says
-    so — and nothing here reaches for a literal it cannot attribute.
-
-    **Chain reconstruction stays within-method** (D00 §5). The lambda body is walked as its
-    OWN chain over its OWN sites; only the captures come back, and the two chains are never
-    spliced. One hop only: a lambda reached from inside a lambda is not followed, because
-    each hop is a place the argument could belong to something else and the discipline that
-    bounds `_prefix_captures` bounds this too.
-
-    **Never a `handler`.** The fold reads a lambda that BUILDS the call's value; a handler
-    lambda is the code the registration hands control to, so it is kept as the lambda it is.
-    """
-    for field, value in list(captures.items()):
-        if not isinstance(value, dict) or value.get("kind") != "lambda":
-            continue
-        # A `handler` lambda is the CONSUMER itself, not a builder of the registration: its
-        # body is what runs when the registration fires, and a chain inside that body is a
-        # registration of its own. Folding it named a call inside the body as the handler
-        # (task 9b fix round 1: a command whose body calls `run(helper)` was handed `helper`,
-        # and one whose body opens a `with scope(…)` lost its row).
-        if field == "handler":
-            continue
-        symbol = value.get("symbol")
-        if symbol is None:
-            continue
-        folded, collected = _captures_of_body(str(symbol), context)
-        if field in folded:
-            captures[field] = folded[field]
-        if collected:
-            captures[_COLLECTED] = (*(captures.get(_COLLECTED) or ()), *collected)
-
-
-def _captures_of_body(
-    symbol: str, context: "_ChainContext"
-) -> tuple[dict[str, Any], tuple[dict[str, Any], ...]]:
-    """Everything the chain inside one lambda body captured and collected.
-
-    Its sites are found by the lambda's own symbol — the fact stream records them under it
-    as `caller`, exactly as it records any other method's — and linked by the same
-    `result → receiver` key `_walk` follows. The head is the site no other site in the body
-    feeds, so a body holding two independent chains folds both rather than guessing which
-    one the caller meant; where they disagree on one field, last-wins holds as it does
-    everywhere else.
-    """
-    # By BARE descriptor on both sides. `call_sites.caller` carries the module
-    # coordinates a fact writes (D00 §5a) and a `lambda` argument's `symbol` does not —
-    # a call argument never repeats them — so a lookup on the raw strings misses every
-    # time, silently, which is exactly what the first version of this did.
-    sites = context.by_caller.get(bare_descriptor(symbol), [])
-    if not sites:
-        return {}, ()
-    produced = {_chain_key(site) for site in sites}
-    folded: dict[str, Any] = {}
-    collected: tuple[dict[str, Any], ...] = ()
-    for site in sites:
-        # Every site in the body, in ordinal order (the `call_sites` query, NFR-1). A
-        # head-first walk would be the same order for the linear chain a builder produces,
-        # and this needs no linkage to be correct: a step matches on its own method name,
-        # and a site whose receiver came from outside the body is as much part of what the
-        # lambda did as one whose receiver came from inside it.
-        if site["receiver"] is not None and site["receiver"] not in produced:
-            # ...except a site operating on something the body did not make and the
-            # caller did not hand it, which belongs to no chain this argument names.
-            continue
-        step = _matching_step(site, context.steps)
-        if step is None:
-            continue
-        folded.update(_step_captures(step, site))
-        collected = (*collected, *_step_collects(step, site))
-    return folded, collected
-
-
-def _step_collects(step: dict[str, Any], site: dict[str, Any]) -> tuple[dict[str, Any], ...]:
-    """The metadata entries one matched step contributes (F5 §6.2, W29).
-
-    A `collects` block names a KIND — the catalog's own word for what this is, `header` or
-    `query` — and the argument positions its name and value sit at:
-
-        - { method: header, collects: { kind: header, name: arg0, value: arg1 } }
-
-    `name` is optional: a Kafka partition key and an AMQP routing key have a value and no
-    name at all, and writing one in would invent a label the wire does not carry. It may
-    also be a literal string where the framework fixes the name and the call carries only
-    the value — `virtualHost("api.example.com")` restricts the `Host` header, `name: Host` —
-    so the entry is keyed (and redacted) on the name the wire carries.
-
-    **The value is the RAW argument here, not a string.** Resolving it is the caller's
-    job, because whether it resolved is what the entry's own `resolution` records — an
-    entry read off a variable is present-and-unresolved, which is a different and more
-    useful answer than absent. That distinction is the whole reason D01 gives every entry
-    its own trust columns.
-    """
-    collects = step.get("collects")
-    if not collects:
-        return ()
-    arguments = site["arguments"]
-    declared_name = collects.get("name")
-    name = (
-        None
-        if declared_name is None
-        else _arg_at(arguments, _arg_index(declared_name))
-        if _ARG_REFERENCE.match(str(declared_name))
-        else {"kind": "string", "value": str(declared_name)}
-    )
-    value = _arg_at(arguments, _arg_index(collects["value"]))
-    return tuple(
-        {"kind": str(collects["kind"]), "name": name, "value": held} for held in _held_values(value)
-    )
-
-
-def _held_values(argument: dict[str, Any] | None) -> tuple[dict[str, Any] | None, ...]:
-    """One entry's value, or each of them where the position holds several.
-
-    **A VARARGS position arrives as an array, and the elements are the answer.** Every
-    header-setting API in the measured set is varargs — spring-webflux 6.1.6 declares
-    `header(String name, String... values)`, and `header("X-Tenant", "acme")` compiles to
-    an array construction, which the scanner models as
-    `{"kind": "array", "elements": [...]}`. Reading the array itself resolves to no
-    literal, so the first version of this recorded every header as `unresolved` including
-    the ones written as literals — a table full of "present, value unreadable" for values
-    written in plain sight.
-
-    One entry per element rather than one joined entry, because that is the wire:
-    `header("Accept", "a", "b")` sends two values under one name, and the table's own
-    ordering already contemplates a repeated name as legal HTTP.
-
-    An empty array is a call that sets nothing and contributes no entry — `uri`'s own
-    trailing `Object...` arrives empty on every call that passes no template variable, so
-    this is the ordinary case rather than an edge.
-    """
-    if argument is not None and argument.get("kind") == "array":
-        elements = argument.get("elements") or []
-        return tuple(element for element in elements)
-    return (argument,)
-
-
-def _resolve_captures(declared: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
-    """One matched row's own captured values: `url`/`body`/`response` read
-    the `argN`-addressed argument off `site` itself (the raw D00 §5 argument,
-    resolved later exactly as `single_call` resolves a positional one);
-    `http_method` reads one too where the catalog spelled `argN`, and is the
-    catalog's own literal otherwise; every other field (`response_is`) is
-    always the literal, unchanged.
-
-    The two-spelling field is decided HERE rather than at load, because
-    `argN` is a positional read and a verb literal is not: the same key means
-    "read argument 0" in one row and "the verb is DELETE" in the next, and
-    only the value itself says which."""
-    resolved: dict[str, Any] = {}
-    for field, value in declared.items():
-        if _valid_bean_via(value):
-            # Spec 2026-09-21 §4: the argument is a bean REFERENCE. Held with
-            # the site's own caller until `_fold_bean_captures` resolves it —
-            # a `parameter` argument is an index into THAT method's signature,
-            # and a marker folded up out of a lambda body would otherwise be
-            # read against the enclosing method's.
-            resolved[field] = {
-                "kind": _BEAN_VIA,
-                "argument": _arg_at(site["arguments"], _arg_index(value[_BEAN_VIA])),
-                "caller": site["caller"],
-            }
-        elif field == "http_method" and _is_verb_list(value):
-            resolved[field] = _listed_verbs(value, site)
-        elif _reads_an_argument(field, value):
-            reference = _capture_reference(value)
-            read = _own_method(_arg_at(site["arguments"], reference), site)
-            # The written argument the reference names, which is the position the walk reads.
-            slot = None if reference is None else argument_slot(site["arguments"], reference)
-            # No slot, nothing to name: a capture that is not a positional read, an argument
-            # the call does not write, or one an unpacked value may be, is a position the walk
-            # cannot be told and must not be asked about.
-            resolved[field] = (
-                read if slot is None or slot == UNPACKED_SLOT else _captured_at(read, site, slot)
-            )
-        else:
-            resolved[field] = value
-    return resolved
-
-
-def _listed_verbs(declared: Mapping[str, Any], site: dict[str, Any]) -> Any:
-    """The verbs a list-form `http_method` capture reads off `site` (N8): the `absent` verb
-    where the argument is not written or is `None`; one string argument per element, each
-    respelled by `case`, where it is a list or set the code writes (an empty one is an empty
-    tuple: no verb at all, which the engine reads as a refusal); and the argument itself where
-    it is anything else, which reads as no verb, the honest gap."""
-    reference = {key: declared[key] for key in _REFERENCE_KEYS if key in declared}
-    argument = _arg_at(site["arguments"], reference)
-    case = declared.get("case")
-    absent = declared.get("absent")
-    if argument is None or argument.get("kind") == "null":
-        return None if absent is None else respell_verb(str(absent), case)
-    elements = argument.get("elements")
-    if argument.get("kind") == "array" and all(
-        _string_value(element) is not None for element in elements or ()
-    ):
-        return tuple(
-            {**element, "value": respell_verb(str(element["value"]), case)}
-            for element in elements or ()
-        )
-    # Anything else is a value the walk reads (a module constant, a parameter element), at the
-    # position the call wrote it.
-    slot = argument_slot(site["arguments"], reference)
-    if slot is None or slot == UNPACKED_SLOT:
-        return argument
-    return {
-        **(_captured_at(argument, site, slot) or {}),
-        VERBS_TO_READ: (case, None if absent is None else respell_verb(str(absent), case)),
-    }
-
-
-def _captured_at(
-    argument: dict[str, Any] | None, site: dict[str, Any], slot: int
-) -> dict[str, Any] | None:
-    """The site and slot a capture was READ AT, carried with the capture (Task 9).
-
-    **The walk names a position by `(caller, ordinal, slot)`** — `Walk.of_site` builds
-    exactly that origin — and the ordinal is not decoration: `core._used_at` reads it as
-    "where a value is USED", which is what bounds the `escapes` window. A capture folds up
-    out of a chain and loses the site it came from, so without this a hop could only be
-    resolved with no ordinal at all, and `through` reads that as the whole tail of the
-    method: every value's escape window widens and destinations that resolve today answer
-    `escapes` instead.
-
-    Carried ON the argument rather than beside it because a capture travels through
-    `_fold`, `_fold_lambda_captures` and `_fold_bean_captures` as a single value; anything
-    kept alongside would have to be folded in step with it, in four places, and the first
-    one missed would be silent.
-
-    Every reader of these arguments selects the keys it wants (`kind`, `value`, `source`,
-    `elements`), so an extra key travels harmlessly — the same way `_own_method`'s
-    `caller` already does.
-    """
-    if argument is None:
-        return None
-    # An argument read through a hand-off already says where it was read (`_read_through`).
-    if _CAPTURED_AT in argument:
-        return argument
-    return {**argument, _CAPTURED_AT: (site["caller"], site["ordinal"], slot)}
-
-
-def _own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[str, Any] | None:
-    """The argument with the site's own caller stamped on it, of every kind and through
-    every `elements` and `candidates` it holds (ruling 2 of the object-identity design).
-
-    A value id (`source`) and a parameter index are both meaningful only inside the
-    method that wrote them (D00 §5), and captures fold up out of lambda bodies into a
-    chain whose own method is the enclosing one: read there, a lambda's `source: 20` is
-    the enclosing method's call 20, and its `parameter 1` is the enclosing signature's.
-    So each argument carries its method, and its readers (`sites_of`, `parameters_of`)
-    look it up there rather than in the chain's. The same discipline as the `bean_via`
-    marker above, for the same reason. The `parameter` rung of the field ladder (spec
-    2026-09-21 §3c) reads the same key."""
-    if argument is None:
-        return None
-    # An argument read through a hand-off already carries its own method (`_read_through`).
-    if _CAPTURED_AT in argument:
-        return argument
-    stamped = {**argument, "caller": site["caller"]}
-    for key in ("elements", "candidates"):
-        held = argument.get(key)
-        if isinstance(held, list):
-            stamped[key] = [
-                _own_method(member, site) if isinstance(member, dict) else member for member in held
-            ]
-    return stamped

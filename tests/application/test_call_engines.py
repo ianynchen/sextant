@@ -25,11 +25,8 @@ from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
 from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_of_answer
-from sextant.application.resolve.shapes.chains import (
-    _resolve_captures,
-    chain_ends,
-    configuring_calls,
-)
+from sextant.application.resolve.shapes.chain_captures import _resolve_captures
+from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.domain.closed_sets import OriginTier
@@ -9394,7 +9391,7 @@ def test_a_send_helper_that_sets_the_address_leaves_the_row_partial(tmp_path: Pa
     http.execute(r, h); }`. The request goes to `/c`, and the forward walk, decided at the
     hand-off `send(p)`, never folds the helper's setter. So the pairing stays by identity and
     the row is `partial`: never `/b resolved`, which no run sends. A step counts as read only in
-    the chain's own method (`chains._read_in`)."""
+    the chain's own method (`chain_joins._read_in`)."""
     rows = _apache_walked_rows(tmp_path, _post_handed_to_send("early", helper_sets="http://svc/c"))
     assert rows == [("POST", "/b", "partial")], rows
 
@@ -9454,7 +9451,7 @@ def test_a_builder_a_helper_hands_to_code_we_do_not_have_before_sending_keeps_it
 def test_a_built_request_handed_to_code_we_do_not_have_before_it_is_sent_keeps_its_row(
     tmp_path: Path,
 ):
-    """Item 2's B list, `chains._joined_through_values` (rules 4 and 8): `makeOnce()` returns
+    """Item 2's B list, `chain_joins._joined_through_values` (rules 4 and 8): `makeOnce()` returns
     `get("http://svc/b").build()`, and `joinEscaping()` does `req = makeOnce();
     List.of(req); http.execute(req, h)`. Which `build()` made the request is
     identity, which no hand-off changes (rule 8), so the join pairs them; what the JDK call did

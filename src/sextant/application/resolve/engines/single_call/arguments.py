@@ -48,7 +48,7 @@ def lambda_arguments(
     catalog, a body containing `metricsRecorder.queue("internal-metrics")` beside
     `to.payload(event)` published `internal-metrics` as an SQS queue at
     `resolved`, and so did a `queue(...)` on a receiver handed in from outside.
-    `chains._captures_of_body` — the precedent these docstrings cite — gates on
+    `chain_captures._captures_of_body` — the precedent these docstrings cite — gates on
     all three, and this now matches it.
 
     **One hop, and no chain walking.** Unlike `fluent`, this does not link sites
@@ -79,7 +79,7 @@ def lambda_arguments(
         return None, None, None
     # A call argument's `symbol` carries no module coordinates and `call_sites.caller`
     # does (D00 §5a), so the join is on the bare descriptor — the detail
-    # `chains._captures_of_body` records as the one that costs a cycle if missed. Where
+    # `chain_captures._captures_of_body` records as the one that costs a cycle if missed. Where
     # two full callers share a bare name the body is NOT read: a merged frame would let
     # another module's literal answer for this one.
     callers = bare_callers.get(bare_descriptor(str(symbol)), set())

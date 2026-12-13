@@ -325,7 +325,7 @@ def _index(value: Any, where: str) -> None:
 
 
 # Where an engine stamps the position it READ an argument at, `(caller, ordinal, slot)` —
-# the key `chains._captured_at` writes, and what the walk names a position by.
+# the key `chain_captures._captured_at` writes, and what the walk names a position by.
 _READ_AT = "captured_at"
 
 

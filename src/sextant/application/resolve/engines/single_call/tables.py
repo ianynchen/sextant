@@ -105,7 +105,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # `call_sites.caller` carries the module coordinates a fact writes (D00 §5a)
     # and a `lambda` argument's `symbol` does not — a call argument never repeats
     # them — so a lookup on the raw strings misses every time, silently. That is
-    # the detail `chains._captures_of_body` records as the one that costs a cycle
+    # the detail `chain_captures._captures_of_body` records as the one that costs a cycle
     # if missed, and it costs the same cycle here.
     # Bare descriptor -> the FULL caller symbols that reduce to it. A set of
     # names, not a merged site list: two callers differing only in module

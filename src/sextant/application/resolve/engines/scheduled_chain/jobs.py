@@ -248,7 +248,7 @@ def key_of(answers: Mapping[str, Answer], context: Context) -> str | None:
 def position_of(
     argument: Mapping[str, Any] | None, context: Context
 ) -> tuple[Mapping[str, Any], int] | None:
-    """The `(site, slot)` a capture was read at (`chains._captured_at`), or None for a
+    """The `(site, slot)` a capture was read at (`chain_captures._captured_at`), or None for a
     capture the chain does not carry, or one at a position its call does not have."""
     if not isinstance(argument, Mapping) or _CAPTURED_AT not in argument:
         return None

@@ -7,10 +7,10 @@ from typing import Any
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.handlers import decorator_stack, making_call
 from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _string_value
+from sextant.application.resolve.shapes.chain_captures import _listed_verbs, _resolve_captures
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import _matching_root
 from sextant.application.resolve.shapes.chain_words import VERBS_TO_READ, respell_verb
-from sextant.application.resolve.shapes.chains import _listed_verbs, _resolve_captures
 from sextant.application.resolve.shapes.member_values import static_field_value
 from sextant.application.resolve.value_index import ABSENT, LITERAL, STRING
 from sextant.application.resolve.values import Path, Producer, resolve_positions_on_paths
@@ -144,7 +144,7 @@ def _narrowing_verbs(
 
 def unread_verbs(declared: Any) -> bool:
     """Whether an `http_method` capture is a verb list the call did not write as literals
-    (`chains._listed_verbs`), which the value walk reads."""
+    (`chain_captures._listed_verbs`), which the value walk reads."""
     return isinstance(declared, dict) and VERBS_TO_READ in declared
 
 

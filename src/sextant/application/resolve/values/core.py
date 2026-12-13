@@ -146,7 +146,7 @@ class Walk:
         # path naming the function's body. False for every other reader.
         self.functions = functions
         # The calls the reader itself reads, by `(method, ordinal)` (the forward chain walk's
-        # declared steps, for the execute-join `chains._joined_through_values` reads): one made
+        # declared steps, for the execute-join `chain_joins._joined_through_values` reads): one made
         # on the value, or handed the value, does not open `escapes`, since what it does is
         # read where the reader reads it. Empty for every other reader.
         self.read_sites = frozenset(read_sites)

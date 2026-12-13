@@ -18,13 +18,13 @@ HARD: dict[str, int] = {
     "src/sextant/ingress/catalogs/yaml_source.py": 1959,
     "src/sextant/ingress/extract/python/libraries.py": 1882,
     "src/sextant/storage/duckdb/workspace.py": 1715,
-    "src/sextant/application/resolve/shapes/chains.py": 1371,
     "src/sextant/api.py": 1294,
     "src/sextant/application/resolve/bean_conditions.py": 1141,
     "src/sextant/application/resolve/request_requirements.py": 1110,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
     "src/sextant/application/resolve/receiver_binding.py": 882,
     "src/sextant/ingress/detect/maven.py": 836,
+    "src/sextant/application/resolve/shapes/chains.py": 827,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
 }
 
