@@ -78,7 +78,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import ancestry_of
-from sextant.application.resolve.shapes.shape_fields import _closure_of
+from sextant.application.resolve.shapes.shape_fields import closure_of
 from sextant.domain.closed_sets import TerminalKind
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -259,7 +259,7 @@ def _ancestry(workspace: Workspace) -> dict[str, list[str]]:
     `target` — which this file's own comments already anticipate. `_scanned_packages`
     sorts for exactly this reason (NFR-1); this route was the half that did not.
 
-    The order is `_closure_of`'s, which is the order `dispatch.resolve` walks and the one
+    The order is `closure_of`'s, which is the order `dispatch.resolve` walks and the one
     `ancestry_of`'s docstring calls the whole point: the superclass chain to exhaustion,
     then the interfaces. Answering from a depth-1 interface while a depth-2 superclass
     holds the declaration is the defect W22's review found one level down.
@@ -276,6 +276,6 @@ def _ancestry(workspace: Workspace) -> dict[str, list[str]]:
     That is why a catalog must name the level a user actually extends.
     """
     direct_pairs, _scanned = ancestry_of(workspace)
-    # `[1:]` drops `child` itself, which `_closure_of` returns first: this map holds a
+    # `[1:]` drops `child` itself, which `closure_of` returns first: this map holds a
     # type's ANCESTORS, and a type is not its own supertype.
-    return {child: _closure_of(child, direct_pairs)[1:] for child in direct_pairs}
+    return {child: closure_of(child, direct_pairs)[1:] for child in direct_pairs}

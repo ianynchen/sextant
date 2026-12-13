@@ -52,7 +52,7 @@ def response_descriptor(
 ) -> str | None:
     """`response_is: array` (a `bodyToFlux`-shaped step) wraps the argument's
     own descriptor in a collection envelope — the same `{wire_type: array,
-    item: …}` grammar `_described` builds for a declared `List<T>` field —
+    item: …}` grammar `wire_descriptor_of` builds for a declared `List<T>` field —
     rather than describing `argument_descriptor`'s own (scalar) answer for
     the element type alone."""
     descriptor_json = argument_descriptor(argument, facts, carrier_rules)

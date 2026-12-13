@@ -14,7 +14,7 @@ from sextant.application.resolve.shapes.call_facts import (
     parameters_of,
 )
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
-from sextant.application.resolve.shapes.shape_rules import _Rules
+from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.application.resolve.value_index import LITERAL, SYMBOL, Answer, ValueIndex
 from sextant.application.resolve.values import RECEIVER, Path, producer_paths
 from sextant.domain.symbols import names_a_type
@@ -40,7 +40,7 @@ def argument_descriptor(
     - an `instance` argument whose type's own declared supertype names a
       `type_carriers` entry roots at that supertype's own payload argument
       (D02 §2h's PTR follow) — a full D00 §5a type reference, fed to
-      `_described` exactly as a field reference would be, so a PTR payload
+      `wire_descriptor_of` exactly as a field reference would be, so a PTR payload
       that is itself a collection or an envelope resolves exactly like one;
     - an `instance` of a declared `call_wrappers` type follows exactly one
       hop, to the linked constructor call site's `payload_ctor_arg` — never
@@ -151,7 +151,7 @@ def _reference_of(
 
 
 def _serialized_model(
-    argument: dict[str, Any], workspace_types: CallFacts, rules: _Rules
+    argument: dict[str, Any], workspace_types: CallFacts, rules: Rules
 ) -> dict[str, Any] | None:
     """The model an argument serialises where it is the result of one of the shape model's
     `serializers` called in this method (`json=order.model_dump(by_alias=True)`, plan 3 N4):
@@ -354,7 +354,7 @@ def _bare_reference(symbol: str) -> dict[str, Any]:
     `wire_type: object` is not a guess: both argument kinds name a concrete
     reference type. `nullable: True` is the same default a language whose
     every reference type permits null gives a `resolved` field absent any
-    narrower answer (D00 §5a) — `_described` still overrides both from
+    narrower answer (D00 §5a) — `wire_descriptor_of` still overrides both from
     `known_types` or the enum set where the catalog names one, which is how
     a scalar type the serialiser flattens (and the `Void` that reaches no
     wire at all) stops being described as an object here.

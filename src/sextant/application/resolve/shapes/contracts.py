@@ -13,9 +13,9 @@ from sextant.application.resolve.conditions import (
 )
 from sextant.application.resolve.shapes.expansion import ExpandedShapes, derive_shapes
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, _matching_wrapper, root_type
-from sextant.application.resolve.shapes.shape_fields import _enum_symbols
-from sextant.application.resolve.shapes.shape_rows import _described
-from sextant.application.resolve.shapes.shape_rules import _Rules, _rules_of
+from sextant.application.resolve.shapes.shape_fields import enum_symbols
+from sextant.application.resolve.shapes.shape_rows import wire_descriptor_of
+from sextant.application.resolve.shapes.shape_rules import Rules, rules_of
 from sextant.domain.symbols import ANY_TYPE, LITERAL_TYPES, UNION_TYPE, names_a_type
 
 
@@ -61,9 +61,9 @@ def derive_endpoint_shapes(
         # would be the same gap said twice.
         if missing_capabilities(catalog, capabilities):
             continue
-        rules = _rules_of(catalog)
-        enums = _enum_symbols(workspace)
-        # `_described` appends every object it meets — including a
+        rules = rules_of(catalog)
+        enums = enum_symbols(workspace)
+        # `wire_descriptor_of` appends every object it meets — including a
         # collection's element — while it builds each column's descriptor, so
         # the roots this catalog expands are read back from there rather than
         # picked out of the two columns by hand: strictly more complete than
@@ -137,7 +137,7 @@ def _check_conditional_wrappers(catalogs: list[Catalog]) -> None:
 
 
 def _wrappers_for(
-    rules: "_Rules", owner: str, index: dict[str, list[tuple[str, dict[str, Any]]]]
+    rules: "Rules", owner: str, index: dict[str, list[tuple[str, dict[str, Any]]]]
 ) -> list[dict[str, Any]]:
     """The envelopes that apply to THIS owner: every unconditional wrapper, plus each
     conditional one whose `when` holds on the owner or its type (spec 2026-09-18 §5a)."""
@@ -163,7 +163,7 @@ def _contracts_of(
     endpoints: list[dict[str, object]],
     catalog: Catalog,
     settled: dict[str, dict[str, str]],
-    rules: "_Rules",
+    rules: "Rules",
     enums: set[str],
     referenced: list[str],
     directions: tuple[set[str], set[str]] | None = None,
@@ -223,7 +223,7 @@ def _contracts_of(
             # review, Finding C1: a dangling `shape_id` with no `shapes`/
             # `shape_fields` behind it is a broken contract, not a degraded
             # one) — harvested here rather than recomputed, since the engine
-            # that wrote the column already ran `_described` once and this
+            # that wrote the column already ran `wire_descriptor_of` once and this
             # only reads the roots back out of what it already decided.
             # Every owned row is read, not only the first per owner: unlike
             # one handler's one shared signature, two call sites sharing a
@@ -291,7 +291,7 @@ def _parse_request_roots(workspace: Workspace, catalogs: list[Catalog]) -> set[s
     field from output alone (`excluded_when`): no other rule reads a shape's direction. Imported
     here, as parse binding reads this module."""
     if not any(
-        (naming := _rules_of(catalog).naming) is not None and naming.excluded_when is not None
+        (naming := rules_of(catalog).naming) is not None and naming.excluded_when is not None
         for catalog in catalogs
     ):
         return set()
@@ -302,11 +302,11 @@ def _parse_request_roots(workspace: Workspace, catalogs: list[Catalog]) -> set[s
 
 def _shape_roots_of(descriptor_json: object) -> list[str]:
     """The shape ids one already-computed `request_shape`/`response_shape`
-    column names, walking an `item` chain the same way `_described` builds
+    column names, walking an `item` chain the same way `wire_descriptor_of` builds
     one — recovered from the finished JSON rather than re-derived, for a row
     whose payload came from a call site's own arguments (D02 §2h) rather
     than a declared signature. The engine that wrote the column already ran
-    `_described` once; this reads back the other half of what that call
+    `wire_descriptor_of` once; this reads back the other half of what that call
     already decided, so a shape reached only through a call site still gets
     expanded and reported like every other root (Task 9 review, Finding
     C1)."""
@@ -652,7 +652,7 @@ def _is_bound(
 
 def payload_descriptor(
     reference: dict[str, Any] | None,
-    rules: "_Rules",
+    rules: "Rules",
     enums: set[str],
     referenced: list[str],
     wrappers: list[dict[str, Any]],
@@ -664,7 +664,7 @@ def payload_descriptor(
 
 def _payload_descriptor(
     reference: dict[str, Any] | None,
-    rules: "_Rules",
+    rules: "Rules",
     enums: set[str],
     referenced: list[str],
     wrappers: list[dict[str, Any]],
@@ -693,7 +693,7 @@ def _payload_descriptor(
         return None
     if rooted.reference.get("wire_type") in (None, ""):
         return None
-    described = _described(rules, rooted.reference, enums, referenced)
+    described = wire_descriptor_of(rules, rooted.reference, enums, referenced)
     # The same answer once more, now that the catalog has had its say: a
     # `known_types` entry declaring no wire type at all (D02 §2g, the empty
     # `wire_type` a `void` return already carries) is the type that reaches

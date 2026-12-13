@@ -8,12 +8,12 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import ancestry_of
 from sextant.application.resolve.shapes.model_class_facts import library_bodies
-from sextant.application.resolve.shapes.shape_rules import _Rules
+from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 
 @dataclass
-class _Fields:
+class Fields:
     """Each type's wire fields — its own and its scanned ancestors' — resolved on the
     first ask and remembered (F4 §5.2).
 
@@ -35,18 +35,18 @@ class _Fields:
     A wire contract missing most of the payload, published as complete, is the over-claim
     NFR-2 rates worst, and DR-5 links services on exactly this comparison.
 
-    It is the same walk `_Accessors` already did for the accessor half, and the two
+    It is the same walk `Accessors` already did for the accessor half, and the two
     halves disagreeing about whether inheritance counts was the whole defect: W26 gave
     accessors an ancestry and left fields without one.
 
     First declaration of a field NAME wins, so a subtype shadowing an ancestor's field
-    takes precedence, and the walk order is `_closure_of`'s — the superclass chain before
+    takes precedence, and the walk order is `closure_of`'s — the superclass chain before
     interfaces — so which declaration that is never depends on iteration order (NFR-1).
 
     **That order is JVMS 5.4.3.3's, which is METHOD resolution**; field resolution is
     5.4.3.2 and searches superinterfaces BEFORE the superclass. Reusing the method walk is
     correct here anyway, and not by luck: an interface's own fields are implicitly static,
-    `_rows_of` drops every static field, so no interface can contribute a field for the
+    `rows_of` drops every static field, so no interface can contribute a field for the
     two orders to disagree about. Shared with the accessor half rather than written twice,
     which is worth more than matching a search order neither can observe. *(This note said
     5.4.3.3 as though it were the field rule.)*
@@ -75,7 +75,7 @@ class _Fields:
         own, ancestry = self._declared()
         rows: list[dict[str, Any]] = []
         seen: set[str] = set()
-        for holder in _closure_of(base, ancestry):
+        for holder in closure_of(base, ancestry):
             for field in own.get(holder, []):
                 if field["name"] in seen:
                     continue
@@ -95,7 +95,7 @@ class _Fields:
 
         **`extends` only, and the exclusion is the difference between a useful gap report
         and a flood.** An unscanned INTERFACE cannot contribute a wire field: an
-        interface's own fields are constants, which `_rows_of` drops as `static` — so
+        interface's own fields are constants, which `rows_of` drops as `static` — so
         implementing a MARKER interface says nothing about the payload. Counting it opened
         30 of `mall-admin`'s 107 shapes for one such interface with no members at all,
         which is an under-claim in the other direction.
@@ -119,7 +119,7 @@ class _Fields:
         # review M1); under the JVM's, only the superclass chain can.
         return any(
             (kind == "extends" or every_base) and not is_scanned and parent not in described
-            for holder in _closure_of(base, ancestry)
+            for holder in closure_of(base, ancestry)
             for parent, kind, is_scanned in ancestry.get(holder, [])
         )
 
@@ -225,7 +225,7 @@ def _property_name(method: str, prefix: str) -> str | None:
 
 
 @dataclass
-class _Accessors:
+class Accessors:
     """Each type's bean accessors, its own and its scanned ancestors', resolved on the
     first ask and remembered (F4 §5.2, W26).
 
@@ -253,8 +253,8 @@ class _Accessors:
     """
 
     workspace: Workspace
-    rules: "_Rules"
-    # `dataclasses.field`, qualified: `field` is a loop variable of this module (`_Fields.of`),
+    rules: "Rules"
+    # `dataclasses.field`, qualified: `field` is a loop variable of this module (`Fields.of`),
     # and an unqualified import here shadows it.
     _cache: dict[str, list[dict[str, Any]]] = dataclasses.field(default_factory=dict)
     _read: tuple[dict[str, list[dict[str, Any]]], dict[str, list[tuple[str, str, bool]]]] | None = (
@@ -277,7 +277,7 @@ class _Accessors:
         own, ancestry = self._declared()
         rows: list[dict[str, Any]] = []
         seen: set[str] = set()
-        for holder in _closure_of(base, ancestry):
+        for holder in closure_of(base, ancestry):
             for accessor in own.get(holder, []):
                 if accessor["name"] in seen:
                     continue
@@ -293,7 +293,7 @@ class _Accessors:
         walk them through. Read once per instance.
 
         `symbol` is the accessor METHOD's symbol, not a field's, and that is deliberate:
-        `_rows_of` looks up `annotations_of(symbol)`, and a naming or ignore annotation on
+        `rows_of` looks up `annotations_of(symbol)`, and a naming or ignore annotation on
         a payload type with no fields is written on the getter. The method is where the
         annotation is, so the method is what is asked about.
 
@@ -351,7 +351,7 @@ class _Accessors:
         return self._read
 
 
-def _closure_of(start: str, ancestry: dict[str, list[tuple[str, str, bool]]]) -> list[str]:
+def closure_of(start: str, ancestry: dict[str, list[tuple[str, str, bool]]]) -> list[str]:
     """`start` and every ancestor above it, in JVMS 5.4.3.3's search order — the
     superclass chain to exhaustion, THEN the interfaces breadth-first.
 
@@ -377,7 +377,7 @@ def _closure_of(start: str, ancestry: dict[str, list[tuple[str, str, bool]]]) ->
     return order
 
 
-def _declared_shapes(workspace: Workspace) -> dict[str, dict[str, Any]]:
+def declared_shapes(workspace: Workspace) -> dict[str, dict[str, Any]]:
     """Every `declared_shape` fact (2G design §3), keyed by its own `symbol` —
     the lookup a payload type reference meets once expansion reaches it.
     `bare_descriptor` normalizes the key the same way `_declared_fields`
@@ -403,7 +403,7 @@ def _declared_shapes(workspace: Workspace) -> dict[str, dict[str, Any]]:
     }
 
 
-def _enum_symbols(workspace: Workspace) -> set[str]:
+def enum_symbols(workspace: Workspace) -> set[str]:
     """The declared types the facts call enumerations, as the descriptors a
     type reference is keyed on.
 

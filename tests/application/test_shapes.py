@@ -37,7 +37,7 @@ from sextant.application.resolve.shapes.contracts import (
 )
 from sextant.application.resolve.shapes.nullability import _scope_nullable
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.shapes.shape_rules import _rules_of
+from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.facts import DeclaredFieldFact, DeclaredShapeFact, Document
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -1715,14 +1715,14 @@ def test_an_outbound_catalog_cannot_claim_an_inbound_row_even_processed_first(tm
     # The outbound catalog goes first — the original bug's ordering, and the
     # opposite of what `derive_endpoint_shapes` now sorts to.
     outbound_found = _contracts_of(
-        workspace, endpoints, _OUTBOUND_CATALOG, settled, _rules_of(_OUTBOUND_CATALOG), set(), []
+        workspace, endpoints, _OUTBOUND_CATALOG, settled, rules_of(_OUTBOUND_CATALOG), set(), []
     )
     assert outbound_found == {}
     for owner, columns in outbound_found.items():
         settled.setdefault(owner, {}).update(columns)
 
     inbound_found = _contracts_of(
-        workspace, endpoints, _ENDPOINT_CATALOG, settled, _rules_of(_ENDPOINT_CATALOG), set(), []
+        workspace, endpoints, _ENDPOINT_CATALOG, settled, rules_of(_ENDPOINT_CATALOG), set(), []
     )
     for owner, columns in inbound_found.items():
         settled.setdefault(owner, {}).update(columns)
@@ -1997,7 +1997,7 @@ _BATCH_LIST_WRAPPER = {
 
 def _catalog_with_wrappers(wrappers: list[dict]) -> Catalog:
     """The invented serialiser (`_CATALOG`) with its `wrappers` list replaced
-    by the one under test — every other block `_rules_of` reads (`known_types`,
+    by the one under test — every other block `rules_of` reads (`known_types`,
     `serialization`, `nullability`) stays, unused by this rule."""
     return Catalog(**{**vars(_CATALOG), "wrappers": wrappers})
 
@@ -2005,7 +2005,7 @@ def _catalog_with_wrappers(wrappers: list[dict]) -> Catalog:
 @pytest.mark.pins("contracts.conditional-wrapper-needs-its-condition")
 def test_a_conditional_wrapper_unwraps_only_where_its_condition_holds():
     catalog = _catalog_with_wrappers([_BATCH_LIST_WRAPPER])
-    rules = _rules_of(catalog)
+    rules = rules_of(catalog)
     owner = "m com/acme/L#onRecords(sig_1)."
     batch = _wrappers_for(rules, owner, {owner: [(_KL, {"batch": "true"})]})
     record = _wrappers_for(rules, owner, {owner: [(_KL, {"batch": "false"})]})
@@ -2023,7 +2023,7 @@ def test_the_shipped_spring_kafka_catalogs_list_wrapper_declines_a_record_listen
     a record listener whose parameter happens to be a `List<Foo>` keeps that list as its
     own payload rather than having it unwrapped."""
     catalog = next(c for c in YamlCatalogSource(catalogs_dir()).load() if c.id == "spring-kafka")
-    rules = _rules_of(catalog)
+    rules = rules_of(catalog)
     owner = "m com/acme/L#onRecords(sig_1)."
     index = {owner: [(_KL, {"batch": "false"})]}
     assert "java.util.List" not in {w["type"] for w in _wrappers_for(rules, owner, index)}
@@ -2033,9 +2033,7 @@ def test_a_conditional_wrapper_never_reaches_expansion():
     """Expansion is keyed on the type symbol and insert-if-absent (spring-kafka.yml's stated
     hazard); a conditional envelope must not make `java.util.List` an envelope module-wide."""
     catalog = _catalog_with_wrappers([_BATCH_LIST_WRAPPER])
-    assert "java/util/List#" not in {
-        _catalog_symbol(w["type"]) for w in _rules_of(catalog).wrappers
-    }
+    assert "java/util/List#" not in {_catalog_symbol(w["type"]) for w in rules_of(catalog).wrappers}
 
 
 def test_when_on_a_type_another_catalog_names_unconditionally_is_refused():
@@ -2479,7 +2477,7 @@ def test_the_derivation_names_no_language():
 # 2 of 21, `jhipster-sample-app`'s `ManagedUserVM` 1 of 15. Recovering them added
 # 153 wire fields on mall-admin and 17 on jhipster.
 #
-# **The accessor half hid it.** `_rows_of` falls back to accessors only when the
+# **The accessor half hid it.** `rows_of` falls back to accessors only when the
 # field pass produced NOTHING, and W26 gave that fallback an ancestry walk — so a
 # type with no fields of its own (this repo's `DetailedOrderResult`) came out
 # right through the accessors, and only a type with SOME fields of its own was
@@ -2560,7 +2558,7 @@ def test_a_type_inheriting_every_field_is_still_expandable(tmp_path: Path):
     A first version of this fix asked the narrower question and reported
     `DetailedOrderResult extends OrderResult` — which declares nothing — as an
     unexpanded type while publishing both of its inherited fields: a gap report pointing
-    at a shape the document describes in full. The same mistake `_Accessors` records for
+    at a shape the document describes in full. The same mistake `Accessors` records for
     accessors and `corpus_shapes.py` for resolvable calls.
     """
     facts = tmp_path / "facts"
@@ -2615,7 +2613,7 @@ def test_an_unscanned_SUPERCLASS_leaves_its_subtype_open(tmp_path: Path):
 def test_an_unscanned_INTERFACE_does_not_open_its_implementor(tmp_path: Path):
     """The near-miss, and the difference between a useful gap report and a flood.
 
-    An interface's own fields are constants, which `_rows_of` drops as `static`, so an
+    An interface's own fields are constants, which `rows_of` drops as `static`, so an
     unscanned interface can never contribute a wire field — `implements
     java.io.Serializable` says nothing at all about the payload. Counting it opened 30 of
     `mall-admin`'s 107 shapes for a marker interface with no members.

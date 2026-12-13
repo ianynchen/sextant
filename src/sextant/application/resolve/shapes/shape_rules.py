@@ -10,7 +10,7 @@ from sextant.application.resolve.shapes.rooting import _catalog_symbol
 
 
 @dataclass(frozen=True)
-class _Rules:
+class Rules:
     """The catalog's serialisation and type knowledge, with every dotted name
     already converted — the binding seam, crossed once so no rule below has to
     remember which notation it is holding."""
@@ -55,7 +55,7 @@ class _Rules:
     serializer_names_when: tuple[str, Any] | None = None
 
 
-def _rules_of(catalog: Catalog) -> _Rules:
+def rules_of(catalog: Catalog) -> Rules:
     serialization = catalog.serialization
     nullability = catalog.nullability
     # Split on `when` (D02 §2a; spec §5a): an entry with no `when` is the
@@ -75,7 +75,7 @@ def _rules_of(catalog: Catalog) -> _Rules:
             conditional_wrappers.append(
                 (condition, {key: value for key, value in wrapper.items() if key != "when"})
             )
-    return _Rules(
+    return Rules(
         # Wrappers stay dotted: `root_type` crosses the same seam itself.
         wrappers=unconditional_wrappers,
         conditional_wrappers=tuple(conditional_wrappers),

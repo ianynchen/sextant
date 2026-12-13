@@ -16,13 +16,13 @@ from sextant.application.resolve.shapes.model_fields import ModelNames
 from sextant.application.resolve.shapes.model_naming import FieldName, weaker
 from sextant.application.resolve.shapes.nullability import _scope_prefixes
 from sextant.application.resolve.shapes.shape_fields import (
-    _Accessors,
-    _declared_shapes,
-    _enum_symbols,
-    _Fields,
+    Accessors,
+    Fields,
+    declared_shapes,
+    enum_symbols,
 )
-from sextant.application.resolve.shapes.shape_rows import _declared_rows_of, _rows_of
-from sextant.application.resolve.shapes.shape_rules import _Rules, _rules_of
+from sextant.application.resolve.shapes.shape_rows import declared_rows_of, rows_of
+from sextant.application.resolve.shapes.shape_rules import Rules, rules_of
 from sextant.application.resolve.values import cached_value_index
 from sextant.domain.symbols import bare_descriptor, owner_of
 
@@ -55,17 +55,17 @@ def derive_shapes(
     another shape, never an inlining, so `Node { Node parent; }` needs no depth
     counter — only the discipline that each shape is expanded once.
     """
-    rules = _rules_of(catalog)
+    rules = rules_of(catalog)
     scope_prefixes = _scope_prefixes(workspace, rules)
     names = _model_names(workspace, catalog, rules)
-    declared = _Fields(workspace=workspace)
-    accessors = _Accessors(workspace=workspace, rules=rules)
-    descriptors = _declared_shapes(workspace)
+    declared = Fields(workspace=workspace)
+    accessors = Accessors(workspace=workspace, rules=rules)
+    descriptors = declared_shapes(workspace)
     parameters = _type_parameters(workspace)
     # Built once per load and shared by every catalog's expansion (`Workspace.once`):
     # the fold over every declared symbol ran 79 times on `mall-admin`.
     tiers = workspace.once(_origin_tiers)
-    enums = _enum_symbols(workspace)
+    enums = enum_symbols(workspace)
     shapes: list[dict[str, object]] = []
     fields: list[dict[str, object]] = []
     unexpanded: list[str] = []
@@ -111,7 +111,7 @@ def derive_shapes(
         #
         # **A type whose accessors are ALL filtered out is CLOSED with zero fields**, and
         # that is the answer rather than a hole (W26 review raised it; measured and
-        # rejected). `_rows_of`'s only filters are `static`/`transient` and the catalog's
+        # rejected). `rows_of`'s only filters are `static`/`transient` and the catalog's
         # own `ignore` list, and every one of those means the member is genuinely not on
         # the wire — a type whose every accessor carries `@JsonIgnore` serialises as `{}`,
         # and `{}` is a complete description. It is also exactly what the FIELD path does
@@ -122,9 +122,9 @@ def derive_shapes(
         # The ordinals of fields read on input under a name other than the one published.
         renamed: set[int] = set()
         if descriptor is not None:
-            rows = _declared_rows_of(descriptor, referenced)
+            rows = declared_rows_of(descriptor, referenced)
         else:
-            rows = _rows_of(
+            rows = rows_of(
                 workspace,
                 rules,
                 scope_prefixes,
@@ -138,7 +138,7 @@ def derive_shapes(
             )
             if not rows:
                 from_accessors = bool(accessors.of(base))
-                rows = _rows_of(
+                rows = rows_of(
                     workspace,
                     rules,
                     scope_prefixes,
@@ -155,7 +155,7 @@ def derive_shapes(
         # that declares none and inherits all of them IS described, and asking only about
         # its own facts reported `DetailedOrderResult extends OrderResult` unexpandable
         # while publishing both of its inherited fields. Same shape as the mistake
-        # `_Accessors` records for accessors and `corpus_shapes.py` for resolvable calls.
+        # `Accessors` records for accessors and `corpus_shapes.py` for resolvable calls.
         expandable = descriptor is not None or bool(declared.of(base)) or from_accessors
         if not expandable:
             unexpanded.append(shape_id)
@@ -313,7 +313,7 @@ def _without_excluded(
     return kept_shapes, kept_fields
 
 
-def _model_names(workspace: Workspace, catalog: Catalog, rules: "_Rules") -> ModelNames | None:
+def _model_names(workspace: Workspace, catalog: Catalog, rules: "Rules") -> ModelNames | None:
     """The catalog's shape model's call-read naming (N12), None where it has none: each field's
     value is read through the walk's index, the one the engines built
     (`index_build.cached_value_index`)."""
@@ -337,7 +337,7 @@ class ModelFields:
     publishes, its own and its scanned ancestors', each with its `FieldName`."""
 
     names: ModelNames
-    fields: "_Fields"
+    fields: "Fields"
 
     def of(self, model: str) -> list[tuple[str, FieldName]] | None:
         """`model`'s fields in declaration order, `(declared name, FieldName)`; None where it has
@@ -368,8 +368,8 @@ class ModelFields:
 
 def model_fields(workspace: Workspace, catalog: Catalog) -> ModelFields | None:
     """`ModelFields` for the catalog's shape model, None where it reads no names off calls."""
-    names = _model_names(workspace, catalog, _rules_of(catalog))
-    return None if names is None else ModelFields(names, _Fields(workspace=workspace))
+    names = _model_names(workspace, catalog, rules_of(catalog))
+    return None if names is None else ModelFields(names, Fields(workspace=workspace))
 
 
 def _origin_tiers(workspace: Workspace) -> dict[str, str]:
@@ -431,7 +431,7 @@ def _bound(members: list[dict[str, Any]], substitution: dict[str, str]) -> list[
     the binding lands because both declarations spell the variable `T`, which is what
     Spring's do. A hierarchy that RENAMES the variable (`interface Page<P> extends
     Slice<T>`) leaves `getContent`'s `T` bound to nothing, and an unbound variable gets
-    no shape id at all (`_described`) — the field reads as undescribed and the shape
+    no shape id at all (`wire_descriptor_of`) — the field reads as undescribed and the shape
     stays open. That is the safe direction to be wrong in: the answer degrades to what
     it was before W26 rather than binding a variable to whatever sat at that position.
     """

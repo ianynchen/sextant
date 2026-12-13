@@ -12,7 +12,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.shapes.shape_rules import _Rules
+from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.application.resolve.value_index import object_of
 from sextant.application.resolve.written_types import implementations
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, parameter_types
@@ -45,13 +45,13 @@ _PARAMETER_KIND = "parameter"
 @dataclass(frozen=True)
 class CarrierRules:
     """The catalog data `argument_descriptor` needs beyond the shared
-    `_Rules` (D02 §2h): which `instance` types are PTR-shaped carriers whose
+    `Rules` (D02 §2h): which `instance` types are PTR-shaped carriers whose
     own declared supertype names the payload, and which constructor argument
     a `call_wrappers` type's real payload sits at. Every dotted name already
-    converted — the same binding-seam discipline `_Rules` itself keeps, so no
+    converted — the same binding-seam discipline `Rules` itself keeps, so no
     rule below has to remember which notation it is holding."""
 
-    rules: _Rules
+    rules: Rules
     enums: set[str]
     type_carriers: tuple[str, ...]
     call_wrappers: dict[str, int]
@@ -69,7 +69,7 @@ class CallFacts:
     `result` ids are meaningless across methods (D00 §5), so the search must
     not reach outside this caller's own sites.
 
-    `referenced` is the same accumulator `_described` already appends every
+    `referenced` is the same accumulator `wire_descriptor_of` already appends every
     object it meets to — threaded through here so a payload this pass roots
     is collected exactly like every other payload root, for the shape queue
     that expands it.
@@ -116,7 +116,7 @@ class FieldSources:
 @dataclass(frozen=True)
 class FieldFacts:
     """The workspace facts the field ladder joins through, read ONCE per
-    engine run (the `_rules_of`/`_enum_symbols` precedent) rather than once
+    engine run (the `rules_of`/`enum_symbols` precedent) rather than once
     per address argument — and the four that depend on no catalog once per
     load (`FieldDeclarations`):
 
@@ -451,7 +451,7 @@ def supertypes_of(workspace: Workspace) -> dict[str, dict[str, Any]]:
     carrier), keyed by the type's bare descriptor — the form an `instance`
     argument's own `symbol` carries, never the module-prefixed identity a
     symbol fact's own `symbol` column holds (the same stripping
-    `_enum_symbols` applies to its own rows, for the same reason: a symbol is
+    `enum_symbols` applies to its own rows, for the same reason: a symbol is
     module coordinates then a descriptor, D00 §5a, and only the descriptor is
     ever compared)."""
     return {

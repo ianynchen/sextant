@@ -64,7 +64,7 @@ RELAY = "com/acme/Relay#"
 
 def _payload(shape_id: str) -> str:
     """The descriptor an object payload column holds (D01 §3) — written the
-    way `_described` writes it, so an assertion compares the real bytes."""
+    way `wire_descriptor_of` writes it, so an assertion compares the real bytes."""
     return json.dumps(
         {"nullable": True, "shape_id": shape_id, "wire_format": "", "wire_type": "object"},
         sort_keys=True,

@@ -65,5 +65,5 @@ format_fixed:
 # No `wrappers`/`nullability`/`serialization`/`known_types`, and their
 # absence is not an oversight: those blocks describe how a JVM type reaches
 # the wire, and every shape this catalog's rows point at is a declared one,
-# expanded from the schema's own field declarations (`_declared_rows_of`)
+# expanded from the schema's own field declarations (`declared_rows_of`)
 # without consulting a single rule of theirs.

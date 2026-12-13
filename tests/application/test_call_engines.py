@@ -596,7 +596,7 @@ def test_exchange_resolves_the_enum_verb_the_http_entity_hop_and_the_ptr_respons
         "shape_id": ORDER_REQUEST,
     }
     # The PTR follow: the anonymous subclass's own declared supertype names
-    # List<OrderView>, fed to shape_rows._described exactly as a field
+    # List<OrderView>, fed to shape_rows.wire_descriptor_of exactly as a field
     # reference — the array-ness survives, and the item roots OrderView.
     assert json.loads(endpoint["response_shape"]) == {
         "wire_type": "array",
@@ -629,14 +629,14 @@ def test_a_bare_ptr_carrier_resolves_an_object_descriptor_and_the_shape_expands(
     payload — must still root at `OrderView` itself as an object descriptor.
     `test_exchange_resolves_...` above already proves the carrier walk for a
     `List<OrderView>` supertype; this proves `_reference_of`'s `carried[0]`
-    feeds `_described` a bare (non-array) reference just as directly, since
+    feeds `wire_descriptor_of` a bare (non-array) reference just as directly, since
     nothing about the one-hop follow is collection-specific. `OrderView`
     carries a real field fact here, unlike the class-literal tests above, so
     the shape assertions also prove this call-only root genuinely expands —
     `shapes`/`shape_fields` rows behind the `shape_id`, not a dangling
     reference (Task 9 review, Finding C1, mutation-caught again here: a
     broken `carried[0]` index, or a carrier walk that forgot to feed
-    `_described`, would either raise, describe the wrong symbol, or leave
+    `wire_descriptor_of`, would either raise, describe the wrong symbol, or leave
     `OrderView` absent from `shapes` entirely — any of which fails this
     test)."""
     caller = "com/acme/http/Client#getSingleObject()."

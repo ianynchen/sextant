@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Any
 from sextant.application.ports.workspace import Workspace
 
 if TYPE_CHECKING:
-    from sextant.application.resolve.shapes.shape_rules import _Rules
+    from sextant.application.resolve.shapes.shape_rules import Rules
 
 # The reserved file-class name the JVM compiles a package-level annotation
 # onto — the only spelling `_scope_prefix` strips, so a scope declared on an
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 _PACKAGE_FILE_CLASS = "package-info#"
 
 
-def _scope_prefixes(workspace: Workspace, rules: "_Rules") -> list[tuple[str, bool]]:
+def _scope_prefixes(workspace: Workspace, rules: "Rules") -> list[tuple[str, bool]]:
     """Where each declared scope (D02 §2e) reaches, as the symbol prefix it
     claims and the `nullable` value it implies. Read once per pass, not once
     per field: a scope's target is a class or a package, never the field
@@ -72,7 +72,7 @@ def _scope_nullable(prefixes: list[tuple[str, bool]], field_symbol: str) -> bool
     return max(claiming, key=lambda claim: len(claim[0]))[1]
 
 
-def _explicit_nullable(rules: "_Rules", annotations: list[dict[str, object]]) -> bool | None:
+def _explicit_nullable(rules: "Rules", annotations: list[dict[str, object]]) -> bool | None:
     """`None` when no annotation on the field's own type says anything.
     `type_path` NULL or `''` is what makes this the field's own type rather
     than a type argument's (D00 §5a): `List<@Nullable String>` must not flip
@@ -89,7 +89,7 @@ def _explicit_nullable(rules: "_Rules", annotations: list[dict[str, object]]) ->
 
 
 def _nullability_of(
-    rules: "_Rules",
+    rules: "Rules",
     reference: dict[str, Any],
     described_nullable: bool,
     annotations: list[dict[str, object]],
@@ -98,7 +98,7 @@ def _nullability_of(
 ) -> tuple[bool, str]:
     """`nullable` and its `resolution`, layered extractor -> scope -> explicit
     annotation (D02 §2e), last wins. `described_nullable` already carries a
-    known type's own override where one applies (`_described`); that is
+    known type's own override where one applies (`wire_descriptor_of`); that is
     catalog data too; so it resolves the same way as every later layer."""
     known = rules.known_types.get(reference["symbol"])
     nullable = described_nullable

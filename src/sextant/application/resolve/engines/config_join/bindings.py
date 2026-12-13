@@ -20,8 +20,8 @@ from sextant.application.resolve.engines.config_join.words import (
 )
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.application.resolve.shapes.shape_fields import _enum_symbols
-from sextant.application.resolve.shapes.shape_rules import _rules_of
+from sextant.application.resolve.shapes.shape_fields import enum_symbols
+from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.symbols import bare_descriptor, method_name
 
 # The vocabulary's own default separators (D02 §2d): `selected_by` names a
@@ -84,8 +84,8 @@ def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
     candidates = _candidates(workspace, suffix_rules)
     entries = _selected_entries(config, binding, candidates)
 
-    rules = _rules_of(catalog)
-    enums = _enum_symbols(workspace)
+    rules = rules_of(catalog)
+    enums = enum_symbols(workspace)
     # `_payload_descriptor` requires an accumulator and this one is
     # DISCARDED, the `annotation_driven.engine._derive_replies` precedent: what
     # carries these payloads into shape expansion is the `request_shape`

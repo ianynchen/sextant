@@ -10,13 +10,13 @@ from sextant.application.resolve.shapes.model_fields import ModelNames
 from sextant.application.resolve.shapes.model_naming import FieldName, weaker
 from sextant.application.resolve.shapes.nullability import _nullability_of
 from sextant.application.resolve.shapes.rooting import root_type
-from sextant.application.resolve.shapes.shape_rules import _Rules
+from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 
 
-def _rows_of(
+def rows_of(
     workspace: Workspace,
-    rules: _Rules,
+    rules: Rules,
     scope_prefixes: list[tuple[str, bool]],
     declared: list[dict[str, Any]],
     enums: set[str],
@@ -80,7 +80,7 @@ def _rows_of(
         # Rooted first: a field inside a declared envelope is described by what
         # the envelope holds, not by the envelope (D02 §2a).
         rooted = root_type(field["returns"], rules.wrappers)
-        described = _described(rules, rooted.reference, enums, referenced)
+        described = wire_descriptor_of(rules, rooted.reference, enums, referenced)
         nullable, resolution = _nullability_of(
             rules,
             rooted.reference,
@@ -126,7 +126,7 @@ def _rows_of(
 
 def _output_row(
     workspace: Workspace,
-    rules: _Rules,
+    rules: Rules,
     scope_prefixes: list[tuple[str, bool]],
     enums: set[str],
     referenced: list[str],
@@ -142,7 +142,7 @@ def _output_row(
         nullable, resolution = None, "unresolved"
     else:
         rooted = root_type(reference, rules.wrappers)
-        described = _described(rules, rooted.reference, enums, referenced)
+        described = wire_descriptor_of(rules, rooted.reference, enums, referenced)
         nullable, resolution = _nullability_of(
             rules,
             rooted.reference,
@@ -164,15 +164,15 @@ def _output_row(
     }
 
 
-def _declared_rows_of(shape: dict[str, Any], referenced: list[str]) -> list[dict[str, object]]:
+def declared_rows_of(shape: dict[str, Any], referenced: list[str]) -> list[dict[str, object]]:
     """One projected row per `DeclaredFieldFact`, appending every shape a field
-    references to `referenced` — `_rows_of`'s declared-shape counterpart.
+    references to `referenced` — `rows_of`'s declared-shape counterpart.
 
     Nothing here is re-derived: `wire_name`, `wire_type`, `wire_format`,
     `field_number`, `required` and `nullable` already arrive in D00 §5b's wire
     vocabulary, projected by the interpreter that understands the schema
     format (2G design §3), so this only reshapes them into the row grammar
-    `_rows_of` also produces — never re-answers a question the schema already
+    `rows_of` also produces — never re-answers a question the schema already
     settled. `resolution` is `"resolved"` throughout: a schema's own
     presence/nullability rule is as settled an answer as a known type's own
     override (`_nullability_of`'s same-named branch). `evidence` is the
@@ -241,7 +241,7 @@ def _declared_referenced(item: dict[str, Any]) -> list[str]:
 
 
 def _wire_name(
-    rules: _Rules, declared_name: str, annotations: list[dict[str, object]]
+    rules: Rules, declared_name: str, annotations: list[dict[str, object]]
 ) -> tuple[str, str]:
     """The wire name and the evidence behind it (D02 §2f). `wire_name` is the
     identity (D01 §5), so the source name is only ever the fallback."""
@@ -272,8 +272,8 @@ _STRATEGIES: dict[str, Callable[[str], str]] = {
 _COLLECTIONS = ("array", "map")
 
 
-def _described(
-    rules: _Rules, reference: dict[str, Any], enums: set[str], referenced: list[str]
+def wire_descriptor_of(
+    rules: Rules, reference: dict[str, Any], enums: set[str], referenced: list[str]
 ) -> dict[str, Any]:
     """The recursive `{wire_type, wire_format, nullable, shape_id?, item?}`
     descriptor for one type reference (D01 §5)."""
@@ -319,7 +319,9 @@ def _described(
         if reference["arguments"] and (
             described["wire_type"] == "map" or len(reference["arguments"]) == 1
         ):
-            described["item"] = _described(rules, reference["arguments"][-1], enums, referenced)
+            described["item"] = wire_descriptor_of(
+                rules, reference["arguments"][-1], enums, referenced
+            )
     elif described["wire_type"] == "object":
         # F4 §5.2 (W25). The id carries the BOUND ARGUMENTS where the reference has
         # any, so `CommonResult<UmsAdmin>` and `CommonResult<List<UmsRole>>` are two

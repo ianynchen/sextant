@@ -74,8 +74,8 @@ from sextant.application.resolve.shapes.mount_rules import mount_rules_of, with_
 from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.pass_through import pass_through_of, unread_rows
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.shapes.shape_fields import _enum_symbols
-from sextant.application.resolve.shapes.shape_rules import _rules_of
+from sextant.application.resolve.shapes.shape_fields import enum_symbols
+from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.application.resolve.values import Tests, cached_value_index
 from sextant.domain.closed_sets import RootKind
 
@@ -127,8 +127,8 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     if mount_rules is not None and catalog.root_kind is None:
         mount_rules = with_heirs(mount_rules, workspace.once(dispatch_of))
     carrier_rules = CarrierRules(
-        rules=_rules_of(catalog),
-        enums=_enum_symbols(workspace),
+        rules=rules_of(catalog),
+        enums=enum_symbols(workspace),
         type_carriers=tuple(_catalog_symbol(t) for t in matches.get("type_carriers", [])),
         call_wrappers={
             _catalog_symbol(wrapper["type"]): wrapper["payload_ctor_arg"]
@@ -136,7 +136,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         },
     )
     supertypes = workspace.once(supertypes_of)
-    # Read once per run, the same `_rules_of`/`_enum_symbols` precedent —
+    # Read once per run, the same `rules_of`/`enum_symbols` precedent —
     # None for a catalog declaring no `field_sources` block, which is exactly
     # what keeps such a catalog's rows what they were before 2F.
     field_sources = field_facts(workspace, catalog)
