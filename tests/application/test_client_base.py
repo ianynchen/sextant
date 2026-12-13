@@ -31,7 +31,8 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.return_flow import record_return_flows
-from sextant.application.resolve.shapes.client_base import client_base, client_base_of
+from sextant.application.resolve.shapes.client_base import client_base
+from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.application.resolve.shapes.url_join import (
     FILL_AUTHORITY,
     REPLACE_LAST_SEGMENT,

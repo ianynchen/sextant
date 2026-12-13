@@ -30,12 +30,9 @@ from sextant.application.resolve.shapes.chains import (
     _UNRESOLVED_ARGUMENT,
     _captured_at,
 )
-from sextant.application.resolve.shapes.client_base import (
-    CLIENT_IS_RECEIVER,
-    against_client_base,
-    client_defaults,
-    options_parts,
-)
+from sextant.application.resolve.shapes.client_base import against_client_base
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
+from sextant.application.resolve.shapes.client_options import client_defaults, options_parts
 from sextant.application.resolve.shapes.mounts import weaker
 from sextant.application.resolve.shapes.route_expression import paths_of
 from sextant.application.resolve.shapes.url_join import FILL_AUTHORITY

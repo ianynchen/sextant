@@ -10001,7 +10001,7 @@ GUARDS: dict[str, Guard] = {
         "`search:9200` (CP-56 row 124)",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/client_options.py",
                 find='                    for read, options_path in self.paths_of(built, int(rung["options_arg"]))\n',
                 replace="                    for read, options_path in ()  # guard disabled\n",
             ),
@@ -10014,7 +10014,7 @@ GUARDS: dict[str, Guard] = {
         "and `setTrustOptions`; read as the object escaping, the host it sets is lost",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/client_options.py",
                 find='                or returned_type(str(site["descriptor"])) in returns.get(str(site["owner"]), ())\n',
                 replace="                or False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10026,7 +10026,7 @@ GUARDS: dict[str, Guard] = {
         "base from half of it",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/client_base_key.py",
                 find='        if not isinstance(rung, dict) or "options_arg" not in rung:\n',
                 replace="        if not isinstance(rung, dict):  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10219,7 +10219,7 @@ GUARDS: dict[str, Guard] = {
         "measured overload's, and a base no probe row measured is published at `resolved`",
         edits=(
             Edit(
-                path="sextant/application/resolve/shapes/client_base.py",
+                path="sextant/application/resolve/shapes/client_base_key.py",
                 find='        and ("descriptor" not in call or site.get("descriptor") == '
                 'call["descriptor"])\n',
                 replace="        and True  # guard disabled by scripts/guard_check.py\n",
@@ -11191,7 +11191,7 @@ GUARDS: dict[str, Guard] = {
         "`resolved` — false for the first; or a port the paths disputed hid both",
         edits=(
             Edit(
-                path=_CLIENT_BASE,
+                path="sextant/application/resolve/shapes/client_options.py",
                 find="        return tuple(dict.fromkeys(found)) or (PathParts(_UNKNOWN),)\n",
                 replace="        return tuple(dict.fromkeys(found))[:1] or (PathParts(_UNKNOWN),)  # guard disabled\n",
             ),
@@ -11203,7 +11203,7 @@ GUARDS: dict[str, Guard] = {
         why="options setting no host send to `localhost`; without it the row has no peer",
         edits=(
             Edit(
-                path=_CLIENT_BASE,
+                path="sextant/application/resolve/shapes/client_options.py",
                 find="                        else self._unset.get(part)\n",
                 replace="                        else None  # guard disabled\n",
             ),
@@ -11216,7 +11216,7 @@ GUARDS: dict[str, Guard] = {
         "row publishes port 80, `resolved`, an address the JSON may not name",
         edits=(
             Edit(
-                path=_CLIENT_BASE,
+                path="sextant/application/resolve/shapes/client_options.py",
                 find='            row.get("name") == "<init>"\n            and row.get("descriptor") == "()V"\n',
                 replace='            row.get("name") == "<init>"  # guard disabled\n',
             ),
@@ -11229,7 +11229,7 @@ GUARDS: dict[str, Guard] = {
         "only one call moves the address",
         edits=(
             Edit(
-                path=_CLIENT_BASE,
+                path="sextant/application/resolve/shapes/client_options.py",
                 find="            counting=self._counts,\n",
                 replace="            counting=None,  # guard disabled\n",
             ),
@@ -11323,7 +11323,7 @@ GUARDS: dict[str, Guard] = {
         "`localhost:80`, `resolved`, for a client whose host and port are set",
         edits=(
             Edit(
-                path=_CLIENT_BASE,
+                path="sextant/application/resolve/shapes/client_options.py",
                 find="            if not producer.rooted or not producer.chain or self._stored(producer.chain):\n",
                 replace="            if not producer.rooted or not producer.chain:  # guard disabled\n",
             ),
@@ -11336,7 +11336,7 @@ GUARDS: dict[str, Guard] = {
         "publishes `hd:80`, `resolved`, where Vert.x sends to `hd:5`",
         edits=(
             Edit(
-                path=_CLIENT_BASE,
+                path="sextant/application/resolve/shapes/client_options.py",
                 find="            if caller in self._configured_through_fields:\n",
                 replace="            if False:  # guard disabled\n",
             ),

@@ -2975,7 +2975,7 @@ def test_vertx_two_guarded_address_setters_make_every_row_partial(vertx_outbound
 @pytest.mark.pins("client_base.the-options-reader-counts-only-PUBLISHED-parts")
 def test_vertx_a_guarded_call_setting_no_address_part_is_no_split_for_the_row(vertx_outbound):
     """The several-splits rule counts only calls setting a part the row publishes (ruled
-    2026-11-03, option A; `client_base.PUBLISHED_PARTS`): `if (a) setSsl(true)` sets none, so
+    2026-11-03, option A; `client_options.PUBLISHED_PARTS`): `if (a) setSsl(true)` sets none, so
     `if (b) setDefaultPort(443)` is the one split, and its two rows are `resolved`."""
     rows = {
         r for r in _vertx_rows(vertx_outbound, "GuardedOptionsClient") if r[1] == "/ssl-and-port"

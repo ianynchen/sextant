@@ -887,7 +887,7 @@ field — both engines read one merged `client_base` (§2's `fluent`, "`client_b
 by file: an id no model carries; a catalog naming a model and declaring no `client_base`
 mapping (nothing says which argument is the client); a key declared on BOTH sides, so a
 catalog cannot carry a copy of the ladder that drifts from the model's. Whether the merged key
-is complete is refused where it is read, by `shapes/client_base.client_base_of`, which both
+is complete is refused where it is read, by `shapes/client_base_key.client_base_of`, which both
 engines call. An edit to the directory moves `_catalog_hash`.
 
 ## 1h. `dispatcher` and the server model — which configured prefix reaches a row
@@ -2118,7 +2118,7 @@ record a destination nothing could send to plus a peer no messaging fact ever ca
 **`client_base`, `request_url` and `address_parts` — a call issued on a client that holds a
 base** (spec 2026-10-26 §3d, §3g items 2 and 4). A `single_call` catalog may declare
 `matches.client_base` exactly as a `fluent` one does (§2's `fluent`, read by the same
-`shapes/client_base.client_base_of`, usually merged from a `client_model`, §1g), with
+`shapes/client_base_key.client_base_of`, usually merged from a `client_model`, §1g), with
 `client_arg` the position of the client in the matched call itself, or `receiver` (plan 3 R8, the
 word `fluent` has): the object the call is made on. **A call whose facts name no owner is read
 as a call on the owner the receiver binding settled on** (plan 3 R9,
@@ -3204,7 +3204,7 @@ of its chain stored in a field, or a method of its chain calling the options typ
 chain, a path ending `escapes` or `cycle`, a factory overload no rung declares and a client the
 walk does not reach leave every part not set by a read call unknown. A path rule 9 cannot call
 exact (a side of a split no fact proves; two or more splits that set a part the reader's rows
-publish, `client_base.PUBLISHED_PARTS` — a guarded `setSsl` is no split for them) gives rows no
+publish, `client_options.PUBLISHED_PARTS` — a guarded `setSsl` is no split for them) gives rows no
 surer than `partial`. **`fill_authority`** is Vert.x's join (CP-56 row group (e)): the defaults
 fill the host and the port a request names none of, each on its own, and the request's own parts
 — root arguments or `host(…)`/`port(…)` steps — win; an absolute request, or one whose address

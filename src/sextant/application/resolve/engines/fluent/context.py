@@ -93,9 +93,9 @@ class DeriveContext:
     # catalog declaring none.
     verb_fields: dict[tuple[str, str], str]
     # Spec 2026-10-26 §3c: where the executing CLIENT's base address is set
-    # (`matches.client_base`, read by `shapes.client_base.client_base_of`) — a relative address is
-    # relative to it. None for every catalog not declaring it, whose relative address reads
-    # as it always has.
+    # (`matches.client_base`, read by `shapes.client_base_key.client_base_of`) — a relative
+    # address is relative to it. None for every catalog not declaring it, whose relative
+    # address reads as it always has.
     client_base: Mapping[str, Any] | None = None
     # DR-6 (Vert.x spec §3a). `matches.refuses_unrooted_path`: the framework THROWS on a
     # served path that is empty or has no leading `/`, where another repairs it, so a

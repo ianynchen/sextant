@@ -38,7 +38,8 @@ from sextant.application.resolve.shapes.arguments import (
     peer_of,
 )
 from sextant.application.resolve.shapes.call_urls import url_of, url_of_answer, with_authority
-from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER, against_client_base
+from sextant.application.resolve.shapes.client_base import against_client_base
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.shapes.mounts import weaker
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import RECEIVER, resolve_site
@@ -46,7 +47,7 @@ from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 # What a call sets on its request's URL before its address is read (spec 2026-10-26 §3g item
-# 2): read by `shapes.client_base.request_url_of`, meaningful only beside `client_base`.
+# 2): read by `shapes.client_base_key.request_url_of`, meaningful only beside `client_base`.
 _REQUEST_URL = "request_url"
 
 # D00 §5's argument kind for a string the code ASSEMBLES — javac's

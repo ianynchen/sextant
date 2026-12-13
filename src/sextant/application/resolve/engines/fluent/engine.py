@@ -64,7 +64,7 @@ from sextant.application.resolve.shapes.chains import (
     _site_key,
     chain_ends,
 )
-from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER, client_base_of
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, client_base_of
 from sextant.application.resolve.shapes.expansion import model_fields
 from sextant.application.resolve.shapes.inbound_routes import (
     file_refusal,

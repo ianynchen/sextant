@@ -30,7 +30,7 @@ from sextant.application.resolve.shapes.chains import (
     chain_ends,
     configuring_calls,
 )
-from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
