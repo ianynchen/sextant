@@ -5340,7 +5340,7 @@ GUARDS: dict[str, Guard] = {
         "catalog's terminal; this id is named for the near-miss that pins it",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="    if terminal is None:\n        return\n    executing = ",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n"
                 "        return\n    executing = ",
@@ -10320,7 +10320,7 @@ GUARDS: dict[str, Guard] = {
         "builder's default verb on paths that skip `setMethod`)",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="    for send in _sends(terminal, executing, context):\n",
                 replace="    for send in [None]:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10333,7 +10333,7 @@ GUARDS: dict[str, Guard] = {
         "mirror address publishes the primary address twice and the mirror never",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="    return found or [None]\n",
                 replace="    return found[:1] or [None]  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10346,7 +10346,7 @@ GUARDS: dict[str, Guard] = {
         "stores the trigger; one end per send repeats every pairing and its rows",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="    if len(found) > 1 and context.pairs_every_send:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10360,7 +10360,7 @@ GUARDS: dict[str, Guard] = {
         "row for `/a` that no run sends",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find=" else by_ordinal.get(at)\n",
                 replace=" else None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10778,7 +10778,7 @@ GUARDS: dict[str, Guard] = {
         "send to a known address",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="        if _chain_key(next_site) is None or _configures(next_site, context):\n",
                 replace="        if _chain_key(next_site) is None:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10794,7 +10794,7 @@ GUARDS: dict[str, Guard] = {
         "chain ended with no terminal. The outbound row of every chained sink spec was lost",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="                handed_on = _continuations(next_site, captures, context)\n",
                 replace="                handed_on = []  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10808,7 +10808,7 @@ GUARDS: dict[str, Guard] = {
         "captures alone, before `topic` was folded, so the outbound row had no topic",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="        for handed in _configured_for(site, consumer, captures, context):\n",
                 replace="        for handed in [captures]:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10911,7 +10911,7 @@ GUARDS: dict[str, Guard] = {
         "request is sent to",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="        and (_chain_key(site) is None or _configures(site, context))\n"
                 '        and inside(int(site["ordinal"]))\n',
                 replace="        and (_chain_key(site) is None or _configures(site, context))\n"
@@ -10950,7 +10950,7 @@ GUARDS: dict[str, Guard] = {
         why="a void call no step names on a branch makes every row of the chain `partial`",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="            changed = _without_rule_9(snapshot) != _without_rule_9(after[index])\n",
                 replace="            changed = True  # guard disabled\n",
             ),
@@ -11014,7 +11014,7 @@ GUARDS: dict[str, Guard] = {
         why="five guarded calls before each of two chained forks give 1,024 chain ends",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="    width = held * (1 if context.path is None else 2 ** split_sites(context.path))\n",
                 replace="    width = 1  # guard disabled\n",
             ),
@@ -11081,12 +11081,12 @@ GUARDS: dict[str, Guard] = {
         "call may have changed it",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="        _fold(captures, dict.fromkeys(context.step_parts, _unread(gathered)))\n",
                 replace="        pass  # guard disabled\n",
             ),
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="                parts.update(context.step_parts)\n",
                 replace="                pass  # guard disabled\n",
             ),
@@ -11139,7 +11139,7 @@ GUARDS: dict[str, Guard] = {
         "request is sent to",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="        for site, outcomes in handed\n",
                 replace="        for site, outcomes in ()  # guard disabled\n",
             ),
@@ -11152,7 +11152,7 @@ GUARDS: dict[str, Guard] = {
         "a request that never happens",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find='        if not inside(int(site["ordinal"])):\n            outside = True\n',
                 replace="        if False:  # guard disabled\n            outside = True\n",
             ),
@@ -11310,7 +11310,7 @@ GUARDS: dict[str, Guard] = {
         why="what the JDK call did to the request is not known; `resolved` would claim it",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="                    or _executed_unread(terminal, context),\n",
                 replace="                    or False,  # guard disabled\n",
             ),
@@ -11349,7 +11349,7 @@ GUARDS: dict[str, Guard] = {
         "for each caller, `resolved`, though each sends one",
         edits=(
             Edit(
-                path=_CHAINS,
+                path="sextant/application/resolve/shapes/chain_walk.py",
                 find="            site = bound\n",
                 replace="            pass  # guard disabled\n",
             ),

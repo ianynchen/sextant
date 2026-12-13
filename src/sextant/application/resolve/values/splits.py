@@ -33,7 +33,7 @@ def several_or_unproven(splits: int, unproven: bool) -> bool:
     """Rule 9's "not claimed" (ruled by the user 2026-11-03, "A: every row partial"): a path
     with two or more calls on branches, or a side of a split no fact proves, is inexact
     (`partial`). The one statement of the rule, for the value walk (`unsure`) and the forward
-    chain walk (`shapes.chains`) alike."""
+    chain walk (`shapes.chain_walk`) alike."""
     return splits > 1 or unproven
 
 
@@ -61,7 +61,7 @@ def split_sites(path: "Path") -> int:
 
 def inexact(path: "Path") -> bool:
     """Whether an answer on `path` is inexact by rule 9 (`unsure`) — for a reader holding a
-    path of its own, such as the forward chain walk's (`shapes.chains`)."""
+    path of its own, such as the forward chain walk's (`shapes.chain_walk`)."""
     return unsure(path.trail)
 
 
@@ -123,7 +123,7 @@ class Flow:
     2026-11-03): the ONE place a reader asks whether a call on a value runs on every path to
     its use, whether it is in the use's window at all, and whether the facts prove a run takes
     each side of a split to the use. The value walk (`Windows.window`) and the forward chain
-    walk (`shapes.chains`) both call it; neither carries a copy (review 3, the forward walk's
+    walk (`shapes.chain_walk`) both call it; neither carries a copy (review 3, the forward walk's
     branch blindness).
 
     Built once per walk or per chain run over one `ValueIndex`; it keeps each use's
@@ -259,7 +259,7 @@ class Flow:
         producer and its use at `used_at` (None: the end of the body), in run order, each event
         `(ordinal, outcomes, parent)` — as `(choices, gathered calls or the reason it ended)`.
         The one enumeration of rule 9 (spec 2026-11-02), for the value walk's window
-        (`Windows.window`) and the forward chain walk's forks (`shapes.chains`) alike (review 3
+        (`Windows.window`) and the forward chain walk's forks (`shapes.chain_walk`) alike (review 3
         re-review 2, check 4):
 
         - **A call not on every path to the use** (`always`) SPLITS the path: one where it ran,

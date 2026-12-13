@@ -24,7 +24,6 @@ HARD: dict[str, int] = {
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
     "src/sextant/application/resolve/receiver_binding.py": 882,
     "src/sextant/ingress/detect/maven.py": 836,
-    "src/sextant/application/resolve/shapes/chains.py": 827,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
 }
 

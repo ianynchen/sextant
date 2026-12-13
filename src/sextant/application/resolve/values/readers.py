@@ -566,7 +566,7 @@ class Tests:
 class HandOffs:
     """What is done to a value OTHER than calls made on it (spec 2026-11-02 rules 1-3), as the
     value walk reads it (`Windows.handed_events`), for a reader that walks the calls made on it
-    itself: the forward chain walk (`shapes.chains`, review 3 re-review 2, C-2). One rule, not a
+    itself: the forward chain walk (`shapes.chain_walk`, review 3 re-review 2, C-2). One rule, not a
     second copy: a hand-off into a body this workspace read is that body's window over its
     parameter, by rule 9 there; one into code we do not have, or a call that reaches the value
     below an argument's top level or through a receiver the facts cannot name, is `escapes`.
