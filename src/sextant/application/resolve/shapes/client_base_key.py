@@ -1,4 +1,4 @@
-"""Reads and checks a catalog's `client_base` key at load."""
+"""Validates a catalog's `client_base` key at load."""
 
 from collections.abc import Mapping
 from types import MappingProxyType

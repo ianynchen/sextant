@@ -1,11 +1,12 @@
-"""A client's base address (spec 2026-10-26 §3c, §3g items 1-3): the `client_base` catalog
-key, the reader that finds the base, and the join that puts a relative call onto it.
+"""Answers a relative address against the base its client holds (spec 2026-10-26 §3c, §3g
+items 1-3).
 
 A library whose client holds a base address — Ktor's `defaultRequest { url("…") }` — sends a
 relative call to the base JOINED with the call's own address, and the join is the library's
-rule, not ours (DR-6). Three parts live here, in `client_base_key.py` and in `url_join.py`, so
-the `fluent` client catalog and Task 6's `single_call` WebSocket and SSE catalogs share one
-copy of each:
+rule, not ours (DR-6). The parts live in one place each, so the `fluent` client catalog and
+Task 6's `single_call` WebSocket and SSE catalogs share one copy of each: the key in
+`client_base_key.py`, the options reader in `client_options.py`, the join in `url_join.py`,
+and the base and the answer here:
 
 - **`client_base_of`** (`client_base_key.py`), the key read and its shape refused at load. It
   says where the client sits at the call that issues it (`client_arg`), the configuration calls
