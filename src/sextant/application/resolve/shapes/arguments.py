@@ -459,9 +459,9 @@ def all_string_channels(
     return [*resolved, (None, None, "unresolved")]
 
 
-# Where a capture was read — `(caller, ordinal, slot)`, stamped by `_captured_at`, which
+# Where a capture was read — `(caller, ordinal, slot)`, stamped by `captured_at`, which
 # says why the walk needs all three. Spelled with no `\x00` prefix because unlike
-# `_CONTINUE` below it is not a pseudo-field of `captures`: it rides on one ARGUMENT, in
+# `CONTINUE` below it is not a pseudo-field of `captures`: it rides on one ARGUMENT, in
 # the same namespace as the scanner's own keys, which is why the name is unmistakable.
 CAPTURED_AT = "captured_at"
 
@@ -491,7 +491,7 @@ def address_read(argument: dict[str, Any] | None, context: _Reads) -> dict[str, 
     a string literal BEFORE any existing resolution path sees it, so an
     imperatively-fed address behaves downstream exactly as a written one. The
     caller handed to the ladder's parameter rung is the one the argument
-    carries (`_own_method`) — the method whose signature the index is an
+    carries (`own_method`) — the method whose signature the index is an
     index into — never the chain's, which a lambda body's capture is not."""
     if isinstance(argument, dict) and argument.get("kind") == "array":
         # A varargs slot is one `array` argument (9.15), one destination per
@@ -522,7 +522,7 @@ def walked_channels(
     `None` where the walk cannot be asked rather than where it answers nothing, and the
     difference is the whole contract: a caller must be able to fall back to the literal
     read it already has. So `None` means this catalog declares no hop (no index was built),
-    or the capture carries no `_captured_at` provenance, or the site it names is not one
+    or the capture carries no `captured_at` provenance, or the site it names is not one
     this workspace holds. An empty answer from the walk itself is NOT `None` — it is an
     answer, and `resolve_site` returning no binding means no path answered, which the
     caller publishes as one unresolved tuple exactly as the old ladder did.

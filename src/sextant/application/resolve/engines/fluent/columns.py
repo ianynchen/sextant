@@ -42,7 +42,7 @@ from sextant.application.resolve.shapes.arguments import (
 )
 from sextant.application.resolve.shapes.call_urls import UNREADABLE_HOST
 from sextant.application.resolve.shapes.chain_context import ChainEnd
-from sextant.application.resolve.shapes.chain_words import _LINK_SENDER, NARROWED_BY
+from sextant.application.resolve.shapes.chain_words import LINK_SENDER, NARROWED_BY
 from sextant.application.resolve.shapes.inbound_routes import (
     INVALID_RESPONSE_TYPE,
     NO_METHODS,
@@ -136,15 +136,15 @@ def read_columns(
     # chain's link sits AFTER a handler (finding 3), the row's handler is
     # THAT handler — the wire's consumer — not whatever a later `handle`
     # after the link captured, which reads the channel instead. A handler
-    # that followed a link (`_READS_LINK`) is that channel's reader and not
+    # that followed a link (`READS_LINK`) is that channel's reader and not
     # the wire's consumer whether or not the link could be read (residual
     # fix): an unreadable link before it leaves the row's handler NULL rather
     # than crediting the wire with a consumer the framework subscribed
     # elsewhere.
-    link_after_handler = _LINK_SENDER in captures
+    link_after_handler = LINK_SENDER in captures
     handler = (
         (
-            answering_symbol(captures[_LINK_SENDER], context)
+            answering_symbol(captures[LINK_SENDER], context)
             if link_after_handler
             else None
             if reads_link
@@ -357,7 +357,7 @@ def _read_destinations(
             # keeps `address_read`'s field rung above working — a field-fed address is
             # already a string by the time it gets here, so this never runs for one.
             #
-            # **The position comes from `_captured_at`**, because a capture folds up out of
+            # **The position comes from `captured_at`**, because a capture folds up out of
             # a chain and loses its site, and the walk names a position by
             # `(caller, ordinal, slot)` — the ordinal being what bounds the `escapes`
             # window (`core._used_at`). Resolving in the wrong method would read a

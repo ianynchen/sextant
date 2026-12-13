@@ -21,7 +21,7 @@ from sextant.application.resolve.values import argument_reference
 # names them apart from its path (`client.get(8080, "inventory", "/stock")`), composed with
 # `url` at derive time into one peer, `host` or `host:port`. `dependencies` (plan 2026-11-08 N6)
 # is the recipes a route's framework runs before its handler, read for their parameters.
-_ARGUMENT_FIELDS = (
+ARGUMENT_FIELDS = (
     "url",
     "base",
     "body",
@@ -34,7 +34,7 @@ _ARGUMENT_FIELDS = (
 )
 
 # Every other capture field a catalog may spell EITHER as its own literal or
-# as an `argN` reference, and the value itself says which (`_reads_an_argument`).
+# as an `argN` reference, and the value itself says which (`reads_an_argument`).
 # `http_method` was the first (`A-C2`, principles sweep §3.2), because the
 # framework itself offers both spellings: OkHttp names the verb in the method
 # (`.post(body)`) AND takes it as an argument (`.method(verb, body)`), so a
@@ -44,9 +44,9 @@ _ARGUMENT_FIELDS = (
 # registration words (spec 2026-09-21 §4) made it the rule rather than the
 # exception: `handler` is `argN` or the literal `none`, and the halves a
 # `compose:` joins are fields the catalog itself names (`exchange: arg0`), so
-# no fixed list could hold them. Kept apart from `_ARGUMENT_FIELDS` rather than
+# no fixed list could hold them. Kept apart from `ARGUMENT_FIELDS` rather than
 # folded into it because those five are argument positions ALWAYS, which is
-# what `_validate_captures` refuses a non-`argN` value for; a verb literal is
+# what `validate_captures` refuses a non-`argN` value for; a verb literal is
 # the ordinary case elsewhere and must keep loading.
 #
 # The two consumer-side captures of a registration chain (spec 2026-09-21 §2,
@@ -54,36 +54,36 @@ _ARGUMENT_FIELDS = (
 # takes `none` — a `discard` step's TRUE answer, a registration that hands its
 # messages to nobody (§5) — and `channel_link` takes `{bean_via: argN}`, the
 # channel named through a bean reference rather than a string, which the bean
-# fold (§3a) reads. Neither is an address field: `_validate_captures` checks
+# fold (§3a) reads. Neither is an address field: `validate_captures` checks
 # each against exactly these two shapes.
-_HANDLER_NONE = "none"
-_BEAN_VIA = "bean_via"
+HANDLER_NONE = "none"
+BEAN_VIA = "bean_via"
 # The two consumer-side channel captures that name a channel rather than an
 # address: `channel_link` — the channel this registration FEEDS (§3b) — and
 # `channel_source` — the channel a flow CONSUMES (`from("ch")`, §5; fix round
 # 1, finding 4). Each reads `argN` or `{bean_via: argN}` (the bean's name).
-_CHANNEL_NAME_FIELDS = ("channel_link", "channel_source")
+CHANNEL_NAME_FIELDS = ("channel_link", "channel_source")
 # Spec 2026-09-21 §4's `poisons:` — the value a poisoned capture holds from
-# the poisoning step to the chain's end. The SAME shape as `_UNRESOLVED_ARGUMENT`
+# the poisoning step to the chain's end. The SAME shape as `UNRESOLVED_ARGUMENT`
 # below, so every reader answers it the same way (path NULL, `unresolved`,
 # no handler), but a DISTINCT object, because the two are overwritten
 # differently: a guard's poison is a step's own read failure, and a later
-# step that reads the field lifts it (`_step_captures`' own docstring walks
+# step that reads the field lifts it (`step_captures`' own docstring walks
 # that case); a catalog poison is a statement about the CHAIN — a `divert`
 # step means the message may leave the linear flow, so a `handle` after it is
 # not certainly what receives it (§5, §0b A5) — and stays for the rest of the
-# walk, which `_fold` enforces by identity.
-_POISONED = MappingProxyType({"kind": "unresolved", "reason": "poisoned"})
+# walk, which `fold_captures` enforces by identity.
+POISONED = MappingProxyType({"kind": "unresolved", "reason": "poisoned"})
 
-# Two more reserved keys inside `captures`, the `_COLLECTED` precedent: a root's
+# Two more reserved keys inside `captures`, the `COLLECTED` precedent: a root's
 # own `direction:` override and its `compose:` declaration ride with the chain
 # they start, because `derive` reads them where it reads the captures and the
 # walk already copies `captures` per branch.
-_DIRECTION = "\x00direction"
-_COMPOSE = "\x00compose"
+DIRECTION = "\x00direction"
+COMPOSE = "\x00compose"
 # Two more (spec 2026-09-21 §5): the consumer a root's `via_argument_of …
 # continue: true` names, riding with the chain so its end — wherever the
-# value is handed on — can find that consumer (`_continuations`); and the
+# value is handed on — can find that consumer (`continuations`); and the
 # `channel_link` value the chain's `handler` was captured AFTER — present
 # exactly when a link step of ANY readability preceded the handler, holding
 # that link's value as it stood then — which is what makes that handler a
@@ -95,7 +95,7 @@ _COMPOSE = "\x00compose"
 # holds `c`. An unreadable value here (a poisoned spec form, a read failure)
 # says the handler reads a channel nobody can name — no edge, and never the
 # source or the wire in its place.
-_CONTINUE = "\x00continue"
+CONTINUE = "\x00continue"
 # The methods a decorator on a root's handler states (`matches.annotations`, `{fqn, method}` or
 # `{fqn, method_from}`, the `spring-mvc.yml` words; D02 §2's `fluent` style): the entries ride
 # with the chain under this key, each owner a symbol tuple.
@@ -107,23 +107,23 @@ HANDLER_THROUGH = "\x00handler_through"
 # A root whose `url` capture names a class, not a text (`class_path`, approved 2026-11-30):
 # `(template, case)`, the path the class stands for, read by the engine (`fluent.urls.class_paths`).
 CLASS_PATH = "\x00class_path"
-_READS_LINK = "\x00reads_link"
+READS_LINK = "\x00reads_link"
 # The handler a `channel_link` was captured AFTER (fix round 1, finding 3) —
 # present exactly when the link sits after a handler step, holding that
 # handler's argument: the link is then that handler's output channel
 # (`sends_to`), and the row's handler is that handler, whatever a later
-# `handle` after the link captured (a reader of the channel, `_READS_LINK`).
-_LINK_SENDER = "\x00link_sender"
+# `handle` after the link captured (a reader of the channel, `READS_LINK`).
+LINK_SENDER = "\x00link_sender"
 # F5 §6.2 (W29). Where a chain's collected metadata entries ride while it is walked.
 # A reserved key inside `captures` rather than a second parameter threaded through
-# `_walk`: the walk already copies `captures` per branch, which is exactly the per-branch
+# `walk`: the walk already copies `captures` per branch, which is exactly the per-branch
 # independence these need, and a parallel structure would have to reimplement it.
-_COLLECTED = "\x00collected"
+COLLECTED = "\x00collected"
 # The call that executes the chain's built value (spec 2026-10-26 §3c): the one consumer of a
-# `terminal_via_argument` terminal's result, held by `_hold_executing_call` on a chain that
+# `terminal_via_argument` terminal's result, held by `hold_executing_call` on a chain that
 # reached its terminal through an argument join with exactly one executing call. Read by the
 # chain's consumer, which knows what that call's arguments mean.
-_EXECUTED_BY = "\x00executed_by"
+EXECUTED_BY = "\x00executed_by"
 # Rule 9 in the forward walk (spec 2026-11-02 rule 9, review 3 re-review: the walk was blind to
 # branches). The calls folded into the chain in place since its last fork — and the hand-offs of
 # its value, with the paths the value walk reads each to take (review 3 re-review 2, C-2) — each
@@ -132,19 +132,19 @@ _EXECUTED_BY = "\x00executed_by"
 # (`paths.Path`'s trail, read by the value walk's own rules); whether a part on it was not read
 # (a hand-off into code we do not have, the cap); and how many paths the chain has split into so
 # far, which the cap bounds. None of the four reaches a row.
-_FOLDS = "\x00folds"
-_TRAIL = "\x00trail"
-_UNPROVEN = "\x00unproven"
-_WIDTH = "\x00width"
-_RULE_9 = (_FOLDS, _TRAIL, _UNPROVEN, _WIDTH)
+FOLDS = "\x00folds"
+TRAIL = "\x00trail"
+UNPROVEN = "\x00unproven"
+WIDTH = "\x00width"
+RULE_9 = (FOLDS, TRAIL, UNPROVEN, WIDTH)
 # The part a `collects` step sets (headers, query parameters), as a reader names it among the
 # parts its rows show (`chain_ends`' `published`).
-_COLLECTED_PART = "collected"
-_ARG_REFERENCE = re.compile(r"^arg(\d+)$")
+COLLECTED_PART = "collected"
+ARG_REFERENCE = re.compile(r"^arg(\d+)$")
 
 # A `when` guard's own two keys (D02 §2's `fluent` style): `{arg: int,
 # equals: str}` exactly.
-_WHEN_KEYS = {"arg", "equals"}
+WHEN_KEYS = {"arg", "equals"}
 
 # The D00 §5 compiler's own "unresolved" argument kind — what a `when` guard
 # poisons a step's declared captures to when the guard's own argument cannot
@@ -155,7 +155,7 @@ _WHEN_KEYS = {"arg", "equals"}
 # Immutable (GUIDELINES §8): every downstream reader only ever reads it —
 # never a template a caller mutates in place — so a plain `dict` invites a
 # shared-mutable-state bug this constant should not have to defend against.
-_UNRESOLVED_ARGUMENT = MappingProxyType({"kind": "unresolved"})
+UNRESOLVED_ARGUMENT = MappingProxyType({"kind": "unresolved"})
 
 # A verb read from a LIST the call writes (D02 §2's `fluent` style; plan
 # 2026-11-08-python-fastapi-inbound N8): `http_method: {keyword: methods, absent: GET, case:
@@ -164,72 +164,72 @@ _UNRESOLVED_ARGUMENT = MappingProxyType({"kind": "unresolved"})
 # respells each written verb as the framework does before it serves it. The two keys beside the
 # reference are what makes the mapping a list read rather than a plain argument reference.
 _VERB_LIST_KEYS = frozenset({"absent", "case"})
-_REFERENCE_KEYS = frozenset({"arg", "keyword"})
+REFERENCE_KEYS = frozenset({"arg", "keyword"})
 # The respellings `case` names.
-_VERB_CASES = {"upper": str.upper}
+VERB_CASES = {"upper": str.upper}
 # A reserved key a list-form capture's argument carries where the call does not write its
 # verbs as literals (a module constant, a parameter element): the engine reads it through the
 # value walk, with the `case` and `absent` it was declared with, `(case, absent)`.
 VERBS_TO_READ = "\x00verbs_to_read"
 
 
-def _valid_bean_via(value: Any) -> bool:
+def valid_bean_via(value: Any) -> bool:
     """Whether a capture value is exactly `{bean_via: argN}` (spec 2026-09-21
-    §4) — the shape `_resolve_captures` holds as a bean reference and
-    `_fold_bean_captures` resolves."""
+    §4) — the shape `resolve_captures` holds as a bean reference and
+    `fold_bean_captures` resolves."""
     return (
         isinstance(value, dict)
-        and set(value) == {_BEAN_VIA}
-        and _ARG_REFERENCE.match(str(value[_BEAN_VIA])) is not None
+        and set(value) == {BEAN_VIA}
+        and ARG_REFERENCE.match(str(value[BEAN_VIA])) is not None
     )
 
 
-def _is_verb_list(value: Any) -> bool:
+def is_verb_list(value: Any) -> bool:
     """Whether an `http_method` capture is the list form (`_VERB_LIST_KEYS`)."""
     return isinstance(value, Mapping) and bool(_VERB_LIST_KEYS & set(value))
 
 
 def respell_verb(verb: str, case: Any) -> str:
-    """`verb` as a verb list's `case` respells it (`_VERB_CASES`); as written where it names
+    """`verb` as a verb list's `case` respells it (`VERB_CASES`); as written where it names
     none."""
-    respell = _VERB_CASES.get(str(case))
+    respell = VERB_CASES.get(str(case))
     return verb if respell is None else respell(verb)
 
 
-def _valid_verb_list(value: Mapping[str, Any]) -> bool:
+def valid_verb_list(value: Mapping[str, Any]) -> bool:
     """Whether a list-form `http_method` capture is well formed: an argument reference beside
-    `absent` (a verb) and `case` (one of `_VERB_CASES`), and nothing else."""
-    reference = {key: value[key] for key in _REFERENCE_KEYS if key in value}
+    `absent` (a verb) and `case` (one of `VERB_CASES`), and nothing else."""
+    reference = {key: value[key] for key in REFERENCE_KEYS if key in value}
     return (
-        set(value) <= _REFERENCE_KEYS | _VERB_LIST_KEYS
+        set(value) <= REFERENCE_KEYS | _VERB_LIST_KEYS
         and "keyword" in reference
         and argument_reference(reference, spelled=True) is not None
         and ("absent" not in value or (isinstance(value["absent"], str) and value["absent"] != ""))
-        and ("case" not in value or value["case"] in _VERB_CASES)
+        and ("case" not in value or value["case"] in VERB_CASES)
     )
 
 
-def _reads_an_argument(field: str, value: Any) -> bool:
+def reads_an_argument(field: str, value: Any) -> bool:
     """Whether one declared capture addresses a call-site position rather than
-    stating a value. Spelled once because `_resolve_captures` and
-    `_step_captures`'s guard-poisoning must agree exactly: a field poisoned in
+    stating a value. Spelled once because `resolve_captures` and
+    `step_captures`'s guard-poisoning must agree exactly: a field poisoned in
     one and read as a literal in the other would write the poison mapping
     itself into the `method` column.
 
     An address field always does; any other field does exactly when its
-    value is spelled `argN` (the comment above `_HANDLER_NONE` has the
+    value is spelled `argN` (the comment above `HANDLER_NONE` has the
     history) — no literal a catalog states on those fields is spelled that
     way, and a list (`channel_via`'s forms) or a mapping (`{bean_via: …}`)
     never matches the pattern."""
-    return field in _ARGUMENT_FIELDS or _capture_reference(value) is not None
+    return field in ARGUMENT_FIELDS or capture_reference(value) is not None
 
 
-def _arg_index(value: Any) -> int | None:
-    match = _ARG_REFERENCE.match(str(value))
+def arg_index(value: Any) -> int | None:
+    match = ARG_REFERENCE.match(str(value))
     return int(match.group(1)) if match else None
 
 
-def _capture_reference(value: Any) -> Any:
+def capture_reference(value: Any) -> Any:
     """A capture's argument reference: `argN`, or a keyword form `{keyword: name}` /
     `{arg: N, keyword: name}` (design 2026-11-06-reading-decorators §3a); None for anything
     else, `{bean_via: argN}` among them."""

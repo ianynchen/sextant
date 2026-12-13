@@ -283,7 +283,7 @@ def _captured_at(
     """The `base` argument folded into each object made at `made_at`, and whether the fold is
     exact, read by the `fluent` chain walk rooted at the call that made it: the catalog's
     steps fold backward onto it exactly as `baseUrl` folds onto a WebClient built before its
-    root (`_prefix_captures`). The argument is read later, on the path the object took."""
+    root (`prefix_captures`). The argument is read later, on the path the object took."""
     roots: dict[tuple[str, str], dict[str, Any]] = {}
     for key in sorted(made_at):
         site = index.sites.get(key)

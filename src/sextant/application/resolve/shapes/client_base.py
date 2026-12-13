@@ -93,7 +93,7 @@ def client_base(
 
     `client_value` is the client argument of the call that issues the request, and **the
     caller must stamp where it read it**: `captured_at`, `(caller, ordinal, slot)`, the
-    position the walk starts from. `fluent` stamps it with `_captured_at`; a `single_call`
+    position the walk starts from. `fluent` stamps it with `captured_at`; a `single_call`
     catalog whose client is argument 0 of the call site passes
     `{**argument, "captured_at": (site["caller"], site["ordinal"], 0)}`. An argument with no
     stamp answers `not_readable`. `declared` is the catalog's `client_base`. The client's

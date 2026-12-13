@@ -1919,7 +1919,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/engines/fluent/catalog_words.py",
                 find="            captures[ORDER] == LAST or "
-                "_ARG_REFERENCE.match(str(captures[ORDER]))\n",
+                "ARG_REFERENCE.match(str(captures[ORDER]))\n",
                 replace="            True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5185,7 +5185,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_joins.py",
-                find="    for consumer in context.joined.get(_site_key(site), ()):\n",
+                find="    for consumer in context.joined.get(site_key(site), ()):\n",
                 replace="    for consumer in ():  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5245,7 +5245,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_CHAINS,
-                find='            if str(site["name"]) not in ends_a_chain or _site_key(site) in reached:\n',
+                find='            if str(site["name"]) not in ends_a_chain or site_key(site) in reached:\n',
                 replace='            if str(site["name"]) not in ends_a_chain:  '
                 "# guard disabled by scripts/guard_check.py\n",
             ),
@@ -5289,7 +5289,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_forks.py",
-                find="    if _matching_step(site, context.receiver_terminals) is not None:\n",
+                find="    if matching_step(site, context.receiver_terminals) is not None:\n",
                 replace='    if str(site["name"]) in {str(t["method"]) for t in '
                 "context.receiver_terminals}:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10444,9 +10444,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/identities.py",
-                find="            _site_key(columns.end.root) if columns.end.root else None,\n"
-                "            None if columns.end.terminal is None else _site_key(columns.end.terminal),\n"
-                "            None if columns.end.sent_at is None else _site_key(columns.end.sent_at),\n",
+                find="            site_key(columns.end.root) if columns.end.root else None,\n"
+                "            None if columns.end.terminal is None else site_key(columns.end.terminal),\n"
+                "            None if columns.end.sent_at is None else site_key(columns.end.sent_at),\n",
                 replace="            None,  # guard disabled by scripts/guard_check.py\n"
                 "            None,\n"
                 "            None,\n",
@@ -10779,8 +10779,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_walk.py",
-                find="        if _chain_key(next_site) is None or _configures(next_site, context):\n",
-                replace="        if _chain_key(next_site) is None:  # guard disabled by scripts/guard_check.py\n",
+                find="        if chain_key_of(next_site) is None or configures(next_site, context):\n",
+                replace="        if chain_key_of(next_site) is None:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -10790,12 +10790,12 @@ GUARDS: dict[str, Guard] = {
         "spec 2026-09-21 §5)",
         why="`handle(Amqp.outboundAdapter(t).exchangeName(x).routingKey(k))`: once the spec "
         "steps are declared `returns_receiver: true` they are folded, never walked, so the "
-        "continuation `_walk` asks for at each site was never asked for them and the sink's "
+        "continuation `walk` asks for at each site was never asked for them and the sink's "
         "chain ended with no terminal. The outbound row of every chained sink spec was lost",
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_walk.py",
-                find="                handed_on = _continuations(next_site, captures, context)\n",
+                find="                handed_on = continuations(next_site, captures, context)\n",
                 replace="                handed_on = []  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -10912,9 +10912,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_walk.py",
-                find="        and (_chain_key(site) is None or _configures(site, context))\n"
+                find="        and (chain_key_of(site) is None or configures(site, context))\n"
                 '        and inside(int(site["ordinal"]))\n',
-                replace="        and (_chain_key(site) is None or _configures(site, context))\n"
+                replace="        and (chain_key_of(site) is None or configures(site, context))\n"
                 "        and False  # guard disabled\n",
             ),
         ),
@@ -10927,8 +10927,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_forks.py",
-                find="    return inexact(Path(trail)) or bool(captures.get(_UNPROVEN))\n",
-                replace="    return bool(captures.get(_UNPROVEN))  # guard disabled\n",
+                find="    return inexact(Path(trail)) or bool(captures.get(UNPROVEN))\n",
+                replace="    return bool(captures.get(UNPROVEN))  # guard disabled\n",
             ),
         ),
     ),
@@ -10951,7 +10951,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_walk.py",
-                find="            changed = _without_rule_9(snapshot) != _without_rule_9(after[index])\n",
+                find="            changed = without_rule_9(snapshot) != without_rule_9(after[index])\n",
                 replace="            changed = True  # guard disabled\n",
             ),
         ),
@@ -11082,7 +11082,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_walk.py",
-                find="        _fold(captures, dict.fromkeys(context.step_parts, _unread(gathered)))\n",
+                find="        fold_captures(captures, dict.fromkeys(context.step_parts, unread(gathered)))\n",
                 replace="        pass  # guard disabled\n",
             ),
             Edit(
@@ -11298,9 +11298,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_joins.py",
-                find="    if not found:\n        found = list(context.identified.get(_site_key(site), ()))\n",
+                find="    if not found:\n        found = list(context.identified.get(site_key(site), ()))\n",
                 replace="    if False:  # guard disabled\n"
-                "        found = list(context.identified.get(_site_key(site), ()))\n",
+                "        found = list(context.identified.get(site_key(site), ()))\n",
             ),
         ),
     ),
@@ -11311,7 +11311,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_walk.py",
-                find="                    or _executed_unread(terminal, context),\n",
+                find="                    or executed_unread(terminal, context),\n",
                 replace="                    or False,  # guard disabled\n",
             ),
         ),

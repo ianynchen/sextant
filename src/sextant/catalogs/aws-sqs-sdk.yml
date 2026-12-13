@@ -27,7 +27,7 @@ matches:
   # This file deliberately declares neither step with an `owner` filter,
   # though: fluent steps are owner-free by default (D02 §4) — the same
   # `spring-webclient.yml` precedent already ships `uri`/`bodyValue`/
-  # `bodyToMono` undeclared — and `_validate_steps` only demands one where
+  # `bodyToMono` undeclared — and `validate_steps` only demands one where
   # two entries share a method NAME, which neither `queueUrl` nor
   # `messageBody` does anywhere in this file. Leaving them undeclared is
   # bounded, not open-ended: a step can only ever fold into a chain this

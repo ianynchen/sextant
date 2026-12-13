@@ -18,7 +18,7 @@ from pathlib import Path
 
 from sextant.application.resolve.engines.fluent import PUBLISHED_PARTS, UNPUBLISHED_PARTS
 from sextant.application.resolve.shapes import client_options
-from sextant.application.resolve.shapes.chain_entries import _declared_entries, _undeclared_steps
+from sextant.application.resolve.shapes.chain_entries import declared_entries, undeclared_steps
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 
 CATALOGS = Path(__file__).parents[2] / "src" / "sextant" / "catalogs"
@@ -33,14 +33,14 @@ def _parts_set_by_steps() -> dict[str, set[str]]:
         # registration call the pass reads, never a column of a row `fluent` writes.
         if catalog.style != "fluent" or catalog.dispatch_registrations:
             continue
-        _, _, steps = _declared_entries(catalog)
+        _, _, steps = declared_entries(catalog)
         parts: set[str] = set()
         for step in steps:
             parts.update(step["captures"])
             if step["collects"]:
                 parts.add("collected")
             parts.update(step["poisons"] or ())
-        parts.update(_undeclared_steps(catalog.matches, catalog)[1])
+        parts.update(undeclared_steps(catalog.matches, catalog)[1])
         found[catalog.id] = parts
     return found
 

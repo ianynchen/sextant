@@ -18,7 +18,7 @@ from sextant.application.resolve.shapes.arguments import (
 )
 from sextant.application.resolve.shapes.call_urls import holes
 from sextant.application.resolve.shapes.chain_capture_rules import class_field
-from sextant.application.resolve.shapes.chain_words import _UNRESOLVED_ARGUMENT, CLASS_PATH
+from sextant.application.resolve.shapes.chain_words import CLASS_PATH, UNRESOLVED_ARGUMENT
 from sextant.application.resolve.shapes.class_paths import class_label_rules, class_path
 from sextant.application.resolve.value_index import (
     ABSENT,
@@ -165,7 +165,7 @@ def url_arguments_of(
     call whose own argument is not a literal (a `concat`) — leaves the captured argument
     as it was, so the row derives with `path` NULL at `unresolved` exactly as a direct
     read of that argument would: the ladder can only add an answer, never take one away.
-    `arg` is one position (`_validate_channel_via_entries` refuses `all_strings` here):
+    `arg` is one position (`validate_channel_via_entries` refuses `all_strings` here):
     a URL is one string, where a topic list is several."""
     argument = address_read(captures.get("url"), context)
     forms = captures.get("url_via") or []
@@ -267,13 +267,13 @@ def url_arguments_of(
     if not forms:
         return [argument]
     # **The backward walk, in place of the one-hop follow** (spec §2b, Task 9), reached
-    # through the same `_captured_at` provenance the channel half uses. The order above is
+    # through the same `captured_at` provenance the channel half uses. The order above is
     # untouched: a literal at the capture answers first, and a field-fed address is already
     # a string by the time it arrives (`address_read`), so neither ever reaches here.
     walked = walked_channels(argument, context, forms, context.path)
     if walked is None:
         return [argument]
-    # **A URL is ONE string**, which is why `_validate_channel_via_entries` refuses
+    # **A URL is ONE string**, which is why `validate_channel_via_entries` refuses
     # `all_strings` on `url_via` where `channel_via` allows it. The walk can legitimately
     # find SEVERAL — two callers handing different addresses into one chain is several
     # bindings by design (§1c) — where `linked_channels` could only ever answer one. Those
@@ -402,7 +402,7 @@ def class_paths(
     index = context.values
     site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
     if site is None or index is None or context.workspace is None:
-        return [({**base, "url": _UNRESOLVED_ARGUMENT}, True)]
+        return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     assert isinstance(argument, dict) and at is not None
     dispatch = context.workspace.once(dispatch_of)
     rules = class_label_rules(context.catalog.matches, context.catalog.source)
@@ -436,7 +436,7 @@ def class_paths(
         types[named] = False
         other = False
     if not types:
-        return [({**base, "url": _UNRESOLVED_ARGUMENT}, True)]
+        return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     read = []
     for template, type_, inexact in (
         (template, type_, inexact) for template in templates for type_, inexact in types.items()
@@ -452,7 +452,7 @@ def class_paths(
                     (
                         {
                             **base,
-                            "url": _UNRESOLVED_ARGUMENT
+                            "url": UNRESOLVED_ARGUMENT
                             if value is None
                             else {
                                 "kind": "string",

@@ -91,7 +91,7 @@ from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.engines.combinator.routes import handler_of
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
-from sextant.application.resolve.shapes.chains import _method_symbols, chain_ends
+from sextant.application.resolve.shapes.chains import chain_ends, method_symbols_of
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.values import CYCLE, RECEIVER, cached_value_index, producer_paths
 from sextant.domain.symbols import (
@@ -785,10 +785,10 @@ def _declarations(workspace: Workspace) -> _Declarations:
 
 
 def _handler_symbols(workspace: Workspace) -> dict[str, str]:
-    """The module's method symbols by bare descriptor (`chains._method_symbols`), and its
+    """The module's method symbols by bare descriptor (`chains.method_symbols_of`), and its
     constructors: a constructor reference (`messageAdapter(C, Wrapped::new)`, the samples'
     usual adapter) names the constructor as the handler, the body that makes the value."""
-    symbols = dict(workspace.once(_method_symbols))
+    symbols = dict(workspace.once(method_symbols_of))
     for row in workspace.query("constructor_declarations"):
         symbols.setdefault(bare_descriptor(str(row["symbol"])), str(row["symbol"]))
     return symbols

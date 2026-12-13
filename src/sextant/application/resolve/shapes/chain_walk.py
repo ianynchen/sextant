@@ -16,50 +16,50 @@ from sextant.application.resolve.shapes.arguments import (
     walked_channels,
 )
 from sextant.application.resolve.shapes.chain_captures import (
-    _fold,
-    _fold_lambda_captures,
-    _prefix_captures,
-    _resolve_captures,
-    _step_captures,
-    _step_collects,
+    fold_captures,
+    fold_lambda_captures,
+    prefix_captures,
+    resolve_captures,
+    step_captures,
+    step_collects,
 )
-from sextant.application.resolve.shapes.chain_context import ChainEnd, _ChainContext
+from sextant.application.resolve.shapes.chain_context import ChainContext, ChainEnd
 from sextant.application.resolve.shapes.chain_forks import (
-    _configures,
-    _gathered_site,
-    _handed,
-    _in_order,
-    _Outcomes,
-    _read_through,
-    _unread,
-    _unsure,
-    _without_rule_9,
+    Outcomes,
+    configures,
+    gathered_site,
+    hand_offs_of,
+    in_order,
+    read_through,
+    unread,
+    unsure,
+    without_rule_9,
 )
 from sextant.application.resolve.shapes.chain_joins import (
-    _continuations,
-    _end_consumers,
-    _executed_unread,
-    _hold_executing_call,
-    _reaches_terminal,
+    continuations,
+    end_consumers,
+    executed_unread,
+    hold_executing_call,
+    reaches_terminal,
 )
 from sextant.application.resolve.shapes.chain_match import (
-    _chain_key,
-    _matching_root,
-    _matching_step,
-    _site_key,
+    chain_key_of,
+    matching_root,
+    matching_step,
+    site_key,
 )
 from sextant.application.resolve.shapes.chain_words import (
-    _BEAN_VIA,
-    _CHANNEL_NAME_FIELDS,
-    _COLLECTED,
-    _CONTINUE,
-    _FOLDS,
-    _LINK_SENDER,
-    _POISONED,
-    _READS_LINK,
-    _TRAIL,
-    _UNPROVEN,
-    _WIDTH,
+    BEAN_VIA,
+    CHANNEL_NAME_FIELDS,
+    COLLECTED,
+    CONTINUE,
+    FOLDS,
+    LINK_SENDER,
+    POISONED,
+    READS_LINK,
+    TRAIL,
+    UNPROVEN,
+    WIDTH,
 )
 from sextant.application.resolve.values import (
     EXTERNAL,
@@ -71,19 +71,19 @@ from sextant.application.resolve.values import (
 from sextant.domain.symbols import bare_descriptor, method_descriptor
 
 
-def _mark_reached(site: dict[str, Any], context: _ChainContext) -> None:
+def _mark_reached(site: dict[str, Any], context: ChainContext) -> None:
     """Records a terminal a deriving walk reached, so the walk back from a rootless terminal
     never starts there (`_walk_back`). A collecting walk derives nothing, so it records
     nothing."""
     if context.reached is not None and context.collect is None:
-        context.reached.add(_site_key(site))
+        context.reached.add(site_key(site))
 
 
-def _walk(
+def walk(
     site: dict[str, Any],
     captures: dict[str, Any],
     terminal: dict[str, Any] | None,
-    context: _ChainContext,
+    context: ChainContext,
 ) -> None:
     """Follows one row forward through its own chain key (CP-3), folding
     every branch's captures independently — "two rows may share a receiver"
@@ -111,10 +111,10 @@ def _walk(
 
     `terminal` is the last site on this path that made the chain executable, None until
     one has; "derives" here means the end is recorded for `chain_ends` to yield."""
-    if _reaches_terminal(site, context):
+    if reaches_terminal(site, context):
         terminal = site
         _mark_reached(site, context)
-        _hold_executing_call(site, captures, context)
+        hold_executing_call(site, captures, context)
     # Spec 2026-09-21 §5: a value this row produced that a declared consumer
     # takes as an argument hands the chain on — the walk continues from the
     # consumer with these captures, and derivation belongs to the continued
@@ -122,11 +122,11 @@ def _walk(
     # because the value handed on is whichever the consumer's argument names:
     # the root's own (`from(Kafka.messageDrivenChannelAdapter(cf, "t"))`), a
     # configuring call's result on it, or a `build()`.
-    consumers = _continuations(site, captures, context)
+    consumers = continuations(site, captures, context)
     for consumer in consumers:
         for handed in _configured_for(site, consumer, captures, context):
             _continue(consumer, handed, context)
-    chain_key = _chain_key(site)
+    chain_key = chain_key_of(site)
     # A void ordinary call (`result` null, D00 §5) has nothing a following
     # row's `receiver` could ever really match — `None` is not a value id,
     # and treating it as one would pull in every static call in this caller
@@ -149,11 +149,11 @@ def _walk(
     # configuration, not a registration, and nothing marks it executable.
     if context.collect is not None:
         for variant in _forked(None, captures, (), context):
-            context.collect.append(_without_rule_9(variant))
+            context.collect.append(without_rule_9(variant))
         return
     if terminal is None:
         return
-    executing = _end_consumers(terminal, context)
+    executing = end_consumers(terminal, context)
     for send in _sends(terminal, executing, context):
         for variant in _forked(send, captures, (), context):
             context.ends.append(
@@ -161,19 +161,19 @@ def _walk(
                     context.caller,
                     context.root,
                     terminal,
-                    _without_rule_9(variant),
+                    without_rule_9(variant),
                     executing,
                     context.path,
                     context.inexact
-                    or _unsure(variant, context)
-                    or _executed_unread(terminal, context),
+                    or unsure(variant, context)
+                    or executed_unread(terminal, context),
                     send,
                 )
             )
 
 
 def _sends(
-    terminal: dict[str, Any], executing: Sequence[dict[str, Any]], context: _ChainContext
+    terminal: dict[str, Any], executing: Sequence[dict[str, Any]], context: ChainContext
 ) -> list[dict[str, Any] | None]:
     """Where the chain's request is sent, of the calls that execute its built value
     (`executing`): the reference points the chain's end decides its folded calls against
@@ -190,7 +190,7 @@ def _sends(
 
     **A send in another method is reached through this method's hand-off** (controller ruling
     I-1 of the fix review, applying the same ruling): `send(p)`, the call here that hands the
-    value on toward the executing call (`_ChainContext.handed_toward`), is this method's
+    value on toward the executing call (`ChainContext.handed_toward`), is this method's
     reference, one end per such call.
 
     The method's exit stays the reference (`None`) only where there is no send and no hand-off
@@ -208,7 +208,7 @@ def _sends(
         else:
             if by_ordinal is None:
                 by_ordinal = {int(site["ordinal"]): site for site in context.sites}
-            toward = context.handed_toward.get((_site_key(terminal), _site_key(call)), (None,))
+            toward = context.handed_toward.get((site_key(terminal), site_key(call)), (None,))
             references = [
                 None if at is None or terminal["caller"] != context.caller else by_ordinal.get(at)
                 for at in toward
@@ -225,17 +225,17 @@ def _fold_or_fork(
     nexts: list[dict[str, Any]],
     captures: dict[str, Any],
     terminal: dict[str, Any] | None,
-    context: _ChainContext,
+    context: ChainContext,
     parent: tuple[str, int] | None = None,
     producer: dict[str, Any] | None = None,
 ) -> tuple[bool, dict[str, Any] | None]:
-    """`_walk`'s step over the rows called on one value, in ordinal order: each row that
+    """`walk`'s step over the rows called on one value, in ordinal order: each row that
     configures the value folds into `captures` in place, and each other row forks a walk of
     its own with a copy of `captures` as they stand when it is reached. Returns whether any
     row forked, and the chain's terminal after the in-place folds.
 
     A row configures the value when it is void (it has no result to continue from) or when
-    it returns the object it was called on (`_configures`, ruling 4, spec 2026-10-30). The
+    it returns the object it was called on (`configures`, ruling 4, spec 2026-10-30). The
     second kind has a result, and that result IS the value, so what is called on it folds
     here too, in place, before the next row on the value: `b.url(u).post(x);` configures
     `b` with both. A fork copies the captures where it is reached, so `b.url(a); r1 =
@@ -244,63 +244,63 @@ def _fold_or_fork(
 
     **A call folded in place is one the chain may not have run** (spec 2026-11-02 rule 9, the
     value walk's rule, `splits.Flow`): `if (x) b.setUri(u)` is folded here in ordinal order and
-    LOGGED (`_FOLDS`); the next fork, or the chain's end, decides it (`_forked`), forking the
+    LOGGED (`FOLDS`); the next fork, or the chain's end, decides it (`_forked`), forking the
     chain where it is not on every path to that point.
 
     **A hand-off of the value** (`producer`'s, before the chain reaches its terminal) is read as
-    the value walk reads it (rules 1 and 2, review 3 re-review 2, C-2; `_handed`): into a body
+    the value walk reads it (rules 1 and 2, review 3 re-review 2, C-2; `hand_offs_of`): into a body
     we have, the calls it makes on its parameter fold here, at the hand-off's place, each path
     through the body its own; into code we do not have, every part a step sets is unknown on
     that path. Logged like a fold, so the next fork decides it by the same rule."""
     forked = False
-    handed = _handed(producer, nexts, captures, context)
-    for next_site, outcomes in _in_order(nexts, handed):
+    handed = hand_offs_of(producer, nexts, captures, context)
+    for next_site, outcomes in in_order(nexts, handed):
         if outcomes is not None:
             if terminal is not None:
                 continue
-            captures[_FOLDS] = (
-                *captures.get(_FOLDS, ()),
+            captures[FOLDS] = (
+                *captures.get(FOLDS, ()),
                 (next_site, parent, dict(captures), outcomes),
             )
             _apply(outcomes[0][1], captures, context, outcomes[0][0])
             continue
-        if _chain_key(next_site) is None or _configures(next_site, context):
-            captures[_FOLDS] = (
-                *captures.get(_FOLDS, ()),
+        if chain_key_of(next_site) is None or configures(next_site, context):
+            captures[FOLDS] = (
+                *captures.get(FOLDS, ()),
                 (next_site, parent, dict(captures), None),
             )
-            _fold_site(next_site, captures, context)
-            if _reaches_terminal(next_site, context):
+            fold_site(next_site, captures, context)
+            if reaches_terminal(next_site, context):
                 terminal = next_site
                 _mark_reached(next_site, context)
-                _hold_executing_call(next_site, captures, context)
-            same_object = _chain_key(next_site)
+                hold_executing_call(next_site, captures, context)
+            same_object = chain_key_of(next_site)
             if same_object is not None:
                 # The value a configuring call returns may be handed on as it is (spec
                 # 2026-09-21 §5): `handle(spec.topic("t"))`. Folded in place, the call is no
-                # site `_walk` visits, so it is asked here, and a chain handed on ends here
-                # as `_walk`'s does.
-                handed_on = _continuations(next_site, captures, context)
+                # site `walk` visits, so it is asked here, and a chain handed on ends here
+                # as `walk`'s does.
+                handed_on = continuations(next_site, captures, context)
                 for consumer in handed_on:
                     for handed_captures in _configured_for(next_site, consumer, captures, context):
                         _continue(consumer, handed_captures, context)
                 on_it = [s for s in context.by_receiver.get(same_object, []) if s is not next_site]
                 forked_on_it, terminal = _fold_or_fork(
-                    on_it, captures, terminal, context, _site_key(next_site), next_site
+                    on_it, captures, terminal, context, site_key(next_site), next_site
                 )
                 forked = forked or forked_on_it or bool(handed_on)
             continue
         forked = True
         for next_captures in _forked(next_site, captures, nexts, context, handed):
-            _fold_site(next_site, next_captures, context)
-            _walk(next_site, next_captures, terminal, context)
+            fold_site(next_site, next_captures, context)
+            walk(next_site, next_captures, terminal, context)
     return forked, terminal
 
 
 def _apply(
     gathered: tuple[tuple[str, int], ...] | str,
     captures: dict[str, Any],
-    context: _ChainContext,
+    context: ChainContext,
     trail: Sequence[Any] = (),
 ) -> None:
     """One path's calls folded into `captures`, in place, each in its own frame — or, where the
@@ -316,65 +316,65 @@ def _apply(
     one path whose entries hand the call different arguments, so that which one this call ran
     with is not known, leaves what the call sets unread."""
     if isinstance(gathered, str):
-        _fold(captures, dict.fromkeys(context.step_parts, _unread(gathered)))
+        fold_captures(captures, dict.fromkeys(context.step_parts, unread(gathered)))
         return
     path = Path(tuple(trail)) if trail else None
     for call in gathered:
-        site, at = _gathered_site(*call, context)
+        site, at = gathered_site(*call, context)
         if path is not None:
-            bound = _read_through(site, path, context)
+            bound = read_through(site, path, context)
             if bound is None:
                 scratch: dict[str, Any] = {}
-                _fold_site(site, scratch, at)
-                _fold(
+                fold_site(site, scratch, at)
+                fold_captures(
                     captures,
                     {
-                        field: _unread(NON_ENUMERABLE)
+                        field: unread(NON_ENUMERABLE)
                         for field in scratch
                         if not field.startswith("\x00")
                     },
                 )
                 continue
             site = bound
-        _fold_site(site, captures, at)
-        if _reaches_terminal(site, at):
-            _hold_executing_call(site, captures, at)
+        fold_site(site, captures, at)
+        if reaches_terminal(site, at):
+            hold_executing_call(site, captures, at)
 
 
 def _forked(
     use: dict[str, Any] | None,
     captures: dict[str, Any],
     siblings: Sequence[dict[str, Any]],
-    context: _ChainContext,
-    handed: Sequence[tuple[dict[str, Any], _Outcomes]] = (),
+    context: ChainContext,
+    handed: Sequence[tuple[dict[str, Any], Outcomes]] = (),
 ) -> list[dict[str, Any]]:
     """The captures a chain carries on to `use` (a fork, a consumer it is handed to, the call
     that sends the chain's request at its end (`_sends`), or None: the chain's end with no such
     call, whose use is the method's exit), one per path: rule 9 (spec 2026-11-02),
     by the value walk's own enumeration (`splits.Flow.paths`), never a copy of it.
 
-    Each call folded in place since the last fork (`_FOLDS`), and each hand-off of the value with
+    Each call folded in place since the last fork (`FOLDS`), and each hand-off of the value with
     the paths its body takes, is one event; a configuring call AFTER the use by ordinal that
     shares its `loop_group` (`siblings`), or a hand-off of the value there (`handed`), can run
     before a later run of the use, so it is one too. `Flow.paths` splits each event not on every path to the use, proves each side, makes a
     call on a configuring call's result run where that call did, collapses two or more counted
-    splits, and caps the paths the chain holds (`_WIDTH`, with a walk back's). Each path's
+    splits, and caps the paths the chain holds (`WIDTH`, with a walk back's). Each path's
     captures are rebuilt from those before the first event, folding what it gathered in order;
     a path that ended at a reason has every part its events set unknown (rule 2), its row
     `partial`. A fold that changed nothing is no split. Never a row dropped. The decisions are
     made once: each path carries on with no folds left to decide, and its choices on its trail
-    (`_TRAIL`), counted by the value walk's rule (`_unsure`)."""
-    folds = captures.get(_FOLDS, ())
+    (`TRAIL`), counted by the value walk's rule (`unsure`)."""
+    folds = captures.get(FOLDS, ())
     assert context.flow is not None
     flow = context.flow
     method = context.caller if use is None else str(use["caller"])
     used_at = None if use is None else int(use["ordinal"])
     inside = flow.inside(method, -1, used_at)
-    base = {key: value for key, value in captures.items() if key != _FOLDS}
+    base = {key: value for key, value in captures.items() if key != FOLDS}
     # A fold that changed nothing (a void call no step names, which captures nothing) is no
     # split, as an event that changes nothing on any path is none in the value walk.
     after = [*(snapshot for _, _, snapshot, _ in folds[1:]), captures]
-    events: list[tuple[int, _Outcomes, int | None]] = []
+    events: list[tuple[int, Outcomes, int | None]] = []
     # The use's window, as the value walk reads it (`Flow.inside`): a call folded in place after
     # the use by ordinal, outside its loop, runs only after it — `r = b.setUri("/b");
     # execute(b.build()); r.setUri("/c")` sends no request to `/c` (fix round 5, concern 1).
@@ -384,15 +384,15 @@ def _forked(
             outside = True
             continue
         if outcomes is None:
-            changed = _without_rule_9(snapshot) != _without_rule_9(after[index])
-            outcomes = (((), (_site_key(site),)),) if changed else (((), ()),)
+            changed = without_rule_9(snapshot) != without_rule_9(after[index])
+            outcomes = (((), (site_key(site),)),) if changed else (((), ()),)
         events.append((int(site["ordinal"]), outcomes, None if parent is None else parent[1]))
     events += [
-        (int(site["ordinal"]), (((), (_site_key(site),)),), None)
+        (int(site["ordinal"]), (((), (site_key(site),)),), None)
         for site in siblings
         if used_at is not None
         and int(site["ordinal"]) > used_at
-        and (_chain_key(site) is None or _configures(site, context))
+        and (chain_key_of(site) is None or configures(site, context))
         and inside(int(site["ordinal"]))
     ]
     # A hand-off of the value after the use in its loop is one more such call (review 3
@@ -404,7 +404,7 @@ def _forked(
     ]
     if not events and not outside:
         return [base]
-    held = captures.get(_WIDTH, 1)
+    held = captures.get(WIDTH, 1)
     # The cap counts the WHOLE path, as the value walk's does (`_windowed`): every path this
     # chain split into at an earlier fork or across a continuation, and those of a walk back to
     # its root, whatever they set — the paths multiply whether or not a split counts.
@@ -418,26 +418,26 @@ def _forked(
         and windows == (((), tuple(call for _, gathered in first for call in gathered)),)
     ):
         return [base]
-    start = {key: value for key, value in folds[0][2].items() if key != _FOLDS} if folds else base
+    start = {key: value for key, value in folds[0][2].items() if key != FOLDS} if folds else base
     variants: list[dict[str, Any]] = []
     for trail, gathered in windows:
         if isinstance(gathered, str):
             variant = dict(base)
-            _fold(variant, dict.fromkeys(_parts_of(events, context), _unread(gathered)))
-            variant[_UNPROVEN] = True
+            fold_captures(variant, dict.fromkeys(_parts_of(events, context), unread(gathered)))
+            variant[UNPROVEN] = True
         else:
             variant = dict(start)
             _apply(gathered, variant, context, trail)
-            if captures.get(_UNPROVEN):
-                variant[_UNPROVEN] = True
-        variant[_TRAIL] = (*captures.get(_TRAIL, ()), *trail)
-        variant[_WIDTH] = held * len(windows)
+            if captures.get(UNPROVEN):
+                variant[UNPROVEN] = True
+        variant[TRAIL] = (*captures.get(TRAIL, ()), *trail)
+        variant[WIDTH] = held * len(windows)
         variants.append(variant)
     return variants
 
 
 def _parts_of(
-    events: Sequence[tuple[int, _Outcomes, int | None]], context: _ChainContext
+    events: Sequence[tuple[int, Outcomes, int | None]], context: ChainContext
 ) -> set[str]:
     """Every part the events' paths could set: what each gathered call folds, and every part a
     step sets for a path that ends at a reason — what a path past the cap leaves unread."""
@@ -457,7 +457,7 @@ def _configured_for(
     site: dict[str, Any],
     consumer: dict[str, Any],
     captures: dict[str, Any],
-    context: _ChainContext,
+    context: ChainContext,
 ) -> list[dict[str, Any]]:
     """What `site`'s value carries when `consumer` takes it (ruling 4, spec 2026-10-30): a
     copy of `captures` with each call on that value made before `consumer` that configures
@@ -473,45 +473,47 @@ def _configured_for(
     visited: set[Any] = set()
 
     def fold(producer: dict[str, Any], parent: tuple[str, int] | None) -> None:
-        value = _chain_key(producer)
+        value = chain_key_of(producer)
         if value is None or value in visited:
             return
         visited.add(value)
         calls = context.by_receiver.get(value, [])
-        for call, outcomes in _in_order(calls, _handed(producer, calls, handed, context)):
+        for call, outcomes in in_order(calls, hand_offs_of(producer, calls, handed, context)):
             if call is site or call is consumer:
                 continue
             if int(call["ordinal"]) >= int(consumer["ordinal"]):
                 continue
             if outcomes is not None:
-                handed[_FOLDS] = (*handed.get(_FOLDS, ()), (call, parent, dict(handed), outcomes))
+                handed[FOLDS] = (*handed.get(FOLDS, ()), (call, parent, dict(handed), outcomes))
                 _apply(outcomes[0][1], handed, context, outcomes[0][0])
-            elif _chain_key(call) is None or _configures(call, context):
-                handed[_FOLDS] = (*handed.get(_FOLDS, ()), (call, parent, dict(handed), None))
-                _fold_site(call, handed, context)
-                fold(call, _site_key(call))
+            elif chain_key_of(call) is None or configures(call, context):
+                handed[FOLDS] = (*handed.get(FOLDS, ()), (call, parent, dict(handed), None))
+                fold_site(call, handed, context)
+                fold(call, site_key(call))
 
     fold(site, None)
     return _forked(consumer, handed, (), context)
 
 
-def _continue(consumer: dict[str, Any], captures: dict[str, Any], context: _ChainContext) -> None:
+def _continue(consumer: dict[str, Any], captures: dict[str, Any], context: ChainContext) -> None:
     """Continues the walk from `consumer` (spec 2026-09-21 §5): its own
     receiver ancestry first — `from("ch")` before `handle(sinkSpec)`, roots
     included — then the handed-on chain's captures on top (a poison the
-    prefix set stays, `_fold`'s rule), then the consumer's own step, and on
+    prefix set stays, `fold_captures`'s rule), then the consumer's own step, and on
     along its result chain, executable from here: the consumer IS the
     terminal, so a flow needs no `get()` declared to derive. The handed-on
-    chain's `_CONTINUE` does not travel — the continued chain ends where it
+    chain's `CONTINUE` does not travel — the continued chain ends where it
     ends, unless the consumer's own step hands it on again."""
-    continued = _prefix_captures(consumer, context, context.roots)
-    _fold(continued, {field: value for field, value in captures.items() if field != _CONTINUE})
-    _fold_bean_captures(continued, context)
-    _fold_site(consumer, continued, context)
-    _walk(consumer, continued, terminal=consumer, context=context)
+    continued = prefix_captures(consumer, context, context.roots)
+    fold_captures(
+        continued, {field: value for field, value in captures.items() if field != CONTINUE}
+    )
+    fold_bean_captures(continued, context)
+    fold_site(consumer, continued, context)
+    walk(consumer, continued, terminal=consumer, context=context)
 
 
-def _fold_site(site: dict[str, Any], captures: dict[str, Any], context: _ChainContext) -> None:
+def fold_site(site: dict[str, Any], captures: dict[str, Any], context: ChainContext) -> None:
     """Folds what one row the walk reached contributes into `captures`, in
     place: the captures and collected entries of the step it matches, or —
     where it matches none and its owner is one `undeclared_steps` names —
@@ -520,60 +522,60 @@ def _fold_site(site: dict[str, Any], captures: dict[str, Any], context: _ChainCo
     declared word too, so a terminal-named row on a listed owner poisons
     nothing. Every other unmatched row passes through uncaptured (D02
     §4)."""
-    step = _matching_step(site, context.steps)
+    step = matching_step(site, context.steps)
     if step is None:
-        if site["owner"] in context.undeclared_owners and not _reaches_terminal(site, context):
-            _fold(captures, dict.fromkeys(context.undeclared_poisons, _POISONED))
+        if site["owner"] in context.undeclared_owners and not reaches_terminal(site, context):
+            fold_captures(captures, dict.fromkeys(context.undeclared_poisons, POISONED))
         return
     # Last wins (D02 §4): a repeated step overwrites its own earlier
     # capture here, in visitation order, with no extra bookkeeping.
     # `site`'s own arguments are what a `when` guard (D02 §2's
     # `fluent` style) reads, so the guard is evaluated here, in
-    # `_resolve_captures`'s caller, rather than inside it.
-    folded = _step_captures(step, site)
+    # `resolve_captures`'s caller, rather than inside it.
+    folded = step_captures(step, site)
     # Spec 2026-09-21 §5 and fix round 1 (finding 3): a link's meaning depends
     # on where it sits. A handler captured AFTER a link the chain holds READS
     # the linked channel (the DSL subscribes the next endpoint to it —
-    # `_READS_LINK` keeps the link's value, readable or not, because an
+    # `READS_LINK` keeps the link's value, readable or not, because an
     # unreadable link before the handler still means the handler reads
     # SOMETHING other than the wire or the source); a link captured AFTER a
-    # handler is that handler's OUTPUT channel (`_LINK_SENDER` holds it) and
+    # handler is that handler's OUTPUT channel (`LINK_SENDER` holds it) and
     # leaves what the handler read untouched.
     if "channel_link" in folded:
         if "handler" in captures:
-            captures[_LINK_SENDER] = captures["handler"]
+            captures[LINK_SENDER] = captures["handler"]
         else:
-            captures.pop(_LINK_SENDER, None)
+            captures.pop(LINK_SENDER, None)
     elif "handler" in folded and "channel_link" in captures:
-        captures[_READS_LINK] = captures["channel_link"]
-    _fold(captures, folded, step["repeats"])
+        captures[READS_LINK] = captures["channel_link"]
+    fold_captures(captures, folded, step["repeats"])
     if step["continue_via"] is not None:
-        captures[_CONTINUE] = step["continue_via"]
+        captures[CONTINUE] = step["continue_via"]
     # F5 §6.2 (W29): a `collects` step ACCUMULATES instead, because the thing it
     # reads is repeatable — a request may carry any number of headers, and
     # last-wins would keep only the final one and silently claim it was the only
     # one. Appended to a tuple rather than a list so each branch of a fork gets
-    # its own value by copy, exactly as `dict(captures)` in `_walk` gives each
+    # its own value by copy, exactly as `dict(captures)` in `walk` gives each
     # branch its own captures.
-    collected = _step_collects(step, site)
+    collected = step_collects(step, site)
     if collected:
-        previous = captures.get(_COLLECTED) or ()
-        captures[_COLLECTED] = (*previous, *collected)
+        previous = captures.get(COLLECTED) or ()
+        captures[COLLECTED] = (*previous, *collected)
     # `OI-73`: a step whose captured argument IS a lambda takes its captures from
     # the lambda's own body. `uri(b -> b.path("/x").queryParam("q", term).build())`
     # is the idiomatic way to build a URL with query parameters, and the address
     # is the row's identity — without this the row derives with `path` NULL and a
     # real outbound call has no address at all.
-    _fold_lambda_captures(captures, context)
+    fold_lambda_captures(captures, context)
     # Spec 2026-09-21 §4: a step whose captured argument is a BEAN reference
     # takes its value from the bean — its name, or the captures of its own
     # chain — resolved here, where the step folded, so a later setter's
     # literal overrides it exactly as it overrides any earlier capture.
-    _fold_bean_captures(captures, context)
+    fold_bean_captures(captures, context)
 
 
-def _fold_bean_captures(captures: dict[str, Any], context: _ChainContext) -> None:
-    """Replaces every captured value that is a bean REFERENCE (`_resolve_captures`'
+def fold_bean_captures(captures: dict[str, Any], context: ChainContext) -> None:
+    """Replaces every captured value that is a bean REFERENCE (`resolve_captures`'
     `bean_via` marker) with what the bean answers, in place (spec 2026-09-21
     §3a, §4): on `channel_link`, the bean's NAME as a string argument — the
     channel it is registered under, which is what a `read_by` edge names too;
@@ -581,21 +583,21 @@ def _fold_bean_captures(captures: dict[str, Any], context: _ChainContext) -> Non
     field (`_bean_chain_capture` — the container hop). A reference nothing
     resolves reads as the compiler's own `unresolved` kind, with the reason,
     which every downstream reader already answers as a read failure — and NOT
-    as `_POISONED`: a bean the fold could not name is this setter's own
+    as `POISONED`: a bean the fold could not name is this setter's own
     failure, and a later `setOutputChannelName("x")` is the setter the
     framework honours, so it must be free to override it.
 
     One hop only: in the collecting context (`beans` None) a reference is not
-    followed — the field is `_POISONED` there — and a container built in a
+    followed — the field is `POISONED` there — and a container built in a
     third bean is unresolved (§4)."""
     for field, value in list(captures.items()):
-        if not isinstance(value, dict) or value.get("kind") != _BEAN_VIA:
+        if not isinstance(value, dict) or value.get("kind") != BEAN_VIA:
             continue
         if context.beans is None:
             # The second hop (§4): a statement about the chain, not a read
             # failure a later setter lifts — the container's own destination
             # lives in a third bean this walk does not reach.
-            captures[field] = _POISONED
+            captures[field] = POISONED
             continue
         if value.get("caller") != context.caller:
             # A parameter index inside a lambda body is into the LAMBDA's signature.
@@ -606,7 +608,7 @@ def _fold_bean_captures(captures: dict[str, Any], context: _ChainContext) -> Non
             captures[field] = _unresolved_bean(NOT_READABLE)
         elif isinstance(bean, Unresolved):
             captures[field] = _unresolved_bean(_BEAN_REASONS[bean.reason])
-        elif field in _CHANNEL_NAME_FIELDS:
+        elif field in CHANNEL_NAME_FIELDS:
             captures[field] = {"kind": "string", "value": bean.name}
         else:
             captures[field] = _bean_chain_capture(bean, field, context)
@@ -620,14 +622,14 @@ _BEAN_REASONS = {"none": EXTERNAL, "ambiguous": NON_ENUMERABLE, UNREAD: EXTERNAL
 
 
 def _unresolved_bean(reason: str) -> dict[str, Any]:
-    """The compiler's own `unresolved` shape (`_UNRESOLVED_ARGUMENT`), with one of
-    the value walk's reasons — a fresh mapping, so `_fold` overwrites it as it does
+    """The compiler's own `unresolved` shape (`UNRESOLVED_ARGUMENT`), with one of
+    the value walk's reasons — a fresh mapping, so `fold_captures` overwrites it as it does
     any read failure that is not a catalog poison."""
     return {"kind": "unresolved", "reason": reason}
 
 
 def _bean_reference(
-    argument: dict[str, Any] | None, context: _ChainContext
+    argument: dict[str, Any] | None, context: ChainContext
 ) -> BeanRef | Unresolved | None:
     """The bean one argument names (spec 2026-09-21 §3a), by the two shapes a
     reference takes in a factory method: the caller's own injected parameter —
@@ -638,7 +640,7 @@ def _bean_reference(
     caller-to-callee join uses). Anything else — a field, a literal, a call to
     a method that declares no bean — is None: the code is there and this fold
     does not follow it. Only ever called with a bean table in hand
-    (`_fold_bean_captures` answers the collecting context's case before
+    (`fold_bean_captures` answers the collecting context's case before
     reaching here); a context without one resolves nothing."""
     if context.beans is None or argument is None:
         return None
@@ -653,7 +655,7 @@ def _bean_reference(
     source = argument.get("source")
     if source is None:
         return None
-    producer = next((site for site in context.sites if _chain_key(site) == source), None)
+    producer = next((site for site in context.sites if chain_key_of(site) == source), None)
     if producer is None or producer.get("owner") is None or producer.get("descriptor") is None:
         return None
     bare = method_descriptor(
@@ -663,7 +665,7 @@ def _bean_reference(
     return context.beans.bean_called(full) if full is not None else None
 
 
-def _bean_chain_capture(bean: BeanRef, field: str, context: _ChainContext) -> Any:
+def _bean_chain_capture(bean: BeanRef, field: str, context: ChainContext) -> Any:
     """What a referenced bean's own chain captured under `field` (spec
     2026-09-21 §4's container hop): the bean's declaring method's sites,
     walked from each `beans:` root they hold with a fresh capture dict and a
@@ -695,15 +697,15 @@ def _bean_chain_capture(bean: BeanRef, field: str, context: _ChainContext) -> An
         collect=collected,
     )
     for site in sites:
-        root = _matching_root(site, context.bean_roots)
+        root = matching_root(site, context.bean_roots)
         if root is None:
             continue
         captures = {
-            **_prefix_captures(site, collecting),
-            **_resolve_captures(root["captures"], site),
+            **prefix_captures(site, collecting),
+            **resolve_captures(root["captures"], site),
         }
-        _fold_bean_captures(captures, collecting)
-        _walk(site, captures, terminal=None, context=collecting)
+        fold_bean_captures(captures, collecting)
+        walk(site, captures, terminal=None, context=collecting)
     values = [_literal_of(field, end, collecting) for end in collected if field in end]
     if not values:
         # No chain, or no end captured the field: the code is there, and the setters that set
@@ -714,7 +716,7 @@ def _bean_chain_capture(bean: BeanRef, field: str, context: _ChainContext) -> An
     return values[0]
 
 
-def _literal_of(field: str, end: dict[str, Any], context: _ChainContext) -> Any:
+def _literal_of(field: str, end: dict[str, Any], context: ChainContext) -> Any:
     """What one chain end of a referenced bean captured under `field`, READ IN
     THAT BEAN'S OWN METHOD (fix round 1, finding 1) and handed back as a
     literal-shaped argument carrying no value id: value ids are per method
@@ -731,8 +733,8 @@ def _literal_of(field: str, end: dict[str, Any], context: _ChainContext) -> Any:
     element, so the adapter's read degrades as `channels_of` always has), a
     catalog poison as itself, or `unresolved`."""
     value = end[field]
-    if value is _POISONED:
-        return _POISONED
+    if value is POISONED:
+        return POISONED
     argument = address_read(value, context)
     if field != "channel":
         text = string_value(argument)
@@ -745,7 +747,7 @@ def _literal_of(field: str, end: dict[str, Any], context: _ChainContext) -> Any:
     forms = end.get("channel_via") or []
     if found[0][2] != "resolved" and forms:
         # **The backward walk, in the COLLECTING context** (spec §2b, Task 9) — and the
-        # context is the whole point of this function. `_captured_at` stamped the capture
+        # context is the whole point of this function. `captured_at` stamped the capture
         # with the site it was read at, which is a site of the method that COLLECTED it, so
         # the position resolved here is that method's and never the adapter's. Resolving it
         # in the adapter's context would read a same-numbered value of an unrelated method

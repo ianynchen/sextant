@@ -8662,7 +8662,7 @@ def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
     from sextant.application.resolve.endpoints import _WIDENED_KEYS, _at
 
     # A DISTINCT absent name per occurrence. One shared name made two `fluent`
-    # steps that previously had distinct owners collide, and `_validate_steps`
+    # steps that previously had distinct owners collide, and `validate_steps`
     # refused the catalog — its overlap rule working exactly as intended, and
     # not the question this test asks.
     minted = iter(f"com.acme.no.such.Type{n}" for n in range(10_000))

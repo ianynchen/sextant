@@ -57,9 +57,9 @@ from sextant.application.resolve.shapes.call_facts import (
     supertypes_of,
 )
 from sextant.application.resolve.shapes.chain_context import ChainEnd
-from sextant.application.resolve.shapes.chain_entries import _declared_entries, _resolves_beans
-from sextant.application.resolve.shapes.chain_match import _site_key
-from sextant.application.resolve.shapes.chains import _method_symbols, chain_ends
+from sextant.application.resolve.shapes.chain_entries import declared_entries, spells_bean_via
+from sextant.application.resolve.shapes.chain_match import site_key
+from sextant.application.resolve.shapes.chains import chain_ends, method_symbols_of
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, client_base_of
 from sextant.application.resolve.shapes.expansion import model_fields
 from sextant.application.resolve.shapes.inbound_routes import (
@@ -102,14 +102,14 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     — derives its `${…}` expression where it derived `unresolved`, and so does
     each element of a varargs slot. Every shipped fluent catalog sees it; it is
     more resolution in the direction the ladder already took, never a new claim
-    (`_own_method`, `address_read`).
+    (`own_method`, `address_read`).
 
     The walk is `shapes.chains.chain_ends`, which validates and reads the chain's own
     keys; this engine checks its own words first — a root's `direction:`, the
     `url`/`channel` exclusivity, `verb_values`, `client_base` — and derives from each
     end the walk yields."""
     matches = catalog.matches
-    roots, bean_roots, steps = _declared_entries(catalog, workspace.once(dispatch_of))
+    roots, bean_roots, steps = declared_entries(catalog, workspace.once(dispatch_of))
     for root in matches.get("roots", []):
         validated_direction(root, catalog)
     validate_url_channel_exclusivity([*roots, *bean_roots], steps, catalog)
@@ -145,10 +145,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     # (spec 2026-09-21 §3c), read where the walk reads them (`chain_ends`) and
     # shared with it through `Workspace.once`.
     method_symbols: dict[str, str] = {}
-    if _resolves_beans(roots, bean_roots, steps) or any(
+    if spells_bean_via(roots, bean_roots, steps) or any(
         "handler" in entry["captures"] for entry in (*roots, *steps)
     ):
-        method_symbols = workspace.once(_method_symbols)
+        method_symbols = workspace.once(method_symbols_of)
     # A list, not a set — NFR-1, the same reason single_call's own
     # `referenced` accumulator is one.
     referenced: list[str] = []
@@ -322,7 +322,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             )
         # A mount's chain (spec §3c) is not a route: what Vert.x refuses of it is recorded,
         # and it derives a row only where it was given a handler as well.
-        mount = mounted.get(_site_key(end.terminal)) if end.terminal is not None else None
+        mount = mounted.get(site_key(end.terminal)) if end.terminal is not None else None
         if mount is not None and mounts is not None:
             # This end's own way to the mount call: a refusal is filed for the way it was read
             # on, under that way's root verb.

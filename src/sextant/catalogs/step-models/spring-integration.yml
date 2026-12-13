@@ -61,7 +61,7 @@ displayName: The Spring Integration Java DSL flow definition (every member, clas
 # `IntegrationFlowDefinition` inside a `flow -> flow.handle(...)` lambda — and
 # never the declaring `BaseIntegrationFlowDefinition`. All three are declared so
 # a flow compiled against any of them matches, and so an owned step folds
-# BACKWARD into a sink's continuation (`_prefix_captures`' owner gate).
+# BACKWARD into a sink's continuation (`prefix_captures`' owner gate).
 #
 # `handle` and `channel` are keyed BY DESCRIPTOR (spec §5; CP-27 rows 3, 3b):
 # the handler sits at slot 0 in `handle(GenericHandler)` and at slot 1 in

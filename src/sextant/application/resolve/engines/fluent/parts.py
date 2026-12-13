@@ -78,7 +78,7 @@ PATH_TAIL = "\x00path_tail"
 UNPUBLISHED_PARTS = frozenset(
     {
         # The ladder a `url` capture is read through where its argument is a call
-        # (`chain_capture_rules._VIA_KEYS`): an instruction for reading the `url` part, which
+        # (`chain_capture_rules.VIA_KEYS`): an instruction for reading the `url` part, which
         # the same entry captures, never a value of its own.
         "url_via",
         # The same ladder for the `channel` part.

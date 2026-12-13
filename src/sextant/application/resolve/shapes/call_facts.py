@@ -279,7 +279,7 @@ def sites_of(argument: Mapping[str, Any], reads: CallFacts) -> list[dict[str, An
     A value id means something only inside the method that numbered it (D00 §5), and a
     capture lifted out of a lambda body arrives in a chain whose own sites are the
     ENCLOSING method's: searched there, the id names a different call and fabricates its
-    owner. `_own_method` stamps `caller` on every lifted argument, and it keys
+    owner. `own_method` stamps `caller` on every lifted argument, and it keys
     `sites_by_caller` the same way (the full symbol). An argument carrying no `caller`
     was never lifted — `single_call` reads the site's own arguments in the site's own
     facts — so those facts' own sites are its method's."""
@@ -322,7 +322,7 @@ def declared_parameters_of(workspace: Workspace) -> dict[str, tuple[dict[str, An
 
 def _field_sources(declared: Any, catalog: Catalog) -> FieldSources:
     """Refuses a malformed `field_sources` block at run start, the
-    `validate_methods`/`_validate_steps` discipline (`ports/catalogs.py`: an
+    `validate_methods`/`validate_steps` discipline (`ports/catalogs.py`: an
     unchecked value does not stay in the file) — a block naming no annotation,
     or naming one as something other than a dotted type, would make the whole
     ladder a silent no-op, which is indistinguishable from the gate above."""

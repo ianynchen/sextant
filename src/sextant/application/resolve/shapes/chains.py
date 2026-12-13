@@ -58,35 +58,35 @@ from sextant.application.resolve.shapes.call_facts import (
     field_facts,
     supertypes_of,
 )
-from sextant.application.resolve.shapes.chain_capture_rules import _VIA_KEYS, _validate_captures
+from sextant.application.resolve.shapes.chain_capture_rules import VIA_KEYS, validate_captures
 from sextant.application.resolve.shapes.chain_captures import (
-    _prefix_captures,
-    _root_captures,
+    prefix_captures,
+    root_captures,
 )
-from sextant.application.resolve.shapes.chain_context import ChainEnd, _ChainContext
+from sextant.application.resolve.shapes.chain_context import ChainContext, ChainEnd
 from sextant.application.resolve.shapes.chain_entries import (
-    _declared_entries,
-    _resolves_beans,
-    _terminal_index,
-    _undeclared_steps,
-    _validate_poisons,
-    _validate_steps,
+    declared_entries,
+    spells_bean_via,
+    terminal_index,
+    undeclared_steps,
+    validate_poisons,
+    validate_steps,
 )
 from sextant.application.resolve.shapes.chain_forks import (
-    _counts,
+    counts,
 )
 from sextant.application.resolve.shapes.chain_joins import (
-    _joined_through_values,
-    _reaches_terminal,
+    joined_through_values,
+    reaches_terminal,
 )
 from sextant.application.resolve.shapes.chain_match import (
-    _matching_root,
-    _matching_step,
-    _site_key,
+    matching_root,
+    matching_step,
+    site_key,
 )
-from sextant.application.resolve.shapes.chain_walk import _fold_bean_captures, _fold_site, _walk
+from sextant.application.resolve.shapes.chain_walk import fold_bean_captures, fold_site, walk
 from sextant.application.resolve.shapes.chain_words import (
-    _CONTINUE,
+    CONTINUE,
 )
 from sextant.application.resolve.shapes.rooting import (
     router_object_of,
@@ -134,14 +134,14 @@ def chain_ends(
     on its own path (`ChainEnd.consumers`; Quartz's `scheduleJob` pairings): it takes ONE end
     per path of a chain, never one per send (`_sends`)."""
     matches = catalog.matches
-    roots, bean_roots, steps = _declared_entries(catalog, workspace.once(dispatch_of))
-    _validate_steps(steps, catalog)
-    _validate_captures(roots, catalog, allow_when=False)
-    _validate_captures(bean_roots, catalog, allow_when=False)
-    _validate_captures(steps, catalog, allow_when=True)
-    undeclared_owners, undeclared_poisons = _undeclared_steps(matches, catalog)
-    _validate_poisons([*roots, *bean_roots], steps, undeclared_poisons, catalog)
-    terminal_names, via_argument_names, receiver_terminals = _terminal_index(
+    roots, bean_roots, steps = declared_entries(catalog, workspace.once(dispatch_of))
+    validate_steps(steps, catalog)
+    validate_captures(roots, catalog, allow_when=False)
+    validate_captures(bean_roots, catalog, allow_when=False)
+    validate_captures(steps, catalog, allow_when=True)
+    undeclared_owners, undeclared_poisons = undeclared_steps(matches, catalog)
+    validate_poisons([*roots, *bean_roots], steps, undeclared_poisons, catalog)
+    terminal_names, via_argument_names, receiver_terminals = terminal_index(
         matches.get("terminal", []), catalog
     )
     # `arguments` arrives decoded from the workspace (`_DECODED_COLUMNS`), as
@@ -169,9 +169,9 @@ def chain_ends(
     # call's own owner+name+descriptor, which `method_descriptor` spells bare),
     # so a catalog spelling any `bean_via` reads it too.
     method_symbols: dict[str, str] = {}
-    resolves_beans = _resolves_beans(roots, bean_roots, steps)
+    resolves_beans = spells_bean_via(roots, bean_roots, steps)
     if resolves_beans or any("handler" in entry["captures"] for entry in (*roots, *steps)):
-        method_symbols = workspace.once(_method_symbols)
+        method_symbols = workspace.once(method_symbols_of)
     # Spec 2026-09-21 §3a: the declared beans of the module, read only where a
     # catalog spells a `bean_via` — `bean_table` refuses a catalog naming no
     # model, by file, at load rather than at the first chain that reaches the
@@ -196,7 +196,7 @@ def chain_ends(
     # `referenced` accumulator is one.
     referenced: list[str] = []
     # The walk's index, SHARED across every catalog in this resolve
-    # (`index_build.cached_value_index`). `_ChainContext` is frozen and rebuilt per caller, so
+    # (`index_build.cached_value_index`). `ChainContext` is frozen and rebuilt per caller, so
     # a lazily-built index would either mutate a frozen dataclass or pay the fold once per
     # METHOD rather than once per module — hence built here, once, at the top.
     #
@@ -221,7 +221,7 @@ def chain_ends(
     counting = (
         None
         if published is None
-        else lambda method, ordinal: _counts(
+        else lambda method, ordinal: counts(
             walk_index.sites.get((method, ordinal)),
             published,
             steps,
@@ -231,7 +231,7 @@ def chain_ends(
     )
     # Rules 1 and 2 in the forward walk (review 3 re-review 2, C-2), read by the value walk's
     # own code. Inside a body the chain's value is handed to, a call configures it as it does in
-    # the chain's own method: it is void, or it returns the object it was called on (`_walk`).
+    # the chain's own method: it is void, or it returns the object it was called on (`walk`).
     # Built only where a hand-off is met (`values.HandOffs`).
     hand_offs = HandOffs(
         walk_index,
@@ -239,12 +239,12 @@ def chain_ends(
         counting,
     )
     step_parts = frozenset(
-        field for step in steps for field in step["captures"] if field not in _VIA_KEYS
+        field for step in steps for field in step["captures"] if field not in VIA_KEYS
     )
     # The execute-join's cross-method half, indexed once per catalog run (GUIDELINES §8.7):
     # one producer walk per argument of each declared executing call, never one per terminal
     # the chain walk reaches. Empty for a catalog declaring no `{owner, method}` join.
-    joined, identified, handed_toward = _joined_through_values(
+    joined, identified, handed_toward = joined_through_values(
         workspace, walk_index, via_argument_names, steps
     )
     # The steps that join through an argument (`receiver_arg`), by name — empty for every
@@ -258,9 +258,9 @@ def chain_ends(
     # Where every walk records each chain end, for this loop to yield caller by caller.
     ends: list[ChainEnd] = []
     reached: set[tuple[str, int]] = set()
-    contexts: dict[str, _ChainContext] = {}
+    contexts: dict[str, ChainContext] = {}
 
-    def context_of(caller: str) -> _ChainContext:
+    def context_of(caller: str) -> ChainContext:
         """One caller's context, built once, for a chain walked back across methods: it folds
         each of its calls in the context of the method it is in. Kept only for the callers a
         walk back reaches: keeping every caller's held tens of thousands alive on a large
@@ -270,7 +270,7 @@ def chain_ends(
             contexts[caller] = built_context(caller)
         return contexts[caller]
 
-    def built_context(caller: str) -> _ChainContext:
+    def built_context(caller: str) -> ChainContext:
         """One caller's context, as its own walk reads it."""
         sites = by_caller[caller]
         # Chain reconstruction is within-method only (D00 §5): `by_receiver`
@@ -290,7 +290,7 @@ def chain_ends(
             sites_by_caller=by_caller,
             parameters_by_caller=caller_parameters,
         )
-        return _ChainContext(
+        return ChainContext(
             workspace=workspace,
             values=walk_index,
             flow=flow,
@@ -352,12 +352,12 @@ def chain_ends(
         # Built at the first root or rootless terminal the caller has: most callers have
         # neither, and building one per caller per catalog was the walk's largest fixed cost
         # (spec 2026-10-30, "As built").
-        context: _ChainContext | None = None
+        context: ChainContext | None = None
         # Sites are already ordinal-ordered (the `call_sites` query), so a
         # fork — several rows sharing one receiver — is walked in ordinal
         # order too (NFR-1), via `by_receiver`'s own insertion order below.
         for site in sites:
-            root = _matching_root(site, roots)
+            root = matching_root(site, roots)
             if root is None:
                 continue
             if context is None:
@@ -366,22 +366,22 @@ def chain_ends(
             # A root's own captures fold ON TOP of whatever the chain already
             # carried before reaching it — the root is later in the chain, so
             # last-wins holds exactly as it does forward of here.
-            captures = {**_prefix_captures(site, rooted), **_root_captures(root, site, rooted)}
+            captures = {**prefix_captures(site, rooted), **root_captures(root, site, rooted)}
             if root["continue_via"] is not None:
-                captures[_CONTINUE] = root["continue_via"]
-            _fold_bean_captures(captures, rooted)
-            _walk(site, captures, terminal=None, context=rooted)
+                captures[CONTINUE] = root["continue_via"]
+            fold_bean_captures(captures, rooted)
+            walk(site, captures, terminal=None, context=rooted)
             yield from ends
             ends.clear()
         # Ruling 5 (spec 2026-10-30): a terminal no root walk reached has its root in another
         # method — a builder started in a helper and finished here. After the root walks, so
         # a terminal they reached is never walked twice.
         for site in sites if walks_back else ():
-            if str(site["name"]) not in ends_a_chain or _site_key(site) in reached:
+            if str(site["name"]) not in ends_a_chain or site_key(site) in reached:
                 continue
             if context is None:
                 context = contexts.get(caller) or built_context(caller)
-            if not _reaches_terminal(site, context):
+            if not reaches_terminal(site, context):
                 continue
             if rootless is None:
                 rootless = _rootless_walk(catalog, walk_index, roots, steps)
@@ -394,7 +394,7 @@ def chain_ends(
             ends.clear()
 
 
-def _method_symbols(workspace: Workspace) -> dict[str, str]:
+def method_symbols_of(workspace: Workspace) -> dict[str, str]:
     """The module's method symbols by bare descriptor, first wins — the
     `Workspace.once` builder, so the walk and its consumer share one fold."""
     method_symbols: dict[str, str] = {}
@@ -428,7 +428,7 @@ def _rootless_walk(
     the module's own calls because the value walk matches a call on its exact owner and name,
     and most steps name no owner. A call whose body is in the module is never one: the walk
     crosses its return to the library call inside, as the execute-join's walk does
-    (`_joined_through_values`). `configuring` is `configuring_calls`' set, so the two walks
+    (`joined_through_values`). `configuring` is `configuring_calls`' set, so the two walks
     agree on which calls configure a chain (ruling 4).
 
     Empty where the module calls no root of the catalog: a chain the walk back finds must
@@ -448,7 +448,7 @@ def _rootless_walk(
     types: set[str] = set()
     for site in index.sites.values():
         name = str(site["name"])
-        if name in root_names and _matching_root(dict(site), roots) is not None:
+        if name in root_names and matching_root(dict(site), roots) is not None:
             rooted = True
             # A constructor root builds its owner (its descriptor hands back nothing); any
             # other root builds what it hands back (item 2 re-review, N1).
@@ -466,7 +466,7 @@ def _rootless_walk(
         if any(owner in owners for owners in step_owners.get(name, ()) if owners is not None):
             types.add(owner)
         declared.add((owner, name))
-        if _site_key(site) in index.reached:
+        if site_key(site) in index.reached:
             in_module.add((owner, name))
     if not rooted:
         return _RootlessWalk(frozenset(), frozenset())
@@ -479,8 +479,8 @@ def _rootless_walk(
 
 def _walk_back(
     terminal: dict[str, Any],
-    context: _ChainContext,
-    context_of: Callable[[str], _ChainContext],
+    context: ChainContext,
+    context_of: Callable[[str], ChainContext],
     rootless: _RootlessWalk,
 ) -> None:
     """A terminal no root walk reached, followed BACK to its root across methods (ruling 5,
@@ -551,8 +551,8 @@ def _walk_back(
             if terminal["owner"] is None:
                 continue
             captures: dict[str, Any] = {}
-            _fold_site(terminal, captures, context)
-            _walk(
+            fold_site(terminal, captures, context)
+            walk(
                 terminal,
                 captures,
                 terminal=None,
@@ -562,21 +562,21 @@ def _walk_back(
         if not producer.chain:
             continue
         chain = [_site_at(caller, ordinal, context_of) for caller, ordinal in producer.chain]
-        root = _matching_root(chain[0], context.roots)
+        root = matching_root(chain[0], context.roots)
         if root is None:
             continue
         rooted = replace(context_of(str(chain[0]["caller"])), root=chain[0])
         captures = {
-            **_prefix_captures(chain[0], rooted),
-            **_root_captures(root, chain[0], rooted),
+            **prefix_captures(chain[0], rooted),
+            **root_captures(root, chain[0], rooted),
         }
         if root["continue_via"] is not None:
-            captures[_CONTINUE] = root["continue_via"]
-        _fold_bean_captures(captures, rooted)
+            captures[CONTINUE] = root["continue_via"]
+        fold_bean_captures(captures, rooted)
         for site in chain[1:]:
-            _fold_site(site, captures, context_of(str(site["caller"])))
-        _fold_site(terminal, captures, context)
-        _walk(
+            fold_site(site, captures, context_of(str(site["caller"])))
+        fold_site(terminal, captures, context)
+        walk(
             terminal,
             captures,
             terminal=None,
@@ -591,7 +591,7 @@ _UNREAD_WALKS = (NON_ENUMERABLE, ESCAPES, CYCLE, EXTERNAL)
 
 
 def _site_at(
-    caller: str, ordinal: int, context_of: Callable[[str], _ChainContext]
+    caller: str, ordinal: int, context_of: Callable[[str], ChainContext]
 ) -> dict[str, Any]:
     """The call site `(caller, ordinal)`, as its caller's own walk reads it."""
     return next(site for site in context_of(caller).sites if int(site["ordinal"]) == ordinal)
@@ -604,11 +604,11 @@ def configuring_calls(
     `catalog` declares `returns_receiver: true`, in the site's own spelling — the exact
     overload the step matched, never every overload of its name: the set the value walk's chain
     reader takes as `configuring` (ruling 4, spec 2026-10-30, the backward half). Matched
-    as the forward walk matches a step (`_matching_step`), so the two walks agree on which
+    as the forward walk matches a step (`matching_step`), so the two walks agree on which
     calls configure a chain."""
-    _, _, steps = _declared_entries(catalog)
+    _, _, steps = declared_entries(catalog)
     flagged = [step for step in steps if step["returns_receiver"]]
-    terminals = _terminal_index(catalog.matches.get("terminal", []), catalog)[2]
+    terminals = terminal_index(catalog.matches.get("terminal", []), catalog)[2]
     if not flagged and not terminals:
         return frozenset()
     methods = {str(entry["method"]) for entry in (*flagged, *terminals)}
@@ -617,8 +617,8 @@ def configuring_calls(
         for site in sites
         if str(site["name"]) in methods
         and (
-            _matching_step(dict(site), flagged) is not None
-            or _matching_step(dict(site), terminals) is not None
+            matching_step(dict(site), flagged) is not None
+            or matching_step(dict(site), terminals) is not None
         )
     )
 
@@ -626,7 +626,7 @@ def configuring_calls(
 def _void_calls(index: ValueIndex) -> frozenset[tuple[str, str, str]]:
     """Every call of the module that returns nothing (D00 §5: `result` null), as `(owner, name,
     descriptor)`: inside a body the chain's value is handed to, such a call on it configures it,
-    as a void call in the chain's own method does (`_walk`). A construction is not one: it makes
+    as a void call in the chain's own method does (`walk`). A construction is not one: it makes
     its value."""
     return frozenset(
         (str(site["owner"]), str(site["name"]), str(site.get("descriptor")))
@@ -645,11 +645,11 @@ def _receiver_of(site: dict[str, Any], extension_steps: dict[str, list[dict[str,
     no `source` joins nothing, as a null `receiver` does.
 
     The FORWARD walk's join: a step is reached from the chain it extends. The backward
-    prefix walk (`_prefix_captures`) still reads each producer's own `receiver`, so it
+    prefix walk (`prefix_captures`) still reads each producer's own `receiver`, so it
     stops at an extension call, as it stops at any static call."""
     candidates = extension_steps.get(str(site["name"]))
     if candidates:
-        step = _matching_step(site, candidates)
+        step = matching_step(site, candidates)
         if step is not None:
             argument = arg_at(site["arguments"], step["receiver_arg"])
             return None if argument is None else argument.get("source")

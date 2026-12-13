@@ -25,8 +25,8 @@ from sextant.application.resolve.shapes.call_urls import (
     url_of,
     with_authority,
 )
-from sextant.application.resolve.shapes.chain_captures import _captured_at
-from sextant.application.resolve.shapes.chain_words import _EXECUTED_BY, _UNRESOLVED_ARGUMENT
+from sextant.application.resolve.shapes.chain_captures import captured_at
+from sextant.application.resolve.shapes.chain_words import EXECUTED_BY, UNRESOLVED_ARGUMENT
 from sextant.application.resolve.shapes.client_base import against_client_base
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.shapes.client_options import client_defaults, options_parts
@@ -344,7 +344,7 @@ def with_request_options(
             if part not in each.parts or field in captures:
                 continue
             text = each.parts[part]
-            filled[field] = _UNRESOLVED_ARGUMENT if text is None else _part_argument(text)
+            filled[field] = UNRESOLVED_ARGUMENT if text is None else _part_argument(text)
             if field == "url":
                 # The object names an address whether or not it was read here: an unread one is
                 # a row the address reader marks, never a request dropped.
@@ -417,7 +417,7 @@ def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, An
     """The client the chain's request is issued on (spec 2026-10-26 §3c): the executing
     call's `client_base.client_arg` argument, stamped with where it was read — Ktor's
     `HttpStatement(builder, client)`. None for a catalog not declaring `client_base`, and
-    for a chain the walk held no executing call for (`chain_joins._hold_executing_call`: it
+    for a chain the walk held no executing call for (`chain_joins.hold_executing_call`: it
     reached its terminal through no argument join, or through one with two executing
     calls, whose clients would be two)."""
     if context.client_base is None:
@@ -428,11 +428,11 @@ def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, An
         if root is None:
             return None
         return {"captured_at": (root["caller"], root["ordinal"], RECEIVER)}
-    executing = captures.get(_EXECUTED_BY)
+    executing = captures.get(EXECUTED_BY)
     if executing is None:
         return None
     slot = int(context.client_base["client_arg"])
-    return _captured_at(arg_at(executing["arguments"], slot), executing, slot)
+    return captured_at(arg_at(executing["arguments"], slot), executing, slot)
 
 
 def _address_of(composed: str) -> tuple[str | None, str | None, str]:
@@ -477,7 +477,7 @@ def composed_field_of(
     own rule rather than this one widened."""
     parts = [string_value(address_read(captures.get(half), context)) for half in halves]
     if any(part is None for part in parts):
-        return _UNRESOLVED_ARGUMENT
+        return UNRESOLVED_ARGUMENT
     if parts[0] == "":
         parts = parts[1:]
     return {"kind": "string", "value": join.join(str(part) for part in parts)}

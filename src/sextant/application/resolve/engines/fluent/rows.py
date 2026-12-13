@@ -33,11 +33,11 @@ from sextant.application.resolve.registration_conditions import Existence
 from sextant.application.resolve.shapes.arguments import string_value
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_words import (
-    _DIRECTION,
-    _LINK_SENDER,
-    _READS_LINK,
+    DIRECTION,
     HANDLER_THROUGH,
+    LINK_SENDER,
     NARROWED_BY,
+    READS_LINK,
 )
 from sextant.application.resolve.shapes.inbound_routes import file_not_read
 from sextant.application.resolve.shapes.mount_places import Prefix
@@ -67,7 +67,7 @@ def derive_captured(
     # Spec 2026-09-21 §4: the root's own direction where it declared one,
     # the catalog's otherwise — read once, because every column and key
     # below that names a direction names this one.
-    direction = captures.get(_DIRECTION, context.catalog.direction)
+    direction = captures.get(DIRECTION, context.catalog.direction)
     # A handler that is a class below the catalog's `supertype` (`HANDLER_THROUGH`): one row per
     # method of the class's dispatch table.
     view = (
@@ -132,14 +132,14 @@ def derive_captured(
     # stated boundary). A source whose name could not be read consumes an
     # unknown channel: its wire still derives (no edge to write), its handler
     # reads nothing nameable. A handler folded AFTER a link the chain holds
-    # (`from("a").channel("b").handle(h)`, `_READS_LINK`) reads the LINKED
+    # (`from("a").channel("b").handle(h)`, `READS_LINK`) reads the LINKED
     # channel, M4's rule under `channel_source` too: the framework subscribes
     # `h` to `b`, and `a → b` is the bridge the boundary states — so the edge
     # is `read_by(b, h)` and nothing is written for the source. A link before
     # the handler that could not be read (`channel(<spec>)`, residual fix)
     # is the same bridge to a channel nobody can name: nothing is written,
     # and never `read_by(a, h)` in its place. A link AFTER the handler
-    # (`_LINK_SENDER`) is that handler's output, `sends_to`, the wire
+    # (`LINK_SENDER`) is that handler's output, `sends_to`, the wire
     # branch's own edge written here too.
     # Spec §3b: the chain's handlers run in order until one does not pass the request on; that
     # one names the row. None where every one passes on: middleware, no row.
@@ -151,8 +151,8 @@ def derive_captured(
         else answering_of(captures.get("handler"), context)
     )
     last_handler = answering.symbol if answering is not None else None
-    reads_link = _READS_LINK in captures
-    read = string_value(captures[_READS_LINK]) if reads_link else None
+    reads_link = READS_LINK in captures
+    read = string_value(captures[READS_LINK]) if reads_link else None
     sourced = "channel_source" in captures
     source = string_value(captures.get("channel_source")) if sourced else None
     if sourced:
@@ -166,8 +166,8 @@ def derive_captured(
                     edge(_READ_BY, read, last_handler, context, "inbound", protocol=None)
                 )
             sender = (
-                answering_symbol(captures[_LINK_SENDER], context)
-                if _LINK_SENDER in captures
+                answering_symbol(captures[LINK_SENDER], context)
+                if LINK_SENDER in captures
                 else None
             )
             sent = string_value(captures.get("channel_link"))
@@ -412,7 +412,7 @@ def _write_edges(
     # same edge a handler's own annotation writes; the join pass then
     # mints the row naming the feeder and that reader, beside any other
     # reader of the channel. The channel is the one the handler FOLLOWED
-    # (`_READS_LINK`), not the chain's last link, which a `.channel("y")`
+    # (`READS_LINK`), not the chain's last link, which a `.channel("y")`
     # after the handler overwrote (`OI-115`'s shape). Only a handler the
     # chain could name and a link it could read: an unread handler is no
     # reader, and an unreadable link is a channel nobody can name.

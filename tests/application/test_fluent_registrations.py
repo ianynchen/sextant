@@ -1821,7 +1821,7 @@ _FLOW_MATCHES = {
     ],
     # The flow definition's steps declare their owner, as the real ones do (spec §5:
     # every member of one definition type) — which is also what lets them fold BACKWARD
-    # into a continuation's prefix (`_prefix_captures`' owner gate).
+    # into a continuation's prefix (`prefix_captures`' owner gate).
     "steps": [
         {"method": "handle", "owner": FLOW_DEF_TYPE, "captures": {"handler": "arg0"}},
         {"method": "route", "owner": FLOW_DEF_TYPE, "poisons": ["handler"]},

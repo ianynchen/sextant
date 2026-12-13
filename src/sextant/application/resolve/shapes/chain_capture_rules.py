@@ -8,28 +8,26 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.arguments import valid_via_arity
 from sextant.application.resolve.shapes.chain_words import (
-    _ARG_REFERENCE,
-    _ARGUMENT_FIELDS,
-    _BEAN_VIA,
-    _CHANNEL_NAME_FIELDS,
-    _HANDLER_NONE,
-    _VERB_CASES,
-    _WHEN_KEYS,
+    ARG_REFERENCE,
+    ARGUMENT_FIELDS,
+    BEAN_VIA,
+    CHANNEL_NAME_FIELDS,
     CLASS_PATH,
+    HANDLER_NONE,
     HANDLER_THROUGH,
     NARROWED_BY,
-    _capture_reference,
-    _is_verb_list,
-    _valid_bean_via,
-    _valid_verb_list,
+    VERB_CASES,
+    WHEN_KEYS,
+    capture_reference,
+    is_verb_list,
+    valid_bean_via,
+    valid_verb_list,
 )
 from sextant.application.resolve.shapes.class_paths import class_label_rules
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
 
 
-def _validate_captures(
-    entries: list[dict[str, Any]], catalog: Catalog, *, allow_when: bool
-) -> None:
+def validate_captures(entries: list[dict[str, Any]], catalog: Catalog, *, allow_when: bool) -> None:
     """Refuses a catalog whose `url`/`body`/`response`/`channel`/`host`/`port` capture does
     not name a call-site position (`ports/catalogs.py`'s own discipline
     again: an unchecked value does not stay in the file).
@@ -62,43 +60,43 @@ def _validate_captures(
         for field, value in entry["captures"].items():
             # N8's list form: a reference beside `absent` and `case`, each checked, because a
             # misspelt one would load and read every row as GET.
-            if field == "http_method" and _is_verb_list(value) and not _valid_verb_list(value):
+            if field == "http_method" and is_verb_list(value) and not valid_verb_list(value):
                 raise CatalogError(
                     f"loading catalog {catalog.source}: `{entry['method']}` captures "
                     f"`http_method: {value!r}` — a verb list reads `{{keyword: name}}` or "
                     f"`{{arg: N, keyword: name}}` beside `absent: <verb>` and `case: "
-                    f"{'|'.join(_VERB_CASES)}` (D02 §2's `fluent` style)"
+                    f"{'|'.join(VERB_CASES)}` (D02 §2's `fluent` style)"
                 )
             # `{bean_via: argN}` is a position too (spec 2026-09-21 §4): the
             # argument at it is read as a bean reference rather than as the
             # value itself — the container hop, `channel: {bean_via: arg0}`.
-            if field in _ARGUMENT_FIELDS and not (
-                _capture_reference(value) is not None or _valid_bean_via(value)
+            if field in ARGUMENT_FIELDS and not (
+                capture_reference(value) is not None or valid_bean_via(value)
             ):
                 raise CatalogError(
                     f"loading catalog {catalog.source}: `{entry['method']}` captures "
                     f"`{field}: {value}`, which is not a call-site position — an argument "
                     f"capture reads `argN`, `{{keyword: name}}`, `{{arg: N, keyword: name}}` "
-                    f"or `{{{_BEAN_VIA}: argN}}` (D02 §4's fluent style)"
+                    f"or `{{{BEAN_VIA}: argN}}` (D02 §4's fluent style)"
                 )
             # Spec 2026-09-21 §4: the two consumer captures, each `argN` or its
             # one literal spelling — anything else is a typo that would
             # silently capture nothing, the same reason the check above exists.
             if field == "handler" and not (
-                _capture_reference(value) is not None or value == _HANDLER_NONE
+                capture_reference(value) is not None or value == HANDLER_NONE
             ):
                 raise CatalogError(
                     f"loading catalog {catalog.source}: `{entry['method']}` captures "
                     f"`handler: {value}` — a handler reads `argN` or is the literal "
-                    f"`{_HANDLER_NONE}` (spec 2026-09-21 §5's `discard`)"
+                    f"`{HANDLER_NONE}` (spec 2026-09-21 §5's `discard`)"
                 )
-            if field in _CHANNEL_NAME_FIELDS and not (
-                _ARG_REFERENCE.match(str(value)) or _valid_bean_via(value)
+            if field in CHANNEL_NAME_FIELDS and not (
+                ARG_REFERENCE.match(str(value)) or valid_bean_via(value)
             ):
                 raise CatalogError(
                     f"loading catalog {catalog.source}: `{entry['method']}` captures "
                     f"`{field}: {value!r}` — a channel name reads `argN` or "
-                    f"`{{{_BEAN_VIA}: argN}}` (spec 2026-09-21 §4, §5)"
+                    f"`{{{BEAN_VIA}: argN}}` (spec 2026-09-21 §4, §5)"
                 )
         when = entry.get("when")
         if when is None:
@@ -122,13 +120,13 @@ def _valid_when(when: Any) -> bool:
     str}` — no missing key, no extra key, no wrong-typed value."""
     return (
         isinstance(when, dict)
-        and set(when) == _WHEN_KEYS
+        and set(when) == WHEN_KEYS
         and isinstance(when.get("arg"), int)
         and isinstance(when.get("equals"), str)
     )
 
 
-def _validated_compose(
+def validated_compose(
     root: dict[str, Any], catalog: Catalog
 ) -> tuple[str, tuple[str, ...], str] | None:
     """A root's `compose:` as `(field, halves, join)` (spec 2026-09-21 §4):
@@ -156,7 +154,7 @@ def _validated_compose(
     return str(fields[0]), tuple(str(half) for half in halves), str(compose["join"])
 
 
-def _validated_method_annotation(
+def validated_method_annotation(
     root: dict[str, Any], catalog: Catalog
 ) -> tuple[str, str, str] | None:
     """A root's `method_annotation:` as `(annotation descriptor, arg, into)`
@@ -183,27 +181,27 @@ def _validated_method_annotation(
 # The two linked-call ladders an entry may declare, each keyed to the capture
 # it reads for: `channel_via` resolves `channel` (Task 12), `url_via` resolves
 # `url` (A2 Task 8) — one grammar, `{owner, method, arg}`, two positions.
-_VIA_KEYS = {"channel_via": "channel", "url_via": "url"}
+VIA_KEYS = {"channel_via": "channel", "url_via": "url"}
 
 
-def _merged_captures(entry: dict[str, Any]) -> dict[str, Any]:
+def merged_captures(entry: dict[str, Any]) -> dict[str, Any]:
     """An entry's own `captures` plus its `channel_via`/`url_via` ladder,
-    when declared — folded into the SAME dict `_resolve_captures`/
-    `_step_captures` already fold forward chain-wide, so a root's own
+    when declared — folded into the SAME dict `resolve_captures`/
+    `step_captures` already fold forward chain-wide, so a root's own
     `channel_via` forms travel alongside its `channel` capture through
     every later step exactly like `http_method`/`response_is` already do
     (neither is an `argN` position, so both take the same literal
-    pass-through branch in `_resolve_captures`). Only ever called on an
-    entry `_validate_channel_via_entries` already checked, at `run` start —
+    pass-through branch in `resolve_captures`). Only ever called on an
+    entry `validate_channel_via_entries` already checked, at `run` start —
     `_channel_via_forms`'s own `_catalog_symbol` conversion is safe here."""
     captures = dict(entry.get("captures", {}))
-    for key in _VIA_KEYS:
+    for key in VIA_KEYS:
         if key in entry:
             captures[key] = _channel_via_forms(entry, key)
     return captures
 
 
-def _with_narrowing(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
+def with_narrowing(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
     """`captures` of a root that captures a handler, with the catalog's `annotations` under
     `NARROWED_BY` (design 2026-11-23 §4b): a decorator on the handler states the methods it
     serves, as an annotation on a handler does (`spring-mvc.yml`). Each entry is `{fqn,
@@ -236,7 +234,7 @@ def _with_narrowing(captures: dict[str, Any], catalog: Catalog, where: str) -> d
                 read is not None
                 and not (
                     isinstance(read, Mapping)
-                    and (_capture_reference(dict(read)) is not None or _valid_verb_list(read))
+                    and (capture_reference(dict(read)) is not None or valid_verb_list(read))
                 )
             )
         ):
@@ -262,7 +260,7 @@ def class_field(template: str) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
-def _with_class_path(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
+def with_class_path(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
     """`captures` of a root whose `url` capture reads a class (`{arg, keyword, class_path,
     case}`): the reference stays the `url` capture, and the template and the case go under
     `CLASS_PATH`. The template holds `{name}`, the class's name, or `{field:<name>}`, the value
@@ -310,7 +308,7 @@ class HandlerClass:
     absent: str | None = None
 
 
-def _with_handler_through(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
+def with_handler_through(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
     """`captures` of a root that captures a handler, with the catalog's `supertype` under
     `HANDLER_THROUGH`: a handler value that is a class below it is read by the catalog's
     `dispatch` table. A handler capture `{arg, keyword, absent: <class>}` names the class
@@ -335,7 +333,7 @@ def _with_handler_through(captures: dict[str, Any], catalog: Catalog, where: str
     }
 
 
-def _validate_channel_via_entries(entries: list[dict[str, Any]], catalog: Catalog) -> None:
+def validate_channel_via_entries(entries: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a broken `channel_via` or `url_via` ladder before any call
     site is matched, on the RAW (pre-`_catalog_symbol`) `roots`/`steps`
     entries — the same two-phase discipline `single_call.catalog_words.validate_methods`
@@ -343,10 +341,10 @@ def _validate_channel_via_entries(entries: list[dict[str, Any]], catalog: Catalo
     symbol conversion only ever runs on an entry this already passed).
     A ladder without the capture it reads for (`channel_via` without
     `channel`, `url_via` without `url`) is missing the position it
-    describes — the same `single_call` rule, `_merged_captures` never
+    describes — the same `single_call` rule, `merged_captures` never
     reaches it because this raises first."""
     for entry in entries:
-        for key, field in _VIA_KEYS.items():
+        for key, field in VIA_KEYS.items():
             # `url_via` reads ONE position: a URL is one string, where a topic
             # list is several — so `all_strings` is `channel_via`'s alone.
             arg_forms = 'int|"all_strings"' if key == "channel_via" else "int"
@@ -400,7 +398,7 @@ def _channel_via_entries(entry: dict[str, Any], key: str = "channel_via") -> lis
 def _channel_via_forms(entry: dict[str, Any], key: str = "channel_via") -> list[dict[str, Any]]:
     """`channel_via` (or `url_via` — `key`) entries, each declared `owner`
     converted to the SCIP symbol form once — only ever called on an entry
-    `_validate_channel_via_entries` already passed, at `run` start."""
+    `validate_channel_via_entries` already passed, at `run` start."""
     return [
         {
             "owner": _catalog_symbol(form["owner"]),

@@ -5,15 +5,15 @@ from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.shapes.chain_context import _ChainContext
-from sextant.application.resolve.shapes.chain_entries import _JoinFilter
+from sextant.application.resolve.shapes.chain_context import ChainContext
+from sextant.application.resolve.shapes.chain_entries import JoinFilter
 from sextant.application.resolve.shapes.chain_match import (
-    _chain_key,
-    _matching_root,
-    _matching_step,
-    _site_key,
+    chain_key_of,
+    matching_root,
+    matching_step,
+    site_key,
 )
-from sextant.application.resolve.shapes.chain_words import _CONTINUE, _EXECUTED_BY
+from sextant.application.resolve.shapes.chain_words import CONTINUE, EXECUTED_BY
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import (
     CYCLE,
@@ -25,29 +25,29 @@ from sextant.application.resolve.values import (
 )
 
 
-def _declared_use(site: dict[str, Any], captures: dict[str, Any], context: _ChainContext) -> bool:
+def declared_use(site: dict[str, Any], captures: dict[str, Any], context: ChainContext) -> bool:
     """Whether a call the chain's value is handed to is one the catalog itself reads — a root, a
     step, a terminal, or a consumer one of its joins declares — so the walk reads it by the
     catalog's words, never as a hand-off."""
-    if _matching_step(site, context.steps) is not None:
+    if matching_step(site, context.steps) is not None:
         return True
-    if _matching_root(site, context.roots) is not None:
+    if matching_root(site, context.roots) is not None:
         return True
     name = str(site["name"])
     if name in context.terminal_names or name in context.via_argument_names:
         return True
     filters = [join for join in context.via_argument_names.values() if join is not None]
-    declared = captures.get(_CONTINUE)
-    if isinstance(declared, _JoinFilter):
+    declared = captures.get(CONTINUE)
+    if isinstance(declared, JoinFilter):
         filters.append(declared)
     return any(_joins(site, join) for join in filters)
 
 
-def _hold_executing_call(
-    site: dict[str, Any], captures: dict[str, Any], context: _ChainContext
+def hold_executing_call(
+    site: dict[str, Any], captures: dict[str, Any], context: ChainContext
 ) -> None:
     """The call that executes `site`'s built value, held in `captures` under
-    `_EXECUTED_BY` for the chain's consumer — Ktor's `HttpStatement(builder, client)`,
+    `EXECUTED_BY` for the chain's consumer — Ktor's `HttpStatement(builder, client)`,
     whose `client` argument `fluent` reads (`_client_of`). Only where exactly one call
     executes the value: a request handed to two would have two clients, and which one a
     row means is not known. That holds across methods too — a helper's request sent from
@@ -59,11 +59,11 @@ def _hold_executing_call(
     executing = _executing_calls(site, context)
     if len(executing) != 1:
         return
-    captures[_EXECUTED_BY] = executing[0]
+    captures[EXECUTED_BY] = executing[0]
 
 
-def _continuations(
-    site: dict[str, Any], captures: dict[str, Any], context: _ChainContext
+def continuations(
+    site: dict[str, Any], captures: dict[str, Any], context: ChainContext
 ) -> list[dict[str, Any]]:
     """The consumers that continue the chain from `site` (spec 2026-09-21 §5):
     every row in this caller taking `site`'s own chain key as an argument
@@ -72,9 +72,9 @@ def _continuations(
     the one a `terminal` entry of `site`'s own name declared (`build`'s
     `terminal_via_argument … continue: true`). Empty for every chain of
     every catalog that spells neither."""
-    filters: list[_JoinFilter] = []
-    declared = captures.get(_CONTINUE)
-    if isinstance(declared, _JoinFilter):
+    filters: list[JoinFilter] = []
+    declared = captures.get(CONTINUE)
+    if isinstance(declared, JoinFilter):
         filters.append(declared)
     terminal = context.via_argument_names.get(str(site["name"]))
     if terminal is not None and terminal.continues:
@@ -87,7 +87,7 @@ def _continuations(
     return found
 
 
-def _reaches_terminal(site: dict[str, Any], context: _ChainContext) -> bool:
+def reaches_terminal(site: dict[str, Any], context: ChainContext) -> bool:
     """Whether `site` makes its chain executable: a plain terminal by name, or
     a `terminal_via_argument` one whose built value some executing call
     actually consumes — in this caller, or across returns and parameters
@@ -98,7 +98,7 @@ def _reaches_terminal(site: dict[str, Any], context: _ChainContext) -> bool:
     )
 
 
-def _has_execute_join(site: dict[str, Any], context: _ChainContext) -> bool:
+def _has_execute_join(site: dict[str, Any], context: ChainContext) -> bool:
     """Whether some executing call consumes `site`'s built value (`_executing_calls`).
 
     Within the method, that is a row carrying an argument whose
@@ -116,13 +116,13 @@ def _has_execute_join(site: dict[str, Any], context: _ChainContext) -> bool:
     request is `new HttpPost("…")` handed straight over with no `build()`
     between — the Apache constructor form, a `<init>` root that is itself the
     terminal (A2 Task 8 fix round 1; reading `result` here made every such
-    chain derive nothing). `_walk` and `linked_constructor` already key a
+    chain derive nothing). `walk` and `linked_constructor` already key a
     constructor the same way."""
     return bool(_executing_calls(site, context))
 
 
-def _end_consumers(
-    terminal: dict[str, Any] | None, context: _ChainContext
+def end_consumers(
+    terminal: dict[str, Any] | None, context: ChainContext
 ) -> tuple[dict[str, Any], ...]:
     """`ChainEnd.consumers`: the executing calls of the terminal a chain reached, or none
     where it reached none or reached it by name alone (a plain terminal executes itself)."""
@@ -131,7 +131,7 @@ def _end_consumers(
     return tuple(_executing_calls(terminal, context))
 
 
-def _executing_calls(site: dict[str, Any], context: _ChainContext) -> list[dict[str, Any]]:
+def _executing_calls(site: dict[str, Any], context: ChainContext) -> list[dict[str, Any]]:
     """Every call that executes `site`'s built value (Quartz spec 2026-10-28 §3c): the
     same-method consumers `_consumers` finds through an argument's own `source`, then those
     the value walk pairs with `site` across returns and parameters (`context.joined`) — a
@@ -140,19 +140,19 @@ def _executing_calls(site: dict[str, Any], context: _ChainContext) -> list[dict[
 
     Where neither finds one, those the value walk pairs only by identity (`context.identified`,
     spec 2026-11-02 rules 4 and 8): the value is executed, though what was done to it before is
-    not read — the row is kept, `_executed_unread` capping it at `partial`."""
+    not read — the row is kept, `executed_unread` capping it at `partial`."""
     found = _consumers(site, context.sites, context.via_argument_names[str(site["name"])])
-    seen = {_site_key(consumer) for consumer in found}
-    for consumer in context.joined.get(_site_key(site), ()):
-        if _site_key(consumer) not in seen:
-            seen.add(_site_key(consumer))
+    seen = {site_key(consumer) for consumer in found}
+    for consumer in context.joined.get(site_key(site), ()):
+        if site_key(consumer) not in seen:
+            seen.add(site_key(consumer))
             found.append(consumer)
     if not found:
-        found = list(context.identified.get(_site_key(site), ()))
+        found = list(context.identified.get(site_key(site), ()))
     return found
 
 
-def _executed_unread(terminal: dict[str, Any], context: _ChainContext) -> bool:
+def executed_unread(terminal: dict[str, Any], context: ChainContext) -> bool:
     """Whether `terminal` is executed only by calls the value walk paired with it by identity,
     its window not read (`_executing_calls`): what was done to the built value before it was
     executed is not known, so the row is no surer than `partial` (rule 2)."""
@@ -161,14 +161,14 @@ def _executed_unread(terminal: dict[str, Any], context: _ChainContext) -> bool:
     here = _consumers(terminal, context.sites, context.via_argument_names[str(terminal["name"])])
     if here and _handed_before_use(terminal, here, context):
         return True
-    key = _site_key(terminal)
+    key = site_key(terminal)
     if key not in context.identified:
         return False
     return not here and not context.joined.get(key)
 
 
 def _handed_before_use(
-    terminal: dict[str, Any], consumers: Sequence[dict[str, Any]], context: _ChainContext
+    terminal: dict[str, Any], consumers: Sequence[dict[str, Any]], context: ChainContext
 ) -> bool:
     """Whether the value `terminal` built is handed on, between the terminal and EVERY consumer
     in its own method, in a way the walk cannot read as nothing (item 2 review, C3; rule 2): a
@@ -176,11 +176,11 @@ def _handed_before_use(
     it. Read per consumer (re-review, minor): a hand-off after the first execute leaves that
     execute's request as built, and the one row of one identity keeps the most exact reading
     (`fluent.context.Kept`), so only a hand-off before the first consumer makes the row `partial`.
-    A call the catalog itself reads (`_declared_use`: a step, a consumer) is read by its words,
+    A call the catalog itself reads (`declared_use`: a step, a consumer) is read by its words,
     not here."""
     if context.hand_offs is None:
         return False
-    value = _chain_key(terminal) if str(terminal["name"]) == "<init>" else terminal.get("result")
+    value = chain_key_of(terminal) if str(terminal["name"]) == "<init>" else terminal.get("result")
     if value is None:
         return False
     first = min(int(consumer["ordinal"]) for consumer in consumers)
@@ -189,17 +189,17 @@ def _handed_before_use(
         str(terminal["caller"]), int(str(value)), int(terminal["ordinal"])
     ):
         site = by_ordinal.get(ordinal)
-        if ordinal >= first or site is None or _declared_use(site, {}, context):
+        if ordinal >= first or site is None or declared_use(site, {}, context):
             continue
         if any(isinstance(gathered, str) or gathered for _, gathered in outcomes):
             return True
     return False
 
 
-def _joined_through_values(
+def joined_through_values(
     workspace: Workspace,
     values: ValueIndex,
-    via_argument_names: dict[str, _JoinFilter | None],
+    via_argument_names: dict[str, JoinFilter | None],
     steps: list[dict[str, Any]],
 ) -> tuple[
     dict[tuple[str, int], tuple[dict[str, Any], ...]],
@@ -243,7 +243,7 @@ def _joined_through_values(
     hand-off changes, so the pair is read by the object reader (`which_object`) and returned in
     the second map. It is read only where nothing else executes the terminal
     (`_executing_calls`): what was done to the request is not known, so the row is no surer
-    than `partial` (`_executed_unread`). Before, the request derived no row at all.
+    than `partial` (`executed_unread`). Before, the request derived no row at all.
 
     **The third map names the hand-off toward a send in another method**: for each pair whose
     executing call is not in the terminal's method, the calls in the terminal's method that
@@ -274,7 +274,7 @@ def _joined_through_values(
             terminals.add((str(site["owner"]), name))
             # One call to it whose body was read puts the method in the module, at every
             # site that calls it.
-            if _site_key(site) in values.reached:
+            if site_key(site) in values.reached:
                 in_module.add((str(site["owner"]), name))
         if any(_joins(site, join_filter) for join_filter in declared.values()):
             executing.append(site)
@@ -286,7 +286,7 @@ def _joined_through_values(
     # own method, before its reference, so only those are read (`_read_in`).
     read_by_method: dict[str, set[tuple[str, int]]] = {}
     for key, site in values.sites.items():
-        if _matching_step(dict(site), steps) is not None:
+        if matching_step(dict(site), steps) is not None:
             read_by_method.setdefault(key[0], set()).add(key)
     for consumer in executing:
         for slot in range(len(consumer["arguments"] or [])):
@@ -311,7 +311,7 @@ def _joined_through_values(
                 if not _joins(consumer, declared[producer.identity[1]]):
                     continue
                 pairs = into.setdefault((producer.caller, producer.ordinal), [])
-                if all(_site_key(paired) != _site_key(consumer) for paired in pairs):
+                if all(site_key(paired) != site_key(consumer) for paired in pairs):
                     pairs.append(dict(consumer))
             # Where a consumer in another method is reached from the producer's method: the
             # calls there that hand the value on toward it (`Path.calls_out_of`), or None for a
@@ -329,7 +329,7 @@ def _joined_through_values(
                 if producer.caller == consumer["caller"]:
                     continue
                 toward = handed.setdefault(
-                    ((producer.caller, producer.ordinal), _site_key(consumer)), []
+                    ((producer.caller, producer.ordinal), site_key(consumer)), []
                 )
                 for at in path.calls_out_of(producer.caller) or (None,):
                     if at not in toward:
@@ -372,19 +372,19 @@ def _read_in(
     ) and not any(found.reason in (ESCAPES, CYCLE) for found in again)
 
 
-def _joins(site: Mapping[str, Any], join_filter: _JoinFilter) -> bool:
+def _joins(site: Mapping[str, Any], join_filter: JoinFilter) -> bool:
     """Whether `site` is a call the join filter declares as executing."""
     return site["owner"] in join_filter.owners and site["name"] in join_filter.methods
 
 
 def _consumers(
-    site: dict[str, Any], sites: list[dict[str, Any]], join_filter: _JoinFilter | None
+    site: dict[str, Any], sites: list[dict[str, Any]], join_filter: JoinFilter | None
 ) -> list[dict[str, Any]]:
     """The rows `_has_execute_join` asks after, themselves: every row in
     this caller carrying `site`'s chain key as an argument `source`, narrowed
     to the filter's owner+method where one is declared — in ordinal order,
     which is the walk's (NFR-1)."""
-    result = _chain_key(site)
+    result = chain_key_of(site)
     if result is None:
         return []
     found: list[dict[str, Any]] = []

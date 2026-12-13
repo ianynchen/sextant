@@ -9,7 +9,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.beans import BeanTable
 from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts
-from sextant.application.resolve.shapes.chain_entries import _JoinFilter
+from sextant.application.resolve.shapes.chain_entries import JoinFilter
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import Counting, Flow, HandOffs, Path
 
@@ -22,7 +22,7 @@ class ChainEnd:
     caller: str  # the method symbol the chain is in
     root: Mapping[str, Any]  # the root call site
     terminal: Mapping[str, Any] | None  # the terminal site reached, if any
-    captures: Mapping[str, Any]  # folded, as fluent's `_fold` leaves them
+    captures: Mapping[str, Any]  # folded, as fluent's `fold_captures` leaves them
     # Every call that executes the terminal's built value (`_executing_calls`), in this method
     # or across returns and parameters — empty for a terminal no execute-join declares. Several
     # consumers are still ONE value: every end of the chain lists them all.
@@ -42,7 +42,7 @@ class ChainEnd:
 
 
 @dataclass(frozen=True)
-class _ChainContext:
+class ChainContext:
     """Everything one caller's walk shares across every root and every step
     reached from it — grouped so the recursive walker's own signature stays
     just the two things that change per row: the row itself and the captures
@@ -53,21 +53,21 @@ class _ChainContext:
     by_receiver: dict[Any, list[dict[str, Any]]]
     steps: list[dict[str, Any]]
     terminal_names: set[str]
-    via_argument_names: dict[str, _JoinFilter | None]
+    via_argument_names: dict[str, JoinFilter | None]
     # Ruling 4 (spec 2026-10-30): the terminals written `{method, returns_receiver: true}`,
-    # which return the object they were called on and so configure it (`_configures`).
+    # which return the object they were called on and so configure it (`configures`).
     receiver_terminals: list[dict[str, Any]]
     # The executing calls the value walk pairs with a terminal site, by that site's
-    # `(caller, ordinal)` (`_joined_through_values`) — the module's, not this caller's.
+    # `(caller, ordinal)` (`joined_through_values`) — the module's, not this caller's.
     joined: Mapping[tuple[str, int], tuple[dict[str, Any], ...]]
     # The executing calls the value walk pairs with a terminal site only by identity, its window
-    # not read (`escapes`, `cycle`; `_joined_through_values`): read only where nothing else
+    # not read (`escapes`, `cycle`; `joined_through_values`): read only where nothing else
     # executes the terminal (`_executing_calls`), and then its rows are no surer than `partial`.
     identified: Mapping[tuple[str, int], tuple[dict[str, Any], ...]]
     # For a terminal site and an executing call in another method the value walk pairs with it,
     # by both `(caller, ordinal)`s: the ordinals of the calls in the terminal's method that hand
     # the value on toward that executing call, None for a way out by a return
-    # (`_joined_through_values`). Read by `_sends`.
+    # (`joined_through_values`). Read by `_sends`.
     handed_toward: Mapping[tuple[tuple[str, int], tuple[str, int]], tuple[int | None, ...]]
     catalog: Catalog
     facts: CallFacts
@@ -95,7 +95,7 @@ class _ChainContext:
     beans: BeanTable | None
     # §4's `beans:` — the roots a referenced bean's chain may start from.
     bean_roots: list[dict[str, Any]]
-    # The catalog's roots, for the continuation's prefix (`_prefix_captures`):
+    # The catalog's roots, for the continuation's prefix (`prefix_captures`):
     # the flow's own source is a root the sink chain arrives at backward.
     roots: list[dict[str, Any]]
     # Every declared method's parameters (`declared_parameters_of`), so a
@@ -142,7 +142,7 @@ class _ChainContext:
     # every part a step of the catalog can set, which a hand-off into code we do not have
     # leaves unknown.
     hand_offs: HandOffs | None = None
-    context_of: Callable[[str], "_ChainContext"] | None = None
+    context_of: Callable[[str], "ChainContext"] | None = None
     step_parts: frozenset[str] = frozenset()
     # `chain_ends`' `pairs_every_send`: one end per path of a chain, never one per send.
     pairs_every_send: bool = False

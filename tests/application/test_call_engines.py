@@ -25,7 +25,7 @@ from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
 from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_of_answer
-from sextant.application.resolve.shapes.chain_captures import _resolve_captures
+from sextant.application.resolve.shapes.chain_captures import resolve_captures
 from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer
@@ -4697,7 +4697,7 @@ def test_a_lambda_parameter_used_as_a_body_is_typed_by_the_lambdas_signature(tmp
 
 @pytest.mark.pins("chains.a-LIFTED-argument-carries-its-own-method")
 def test_every_captured_argument_carries_its_own_method():
-    """Every argument `_resolve_captures` builds, nested elements and candidates included,
+    """Every argument `resolve_captures` builds, nested elements and candidates included,
     names the method of the site it was read at - the stamp the readers look sources and
     parameters up by."""
     site = {
@@ -4724,7 +4724,7 @@ def test_every_captured_argument_carries_its_own_method():
         "response": "arg3",
         "channel": "arg4",
     }
-    captured = _resolve_captures(declared, site)
+    captured = resolve_captures(declared, site)
 
     def stamped(argument: dict) -> list:
         nested = [*argument.get("elements", []), *argument.get("candidates", [])]
@@ -5353,7 +5353,7 @@ def test_every_shipped_catalog_still_loads_and_derives(tmp_path: Path):
     """The other half of the check above: the refusal must be a rule the
     shipped files already keep, not a rule that breaks them. Every catalog
     Sextant ships is run against a workspace with no facts at all, so what is
-    being proved is loading and validation — including `_validate_steps` and
+    being proved is loading and validation — including `validate_steps` and
     the capture check — rather than any derivation. Every capability any
     catalog declares is granted, because a catalog gated out never reaches
     its engine and so would never be validated at all.
@@ -6559,7 +6559,7 @@ def test_a_later_guarded_write_supersedes_an_earlier_poison(tmp_path: Path):
 
 _TOPIC_NAME = "com/acme/msg/TopicName#"
 # Final review (minor): the poison covers a step's ARGUMENT captures only.
-# `_merged_captures` folds a `channel_via` ladder into the SAME dict the
+# `merged_captures` folds a `channel_via` ladder into the SAME dict the
 # argument reads live in, so poisoning every declared field replaced the
 # list of `{owner, method, arg}` forms with `{"kind": "unresolved"}` — and
 # `linked_channels`, iterating that mapping, raised `TypeError: string
@@ -6666,7 +6666,7 @@ def test_an_unreadable_guard_poisons_the_argument_reads_and_leaves_the_literals_
 def test_a_malformed_when_guard_is_refused_at_run_start(tmp_path: Path, when: object):
     """A `when` guard must be `{arg: int, equals: str}` exactly — anything
     else is refused before any call site is matched, the same
-    `_validate_captures`/`validate_methods` discipline every other
+    `validate_captures`/`validate_methods` discipline every other
     catalog-shape check in this file keeps: an unchecked value does not
     stay in the file."""
     matches = {
@@ -7547,7 +7547,7 @@ def test_a_module_calling_a_root_owner_but_no_root_stops_at_the_first_terminal(
 # `<init>`) and its terminal through `terminal_via_argument`, deliberately
 # mirroring `aws-sqs-sdk.yml`'s real
 # `SendMessageRequest.builder()...queueUrl(...)...build()` chain — proving
-# the static-root chain-key (`_chain_key`: a non-`<init>` root's own
+# the static-root chain-key (`chain_key_of`: a non-`<init>` root's own
 # `result`, not its `receiver`) already carries a verbless walk end to end.
 
 ENVELOPE = "com/acme/messaging/Envelope#"
@@ -9451,7 +9451,7 @@ def test_a_builder_a_helper_hands_to_code_we_do_not_have_before_sending_keeps_it
 def test_a_built_request_handed_to_code_we_do_not_have_before_it_is_sent_keeps_its_row(
     tmp_path: Path,
 ):
-    """Item 2's B list, `chain_joins._joined_through_values` (rules 4 and 8): `makeOnce()` returns
+    """Item 2's B list, `chain_joins.joined_through_values` (rules 4 and 8): `makeOnce()` returns
     `get("http://svc/b").build()`, and `joinEscaping()` does `req = makeOnce();
     List.of(req); http.execute(req, h)`. Which `build()` made the request is
     identity, which no hand-off changes (rule 8), so the join pairs them; what the JDK call did

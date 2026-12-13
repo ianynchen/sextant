@@ -7,7 +7,7 @@ from sextant.application.resolve.value_index import object_of
 from sextant.domain.symbols import parameter_types
 
 
-def _matching_root(site: dict[str, Any], roots: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+def matching_root(site: dict[str, Any], roots: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
     """The first declared root `site` is a call to: its owner, its name, and — where
     the root declares a `descriptor` — its parameter types (`_same_overload`)."""
     return next(
@@ -37,14 +37,14 @@ def _same_overload(entry: dict[str, Any], site: dict[str, Any]) -> bool:
     return recorded is not None and parameter_types(declared) == parameter_types(str(recorded))
 
 
-def _matching_step(site: dict[str, Any], steps: list[dict[str, Any]]) -> dict[str, Any] | None:
+def matching_step(site: dict[str, Any], steps: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The one declared step matching `site` — the whole entry, `captures`
     and its optional `when` guard together, since evaluating the guard
     (D02 §2's `fluent` style) needs `site`'s own arguments, read by
-    `_step_captures` in `_walk` where they are at hand — or None where
+    `step_captures` in `walk` where they are at hand — or None where
     nothing does:
     "unmatched steps pass through uncaptured" (D02 §4). An owner-less step
-    matches any owner; `_validate_steps` already refused any catalog where
+    matches any owner; `validate_steps` already refused any catalog where
     more than one entry could match the same row, so at most one candidate
     here ever applies."""
     name = str(site["name"])
@@ -60,12 +60,12 @@ def _matching_step(site: dict[str, Any], steps: list[dict[str, Any]]) -> dict[st
     )
 
 
-def _site_key(site: Mapping[str, Any]) -> tuple[str, int]:
+def site_key(site: Mapping[str, Any]) -> tuple[str, int]:
     """A call site's identity everywhere in D01: its caller and ordinal."""
     return (str(site["caller"]), int(str(site["ordinal"])))
 
 
-def _chain_key(site: dict[str, Any]) -> Any:
+def chain_key_of(site: dict[str, Any]) -> Any:
     """The value id a following row's `receiver` must match to extend this
     row's own chain (checkpoint ruling CP-3): a constructor's `result` is
     void by construction, so its own `receiver` — the constructed value's id

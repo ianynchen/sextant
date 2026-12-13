@@ -8,38 +8,38 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, string_value
-from sextant.application.resolve.shapes.chain_context import _ChainContext
+from sextant.application.resolve.shapes.chain_context import ChainContext
 from sextant.application.resolve.shapes.chain_match import (
-    _chain_key,
-    _matching_root,
-    _matching_step,
+    chain_key_of,
+    matching_root,
+    matching_step,
 )
 from sextant.application.resolve.shapes.chain_words import (
-    _ARG_REFERENCE,
-    _BEAN_VIA,
-    _COLLECTED,
-    _COMPOSE,
-    _DIRECTION,
-    _POISONED,
-    _REFERENCE_KEYS,
-    _UNRESOLVED_ARGUMENT,
+    ARG_REFERENCE,
+    BEAN_VIA,
+    COLLECTED,
+    COMPOSE,
+    DIRECTION,
+    POISONED,
+    REFERENCE_KEYS,
+    UNRESOLVED_ARGUMENT,
     VERBS_TO_READ,
-    _arg_index,
-    _capture_reference,
-    _is_verb_list,
-    _reads_an_argument,
-    _valid_bean_via,
+    arg_index,
+    capture_reference,
+    is_verb_list,
+    reads_an_argument,
     respell_verb,
+    valid_bean_via,
 )
 from sextant.application.resolve.value_index import UNPACKED_SLOT, argument_slot
 from sextant.domain.symbols import bare_descriptor
 
 
-def _prefix_captures(
-    root_site: dict[str, Any], context: _ChainContext, roots: Sequence[dict[str, Any]] = ()
+def prefix_captures(
+    root_site: dict[str, Any], context: ChainContext, roots: Sequence[dict[str, Any]] = ()
 ) -> dict[str, Any]:
     """The captures the chain already carried BEFORE its root — the same
-    `result → receiver` link `_walk` follows forward, followed backward from
+    `result → receiver` link `walk` follows forward, followed backward from
     the root instead (Task 6 checkpoint: "a pre-root backward walk is
     well-defined", and 2F design §4's `base` capture is why one is needed at
     all: `WebClient.builder().baseUrl(…).build().get()` puts the base address
@@ -95,7 +95,7 @@ def _prefix_captures(
             (
                 site
                 for site in context.sites
-                if site is not current and _chain_key(site) == receiver
+                if site is not current and chain_key_of(site) == receiver
             ),
             None,
         )
@@ -111,16 +111,16 @@ def _prefix_captures(
     # makes last-wins mean the same thing on both sides of the root.
     for receiver, reader, producer in reversed(links):
         if producer is not None:
-            root = _matching_root(producer, roots)
+            root = matching_root(producer, roots)
             if root is not None:
-                captures.update(_root_captures(root, producer, context))
+                captures.update(root_captures(root, producer, context))
             else:
-                step = _matching_step(producer, owned)
+                step = matching_step(producer, owned)
                 if step is not None:
-                    _accumulate(captures, _step_captures(step, producer), step["repeats"])
+                    _accumulate(captures, step_captures(step, producer), step["repeats"])
         if configuring:
             for step, site in _configured_before(receiver, reader, configuring, context):
-                _accumulate(captures, _step_captures(step, site), step["repeats"])
+                _accumulate(captures, step_captures(step, site), step["repeats"])
     return captures
 
 
@@ -128,55 +128,57 @@ def _configured_before(
     value: Any,
     reader: dict[str, Any],
     configuring: list[dict[str, Any]],
-    context: _ChainContext,
+    context: ChainContext,
 ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     """The calls on `value` before `reader` reads it that match a `returns_receiver` step
     in `configuring`, in ordinal order, each followed by the flagged calls made on its own
     result (which is `value` again) before `reader` — the backward half of `_fold_or_fork`'s
-    in-place fold, for `_prefix_captures`."""
+    in-place fold, for `prefix_captures`."""
     found: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for site in context.by_receiver.get(value, []):
         if site is reader or int(site["ordinal"]) >= int(reader["ordinal"]):
             continue
-        step = _matching_step(site, configuring)
+        step = matching_step(site, configuring)
         if step is None:
             continue
         found.append((step, site))
-        same_object = _chain_key(site)
+        same_object = chain_key_of(site)
         if same_object is not None:
             found.extend(_configured_before(same_object, reader, configuring, context))
     return found
 
 
-def _root_captures(
-    root: dict[str, Any], site: dict[str, Any], context: _ChainContext
+def root_captures(
+    root: dict[str, Any], site: dict[str, Any], context: ChainContext
 ) -> dict[str, Any]:
     """What one root contributes at its site: its captures (spec 2026-09-21
     §4's `method_annotation` among them) and its direction and composition
     under their reserved keys. Seeded by the root walk, and folded backward
-    where the continuation's prefix reaches a root (`_prefix_captures`) —
-    less `_CONTINUE`, which the root walk adds itself: it is the walk's own
+    where the continuation's prefix reaches a root (`prefix_captures`) —
+    less `CONTINUE`, which the root walk adds itself: it is the walk's own
     instruction, not a capture, and a root reached backward is not handing
     its value on."""
     captures = {
-        **_resolve_captures(root["captures"], site),
+        **resolve_captures(root["captures"], site),
         **_method_annotation_capture(root, context),
     }
     if root["direction"] is not None:
-        captures[_DIRECTION] = root["direction"]
+        captures[DIRECTION] = root["direction"]
     if root["compose"] is not None:
-        captures[_COMPOSE] = root["compose"]
+        captures[COMPOSE] = root["compose"]
     return captures
 
 
-def _fold(captures: dict[str, Any], folded: dict[str, Any], repeats: Sequence[str] = ()) -> None:
+def fold_captures(
+    captures: dict[str, Any], folded: dict[str, Any], repeats: Sequence[str] = ()
+) -> None:
     """Last wins (D02 §4), except for a field a catalog poison already holds:
-    `_POISONED` stays to the chain's end, so the `handle` after a `divert`
+    `POISONED` stays to the chain's end, so the `handle` after a `divert`
     never becomes the row's handler (spec 2026-09-21 §5, §0b A5). A guard's
-    own `_UNRESOLVED_ARGUMENT` is not a poison and is overwritten as it always
+    own `UNRESOLVED_ARGUMENT` is not a poison and is overwritten as it always
     was. A field the step `repeats` is added to instead (`_appended`)."""
     for field, value in folded.items():
-        if captures.get(field) is _POISONED:
+        if captures.get(field) is POISONED:
             continue
         captures[field] = _appended(captures.get(field), value) if field in repeats else value
 
@@ -190,17 +192,17 @@ def _accumulate(captures: dict[str, Any], folded: dict[str, Any], repeats: Seque
 
 def _appended(earlier: Any, value: Any) -> Any:
     """What a repeating field holds after one more call (spec 2026-10-30 §3g item 1): a
-    tuple, oldest first, so each branch of a fork keeps its own by copy, as `_COLLECTED`
+    tuple, oldest first, so each branch of a fork keeps its own by copy, as `COLLECTED`
     does. A catalog poison is the value itself, not an entry to add to, so it replaces the
-    tuple and stays (`_fold`)."""
-    if value is _POISONED:
+    tuple and stays (`fold_captures`)."""
+    if value is POISONED:
         return value
     if earlier is None:
         return (value,)
     return (*earlier, value) if isinstance(earlier, tuple) else (earlier, value)
 
 
-def _method_annotation_capture(root: dict[str, Any], context: _ChainContext) -> dict[str, Any]:
+def _method_annotation_capture(root: dict[str, Any], context: ChainContext) -> dict[str, Any]:
     """The capture a root's `method_annotation` reads off the constructing
     method (spec 2026-09-21 §4): `{into: <string argument>}` where the method
     carries the annotation with that attribute as a string literal —
@@ -216,9 +218,9 @@ def _method_annotation_capture(root: dict[str, Any], context: _ChainContext) -> 
     return {}
 
 
-def _step_captures(step: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
+def step_captures(step: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
     """The captures one matched step contributes for `site` — plain
-    `_resolve_captures` where the step declares no `when`, and D02 §2's
+    `resolve_captures` where the step declares no `when`, and D02 §2's
     `fluent` style's three-way guard answer otherwise, read off `site`'s own
     arguments:
 
@@ -230,15 +232,15 @@ def _step_captures(step: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]
       overwrites whatever an earlier step already folded in;
     - anything else (no argument at that position, the wrong kind, or the
       compiler's own `unresolved`) poisons every ARGUMENT capture this step
-      declares to `_UNRESOLVED_ARGUMENT` — it might have been the guarded
+      declares to `UNRESOLVED_ARGUMENT` — it might have been the guarded
       key, and an unreadable key must never let a chain preserve an
       earlier confident answer.
 
-    Only the `_ARGUMENT_FIELDS` are poisoned (final review, minor): every
+    Only the `ARGUMENT_FIELDS` are poisoned (final review, minor): every
     other declared field is a literal the catalog already knows, not a
     position read off the call site, and none of their readers has an
     `unresolved` form to fall through to. `channel_via` is the case that
-    proved it — `_merged_captures` folds a step's own ladder in under that
+    proved it — `merged_captures` folds a step's own ladder in under that
     same key, so poisoning it replaced a list of `{owner, method, arg}`
     forms with a one-key mapping, and `linked_channels` iterating that
     mapping raised `TypeError: string indices must be integers` the moment
@@ -254,26 +256,26 @@ def _step_captures(step: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]
     step on whatever its captures did, and a step that both poisons and
     captures one field has the capture win, as an unguarded step's own
     last-wins would."""
-    poisoned = dict.fromkeys(step.get("poisons") or (), _POISONED)
+    poisoned = dict.fromkeys(step.get("poisons") or (), POISONED)
     when = step.get("when")
     if when is None:
-        return {**poisoned, **_resolve_captures(step["captures"], site)}
+        return {**poisoned, **resolve_captures(step["captures"], site)}
     guard = arg_at(site["arguments"], when["arg"])
     if guard is not None and guard.get("kind") == "string" and isinstance(guard.get("value"), str):
         if guard["value"] == when["equals"]:
-            return {**poisoned, **_resolve_captures(step["captures"], site)}
+            return {**poisoned, **resolve_captures(step["captures"], site)}
         return poisoned
     return {
         **poisoned,
         **{
-            field: _UNRESOLVED_ARGUMENT
+            field: UNRESOLVED_ARGUMENT
             for field, value in step["captures"].items()
-            if _reads_an_argument(field, value)
+            if reads_an_argument(field, value)
         },
     }
 
 
-def _fold_lambda_captures(captures: dict[str, Any], context: "_ChainContext") -> None:
+def fold_lambda_captures(captures: dict[str, Any], context: "ChainContext") -> None:
     """Replaces any captured value that is a LAMBDA with what that lambda's own body
     captured, in place (`OI-73`).
 
@@ -294,7 +296,7 @@ def _fold_lambda_captures(captures: dict[str, Any], context: "_ChainContext") ->
     OWN chain over its OWN sites; only the captures come back, and the two chains are never
     spliced. One hop only: a lambda reached from inside a lambda is not followed, because
     each hop is a place the argument could belong to something else and the discipline that
-    bounds `_prefix_captures` bounds this too.
+    bounds `prefix_captures` bounds this too.
 
     **Never a `handler`.** The fold reads a lambda that BUILDS the call's value; a handler
     lambda is the code the registration hands control to, so it is kept as the lambda it is.
@@ -316,17 +318,17 @@ def _fold_lambda_captures(captures: dict[str, Any], context: "_ChainContext") ->
         if field in folded:
             captures[field] = folded[field]
         if collected:
-            captures[_COLLECTED] = (*(captures.get(_COLLECTED) or ()), *collected)
+            captures[COLLECTED] = (*(captures.get(COLLECTED) or ()), *collected)
 
 
 def _captures_of_body(
-    symbol: str, context: "_ChainContext"
+    symbol: str, context: "ChainContext"
 ) -> tuple[dict[str, Any], tuple[dict[str, Any], ...]]:
     """Everything the chain inside one lambda body captured and collected.
 
     Its sites are found by the lambda's own symbol — the fact stream records them under it
     as `caller`, exactly as it records any other method's — and linked by the same
-    `result → receiver` key `_walk` follows. The head is the site no other site in the body
+    `result → receiver` key `walk` follows. The head is the site no other site in the body
     feeds, so a body holding two independent chains folds both rather than guessing which
     one the caller meant; where they disagree on one field, last-wins holds as it does
     everywhere else.
@@ -338,7 +340,7 @@ def _captures_of_body(
     sites = context.by_caller.get(bare_descriptor(symbol), [])
     if not sites:
         return {}, ()
-    produced = {_chain_key(site) for site in sites}
+    produced = {chain_key_of(site) for site in sites}
     folded: dict[str, Any] = {}
     collected: tuple[dict[str, Any], ...] = ()
     for site in sites:
@@ -351,15 +353,15 @@ def _captures_of_body(
             # ...except a site operating on something the body did not make and the
             # caller did not hand it, which belongs to no chain this argument names.
             continue
-        step = _matching_step(site, context.steps)
+        step = matching_step(site, context.steps)
         if step is None:
             continue
-        folded.update(_step_captures(step, site))
-        collected = (*collected, *_step_collects(step, site))
+        folded.update(step_captures(step, site))
+        collected = (*collected, *step_collects(step, site))
     return folded, collected
 
 
-def _step_collects(step: dict[str, Any], site: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+def step_collects(step: dict[str, Any], site: dict[str, Any]) -> tuple[dict[str, Any], ...]:
     """The metadata entries one matched step contributes (F5 §6.2, W29).
 
     A `collects` block names a KIND — the catalog's own word for what this is, `header` or
@@ -387,11 +389,11 @@ def _step_collects(step: dict[str, Any], site: dict[str, Any]) -> tuple[dict[str
     name = (
         None
         if declared_name is None
-        else arg_at(arguments, _arg_index(declared_name))
-        if _ARG_REFERENCE.match(str(declared_name))
+        else arg_at(arguments, arg_index(declared_name))
+        if ARG_REFERENCE.match(str(declared_name))
         else {"kind": "string", "value": str(declared_name)}
     )
-    value = arg_at(arguments, _arg_index(collects["value"]))
+    value = arg_at(arguments, arg_index(collects["value"]))
     return tuple(
         {"kind": str(collects["kind"]), "name": name, "value": held} for held in _held_values(value)
     )
@@ -423,7 +425,7 @@ def _held_values(argument: dict[str, Any] | None) -> tuple[dict[str, Any] | None
     return (argument,)
 
 
-def _resolve_captures(declared: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
+def resolve_captures(declared: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
     """One matched row's own captured values: `url`/`body`/`response` read
     the `argN`-addressed argument off `site` itself (the raw D00 §5 argument,
     resolved later exactly as `single_call` resolves a positional one);
@@ -437,42 +439,42 @@ def _resolve_captures(declared: dict[str, Any], site: dict[str, Any]) -> dict[st
     only the value itself says which."""
     resolved: dict[str, Any] = {}
     for field, value in declared.items():
-        if _valid_bean_via(value):
+        if valid_bean_via(value):
             # Spec 2026-09-21 §4: the argument is a bean REFERENCE. Held with
-            # the site's own caller until `_fold_bean_captures` resolves it —
+            # the site's own caller until `fold_bean_captures` resolves it —
             # a `parameter` argument is an index into THAT method's signature,
             # and a marker folded up out of a lambda body would otherwise be
             # read against the enclosing method's.
             resolved[field] = {
-                "kind": _BEAN_VIA,
-                "argument": arg_at(site["arguments"], _arg_index(value[_BEAN_VIA])),
+                "kind": BEAN_VIA,
+                "argument": arg_at(site["arguments"], arg_index(value[BEAN_VIA])),
                 "caller": site["caller"],
             }
-        elif field == "http_method" and _is_verb_list(value):
-            resolved[field] = _listed_verbs(value, site)
-        elif _reads_an_argument(field, value):
-            reference = _capture_reference(value)
-            read = _own_method(arg_at(site["arguments"], reference), site)
+        elif field == "http_method" and is_verb_list(value):
+            resolved[field] = listed_verbs(value, site)
+        elif reads_an_argument(field, value):
+            reference = capture_reference(value)
+            read = own_method(arg_at(site["arguments"], reference), site)
             # The written argument the reference names, which is the position the walk reads.
             slot = None if reference is None else argument_slot(site["arguments"], reference)
             # No slot, nothing to name: a capture that is not a positional read, an argument
             # the call does not write, or one an unpacked value may be, is a position the walk
             # cannot be told and must not be asked about.
             resolved[field] = (
-                read if slot is None or slot == UNPACKED_SLOT else _captured_at(read, site, slot)
+                read if slot is None or slot == UNPACKED_SLOT else captured_at(read, site, slot)
             )
         else:
             resolved[field] = value
     return resolved
 
 
-def _listed_verbs(declared: Mapping[str, Any], site: dict[str, Any]) -> Any:
+def listed_verbs(declared: Mapping[str, Any], site: dict[str, Any]) -> Any:
     """The verbs a list-form `http_method` capture reads off `site` (N8): the `absent` verb
     where the argument is not written or is `None`; one string argument per element, each
     respelled by `case`, where it is a list or set the code writes (an empty one is an empty
     tuple: no verb at all, which the engine reads as a refusal); and the argument itself where
     it is anything else, which reads as no verb, the honest gap."""
-    reference = {key: declared[key] for key in _REFERENCE_KEYS if key in declared}
+    reference = {key: declared[key] for key in REFERENCE_KEYS if key in declared}
     argument = arg_at(site["arguments"], reference)
     case = declared.get("case")
     absent = declared.get("absent")
@@ -492,12 +494,12 @@ def _listed_verbs(declared: Mapping[str, Any], site: dict[str, Any]) -> Any:
     if slot is None or slot == UNPACKED_SLOT:
         return argument
     return {
-        **(_captured_at(argument, site, slot) or {}),
+        **(captured_at(argument, site, slot) or {}),
         VERBS_TO_READ: (case, None if absent is None else respell_verb(str(absent), case)),
     }
 
 
-def _captured_at(
+def captured_at(
     argument: dict[str, Any] | None, site: dict[str, Any], slot: int
 ) -> dict[str, Any] | None:
     """The site and slot a capture was READ AT, carried with the capture (Task 9).
@@ -511,23 +513,23 @@ def _captured_at(
     `escapes` instead.
 
     Carried ON the argument rather than beside it because a capture travels through
-    `_fold`, `_fold_lambda_captures` and `_fold_bean_captures` as a single value; anything
+    `fold_captures`, `fold_lambda_captures` and `fold_bean_captures` as a single value; anything
     kept alongside would have to be folded in step with it, in four places, and the first
     one missed would be silent.
 
     Every reader of these arguments selects the keys it wants (`kind`, `value`, `source`,
-    `elements`), so an extra key travels harmlessly — the same way `_own_method`'s
+    `elements`), so an extra key travels harmlessly — the same way `own_method`'s
     `caller` already does.
     """
     if argument is None:
         return None
-    # An argument read through a hand-off already says where it was read (`_read_through`).
+    # An argument read through a hand-off already says where it was read (`read_through`).
     if CAPTURED_AT in argument:
         return argument
     return {**argument, CAPTURED_AT: (site["caller"], site["ordinal"], slot)}
 
 
-def _own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[str, Any] | None:
+def own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[str, Any] | None:
     """The argument with the site's own caller stamped on it, of every kind and through
     every `elements` and `candidates` it holds (ruling 2 of the object-identity design).
 
@@ -537,11 +539,11 @@ def _own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[s
     the enclosing method's call 20, and its `parameter 1` is the enclosing signature's.
     So each argument carries its method, and its readers (`sites_of`, `parameters_of`)
     look it up there rather than in the chain's. The same discipline as the `bean_via`
-    marker `_resolve_captures` builds above, for the same reason. The `parameter` rung of the field ladder (spec
+    marker `resolve_captures` builds above, for the same reason. The `parameter` rung of the field ladder (spec
     2026-09-21 §3c) reads the same key."""
     if argument is None:
         return None
-    # An argument read through a hand-off already carries its own method (`_read_through`).
+    # An argument read through a hand-off already carries its own method (`read_through`).
     if CAPTURED_AT in argument:
         return argument
     stamped = {**argument, "caller": site["caller"]}
@@ -549,6 +551,6 @@ def _own_method(argument: dict[str, Any] | None, site: dict[str, Any]) -> dict[s
         held = argument.get(key)
         if isinstance(held, list):
             stamped[key] = [
-                _own_method(member, site) if isinstance(member, dict) else member for member in held
+                own_method(member, site) if isinstance(member, dict) else member for member in held
             ]
     return stamped

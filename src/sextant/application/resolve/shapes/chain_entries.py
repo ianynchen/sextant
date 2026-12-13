@@ -10,21 +10,21 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.dispatch import Dispatch
 from sextant.application.resolve.shapes.chain_capture_rules import (
-    _VIA_KEYS,
-    _merged_captures,
-    _validate_channel_via_entries,
-    _validated_compose,
-    _validated_method_annotation,
-    _with_class_path,
-    _with_handler_through,
-    _with_narrowing,
+    VIA_KEYS,
+    merged_captures,
+    validate_channel_via_entries,
+    validated_compose,
+    validated_method_annotation,
+    with_class_path,
+    with_handler_through,
+    with_narrowing,
 )
-from sextant.application.resolve.shapes.chain_words import _ARG_REFERENCE, _valid_bean_via
+from sextant.application.resolve.shapes.chain_words import ARG_REFERENCE, valid_bean_via
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.symbols import parameter_types
 
 
-def _declared_entries(
+def declared_entries(
     catalog: Catalog, dispatch: Dispatch | None = None
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """`matches.roots`, `matches.beans` and `matches.steps` as the walk reads them, each
@@ -42,9 +42,9 @@ def _declared_entries(
     # discipline `single_call.catalog_words.validate_methods` keeps for its own
     # `channel_via` (shape first, symbol conversion only once shape is
     # known-good).
-    _validate_channel_via_entries(matches.get("roots", []), catalog)
-    _validate_channel_via_entries(matches.get("steps", []), catalog)
-    _validate_channel_via_entries(matches.get("beans", []), catalog)
+    validate_channel_via_entries(matches.get("roots", []), catalog)
+    validate_channel_via_entries(matches.get("steps", []), catalog)
+    validate_channel_via_entries(matches.get("beans", []), catalog)
     roots = [_root_entry(root, catalog, "roots") for root in matches.get("roots", [])]
     if dispatch is not None:
         roots = [_with_heirs(root, dispatch) for root in roots]
@@ -78,9 +78,9 @@ def _declared_entries(
             # receiver, its own `receiver` null). None for the ordinary step, which joins
             # the chain through its own `receiver`.
             "receiver_arg": _validated_receiver_arg(step, catalog),
-            "captures": _with_handler_through(_merged_captures(step), catalog, "steps"),
+            "captures": with_handler_through(merged_captures(step), catalog, "steps"),
             # Vert.x spec §3g item 1: the captured fields this step ACCUMULATES instead of
-            # overwriting (`_fold`). Carried explicitly for the reason `collects` is below.
+            # overwriting (`fold_captures`). Carried explicitly for the reason `collects` is below.
             "repeats": _validated_repeats(step, catalog),
             # F5 §6.2 (W29): the repeatable half. A step declaring `collects` accumulates
             # an entry per visit instead of overwriting, because a request may carry any
@@ -92,18 +92,18 @@ def _declared_entries(
             "collects": _validated_collects(step, catalog),
             # D02 §2's `fluent` style: a step may declare a value guard on
             # another argument — None for the (default) unguarded step, read
-            # by `_walk` (`_step_captures`) where `_matching_step` finds this
+            # by `walk` (`step_captures`) where `matching_step` finds this
             # row.
             "when": step.get("when"),
             # Spec 2026-09-21 §4: the fields this step makes unreadable from
-            # here to the chain's end (`_step_captures`) — None for the
-            # ordinary step, checked by `_validate_poisons`.
+            # here to the chain's end (`step_captures`) — None for the
+            # ordinary step, checked by `validate_poisons`.
             "poisons": step.get("poisons"),
             # §5: a step whose result is handed to a consumer that continues
             # the walk — the same word a root may carry; None otherwise.
             "continue_via": _validated_continuation(step, catalog),
             # Ruling 4 (spec 2026-10-30): the step returns the object it was called on, so
-            # it configures that object as a void setter does (`_configures`) — False for
+            # it configures that object as a void setter does (`configures`) — False for
             # the ordinary step, whose result is a value of its own and forks.
             "returns_receiver": _validated_returns_receiver(step, catalog, "step"),
         }
@@ -120,12 +120,12 @@ def _with_heirs(root: dict[str, Any], dispatch: Dispatch) -> dict[str, Any]:
     return {**root, "owners": tuple(dict.fromkeys((*root["owners"], *heirs)))}
 
 
-def _resolves_beans(
+def spells_bean_via(
     roots: list[dict[str, Any]], bean_roots: list[dict[str, Any]], steps: list[dict[str, Any]]
 ) -> bool:
     """Whether any entry spells a `bean_via` capture (spec 2026-09-21 §3a)."""
     return any(
-        _valid_bean_via(value)
+        valid_bean_via(value)
         for entry in (*roots, *bean_roots, *steps)
         for value in entry["captures"].values()
     )
@@ -188,29 +188,27 @@ def _root_entry(root: dict[str, Any], catalog: Catalog, where: str) -> dict[str,
         # slots (CP-27 row 6), and one name matching all ten would read one slot
         # for each; None for the root that matches by owner and name alone.
         "descriptor": _validated_descriptor(root, catalog, where),
-        "captures": _with_handler_through(
-            _with_narrowing(
-                _with_class_path(_merged_captures(root), catalog, where), catalog, where
-            ),
+        "captures": with_handler_through(
+            with_narrowing(with_class_path(merged_captures(root), catalog, where), catalog, where),
             catalog,
             where,
         ),
         # Carried forward (never a root's own field, D02 §2's `fluent`
-        # style) purely so `_validate_captures` can see and refuse it,
+        # style) purely so `validate_captures` can see and refuse it,
         # exactly as an unchecked value must not silently survive the file.
         "when": root.get("when"),
         # Spec 2026-09-21 §4: a root's own direction, overriding the
         # catalog's for the chains it starts (the outbound handler bean
         # declared in an inbound catalog); None keeps the catalog's. Carried
-        # unread: the walk only rides it with the chain (`_DIRECTION`), and the
+        # unread: the walk only rides it with the chain (`DIRECTION`), and the
         # chain's consumer validates and reads it.
         "direction": root.get("direction"),
         # §4's `compose:` — one field joined from two captured halves at
         # derive time; None for the root that declares none.
-        "compose": _validated_compose(root, catalog),
+        "compose": validated_compose(root, catalog),
         # §4's `method_annotation:` — a capture read off the constructing
         # method's own annotation; None for the root that declares none.
-        "method_annotation": _validated_method_annotation(root, catalog),
+        "method_annotation": validated_method_annotation(root, catalog),
         # §5's `via_argument_of: {owner, method}, continue: true` — the
         # consumer whose own chain continues this one; None for the root
         # that ends where its chain ends.
@@ -233,7 +231,7 @@ def _root_method(root: dict[str, Any], catalog: Catalog, where: str) -> str:
 
 
 @dataclass(frozen=True)
-class _JoinFilter:
+class JoinFilter:
     """The execute-join a `terminal_via_argument` mapping narrows to: the built value must
     be consumed by a call to one of `methods` on one of `owners`. Several owners because one
     library routinely reaches a wire through more than one client — `SendMessageRequest`
@@ -241,7 +239,7 @@ class _JoinFilter:
     methods for the same reason one step over (A2 Task 8): the JDK client issues a built
     request through `send` OR `sendAsync`, one builder chain, one address, two executing
     calls — and two `build` entries in `terminal` would silently overwrite each other in
-    `_terminal_index`'s dict, which is the defect the owners widening already closed."""
+    `terminal_index`'s dict, which is the defect the owners widening already closed."""
 
     owners: tuple[str, ...]
     methods: tuple[str, ...]
@@ -281,7 +279,7 @@ def _validated_repeats(step: dict[str, Any], catalog: Catalog) -> tuple[str, ...
     declared = step.get("repeats")
     if declared is None:
         return ()
-    captures = _merged_captures(step)
+    captures = merged_captures(step)
     if not isinstance(declared, list) or not all(isinstance(name, str) for name in declared):
         raise CatalogError(
             f"loading catalog {catalog.source}: step `{step.get('method')}` declares "
@@ -295,7 +293,7 @@ def _validated_repeats(step: dict[str, Any], catalog: Catalog) -> tuple[str, ...
                 f"`repeats: [{name}]` but captures no `{name}` — it can only accumulate a "
                 f"field its own `captures` reads (spec 2026-10-30 §3g item 1)"
             )
-        if not _ARG_REFERENCE.match(str(captures[name])):
+        if not ARG_REFERENCE.match(str(captures[name])):
             raise CatalogError(
                 f"loading catalog {catalog.source}: step `{step.get('method')}` declares "
                 f"`repeats: [{name}]` but captures `{name}: {captures[name]!r}`, which does "
@@ -319,7 +317,7 @@ def _validated_collects(step: dict[str, Any], catalog: Catalog) -> dict[str, Any
         not isinstance(declared, dict)
         or not set(declared) <= {"kind", "name", "value"}
         or not (isinstance(declared.get("kind"), str) and declared["kind"])
-        or not _ARG_REFERENCE.match(str(declared.get("value")))
+        or not ARG_REFERENCE.match(str(declared.get("value")))
         or ("name" in declared and not (isinstance(name, str) and name))
     ):
         raise CatalogError(
@@ -363,7 +361,7 @@ def _validated_returns_receiver(entry: dict[str, Any], catalog: Catalog, kind: s
     return declared
 
 
-def _validate_steps(steps: list[dict[str, Any]], catalog: Catalog) -> None:
+def validate_steps(steps: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a catalog where two step entries share a method name with no
     `owner` telling them apart — silent last-wins would hide exactly the bug
     it is meant to catch (`ports/catalogs.py`'s own discipline: an unchecked
@@ -415,14 +413,14 @@ def _distinct_overloads(first: dict[str, Any], second: dict[str, Any]) -> bool:
     )
 
 
-def _undeclared_steps(
+def undeclared_steps(
     matches: dict[str, Any], catalog: Catalog
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """`matches.undeclared_steps` as `(owners, poisons)` (spec 2026-09-21 §5:
     an undeclared member of a flow definition is a `divert`), both empty for
     a catalog declaring none. `owner` is one type or a list (§3.1), converted
     to SCIP form once here; `poisons` a non-empty list of field names,
-    checked against the catalog's captures by `_validate_poisons`."""
+    checked against the catalog's captures by `validate_poisons`."""
     declared = matches.get("undeclared_steps")
     if declared is None:
         return (), ()
@@ -443,7 +441,7 @@ def _undeclared_steps(
     return owners, tuple(str(field) for field in poisons)
 
 
-def _validate_poisons(
+def validate_poisons(
     roots: list[dict[str, Any]],
     steps: list[dict[str, Any]],
     undeclared_poisons: tuple[str, ...],
@@ -455,11 +453,11 @@ def _validate_poisons(
     so such a name is a typo the walk would carry silently as a key nothing
     reads. The same check also keeps a poison off the ladder keys
     (`channel_via`, `url_via`), whose readers iterate a list and cannot read
-    a poison — the case `_step_captures`' guard-poisoning already had to
+    a poison — the case `step_captures`' guard-poisoning already had to
     step around."""
     captured: set[str] = set()
     for entry in (*roots, *steps):
-        captured.update(field for field in entry["captures"] if field not in _VIA_KEYS)
+        captured.update(field for field in entry["captures"] if field not in VIA_KEYS)
         if entry.get("compose") is not None:
             captured.add(entry["compose"][0])
     declared: list[tuple[str, Any]] = [
@@ -482,9 +480,9 @@ def _validate_poisons(
             )
 
 
-def _terminal_index(
+def terminal_index(
     entries: list[Any], catalog: Catalog
-) -> tuple[set[str], dict[str, _JoinFilter | None], list[dict[str, Any]]]:
+) -> tuple[set[str], dict[str, JoinFilter | None], list[dict[str, Any]]]:
     """Splits `matches.terminal` into method names that end a chain on their
     own, and ones that only do so through the execute-join (checkpoint
     ruling: the catalog marks it `terminal_via_argument: true` on the
@@ -499,9 +497,9 @@ def _terminal_index(
     The third is the terminals declared `returns_receiver: true` (ruling 4, spec
     2026-10-30), in either form: they return the object they were called on. Each keeps its
     optional `owner` and `descriptor`, and is matched on them as a step is
-    (`_matching_step`), so a flag on one type's `send` says nothing of another's."""
+    (`matching_step`), so a flag on one type's `send` says nothing of another's."""
     plain: set[str] = set()
-    via_argument: dict[str, _JoinFilter | None] = {}
+    via_argument: dict[str, JoinFilter | None] = {}
     returns_receiver: list[dict[str, Any]] = []
     for entry in entries:
         if isinstance(entry, str):
@@ -542,7 +540,7 @@ def _terminal_index(
                 f"naming the consumer to continue into (spec 2026-09-21 §5)"
             )
         via_argument[entry["method"]] = (
-            _JoinFilter(
+            JoinFilter(
                 owners=catalog_symbols(marker["owner"], "terminal_via_argument.owner"),
                 methods=_method_names(marker["method"]),
                 continues=continues,
@@ -553,7 +551,7 @@ def _terminal_index(
     return plain, via_argument, returns_receiver
 
 
-def _validated_continuation(entry: dict[str, Any], catalog: Catalog) -> _JoinFilter | None:
+def _validated_continuation(entry: dict[str, Any], catalog: Catalog) -> JoinFilter | None:
     """A root's or step's `via_argument_of: {owner, method}` with `continue:
     true` (spec 2026-09-21 §5) as the continuing join, or None where the entry
     declares neither. The two go together: `via_argument_of` without
@@ -576,7 +574,7 @@ def _validated_continuation(entry: dict[str, Any], catalog: Catalog) -> _JoinFil
             f"`via_argument_of: {{owner, method}}` with `continue: true` exactly "
             f"(spec 2026-09-21 §5)"
         )
-    return _JoinFilter(
+    return JoinFilter(
         owners=catalog_symbols(via["owner"], f"{catalog.source}: via_argument_of.owner"),
         methods=_method_names(via["method"]),
         continues=True,

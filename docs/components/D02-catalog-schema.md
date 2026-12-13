@@ -3529,8 +3529,8 @@ matches:
 - **`poisons: [field, …]` on a step** marks each field unreadable from that step to the
   chain's end — a SpEL `setTopicExpression(e)` is not a literal; a flow's `route(…)` means
   the message may leave the linear chain, so a `handle` after it is not certainly the
-  consumer. **Sticky**: a later capture does not lift it (`_POISONED` is refused by identity
-  in `_fold`), which is the no-false-positive direction and, for a setter pair, a stated miss
+  consumer. **Sticky**: a later capture does not lift it (`POISONED` is refused by identity
+  in `fold_captures`), which is the no-false-positive direction and, for a setter pair, a stated miss
   (`setTopicExpression(e); setTopic("t")` reads `unresolved`, `OI-120`). Refused when naming
   a field no root, step or `compose` of the catalog captures. On a ROOT it is silently
   dropped — logged, no catalog writes one.

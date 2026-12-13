@@ -292,7 +292,7 @@ def _extends_a_receiver(site: dict[str, Any], context: TreeContext) -> bool:
 
 def matching_continuation(site: dict[str, Any], context: TreeContext) -> Continuation | None:
     """The one declared continuation matching this call, or None — `fluent`'s
-    own `_matching_step` rule verbatim: the name must match, and an entry's
+    own `matching_step` rule verbatim: the name must match, and an entry's
     `owner`, where it declares one, narrows it to that type.
     `validate_matches` already refused a catalog where two entries could match
     the same call, so at most one ever applies."""

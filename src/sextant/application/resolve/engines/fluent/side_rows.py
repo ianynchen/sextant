@@ -7,7 +7,7 @@ from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.registration_conditions import Conjunction, Existence, Site
 from sextant.application.resolve.shapes.arguments import string_value
 from sextant.application.resolve.shapes.chain_context import ChainEnd
-from sextant.application.resolve.shapes.chain_match import _site_key
+from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Prefix
 from sextant.domain.redaction import REDACTED, Redactor
 
@@ -45,7 +45,7 @@ def existence_of(
     under a test."""
     if context.conditions is None or direction != "inbound":
         return None
-    own = [_site_key(site) for site in (end.root, end.terminal) if site]
+    own = [site_key(site) for site in (end.root, end.terminal) if site]
     walked = context.path or end.path
     found: set[Conjunction] = set()
     untied: set[Conjunction] = set()
