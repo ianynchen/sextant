@@ -6,7 +6,8 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.beans import injected_parameters, recipe_calls
+from sextant.application.resolve.bean_injection import injected_parameters
+from sextant.application.resolve.beans import recipe_calls
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.effective_calls import settled_owners
 from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, settings_keys

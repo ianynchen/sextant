@@ -8496,7 +8496,7 @@ GUARDS: dict[str, Guard] = {
         "`Retrofit` parameter reads every `Retrofit` recipe and a `@Named` one reads none",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="                if bare_descriptor(annotation) in self._qualifiers\n",
                 replace="                if False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8508,7 +8508,7 @@ GUARDS: dict[str, Guard] = {
         "parameter gets the other name's recipe or none",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="                bare_descriptor(annotation) + json.dumps(args, sort_keys=True)\n",
                 replace="                bare_descriptor(annotation)  # guard disabled\n",
             ),
@@ -8520,7 +8520,7 @@ GUARDS: dict[str, Guard] = {
         "erasure, a parameter would receive a value of another type",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="    return (symbol, tuple(arguments))\n",
                 replace="    return (symbol, ())  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8532,7 +8532,7 @@ GUARDS: dict[str, Guard] = {
         "gives the parameter a value the container never gives it",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="            if declaring not in names or names & multibinding:\n",
                 replace="            if declaring not in names:  # guard disabled\n",
             ),
@@ -8545,7 +8545,7 @@ GUARDS: dict[str, Guard] = {
         "gives two methods with `@Provides`, one recipe; as two, every such key is ambiguous",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="        if len(candidates) < 2:\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8558,7 +8558,7 @@ GUARDS: dict[str, Guard] = {
         "from what the container gives; unread, its address is never read",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="                if any(annotation in injecting for annotation, _ in "
                 "index.get(symbol, [])):\n",
                 replace="                if False:  # guard disabled by scripts/guard_check.py\n",
@@ -8572,7 +8572,7 @@ GUARDS: dict[str, Guard] = {
         "erasure and would name one unrelated `List` bean, a false value",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="                    if configured or (ladder and "
                 '(declared.get("type") or {}).get("arguments")):\n',
                 replace="                    if configured:  # guard disabled\n",
@@ -8585,7 +8585,7 @@ GUARDS: dict[str, Guard] = {
         "read as its value, a false address",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="                    if configured or (ladder and "
                 '(declared.get("type") or {}).get("arguments")):\n',
                 replace="                    if ladder and "
@@ -8689,7 +8689,7 @@ GUARDS: dict[str, Guard] = {
         "slot or recipe look unqualified, a possible false resolved",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/bean_injection.py",
                 find="        if not qualifier and (self._unread_qualifier(uses) or declared_type "
                 "in self._unsure):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",

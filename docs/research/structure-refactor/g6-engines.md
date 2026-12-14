@@ -521,7 +521,7 @@ Largest: `catalog_words.py` ~370.
 
 ### E5. Import cycles
 None (E3). Outside: `annotation_driven` imports `beans`, `effective_annotations`,
-`dependencies`; none of those imports `annotation_driven` (checked: `beans.py:548`,
+`dependencies`; none of those imports `annotation_driven` (checked: `bean_injection.py:50`,
 `effective_annotations.py`, `conditions.py:6` name it in prose only).
 
 ### E6. Risks
