@@ -24,7 +24,7 @@ HARD: dict[str, int] = {
 }
 
 TARGET: dict[str, tuple[int, str]] = {
-    "src/sextant/ingress/extract/python/libraries.py": (755, _NOT_YET),
+    "src/sextant/ingress/extract/python/libraries.py": (653, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
 }
 
