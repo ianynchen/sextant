@@ -86,11 +86,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.dispatch_object_keys import (
-    _RECEIVER_OBJECT,
-    ObjectKeys,
-    _declarations,
-)
+from sextant.application.resolve.dispatch_object_keys import _RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.effective_annotations import _synthesis_target
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.engines.combinator.routes import handler_of
@@ -396,6 +392,28 @@ def _function_handler(
         joined, declared.by_type.get(str(named), []), declared.signatures, declared.modifiers
     )
     return declared.symbols[joined if target is None else target]
+
+
+class _Declarations:
+    """The module's declared methods, read once per resolve: each bare symbol's own symbol
+    as the fact wrote it, signature and modifiers, and each bare type's methods, bare."""
+
+    def __init__(self, workspace: Workspace) -> None:
+        self.symbols: dict[str, str] = {}
+        self.signatures: dict[str, dict[str, Any] | None] = {}
+        self.modifiers: dict[str, dict[str, Any] | None] = {}
+        self.by_type: dict[str, list[str]] = {}
+        for row in workspace.query("method_declarations"):
+            bare = bare_descriptor(str(row["symbol"]))
+            self.symbols[bare] = str(row["symbol"])
+            self.signatures[bare] = row["signature"]  # type: ignore[assignment]
+            self.modifiers[bare] = row["modifiers"]  # type: ignore[assignment]
+            if row["enclosing"] is not None:
+                self.by_type.setdefault(bare_descriptor(str(row["enclosing"])), []).append(bare)
+
+
+def _declarations(workspace: Workspace) -> _Declarations:
+    return _Declarations(workspace)
 
 
 def _handler_symbols(workspace: Workspace) -> dict[str, str]:

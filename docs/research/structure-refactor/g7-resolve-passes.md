@@ -21,7 +21,7 @@ evaluated at import, so an annotation-only read is a run-time import edge there.
 | bean_conditions.py | 1141 | condition_types 44, active_profiles 128, condition_evidence 151, route_facts 132, condition_routes 222, presence_verdicts 305, bean_conditions 247 |
 | request_requirements.py | 1110 | parameter_annotations 175, request_reads 202, request_param_calls 242, parameter_rules 269, request_requirements 257 |
 | receiver_binding.py | 881 | handed_on_values 258, receiver_ends 53, receiver_paths 312, receiver_binding 283 |
-| dispatch_registrations.py | 543 | dispatch_object_keys 97, dispatch_cases 135, dispatch_registrations 318 |
+| dispatch_registrations.py | 543 | dispatch_object_keys 82, dispatch_cases 135, dispatch_registrations 334 |
 | path_prefix.py | 538 | configured_prefix 72, prefix_installers 247, prefix_questions 146, path_prefix 98 |
 | beans.py | 505 | type_lattice 63, bean_injection 208, beans 255 |
 
@@ -415,37 +415,36 @@ receiver_binding.
   185-193, `_rows_of` 413-443, `_standalone_rows` 446-472, `_implementation_rows` 475-533,
   `_receive_rows` 536-580, `_function_handler` 583-620, `_handler_symbols` 787-794, `_match_of`
   797-806, `_case` 809-838, `_unread_case` 841-852, `_site_of` 855-864, `_registration_of`
-  867-883, `_check_steps` 886-909.
+  867-883, `_check_steps` 886-909, `_Declarations` 765-780, `_declarations` 783-784.
 - B. Answer which handlers a dispatch reaches: `_FIRST` 108, `reachable_handlers` 196-230,
   `reached_by` 233-250, `certain_cases` 253-349, `served_cases` 352-389, `_ancestry` 392-402,
   `_matches` 405-410.
 - C. Resolve the key of the object a registration is made on: `_CONSTRUCTOR` 118, `_REFERENCE` 121,
-  `_RECEIVER_OBJECT` 123, `ObjectKeys` 623-762, `_Declarations` 765-780, `_declarations` 783-784.
+  `_RECEIVER_OBJECT` 123, `ObjectKeys` 623-762.
 No rest.
 
-**Calls between jobs (measured).** A -> C (`ObjectKeys`, `_declarations`, `_RECEIVER_OBJECT`).
+**Calls between jobs (measured).** A -> C (`ObjectKeys`, `_RECEIVER_OBJECT`).
 B -> nothing in the file. C -> nothing outside C. No cycle.
 
 **State.** `ObjectKeys(workspace, catalog)` holds `_index` and the memo `_made`; it is built once
 per `_receive_rows` call (per catalog) in A, which keeps building it. `_Declarations` is built
-through `workspace.once(_declarations)`: the key is the function `_declarations`, one object
-wherever it lives, so the per-load scope stays. `workspace.once(_handler_symbols)` stays in A.
-No module-level mutable state.
+through `workspace.once(_declarations)`, keyed by the function `_declarations`; both stay in A
+with their two readers (`_implementation_rows`, `_function_handler`), so the per-load scope
+stays. `workspace.once(_handler_symbols)` stays in A. No module-level mutable state.
 
 **Proposed modules.**
 | path | one-sentence job | moves | est. code |
 |---|---|---|---|
-| `dispatch_object_keys.py` | Resolves the key of the object a registration is made on. | C | 97 |
+| `dispatch_object_keys.py` | Resolves the key of the object a registration is made on. | C | 82 |
 | `dispatch_cases.py` | Answers which handlers a dispatch reaches. | B | 135 |
-| `dispatch_registrations.py` (kept) | Records the registration rows. | A | 318 |
+| `dispatch_registrations.py` (kept) | Records the registration rows. | A | 334 |
 
 **Import graph** (leaf first): dispatch_object_keys < dispatch_registrations; dispatch_cases
 imports nothing in the group.
-- `dispatch_registrations` <- dispatch_object_keys (`ObjectKeys`, `_RECEIVER_OBJECT`,
-  `_declarations`).
+- `dispatch_registrations` <- dispatch_object_keys (`ObjectKeys`, `_RECEIVER_OBJECT`).
 
 **Risks.**
-- Crossing private names (2): `_RECEIVER_OBJECT`, `_declarations`. No bare-name clash.
+- Crossing private names (1): `_RECEIVER_OBJECT`. No bare-name clash.
 - Importers outside the file, by new home:
   - `dispatch_cases`: `certain_cases`, `reached_by`, `served_cases` (dispatch_hops.py);
     `reachable_handlers`, `reached_by`, `served_cases` (tests/application/test_dispatch_registrations.py).
@@ -481,6 +480,9 @@ imports nothing in the group.
    `_check_steps` are A (draft listed them in A, kept); line ranges of HEAD.
 3. Guard count: 37 edits, 14 to `dispatch_cases`, 7 to `dispatch_object_keys` (the draft did not
    count them).
+4. (7B fix round 1.) `_Declarations` and `_declarations` are A, not C: nothing in C reads them;
+   their only readers are `_implementation_rows` and `_function_handler`. 7B step 3 moved them to
+   `dispatch_object_keys.py`; the fix round moved them back. Sizes are the built ones.
 
 ---------------------------------------------------------------------------------------------------
 ## 5. path_prefix.py (538 code, 963 physical)
@@ -789,13 +791,13 @@ measured number into the list.
   `_Walked`, `_calls_a_library_wrapper`, `_declared_unions`, `_function`*,
   `_handed_on_as_values`, `_paths`, `_rows`*, `_stated`*, `_tier`, `_unread_sites`, `_wrapped`.
   `test_function_size` key: `receiver_paths.py::paths`.
-- dispatch_registrations (2): `_RECEIVER_OBJECT`, `_declarations`.
+- dispatch_registrations (1): `_RECEIVER_OBJECT`.
 - path_prefix (11): `_Installed`, `_agreed`, `_annotated_types`, `_ask_prefix_not_measured`,
   `_ask_web_stack`, `_composed`, `_for_handler`, `_framework_versions`, `_installed_prefixes`,
   `_version_admits`, `_web_stack`.
 - beans: none.
 
 `*` = the bare name is bound in the file (a local or parameter), so the rename needs another
-name. 64 names in all. Names only tests reach keep their `_` (`_holds`, `_models`, `_fallback`,
+name. 63 names in all. Names only tests reach keep their `_` (`_holds`, `_models`, `_fallback`,
 `_expression` of request_requirements, `_in_range`, `_ant_matches`, `_matches_a_package`,
 `_text`).

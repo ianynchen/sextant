@@ -6,7 +6,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.values import CYCLE, RECEIVER, cached_value_index, producer_paths
-from sextant.domain.symbols import bare_descriptor, descriptor_slots, parameter_types
+from sextant.domain.symbols import descriptor_slots, parameter_types
 
 # The constructor name D00 §5 normalises every language's to: a construction makes an object.
 _CONSTRUCTOR = "<init>"
@@ -157,25 +157,3 @@ class ObjectKeys:
         if not returned.startswith(_REFERENCE):
             return ()
         return tuple(index for index, slot in enumerate(slots) if slot == returned)
-
-
-class _Declarations:
-    """The module's declared methods, read once per resolve: each bare symbol's own symbol
-    as the fact wrote it, signature and modifiers, and each bare type's methods, bare."""
-
-    def __init__(self, workspace: Workspace) -> None:
-        self.symbols: dict[str, str] = {}
-        self.signatures: dict[str, dict[str, Any] | None] = {}
-        self.modifiers: dict[str, dict[str, Any] | None] = {}
-        self.by_type: dict[str, list[str]] = {}
-        for row in workspace.query("method_declarations"):
-            bare = bare_descriptor(str(row["symbol"]))
-            self.symbols[bare] = str(row["symbol"])
-            self.signatures[bare] = row["signature"]  # type: ignore[assignment]
-            self.modifiers[bare] = row["modifiers"]  # type: ignore[assignment]
-            if row["enclosing"] is not None:
-                self.by_type.setdefault(bare_descriptor(str(row["enclosing"])), []).append(bare)
-
-
-def _declarations(workspace: Workspace) -> _Declarations:
-    return _Declarations(workspace)
