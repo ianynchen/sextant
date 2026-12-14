@@ -26,8 +26,9 @@ from sextant.ingress.extract.python.calls import FileContext
 from sextant.ingress.extract.python.headers import header_types
 from sextant.ingress.extract.python.import_roots import import_prefix, module_path
 from sextant.ingress.extract.python.imports import ModuleIndex
-from sextant.ingress.extract.python.libraries import Libraries, called_types, referenced_types
+from sextant.ingress.extract.python.libraries import Libraries
 from sextant.ingress.extract.python.library_files import record_files
+from sextant.ingress.extract.python.library_headers import called_types, referenced_types
 from sextant.ingress.extract.python.module_header import header_digest
 from sextant.ingress.extract.python.project import ProjectHeaders
 from sextant.ingress.extract.python.pytest_collection import PytestCollection, imported_tests

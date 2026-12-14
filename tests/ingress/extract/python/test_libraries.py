@@ -973,14 +973,14 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
     document record, and every line the scan reports. A header's class body (`fields`,
     `methods`, fact schema 12, task 9c) is read from the class statement alone: a whole-module
     read leaves it unread (None), so the two are compared without it."""
-    from sextant.ingress.extract.python import libraries
+    from sextant.ingress.extract.python import library_headers
 
     names = f"{_SINGLE}, {_AMBIGUOUS}"
     statements = _header_output(tmp_path / "statements", names)
     monkeypatch.setattr(
-        libraries.Libraries,
+        library_headers.LibraryHeaders,
         "_class_declaration",
-        lambda self, table, target, symbol: libraries.WHOLE_MODULE,
+        lambda self, table, target, symbol: library_headers.WHOLE_MODULE,
     )
     whole = _header_output(tmp_path / "whole", names)
 
@@ -1152,17 +1152,17 @@ def test_a_type_header_runs_no_whole_module_read_for_a_class_named_once(
     level, is read from that statement: no library module is read whole for it. A name
     two statements hold is read whole, as before, since which one the facts keep is the
     whole file's question."""
-    from sextant.ingress.extract.python import libraries
+    from sextant.ingress.extract.python import library_headers
 
     read: list[str] = []
-    real = libraries.Libraries._module_symbols
+    real = library_headers.LibraryHeaders._module_symbols
 
     def counted(self, table):
         if table.source.module not in self._symbols:
             read.append(table.source.module)
         return real(self, table)
 
-    monkeypatch.setattr(libraries.Libraries, "_module_symbols", counted)
+    monkeypatch.setattr(library_headers.LibraryHeaders, "_module_symbols", counted)
 
     _header_output(tmp_path / "single", _SINGLE)
     assert [module for module in read if module.startswith("kinds")] == []

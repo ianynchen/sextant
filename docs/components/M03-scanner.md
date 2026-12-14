@@ -686,7 +686,7 @@ arm's return, never both. The module's own files are read whole, every branch.
   to 8 (3 s), then 3 once version tests were decided, and a cold run from 69 s to 51 s.
 - **A header's class body is read by the same reader as a module class's** (fact schema 12,
   plan 2026-11-08 task 9c and its review C2; `headers.header_body_tree`,
-  `Libraries._class_bodies`). The library module is read by `file_facts` over a copy that
+  `LibraryHeaders._class_bodies`). The library module is read by `file_facts` over a copy that
   keeps what binds a name (imports, class and function statements), every function body left
   out (and a module-level function's decorators and defaults), the classes' bodies, and of the
   other module-level statements only the assignments to the names those classes use, followed
