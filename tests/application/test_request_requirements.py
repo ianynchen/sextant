@@ -36,10 +36,10 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.parameter_annotations import _fallback
 from sextant.application.resolve.path_prefix import apply_path_prefixes
 from sextant.application.resolve.request_requirements import (
     _expression,
-    _fallback,
     method_reads,
     record_request_requirements,
 )
@@ -556,7 +556,7 @@ def test_the_fallback_spelling_is_the_binders_own(name: str, hyphenated: str, ca
     `hyphenated-capitalized` is `hyphenate(capitalize(name), false)`, micronaut-core
     4.7.6. The row records `hyphenate`'s two paths, `isHyphenatedLowerCase`'s regex,
     `capitalize`'s early return and the branch predicates of both `separateCamelCase`
-    loops; `request_requirements.py`'s `_hyphenate`, `_separate_camel_case` and
+    loops; `parameter_annotations.py`'s `_hyphenate`, `_separate_camel_case` and
     `_capitalize` mirror those branches, and every expected value here is what the
     recorded branches give for the name (the probe's write-up says how the mirror was
     checked) — including the ones a reader would not guess:

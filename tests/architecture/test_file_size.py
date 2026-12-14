@@ -20,8 +20,8 @@ HARD: dict[str, int] = {
     "src/sextant/storage/duckdb/workspace.py": 1715,
     "src/sextant/api.py": 1294,
     "src/sextant/application/resolve/bean_conditions.py": 1141,
-    "src/sextant/application/resolve/request_requirements.py": 1110,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
+    "src/sextant/application/resolve/request_requirements.py": 945,
     "src/sextant/ingress/detect/maven.py": 836,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
 }

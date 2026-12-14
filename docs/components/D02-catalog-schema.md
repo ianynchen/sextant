@@ -6995,7 +6995,7 @@ the one it retries with when the parameter's own finds nothing (Micronaut's
 `AbstractArgumentBinder.doResolve`, CP-25 row 18: `NameUtils.hyphenate(name)` — `pageSize` →
 `page-size` — for `@QueryValue`/`@CookieValue`, `hyphenate(capitalize(name), false)` —
 `xTenant` → `x-Tenant` — for `@Header`, both mirrored from the bytecode in
-`request_requirements.py`). Where that spelling differs from the declared name — exactly for
+`parameter_annotations.py`). Where that spelling differs from the declared name — exactly for
 a query parameter or cookie, case-insensitively for a header, whose names the framework's own
 `CaseInsensitiveMutableHttpHeaders` compares that way — the row keeps its requirement and
 names nothing (`name` NULL, `unresolved`): a requirement on a name with two accepted spellings
