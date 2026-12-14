@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
-from sextant.ingress.detect.python import PythonDetector, poetry_environment_name
+from sextant.ingress.detect.python import PythonDetector
+from sextant.ingress.detect.python_environments import poetry_environment_name
 
 
 def _write(path: Path, text: str = "") -> Path:
