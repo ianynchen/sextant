@@ -8,10 +8,10 @@ setting says how many receive (`match`): `first`, the first registration in its 
 matches (a behavior's cases, tried in order); `all`, every matching registration (listeners);
 `one`, each value to one receiver decided at run time, so every matching registration is a
 target. This pass reads the registrations into the `dispatch_registrations` table, one row per
-registration with its place in its group; `reachable_handlers` is the match rule over those
-rows, which the hop pass applies to a value's class and `served_cases` to every subtype of an
-inbound key's class. Nothing here names a framework type: every owner, method and argument
-position is the catalog's.
+registration with its place in its group; `dispatch_cases.reachable_handlers` is the match
+rule over those rows, which the hop pass applies to a value's class and
+`dispatch_cases.served_cases` to every subtype of an inbound key's class. Nothing here names a
+framework type: every owner, method and argument position is the catalog's.
 
 ## A group is a chain
 
@@ -44,8 +44,8 @@ root's owners with `Dispatch.heirs` (JVMS 5.4.3.3), for every chain catalog alik
 - `key_value` — the constant at `value_arg`, by identity (rule 8): the symbol of the `enum`
   or `field` argument the call reads. NULL for anything else.
 - `key_object` — the channel object a receive site takes from (spec 2026-11-05 §3), as the call
-  that made it, `<caller>#<ordinal>` (`ObjectKeys`); NULL for a type key, and for a receive
-  whose object was not read.
+  that made it, `<caller>#<ordinal>` (`dispatch_object_keys.ObjectKeys`); NULL for a type key,
+  and for a receive whose object was not read.
 - `predicated` — the registration declares a `predicate_arg`.
 - `handler` — the method the handler argument names (`combinator.routes.handler_of`: a method
   reference names the method, a constructor reference the constructor, a lambda its synthetic

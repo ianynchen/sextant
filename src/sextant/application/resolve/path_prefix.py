@@ -18,8 +18,8 @@ on the address, and a prefix applied after them would leave a root and a conflic
 path the module does not serve — `OI-28`'s shape.
 
 **Two sources, one application.** A prefix is CONFIGURED — `server.servlet.context-path`
-and its siblings, §2 — or INSTALLED, declared in code against the controller packages it
-covers (§4):
+and its siblings, §2 (`configured_prefix.py`) — or INSTALLED, declared in code against the
+controller packages it covers (§4, `prefix_installers.py`):
 
     mapping.setPathPrefixes(prefixes);   // one prefix per controller package, and
                                          // `ruoyi-vue-pro` serves 480 endpoints this way
@@ -68,9 +68,10 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
 
     Reads the server model (hoisted onto every catalog, so the first non-empty one is the
     whole table), `resolved_config`, the module fact's `dependency_versions` and its
-    coordinates (for the stack, ruling 3) for §2, each catalog's `dispatcher`, and
-    the call sites for §4; writes one column, on rows that already existed, and the
-    `endpoint_metadata` entries bound to those rows follow them (ruling 7).
+    coordinates (for the stack, ruling 3) for §2 (`configured_prefix.py`), each catalog's
+    `dispatcher`, and the call sites for §4 (`prefix_installers.py`); writes one column, on
+    rows that already existed, and the `endpoint_metadata` entries bound to those rows follow
+    them (ruling 7).
 
     **Cost (§8.7).** §2 is one fold of `resolved_config` — 100 rows on
     `spring-petclinic-rest` — and then one string join per inbound HTTP row. §4 adds ONE
@@ -96,7 +97,7 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
     installed: dict[str, tuple[_Installed, ...]] = {}
     for entry in model:
         if "deduces" in entry:
-            # A `stacks` item, read by `_web_stack` above.
+            # A `stacks` item, read by `prefix_questions._web_stack`.
             continue
         if entry.get("installed"):
             # §4's declaration names framework SYMBOLS rather than configuration keys, so

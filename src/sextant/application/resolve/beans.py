@@ -15,7 +15,8 @@ candidate order — the qualifier, else exactly one declared bean of that erased
 the one of several marked primary (two so marked fail the injection: `ambiguous`), else
 the name — cited on the model (`bean-models/spring.yml`, CP-27 row 15). For such a
 reference the qualifier and the name choose only among the candidates of its type: a bean
-of the type or of a subtype of it (`dispatch.ancestry_of`), as the container does.
+of the type or of a subtype of it (`dispatch.ancestry_of`, read through
+`type_lattice.TypeLattice`), as the container does.
 
 No rung answers, or a rung has two candidates, is `Unresolved`, and the two are told
 apart: `ambiguous` is a rung that weighed candidates and could not choose, `none` is no

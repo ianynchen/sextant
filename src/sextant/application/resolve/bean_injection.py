@@ -59,7 +59,7 @@ def injected_parameters(
     )
 
 
-# `injected_parameters`' key and builder in one, as `_Fold` below: the models as canonical
+# `injected_parameters`' key and builder in one, as `beans._Fold`: the models as canonical
 # JSON, so two equal mappings build one key and share the entry.
 @dataclass(frozen=True)
 class _Injected:
