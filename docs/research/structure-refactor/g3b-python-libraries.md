@@ -48,7 +48,8 @@ Today's package-level cycle that touches these files: `imports` <-> `generic_cla
 `typing_rules` (`imports.py` imports `ClassShape`, `Hierarchy` under `TYPE_CHECKING`;
 `generic_classes` imports `imports.is_typing`, `typing_rules` imports `imports.resolve` and
 others). It is older than g3b and no step adds to it: the protocols that read `ClassShape` stay
-in `imports.py`. Recorded, not fixed here (§3).
+in `imports.py`. Recorded, not fixed here (§3): it is in the scope of SEXTANT-603, the
+coupling follow-up after this plan.
 
 ---------------------------------------------------------------------------------------------------
 ## 1. `ingress/extract/python/libraries.py` (1880 code, 2427 physical)
@@ -58,7 +59,7 @@ listed in `test_function_size`), `headers` 1125-1230 (82), `_fits_type` 905-994 
 `_built_class` 2248-2311 (54), `_choose` 752-814 (52), `_construct` 622-672 (51). Imports 80.
 
 **Jobs** (lines, code).
-- F. Find a library module's file and the distribution that provides it (245, + the files part
+- F. Find where a library module's file comes from (245, + the files part
   of `__init__`): consts `_TYPED_MARKER` 135, `_STUB_METADATA` 136, `_SOURCE_SUFFIXES` 137,
   `_VERSIONS_LINE` 139; `_Provider` 160-169, `_Source` 172-177; methods `identity` 313-321,
   `fingerprint` 323-341, `_target_of` 1582-1590, `_source` 1636-1652, `_is_file` 1654-1661,
@@ -69,7 +70,7 @@ listed in `test_function_size`), `headers` 1125-1230 (82), `_fits_type` 905-994 
   `_name_and_version` 2112-2124, `_covers` 2127-2128, `_stub_version` 2131-2134. `__init__`
   lines 259-278 (`_typeshed` .. `_others`), 284-285 (`_providers`, `_sources`), 294
   (`_listings`).
-- T. Read a library module's top-level bindings and live statements from its tree (169):
+- T. Read the top-level bindings of a library module's tree (169):
   `_Entry` 182, `_Table` 185-207; functions `_bind` 1820-1821, `_bound` 1824-1858, `_bindings`
   1861-1906, `_listed` 1909-1918, `_either` 1921-1934, `_alias_name` 1941-1942, `_from_base`
   1945-1953, `_statements` 1956-1973; methods that use no `self` state, which become module
@@ -192,16 +193,34 @@ second delegation layer). Reference cycles: `Libraries` is already in one today
 (`ModuleIndex(frozenset(), self)`, `Hierarchy(self.shape_of)`), so collaborators holding it
 change nothing about when it is freed.
 
+**Why the library collaborators hold the core, against ruling 6A-core.** Ruling 6A-core
+(progress.md, Task 6A) says collaborators hold their own inputs, never the core. Task 8 of the
+plan overrides it for these four collaborators (`LibraryOverloads`, `LibraryCalls`,
+`LibraryAttributes`, `LibraryHeaders`): "A small `Libraries` core keeps the `_inside` and
+`_recording` flags. No collaborator keeps a copy of them; each one reads them through the
+core." A flag that 8 sites save, set and restore cannot be handed in as a value, so a
+collaborator must hold the object that owns it; and their other reads of the core (`table`,
+`scope`, `defining`, `shape_of`) go through the memos on that one object. What 6A-core
+protects is kept: no import cycle (they name `LibraryCore`, not `Libraries`), and no new
+reference cycle (see above). Everything else they hold is their own input (`files`,
+`overloads`). `LibraryFiles` holds nothing of the core. `ProjectTypes` (section 3) is not a
+library collaborator and does not hold `ProjectHeaders` itself, but its bound-method inputs
+reach it; see section 3 for that choice and its check.
+
 Collaborators take `files` (the `LibraryFiles`) as their own input, not through the core;
-`LibraryCalls` also takes the `LibraryOverloads`. `compare_moves.py` reads `self._core.x(` and
-`self._files.x(` as `self.x(`, so the moved bodies compare identical.
+`LibraryCalls` also takes the `LibraryOverloads`. `compare_moves.py` rewrites ONE held
+attribute per try (`_same`, `for held in (None, *sorted(_held(...)))`: `self.<held>.x(` is
+read as `self.x(` for one `<held>` at a time). So a body compares identical only where, against
+the commit it is compared with, it reaches at most one new holder and keeps its call shapes.
+The per-step expectations are in the Order; against the base of a whole part, the methods
+listed under "Not a pure move" differ.
 
 **Proposed modules** (all in `ingress/extract/python/`).
 
 | Path | One sentence | Moves | Est. code |
 |---|---|---|---|
-| `library_files.py` | `LibraryFiles` finds a library module's file and the distribution that provides it. | F | 284 |
-| `library_tables.py` | Reads a library module's top-level bindings and live statements from its tree. | T | 175 |
+| `library_files.py` | `LibraryFiles` finds where a library module's file comes from. | F | 284 |
+| `library_tables.py` | Reads the top-level bindings of a library module's tree. | T | 175 |
 | `library_core.py` | `LibraryCore` names what the library collaborators ask of the one `Libraries` object. | new Protocol | 22 |
 | `library_overloads.py` | `LibraryOverloads` chooses the written overloads a call's arguments fit. | O | 335 |
 | `library_calls.py` | `LibraryCalls` gives the type a library call, construction or metaclass call returns. | K | 450 |
@@ -257,7 +276,7 @@ modules: `Table` (core, K, H, `library_core`), `statements_of` (core, A, K), `cl
 **Jobs** (lines, code).
 - Name model (20): `Kind` 36-38, `Target` 49-59, `Binding` 62-67, `CallableType` 70-78,
   `Returned` 81-89.
-- Index and its two answer protocols (117): `LibraryNames` 92-163, `ProjectNames` 166-256,
+- The index a name is looked up in, with its two answer protocols (117): `LibraryNames` 92-163, `ProjectNames` 166-256,
   `_HEADER_QUESTION` 260, `ModuleIndex` 263-318.
 - V. Decide which arm of a `sys.version_info` test a read runs (105): `_BLOCKS` 46,
   `VersionTests` 321-333, `version_tests` 336-361, `every_statement` 364-384, `live_arm`
@@ -337,7 +356,7 @@ measures, and the bound-kinds job cannot leave (`_BOUND_KINDS` needs `Target` at
 - M. Read one file's header from its tree (114): `HeaderTypes` 58-64 (new since b2c334ea),
   `ModuleHeader` 67-96, `header_digest` 99-105, `_runs_a_text` 108-118, `_settled` 121-141,
   `_module_statements` 144-151, `_strip` 154-178, method `_build` 776-809.
-- Core: hold the headers and follow a name across them (with the star questions, which call
+- Core: follow a name across the module's file headers, each read once (with the star questions, which call
   the core both ways and stay in the one class; 302): `HEADER` 52, `__init__` 188-212, `header`
   216-224, `member` 226-261, `names_a_value` 501-505, `names_a_variable` 507-510, `_bound_to`
   512-527, `canonical` 529-548, `_follow` 550-565, `digest` 698-718; stars `_starred` 263-277,
@@ -365,11 +384,12 @@ scan); Y has none.
 |---|---|---|---|
 | `module_header.py` | Reads one project file's header from its tree. | M; `_build` becomes a function | 134 |
 | `project_types.py` | `ProjectTypes` gives the type a project header writes for a name, return or field. | Y | 158 |
-| `project.py` (kept) | `ProjectHeaders` holds the module's file headers and follows a name across them. | core, stars; Y's 8 public methods as delegations | 335 |
+| `project.py` (kept) | `ProjectHeaders` follows a name across the module's file headers, each read once. | core, stars; Y's 8 public methods as delegations | 335 |
 
 - `_build(self, module)` becomes `_build(module, path, is_package, plain, read)` in
   `module_header.py` (named `read_header` in step 13); the two calls pass
-  `*self._files[module]`, `self._plain`, `self._read`. Not a pure move.
+  `*self._files[module]`, `self._plain`, `self._read`. Not a pure move: `_build`, and its two
+  callers `header` and `digest` (the call shape changes).
 - `ProjectTypes` must not name `ProjectHeaders` (`project.py` imports `project_types.py`, so
   that is a cycle even under `TYPE_CHECKING`). It takes its inputs:
   `ProjectTypes(header, member, canonical, files, plain)`, built once in
@@ -378,8 +398,15 @@ scan); Y has none.
   `self._plain`, so the 15 moved methods are unchanged and compare identical; only its
   `__init__` is new. No crossing private name, so the draft's `_files`/`_plain` renames go.
 - New reference cycle: `ProjectHeaders` -> `ProjectTypes` -> bound methods -> `ProjectHeaders`.
-  The object lives to the end of the scan either way, and the much larger `Libraries` it reaches
-  through `plain` is in a cycle already; recorded, not designed for.
+  Today `ProjectHeaders` is in no cycle, so reference counting frees it, and its header memo
+  (`_headers`, one `ModuleHeader` per file read), as soon as the scan drops it. After the
+  change only the cycle collector frees it, and while a module is analysed the collector's
+  thresholds are raised (`_ANALYZE_GC_THRESHOLDS` in api.py: a full collection at most every
+  100 middle ones), so the memo may live on well into the resolve stage. The `Libraries` it
+  reaches through `plain` waits for the collector already (its own cycle), so the added memory
+  is the headers alone. Check: the HA memory gate in part 8D (peak against the last
+  group's HA peak); if it grows, `ProjectTypes` takes the core per call instead (its methods get a
+  `headers` parameter typed by a Protocol in `module_header.py`), which holds nothing.
 
 **Import graph.** `module_header` <- imports (`Binding`, `ModuleIndex`, `Target`, `bind_names`,
 `star_bases`, `star_exports`, `tested_star_bases`), version_tests (`every_statement`),
@@ -434,7 +461,7 @@ call makes.
 | `python.py` (kept) | `PythonDetector` models the Python modules a repository holds. | W, D | 300 |
 
 `_environment_of` loses `@staticmethod` (named `environment_of` in step 15); its one call
-(`_module_of`, line 723) drops `PythonDetector.`. `record_files` comes from `library_files.py`
+(`_module_of`, line 723) drops `PythonDetector.`, so `_module_of` differs too (call shape). `record_files` comes from `library_files.py`
 after step 7, so the detector no longer loads the libraries, calls and structure stack.
 **Import graph:** `python_build_files` a leaf; `python_environments` <- python_build_files;
 `python` <- both, `library_files`. **Readers:** `_is_build_file` is B's entry point (readers
@@ -447,47 +474,75 @@ after step 7, so the detector no longer loads the libraries, calls and structure
 Each step moves names, updates their importers (src and tests), the `test_file_size.py` and
 `test_function_size.py` entries and the comments and docs that name a moved name with its old
 module, in the same commit. Lowest layer first, so a new module imports only modules that exist
-already: imports, then project, then detect, then libraries. Per commit: `compare_moves.py`
-(0 missing; a difference only where the step says), suite, lint, and `facts_diff.py` on the
-fixtures (ruling FD3: this group changes the scanner's facts); **[flags]** marks the steps
-where `facts_diff.py` is required because a flag site moves or is renamed. `scripts/guard_check.py`
-has no anchor in the four files (checked: its paths and anchors). Ratchet: no step grows a
-listed file (libraries.py's import block shrinks by 2 in step 1; project.py's stays 10 lines).
+already: imports, then project, then detect, then libraries. Per commit: `compare_moves.py
+<parent> <step>` (0 missing; differing exactly the "compare:" list of the step), suite, lint,
+and `facts_diff.py` on the fixtures (ruling FD3: this group changes the scanner's facts);
+**[flags]** marks the steps where `facts_diff.py` is required because a flag site moves or is
+renamed. `scripts/guard_check.py` has no anchor in the four files (checked: its paths and
+anchors). Ratchet: no step grows a listed file (libraries.py's import block shrinks by 2 in step
+1; project.py's stays 10 lines).
 
-1. `version_tests.py` (V and `VersionedIndex`). Not pure: 3 `index` annotations. Importers:
+**What `compare_moves.py` reports (measured).** It rewrites one held attribute per try, so a
+body compares identical only where, against the commit it is compared with, it reaches one new
+holder and keeps its call shapes. Measured per method by AST (the holders each body reaches
+after the moves) and checked on a toy repository with the real script: a body that gains
+`self._files.` in one commit and `self._core.` in a later one compares identical commit by
+commit, and differing when the two commits are compared at once. So:
+- Per step (`<parent> <step>`, the gate): the "compare:" list of each step below. The
+  library methods that reach two holders (`attribute_type`, `_function`,
+  `_is_imported_variable`, `_declaration`: `_core` and `_files`; `_call_returns`,
+  `metaclass_call`, `_construct`: `_core` and `_overloads`) compare identical in their own
+  step, because the second holder is already in the parent's text (written in step 7 or 9
+  while the method was still in `Libraries`, each a one-holder change there).
+- Across a part (`<part base> <part end>`, for the reviewer): every name of "Not a pure move"
+  below differs, those 7 two-holder methods among them.
+- Each step's `compare:` list names every differing definition, and the change it differs
+  by (a call shape, an annotation, a decorator, a dropped `self`, or an `__init__` that builds
+  a collaborator). Anything else differing is a finding.
+
+1. `version_tests.py` (V and `VersionedIndex`). compare: `every_statement`, `live_arm`,
+   `live_statements` (the `index` annotation). Importers:
    `guards.py` (`live_arm`), `scope_nodes.py` (`every_statement`), `class_heads.py`
    (`live_statements`), `libraries.py` (`VersionTests`, `version_test`, `version_tests`),
    `module_names.py` (`every_statement`, `live_arm`), `headers.py` (same), `statements.py`
    (`live_arm`), `declared_types.py` (`live_statements`), `project.py` (`every_statement`);
    tests below. Comments: `class_heads.py` 33, `declared_types.py` 112 (`imports.live_statements`),
    `headers.py` 59 (`imports.live_arm`), test_fastapi_conditions.py 112; M03-scanner.md 575, 581
-   (`imports.version_test(s)`); open-issues.md 599 (below). [list: imports.py TARGET 678 ->
-   about 574]
-2. `import_roots.py` (R). Pure. Importers `scanner.py` (`import_prefix`, `module_path`),
+   (`imports.version_test(s)`). [list: imports.py TARGET 678 -> about 574]
+2. `import_roots.py` (R). compare: none. Importers `scanner.py` (`import_prefix`, `module_path`),
    `pytest_collection.py` (`module_path`). [list: imports.py TARGET -> removed (about 498)]
-3. `module_header.py` (M). Not pure: `_build`. Importers `scanner.py` (`header_digest`),
+3. `module_header.py` (M). compare: `ProjectHeaders._build` (now a function with explicit
+   inputs), `ProjectHeaders.header`, `ProjectHeaders.digest` (the call of `_build`). Importers `scanner.py` (`header_digest`),
    `headers.py` (`HeaderTypes`). [list: project.py TARGET 578 -> removed (about 470)]
-4. `project_types.py` (Y, `ProjectTypes.__init__`, 8 delegations). Pure for the 15 moved
-   methods.
-5. `python_build_files.py` (B). Pure. Importer `scanner.py` (`names_no_import_root`); comment
+4. `project_types.py` (Y, `ProjectTypes.__init__`, 8 delegations). compare:
+   `ProjectHeaders.__init__` (builds `ProjectTypes`); the 15 moved methods identical.
+5. `python_build_files.py` (B). compare: none. Importer `scanner.py` (`names_no_import_root`); comment
    yaml_source.py 1881-1883 (`detect/python.py`'s `normalize_name`). [list: detect/python.py
    TARGET 571 -> removed (about 385)]
-6. `python_environments.py` (E). Not pure: `_environment_of` loses `@staticmethod`. Test
+6. `python_environments.py` (E). compare: `PythonDetector._environment_of` (no
+   `@staticmethod`), `PythonDetector._module_of` (calls `_environment_of(` without
+   `PythonDetector.`). Test
    import test_python_detector.py 9 (`poetry_environment_name`).
 7. `library_files.py` (F, `LibraryFiles.__init__` from `__init__`'s files lines; the core
-   holds `self._files`). Importers `scanner.py`, `detect/python.py` (`record_files`).
+   holds `self._files`). compare: `Libraries.__init__`; every method that now reads
+   `self._files.` has that one holder and compares identical. Importers `scanner.py`,
+   `detect/python.py` (`record_files`).
    [list: libraries.py HARD 1880 -> about 1615]
-8. `library_tables.py` (T). Not pure: `_class_body`, `_class_node` lose `self`. [about 1446]
+8. `library_tables.py` (T). compare: `Libraries._class_body`, `Libraries._class_node` (lose
+   `self`), and their callers `Libraries.shape_of`, `Libraries._is_class`, `Libraries._function`,
+   `Libraries.attribute_type` (`self._class_x(` -> `_class_x(`). [about 1446]
 9. `library_core.py` (`LibraryCore` with O's members) and `library_overloads.py` (O,
-   `LibraryOverloads(core)`). [about 1124]
+   `LibraryOverloads(core)`). compare: `Libraries.__init__`; `_call_returns`,
+   `metaclass_call`, `_construct` (still in `Libraries`) gain `self._overloads.` only and compare
+   identical. [about 1124]
 10. `library_calls.py` (K, `LibraryCalls(core, files, overloads)`; `LibraryCore` +=
-    `_names_a_class`, `_inside`, `_recording`). [flags] Doc: value-reading-scenarios.md 223
+    `_names_a_class`, `_inside`, `_recording`). compare: `Libraries.__init__`. [flags] Doc: value-reading-scenarios.md 223
     (`libraries.py::_built_class` -> `library_calls.py::_built_class`). [list: HARD -> TARGET
     about 745]
 11. `library_attributes.py` (A, `LibraryAttributes(core, files)`; `LibraryCore` += `member`).
-    [flags] Comment: `generic_classes.py` 52 (`libraries._written_attribute`). [about 645]
+    compare: `Libraries.__init__`. [flags] Comment: `generic_classes.py` 52 (`libraries._written_attribute`). [about 645]
 12. `library_headers.py` (H, `LibraryHeaders(core, files)`; `LibraryCore` += `_index`).
-    [flags] Importer `scanner.py` (`referenced_types`, `called_types`); test patch targets
+    compare: `Libraries.__init__`. [flags] Importer `scanner.py` (`referenced_types`, `called_types`); test patch targets
     (below); `test_function_size` key `libraries.py::Libraries._class_bodies` ->
     `library_headers.py::LibraryHeaders._class_bodies` (102); M03-scanner.md 689
     (`Libraries._class_bodies`); the `_Bodies` and `_WholeModule` docstrings name
@@ -497,6 +552,10 @@ listed file (libraries.py's import block shrinks by 2 in step 1; project.py's st
 14. Rename commit, libraries (the list below), with test_libraries.py and test_analyze_reuse.py.
     [flags]
 15. Rename commit, detect (the list below).
+For 13-15 `compare_moves.py` strips the leading `_`, so a bare rename compares identical; a name
+that is not bare (`read_header`, `TableEntry`, `statements_of`, `table_of`) shows its old
+definition missing and its readers differing. These commits are checked by AST after mapping
+each old name to its new one (as in 4C and 7E), and the commit body lists them.
 imports.py has no crossing private name, so no rename commit. "About" sizes are estimates; each
 step measures with `scripts/code_lines.py` and writes the measured number into the list.
 
@@ -507,7 +566,7 @@ step measures with `scripts/code_lines.py` and writes the measured number into t
   context cannot hold it, stop after step 9 and give 10-12 their own part. End: facts_diff on
   the pins.
 - **8D** = steps 13-15, the "As built" section of this map, the line citations into the four
-  files, the ratchet lists (measured), the group gates (facts_diff fixtures and 13 pins,
+  files (open-issues.md 599 among them), the ratchet lists (measured), the group gates (facts_diff fixtures and 13 pins,
   `field_check.py`, guard pins, HA memory) and PR 8.
 
 ## Names that cross modules after the moves (for 13-15)
@@ -553,7 +612,7 @@ Tests (all edits are imports, monkeypatch targets or names; no assertion changes
   `library_headers`, class `LibraryHeaders` (step 12); 1155-1165 patch
   `Libraries._module_symbols`, read `self._symbols` -> `LibraryHeaders` (step 12);
   1808, 1819, 1830, 1831, 1833, 1840, 1848-1850 call `._table(` -> `.table(` (step 14);
-  `_tables` (1810-1851) and `_version_tests` (1853) stay.
+  `_tables` (1810-1851) and `_version_tests` (1853, 1854) stay.
 - tests/api/test_analyze_reuse.py 527-537: patches `libraries.Libraries._table`, reads
   `self._tables` -> `table` (step 14). Collaborators call `self._core.table(...)`, so the patch
   on the class still counts every module read.
@@ -573,7 +632,8 @@ citations, CHANGELOG.md, scripts/probes/):
   M02-detector.md 145 (`detect/python.py`) stay true of the kept files.
 - docs/open-issues.md 599 cites imports.py line 296 in backticks (OI-596). It was written at
   6db12a44, where line 296 was `def owns`; `ModuleIndex.owns` is at 304 at `508589c7` (drift
-  older than g3b). Step 1 points it at `owns`' line after the move.
+  older than g3b). Steps 1 and 2 move it (304, then 305, then 304), so it is re-pointed once,
+  in part 8D, with the other line citations.
 - docs/value-reading-scenarios.md 223 (`libraries.py::_built_class`; step 10).
 - Comments: `generic_classes.py` 52 (`libraries._written_attribute`; step 11); `class_heads.py`
   33, `declared_types.py` 112, `headers.py` 59 (step 1); `yaml_source.py` 1881-1883 (step 5);
@@ -586,9 +646,20 @@ citations, CHANGELOG.md, scripts/probes/):
 
 ## Not a pure move
 
-- `_class_body`, `_class_node` (step 8), `_build` (step 3), `_environment_of` (step 6): a method
-  becomes a module function (no `self`, explicit inputs, or no `@staticmethod`).
+Across a part (`<part base> <part end>`) these definitions differ; per step, see each step's
+"compare:" list.
+- A method becomes a module function: `_class_body`, `_class_node` (step 8, no `self`),
+  `_build` (step 3, explicit inputs), `_environment_of` (step 6, no `@staticmethod`).
+- Differs only by the call shape: `ProjectHeaders.header`, `ProjectHeaders.digest` (step 3,
+  `_build(`), `PythonDetector._module_of` (step 6, `_environment_of(`), `Libraries.shape_of`,
+  `Libraries._is_class` (step 8, `_class_x(`).
+- Differs only by `self.<holder>.` on a second holder, or by that and the call shape (part 8C
+  as a whole): `attribute_type` (`_core`, `_files`; call shape of `_class_node`), `_function`
+  (`_core`, `_files`; call shape of `_class_body`), `_is_imported_variable`, `_declaration`
+  (`_core`, `_files`), `_call_returns`, `metaclass_call`, `_construct` (`_core`,
+  `_overloads`). With the four above: 11 library definitions, as the 8A review counted.
 - `every_statement`, `live_arm`, `live_statements` (step 1): the `index` annotation.
+- `__init__` of `Libraries` (steps 7, 9-12) and `ProjectHeaders` (step 4).
 - New code: `VersionedIndex` (3 lines), `LibraryCore` (about 15), the `__init__` of each
   collaborator, the core's one-line delegations (`LibraryNames`, `headers`, `identity`,
   `fingerprint`; 8 on `ProjectHeaders`).
@@ -597,6 +668,11 @@ citations, CHANGELOG.md, scripts/probes/):
   save-set-restore sites of the flags.
 
 ## Map corrections (8A)
+
+Review fix 1 (8A): the `compare_moves.py` expectations per step and per part (one held
+attribute per try), the job sentences without "and", the `ProjectTypes` reference-cycle reason
+and its HA check, the open-issues.md 599 re-point moved to 8D, ruling 6A-core and why Task 8
+overrides it, test_libraries.py 1854, SEXTANT-603.
 
 1. Sizes and lines measured at `508589c7` (draft: b2c334ea): libraries.py 1880 (draft 1882),
    imports.py 678, project.py 578 (draft 579; `HeaderTypes` is new and the headers reader is
