@@ -10,10 +10,10 @@ from sextant.application.resolve.condition_types import FAILS, HOLDS, UNRESOLVED
 
 # The characters that make a profile string an EXPRESSION rather than a name (CP-42 row 3):
 # a composition over several active profiles, which this analysis does not evaluate.
-_COMPOSITION = set("&|()")
+COMPOSITION = set("&|()")
 
 
-def _profile_holds(expression: dict[str, Any], active: ActiveProfiles) -> tuple[str, str, str]:
+def profile_holds(expression: dict[str, Any], active: ActiveProfiles) -> tuple[str, str, str]:
     """`(holds, resolution, evidence)` for one `profile` condition against one environment's
     active profiles. ANY listed expression matching accepts (CP-42 row 2), so a plain term
     that holds decides the whole condition whatever else is listed; else one that is open
@@ -25,7 +25,7 @@ def _profile_holds(expression: dict[str, Any], active: ActiveProfiles) -> tuple[
     composed = False
     for raw in expression["expressions"]:
         text = str(raw).strip()
-        if any(char in _COMPOSITION for char in text):
+        if any(char in COMPOSITION for char in text):
             composed = True
             continue
         negated = text.startswith("!")
@@ -158,7 +158,7 @@ def active_profiles(
     return found
 
 
-def _active_by_environment(
+def active_by_environment(
     workspace: Workspace,
     catalogs: list[Catalog],
     config: dict[str, dict[str, str | None]],
@@ -167,7 +167,7 @@ def _active_by_environment(
     """`active_profiles` for this module, with the keys its family's config model names (the
     first catalog carrying a `profiles` block — the family's base catalog) and, for a key
     nothing fills, its raw spelling from the configuration the module ships."""
-    profiles = _profiles_model(catalogs)
+    profiles = profiles_model(catalogs)
     unfilled: dict[str, list[str]] = {}
     for row in workspace.query("config_entries"):
         if row["value"] is not None:
@@ -175,7 +175,7 @@ def _active_by_environment(
     return active_profiles(config, profiles, environments, unfilled)
 
 
-def _profiles_model(catalogs: list[Catalog]) -> Mapping[str, Any]:
+def profiles_model(catalogs: list[Catalog]) -> Mapping[str, Any]:
     """The config model's `profiles` block: the first catalog carrying one, the family's
     base catalog."""
     return next(

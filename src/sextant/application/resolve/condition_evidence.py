@@ -4,7 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.resolve.active_profiles import _profile_holds
+from sextant.application.resolve.active_profiles import profile_holds
 from sextant.application.resolve.condition_types import (
     FAILS,
     HOLDS,
@@ -25,7 +25,7 @@ from sextant.domain.redaction import Redactor
 # `redact_condition_evidence`, which reads the format below back.
 _REDACTOR = Redactor.from_rules()
 # The format of one key's sentence in a property condition's evidence — ONE owner, written
-# by `_judged` and read back by `redact_condition_evidence`. `_QUOTED_SETTING` finds each
+# by `verdict_of` and read back by `redact_condition_evidence`. `_QUOTED_SETTING` finds each
 # quoted value wherever the sentence stands: alone, or inside a `bean_presence` reason
 # composed with others ("; ") or before a competitor list (`COMPETITORS`).
 _SET_BY_THE_DEPLOYMENT = "` is set by the deployment; this module's `"
@@ -40,10 +40,12 @@ _QUOTED_SETTING = re.compile(
 )
 
 
-def _expression(model: ConditionModel, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def condition_expression_of(
+    model: ConditionModel, args: dict[str, Any]
+) -> tuple[str, dict[str, Any]]:
     """The structured expression (spec §2) read off one annotation use's arguments."""
     if model.kind == PROFILE:
-        expressions = _strings(args.get(str(model.members.get("expressions", "value"))))
+        expressions = strings(args.get(str(model.members.get("expressions", "value"))))
         return PROFILE, {"expressions": expressions}
     if model.kind == PROPERTY:
         # CP-43 row 4 (`Spec.getPrefix`): trimmed, and `.` appended only where the prefix
@@ -54,7 +56,7 @@ def _expression(model: ConditionModel, args: dict[str, Any]) -> tuple[str, dict[
             prefix += "."
         names: list[str] = []
         for member in model.members.get("names", ["name", "value"]):
-            names.extend(_strings(args.get(str(member))))
+            names.extend(strings(args.get(str(member))))
         keys = [prefix + name for name in names]
         having = str(args.get(str(model.members.get("having_value", "havingValue")), "") or "")
         missing = args.get(str(model.members.get("match_if_missing", "matchIfMissing")), False)
@@ -80,7 +82,7 @@ def _holds(
     name alone where none are given, which is what configuration naming no profile makes it."""
     if kind == PROFILE:
         found = active or ActiveProfiles(known=frozenset({environment}))
-        holds, resolution, _ = _profile_holds(expression, found)
+        holds, resolution, _ = profile_holds(expression, found)
         return holds, resolution
     if kind == PROPERTY:
         # Several names are several keys the framework requires ALL of (CP-43: one Spec per
@@ -139,7 +141,7 @@ def property_evidence(
     )
 
 
-def _judged(
+def verdict_of(
     model: ConditionModel,
     kind: str,
     expression: dict[str, Any],
@@ -151,7 +153,7 @@ def _judged(
 ) -> tuple[str, str, str]:
     """`(holds, resolution, evidence)` for one condition in one environment — the verdict the
     pass PUBLISHES (spec 2026-10-23-deployment-set-conditions §3b). `_holds` and
-    `_profile_holds` stay the repository's reading by the framework's rule (CP-42, CP-43,
+    `profile_holds` stay the repository's reading by the framework's rule (CP-42, CP-43,
     CP-45); for a kind the bean model marks `set_by: deployment` (CP-47: an environment
     variable or a command-line argument outranks every file the module ships) that reading is
     evidence, never the verdict (ruled 2026-10-23, ruling 1):
@@ -169,7 +171,7 @@ def _judged(
     if model.members.get("set_by") == "deployment":
         if kind == PROFILE:
             own = frozenset() if environment == default_environment else frozenset({environment})
-            return _profile_holds(expression, ActiveProfiles(known=own, otherwise=reading))
+            return profile_holds(expression, ActiveProfiles(known=own, otherwise=reading))
         if kind == PROPERTY:
             return (
                 UNRESOLVED,
@@ -177,7 +179,7 @@ def _judged(
                 property_evidence(expression["keys"], environment, config),
             )
     if kind == PROFILE:
-        return _profile_holds(expression, active)
+        return profile_holds(expression, active)
     holds, resolution = _holds(kind, expression, config, environment)
     return holds, resolution, "compiler"
 
@@ -225,7 +227,7 @@ def deployment_reading(base: ActiveProfiles, default_profile: str) -> str:
     return prefix + (own or "this module activates none")
 
 
-def _strings(value: Any) -> list[str]:
+def strings(value: Any) -> list[str]:
     if value is None:
         return []
     if isinstance(value, list):

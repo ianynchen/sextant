@@ -88,7 +88,7 @@ spec 2026-10-22 §2d, below):
   module's own bean definitions — a competitor exists where its own conditions all hold —
   and published at `partial` with the reason `presence_verdicts.ON_MODULE_BEANS`, since the
   container's search sees what is registered so far and a library may register more
-  (`presence_verdicts._presence_verdicts`).
+  (`presence_verdicts.presence_verdicts`).
 * `other` — any annotation in the model's `conditions` block this pass has no rule for is
   written verbatim with `holds = unresolved`; nothing outside that block is read.
 
@@ -96,7 +96,7 @@ spec 2026-10-22 §2d, below):
 2026-10-23-deployment-set-conditions (ruling 1) they are EVIDENCE, not the verdict**, for
 every kind the bean model marks `set_by: deployment` (CP-47: an environment variable or a
 command-line argument outranks every file the module ships). What is written is
-`condition_evidence._judged`'s: such a condition is `unresolved` unless the environment's
+`condition_evidence.verdict_of`'s: such a condition is `unresolved` unless the environment's
 own definition decides it — in profile environment `p`, a profile term naming `p` holds and
 `!p` fails — and nothing decides one in the base environment. The presence phase judges
 competitors by the same verdicts.
@@ -115,7 +115,7 @@ memory, a placeholder's spelling taken from the shared per-load `config_entries`
 cached fact reads for the inherited bodies (`_inherited_rows`; 10 ms + 46 ms on apollo-portal,
 1,945 bodies), and one insert — once per distinct bean model, none per catalog, per
 bean or per row. The presence phase reads nothing more: its competitors are the definitions
-`condition_routes._routes` already found, matched in memory (one scan of them per presence
+`condition_routes.class_routes_of` already found, matched in memory (one scan of them per presence
 condition), and its verdicts settle in rounds over (condition, environment) pairs.
 """
 
@@ -124,9 +124,13 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.active_profiles import _active_by_environment, _profiles_model
-from sextant.application.resolve.condition_evidence import _expression, _judged, deployment_reading
-from sextant.application.resolve.condition_routes import _routes
+from sextant.application.resolve.active_profiles import active_by_environment, profiles_model
+from sextant.application.resolve.condition_evidence import (
+    condition_expression_of,
+    deployment_reading,
+    verdict_of,
+)
+from sextant.application.resolve.condition_routes import class_routes_of
 from sextant.application.resolve.condition_types import (
     CLASS,
     CONSTRUCTED,
@@ -136,17 +140,17 @@ from sextant.application.resolve.condition_types import (
     PROXY,
     UNRESOLVED,
     ActiveProfiles,
-    _Presence,
-    _Route,
+    Presence,
+    Route,
 )
 from sextant.application.resolve.conditions import annotation_index, enclosing_type_of
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.presence_verdicts import _presence_key, _presence_verdicts
+from sextant.application.resolve.presence_verdicts import presence_key, presence_verdicts
 from sextant.application.resolve.route_facts import (
-    _ancestors,
-    _constructed_by,
-    _lambdas_created_by,
-    _supertypes_of,
+    ancestors_of,
+    constructed_by,
+    lambdas_created_by,
+    supertypes_of,
 )
 from sextant.application.resolve.values import EXTERNAL
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor
@@ -164,32 +168,34 @@ def record_bean_conditions(workspace: Workspace, catalogs: list[Catalog]) -> Non
     index = annotation_index(workspace)
     config = _config_by_environment(workspace)
     environments = sorted(config) or ["default"]
-    active = _active_by_environment(workspace, catalogs, config, environments)
-    default_environment = str(_profiles_model(catalogs).get("default_profile", "default"))
+    active = active_by_environment(workspace, catalogs, config, environments)
+    default_environment = str(profiles_model(catalogs).get("default_profile", "default"))
     reading = deployment_reading(
         active.get(default_environment, ActiveProfiles(known=frozenset())), default_environment
     )
-    constructed = _constructed_by(workspace)
-    created = _lambdas_created_by(workspace)
-    ancestors = _ancestors(workspace)
+    constructed = constructed_by(workspace)
+    created = lambdas_created_by(workspace)
+    ancestors = ancestors_of(workspace)
     reached = _reached_bodies(workspace)
     dispatch = workspace.once(dispatch_of) if reached else None
     rows: list[dict[str, Any]] = []
     proxies: list[dict[str, str]] = []
     for model in vocabularies:
-        every, registrations = _routes(workspace, model, index, constructed, created, ancestors)
+        every, registrations = class_routes_of(
+            workspace, model, index, constructed, created, ancestors
+        )
         # Every interface bean, conditional or not, and each type it is assignable to: what a
         # call site names decides whether the framework's implementation answers it.
         proxies.extend(
             {"bean": bean, "type": supertype}
             for bean, found in sorted(every.items())
             if any(route.route == PROXY for route in found)
-            for supertype in sorted(_supertypes_of(bare_descriptor(bean), ancestors))
+            for supertype in sorted(supertypes_of(bare_descriptor(bean), ancestors))
         )
         routes = {
             bean: found for bean, found in every.items() if any(route.conditions for route in found)
         }
-        presence = _presence_verdicts(
+        presence = presence_verdicts(
             registrations, ancestors, config, environments, active, default_environment, reading
         )
         written: dict[str, list[dict[str, Any]]] = {}
@@ -228,7 +234,7 @@ def _reached_bodies(workspace: Workspace) -> dict[str, tuple[str, str, str]]:
 def _inherited_rows(
     reached: dict[str, tuple[str, str, str]],
     dispatch: Dispatch,
-    routes: dict[str, list[_Route]],
+    routes: dict[str, list[Route]],
     written: dict[str, list[dict[str, Any]]],
     environments: list[str],
 ) -> list[dict[str, Any]]:
@@ -301,10 +307,10 @@ def _bean_models(catalogs: list[Catalog]) -> list[dict[str, Any]]:
 
 def _rows_for(
     bean: str,
-    routes: list[_Route],
+    routes: list[Route],
     config: dict[str, dict[str, str | None]],
     environments: list[str],
-    presence: dict[tuple[str, str, str], _Presence],
+    presence: dict[tuple[str, str, str], Presence],
     active: dict[str, ActiveProfiles],
     default_environment: str,
     reading: str,
@@ -312,7 +318,7 @@ def _rows_for(
     """One row per (route, condition, environment), evaluated; one condition-less row per
     (route, environment) for a route with no condition — `true` for a bean route,
     `unresolved` for a plain `new`. A bean-presence condition's rows carry the verdict its
-    holder's condition was judged to (`_presence_verdicts`). `bean_presence` folds them."""
+    holder's condition was judged to (`presence_verdicts`). `bean_presence` folds them."""
     distinct = sorted(
         {(route.route, route.via or ""): route for route in routes}.values(),
         key=lambda route: (route.route, route.via or ""),
@@ -342,7 +348,7 @@ def _rows_for(
             continue
         for bean_kind, model, args in route.conditions:
             if model.kind == PRESENCE:
-                # The class or method the annotation is on, which `_presence_verdicts` keys by.
+                # The class or method the annotation is on, which `presence_verdicts` keys by.
                 holder = (
                     bean
                     if bean_kind in (CLASS, PROXY)
@@ -350,7 +356,7 @@ def _rows_for(
                     if bean_kind == FACTORY
                     else enclosing_type_of(route.via or "")
                 )
-                judged = presence[_presence_key(holder or "", model, args)]
+                judged = presence[presence_key(holder or "", model, args)]
                 for environment in environments:
                     holds, resolution, evidence = judged.verdicts[environment]
                     rows.append(
@@ -367,10 +373,10 @@ def _rows_for(
                         }
                     )
                 continue
-            kind, expression = _expression(model, args)
+            kind, expression = condition_expression_of(model, args)
             for environment in environments:
                 # An open verdict's evidence says why it is open (Task 7b; spec 2026-10-23).
-                holds, resolution, evidence = _judged(
+                holds, resolution, evidence = verdict_of(
                     model,
                     kind,
                     expression,

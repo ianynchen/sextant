@@ -15,16 +15,16 @@ from sextant.application.resolve.condition_types import (
     PRESENCE,
     PROXY,
     ConditionModel,
-    _Registration,
-    _Route,
+    Registration,
+    Route,
 )
 from sextant.application.resolve.conditions import enclosing_type_of
 from sextant.application.resolve.route_facts import (
-    _assignable,
-    _created_from,
-    _delegates,
-    _effective_index,
-    _registered_interfaces,
+    assignable,
+    created_from,
+    delegates,
+    effective_index,
+    registered_interfaces,
 )
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -55,7 +55,7 @@ def _models(model: dict[str, Any]) -> dict[str, ConditionModel]:
         symbol = type_descriptor(entry["annotation"])
         models[symbol] = ConditionModel(kind=kind, annotation=symbol, members=dict(entry))
     # The bean-presence conditions (spec §2c), each judged from the module's own beans by
-    # `_presence_verdicts` — `mode` says which of the two (CP-44 row 2: `isAnyMatched` for
+    # `presence_verdicts` — `mode` says which of the two (CP-44 row 2: `isAnyMatched` for
     # `missing`, `isAllMatched` for `present`).
     presence = model.get("presence") or {}
     for mode in ("missing", "present"):
@@ -67,14 +67,14 @@ def _models(model: dict[str, Any]) -> dict[str, ConditionModel]:
     return models
 
 
-def _routes(
+def class_routes_of(
     workspace: Workspace,
     model: dict[str, Any],
     index: dict[str, list[tuple[str, dict[str, Any]]]],
     constructed: dict[str, list[str]],
     created: dict[str, list[str]],
     ancestors: dict[str, list[str]],
-) -> tuple[dict[str, list[_Route]], list[_Registration]]:
+) -> tuple[dict[str, list[Route]], list[Registration]]:
     """Every class with a route, mapped to all of its routes — conditional or not, since an
     unconditional second route decides where it exists (the caller keeps those with at least
     one CONDITIONAL route, and reads the rest for which classes are beans at all) — and every
@@ -101,7 +101,7 @@ def _routes(
         for key in ("annotation", "excluded_by")
         if entry.get(key)
     }
-    index = _effective_index(
+    index = effective_index(
         workspace,
         index,
         annotation_types - set(interfaces),
@@ -122,8 +122,8 @@ def _routes(
         for target, uses in index.items()
         if is_type_descriptor(target)
     }
-    routes: dict[str, list[_Route]] = {}
-    registrations: list[_Registration] = []
+    routes: dict[str, list[Route]] = {}
+    registrations: list[Registration] = []
     for target, uses in index.items():
         # An annotation or interface TYPE carrying a stereotype is a composed stereotype or a
         # type nothing instantiates — never a scanned bean itself.
@@ -133,9 +133,9 @@ def _routes(
             bare_descriptor(descriptor) in stereotypes for descriptor, _ in uses
         ):
             on_class = tuple(conditions_on(target, CLASS))
-            routes.setdefault(target, []).append(_Route(CLASS, None, on_class))
+            routes.setdefault(target, []).append(Route(CLASS, None, on_class))
             registrations.append(
-                _Registration(
+                Registration(
                     route=CLASS,
                     symbol=target,
                     owner=None,
@@ -147,13 +147,13 @@ def _routes(
             )
     # An INTERFACE the framework registers and implements at run time (CP-46) is a route like
     # a scanned class's: the scanner evaluates the interface's own conditions (row 6).
-    for interface in _registered_interfaces(
+    for interface in registered_interfaces(
         interfaces, interface_registrations, annotated, ancestors
     ):
         on_interface = tuple(conditions_on(interface, PROXY))
-        routes.setdefault(interface, []).append(_Route(PROXY, None, on_interface))
+        routes.setdefault(interface, []).append(Route(PROXY, None, on_interface))
         registrations.append(
-            _Registration(
+            Registration(
                 route=PROXY,
                 symbol=interface,
                 owner=None,
@@ -169,7 +169,7 @@ def _routes(
         bean = factories[declared]
         owner = enclosing_type_of(declared)
         registrations.append(
-            _Registration(
+            Registration(
                 route=FACTORY,
                 symbol=declared,
                 owner=owner,
@@ -192,7 +192,7 @@ def _routes(
     # in it is the factory's construction too — the creating factory answers for it.
     creator: dict[str, str] = {}
     for creating in sorted(factories):
-        for body in _created_from(creating, created):
+        for body in created_from(creating, created):
             creator.setdefault(body, creating)
 
     def route_conditions_of(method: str) -> tuple[tuple[str, ConditionModel, Any], ...]:
@@ -209,18 +209,18 @@ def _routes(
                 method is not None
                 and factory is not None
                 and factory.erased_return is not None
-                and _assignable(bare_descriptor(built), factory.erased_return, ancestors)
+                and assignable(bare_descriptor(built), factory.erased_return, ancestors)
             ):
                 routes.setdefault(built, []).append(
-                    _Route(FACTORY, method, route_conditions_of(method))
+                    Route(FACTORY, method, route_conditions_of(method))
                 )
-            elif method is None and not _delegates(caller, built, ancestors):
+            elif method is None and not delegates(caller, built, ancestors):
                 # A `new` outside every factory body (the ruling's "plain `new`"). One inside
                 # a factory body — or a lambda it creates — that does not return it is a
                 # helper of that bean, no route.
-                routes.setdefault(built, []).append(_Route(CONSTRUCTED, caller, ()))
+                routes.setdefault(built, []).append(Route(CONSTRUCTED, caller, ()))
     for body, creating in creator.items():
-        routes.setdefault(body, []).append(_Route(FACTORY, creating, route_conditions_of(creating)))
+        routes.setdefault(body, []).append(Route(FACTORY, creating, route_conditions_of(creating)))
     # Which classes each definition registers, read off the routes just built.
     registers: dict[str, set[str]] = {}
     for registered_class, found in routes.items():
@@ -241,7 +241,7 @@ def _routes(
     for declared in sorted(factories):
         own = route_conditions_of(declared)
         if own:
-            routes.setdefault(declared, []).append(_Route(FACTORY, declared, own))
+            routes.setdefault(declared, []).append(Route(FACTORY, declared, own))
     return routes, registrations
 
 

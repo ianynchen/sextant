@@ -12,7 +12,7 @@ from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 _CONSTRUCTOR = "<init>"
 
 
-def _effective_index(
+def effective_index(
     workspace: Workspace,
     index: dict[str, list[tuple[str, dict[str, Any]]]],
     annotation_types: set[str],
@@ -64,7 +64,7 @@ def _effective_index(
     return effective
 
 
-def _lambdas_created_by(workspace: Workspace) -> dict[str, list[str]]:
+def lambdas_created_by(workspace: Workspace) -> dict[str, list[str]]:
     """Creating method -> the synthetic bodies (lambdas) its `dynamic` call sites create.
     `synthetic` is the compiler's own mark on a lambda body (D00 §5a); a method REFERENCE
     names a method someone wrote, which belongs to its own class, not to the creator."""
@@ -80,7 +80,7 @@ def _lambdas_created_by(workspace: Workspace) -> dict[str, list[str]]:
     return created
 
 
-def _created_from(method: str, created: dict[str, list[str]]) -> list[str]:
+def created_from(method: str, created: dict[str, list[str]]) -> list[str]:
     """Every lambda body `method` creates, and every one those create in turn."""
     found: list[str] = []
     pending = list(created.get(method, ()))
@@ -93,7 +93,7 @@ def _created_from(method: str, created: dict[str, list[str]]) -> list[str]:
     return sorted(found)
 
 
-def _constructed_by(workspace: Workspace) -> dict[str, list[str]]:
+def constructed_by(workspace: Workspace) -> dict[str, list[str]]:
     """Calling method -> the module classes its body constructs, each the owner of the
     constructor body the edge reaches — the full symbol `symbols.enclosing` spells it in."""
     constructed: dict[str, list[str]] = {}
@@ -104,7 +104,7 @@ def _constructed_by(workspace: Workspace) -> dict[str, list[str]]:
     return constructed
 
 
-def _ancestors(workspace: Workspace) -> dict[str, list[str]]:
+def ancestors_of(workspace: Workspace) -> dict[str, list[str]]:
     """Bare type -> its direct supertypes, bare (`type_hierarchy`, the JVM's search order)."""
     found: dict[str, list[str]] = {}
     for row in workspace.query("type_hierarchy"):
@@ -112,7 +112,7 @@ def _ancestors(workspace: Workspace) -> dict[str, list[str]]:
     return found
 
 
-def _assignable(child: str, declared: str, ancestors: dict[str, list[str]]) -> bool:
+def assignable(child: str, declared: str, ancestors: dict[str, list[str]]) -> bool:
     """Whether `child` (bare) is `declared` (bare) or a subtype of it."""
     seen: set[str] = set()
     pending = [child]
@@ -127,7 +127,7 @@ def _assignable(child: str, declared: str, ancestors: dict[str, list[str]]) -> b
     return False
 
 
-def _supertypes_of(bare: str, ancestors: dict[str, list[str]]) -> set[str]:
+def supertypes_of(bare: str, ancestors: dict[str, list[str]]) -> set[str]:
     """`bare` and every type it is a subtype of (`type_hierarchy`, transitively)."""
     seen: set[str] = set()
     pending = [bare]
@@ -139,7 +139,7 @@ def _supertypes_of(bare: str, ancestors: dict[str, list[str]]) -> set[str]:
     return seen
 
 
-def _registered_interfaces(
+def registered_interfaces(
     interfaces: list[str],
     entries: list[dict[str, Any]],
     annotated: dict[str, frozenset[str]],
@@ -156,7 +156,7 @@ def _registered_interfaces(
     found: list[str] = []
     for interface in interfaces:
         bare = bare_descriptor(interface)
-        above = _supertypes_of(bare, ancestors)
+        above = supertypes_of(bare, ancestors)
         own = annotated.get(bare, frozenset())
         for entry in entries:
             excluded = entry.get("excluded_by")
@@ -171,7 +171,7 @@ def _registered_interfaces(
     return sorted(set(found))
 
 
-def _delegates(caller: str, built: str, ancestors: dict[str, list[str]]) -> bool:
+def delegates(caller: str, built: str, ancestors: dict[str, list[str]]) -> bool:
     """Whether `caller` is a constructor handing off to `built`'s — `this(…)` in the same
     class or `super(…)` from a subclass. The same `invokespecial` a `new` compiles to, and it
     constructs nothing: read as a route, every conditional base class with a subclass would
@@ -179,6 +179,6 @@ def _delegates(caller: str, built: str, ancestors: dict[str, list[str]]) -> bool
     if method_name(bare_descriptor(caller)) != _CONSTRUCTOR:
         return False
     owner = enclosing_type_of(caller)
-    return owner is not None and _assignable(
+    return owner is not None and assignable(
         bare_descriptor(owner), bare_descriptor(built), ancestors
     )

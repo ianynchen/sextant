@@ -3220,7 +3220,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/active_profiles.py",
-                find="        if any(char in _COMPOSITION for char in text):\n            composed = True\n            continue\n",
+                find="        if any(char in COMPOSITION for char in text):\n            composed = True\n            continue\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            composed = True\n            continue\n",
             ),
         ),
@@ -3375,7 +3375,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/condition_routes.py",
-                find="                and _assignable(bare_descriptor(built), factory.erased_return, ancestors)\n",
+                find="                and assignable(bare_descriptor(built), factory.erased_return, ancestors)\n",
                 replace="                and True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -3419,7 +3419,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/condition_routes.py",
-                find="        for body in _created_from(creating, created):\n",
+                find="        for body in created_from(creating, created):\n",
                 replace="        for body in ():  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -3519,8 +3519,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/condition_routes.py",
-                find="        if own:\n            routes.setdefault(declared, []).append(_Route(FACTORY, declared, own))\n",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n            routes.setdefault(declared, []).append(_Route(FACTORY, declared, own))\n",
+                find="        if own:\n            routes.setdefault(declared, []).append(Route(FACTORY, declared, own))\n",
+                replace="        if False:  # guard disabled by scripts/guard_check.py\n            routes.setdefault(declared, []).append(Route(FACTORY, declared, own))\n",
             ),
         ),
     ),
@@ -3534,7 +3534,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/condition_routes.py",
-                find="    for interface in _registered_interfaces(\n        interfaces, interface_registrations, annotated, ancestors\n    ):\n",
+                find="    for interface in registered_interfaces(\n        interfaces, interface_registrations, annotated, ancestors\n    ):\n",
                 replace="    for interface in ():  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

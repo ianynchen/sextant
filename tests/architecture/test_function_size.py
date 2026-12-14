@@ -10,7 +10,7 @@ or an anonymous class counting in its method).
 from ratchet import REPO, code_lines, ratchet
 
 FUNCTIONS: dict[str, int] = {
-    "src/sextant/application/resolve/presence_verdicts.py::_presence_verdicts": 269,
+    "src/sextant/application/resolve/presence_verdicts.py::presence_verdicts": 269,
     "src/sextant/application/resolve/engines/fluent/engine.py::run": 258,
     "src/sextant/application/resolve/engines/combinator/catalog_words.py::validate_matches": 250,
     "src/sextant/application/resolve/values/writes.py::BindingWrites.binding_writes": 242,
@@ -24,7 +24,7 @@ FUNCTIONS: dict[str, int] = {
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java::ClassScanner.Visitor.visitMethod": 160,
     "src/sextant/ingress/extract/python/statements.py::Statements._statement": 158,
     "src/sextant/application/resolve/engines/single_call/catalog_words.py::validate_methods": 157,
-    "src/sextant/application/resolve/condition_routes.py::_routes": 146,
+    "src/sextant/application/resolve/condition_routes.py::class_routes_of": 146,
     "src/sextant/ingress/extract/python/callees.py::Callees.callee": 130,
     "src/sextant/api.py::system_analyze": 128,
     "src/sextant/application/resolve/shapes/mount_lists.py::ListTree.list_tree": 127,

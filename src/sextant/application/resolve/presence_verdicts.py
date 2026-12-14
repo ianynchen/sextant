@@ -3,8 +3,12 @@
 import json
 from typing import Any
 
-from sextant.application.resolve.active_profiles import _COMPOSITION
-from sextant.application.resolve.condition_evidence import _expression, _judged, _strings
+from sextant.application.resolve.active_profiles import COMPOSITION
+from sextant.application.resolve.condition_evidence import (
+    condition_expression_of,
+    strings,
+    verdict_of,
+)
 from sextant.application.resolve.condition_types import (
     FACTORY,
     FAILS,
@@ -14,8 +18,8 @@ from sextant.application.resolve.condition_types import (
     UNRESOLVED,
     ActiveProfiles,
     ConditionModel,
-    _Presence,
-    _Registration,
+    Presence,
+    Registration,
 )
 from sextant.domain.symbols import bare_descriptor
 
@@ -40,14 +44,14 @@ _NO_CRITERION = (
 _TYPE_VARIABLE = "the factory method returns a type variable, so the type checked is not known"
 
 
-def _presence_key(holder: str, model: ConditionModel, args: dict[str, Any]) -> tuple[str, str, str]:
+def presence_key(holder: str, model: ConditionModel, args: dict[str, Any]) -> tuple[str, str, str]:
     return holder, model.annotation, json.dumps(args, sort_keys=True)
 
 
 def _listed(members: dict[str, Any], attrs: str, args: dict[str, Any]) -> list[str]:
     """Every value the use gives under any attribute `members[attrs]` names, once, sorted."""
     return sorted(
-        {value for attr in members.get(attrs, ()) for value in _strings(args.get(str(attr)))}
+        {value for attr in members.get(attrs, ()) for value in strings(args.get(str(attr)))}
     )
 
 
@@ -58,15 +62,15 @@ _MET = "met"
 _UNMET = "unmet"
 
 
-def _presence_verdicts(
-    registrations: list[_Registration],
+def presence_verdicts(
+    registrations: list[Registration],
     ancestors: dict[str, list[str]],
     config: dict[str, dict[str, str | None]],
     environments: list[str],
     active: dict[str, ActiveProfiles],
     default_environment: str,
     reading: str,
-) -> dict[tuple[str, str, str], _Presence]:
+) -> dict[tuple[str, str, str], Presence]:
     """Every bean-presence condition the module's bean definitions carry, judged per
     environment from those definitions alone (spec §2c, decision 2; CP-44 rows 1-3).
 
@@ -121,13 +125,13 @@ def _presence_verdicts(
     for registration in registrations:
         unjudged: dict[str, str] = {}
         others = [
-            (found, *_expression(found, args))
+            (found, *condition_expression_of(found, args))
             for _, found, args in registration.conditions
             if found.kind != PRESENCE
         ]
         for environment in environments:
             states = [
-                _judged(
+                verdict_of(
                     found,
                     kind,
                     expression,
@@ -153,7 +157,7 @@ def _presence_verdicts(
                 for _, kind, expression in others
                 if kind == PROFILE
                 for raw in expression["expressions"]
-                if not any(char in _COMPOSITION for char in str(raw))
+                if not any(char in COMPOSITION for char in str(raw))
                 and (name := str(raw).strip().lstrip("!").strip())
                 and name not in environments
                 # A profile active, or possibly active, somewhere is no missing environment.
@@ -175,7 +179,7 @@ def _presence_verdicts(
         for holder, found, args in registration.conditions:
             if found.kind != PRESENCE:
                 continue
-            key = _presence_key(holder, found, args)
+            key = presence_key(holder, found, args)
             held.setdefault(registration.symbol, []).append(key)
             if key in expressions:
                 continue
@@ -369,7 +373,7 @@ def _presence_verdicts(
                 entries.append(entry)
         return sorted(entries, key=lambda entry: (entry["bean"] or "", entry["via"] or ""))
 
-    judged: dict[tuple[str, str, str], _Presence] = {}
+    judged: dict[tuple[str, str, str], Presence] = {}
     for key, per_environment in verdict.items():
         stated: dict[str, tuple[str, str, str]] = {}
         for environment, final in per_environment.items():
@@ -381,5 +385,5 @@ def _presence_verdicts(
                 continue
             reason = reasons.get(key) or loop_reason or _COMPETITOR_OPEN
             stated[environment] = (UNRESOLVED, UNRESOLVED, f"{_NOT_DECIDED}: {reason}{listed}")
-        judged[key] = _Presence(expression=expressions[key], verdicts=stated)
+        judged[key] = Presence(expression=expressions[key], verdicts=stated)
     return judged

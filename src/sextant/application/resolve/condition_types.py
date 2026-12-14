@@ -47,7 +47,7 @@ class ActiveProfiles:
 
 
 @dataclass(frozen=True)
-class _Route:
+class Route:
     """One way a class comes to exist at run time: scanned (`class`), returned by a factory
     method (`factory`, `via` the method), or constructed outside any factory body (`via` the
     method whose body runs the `new`). `conditions` are the (bean_kind, model, args) the
@@ -59,7 +59,7 @@ class _Route:
 
 
 @dataclass(frozen=True)
-class _Registration:
+class Registration:
     """One bean DEFINITION the container registers — a scanned class (`class`) or a factory
     method (`factory`), never a class merely constructed — as a bean-presence search sees it
     (CP-44 rows 2, 3, 6): the type it is matched by (the class, or the method's declared
@@ -81,7 +81,7 @@ class _Registration:
 
 
 @dataclass(frozen=True)
-class _Presence:
+class Presence:
     """One bean-presence condition, judged once per environment for every route it is on:
     the structured expression its rows carry and its verdict per environment."""
 

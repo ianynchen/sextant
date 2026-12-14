@@ -15,7 +15,7 @@ import pytest
 from sextant.application.resolve.bean_conditions import (
     record_bean_conditions as record_endpoint_conditions,
 )
-from sextant.application.resolve.condition_evidence import _expression, _holds
+from sextant.application.resolve.condition_evidence import _holds, condition_expression_of
 from sextant.application.resolve.condition_types import (
     FAILS,
     HOLDS,
@@ -120,7 +120,7 @@ def test_a_prefix_is_joined_with_one_dot_whether_or_not_it_ends_in_one():
         members={"prefix": "prefix", "names": ["name", "value"], "having_value": "havingValue"},
     )
     for prefix in ("orders.", "orders", " orders "):
-        kind, expression = _expression(model, {"prefix": prefix, "name": ["legacy"]})
+        kind, expression = condition_expression_of(model, {"prefix": prefix, "name": ["legacy"]})
         assert (kind, expression["keys"]) == (PROPERTY, ["orders.legacy"]), prefix
 
 
