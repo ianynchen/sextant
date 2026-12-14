@@ -585,7 +585,7 @@ def construction(index: ValueIndex, method: str, value: int) -> int | None:
       later one is a call on an already-built value and says nothing about what it is.
     * **that site produced no value of its own** — D00 §5's "result is null for a void
       one", which is why `produced_by` carries no edge for a construction and why
-      `_linked_constructor` has always joined an initialiser on `receiver` instead.
+      `linked_constructor` has always joined an initialiser on `receiver` instead.
 
     **What the third conjunct excludes is a call that HANDS SOMETHING BACK, and that is
     narrower than "is an initialiser".** It is what stops a fabrication, found by

@@ -14,15 +14,12 @@ from sextant.application.resolve.engines.fluent.handlers import blocked_handler,
 from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
 from sextant.application.resolve.engines.fluent.routers import bound_owners
 from sextant.application.resolve.engines.fluent.verbs import narrowed_verbs
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, _arg_at, _string_value
-from sextant.application.resolve.shapes.chains import (
-    HANDLER_THROUGH,
-    NARROWED_BY,
-    HandlerClass,
-    _listed_verbs,
-    _method_symbols,
-    _site_key,
-)
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, string_value
+from sextant.application.resolve.shapes.chain_capture_rules import HandlerClass
+from sextant.application.resolve.shapes.chain_captures import listed_verbs
+from sextant.application.resolve.shapes.chain_match import site_key
+from sextant.application.resolve.shapes.chain_words import HANDLER_THROUGH, NARROWED_BY
+from sextant.application.resolve.shapes.chains import method_symbols_of
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.pass_through import ANSWERS
 from sextant.application.resolve.shapes.rooting import catalog_symbols, router_object_of
@@ -68,7 +65,7 @@ def class_view(
     placed = captures.get("url") if unwritten else argument
     if not isinstance(placed, dict):
         return None
-    at = placed.get(_CAPTURED_AT)
+    at = placed.get(CAPTURED_AT)
     index = context.values
     if at is None or index is None or context.workspace is None or context.class_dispatch is None:
         return None
@@ -197,7 +194,7 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
         and any(held[0] in written for written in (index.constants, index.writers, index.produced))
     ):
         return True
-    owner = site.get("owner") or context.workspace.once(bound_owners).get(_site_key(site))
+    owner = site.get("owner") or context.workspace.once(bound_owners).get(site_key(site))
     dispatch = context.workspace.once(dispatch_of)
     if owner is None or owner not in dispatch.scanned:
         return False
@@ -450,21 +447,21 @@ def _member_routes(
                 )
                 if entry is None:
                     continue
-                listed = _listed_verbs(entry["method_from"], dict(made))
+                listed = listed_verbs(entry["method_from"], dict(made))
                 verbs = listed if isinstance(listed, tuple) else (listed,)
                 read = tuple(
                     dict.fromkeys(
-                        _string_value(dict(verb)) if isinstance(verb, Mapping) else verb
+                        string_value(dict(verb)) if isinstance(verb, Mapping) else verb
                         for verb in verbs
                     )
                 )
-                item = _arg_at(made["arguments"], entry["item_from"])
-                path = _arg_at(made["arguments"], entry["path_from"])
+                item = arg_at(made["arguments"], entry["item_from"])
+                path = arg_at(made["arguments"], entry["path_from"])
                 # An empty `url_path` is the method's name too (the framework's `or`).
                 own = (
                     name
                     if path is None
-                    else (_string_value(path) if _string_value(path) != "" else name)
+                    else (string_value(path) if string_value(path) != "" else name)
                 )
                 unsure = (
                     not read
@@ -567,7 +564,7 @@ def _class_members(
     (`Dispatch.declared`) and the libraries' class bodies a header lists (`type_header_bodies`);
     and every field declared, bare. Read once per workspace."""
     dispatch = workspace.once(dispatch_of)
-    symbols = workspace.once(_method_symbols)
+    symbols = workspace.once(method_symbols_of)
     found: dict[tuple[str, str], str | None] = {}
     read: set[str] = set(dispatch.scanned)
 

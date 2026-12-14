@@ -19,11 +19,8 @@ from sextant.application.resolve.request_requirements import (
     read_dependant,
     read_parameters,
 )
-from sextant.application.resolve.shapes.arguments import (
-    _CAPTURED_AT,
-    _arg_at,
-    declared_parameters_of,
-)
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
+from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.contracts import (
     _body_type,
     _path_variables,
@@ -31,7 +28,7 @@ from sextant.application.resolve.shapes.contracts import (
     is_scalar,
     payload_descriptor,
 )
-from sextant.application.resolve.shapes.mounts import ROOT, Prefix, weaker
+from sextant.application.resolve.shapes.mount_places import ROOT, Prefix, weaker
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.values import Path, recipe_bodies
 from sextant.domain.closed_sets import Evidence, Resolution
@@ -170,7 +167,7 @@ def _dependency_calls(
     if index is None:
         return ()
     positions: list[tuple[Mapping[str, Any], int, Path | None]] = []
-    at = dependencies.get(_CAPTURED_AT) if isinstance(dependencies, dict) else None
+    at = dependencies.get(CAPTURED_AT) if isinstance(dependencies, dict) else None
     site = None if at is None else index.sites.get((str(at[0]), int(str(at[1]))))
     if site is not None and at is not None:
         positions.append((site, int(at[2]), context.path))
@@ -209,7 +206,7 @@ def _embeds_one(
         return False
     arguments = list(marker.site.get("arguments") or [])
     reference = declared.get("embed_arg")
-    written = None if reference is None else _arg_at(arguments, reference)
+    written = None if reference is None else arg_at(arguments, reference)
     if written is not None and written.get("kind") == "boolean" and written.get("value") is True:
         return True
     markers = declared.get("embed_markers")
@@ -243,7 +240,7 @@ def _embedded_body(
         written = (
             None
             if marker is None or declared.get("name_arg") is None
-            else _arg_at(list(marker.site.get("arguments") or []), declared["name_arg"])
+            else arg_at(list(marker.site.get("arguments") or []), declared["name_arg"])
         )
         name = (
             str(parameter["name"])

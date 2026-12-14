@@ -36,7 +36,7 @@ from sextant.application.resolve.engines.scheduled_chain.schedules import (
     schedules,
     source_of,
 )
-from sextant.application.resolve.shapes.chains import ChainEnd
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.values import Path, producer_paths, resolve_positions
 from sextant.domain.symbols import bare_descriptor
 
@@ -404,7 +404,7 @@ def _varies_at(root: Mapping[str, Any], slot: int, context: Context) -> str | No
 
 # The resolution words from the strongest claim to the weakest, in this engine's own §3a
 # reading: `unresolved` is ONE gap (a placeholder), so it is stronger than a branch and than
-# `partial`. Deliberately not `shapes.mounts.weaker`, whose `unresolved` is the weakest word.
+# `partial`. Deliberately not `shapes.mount_places.weaker`, whose `unresolved` is the weakest word.
 _SCHEDULE_STRENGTH = (RESOLVED, UNRESOLVED, NARROWED, PARTIAL)
 
 

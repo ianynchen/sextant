@@ -11,32 +11,28 @@ from sextant.application.resolve.engines.fluent.parts import (
     UNREAD_DESTINATION,
 )
 from sextant.application.resolve.shapes.arguments import (
-    _HOLE,
-    _UNREADABLE_HOST,
-    _address_read,
-    _arg_at,
-    _holes,
-    _string_value,
-    _walked_with,
+    address_read,
+    arg_at,
     carries_expression,
+    string_value,
+    walked_with,
+)
+from sextant.application.resolve.shapes.call_urls import (
+    HOLE,
+    UNREADABLE_HOST,
+    holes,
     split_url,
     url_of,
     with_authority,
 )
-from sextant.application.resolve.shapes.chains import (
-    _EXECUTED_BY,
-    _UNRESOLVED_ARGUMENT,
-    _captured_at,
-)
-from sextant.application.resolve.shapes.client_base import (
-    CLIENT_IS_RECEIVER,
-    FILL_AUTHORITY,
-    against_client_base,
-    client_defaults,
-    options_parts,
-)
-from sextant.application.resolve.shapes.mounts import weaker
+from sextant.application.resolve.shapes.chain_captures import captured_at
+from sextant.application.resolve.shapes.chain_words import EXECUTED_BY, UNRESOLVED_ARGUMENT
+from sextant.application.resolve.shapes.client_base import against_client_base
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
+from sextant.application.resolve.shapes.client_options import client_defaults, options_parts
+from sextant.application.resolve.shapes.mount_places import weaker
 from sextant.application.resolve.shapes.route_expression import paths_of
+from sextant.application.resolve.shapes.url_join import FILL_AUTHORITY
 from sextant.application.resolve.value_index import EXPRESSION, INT, LITERAL, STRING, Answer
 from sextant.application.resolve.values import RECEIVER
 from sextant.domain.closed_sets import PATH_KIND_PATTERN, Resolution
@@ -112,10 +108,10 @@ def composed_address(
             # identities, so the path is text the code states, and who is CALLED is asked
             # separately of the first operand — the user's ruling of 2026-10-17, "peer and
             # path from separate evidence".
-            captured = (_address_read(captures.get("url"), context) or {}).get("captured_at")
+            captured = (address_read(captures.get("url"), context) or {}).get("captured_at")
             read = with_authority(
                 url_of(url_argument),
-                _address_read(captures.get("url"), context),
+                address_read(captures.get("url"), context),
                 str(captured[0]) if captured else None,
                 context.workspace,
                 context.values,
@@ -151,12 +147,12 @@ def composed_address(
                 _inexact_but_whole(url_argument),
             )
         ]
-    base = _string_value(_address_read(captures.get("base"), context))
+    base = string_value(address_read(captures.get("base"), context))
     if base is None:
         return [(None, None, "unresolved")]
     if "url" not in captures:
         return [_address_of(base)]
-    path = _string_value(url_argument)
+    path = string_value(url_argument)
     if path is None:
         return [(None, None, "unresolved")]
     peer, address, resolution = _address_of(base + path)
@@ -207,8 +203,8 @@ def _with_stated_authority(
         host, port = (stated, port) if field == "host" else (host, stated)
     if host is None:
         return address
-    if path is not None and path.startswith(_UNREADABLE_HOST):
-        path = _HOLE + path.removeprefix(_UNREADABLE_HOST)
+    if path is not None and path.startswith(UNREADABLE_HOST):
+        path = HOLE + path.removeprefix(UNREADABLE_HOST)
     # One peer per call, whichever form (coordinator ruling 2026-10-31): the parts are the
     # address the absolute form of the same call carries, scheme-relative, read by the reader
     # that reads that form (`url_of`), so the two publish the same row.
@@ -221,17 +217,17 @@ def _with_stated_authority(
 def _stated_part(captures: dict[str, Any], field: str, context: DeriveContext) -> str | None:
     """The text of a captured `host` or `port`, read as the `url` capture is: the literal at
     the call (a port is an integer literal, CP-56 row 317), the configuration expression the
-    field ladder names (`_address_read`), and otherwise the backward walk the assembled `url`
+    field ladder names (`address_read`), and otherwise the backward walk the assembled `url`
     takes (`url_arguments_of`), with no identity entries and within the chain's path, so a host
     handed in as a parameter is the literal its callers pass. None where it was not read
     whole: no answer, several, or one with an unread hole."""
-    argument = _address_read(captures.get(field), context)
+    argument = address_read(captures.get(field), context)
     if not isinstance(argument, dict):
         return None
     read = _part_text(argument)
     if read is not None:
         return read
-    walked = _walked_with(argument, context, (), reader=_part_answer, within=context.path)
+    walked = walked_with(argument, context, (), reader=_part_answer, within=context.path)
     texts = {text for _, text, resolution in walked or () if resolution == "resolved" and text}
     return texts.pop() if len(texts) == 1 else None
 
@@ -241,7 +237,7 @@ def _part_text(argument: dict[str, Any]) -> str | None:
     value = argument.get("value")
     if argument.get("kind") == "int" and isinstance(value, int) and not isinstance(value, bool):
         return str(value)
-    return _string_value(argument)
+    return string_value(argument)
 
 
 def _part_answer(answer: "Answer | None") -> tuple[str | None, str | None, str]:
@@ -252,7 +248,7 @@ def _part_answer(answer: "Answer | None") -> tuple[str | None, str | None, str]:
         return None, None, str(Resolution.UNRESOLVED)
     if answer.kind == LITERAL and answer.literal_kind in (STRING, INT):
         return None, str(answer.value), str(Resolution.RESOLVED)
-    if answer.kind == EXPRESSION and not _holes(str(answer.value)):
+    if answer.kind == EXPRESSION and not holes(str(answer.value)):
         return None, str(answer.value), str(Resolution.RESOLVED)
     return None, None, str(Resolution.UNRESOLVED)
 
@@ -348,7 +344,7 @@ def with_request_options(
             if part not in each.parts or field in captures:
                 continue
             text = each.parts[part]
-            filled[field] = _UNRESOLVED_ARGUMENT if text is None else _part_argument(text)
+            filled[field] = UNRESOLVED_ARGUMENT if text is None else _part_argument(text)
             if field == "url":
                 # The object names an address whether or not it was read here: an unread one is
                 # a row the address reader marks, never a request dropped.
@@ -421,7 +417,7 @@ def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, An
     """The client the chain's request is issued on (spec 2026-10-26 §3c): the executing
     call's `client_base.client_arg` argument, stamped with where it was read — Ktor's
     `HttpStatement(builder, client)`. None for a catalog not declaring `client_base`, and
-    for a chain the walk held no executing call for (`chains._hold_executing_call`: it
+    for a chain the walk held no executing call for (`chain_joins.hold_executing_call`: it
     reached its terminal through no argument join, or through one with two executing
     calls, whose clients would be two)."""
     if context.client_base is None:
@@ -432,11 +428,11 @@ def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, An
         if root is None:
             return None
         return {"captured_at": (root["caller"], root["ordinal"], RECEIVER)}
-    executing = captures.get(_EXECUTED_BY)
+    executing = captures.get(EXECUTED_BY)
     if executing is None:
         return None
     slot = int(context.client_base["client_arg"])
-    return _captured_at(_arg_at(executing["arguments"], slot), executing, slot)
+    return captured_at(arg_at(executing["arguments"], slot), executing, slot)
 
 
 def _address_of(composed: str) -> tuple[str | None, str | None, str]:
@@ -479,9 +475,9 @@ def composed_field_of(
     call. As there, it holds while every protocol composing here reads an
     empty first half as "the default routing"; one that does not needs its
     own rule rather than this one widened."""
-    parts = [_string_value(_address_read(captures.get(half), context)) for half in halves]
+    parts = [string_value(address_read(captures.get(half), context)) for half in halves]
     if any(part is None for part in parts):
-        return _UNRESOLVED_ARGUMENT
+        return UNRESOLVED_ARGUMENT
     if parts[0] == "":
         parts = parts[1:]
     return {"kind": "string", "value": join.join(str(part) for part in parts)}

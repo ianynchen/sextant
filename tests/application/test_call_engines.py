@@ -24,13 +24,10 @@ from sextant.application.resolve.engines.single_call import tables as sc_tables
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
 from sextant.application.resolve.shapes import derive_endpoint_shapes
-from sextant.application.resolve.shapes.arguments import split_url, url_of, url_of_answer
-from sextant.application.resolve.shapes.chains import (
-    _resolve_captures,
-    chain_ends,
-    configuring_calls,
-)
-from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER
+from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_of_answer
+from sextant.application.resolve.shapes.chain_captures import resolve_captures
+from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -599,7 +596,7 @@ def test_exchange_resolves_the_enum_verb_the_http_entity_hop_and_the_ptr_respons
         "shape_id": ORDER_REQUEST,
     }
     # The PTR follow: the anonymous subclass's own declared supertype names
-    # List<OrderView>, fed to expansion._described exactly as a field
+    # List<OrderView>, fed to shape_rows.wire_descriptor_of exactly as a field
     # reference — the array-ness survives, and the item roots OrderView.
     assert json.loads(endpoint["response_shape"]) == {
         "wire_type": "array",
@@ -632,14 +629,14 @@ def test_a_bare_ptr_carrier_resolves_an_object_descriptor_and_the_shape_expands(
     payload — must still root at `OrderView` itself as an object descriptor.
     `test_exchange_resolves_...` above already proves the carrier walk for a
     `List<OrderView>` supertype; this proves `_reference_of`'s `carried[0]`
-    feeds `_described` a bare (non-array) reference just as directly, since
+    feeds `wire_descriptor_of` a bare (non-array) reference just as directly, since
     nothing about the one-hop follow is collection-specific. `OrderView`
     carries a real field fact here, unlike the class-literal tests above, so
     the shape assertions also prove this call-only root genuinely expands —
     `shapes`/`shape_fields` rows behind the `shape_id`, not a dangling
     reference (Task 9 review, Finding C1, mutation-caught again here: a
     broken `carried[0]` index, or a carrier walk that forgot to feed
-    `_described`, would either raise, describe the wrong symbol, or leave
+    `wire_descriptor_of`, would either raise, describe the wrong symbol, or leave
     `OrderView` absent from `shapes` entirely — any of which fails this
     test)."""
     caller = "com/acme/http/Client#getSingleObject()."
@@ -755,7 +752,7 @@ def test_an_instance_of_a_type_with_no_supertype_fact_honestly_resolves_no_paylo
     as a `ResponseEntity` built inline and passed on rather than returned.
     `workspace_types.supertypes.get(symbol)` misses; the type is not a
     declared `call_wrappers` entry either; `_reference_of` falls to
-    `_bare_reference`, which `root_type` then finds *is* one of the
+    `bare_reference`, which `root_type` then finds *is* one of the
     catalog's own declared `wrappers` (`ResponseEntity`) with nothing
     visible at its payload position — the same "declared envelope, nothing
     inside it" answer `_payload_descriptor` already gives an erased
@@ -1444,11 +1441,11 @@ def test_a_hole_is_spelled_the_way_the_walk_spells_it():
     """Two modules name the same character pair — the walk writes a hole and this reader
     recognises one — and a drift between them would silently stop every partly-known
     address publishing. Compared rather than imported so the two layers stay separable
-    (`arguments.py`'s own note at `_HOLE`)."""
-    from sextant.application.resolve.shapes import arguments
+    (`call_urls.py`'s own note at `HOLE`)."""
+    from sextant.application.resolve.shapes import call_urls
     from sextant.application.resolve.values import terms
 
-    assert arguments._HOLE == terms.HOLE
+    assert call_urls.HOLE == terms.HOLE
 
 
 def test_url_of_answer_reads_the_walk_s_two_url_kinds_and_refuses_the_rest():
@@ -2066,7 +2063,7 @@ def test_a_verbless_row_whose_channel_is_a_parameter_derives_unresolved_and_neve
 # amended) — `send(ProducerRecord)`'s one argument names neither the topic
 # nor the payload directly: both live on the record's own linked
 # constructor, found by the same `<init>` one-hop `call_wrappers` already
-# uses (`contracts._linked_constructor`), read at the catalog's declared
+# uses (`call_facts.linked_constructor`), read at the catalog's declared
 # `channel_ctor_arg`/`payload_ctor_arg` positions. Real fixture shapes
 # (`com/acme/orders/messaging/EventProducers`, checkpoint-verified at BASE):
 # `new ProducerRecord<>("order-audit", event)` (2-arg) and `new
@@ -3238,7 +3235,7 @@ def test_a_string_kind_channel_argument_is_read_as_itself_never_as_an_array(tmp_
     as itself, one row, verbatim. No element list exists to read, and none is
     invented from a slot that never claimed to be an array.
 
-    The conjunct measured is `_array_elements`' `kind == "array"` test, which
+    The conjunct measured is `array_elements`' `kind == "array"` test, which
     is what an `elements` read is ALLOWED by: 9.15 emits that kind only for an
     array it read end to end, so `elements` is always the complete contents.
     Read off anything else, the expansion would be asserting a completeness
@@ -4700,7 +4697,7 @@ def test_a_lambda_parameter_used_as_a_body_is_typed_by_the_lambdas_signature(tmp
 
 @pytest.mark.pins("chains.a-LIFTED-argument-carries-its-own-method")
 def test_every_captured_argument_carries_its_own_method():
-    """Every argument `_resolve_captures` builds, nested elements and candidates included,
+    """Every argument `resolve_captures` builds, nested elements and candidates included,
     names the method of the site it was read at - the stamp the readers look sources and
     parameters up by."""
     site = {
@@ -4727,7 +4724,7 @@ def test_every_captured_argument_carries_its_own_method():
         "response": "arg3",
         "channel": "arg4",
     }
-    captured = _resolve_captures(declared, site)
+    captured = resolve_captures(declared, site)
 
     def stamped(argument: dict) -> list:
         nested = [*argument.get("elements", []), *argument.get("candidates", [])]
@@ -4881,7 +4878,7 @@ def test_a_later_empty_capture_overwrites_the_good_one_and_drops_the_resolution(
     Probed here with the shape that produces it in real code: a zero-argument
     `bodyValue()` overload reached after `bodyValue(request)`. The capture
     was declared by a step this chain genuinely reached, so it is a declared
-    capture that failed to read — single_call's `_capture_resolved` has said
+    capture that failed to read — single_call's `capture_resolved` has said
     exactly that about a declared positional slot since ruling I1, and this
     is the same answer for a declared step capture."""
     caller = "com/acme/http/Client#reserveTwice()."
@@ -5356,7 +5353,7 @@ def test_every_shipped_catalog_still_loads_and_derives(tmp_path: Path):
     """The other half of the check above: the refusal must be a rule the
     shipped files already keep, not a rule that breaks them. Every catalog
     Sextant ships is run against a workspace with no facts at all, so what is
-    being proved is loading and validation — including `_validate_steps` and
+    being proved is loading and validation — including `validate_steps` and
     the capture check — rather than any derivation. Every capability any
     catalog declares is granted, because a catalog gated out never reaches
     its engine and so would never be validated at all.
@@ -6478,7 +6475,7 @@ def test_a_guarded_step_whose_key_is_unresolved_poisons_the_capture_it_declares(
     every capture this step declares — here just `url` — poisons to
     unresolved, overwriting the resolved url an earlier `uri` step set, and
     dropping the row's own resolution (checkpoint ruling I1, unified in Task
-    4's `_capture_resolved`)."""
+    4's `capture_resolved`)."""
     caller = "com/acme/http/Client#sendUnresolvedKey()."
     facts = [
         _call(caller, WEBCLIENT, "get", 0, receiver=3, result=4),
@@ -6562,7 +6559,7 @@ def test_a_later_guarded_write_supersedes_an_earlier_poison(tmp_path: Path):
 
 _TOPIC_NAME = "com/acme/msg/TopicName#"
 # Final review (minor): the poison covers a step's ARGUMENT captures only.
-# `_merged_captures` folds a `channel_via` ladder into the SAME dict the
+# `merged_captures` folds a `channel_via` ladder into the SAME dict the
 # argument reads live in, so poisoning every declared field replaced the
 # list of `{owner, method, arg}` forms with `{"kind": "unresolved"}` — and
 # `linked_channels`, iterating that mapping, raised `TypeError: string
@@ -6669,7 +6666,7 @@ def test_an_unreadable_guard_poisons_the_argument_reads_and_leaves_the_literals_
 def test_a_malformed_when_guard_is_refused_at_run_start(tmp_path: Path, when: object):
     """A `when` guard must be `{arg: int, equals: str}` exactly — anything
     else is refused before any call site is matched, the same
-    `_validate_captures`/`validate_methods` discipline every other
+    `validate_captures`/`validate_methods` discipline every other
     catalog-shape check in this file keeps: an unchecked value does not
     stay in the file."""
     matches = {
@@ -7550,7 +7547,7 @@ def test_a_module_calling_a_root_owner_but_no_root_stops_at_the_first_terminal(
 # `<init>`) and its terminal through `terminal_via_argument`, deliberately
 # mirroring `aws-sqs-sdk.yml`'s real
 # `SendMessageRequest.builder()...queueUrl(...)...build()` chain — proving
-# the static-root chain-key (`_chain_key`: a non-`<init>` root's own
+# the static-root chain-key (`chain_key_of`: a non-`<init>` root's own
 # `result`, not its `receiver`) already carries a verbless walk end to end.
 
 ENVELOPE = "com/acme/messaging/Envelope#"
@@ -8010,7 +8007,7 @@ def test_a_root_handed_a_constructed_uri_reads_its_address_off_the_constructor(t
     """`newBuilder(new URI("https://h/p")).GET().build()` handed to `send`: the root's
     argument is an `instance` whose `source` is the constructor's own `receiver` (CP-3:
     a constructor's `result` is void), and the `<init>` form of the ladder joins on
-    exactly that — `_linked_constructor`'s own rule, shared with `channel_via`. Run on
+    exactly that — `linked_constructor`'s own rule, shared with `channel_via`. Run on
     the SHIPPED catalog, whose form is `{<init>, arg: 0, arity: 1}` (fix round 1): the
     one-argument constructor is exactly the arity, so it is followed."""
     caller = "com/acme/http/Client#viaConstructor()."
@@ -8058,7 +8055,7 @@ def test_a_uri_from_a_call_no_url_via_form_names_derives_an_unresolved_address(t
     names `java.net.URI` and the linked call's owner is not that, so the form does not
     join and the address is unread: `path` NULL at `unresolved`.
 
-    The guard is the OWNER comparison in `_linked_constructor`. Without it the ladder
+    The guard is the OWNER comparison in `linked_constructor`. Without it the ladder
     would follow any same-named call the value happens to come from and publish
     `/p` at `resolved` for a URL a helper this catalog knows nothing about built — a
     resolved address on evidence about a different type."""
@@ -9394,7 +9391,7 @@ def test_a_send_helper_that_sets_the_address_leaves_the_row_partial(tmp_path: Pa
     http.execute(r, h); }`. The request goes to `/c`, and the forward walk, decided at the
     hand-off `send(p)`, never folds the helper's setter. So the pairing stays by identity and
     the row is `partial`: never `/b resolved`, which no run sends. A step counts as read only in
-    the chain's own method (`chains._read_in`)."""
+    the chain's own method (`chain_joins._read_in`)."""
     rows = _apache_walked_rows(tmp_path, _post_handed_to_send("early", helper_sets="http://svc/c"))
     assert rows == [("POST", "/b", "partial")], rows
 
@@ -9454,7 +9451,7 @@ def test_a_builder_a_helper_hands_to_code_we_do_not_have_before_sending_keeps_it
 def test_a_built_request_handed_to_code_we_do_not_have_before_it_is_sent_keeps_its_row(
     tmp_path: Path,
 ):
-    """Item 2's B list, `chains._joined_through_values` (rules 4 and 8): `makeOnce()` returns
+    """Item 2's B list, `chain_joins.joined_through_values` (rules 4 and 8): `makeOnce()` returns
     `get("http://svc/b").build()`, and `joinEscaping()` does `req = makeOnce();
     List.of(req); http.execute(req, h)`. Which `build()` made the request is
     identity, which no hand-off changes (rule 8), so the join pairs them; what the JDK call did
@@ -14725,22 +14722,22 @@ def test_a_hand_off_after_the_first_execute_leaves_that_request_as_built(tmp_pat
 
 
 def test_url_of_reads_an_inexact_string_as_partial():
-    from sextant.application.resolve.shapes.arguments import url_of
+    from sextant.application.resolve.shapes.call_urls import url_of
 
     assert url_of({"kind": "string", "value": "/x"}) == (None, "/x", "resolved")
     assert url_of({"kind": "string", "value": "/x", "inexact": True}) == (None, "/x", "partial")
 
 
 def test_an_inexact_template_answer_publishes_partial_and_the_exact_one_resolved(monkeypatch):
-    from sextant.application.resolve.shapes import arguments
-    from sextant.application.resolve.shapes.arguments import with_authority
+    from sextant.application.resolve.shapes import call_urls
+    from sextant.application.resolve.shapes.call_urls import with_authority
 
     exact = Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets")
     inexact = Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets", inexact=True)
     assert url_of_answer(exact) == (None, "/owners/{ownerId}/pets", "resolved")
     assert url_of_answer(inexact) == (None, "/owners/{ownerId}/pets", "partial")
     # `with_authority` keeps `partial` for an inexact input where it would otherwise raise it.
-    monkeypatch.setattr(arguments, "authority_of", lambda *args: "svc")
+    monkeypatch.setattr(call_urls, "authority_of", lambda *args: "svc")
     host = (None, "<host>/owners/{ownerId}", "partial")
     assert with_authority(host, None, None, None, None, ()) == (
         "svc",

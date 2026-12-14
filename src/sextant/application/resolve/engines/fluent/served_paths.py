@@ -7,8 +7,8 @@ from sextant.application.resolve.engines.fluent.columns import ChainColumns
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
 from sextant.application.resolve.engines.fluent.verbs import root_method_kind
-from sextant.application.resolve.shapes.arguments import query_entries
-from sextant.application.resolve.shapes.chains import ChainEnd
+from sextant.application.resolve.shapes.call_urls import query_entries
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.inbound_routes import (
     CONCATENATE,
     EMPTY_PATH,
@@ -17,7 +17,8 @@ from sextant.application.resolve.shapes.inbound_routes import (
     file_refusal,
     is_unrooted,
 )
-from sextant.application.resolve.shapes.mounts import Prefix, file_unread_prefix, weaker
+from sextant.application.resolve.shapes.mount_places import Prefix, weaker
+from sextant.application.resolve.shapes.mount_questions import file_unread_prefix
 from sextant.domain.closed_sets import PATH_KIND_PATTERN, Resolution
 from sextant.domain.paths import canonical_http_path
 

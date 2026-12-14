@@ -25,9 +25,10 @@ from sextant.application.resolve.engines.annotation_driven.effective_uses import
 )
 from sextant.application.resolve.shapes import made_by
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
-from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of
 from sextant.application.resolve.shapes.inbound_routes import validated_verbless_serves
 from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.shape_fields import enum_symbols
+from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.paths import serves_urls
 
 
@@ -439,8 +440,8 @@ def _derive_replies(workspace: Workspace, catalog: Catalog) -> None:
     # A LIST or a scalar (§3.1); plural so a stale `==` cannot survive.
     reply_annotations = catalog_symbols(reply["annotation"], f"{catalog.source}: reply.annotation")
     destination_attr = reply["destination_from"]
-    rules = _rules_of(catalog)
-    enums = _enum_symbols(workspace)
+    rules = rules_of(catalog)
+    enums = enum_symbols(workspace)
     # `_payload_descriptor` requires an accumulator, and this one is
     # DISCARDED: nothing reads it after `_derive_replies` returns, so it is
     # not what carries a reply payload into shape expansion. What does is the

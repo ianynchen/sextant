@@ -51,7 +51,7 @@ from sextant.application.resolve.resolved_schedules import redact_schedule_value
 # addresses that reach it was made in `resolve/roots.py`, and re-making it here
 # is the derivation "Egress is read-only" exists to forbid.
 from sextant.application.resolve.roots import Root
-from sextant.application.resolve.shapes.arguments import _UNREADABLE_HOST
+from sextant.application.resolve.shapes.call_urls import UNREADABLE_HOST
 from sextant.domain.closed_sets import (
     ANY_METHOD,
     PATH_KIND_PATTERN,
@@ -691,7 +691,7 @@ def _server_address_not_read(endpoint: dict[str, object]) -> bool:
     if endpoint.get("protocol") != "http" or endpoint.get("resolution") != "partial":
         return False
     path = str(endpoint.get("path"))
-    if path.startswith(_UNREADABLE_HOST):
+    if path.startswith(UNREADABLE_HOST):
         return True
     declared = endpoint.get("served_by") is not None
     return declared and not urlsplit(path).scheme and not path.startswith("//")
@@ -1569,7 +1569,7 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
         )
     if question == "mount_prefix":
         # Vert.x spec §3c: a row served under a mount whose path was not read whole, filed by
-        # `resolve/shapes/mounts.py::file_unread_prefix` and verified against that writer's
+        # `resolve/shapes/mount_questions.py::file_unread_prefix` and verified against that writer's
         # own `candidates` line: the mount call, the argument its prefix is read at, and
         # what that argument read as.
         return (

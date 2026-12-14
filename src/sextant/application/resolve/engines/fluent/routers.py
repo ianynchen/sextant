@@ -11,19 +11,15 @@ from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import handed_back, handler_symbol
 from sextant.application.resolve.engines.fluent.parts import ORDER, URL_IS
 from sextant.application.resolve.engines.fluent.route_order import order_of
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
-from sextant.application.resolve.shapes.chains import ChainEnd, _site_key, configuring_calls
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
+from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_match import site_key
+from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.shapes.inbound_routes import fallback_word
-from sextant.application.resolve.shapes.mounts import (
-    CHAIN_RESULT,
-    Mount,
-    MountPath,
-    MountReader,
-    MountRule,
-    MountRules,
-    mounts_a_router,
-    router_producers,
-)
+from sextant.application.resolve.shapes.mount_places import Mount, MountPath
+from sextant.application.resolve.shapes.mount_rules import CHAIN_RESULT, MountRule, MountRules
+from sextant.application.resolve.shapes.mounts import MountReader
+from sextant.application.resolve.shapes.router_identity import mounts_a_router, router_producers
 from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.values import EXTERNAL, producer_paths
 from sextant.domain.closed_sets import PATH_KIND_PATTERN
@@ -80,7 +76,7 @@ def mounts_of(
             continue
         mounted_by = end.root if rule.router_arg == CHAIN_RESULT else terminal
         url = end.captures.get("url")
-        at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
+        at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
         read = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         # The mount's own word from its handler, where its route writes none
         # (`path_fallback`, design §3c): the argument is absent, not unread.
@@ -99,7 +95,7 @@ def mounts_of(
             made=terminal if rule.router_arg == CHAIN_RESULT else None,
             named=named,
         )
-        paths = found.setdefault(_site_key(mounted_by), (rule, mounted_by, []))[2]
+        paths = found.setdefault(site_key(mounted_by), (rule, mounted_by, []))[2]
         if way not in paths:
             paths.append(way)
         ways[id(end)] = paths.index(way)
@@ -118,7 +114,7 @@ def mounts_of(
     # has the owner the binding gave it, as a chain's root has (`bound_call_site_index`).
     owners = bound_owners(workspace)
     for site in index.sites.values():
-        bound = owners.get(_site_key(site))
+        bound = owners.get(site_key(site))
         owned = site if bound is None else {**site, "owner": bound}
         for rule in rules.mounts:
             if (
@@ -157,7 +153,7 @@ def mounts_of(
                 # empty prefix: the router mounts at the parent's root. One that may be in an
                 # unpacked value is not read.
                 found.setdefault(
-                    _site_key(site),
+                    site_key(site),
                     (
                         rule,
                         site,
@@ -201,7 +197,7 @@ def bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
     the call's site."""
     sites = effective_call_sites(workspace)
     return {
-        _site_key(sites[position]): owner for position, owner in settled_owners(workspace).items()
+        site_key(sites[position]): owner for position, owner in settled_owners(workspace).items()
     }
 
 

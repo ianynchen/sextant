@@ -9,15 +9,16 @@ from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.class_views import is_below
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.shapes.arguments import (
-    _CAPTURED_AT,
-    _address_read,
-    _holes,
-    _string_value,
-    _walked_channels,
-    _walked_with,
+    CAPTURED_AT,
+    address_read,
     carries_expression,
+    string_value,
+    walked_channels,
+    walked_with,
 )
-from sextant.application.resolve.shapes.chains import _UNRESOLVED_ARGUMENT, CLASS_PATH, class_field
+from sextant.application.resolve.shapes.call_urls import holes
+from sextant.application.resolve.shapes.chain_capture_rules import class_field
+from sextant.application.resolve.shapes.chain_words import CLASS_PATH, UNRESOLVED_ARGUMENT
 from sextant.application.resolve.shapes.class_paths import class_label_rules, class_path
 from sextant.application.resolve.value_index import (
     ABSENT,
@@ -62,7 +63,7 @@ def _one_assembled(
         for _, literal, resolution in assembled
         if resolution == "partial"
         and literal
-        and not _holes(literal)
+        and not holes(literal)
         and not carries_expression(literal)
     }
     if len(whole) == 1 and not inexact_texts - whole:
@@ -99,7 +100,7 @@ def _partly_read(text: str, inexact: bool = False) -> dict[str, Any]:
     """A `partial` text as the argument `url_of` reads: a template with holes is an expression
     (`inexact` where the walk read it so, and no exact path read the same text); a text with
     none is a whole literal read inexactly, which `url_of` reads off the flag."""
-    if _holes(text) or carries_expression(text):
+    if holes(text) or carries_expression(text):
         return {"kind": EXPRESSION, "value": text, **({"inexact": True} if inexact else {})}
     return {"kind": "string", "value": text, "inexact": True}
 
@@ -158,17 +159,17 @@ def url_arguments_of(
     the ladder only when the literal did not resolve — and the same `linked_channels`
     call, which follows `source` to a call site whose owner AND method a declared form
     names, and nothing else. A `field`-fed address is already a string expression by the
-    time it gets here (`_address_read`), so the ladder never runs for it.
+    time it gets here (`address_read`), so the ladder never runs for it.
 
     A ladder that answers nothing — no `source`, a linked call no form names, a linked
     call whose own argument is not a literal (a `concat`) — leaves the captured argument
     as it was, so the row derives with `path` NULL at `unresolved` exactly as a direct
     read of that argument would: the ladder can only add an answer, never take one away.
-    `arg` is one position (`_validate_channel_via_entries` refuses `all_strings` here):
+    `arg` is one position (`validate_channel_via_entries` refuses `all_strings` here):
     a URL is one string, where a topic list is several."""
-    argument = _address_read(captures.get("url"), context)
+    argument = address_read(captures.get("url"), context)
     forms = captures.get("url_via") or []
-    if _string_value(argument) is not None:
+    if string_value(argument) is not None:
         return [argument]
     # **An ASSEMBLED address is not a hop, so it needs no `url_via`** (ruling 1,
     # 2026-10-17). `url_via` declares that the address lives on some OTHER call's
@@ -221,7 +222,7 @@ def url_arguments_of(
         # `<host>/owners` at `partial` while this arm published `path` NULL at `unresolved`.
         # Two engines, two answers about one piece of evidence, which is the disease the
         # shared walk was built to end (spec 2026-09-22 §0a).
-        assembled = _walked_with(argument, context, (), reader=_assembled_text, within=context.path)
+        assembled = walked_with(argument, context, (), reader=_assembled_text, within=context.path)
         # **An inbound row states the test an arm was chosen under** (ruling R18 (b)): where the
         # module's conditions are read, a text read through a test not decided is served under
         # that test (`url_writes_of` names it, `existence_of` records it), so it is that arm's
@@ -250,7 +251,7 @@ def url_arguments_of(
             if address is None and any(
                 resolution == str(Resolution.NARROWED) for _, _, resolution in assembled
             ):
-                unbranched = _walked_with(
+                unbranched = walked_with(
                     argument,
                     context,
                     (),
@@ -266,13 +267,13 @@ def url_arguments_of(
     if not forms:
         return [argument]
     # **The backward walk, in place of the one-hop follow** (spec §2b, Task 9), reached
-    # through the same `_captured_at` provenance the channel half uses. The order above is
+    # through the same `captured_at` provenance the channel half uses. The order above is
     # untouched: a literal at the capture answers first, and a field-fed address is already
-    # a string by the time it arrives (`_address_read`), so neither ever reaches here.
-    walked = _walked_channels(argument, context, forms, context.path)
+    # a string by the time it arrives (`address_read`), so neither ever reaches here.
+    walked = walked_channels(argument, context, forms, context.path)
     if walked is None:
         return [argument]
-    # **A URL is ONE string**, which is why `_validate_channel_via_entries` refuses
+    # **A URL is ONE string**, which is why `validate_channel_via_entries` refuses
     # `all_strings` on `url_via` where `channel_via` allows it. The walk can legitimately
     # find SEVERAL — two callers handing different addresses into one chain is several
     # bindings by design (§1c) — where `linked_channels` could only ever answer one. Those
@@ -314,8 +315,8 @@ def _stated_texts(
     that names the test it was chosen under (`Path.written_under`) taken as that arm's value
     exactly, not `narrowed` (ruling R18 (b): the row states the test as its condition). None
     where the capture names no site."""
-    argument = _address_read(captures.get("url"), context)
-    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
+    argument = address_read(captures.get("url"), context)
+    at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     site = (
         None
         if at is None or context.values is None
@@ -343,8 +344,8 @@ def url_writes_of(
     """The writes under a test each text of the `url` capture was read through, one entry per
     path that read it (`Path.written_under`), keyed by the text `_assembled_text` gives:
     `walked_verbs`' record, for an address that is one of several."""
-    argument = _address_read(captures.get("url"), context)
-    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
+    argument = address_read(captures.get("url"), context)
+    at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     site = (
         None
         if at is None or context.values is None
@@ -397,11 +398,11 @@ def class_paths(
     templates, case = captures[CLASS_PATH]
     base = {key: value for key, value in captures.items() if key != CLASS_PATH}
     argument = captures.get("url")
-    at = argument.get(_CAPTURED_AT) if isinstance(argument, dict) else None
+    at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
     site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
     if site is None or index is None or context.workspace is None:
-        return [({**base, "url": _UNRESOLVED_ARGUMENT}, True)]
+        return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     assert isinstance(argument, dict) and at is not None
     dispatch = context.workspace.once(dispatch_of)
     rules = class_label_rules(context.catalog.matches, context.catalog.source)
@@ -435,7 +436,7 @@ def class_paths(
         types[named] = False
         other = False
     if not types:
-        return [({**base, "url": _UNRESOLVED_ARGUMENT}, True)]
+        return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     read = []
     for template, type_, inexact in (
         (template, type_, inexact) for template in templates for type_, inexact in types.items()
@@ -451,12 +452,12 @@ def class_paths(
                     (
                         {
                             **base,
-                            "url": _UNRESOLVED_ARGUMENT
+                            "url": UNRESOLVED_ARGUMENT
                             if value is None
                             else {
                                 "kind": "string",
                                 "value": text.replace(f"{{field:{field}}}", value),
-                                _CAPTURED_AT: at,
+                                CAPTURED_AT: at,
                             },
                         },
                         exact and labelled and not other and not inexact,
@@ -467,7 +468,7 @@ def class_paths(
             (
                 # The place stays on the reading: a handler that is not written is read at
                 # the call the `url` was captured at (`class_view`).
-                {**base, "url": {"kind": "string", "value": text, _CAPTURED_AT: at}},
+                {**base, "url": {"kind": "string", "value": text, CAPTURED_AT: at}},
                 labelled and not other and not inexact,
             )
         )

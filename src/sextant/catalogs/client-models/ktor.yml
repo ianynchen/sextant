@@ -25,7 +25,7 @@ measured:
       identity: reported, by: scripts/probes/cp54_ktor_client_ws_sse.md }
 
 # A relative address is joined onto the client's `defaultRequest` base (CP-54 rows 51-56)
-# by Ktor's own rule (`replace_last_segment`, `shapes/client_base.py`). An absolute one is
+# by Ktor's own rule (`replace_last_segment`, `shapes/url_join.py`). An absolute one is
 # the whole address, as Ktor treats it (rows 55, 110-112, 119).
 #
 # Where the base is set, as CP-54 row groups (e), (i) and (k) measure it:

@@ -394,7 +394,7 @@ public final class TypeRefs {
         // `componentType`, not `getElementType()` (`A-M10`): a `String[][]` holds ONE
         // `String[]`, and reporting it as holding a `String` is the same lost dimension
         // `descriptorName` had — reached through the argument list instead of the symbol,
-        // and read by `shapes/expansion.py::_described`, which hashes what it finds.
+        // and read by `shapes/shape_rows.py::wire_descriptor_of`, which hashes what it finds.
         return type.getSort() == Type.ARRAY
             ? List.of(nodeFromType(componentType(type)))
             : List.of();

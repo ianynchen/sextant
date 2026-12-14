@@ -164,7 +164,7 @@ _NAMED_QUERIES = {
     # D00 §5a's PTR carrier: every declared type's own generic supertype
     # reference, keyed by the type's own (module-prefixed) symbol — the
     # `single_call` engine strips the prefix itself, the same way
-    # `_enum_symbols` does, so this stays a plain projection like every other
+    # `enum_symbols` does, so this stays a plain projection like every other
     # named query. `json_type(...) NOT IN ('NULL')` is deliberate, not
     # `IS NOT NULL`: DuckDB's `->` returns the JSON scalar `'null'` (a string,
     # not SQL NULL) for a fact that explicitly recorded no supertype, and only

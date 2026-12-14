@@ -100,7 +100,7 @@ matches:
     # query parameters — is built inside that lambda's own synthetic method. Before this
     # the chain derived a row with `path` NULL: the call recorded and its whole address
     # unread, which is the identity DR-5 links on. These two steps are matched inside the
-    # lambda body, walked as its own chain (`_fold_lambda_captures`).
+    # lambda body, walked as its own chain (`fold_lambda_captures`).
     #
     # Owner-declared, unlike the steps above, because these names are generic: `path` and
     # `queryParam` would otherwise match any builder in any chain this catalog roots.

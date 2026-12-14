@@ -48,7 +48,7 @@ from sextant.application.resolve.registration_conditions import (
     settings_reads_of,
 )
 from sextant.application.resolve.request_requirements import parameter_rules
-from sextant.application.resolve.shapes.arguments import (
+from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
     CarrierRules,
     bound_call_site_index,
@@ -56,31 +56,26 @@ from sextant.application.resolve.shapes.arguments import (
     field_facts,
     supertypes_of,
 )
-from sextant.application.resolve.shapes.chains import (
-    ChainEnd,
-    _declared_entries,
-    _method_symbols,
-    _resolves_beans,
-    _site_key,
-    chain_ends,
-)
-from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER, client_base_of
-from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of, model_fields
+from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_entries import declared_entries, spells_bean_via
+from sextant.application.resolve.shapes.chain_match import site_key
+from sextant.application.resolve.shapes.chains import chain_ends, method_symbols_of
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, client_base_of
+from sextant.application.resolve.shapes.expansion import model_fields
 from sextant.application.resolve.shapes.inbound_routes import (
     file_refusal,
     not_read_rows,
     refusal_rows,
     validated_verbless_serves,
 )
-from sextant.application.resolve.shapes.mounts import (
-    Mount,
-    MountReader,
-    mount_rules_of,
-    unread_prefix_rows,
-    with_heirs,
-)
+from sextant.application.resolve.shapes.mount_places import Mount
+from sextant.application.resolve.shapes.mount_questions import unread_prefix_rows
+from sextant.application.resolve.shapes.mount_rules import mount_rules_of, with_heirs
+from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.pass_through import pass_through_of, unread_rows
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.shape_fields import enum_symbols
+from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.application.resolve.values import Tests, cached_value_index
 from sextant.domain.closed_sets import RootKind
 
@@ -107,14 +102,14 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     — derives its `${…}` expression where it derived `unresolved`, and so does
     each element of a varargs slot. Every shipped fluent catalog sees it; it is
     more resolution in the direction the ladder already took, never a new claim
-    (`_own_method`, `_address_read`).
+    (`own_method`, `address_read`).
 
     The walk is `shapes.chains.chain_ends`, which validates and reads the chain's own
     keys; this engine checks its own words first — a root's `direction:`, the
     `url`/`channel` exclusivity, `verb_values`, `client_base` — and derives from each
     end the walk yields."""
     matches = catalog.matches
-    roots, bean_roots, steps = _declared_entries(catalog, workspace.once(dispatch_of))
+    roots, bean_roots, steps = declared_entries(catalog, workspace.once(dispatch_of))
     for root in matches.get("roots", []):
         validated_direction(root, catalog)
     validate_url_channel_exclusivity([*roots, *bean_roots], steps, catalog)
@@ -128,12 +123,12 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     pass_through = pass_through_of(matches, catalog.source)
     mount_rules = mount_rules_of(matches, catalog.source, words=catalog.root_kind is not None)
     # A subclass that inherits a mount or a router constructor is called through its own name
-    # and runs the declared owner's, as a root's heirs do (`chains._with_heirs`).
+    # and runs the declared owner's, as a root's heirs do (`chain_entries._with_heirs`).
     if mount_rules is not None and catalog.root_kind is None:
         mount_rules = with_heirs(mount_rules, workspace.once(dispatch_of))
     carrier_rules = CarrierRules(
-        rules=_rules_of(catalog),
-        enums=_enum_symbols(workspace),
+        rules=rules_of(catalog),
+        enums=enum_symbols(workspace),
         type_carriers=tuple(_catalog_symbol(t) for t in matches.get("type_carriers", [])),
         call_wrappers={
             _catalog_symbol(wrapper["type"]): wrapper["payload_ctor_arg"]
@@ -141,7 +136,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         },
     )
     supertypes = workspace.once(supertypes_of)
-    # Read once per run, the same `_rules_of`/`_enum_symbols` precedent —
+    # Read once per run, the same `rules_of`/`enum_symbols` precedent —
     # None for a catalog declaring no `field_sources` block, which is exactly
     # what keeps such a catalog's rows what they were before 2F.
     field_sources = field_facts(workspace, catalog)
@@ -150,10 +145,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     # (spec 2026-09-21 §3c), read where the walk reads them (`chain_ends`) and
     # shared with it through `Workspace.once`.
     method_symbols: dict[str, str] = {}
-    if _resolves_beans(roots, bean_roots, steps) or any(
+    if spells_bean_via(roots, bean_roots, steps) or any(
         "handler" in entry["captures"] for entry in (*roots, *steps)
     ):
-        method_symbols = workspace.once(_method_symbols)
+        method_symbols = workspace.once(method_symbols_of)
     # A list, not a set — NFR-1, the same reason single_call's own
     # `referenced` accumulator is one.
     referenced: list[str] = []
@@ -327,7 +322,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             )
         # A mount's chain (spec §3c) is not a route: what Vert.x refuses of it is recorded,
         # and it derives a row only where it was given a handler as well.
-        mount = mounted.get(_site_key(end.terminal)) if end.terminal is not None else None
+        mount = mounted.get(site_key(end.terminal)) if end.terminal is not None else None
         if mount is not None and mounts is not None:
             # This end's own way to the mount call: a refusal is filed for the way it was read
             # on, under that way's root verb.

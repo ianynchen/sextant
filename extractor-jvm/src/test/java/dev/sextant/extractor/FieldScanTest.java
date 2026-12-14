@@ -137,7 +137,7 @@ class FieldScanTest {
      *
      *  <p>Both halves are asserted, because the defect had both: the SYMBOL carries two
      *  dimensions, and the single ARGUMENT is the one-dimensional array the outer one
-     *  holds — not the innermost element, which is what {@code expansion.py::_described}
+     *  holds — not the innermost element, which is what {@code shape_rows.py::wire_descriptor_of}
      *  reads and hashes. */
     @Test
     void keeps_every_dimension_of_a_multidimensional_array() throws Exception {

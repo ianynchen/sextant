@@ -120,7 +120,7 @@ matches:
     # to FAIL, dropping the row's `resolution` on exactly the rows whose payload
     # the identity rule DID read (checkpoint ruling I1). `OI-77` removed that —
     # a body capture reading a parameter now resolves to the type the caller's
-    # own signature declares, and `_capture_resolved` asks what the capture
+    # own signature declares, and `capture_resolved` asks what the capture
     # produced rather than what kind it read. So declaring `body_arg` here would
     # work today; it stays undeclared because the identity rule already supplies
     # both, and a second source for one column is a second answer to reconcile.

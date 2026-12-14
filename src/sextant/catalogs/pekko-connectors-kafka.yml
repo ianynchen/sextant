@@ -16,7 +16,7 @@ measured:
 # capability 9.15, 2O Task 13). `Consumer.plainSource`'s own second argument is
 # `{"kind":"unresolved","source":<the topics() call's result>}` — a linked call, exactly
 # what `channel_via`'s `source`-follow expects. `all_strings` reads the linked call's
-# arguments through `_expanded_arguments`, which unpacks an `array` slot into its
+# arguments through `expanded_arguments`, which unpacks an `array` slot into its
 # elements before resolving each as a string — so this row derives one inbound tuple per
 # subscribed topic with no new engine word, the same mechanism `kafka-consumer.yml`
 # already carries for `Arrays.asList`.

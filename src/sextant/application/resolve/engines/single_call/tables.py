@@ -29,16 +29,17 @@ from sextant.application.resolve.engines.single_call.destination import (
     configured_addresses_of,
     identity_facts_of,
 )
-from sextant.application.resolve.shapes.arguments import (
+from sextant.application.resolve.shapes.call_facts import (
     CarrierRules,
     call_site_index,
     declared_parameters_of,
     field_facts,
     supertypes_of,
 )
-from sextant.application.resolve.shapes.client_base import client_base_of
-from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of
+from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.shape_fields import enum_symbols
+from sextant.application.resolve.shapes.shape_rules import rules_of
 
 
 def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
@@ -78,13 +79,13 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     validate_record_wrappers(list(matches.get("record_wrappers", [])), catalog)
     call_wrappers, record_wrapper_args = wrappers_of(catalog)
     carrier_rules = CarrierRules(
-        rules=_rules_of(catalog),
-        enums=_enum_symbols(workspace),
+        rules=rules_of(catalog),
+        enums=enum_symbols(workspace),
         type_carriers=tuple(_catalog_symbol(t) for t in matches.get("type_carriers", [])),
         call_wrappers=call_wrappers,
     )
     supertypes = supertypes_of(workspace)
-    # Read once per run, the same `_rules_of`/`_enum_symbols` precedent (2F
+    # Read once per run, the same `rules_of`/`enum_symbols` precedent (2F
     # design §4) — None for a catalog declaring no `field_sources` block, in
     # which case no address argument ever consults the field ladder.
     field_sources = field_facts(workspace, catalog)
@@ -95,7 +96,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # `arguments` arrives decoded, once per load, from the workspace
     # (`_DECODED_COLUMNS`): both the matching loop (`engine.run`) and the `call_wrappers`
     # one-hop (over a *different* call site's own arguments,
-    # `contracts._linked_constructor`) read the list, never the text.
+    # `call_facts.linked_constructor`) read the list, never the text.
     call_sites: list[dict[str, Any]] = effective_call_sites(workspace)
     # Indexed once per load, not once per catalog (`Workspace.once`, `CallSiteIndex`).
     index = workspace.once(call_site_index)
@@ -104,7 +105,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # `call_sites.caller` carries the module coordinates a fact writes (D00 §5a)
     # and a `lambda` argument's `symbol` does not — a call argument never repeats
     # them — so a lookup on the raw strings misses every time, silently. That is
-    # the detail `chains._captures_of_body` records as the one that costs a cycle
+    # the detail `chain_captures._captures_of_body` records as the one that costs a cycle
     # if missed, and it costs the same cycle here.
     # Bare descriptor -> the FULL caller symbols that reduce to it. A set of
     # names, not a merged site list: two callers differing only in module
@@ -113,7 +114,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # the body is not read at all — an unresolved row is the honest answer and a
     # merged frame is not (W57 review).
     bare_callers = index.bare_callers
-    # Both read once per run, the `field_facts`/`_rules_of` precedent, and
+    # Both read once per run, the `field_facts`/`rules_of` precedent, and
     # both empty-and-inert for every catalog declaring neither word.
     identity_facts = (
         identity_facts_of(workspace) if any(IDENTITY in row for row in methods) else None

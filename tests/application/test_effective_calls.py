@@ -672,7 +672,7 @@ def test_a_lambda_class_inside_an_array_argument_is_projected_in_its_element(
     tmp_path: Path,
 ):
     """A varargs call carries ONE `array` argument whose `elements` are the arguments
-    (capability 9.15), and `_expanded_arguments` reads those elements — so a compiled
+    (capability 9.15), and `expanded_arguments` reads those elements — so a compiled
     lambda passed among varargs is projected where it sits, and the array keeps every
     other element and its own keys as they were."""
     workspace = _workspace(

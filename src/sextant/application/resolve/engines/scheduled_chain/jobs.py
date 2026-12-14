@@ -10,8 +10,9 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     UNREAD_ENDS,
     Context,
 )
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, declared_parameters_of
-from sextant.application.resolve.shapes.chains import ChainEnd
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
+from sextant.application.resolve.shapes.call_facts import declared_parameters_of
+from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.value_index import LITERAL, STRING, SYMBOL, Answer
 from sextant.application.resolve.values import Path, producer_paths, resolve_positions
 from sextant.domain.symbols import method_descriptor
@@ -248,11 +249,11 @@ def key_of(answers: Mapping[str, Answer], context: Context) -> str | None:
 def position_of(
     argument: Mapping[str, Any] | None, context: Context
 ) -> tuple[Mapping[str, Any], int] | None:
-    """The `(site, slot)` a capture was read at (`chains._captured_at`), or None for a
+    """The `(site, slot)` a capture was read at (`chain_captures.captured_at`), or None for a
     capture the chain does not carry, or one at a position its call does not have."""
-    if not isinstance(argument, Mapping) or _CAPTURED_AT not in argument:
+    if not isinstance(argument, Mapping) or CAPTURED_AT not in argument:
         return None
-    caller, ordinal, slot = argument[_CAPTURED_AT]
+    caller, ordinal, slot = argument[CAPTURED_AT]
     site = context.index.sites.get((str(caller), int(str(ordinal))))
     return None if site is None else (site, int(slot))
 

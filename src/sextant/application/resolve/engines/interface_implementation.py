@@ -30,7 +30,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.shapes.arguments import (
-    _arg_at,
+    arg_at,
     channel_of_answer,
     valid_via_arity,
 )
@@ -191,7 +191,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 }
             )
             continue
-        receiver_argument = _arg_at(arguments, receiver_arg)
+        receiver_argument = arg_at(arguments, receiver_arg)
         handler = _handler_of(
             receiver_argument,
             handler_method,

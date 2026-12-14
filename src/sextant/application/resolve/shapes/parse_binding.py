@@ -48,20 +48,23 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.conditions import annotation_index, member_annotations_by_type
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.open_questions import record_open_questions
-from sextant.application.resolve.shapes.arguments import _bare_reference, parameter_index
+from sextant.application.resolve.shapes.call_facts import parameter_index
 from sextant.application.resolve.shapes.contracts import (
     _body_parameter,
     _paths_by_owner,
     _payload_descriptor,
     declares_container,
 )
-from sextant.application.resolve.shapes.expansion import _enum_symbols, _rules_of, derive_shapes
+from sextant.application.resolve.shapes.expansion import derive_shapes
+from sextant.application.resolve.shapes.payload_rooting import bare_reference
+from sextant.application.resolve.shapes.shape_fields import enum_symbols
+from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 
 # D00 §5's argument kinds this pass reads. `parameter` is the whole join: it
 # is the one kind that says "this argument is the value my own caller handed
 # me", and `arguments.py` deliberately treats it as naming no value (its
-# `_UNREAD_KINDS`) — the read itself is `arguments.parameter_index`, one
+# `_UNREAD_KINDS`) — the read itself is `call_facts.parameter_index`, one
 # primitive shared with the identity join `single_call` resolves through the
 # same kind, so the two can never disagree about what "bare" means.
 _CLASS_KIND = "class"
@@ -109,7 +112,7 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBind
         return ParseBindings(())
     facts = _facts(workspace)
     by_id = {catalog.id: catalog for catalog in catalogs}
-    enums = _enum_symbols(workspace)
+    enums = enum_symbols(workspace)
     rows: list[dict[str, Any]] = []
     questions: list[dict[str, Any]] = []
     # Roots are collected per catalog and expanded once at the end: expansion
@@ -125,7 +128,7 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBind
         types = {candidate.payload_type for candidate in bindable}
         if len(types) == 1:
             descriptor = _descriptor_of(
-                types.pop(), _rules_of(catalog), enums, roots.setdefault(catalog.id, [])
+                types.pop(), rules_of(catalog), enums, roots.setdefault(catalog.id, [])
             )
             if descriptor is not None:
                 rows.append(_binding(endpoint, descriptor))
@@ -155,12 +158,12 @@ def parse_request_roots(workspace: Workspace, catalogs: list[Catalog]) -> set[st
     vocabulary = _vocabulary(catalogs)
     if not vocabulary.calls:
         return set()
-    enums = _enum_symbols(workspace)
+    enums = enum_symbols(workspace)
     roots: list[str] = []
     for _endpoint, catalog, found in _reached(workspace, catalogs, vocabulary, _facts(workspace)):
         types = {candidate.payload_type for candidate in found if candidate.hops <= _BINDS_UPTO}
         if len(types) == 1:
-            _descriptor_of(types.pop(), _rules_of(catalog), enums, roots)
+            _descriptor_of(types.pop(), rules_of(catalog), enums, roots)
     return set(roots)
 
 
@@ -377,7 +380,7 @@ def _names_parameter(argument: dict[str, Any] | None, parameter: int) -> bool:
 
 def _argument_at(site: dict[str, Any], index: int | None) -> dict[str, Any] | None:
     """The argument at a declared position, or None where the entry names none
-    or the real call carries fewer — `arguments._arg_at`'s rule, restated for
+    or the real call carries fewer — `arguments.arg_at`'s rule, restated for
     a site whose `arguments` this pass has already parsed."""
     arguments = site["arguments"]
     if index is None or index >= len(arguments):
@@ -440,12 +443,12 @@ def _descriptor_of(
     like any other root (Task 9 review, Finding C1: a `shape_id` with no
     `shapes` row behind it is a broken contract, not a degraded one).
 
-    Read through the same `_bare_reference`/`_payload_descriptor` pair a
+    Read through the same `bare_reference`/`_payload_descriptor` pair a
     captured call argument goes through, because that is exactly what this
     is: a type named by a call site rather than by a signature.
     """
     return _payload_descriptor(
-        _bare_reference(payload_type), rules, enums, referenced, rules.wrappers
+        bare_reference(payload_type), rules, enums, referenced, rules.wrappers
     )
 
 
@@ -519,7 +522,7 @@ def _question(endpoint: dict[str, Any], candidates: list[_Candidate], trail: str
 @dataclass(frozen=True)
 class _ParseCall:
     """One `parse_calls` entry, with every dotted name already converted — the
-    binding-seam discipline `_Rules` and `CarrierRules` keep, so no rule above
+    binding-seam discipline `Rules` and `CarrierRules` keep, so no rule above
     has to remember which notation it is holding.
 
     `owner` and `hierarchy` are exclusive: an entry names the receiver's type
@@ -620,7 +623,7 @@ _NO_BYTES_ARGUMENT = 1 << 30
 @dataclass(frozen=True)
 class _Facts:
     """The workspace facts the rungs join through, read ONCE per pass rather
-    than once per endpoint (the `field_facts`/`_rules_of` precedent).
+    than once per endpoint (the `field_facts`/`rules_of` precedent).
 
     - `sites` — every call site, `arguments` already parsed, grouped by the
       method that makes it. Keyed on the caller symbol exactly as the fact

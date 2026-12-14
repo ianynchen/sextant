@@ -887,7 +887,7 @@ field — both engines read one merged `client_base` (§2's `fluent`, "`client_b
 by file: an id no model carries; a catalog naming a model and declaring no `client_base`
 mapping (nothing says which argument is the client); a key declared on BOTH sides, so a
 catalog cannot carry a copy of the ladder that drifts from the model's. Whether the merged key
-is complete is refused where it is read, by `shapes/client_base.client_base_of`, which both
+is complete is refused where it is read, by `shapes/client_base_key.client_base_of`, which both
 engines call. An edit to the directory moves `_catalog_hash`.
 
 ## 1h. `dispatcher` and the server model — which configured prefix reaches a row
@@ -2118,7 +2118,7 @@ record a destination nothing could send to plus a peer no messaging fact ever ca
 **`client_base`, `request_url` and `address_parts` — a call issued on a client that holds a
 base** (spec 2026-10-26 §3d, §3g items 2 and 4). A `single_call` catalog may declare
 `matches.client_base` exactly as a `fluent` one does (§2's `fluent`, read by the same
-`shapes/client_base.client_base_of`, usually merged from a `client_model`, §1g), with
+`shapes/client_base_key.client_base_of`, usually merged from a `client_model`, §1g), with
 `client_arg` the position of the client in the matched call itself, or `receiver` (plan 3 R8, the
 word `fluent` has): the object the call is made on. **A call whose facts name no owner is read
 as a call on the owner the receiver binding settled on** (plan 3 R9,
@@ -2486,7 +2486,7 @@ file: a `field`-kind argument) is the class that name holds, read through the va
 chain's own path, where every path answers the same type. **A response written as a type form**
 (`response_model=ListResource[Order]`, `list[Order]`: the value of a `<form>#__class_getitem__`
 call, D00 §5a) is the type the form names, with its arguments, each a class, a name holding one,
-or a form in turn (plan 2026-11-08-python-fastapi-inbound R24, `arguments.type_form_reference`),
+or a form in turn (plan 2026-11-08-python-fastapi-inbound R24, `payload_rooting.type_form_reference`),
 **where the form's owner is a class**: one the module declares, or one the shape model's
 `known_types` gives a wire type (`list`). `Optional[X]` and `Union[...]` are the language's
 special forms, no class, so a value naming one, or holding one anywhere (`list[Optional[X]]`, an
@@ -2966,7 +2966,7 @@ keyword: http_method_names, absent: GET}}`; `@api_view()` serves GET.
 **A router object in a list** (`urlpatterns = router.urls`; `path('api/',
 include(router.urls))`): for a catalog whose mounts are members of lists (`router_named`), a
 router that is an object is placed by the same top-down read as a registration made on
-nothing (`MountReader._placed`): at each place the read reaches the object's construction,
+nothing (`mounts._placed`): at each place the read reaches the object's construction,
 through a mount that takes it or as the list itself. An object no list that a root reaches
 holds is behind the hole `<prefix>`, `partial`. `django.yml` and `django-rest-framework.yml`
 both name the router types, so the mount is a mount for both and a route for neither.
@@ -3039,7 +3039,7 @@ client_base:
 | `client_arg` | the argument position the client sits at in the call that issues the request (Ktor: `HttpStatement#<init>`'s argument 1) |
 | `ladder` | a non-empty list of `{owner, method, block_arg, descriptor?, parent?}`: each call whose `block_arg` is a configuration block the base may be set in. `parent: receiver` marks a call that DERIVES a client from the one it is made on, which inherits that client's base where its own block sets none (CP-54 rows 79-80) |
 | `setter` | `{owner, method, value_arg, descriptor?}`: the call inside a block that sets the base, with the address at `value_arg` |
-| `join` | the framework's rule for joining a relative address onto the base, one of `shapes/client_base.py`'s rules. A rule is named for what it does, never for a framework: the code that implements it may not name one (`tests/architecture/test_source_rules.py`), and the catalog choosing it is where the framework is named |
+| `join` | the framework's rule for joining a relative address onto the base, one of `shapes/url_join.py`'s rules. A rule is named for what it does, never for a framework: the code that implements it may not name one (`tests/architecture/test_source_rules.py`), and the catalog choosing it is where the framework is named |
 | `default_ports` | optional: `{scheme: port}`, each scheme's default port as the framework states it (Ktor's `URLProtocol`, CP-54 row 94). Read only where a `single_call` row declares `request_url`: whether a joined address writes its port depends on the call's scheme's default |
 | `may_set_base` | a list (possibly empty) of `{owner, method?, descriptor?, arg?, field?}`: calls that may move the base and are not ladder rungs. An entry naming only `owner` matches every method of it; `arg` and `field` together match only a call whose argument `arg` reads the static field `field` (`{owner, name}`), which is how a plugin handed to a generic installer is told apart (`install(DefaultRequest)`, CP-54 row 92) |
 
@@ -3204,7 +3204,7 @@ of its chain stored in a field, or a method of its chain calling the options typ
 chain, a path ending `escapes` or `cycle`, a factory overload no rung declares and a client the
 walk does not reach leave every part not set by a read call unknown. A path rule 9 cannot call
 exact (a side of a split no fact proves; two or more splits that set a part the reader's rows
-publish, `client_base.PUBLISHED_PARTS` — a guarded `setSsl` is no split for them) gives rows no
+publish, `client_options.PUBLISHED_PARTS` — a guarded `setSsl` is no split for them) gives rows no
 surer than `partial`. **`fill_authority`** is Vert.x's join (CP-56 row group (e)): the defaults
 fill the host and the port a request names none of, each on its own, and the request's own parts
 — root arguments or `host(…)`/`port(…)` steps — win; an absolute request, or one whose address
@@ -3377,7 +3377,7 @@ step.
 **A `url`-declaring entry may also declare `url_via`** (A2 Task 8, spec §12) — `channel_via`'s
 ladder applied to the `url` capture, verbatim: a `[{owner, method, arg}]` list, tried in
 order, followed only once the captured position itself is not a string literal, and joined
-to the linked call in the same method by owner AND method (`_linked_constructor`: a named
+to the linked call in the same method by owner AND method (`linked_constructor`: a named
 method through its `result`, `<init>` through the constructed value's `receiver`). The JDK
 client's address step is `uri(URI)` and its argument is never a string — `URI.create("…")`
 reaches the step as `unresolved`+`source` — so `jdk-httpclient.yml` writes
@@ -3529,8 +3529,8 @@ matches:
 - **`poisons: [field, …]` on a step** marks each field unreadable from that step to the
   chain's end — a SpEL `setTopicExpression(e)` is not a literal; a flow's `route(…)` means
   the message may leave the linear chain, so a `handle` after it is not certainly the
-  consumer. **Sticky**: a later capture does not lift it (`_POISONED` is refused by identity
-  in `_fold`), which is the no-false-positive direction and, for a setter pair, a stated miss
+  consumer. **Sticky**: a later capture does not lift it (`POISONED` is refused by identity
+  in `fold_captures`), which is the no-false-positive direction and, for a setter pair, a stated miss
   (`setTopicExpression(e); setTopic("t")` reads `unresolved`, `OI-120`). Refused when naming
   a field no root, step or `compose` of the catalog captures. On a ROOT it is silently
   dropped — logged, no catalog writes one.
@@ -6390,8 +6390,8 @@ correctly omits it.
 
 A serialiser that names a field by the call that made its class-body value (pydantic's
 `price: Decimal = Field(alias="Price")`) is declared with these keys, all in
-`catalogs/shape-models/pydantic.yml`; `shapes/model_fields.py` reads them and knows no
-serialiser by name. The field's class-body value is read through the value walk
+`catalogs/shape-models/pydantic.yml`; `shapes/model_naming.py` and `shapes/model_fields.py` read
+them and know no serialiser by name. The field's class-body value is read through the value walk
 (`values.producer_paths`), so a helper returning the call is followed; one read per field with
 a value, one configuration fold per class, each kept for the pass.
 

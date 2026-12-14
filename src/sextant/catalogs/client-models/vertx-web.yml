@@ -18,7 +18,7 @@ measured:
       identity: reported, by: scripts/probes/cp56_vertx_web.md }
 
 # Where the defaults apply, CP-56 row group (e) (rows 123-132): only `WebClientBase` reads them,
-# when it builds the request (`fill_authority`, `shapes/client_base.py`):
+# when it builds the request (`fill_authority`, `shapes/url_join.py`):
 #   x(uri), request(m, uri)       the default host and the default port
 #   x(host, uri)                  the default port only
 #   x(port, host, uri)            neither

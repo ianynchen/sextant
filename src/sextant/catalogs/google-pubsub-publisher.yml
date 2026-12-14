@@ -13,7 +13,7 @@ matches:
   # CHECKPOINT FACT: `Publisher.newBuilder(TopicName)` is a static factory
   # (`invokestatic`, no `<init>`) — the same non-`<init>` static-root shape
   # `aws-sqs-sdk.yml`'s own `SendMessageRequest.builder()` already proved
-  # (`_chain_key`'s CP-3 rule: a non-`<init>` root's own `result` is its own
+  # (`chain_key_of`'s CP-3 rule: a non-`<init>` root's own `result` is its own
   # chain key, no engine change needed). A topic has no verb — this root
   # captures no `http_method` at all, verbless by declaration (D02 §2's
   # verbless row, Task 11 precondition).

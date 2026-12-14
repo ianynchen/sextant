@@ -39,14 +39,14 @@ from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.annotation_driven import effective_annotation_uses
 from sextant.application.resolve.parameter_markers import Marker
 from sextant.application.resolve.routing_conflicts import _discriminators
-from sextant.application.resolve.shapes.arguments import _all_string_channels, _arg_at
+from sextant.application.resolve.shapes.arguments import all_string_channels, arg_at
 from sextant.application.resolve.shapes.contracts import body_calls
 from sextant.application.resolve.shapes.inbound_routes import (
     MARKED_TWICE,
     PATH_VARIABLE_DEFAULT,
     PATH_VARIABLE_MARKED,
 )
-from sextant.application.resolve.shapes.model_fields import FieldName
+from sextant.application.resolve.shapes.model_naming import FieldName
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.values import argument_reference
 from sextant.domain.redaction import REDACTED, Redactor
@@ -189,7 +189,7 @@ def _nullable_spellings(catalogs: list[Catalog]) -> frozenset[str]:
     (D02 §2e), in descriptor form — the union, because a catalog with no shape model
     carries an empty block and a `Nullable` spelling is a `Nullable` spelling whichever
     model listed it (ruled 2026-09-20). Read off the same `Catalog.nullability` field
-    `shapes/expansion.py` reads, never off the YAML a second way."""
+    `shapes/shape_rules.py` reads, never off the YAML a second way."""
     return frozenset(
         _catalog_symbol(name)
         for catalog in catalogs
@@ -688,7 +688,7 @@ def request_param_rows(
 
     - **the names.** With `name_arg` a reference, the string literal there, else NULL at
       `unresolved` (§5b's rule). With `name_arg: all_strings`, every string the call writes
-      positionally (`shapes.arguments._all_string_channels`, the one reader of the rule),
+      positionally (`shapes.arguments.all_string_channels`, the one reader of the rule),
       less each that is one of the handler's own `parameters`: such a string names the
       parameter the value lands in, which nobody types. Every other string is a spelling, one
       row each (an enumerable set is exact), and a positional argument not read as a string
@@ -708,15 +708,15 @@ def request_param_rows(
             if parameters is None
             else [
                 name
-                for _, name, _ in _all_string_channels(arguments)
+                for _, name, _ in all_string_channels(arguments)
                 if name is None or name not in parameters
             ]
         )
     else:
-        names = [_literal(_arg_at(arguments, entry["name_arg"]), "string")]
+        names = [_literal(arg_at(arguments, entry["name_arg"]), "string")]
     requirement = _requirement_of_call(entry, arguments)
     kind = str(entry["kind"])
-    if "flag_arg" in entry and _literal(_arg_at(arguments, entry["flag_arg"]), "boolean") is True:
+    if "flag_arg" in entry and _literal(arg_at(arguments, entry["flag_arg"]), "boolean") is True:
         kind = FLAG
     return [
         (kind, name, requirement, "resolved" if name is not None else "unresolved")
@@ -727,13 +727,13 @@ def request_param_rows(
 def _requirement_of_call(entry: Mapping[str, Any], arguments: list[dict[str, Any]]) -> str | None:
     """`request_param_rows`' requirement, in its order of precedence."""
     if "required_arg" in entry:
-        required = _arg_at(arguments, entry["required_arg"])
+        required = arg_at(arguments, entry["required_arg"])
         if required is not None:
             stated = _literal(required, "boolean")
             return None if stated is None else ("required" if stated else "optional")
     when = entry.get("optional_when")
     if when is not None:
-        written = _arg_at(arguments, when["arg"])
+        written = arg_at(arguments, when["arg"])
         if written is not None:
             value = written.get("value") if written.get("kind") in _LITERAL_KINDS else None
             if value is None:
@@ -742,11 +742,11 @@ def _requirement_of_call(entry: Mapping[str, Any], arguments: list[dict[str, Any
                 return "optional"
     required_when = entry.get("required_when")
     if required_when is not None:
-        written = _arg_at(arguments, required_when["arg"])
+        written = arg_at(arguments, required_when["arg"])
         if written is not None and _is_field(written, required_when["equals_field"]):
             return "required"
     if "default_arg" in entry and any(
-        _arg_at(arguments, reference) is not None for reference in _references(entry["default_arg"])
+        arg_at(arguments, reference) is not None for reference in _references(entry["default_arg"])
     ):
         return "optional"
     return str(entry["requirement"])
@@ -1164,7 +1164,7 @@ def parameter_request_row(
       a marker that is the default, `request_param_rows`' order with `required_when` before
       `default_arg`: `required` where that argument is written as the named static field."""
     arguments = list(marker.site.get("arguments") or [])
-    written = _arg_at(arguments, entry.get("name_arg"))
+    written = arg_at(arguments, entry.get("name_arg"))
     name: str | None
     if written is not None:
         name = _literal(written, "string")
@@ -1208,7 +1208,7 @@ def _spelled(
         return name
     unless = spelling.get("unless")
     if unless is not None:
-        written = _arg_at(arguments, unless["arg"])
+        written = arg_at(arguments, unless["arg"])
         if written is not None:
             value = written.get("value") if written.get("kind") in _LITERAL_KINDS else None
             if value is None:

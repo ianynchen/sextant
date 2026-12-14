@@ -6,7 +6,7 @@ from sextant.application.resolve.engines.fluent.columns import ChainColumns
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Kept
 from sextant.application.resolve.engines.fluent.side_rows import registered
 from sextant.application.resolve.registration_conditions import Existence
-from sextant.application.resolve.shapes.chains import _site_key
+from sextant.application.resolve.shapes.chain_match import site_key
 
 
 def kept_row(
@@ -102,9 +102,9 @@ def kept_row(
         # row, the rule for rows of one identity above (round 4, ruled by the user
         # 2026-11-03); a verb or an address read on a branch stays a row of its own.
         one_call = (
-            _site_key(columns.end.root) if columns.end.root else None,
-            None if columns.end.terminal is None else _site_key(columns.end.terminal),
-            None if columns.end.sent_at is None else _site_key(columns.end.sent_at),
+            site_key(columns.end.root) if columns.end.root else None,
+            None if columns.end.terminal is None else site_key(columns.end.terminal),
+            None if columns.end.sent_at is None else site_key(columns.end.sent_at),
             context.catalog.protocol,
             direction,
             verb,

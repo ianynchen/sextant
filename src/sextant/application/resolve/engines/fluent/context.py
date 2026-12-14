@@ -8,9 +8,10 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.registration_conditions import Conditions, Existence
 from sextant.application.resolve.request_requirements import ParameterRules
-from sextant.application.resolve.shapes.arguments import CallFacts, CarrierRules, FieldFacts
+from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
 from sextant.application.resolve.shapes.expansion import ModelFields
-from sextant.application.resolve.shapes.mounts import ANY_ROUTER, MountReader, Place, Prefix, weaker
+from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Place, Prefix, weaker
+from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import Path
 from sextant.domain.closed_sets import Resolution
@@ -93,9 +94,9 @@ class DeriveContext:
     # catalog declaring none.
     verb_fields: dict[tuple[str, str], str]
     # Spec 2026-10-26 §3c: where the executing CLIENT's base address is set
-    # (`matches.client_base`, read by `shapes.client_base.client_base_of`) — a relative address is
-    # relative to it. None for every catalog not declaring it, whose relative address reads
-    # as it always has.
+    # (`matches.client_base`, read by `shapes.client_base_key.client_base_of`) — a relative
+    # address is relative to it. None for every catalog not declaring it, whose relative
+    # address reads as it always has.
     client_base: Mapping[str, Any] | None = None
     # DR-6 (Vert.x spec §3a). `matches.refuses_unrooted_path`: the framework THROWS on a
     # served path that is empty or has no leading `/`, where another repairs it, so a

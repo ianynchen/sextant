@@ -10,28 +10,22 @@ from sextant.application.resolve.engines.fluent.handlers import entry_handlers
 from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS
 from sextant.application.resolve.engines.fluent.routers import mounts_of
 from sextant.application.resolve.request_requirements import request_param_calls, request_param_rows
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT, declared_parameters_of
-from sextant.application.resolve.shapes.chains import (
-    ChainEnd,
-    _matching_root,
-    _site_key,
-    chain_ends,
-)
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
+from sextant.application.resolve.shapes.call_facts import declared_parameters_of
+from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_match import matching_root, site_key
+from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.application.resolve.shapes.inbound_routes import (
     WORDS,
     fallback_word,
     join_prefix,
     validated_word_fallback,
 )
-from sextant.application.resolve.shapes.mounts import (
-    ROOT,
-    UNREAD_PROGRAM,
-    Mount,
-    MountReader,
-    MountRules,
-    programs_of,
-)
+from sextant.application.resolve.shapes.mount_places import ROOT, UNREAD_PROGRAM, Mount
+from sextant.application.resolve.shapes.mount_rules import MountRules
+from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.router_identity import programs_of
 from sextant.application.resolve.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.values import decorators_passed, resolve_positions
 from sextant.domain.closed_sets import Evidence, RootKind
@@ -108,14 +102,14 @@ def run_entry_points(
     borrowed = {str(row["symbol"]) for row in workspace.query("header_symbols")}
     for end in ends:
         terminal = end.terminal
-        if terminal is None or _site_key(end.root) in mounted or _site_key(terminal) in mounted:
+        if terminal is None or site_key(end.root) in mounted or site_key(terminal) in mounted:
             # A group's chain makes the router its commands are mounted on: no row of its own.
             continue
         # A chain end is a command only where its root is a declared registration, matched as
-        # the walk matches one (`_matching_root`: a subclass's call is its base's, as a
+        # the walk matches one (`matching_root`: a subclass's call is its base's, as a
         # `class MyGroup(click.Group)`'s `command` is). The walk also hands back ends with no
         # declared root (a `__call__` walked back to nothing), which register nothing.
-        if _matching_root(dict(end.root), list(registrations)) is None:
+        if matching_root(dict(end.root), list(registrations)) is None:
             continue
         # F4 §5.2 (W24): a registration written in a library body the header document holds
         # (`Group.command`'s own code) is the library's; a root row has no caller for
@@ -123,7 +117,7 @@ def run_entry_points(
         if str(end.root["caller"]) in borrowed:
             continue
         captured = end.captures.get("handler")
-        at = captured.get(_CAPTURED_AT) if isinstance(captured, dict) else None
+        at = captured.get(CAPTURED_AT) if isinstance(captured, dict) else None
         site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         if site is None or at is None:
             continue
@@ -199,7 +193,7 @@ def _entry_paths(
     prefixes = mounts.of_route(end.root, end.path) if mounts is not None else (ROOT,)
     terminal = end.terminal
     program = (
-        None if terminal is None else entry_points.programs.get(_site_key(terminal), UNREAD_PROGRAM)
+        None if terminal is None else entry_points.programs.get(site_key(terminal), UNREAD_PROGRAM)
     )
     found: list[str | None] = []
     for prefix in prefixes:
@@ -249,7 +243,7 @@ def _own_words(
         if fallback is None or handler is None:
             return (None,)
         return (fallback_word(fallback, method_name(bare_descriptor(handler))),)
-    at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
+    at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
     site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return (None,)

@@ -386,7 +386,7 @@ def _as_lambda(argument: dict[str, Any], bodies: dict[str, str]) -> dict[str, An
     instance its call sites read as a static constant of its own type (CP-23 Q7b), and
     the extractor emits that read as it emits every constant of its own type, leaving
     the join to the consumer. An `array`'s elements are read the same way, because
-    `_expanded_arguments` reads them. Anything else is returned as it is, the same dict."""
+    `expanded_arguments` reads them. Anything else is returned as it is, the same dict."""
     if argument.get("kind") == "array" and isinstance(argument.get("elements"), list):
         elements = [_as_lambda(element, bodies) for element in argument["elements"]]
         if all(after is before for after, before in zip(elements, argument["elements"])):

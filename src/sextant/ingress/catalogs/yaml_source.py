@@ -1158,7 +1158,7 @@ def _with_client_model(
     The UNION of the two halves, and a key both sides declare is refused by file, the
     `_with_step_model` rule for the same reason: a catalog that cannot hold a copy of the
     ladder cannot hold one that has drifted. Whether the merged key is COMPLETE is not asked
-    here: `shapes/client_base.client_base_of`, which both engines declaring the key call,
+    here: `shapes/client_base_key.client_base_of`, which both engines declaring the key call,
     refuses a missing part with the catalog's name attached."""
     model = _named_model(raw, "client_model", models, path)
     if model is None:
@@ -1194,7 +1194,7 @@ def _step_identity(step: Any) -> tuple[frozenset[str], str, str | None]:
     """What makes one step entry the same overload as another, as the engine
     matches it: its owners as a SET (`[A, B]` and `[B, A]` are one owner set),
     its method, and its descriptor's PARAMETER portion (a return type is not
-    method identity — `chains._same_overload`'s rule). A descriptor not spelled
+    method identity — `chain_match._same_overload`'s rule). A descriptor not spelled
     as one is compared as written; the engine refuses it by file."""
     if not isinstance(step, dict):
         return (frozenset({repr(step)}), "", None)
@@ -1267,7 +1267,8 @@ _CONDITION_KINDS = ("profile", "property", "other")
 
 
 # D02 §1b, §2f, §2g: the keys a shape model may hold, the keys its `serialization` block may
-# hold, and N12's generator strategy words and `required` rule (`shapes.model_fields`).
+# hold, and N12's generator strategy words and `required` rule (`shapes.model_naming`,
+# `shapes.model_fields`).
 _SHAPE_MODEL_KEYS = frozenset(
     {"id", "displayName", "serialization", "nullability", "known_types", "wrappers"}
 )
@@ -2308,7 +2309,7 @@ def _environment_read(entry: Any, path: Path) -> dict[str, Any]:
 
 # The styles whose engines read an argument written in a keyword form (`{keyword: name}`,
 # `{arg: N, keyword: name}`, design 2026-11-06-reading-decorators §3a), and the keys whose
-# every reader there takes such a reference (`value_index.argument_slot`, `_arg_at`): `single_call`'s
+# every reader there takes such a reference (`value_index.argument_slot`, `arg_at`): `single_call`'s
 # own `methods` positions, a `mount`'s four (`router_arg`, `prefix_arg`, `dependencies_arg`,
 # `host_arg`),
 # a `router_holds` entry's two, a call-naming `request_params` entry's, and `request_body`'s

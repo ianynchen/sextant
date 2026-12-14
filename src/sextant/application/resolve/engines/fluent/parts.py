@@ -1,6 +1,6 @@
 """Names the capture words a fluent chain may carry."""
 
-from sextant.application.resolve.shapes.chains import CLASS_PATH, HANDLER_THROUGH
+from sextant.application.resolve.shapes.chain_words import CLASS_PATH, HANDLER_THROUGH
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
 from sextant.domain.closed_sets import PATH_KIND_PATTERN
 
@@ -78,8 +78,8 @@ PATH_TAIL = "\x00path_tail"
 UNPUBLISHED_PARTS = frozenset(
     {
         # The ladder a `url` capture is read through where its argument is a call
-        # (`chains._VIA_KEYS`): an instruction for reading the `url` part, which the same entry
-        # captures, never a value of its own.
+        # (`chain_capture_rules.VIA_KEYS`): an instruction for reading the `url` part, which
+        # the same entry captures, never a value of its own.
         "url_via",
         # The same ladder for the `channel` part.
         "channel_via",

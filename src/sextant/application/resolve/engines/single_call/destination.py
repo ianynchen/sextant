@@ -26,29 +26,26 @@ from sextant.application.resolve.engines.single_call.context import (
     SingleCallRun,
 )
 from sextant.application.resolve.shapes.arguments import (
-    CallFacts,
-    FieldFacts,
-    _arg_at,
-    address_argument,
+    arg_at,
     carries_expression,
     channel_of,
     channel_of_answer,
     channels_of,
-    parameter_index,
     peer_of,
-    url_of,
-    url_of_answer,
-    with_authority,
 )
-from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER, against_client_base
-from sextant.application.resolve.shapes.mounts import weaker
+from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts, parameter_index
+from sextant.application.resolve.shapes.call_urls import url_of, url_of_answer, with_authority
+from sextant.application.resolve.shapes.client_base import against_client_base
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
+from sextant.application.resolve.shapes.field_ladder import address_argument
+from sextant.application.resolve.shapes.mount_places import weaker
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import RECEIVER, resolve_site
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 # What a call sets on its request's URL before its address is read (spec 2026-10-26 §3g item
-# 2): read by `shapes.client_base.request_url_of`, meaningful only beside `client_base`.
+# 2): read by `shapes.client_base_key.request_url_of`, meaningful only beside `client_base`.
 _REQUEST_URL = "request_url"
 
 # D00 §5's argument kind for a string the code ASSEMBLES — javac's
@@ -122,7 +119,7 @@ def sent_to(
     if path_only:
         # The text at the row's own position, never `destination`, which CP-2 may already
         # have split as if it were an address.
-        stated = _arg_at(arguments, method.get("url_arg", method.get("channel_arg")))
+        stated = arg_at(arguments, method.get("url_arg", method.get("channel_arg")))
         if not (
             isinstance(stated, dict)
             and stated.get("kind") == "string"
@@ -134,7 +131,7 @@ def sent_to(
         path = str(stated["value"])
         if carries_expression(path):
             return destination
-        if any(_given(_arg_at(arguments, position)) for position in method[ADDRESS_PARTS]):
+        if any(_given(arg_at(arguments, position)) for position in method[ADDRESS_PARTS]):
             return None, path, str(Resolution.UNRESOLVED)
     elif (
         peer is not None
@@ -162,7 +159,7 @@ def sent_to(
         )
     else:
         slot = int(declared["client_arg"])
-        argument = _arg_at(arguments, slot)
+        argument = arg_at(arguments, slot)
         client = (
             None
             if argument is None
@@ -240,7 +237,7 @@ def _argument_type_identity(
     an unresolved identity, and it is the answer this returns."""
     if facts is None:
         return None, None
-    index = parameter_index(_arg_at(arguments, rule["arg"]))
+    index = parameter_index(arg_at(arguments, rule["arg"]))
     if index is None:
         return None, None
     parameters = facts.signatures.get(caller, {}).get("parameters") or []
@@ -366,7 +363,7 @@ def configured_addresses_of(
             supertypes=supertypes, caller_call_sites=by_caller.get(caller, []), referenced=[]
         )
         argument = address_argument(
-            _arg_at(site["arguments"], setup["arg"]), field_sources, facts, caller
+            arg_at(site["arguments"], setup["arg"]), field_sources, facts, caller
         )
         value = (
             str(argument["value"])
@@ -505,7 +502,7 @@ def _paired_destinations(
         _paired_destination(
             read_destination(matched.url_argument),
             address_argument(
-                _arg_at(matched.arguments, matched.method[ADDRESS_ARG_2]),
+                arg_at(matched.arguments, matched.method[ADDRESS_ARG_2]),
                 per_run.field_sources,
                 matched.facts,
                 matched.caller,

@@ -18,10 +18,10 @@ from sextant.application.resolve.engines.fluent.parts import (
     URL_IS,
 )
 from sextant.application.resolve.engines.fluent.responses import declared_returns
-from sextant.application.resolve.shapes.chains import (
-    _ARG_REFERENCE,
+from sextant.application.resolve.shapes.chain_words import (
+    ARG_REFERENCE,
     HANDLER_THROUGH,
-    _valid_verb_list,
+    valid_verb_list,
 )
 from sextant.application.resolve.shapes.inbound_routes import CONCATENATE
 from sextant.application.resolve.shapes.member_values import member_table, names_members
@@ -138,7 +138,7 @@ def class_dispatch_of(
             and isinstance(entry["fqn"], str)
             and "." in entry["fqn"]
             and isinstance(entry["method_from"], dict)
-            and _valid_verb_list(entry["method_from"])
+            and valid_verb_list(entry["method_from"])
             and all(
                 isinstance(entry[key], dict) and argument_reference(entry[key], spelled=True)
                 for key in ("path_from", "item_from")
@@ -186,7 +186,7 @@ def validate_url_channel_exclusivity(
 
     Checked over the UNION of every entry's own captures, never per entry
     (fix round 1, mutation-proven): a chain's own `captures` dict is folded
-    step by step as the walk proceeds (`_walk`'s own last-wins fold), so
+    step by step as the walk proceeds (`walk`'s own last-wins fold), so
     `channel` declared on one step and `url` declared on a DIFFERENT step
     in the SAME catalog still collide in that one running dict by the time
     `derive` reads it — a per-entry-only check let exactly this load with
@@ -299,7 +299,7 @@ def validate_route_captures(entries: list[dict[str, Any]], catalog: Catalog) -> 
                 f"{', '.join(sorted(URL_IS))} (D02 §2's `fluent` style)"
             )
         if ORDER in captures and not (
-            captures[ORDER] == LAST or _ARG_REFERENCE.match(str(captures[ORDER]))
+            captures[ORDER] == LAST or ARG_REFERENCE.match(str(captures[ORDER]))
         ):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{entry['method']}` captures "

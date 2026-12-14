@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.arguments import valid_via_arity
-from sextant.application.resolve.shapes.client_base import CLIENT_IS_RECEIVER, request_url_of
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, request_url_of
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, names_a_type
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import parameter_types
@@ -194,7 +194,7 @@ def matching_method(
 
 def validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a broken `methods` row before any call site is matched — the
-    `chains._validate_steps` precedent: an unchecked value does not stay in
+    `chain_entries.validate_steps` precedent: an unchecked value does not stay in
     the file (`ports/catalogs.py`'s own discipline), so this runs once, at
     `run` start, over every declared row, rather than lazily on whichever
     row a call site happens to reach first.
@@ -508,7 +508,7 @@ def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
         # (W44's review). The identity rule resolves the payload from the argument's
         # DECLARED TYPE, and the run loop falls back to it whenever `body_arg` read
         # nothing — so a row declaring both would hand that fallback descriptor to
-        # `_capture_resolved` and answer `resolved` over a body capture that genuinely
+        # `capture_resolved` and answer `resolved` over a body capture that genuinely
         # failed. No shipped catalog declares the pair; refusing it at load is what
         # keeps that true, rather than a comment asking the next author to know.
         raise CatalogError(

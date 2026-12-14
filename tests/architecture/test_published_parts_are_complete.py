@@ -9,16 +9,16 @@ omission fail here instead: each capture a step sets — its `captures`, `collec
 `collected`), its `poisons` and the catalog's poisons for an undeclared member — is in
 `PUBLISHED_PARTS` or in `fluent.UNPUBLISHED_PARTS`, whose entries each say why.
 
-The options reader (`shapes/client_base.py`) counts its own splits by the parts ITS rows show
-(`client_base.PUBLISHED_PARTS`, item 2 of the per-path-truth work): every part a client model's
+The options reader (`shapes/client_options.py`) counts its own splits by the parts ITS rows show
+(`client_options.PUBLISHED_PARTS`, item 2 of the per-path-truth work): every part a client model's
 setter declares must be one of them, or a split on that setter would not count.
 """
 
 from pathlib import Path
 
 from sextant.application.resolve.engines.fluent import PUBLISHED_PARTS, UNPUBLISHED_PARTS
-from sextant.application.resolve.shapes import client_base
-from sextant.application.resolve.shapes.chains import _declared_entries, _undeclared_steps
+from sextant.application.resolve.shapes import client_options
+from sextant.application.resolve.shapes.chain_entries import declared_entries, undeclared_steps
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 
 CATALOGS = Path(__file__).parents[2] / "src" / "sextant" / "catalogs"
@@ -33,14 +33,14 @@ def _parts_set_by_steps() -> dict[str, set[str]]:
         # registration call the pass reads, never a column of a row `fluent` writes.
         if catalog.style != "fluent" or catalog.dispatch_registrations:
             continue
-        _, _, steps = _declared_entries(catalog)
+        _, _, steps = declared_entries(catalog)
         parts: set[str] = set()
         for step in steps:
             parts.update(step["captures"])
             if step["collects"]:
                 parts.add("collected")
             parts.update(step["poisons"] or ())
-        parts.update(_undeclared_steps(catalog.matches, catalog)[1])
+        parts.update(undeclared_steps(catalog.matches, catalog)[1])
         found[catalog.id] = parts
     return found
 
@@ -70,7 +70,7 @@ def test_every_part_an_options_setter_sets_is_one_the_options_reader_publishes()
         for setter in (catalog.matches.get("client_base") or {}).get("setters", ())
     }
     assert setters, "no options-object client model was read"
-    stray = sorted(entry for entry in setters if entry[2] not in client_base.PUBLISHED_PARTS)
+    stray = sorted(entry for entry in setters if entry[2] not in client_options.PUBLISHED_PARTS)
     assert stray == [], (
-        f"an options setter sets a part `client_base.PUBLISHED_PARTS` omits: {stray}"
+        f"an options setter sets a part `client_options.PUBLISHED_PARTS` omits: {stray}"
     )

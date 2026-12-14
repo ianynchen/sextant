@@ -1372,7 +1372,7 @@ which reaches no wire, so the merged contracts are 46, 49, 20 and 14.) That is t
 DR-5 links services on exactly this comparison — two services agreeing on a 2-field
 contract that is really 46 fields is a match made on almost nothing.
 
-**The accessor half is why it lived this long.** `_rows_of` falls back to accessors only
+**The accessor half is why it lived this long.** `rows_of` falls back to accessors only
 where the field pass produced NOTHING, and W26 gave that fallback an ancestry walk — so a
 payload declaring no field of its own came out right, through its getters. Only a payload
 with SOME field of its own never reached the fallback. The fixture had the first shape and

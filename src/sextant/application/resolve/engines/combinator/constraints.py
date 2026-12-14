@@ -23,9 +23,9 @@ from sextant.application.resolve.engines.combinator.model import (
     merged_route,
 )
 from sextant.application.resolve.shapes.arguments import (
-    _arg_at,
-    _array_elements,
-    _expanded_arguments,
+    arg_at,
+    array_elements,
+    expanded_arguments,
 )
 from sextant.application.resolve.shapes.inbound_routes import join_prefix
 from sextant.application.resolve.shapes.member_values import static_field_value
@@ -95,9 +95,9 @@ def prefix_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope)
     branches = [Route()]
     if "path_arg" in rule or "predicate_arg" in rule:
         position = rule["path_arg"] if "path_arg" in rule else rule["predicate_arg"]
-        branches = argument_constraints(_arg_at(arguments, position), scope, (PATH,))
+        branches = argument_constraints(arg_at(arguments, position), scope, (PATH,))
     if "verb_arg" in rule:
-        verbs = _verbs_at(_arg_at(arguments, rule["verb_arg"]), scope)
+        verbs = _verbs_at(arg_at(arguments, rule["verb_arg"]), scope)
         read = [Route(verb=verb) for verb in verbs] or [Route(poisons=(METHOD,))]
         branches = [merged_route(branch, verb) for branch in branches for verb in read]
     if "media_arg" in rule:
@@ -124,10 +124,10 @@ def _requirement_of(site: dict[str, Any], declared: dict[str, Any]) -> Requireme
     router's `queryParam(name, predicate)` must not read two ways for one fact.
     `evidence` is the D00 §4 value every metadata row carries."""
     arguments = site["arguments"]
-    name = _string_literal(_arg_at(arguments, declared["name_arg"]))
+    name = _string_literal(arg_at(arguments, declared["name_arg"]))
     value: str | None = None
     if "value_arg" in declared:
-        value = _string_literal(_arg_at(arguments, declared["value_arg"]))
+        value = _string_literal(arg_at(arguments, declared["value_arg"]))
     return Requirement(
         kind=str(declared["kind"]),
         name=name,
@@ -249,7 +249,7 @@ def verb_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -
         return [Route(poisons=IDENTITY_POISON, protocol=rule.get("protocol"))]
     arguments = site["arguments"]
     if "verb_arg" in rule:
-        verbs = _verbs_at(_arg_at(arguments, rule["verb_arg"]), scope)
+        verbs = _verbs_at(arg_at(arguments, rule["verb_arg"]), scope)
         branches = [Route(verb=verb) for verb in verbs] or [Route(poisons=(METHOD,))]
     elif rule.get("verb") == NO_VERB:
         registered = rule.get("registered_verb")
@@ -266,10 +266,10 @@ def verb_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -
             merged_route(branch, Route(path_parts=(str(rule["path"]),))) for branch in branches
         ]
     if "path_arg" in rule:
-        paths = argument_constraints(_arg_at(arguments, rule["path_arg"]), scope, (PATH,))
+        paths = argument_constraints(arg_at(arguments, rule["path_arg"]), scope, (PATH,))
         branches = [merged_route(branch, path) for branch in branches for path in paths]
     if "predicate_arg" in rule:
-        predicates = argument_constraints(_arg_at(arguments, rule["predicate_arg"]), scope, (PATH,))
+        predicates = argument_constraints(arg_at(arguments, rule["predicate_arg"]), scope, (PATH,))
         branches = [
             merged_route(branch, predicate) for branch in branches for predicate in predicates
         ]
@@ -290,7 +290,7 @@ def _verbs_at(argument: dict[str, Any] | None, scope: Scope) -> list[str]:
     (`fields`) — or an array of those. A getter the
     table does not name reads as nothing, and the caller poisons `method`: the verb was
     written and is unreadable, which is an unresolved row and not a phantom."""
-    elements = _array_elements(argument)
+    elements = array_elements(argument)
     if elements is not None:
         verbs = [_verbs_at(element, scope) for element in elements]
         return [verb for each in verbs for verb in each] if all(verbs) else []
@@ -346,7 +346,7 @@ def _media_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope)
 
     Every media predicate a framework declares is VARARGS
     (`accept(MediaType...)`), so the constants arrive as one `array` slot
-    rather than as one argument each, and `_expanded_arguments` reads that
+    rather than as one argument each, and `expanded_arguments` reads that
     slot's own `elements` (2O Task 13, on extractor capability 9.15). *The
     sentence that stood here — "vararg constants in particular reach the
     facts with no symbol at all, which is exactly this case" — described the
@@ -361,10 +361,10 @@ def _media_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope)
     """
     arguments = site["arguments"]
     if "media_arg" in rule:
-        declared = _arg_at(arguments, rule["media_arg"])
+        declared = arg_at(arguments, rule["media_arg"])
         arguments = [] if declared is None else [declared]
     values: list[str] = []
-    for argument in _expanded_arguments(arguments):
+    for argument in expanded_arguments(arguments):
         value = _media_value(argument, scope)
         if value is not None and value not in values:
             values.append(value)
@@ -441,7 +441,7 @@ def argument_constraints(
         return [Route(poisons=poisons)]
     if argument.get("kind") == "string" and isinstance(argument.get("value"), str):
         return [Route(path_parts=(_literal_path(str(argument["value"]), scope.context),))]
-    elements = _array_elements(argument)
+    elements = array_elements(argument)
     if elements is not None:
         if elements and all(
             element.get("kind") == "string" and isinstance(element.get("value"), str)

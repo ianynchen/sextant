@@ -19,7 +19,7 @@ from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve import values
 from sextant.application.resolve.engines import single_call
-from sextant.application.resolve.shapes.client_base import APPEND_TO_BASE, join_url
+from sextant.application.resolve.shapes.url_join import APPEND_TO_BASE, join_url
 from sextant.application.resolve.values import index_build
 from sextant.domain.factfile import library_fact_root
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

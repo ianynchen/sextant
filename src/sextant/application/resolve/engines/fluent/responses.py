@@ -13,15 +13,14 @@ from sextant.application.resolve.engines.fluent.context import (
     Response,
     ResponseFallback,
 )
-from sextant.application.resolve.shapes.arguments import (
-    _CAPTURED_AT,
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
+from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules
+from sextant.application.resolve.shapes.contracts import payload_descriptor
+from sextant.application.resolve.shapes.payload_rooting import (
     TYPE_FORM,
-    CallFacts,
-    CarrierRules,
     argument_descriptor,
     type_form_reference,
 )
-from sextant.application.resolve.shapes.contracts import payload_descriptor
 from sextant.application.resolve.value_index import LITERAL, SYMBOL, ValueIndex
 from sextant.application.resolve.values import resolve_positions
 from sextant.domain.symbols import ANY_TYPE, UNION_TYPE, names_a_type
@@ -53,7 +52,7 @@ def response_descriptor(
 ) -> str | None:
     """`response_is: array` (a `bodyToFlux`-shaped step) wraps the argument's
     own descriptor in a collection envelope — the same `{wire_type: array,
-    item: …}` grammar `_described` builds for a declared `List<T>` field —
+    item: …}` grammar `wire_descriptor_of` builds for a declared `List<T>` field —
     rather than describing `argument_descriptor`'s own (scalar) answer for
     the element type alone."""
     descriptor_json = argument_descriptor(argument, facts, carrier_rules)
@@ -167,7 +166,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
         and argument.get("source") is not None
         and context.values is not None
     ):
-        at = argument.get(_CAPTURED_AT)
+        at = argument.get(CAPTURED_AT)
         site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         if site is None or at is None:
             return argument
@@ -192,7 +191,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
         or context.values is None
     ):
         return argument
-    at = argument.get(_CAPTURED_AT)
+    at = argument.get(CAPTURED_AT)
     site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return argument

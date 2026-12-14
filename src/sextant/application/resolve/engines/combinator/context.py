@@ -13,7 +13,7 @@ from sextant.application.resolve.engines.combinator.model import (
     Scope,
     TreeContext,
 )
-from sextant.application.resolve.shapes.arguments import _arg_at
+from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.member_values import member_table
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
 from sextant.domain.paths import serves_urls
@@ -142,7 +142,7 @@ def _linked_bodies(call_sites: list[dict[str, Any]], context: TreeContext) -> fr
         if continuation is not None and continuation.subtree_arg is not None:
             positions.append(continuation.subtree_arg)
         for position in positions:
-            argument = _arg_at(site["arguments"], position)
+            argument = arg_at(site["arguments"], position)
             if argument is not None and argument.get("kind") == "lambda":
                 symbol = argument.get("symbol")
                 if symbol is not None:
@@ -292,7 +292,7 @@ def _extends_a_receiver(site: dict[str, Any], context: TreeContext) -> bool:
 
 def matching_continuation(site: dict[str, Any], context: TreeContext) -> Continuation | None:
     """The one declared continuation matching this call, or None — `fluent`'s
-    own `_matching_step` rule verbatim: the name must match, and an entry's
+    own `matching_step` rule verbatim: the name must match, and an entry's
     `owner`, where it declares one, narrows it to that type.
     `validate_matches` already refused a catalog where two entries could match
     the same call, so at most one ever applies."""
@@ -472,7 +472,7 @@ def receiver_argument_is_the_origin(
     handed the block — or the route is not under this body's prefix at all."""
     if "receiver_arg" not in rule:
         return True
-    argument = _arg_at(site["arguments"], rule["receiver_arg"])
+    argument = arg_at(site["arguments"], rule["receiver_arg"])
     return (
         argument is not None
         and argument.get("kind") == "parameter"

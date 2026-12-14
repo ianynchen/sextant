@@ -32,7 +32,7 @@ from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.answering import _judged_of
 from sextant.application.resolve.return_flow import record_return_flows
-from sextant.application.resolve.shapes.chains import _method_symbols
+from sextant.application.resolve.shapes.chains import method_symbols_of
 from sextant.application.resolve.shapes.pass_through import (
     ANSWERS,
     PASSES_ON,
@@ -404,7 +404,7 @@ def _reader(walked, field_types=dict) -> HandlerReader:
     return HandlerReader(
         value_index(walked),
         rule,
-        _method_symbols(walked),
+        method_symbols_of(walked),
         parameters,
         field_types,
         dispatch_of(walked),

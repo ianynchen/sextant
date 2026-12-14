@@ -126,7 +126,7 @@ def names(out: Path, roots: list[Path]) -> None:
 
 
 def check(path: Path) -> None:
-    from sextant.application.resolve.shapes.model_fields import STRATEGIES
+    from sextant.application.resolve.shapes.model_naming import STRATEGIES
 
     ours = STRATEGIES["humps_camelize"]
     camel = STRATEGIES["camel"]

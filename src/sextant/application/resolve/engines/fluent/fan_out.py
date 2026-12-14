@@ -12,9 +12,10 @@ from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.parts import OPTIONS
 from sextant.application.resolve.engines.fluent.rows import derive_captured
 from sextant.application.resolve.engines.fluent.urls import class_paths
-from sextant.application.resolve.shapes.arguments import _CAPTURED_AT
-from sextant.application.resolve.shapes.chains import _COMPOSE, _DIRECTION, CLASS_PATH, ChainEnd
-from sextant.application.resolve.shapes.mounts import Prefix
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT
+from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_words import CLASS_PATH, COMPOSE, DIRECTION
+from sextant.application.resolve.shapes.mount_places import Prefix
 from sextant.application.resolve.values import Path, resolve_positions_on_paths
 
 
@@ -43,7 +44,7 @@ def derive(end: ChainEnd, context: "DeriveContext") -> None:
         context.prefixes is None
         and context.routers is not None
         and end.root
-        and end.captures.get(_DIRECTION, context.catalog.direction) == "inbound"
+        and end.captures.get(DIRECTION, context.catalog.direction) == "inbound"
     ):
         prefixes = context.routers.of_route(end.root, end.path)
         for path, served in _per_call(prefixes, context.path):
@@ -71,8 +72,8 @@ def derive(end: ChainEnd, context: "DeriveContext") -> None:
                 end if exact and not named else replace(end, inexact=True), filled, context
             )
         return
-    if _COMPOSE in captures:
-        composed_field, halves, join = captures[_COMPOSE]
+    if COMPOSE in captures:
+        composed_field, halves, join = captures[COMPOSE]
         captures = {**captures, composed_field: composed_field_of(halves, join, captures, context)}
     if OPTIONS not in captures:
         derive_captured(end, captures, context)
@@ -91,14 +92,14 @@ def _callers_of_url(captures: Mapping[str, Any], context: "DeriveContext") -> li
     caller's handler, never with another's (M-1, as a prefix is). Each path holds the calls
     alone. Empty where the url is read on one call, so the end is derived as it stands."""
     url, handler = captures.get("url"), captures.get("handler")
-    at = url.get(_CAPTURED_AT) if isinstance(url, dict) else None
+    at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
     if (
         at is None
         or not isinstance(handler, dict)
-        or handler.get(_CAPTURED_AT) is None
+        or handler.get(CAPTURED_AT) is None
         or context.values is None
         or context.workspace is None
-        or captures.get(_DIRECTION, context.catalog.direction) != "inbound"
+        or captures.get(DIRECTION, context.catalog.direction) != "inbound"
     ):
         return []
     site = context.values.sites.get((str(at[0]), int(str(at[1]))))

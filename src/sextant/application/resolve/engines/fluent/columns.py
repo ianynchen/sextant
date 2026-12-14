@@ -34,15 +34,15 @@ from sextant.application.resolve.engines.fluent.verbs import (
     walked_verbs,
 )
 from sextant.application.resolve.shapes.arguments import (
-    _UNREADABLE_HOST,
-    _address_read,
-    _capture_resolved,
-    _string_value,
-    _walked_channels,
-    argument_descriptor,
+    address_read,
+    capture_resolved,
     channels_of,
+    string_value,
+    walked_channels,
 )
-from sextant.application.resolve.shapes.chains import _LINK_SENDER, NARROWED_BY, ChainEnd
+from sextant.application.resolve.shapes.call_urls import UNREADABLE_HOST
+from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_words import LINK_SENDER, NARROWED_BY
 from sextant.application.resolve.shapes.inbound_routes import (
     INVALID_RESPONSE_TYPE,
     NO_METHODS,
@@ -50,7 +50,8 @@ from sextant.application.resolve.shapes.inbound_routes import (
     file_refusal,
     media_columns,
 )
-from sextant.application.resolve.shapes.mounts import ROOT, Prefix
+from sextant.application.resolve.shapes.mount_places import ROOT, Prefix
+from sextant.application.resolve.shapes.payload_rooting import argument_descriptor
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
 from sextant.domain.closed_sets import Resolution
 
@@ -135,15 +136,15 @@ def read_columns(
     # chain's link sits AFTER a handler (finding 3), the row's handler is
     # THAT handler — the wire's consumer — not whatever a later `handle`
     # after the link captured, which reads the channel instead. A handler
-    # that followed a link (`_READS_LINK`) is that channel's reader and not
+    # that followed a link (`READS_LINK`) is that channel's reader and not
     # the wire's consumer whether or not the link could be read (residual
     # fix): an unreadable link before it leaves the row's handler NULL rather
     # than crediting the wire with a consumer the framework subscribed
     # elsewhere.
-    link_after_handler = _LINK_SENDER in captures
+    link_after_handler = LINK_SENDER in captures
     handler = (
         (
-            answering_symbol(captures[_LINK_SENDER], context)
+            answering_symbol(captures[LINK_SENDER], context)
             if link_after_handler
             else None
             if reads_link
@@ -156,7 +157,7 @@ def read_columns(
     # Poisoned, unresolved or a bean the fold could not name all read None: a
     # channel we cannot name is not a channel we can bind, and the chain then
     # keeps its own row with `handler` NULL.
-    link = _string_value(captures.get("channel_link"))
+    link = string_value(captures.get("channel_link"))
     # The media a served route declares; an outbound row serves nothing, so it carries none.
     consumes, produces = media_columns(captures) if direction == "inbound" else (None, None)
     # DR-6: a registration the framework raises on derives no row, and is filed once per
@@ -343,7 +344,7 @@ def _read_destinations(
     # reads exactly as it always did, one tuple, so the ladder below still
     # runs only where that one literal did not resolve.
     if "channel" in captures:
-        channel_argument = _address_read(captures.get("channel"), context)
+        channel_argument = address_read(captures.get("channel"), context)
         literal = channels_of(channel_argument)
         channel_via_forms = captures.get("channel_via") or []
         if literal[0][2] != "resolved" and channel_via_forms:
@@ -353,17 +354,17 @@ def _read_destinations(
             # with no cap, and the hoisted identity table says which argument of the
             # producer IS the value. The ladder's order is untouched: the literal read runs
             # first and this answers only where it did not resolve, which is also what
-            # keeps `_address_read`'s field rung above working — a field-fed address is
+            # keeps `address_read`'s field rung above working — a field-fed address is
             # already a string by the time it gets here, so this never runs for one.
             #
-            # **The position comes from `_captured_at`**, because a capture folds up out of
+            # **The position comes from `captured_at`**, because a capture folds up out of
             # a chain and loses its site, and the walk names a position by
             # `(caller, ordinal, slot)` — the ordinal being what bounds the `escapes`
             # window (`core._used_at`). Resolving in the wrong method would read a
             # same-numbered value of another method and fabricate; `test_fluent_
             # registrations.py`'s negative half pins exactly that.
             destinations = (
-                _walked_channels(channel_argument, context, channel_via_forms, context.path)
+                walked_channels(channel_argument, context, channel_via_forms, context.path)
                 or literal
             )
         else:
@@ -388,8 +389,8 @@ def _read_destinations(
             for peer, path, resolution in composed_address(captures, context, url_argument):
                 # A leading piece of a served path that was not read is no host: it is the
                 # hole of a prefix not read (ruled 2026-11-28).
-                if direction == "inbound" and path and path.startswith(_UNREADABLE_HOST):
-                    path = UNREAD_PREFIX + path.removeprefix(_UNREADABLE_HOST)
+                if direction == "inbound" and path and path.startswith(UNREADABLE_HOST):
+                    path = UNREAD_PREFIX + path.removeprefix(UNREADABLE_HOST)
                 destinations.append((peer, path, resolution))
                 under = written.get(str((url_argument or {}).get("value")))
                 if under:
@@ -428,7 +429,7 @@ def _read_shapes(
     # Checkpoint ruling I1: a declared response capture that was not read drops the row.
     response = Response(
         response_shape,
-        _capture_resolved("response" in captures, response_argument, response_shape),
+        capture_resolved("response" in captures, response_argument, response_shape),
     )
     # N9: a response capture that writes nothing is read from the handler instead.
     if (

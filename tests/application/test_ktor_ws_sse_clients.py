@@ -31,7 +31,7 @@ from sextant.application.ports.catalogs import CatalogError
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.return_flow import record_return_flows
-from sextant.application.resolve.shapes.client_base import REPLACE_LAST_SEGMENT, join_url
+from sextant.application.resolve.shapes.url_join import REPLACE_LAST_SEGMENT, join_url
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

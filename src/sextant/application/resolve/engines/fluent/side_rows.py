@@ -5,9 +5,10 @@ from typing import Any
 
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.registration_conditions import Conjunction, Existence, Site
-from sextant.application.resolve.shapes.arguments import _string_value
-from sextant.application.resolve.shapes.chains import ChainEnd, _site_key
-from sextant.application.resolve.shapes.mounts import ANY_ROUTER, Prefix
+from sextant.application.resolve.shapes.arguments import string_value
+from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_match import site_key
+from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Prefix
 from sextant.domain.redaction import REDACTED, Redactor
 
 # F5 §6.2 (W29): the BUILT-IN rule set, used where a metadata value is read.
@@ -44,7 +45,7 @@ def existence_of(
     under a test."""
     if context.conditions is None or direction != "inbound":
         return None
-    own = [_site_key(site) for site in (end.root, end.terminal) if site]
+    own = [site_key(site) for site in (end.root, end.terminal) if site]
     walked = context.path or end.path
     found: set[Conjunction] = set()
     untied: set[Conjunction] = set()
@@ -168,8 +169,8 @@ def metadata_row(
     materially different statement from *this call sends no such header*, and a table
     that recorded only readable values could not tell them apart.
     """
-    name = _string_value(entry["name"]) if entry["name"] is not None else None
-    literal = _string_value(entry["value"])
+    name = string_value(entry["name"]) if entry["name"] is not None else None
+    literal = string_value(entry["value"])
     return {
         "protocol": context.catalog.protocol,
         "direction": direction,

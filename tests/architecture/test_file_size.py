@@ -15,29 +15,23 @@ _NOT_YET = "not yet split (structure refactor)"
 
 HARD: dict[str, int] = {
     "src/sextant/egress/render/document.py": 2233,
-    "src/sextant/application/resolve/shapes/chains.py": 2059,
     "src/sextant/ingress/catalogs/yaml_source.py": 1959,
     "src/sextant/ingress/extract/python/libraries.py": 1882,
     "src/sextant/storage/duckdb/workspace.py": 1715,
-    "src/sextant/application/resolve/shapes/mounts.py": 1459,
     "src/sextant/api.py": 1294,
     "src/sextant/application/resolve/bean_conditions.py": 1141,
     "src/sextant/application/resolve/request_requirements.py": 1110,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
-    "src/sextant/application/resolve/shapes/client_base.py": 963,
-    "src/sextant/application/resolve/shapes/arguments.py": 917,
     "src/sextant/application/resolve/receiver_binding.py": 882,
     "src/sextant/ingress/detect/maven.py": 836,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
 }
 
 TARGET: dict[str, tuple[int, str]] = {
-    "src/sextant/application/resolve/shapes/expansion.py": (771, _NOT_YET),
-    "src/sextant/application/resolve/shapes/model_fields.py": (717, _NOT_YET),
     "src/sextant/ingress/extract/python/imports.py": (678, _NOT_YET),
     "src/sextant/ingress/extract/python/project.py": (578, _NOT_YET),
     "src/sextant/ingress/detect/python.py": (571, _NOT_YET),
-    "src/sextant/application/resolve/dispatch_registrations.py": (547, _NOT_YET),
+    "src/sextant/application/resolve/dispatch_registrations.py": (543, _NOT_YET),
     "src/sextant/application/resolve/path_prefix.py": (538, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
     "src/sextant/application/resolve/beans.py": (505, _NOT_YET),

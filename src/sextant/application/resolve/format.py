@@ -574,8 +574,8 @@ def _described_shapes(workspace: Workspace) -> dict[str, dict[str, str]]:
     """Every shape a SCHEMA described, keyed by the symbol an endpoint's
     payload descriptor names it by (2G design §3).
 
-    `bare_descriptor` normalizes the key the way `shapes/expansion.py`'s own
-    `_declared_shapes` does, and for the same reason: a payload column's
+    `bare_descriptor` normalizes the key the way `shapes/shape_fields.py`'s own
+    `declared_shapes` does, and for the same reason: a payload column's
     `shape_id` never carries module coordinates, and a declared shape's
     `symbol` is only bare because that is what today's naming emits.
 
