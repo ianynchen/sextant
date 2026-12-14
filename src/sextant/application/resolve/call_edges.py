@@ -257,7 +257,7 @@ def _with_wrapped(
     called: Mapping[tuple[str, int], FunctionCalls] | None,
 ) -> list[dict[str, object]]:
     """`rows`, the edges of a call whose owner the facts name, and, where it is a `__call__` on
-    a library type whose receiver the binder found to be a function (`receiver_binding
+    a library type whose receiver the binder found to be a function (`receiver_paths
     ._wrapped`: a function passed as a `Callable`, or the one a `result_calls` wrapper runs,
     design 2026-11-06-reading-decorators §3e), an edge to each such function, looked up as a
     lambda body is (ruling R29). The library edge stays: the call runs the library's
