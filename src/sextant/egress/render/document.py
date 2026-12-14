@@ -36,10 +36,11 @@ from sextant.application.ports.detector import ModuleModel
 # — this module never reaches for a workspace, which is the import-linter
 # contract "Egress is read-only" in one line.
 from sextant.application.query.trace import Step, Trace
-from sextant.application.resolve.bean_conditions import COMPETITORS, INHERITED, NO_HEIR
+from sextant.application.resolve.bean_conditions import INHERITED, NO_HEIR
 from sextant.application.resolve.condition_evidence import redact_condition_evidence
 from sextant.application.resolve.condition_types import PRESENCE
 from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.presence_verdicts import COMPETITORS
 from sextant.application.resolve.resolved_schedules import redact_schedule_value
 
 # The root a trace ran from, for the addresses it carries (2Q close, defect 1).

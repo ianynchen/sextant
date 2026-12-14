@@ -3432,7 +3432,7 @@ GUARDS: dict[str, Guard] = {
         "everywhere and the override's environment is published as having both",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/presence_verdicts.py",
                 find="                if holder not in (other.symbol, other.owner) and not (other.beans & same)\n",
                 replace="                if False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3445,7 +3445,7 @@ GUARDS: dict[str, Guard] = {
         "though the container registers it through whichever route runs",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/presence_verdicts.py",
                 find="                if holder not in (other.symbol, other.owner) and not (other.beans & same)\n",
                 replace="                if holder not in (other.symbol, other.owner)  # guard disabled\n",
             ),
@@ -3459,7 +3459,7 @@ GUARDS: dict[str, Guard] = {
         "the module's classes support",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/presence_verdicts.py",
                 find="                stated[environment] = (str(final), PARTIAL, reason + listed)\n",
                 replace='                stated[environment] = (str(final), "resolved", reason + listed)  # guard disabled\n',
             ),
