@@ -13,15 +13,17 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.path_prefix import (
+from sextant.application.resolve.configured_prefix import (
     _agreed,
-    _ant_matches,
     _composed,
-    _for_handler,
     _in_range,
+    _version_admits,
+)
+from sextant.application.resolve.path_prefix import (
+    _ant_matches,
+    _for_handler,
     _Installed,
     _matches_a_package,
-    _version_admits,
     apply_path_prefixes,
 )
 from sextant.application.resolve.value_index import ValueIndex

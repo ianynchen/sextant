@@ -4233,7 +4233,7 @@ GUARDS: dict[str, Guard] = {
         "every corpus in the estate keeps passing, because all of them are in range",
         edits=(
             Edit(
-                path=_PATH_PREFIX,
+                path="sextant/application/resolve/configured_prefix.py",
                 find="    if not found:\n        return True\n    return any(",
                 replace="    if not found:\n        return True\n    return True or any(",
             ),
