@@ -40,9 +40,9 @@ from sextant.application.resolve.bean_conditions import (
     COMPETITORS,
     INHERITED,
     NO_HEIR,
-    PRESENCE,
     redact_condition_evidence,
 )
+from sextant.application.resolve.condition_types import PRESENCE
 from sextant.application.resolve.pipeline import ResolveReport
 from sextant.application.resolve.resolved_schedules import redact_schedule_value
 

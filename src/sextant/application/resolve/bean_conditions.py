@@ -121,12 +121,31 @@ verdicts settle in rounds over (condition, environment) pairs.
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.beans import declared_beans
+from sextant.application.resolve.condition_types import (
+    CLASS,
+    CONFIGURATION,
+    CONSTRUCTED,
+    FACTORY,
+    FAILS,
+    HOLDS,
+    OTHER,
+    PRESENCE,
+    PROFILE,
+    PROPERTY,
+    PROXY,
+    UNRESOLVED,
+    ActiveProfiles,
+    ConditionModel,
+    _Presence,
+    _Registration,
+    _Route,
+)
 from sextant.application.resolve.conditions import annotation_index, enclosing_type_of
 from sextant.application.resolve.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.effective_annotations import composed_mapping_rows
@@ -140,13 +159,6 @@ from sextant.domain.symbols import (
     type_descriptor,
 )
 
-PROFILE = "profile"
-PROPERTY = "property"
-OTHER = "other"
-PRESENCE = "presence"
-HOLDS = "true"
-FAILS = "false"
-UNRESOLVED = "unresolved"
 # Every bean-presence verdict's resolution and reason (spec §2c, decision 2 as ruled): the
 # search sees the definitions registered so far (CP-44 row 3), and this pass sees only the
 # module's own — a library, or the order the container reads the module in, may differ.
@@ -169,16 +181,6 @@ _TYPE_VARIABLE = "the factory method returns a type variable, so the type checke
 # The characters that make a profile string an EXPRESSION rather than a name (CP-42 row 3):
 # a composition over several active profiles, which this analysis does not evaluate.
 _COMPOSITION = set("&|()")
-# `bean_kind`: where a condition on the bean was written (spec §2) — or, on a condition-less
-# row, the route itself.
-CLASS = "class"
-FACTORY = "factory"
-CONFIGURATION = "configuration"
-# The route of a class constructed outside any factory method's body.
-CONSTRUCTED = "constructed"
-# The route of an INTERFACE the framework registers and implements at run time (CP-46): the
-# bean is the interface, its implementation a proxy the framework generates.
-PROXY = "proxy"
 # An inherited body no bean of the module resolves its method to (ruled 2026-10-22): it runs
 # as part of no bean here, so where it exists is not decided.
 INHERITED = "inherited"
@@ -206,72 +208,6 @@ _QUOTED_SETTING = re.compile(
     + r"`(?P<value>.*?)`(?=; |\Z)",
     re.DOTALL,
 )
-
-
-@dataclass(frozen=True)
-class ConditionModel:
-    """One `conditions` entry as a bean model declares it: the annotation (as the fact
-    stream spells it, `org/springframework/context/annotation/Profile#`) and which members
-    fill the structured expression."""
-
-    kind: str
-    annotation: str
-    members: dict[str, Any]
-
-
-@dataclass(frozen=True)
-class ActiveProfiles:
-    """The profiles active in one environment, as the container computes them (CP-45):
-    `known` are active there; `unknown` are profiles whose activation there is the
-    deployment's, each with why; `otherwise`, where a placeholder nothing fills supplies the
-    list, is why every other profile is unknown there too."""
-
-    known: frozenset[str]
-    unknown: Mapping[str, str] = field(default_factory=dict)
-    otherwise: str | None = None
-
-
-@dataclass(frozen=True)
-class _Route:
-    """One way a class comes to exist at run time: scanned (`class`), returned by a factory
-    method (`factory`, `via` the method), or constructed outside any factory body (`via` the
-    method whose body runs the `new`). `conditions` are the (bean_kind, model, args) the
-    container evaluates on that route — empty for an unconditional one."""
-
-    route: str
-    via: str | None
-    conditions: tuple[tuple[str, ConditionModel, dict[str, Any]], ...]
-
-
-@dataclass(frozen=True)
-class _Registration:
-    """One bean DEFINITION the container registers — a scanned class (`class`) or a factory
-    method (`factory`), never a class merely constructed — as a bean-presence search sees it
-    (CP-44 rows 2, 3, 6): the type it is matched by (the class, or the method's declared
-    return type), its bean name (None where it is not known), the annotations of that type,
-    and every condition the container evaluates on it as (holder, model, args), the holder
-    being the class or method the annotation is on. `owner` is a factory's own class: a
-    condition on that class is judged before the class's factory methods are read. `beans`
-    are the module classes it registers — the class itself, or the classes a factory
-    constructs and returns: two definitions sharing one never compete (ruled at review)."""
-
-    route: str
-    symbol: str
-    owner: str | None
-    registered: str | None
-    name: str | None
-    annotations: frozenset[str]
-    conditions: tuple[tuple[str, ConditionModel, dict[str, Any]], ...]
-    beans: frozenset[str] = frozenset()
-
-
-@dataclass(frozen=True)
-class _Presence:
-    """One bean-presence condition, judged once per environment for every route it is on:
-    the structured expression its rows carry and its verdict per environment."""
-
-    expression: dict[str, Any]
-    verdicts: dict[str, tuple[str, str, str]]
 
 
 def record_bean_conditions(workspace: Workspace, catalogs: list[Catalog]) -> None:

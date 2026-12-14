@@ -12,7 +12,11 @@ from pathlib import Path
 
 import pytest
 
+from sextant.application.resolve.bean_conditions import _expression, _holds
 from sextant.application.resolve.bean_conditions import (
+    record_bean_conditions as record_endpoint_conditions,
+)
+from sextant.application.resolve.condition_types import (
     FAILS,
     HOLDS,
     OTHER,
@@ -20,11 +24,6 @@ from sextant.application.resolve.bean_conditions import (
     PROPERTY,
     UNRESOLVED,
     ConditionModel,
-    _expression,
-    _holds,
-)
-from sextant.application.resolve.bean_conditions import (
-    record_bean_conditions as record_endpoint_conditions,
 )
 from sextant.application.resolve.config import resolve_config
 from sextant.application.resolve.endpoints import derive_endpoints
