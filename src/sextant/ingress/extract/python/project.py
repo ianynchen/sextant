@@ -27,14 +27,9 @@ from pathlib import Path
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import (
-    PY_SIGNATURE,
     is_type_descriptor,
-    method_descriptor,
-    names_a_type,
-    owner_of,
     without_type_marker,
 )
-from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.generic_classes import ClassShape
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
@@ -45,13 +40,11 @@ from sextant.ingress.extract.python.module_header import (
     ModuleHeader,
     _build,
 )
+from sextant.ingress.extract.python.project_types import ProjectTypes
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
 
 # The question a file asks the module index for another file's header (`ModuleIndex.asked`).
 HEADER = "header"
-# A bound on how many aliases of other files one type is followed through, so an alias that
-# names itself ends.
-_ALIAS_DEPTH = 32
 
 
 class ProjectHeaders:
@@ -86,6 +79,8 @@ class ProjectHeaders:
         self._starred_names: dict[str, tuple[tuple[str, ...], frozenset[str]]] = {}
         # The questions of the file being read (`ModuleIndex.asked`), set by the scan.
         self.asked: set[tuple[str, str]] | None = None
+        # The type each header writes for a name, return or field (`project_types.py`).
+        self._types = ProjectTypes(self.header, self.member, self.canonical, files, plain)
 
     # -- what a reading of another file consults ------------------------------------------
 
@@ -441,135 +436,28 @@ class ProjectHeaders:
         return found
 
     def shape_of(self, symbol: str) -> ClassShape | None:
-        """A class of another module file: its type parameters, written bases (each by its
-        defining symbol) and members. None for anything else."""
-        named = self.canonical(symbol)
-        header = self.header(self._module_of(named))
-        shape = None if header is None else header.classes.get(named)
-        if shape is None or shape.bases is None:
-            return shape
-        return replace(shape, bases=tuple(self._typed(base) for base in shape.bases))
+        return self._types.shape_of(symbol)
 
     def returns(self, descriptor: str) -> TypeRef | None:
-        """The return the `def` `descriptor` (a module function or a method, bare) of another
-        module file declares, its types by their defining symbols."""
-        return self._declared(descriptor, lambda header: header.returns)
+        return self._types.returns(descriptor)
 
     def field(self, field: str) -> TypeRef | None:
-        """The type a class body of another module file declares for an attribute."""
-        return self._declared(field, lambda header: header.fields)
+        return self._types.field(field)
 
     def names_an_alias(self, module: str, name: str) -> bool:
-        """Whether `module` binds `name`, on its one binding, to a module-level type alias of its
-        own, whether or not the type the alias is can be named."""
-        header = self.header(module)
-        binding = None if header is None else header.names.get(name)
-        return (
-            binding is not None
-            and len(binding.targets) == 1
-            and binding.targets[0].kind == "type_alias"
-            and binding.targets[0].module == module
-        )
+        return self._types.names_an_alias(module, name)
 
     def alias(self, module: str, name: str) -> TypeRef | None:
-        """The type `module.name` is where that file binds it to a module-level type alias,
-        its types by their defining symbols. None for any other name."""
-        header = self.header(module)
-        written = None if header is None else header.aliases.get(name)
-        if written is None:
-            return None
-        # `written` is the alias already read through once in its own file.
-        return self._typed(written, reading=frozenset({f"{module}/{name}#"}))
+        return self._types.alias(module, name)
 
     def binds_class(self, module: str, name: str) -> bool:
-        """Whether `module` binds `name` to its own class `name` alone, its one binding the
-        class statement: `Session = Client` after `class Session` binds the name to `Client`,
-        and `Session = make()` makes it a variable, as `effective_calls._class_calls` reads
-        both."""
-        header = self.header(module)
-        binding = None if header is None else header.names.get(name)
-        return binding is not None and binding.targets == (Target(module, name, "class"),)
+        return self._types.binds_class(module, name)
 
     def class_object(self, module: str, name: str) -> str | None:
-        """The class `X` that `module.name` holds, where every write to it in that file is a
-        call of a `def` of the module whose written return is `type[X]` (ruling R17; polar's
-        `APIRouter = get_api_router_class(APIRoute)`), by its defining symbol. None for any
-        other name, and where the writes give two classes: the closed list is never one."""
-        header = self.header(module)
-        called = None if header is None else header.factories.get(name)
-        if not called:
-            return None
-        held = {self._factory_class(target) for target in called}
-        if len(held) != 1:
-            return None
-        return held.pop()
+        return self._types.class_object(module, name)
 
     def variable_class(self, module: str, name: str) -> str | None:
-        """The class whose instance `module.name` holds, where every write to it in that file
-        constructs one and the same class (`settings = Settings()`, ruling R23), by its
-        defining symbol: a class of the module or of a library. Likewise where the one write calls
-        a scanned `def` that declares `-> X` (OI-444). None for any other name: two classes, a
-        call of an unannotated function, any other value."""
-        header = self.header(module)
-        called = None if header is None else header.factories.get(name)
-        if not called or len(called) != 1:
-            return None
-        (target,) = called
-        if target.member is None:
-            return None
-        defined = self.member(target.module, target.member) or (target,)
-        if len(defined) != 1 or defined[0].member is None:
-            return None
-        symbol = type_symbol(defined[0])
-        if self._has_shape(symbol):
-            return symbol
-        returned = self._returned_class(defined[0])
-        return returned if returned is not None and self._has_shape(returned) else None
-
-    def _has_shape(self, symbol: str) -> bool:
-        """Whether `symbol` is a class of the module or of a library with a known shape."""
-        libraries = self._plain.libraries
-        return self.shape_of(symbol) is not None or (
-            libraries is not None and libraries.shape_of(symbol) is not None
-        )
-
-    def _returned_class(self, function: Target) -> str | None:
-        """The class `X` a call of the function `function` gives, where the `def` of the module
-        that defines it declares `-> X` (`settings = get_settings()`, OI-444); None for any
-        other function, and for `type[X]`, which is the class, not an instance."""
-        if function.module not in self._files:
-            return None
-        returned = self.returns(
-            method_descriptor(
-                type_symbol(Target(function.module)), str(function.member), PY_SIGNATURE
-            )
-        )
-        if returned is None or returned.symbol == TYPE_OF or not names_a_type(returned.symbol):
-            return None
-        return returned.symbol
-
-    def _factory_class(self, target: Target) -> str | None:
-        """The class `X` a call of the function `target` gives, where the `def` of the module
-        that defines it declares `type[X]`; None for any other function."""
-        if target.member is None:
-            return None
-        defined = self.member(target.module, target.member) or (target,)
-        if len(defined) != 1 or defined[0].member is None or defined[0].module not in self._files:
-            return None
-        (function,) = defined
-        returned = self.returns(
-            method_descriptor(
-                type_symbol(Target(function.module)), str(function.member), PY_SIGNATURE
-            )
-        )
-        if (
-            returned is None
-            or returned.symbol != TYPE_OF
-            or len(returned.arguments) != 1
-            or not names_a_type(returned.arguments[0].symbol)
-        ):
-            return None
-        return returned.arguments[0].symbol
+        return self._types.variable_class(module, name)
 
     def digest(self, module: str) -> str | None:
         """The digest of `module`'s header, for the reuse key: the previous scan's where the
@@ -592,59 +480,3 @@ class ProjectHeaders:
             self._headers[module] = _build(module, *self._files[module], self._plain, self._read)
         built = self._headers[module]
         return None if built is None else built.digest
-
-    # -- reading ------------------------------------------------------------------------------
-
-    def _declared(
-        self, symbol: str, table: Callable[[ModuleHeader], dict[str, TypeRef]]
-    ) -> TypeRef | None:
-        owner = owner_of(symbol)
-        if owner is None:
-            return None
-        named = self.canonical(owner)
-        header = self.header(self._module_of(named))
-        if header is None:
-            return None
-        written = table(header).get(named + symbol[len(owner) :])
-        return None if written is None else self._typed(written)
-
-    def _module_of(self, symbol: str) -> str:
-        """The module file a type symbol is in: `a/b` for the module type `a/b#` and for the
-        class `a/b/C#` (a nested class `a/b/Outer$Inner#` too)."""
-        path = without_type_marker(symbol)
-        return path if path in self._files else path.rpartition("/")[0]
-
-    def _typed(
-        self, written: TypeRef, depth: int = _ALIAS_DEPTH, reading: frozenset[str] = frozenset()
-    ) -> TypeRef:
-        """`written` with each type it names by its defining symbol. A name another module
-        file binds to a type alias (read in that file's scope, which reads no other header,
-        as a path) is the type the alias is: the path names no class. An alias that names
-        itself on the path (`Tree = list[Tree]`) stays its name, as the code writes it."""
-        symbol = self.canonical(written.symbol) if names_a_type(written.symbol) else written.symbol
-        aliased = (
-            None if written.arguments or depth == 0 or symbol in reading else self._aliased(symbol)
-        )
-        if aliased is not None:
-            found = self._typed(aliased, depth - 1, reading | {symbol})
-            if written.nullable and not found.nullable:
-                found = found.model_copy(
-                    update={"nullable": True, "nullable_resolution": written.nullable_resolution}
-                )
-            return found
-        arguments = [self._typed(argument, depth, reading) for argument in written.arguments]
-        if symbol == written.symbol and all(
-            new == old for new, old in zip(arguments, written.arguments, strict=True)
-        ):
-            return written
-        return written.model_copy(update={"symbol": symbol, "arguments": arguments})
-
-    def _aliased(self, symbol: str) -> TypeRef | None:
-        """The type a top-level type symbol of a module file is, where that file binds its
-        name to a type alias; None for a class and anything else."""
-        path = without_type_marker(symbol)
-        module, _, member = path.rpartition("/")
-        if not is_type_descriptor(symbol) or "$" in member or module not in self._files:
-            return None
-        header = self.header(module)
-        return None if header is None else header.aliases.get(member)
