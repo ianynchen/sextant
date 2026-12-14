@@ -3283,7 +3283,7 @@ GUARDS: dict[str, Guard] = {
         "closes, for sixteen of the nineteen conditions CP-43 row 5 enumerates",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_routes.py",
                 find="            for name in names:\n                symbol = type_descriptor(str(name))\n",
                 replace="            for name in ():  # guard disabled by scripts/guard_check.py\n                symbol = type_descriptor(str(name))\n",
             ),
@@ -3374,7 +3374,7 @@ GUARDS: dict[str, Guard] = {
         "code the factory merely uses",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_routes.py",
                 find="                and _assignable(bare_descriptor(built), factory.erased_return, ancestors)\n",
                 replace="                and True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3418,7 +3418,7 @@ GUARDS: dict[str, Guard] = {
         'open, and a `@Profile("prod")` factory\'s routes are published as existing everywhere',
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_routes.py",
                 find="        for body in _created_from(creating, created):\n",
                 replace="        for body in ():  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3518,7 +3518,7 @@ GUARDS: dict[str, Guard] = {
         "(OI-108's own case)",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_routes.py",
                 find="        if own:\n            routes.setdefault(declared, []).append(_Route(FACTORY, declared, own))\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            routes.setdefault(declared, []).append(_Route(FACTORY, declared, own))\n",
             ),
@@ -3533,7 +3533,7 @@ GUARDS: dict[str, Guard] = {
         "nothing in any environment, though the active profile makes the framework implement it",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_routes.py",
                 find="    for interface in _registered_interfaces(\n        interfaces, interface_registrations, annotated, ancestors\n    ):\n",
                 replace="    for interface in ():  # guard disabled by scripts/guard_check.py\n",
             ),

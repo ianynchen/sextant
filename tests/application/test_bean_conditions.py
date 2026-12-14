@@ -19,7 +19,7 @@ import pytest
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.active_profiles import _profile_holds, active_profiles
-from sextant.application.resolve.bean_conditions import _models, record_bean_conditions
+from sextant.application.resolve.bean_conditions import record_bean_conditions
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.condition_evidence import (
     _holds,
@@ -27,6 +27,7 @@ from sextant.application.resolve.condition_evidence import (
     deployment_reading,
     redact_condition_evidence,
 )
+from sextant.application.resolve.condition_routes import _models
 from sextant.application.resolve.condition_types import (
     FAILS,
     HOLDS,
