@@ -85,7 +85,7 @@ from sextant.ingress.detect.python_environments import (
     _read_environment,
 )
 from sextant.ingress.detect.sextant_config import read_python_extract_libraries
-from sextant.ingress.extract.python.libraries import record_files
+from sextant.ingress.extract.python.library_files import record_files
 
 _PACKAGE_MARKER = "__init__.py"
 # What makes a folder a checkout of its own: a `.git` folder (a clone, a submodule) or a
