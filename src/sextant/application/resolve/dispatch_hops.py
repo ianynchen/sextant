@@ -46,7 +46,7 @@ system actor) is one row with its class and no `handler`: the trace stops there,
 
 A catalog whose key is the OBJECT (a queue, a channel) hands the value to whatever takes from
 the same object: the send's receiver is followed to the call that made it
-(`dispatch_registrations.ObjectKeys`, the walk the receive sites' keys came from), and the send
+(`dispatch_object_keys.ObjectKeys`, the walk the receive sites' keys came from), and the send
 is one row per receive registration of its mechanism with that same `key_object`, the value's
 class never asked. `path` is the object, `<caller>#<ordinal>` of the call that made it. An
 object nothing takes from is one row with that path and no handler; a path on which the object
@@ -91,8 +91,8 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.dispatch_object_keys import ObjectKeys
 from sextant.application.resolve.dispatch_registrations import (
-    ObjectKeys,
     certain_cases,
     dispatch_mechanism,
     reached_by,

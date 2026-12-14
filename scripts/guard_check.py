@@ -7720,7 +7720,7 @@ GUARDS: dict[str, Guard] = {
         "splits one queue into two keys, and the put never reaches the take",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_object_keys.py",
                 find="        return tuple(index for index, slot in enumerate(slots) if slot == "
                 "returned)\n",
                 replace="        return ()  # guard disabled by scripts/guard_check.py\n",
@@ -7734,7 +7734,7 @@ GUARDS: dict[str, Guard] = {
         "and the take are both keyless, a missing hop this branch introduced",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_object_keys.py",
                 find="            if checked and ends and all(end is None for end in ends):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7808,7 +7808,7 @@ GUARDS: dict[str, Guard] = {
         "every put on it a stop",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_object_keys.py",
                 find="        self._made = self._index.unscanned | frozenset(\n",
                 replace="        self._made = frozenset() | frozenset(  # guard disabled\n",
             ),
@@ -7820,7 +7820,7 @@ GUARDS: dict[str, Guard] = {
         "is still the queue its constructor made",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_object_keys.py",
                 find="        for producer, _ in producer_paths(self._index, site, slot, self._made, "
                 "which_object=True):\n",
                 replace="        for producer, _ in producer_paths(self._index, site, slot, self._made, "
@@ -7886,7 +7886,7 @@ GUARDS: dict[str, Guard] = {
         "false stop beside its hop",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_object_keys.py",
                 find="            if producer.reason == CYCLE:\n                continue\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n"
                 "                continue\n",
@@ -7900,7 +7900,7 @@ GUARDS: dict[str, Guard] = {
         "channel",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_object_keys.py",
                 find="                # Back at a null check this walk passed through: a cycle, adding "
                 "no object.\n                continue\n",
                 replace='                yield f"{producer.caller}#{producer.ordinal}"  # guard disabled\n'
@@ -7930,7 +7930,7 @@ GUARDS: dict[str, Guard] = {
         "emit reaches it",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_object_keys.py",
                 find="            viewed = () if made is None else self._viewed(made)\n",
                 replace="            viewed = ()  # guard disabled by scripts/guard_check.py\n",
             ),
