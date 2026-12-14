@@ -28,7 +28,7 @@ from fixture_module import declared_parameters, write_fixture_module_fact
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve import path_prefix, values
+from sextant.application.resolve import prefix_installers, values
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.engines import fluent
@@ -3758,8 +3758,8 @@ def test_a_narrowed_channel_is_refused():
 def test_a_narrowed_path_prefix_is_refused():
     """A prefix table maps ONE prefix to a pattern; "one of these" is not one, so a narrowed
     key is refused as the `non_enumerable` it replaced was (ruling 7)."""
-    assert path_prefix._text(_EXACT) == "/billing/ledger"
-    assert path_prefix._text(_NARROWED) is None
+    assert prefix_installers._text(_EXACT) == "/billing/ledger"
+    assert prefix_installers._text(_NARROWED) is None
 
 
 @pytest.mark.pins("fluent.a-NARROWED-assembled-address-is-never-resolved")

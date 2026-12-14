@@ -83,7 +83,7 @@ from typing import Any, Protocol
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.bean_conditions import property_evidence
+from sextant.application.resolve.condition_evidence import property_evidence
 from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.settings_fields import (
     CONFIG_MODEL_FORM,

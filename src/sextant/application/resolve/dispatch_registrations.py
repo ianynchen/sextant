@@ -8,10 +8,10 @@ setting says how many receive (`match`): `first`, the first registration in its 
 matches (a behavior's cases, tried in order); `all`, every matching registration (listeners);
 `one`, each value to one receiver decided at run time, so every matching registration is a
 target. This pass reads the registrations into the `dispatch_registrations` table, one row per
-registration with its place in its group; `reachable_handlers` is the match rule over those
-rows, which the hop pass applies to a value's class and `served_cases` to every subtype of an
-inbound key's class. Nothing here names a framework type: every owner, method and argument
-position is the catalog's.
+registration with its place in its group; `dispatch_cases.reachable_handlers` is the match
+rule over those rows, which the hop pass applies to a value's class and
+`dispatch_cases.served_cases` to every subtype of an inbound key's class. Nothing here names a
+framework type: every owner, method and argument position is the catalog's.
 
 ## A group is a chain
 
@@ -44,8 +44,8 @@ root's owners with `Dispatch.heirs` (JVMS 5.4.3.3), for every chain catalog alik
 - `key_value` — the constant at `value_arg`, by identity (rule 8): the symbol of the `enum`
   or `field` argument the call reads. NULL for anything else.
 - `key_object` — the channel object a receive site takes from (spec 2026-11-05 §3), as the call
-  that made it, `<caller>#<ordinal>` (`ObjectKeys`); NULL for a type key, and for a receive
-  whose object was not read.
+  that made it, `<caller>#<ordinal>` (`dispatch_object_keys.ObjectKeys`); NULL for a type key,
+  and for a receive whose object was not read.
 - `predicated` — the registration declares a `predicate_arg`.
 - `handler` — the method the handler argument names (`combinator.routes.handler_of`: a method
   reference names the method, a constructor reference the constructor, a lambda its synthetic
@@ -86,6 +86,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.effective_annotations import _synthesis_target
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.engines.combinator.routes import handler_of
@@ -93,10 +94,9 @@ from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
 from sextant.application.resolve.shapes.chains import chain_ends, method_symbols_of
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.application.resolve.values import CYCLE, RECEIVER, cached_value_index, producer_paths
+from sextant.application.resolve.values import RECEIVER
 from sextant.domain.symbols import (
     bare_descriptor,
-    descriptor_slots,
     method_descriptor,
     owner_of,
     parameter_types,
@@ -104,8 +104,6 @@ from sextant.domain.symbols import (
 
 # The capture each registration step carries its own call in (the catalog's `case: argN`).
 _CASE = "case"
-# The match rule under which an unpredicated match ends its group's search.
-_FIRST = "first"
 # The argument kinds that name a constant by identity (D00 §5): a named constant of its own
 # type, and any other static field.
 _CONSTANT_KINDS = ("enum", "field")
@@ -114,13 +112,6 @@ _CONSTANT_KINDS = ("enum", "field")
 _ANNOTATION_STYLE = "annotation_driven"
 # A receive site's handler word naming the method making the call (`dispatch_receives`).
 _ENCLOSING = "enclosing"
-# The constructor name D00 §5 normalises every language's to: a construction makes an object.
-_CONSTRUCTOR = "<init>"
-# A JVM descriptor slot naming a class or interface type (JVMS 4.3.2), the only kind a null
-# check hands back an object of.
-_REFERENCE = "L"
-# A receive's `object` naming the receiver; anything else is `argN`.
-_RECEIVER_OBJECT = "receiver"
 # The argument kinds an object of a module class arrives as (D00 §5): a new instance, and a
 # constant of its own type (the shared instance of a closure capturing nothing).
 _INSTANCE = "instance"
@@ -191,223 +182,6 @@ def _reads_annotations(catalog: Catalog) -> bool:
         and catalog.dispatch is not None
         and "key" in catalog.dispatch
     )
-
-
-def reachable_handlers(
-    rows: list[dict[str, Any]],
-    key_type: str | None,
-    key_value: str | None,
-    supertypes: Mapping[str, set[str]],
-    match: str,
-) -> list[dict[str, Any]]:
-    """The registrations a value reaches under the `match` rule (spec 2026-11-05 §1). `first`:
-    per group in `rows`' order, the first unpredicated registration it matches, and every
-    predicated one before it that matches (a predicate may decline, so it never shadows, spec
-    2026-11-04 §3d item 2). `all` and `one`: every registration it matches, in every group —
-    every listener of its class, or every receiver one of which takes it. A class registration
-    matches when the value's class is that class or any of its supertypes; a value
-    registration when `key_value` is its constant; a predicate-only registration (no class, no
-    value, predicated) matches every value whose class was read. A registration whose class is
-    unknown matches nothing. `rows` are `dispatch_registrations` rows.
-
-    `supertypes` maps a type to its supertypes, classes and interfaces alike; the closure is
-    computed HERE, transitively, so a map of direct supertypes (`type_hierarchy`'s rows, or
-    `Dispatch.ancestors` read as names) is enough, and a transitive one gives the same answer.
-    A constant value is passed with BOTH its class and its value: a class registration takes it
-    by class, a value registration by identity."""
-    reached: list[dict[str, Any]] = []
-    groups: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        groups.setdefault(str(row["group"]), []).append(row)
-    assignable = set[str]() if key_type is None else _ancestry(key_type, supertypes)
-    for registrations in groups.values():
-        for registration in sorted(registrations, key=lambda row: int(row["position"])):
-            if not _matches(registration, assignable, key_value):
-                continue
-            reached.append(registration)
-            if match == _FIRST and not registration["predicated"]:
-                break
-    return reached
-
-
-def reached_by(
-    rows: list[dict[str, Any]],
-    key_type: str | None,
-    key_value: str | None,
-    supertypes: Mapping[str, set[str]],
-) -> list[dict[str, Any]]:
-    """`reachable_handlers` over rows of every match rule at once, each row under its own
-    (`dispatch_registrations.match`): the registrations of each rule are asked by that rule,
-    in the rules' first-seen order, so a hop pass reading one table never applies one
-    catalog's rule to another's registrations."""
-    by_match: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        by_match.setdefault(str(row["match"]), []).append(row)
-    return [
-        registration
-        for match, matching in by_match.items()
-        for registration in reachable_handlers(matching, key_type, key_value, supertypes, match)
-    ]
-
-
-def certain_cases(
-    rows: list[dict[str, Any]],
-    key_type: str,
-    supertypes: Mapping[str, set[str]],
-    constant_classes: Mapping[str, str | None],
-    known_classes: frozenset[str],
-    declared: bool = True,
-    key_value: str | None = None,
-) -> tuple[list[dict[str, Any]], bool]:
-    """The registrations a value is asked of, and whether the send is also NOT READ.
-
-    **A keyless registration** (key, value and object all NULL, not predicated: a generic
-    listener parameter, ruling 16, or a case the walk did not read) may take ANY value, its
-    key being unknown, so it makes every send of its mechanism also not read (under `first`,
-    when it comes before the group's first certain case), never a stop naming the value's
-    class as handled by nobody. That holds for a value read exactly (`declared` False, `new
-    Command()`, a constant `key_value`) as for one read by its declared type.
-
-    The registrations a value read only by its DECLARED type (a call's declared return, a
-    parameter's or a field's type) is asked of, and whether the send is also NOT READ. Such a
-    value is `key_type` or any subtype of it, so every registration of `key_type` or a
-    supertype of it is certainly reached, and those hops are true under every `match`
-    (ruling 14 as corrected by the re-review, 2026-11-05). What the declared type cannot say:
-
-    A registration not certainly reached may still take some subtype of the value: a class
-    registration naming a strict subtype, or a type unrelated to `key_type` (neither above nor
-    below it) unless both are classes (`known_classes`: a subtype of a class extends no
-    unrelated class, and an interface-typed value's subtype may implement any interface), and
-    a value registration whose constant's class is not such an unrelated class.
-
-    - **Under `all` and `one`**, any such registration keeps the certain hops and makes the
-      send also not read, never a stop naming `key_type` as if nobody handled it.
-    - **Under `first`**, such a case before the group's first certain unpredicated case leaves
-      the group out (not read there); a case after the first certain one is never reached. Finality is not read, so a final declared type is
-      treated as one a subclass may extend (not read where it could have been, never false).
-
-    Returns the registrations to ask (every row but the left-out groups) and whether the send
-    adds the not-read row."""
-    above = _ancestry(key_type, supertypes)
-
-    def below(type_: str) -> bool:
-        return type_ != key_type and key_type in _ancestry(type_, supertypes)
-
-    def unrelated_class(type_: str) -> bool:
-        return (
-            type_ not in above
-            and not below(type_)
-            and type_ in known_classes
-            and key_type in known_classes
-        )
-
-    def keyless(row: Mapping[str, Any]) -> bool:
-        return (
-            row["key_type"] is None
-            and row["key_value"] is None
-            and row.get("key_object") is None
-            and not row["predicated"]
-        )
-
-    def may_take(row: Mapping[str, Any]) -> bool:
-        """Whether a registration not certainly reached may still take some subtype of the
-        value: a class key not above `key_type` and not a class unrelated to it, or a value
-        key whose constant's class is not such a class."""
-        if keyless(row):
-            return True
-        if not declared:
-            return False
-        if row["key_type"] is not None:
-            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))
-        if row["key_value"] is not None:
-            constant_class = constant_classes.get(str(row["key_value"]))
-            return constant_class is None or not unrelated_class(constant_class)
-        return False
-
-    narrower = False
-    groups: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        if row["match"] == _FIRST:
-            groups.setdefault(str(row["group"]), []).append(row)
-        elif may_take(row):
-            narrower = True
-    undecided: set[str] = set()
-    for group, registrations in groups.items():
-        for registration in sorted(registrations, key=lambda row: int(row["position"])):
-            case_type = registration["key_type"]
-            certain = (case_type is not None and str(case_type) in above) or (
-                key_value is not None and registration["key_value"] == key_value
-            )
-            if certain:
-                if not registration["predicated"]:
-                    break
-                continue
-            if may_take(registration):
-                undecided.add(group)
-                break
-    kept = [row for row in rows if row["match"] != _FIRST or str(row["group"]) not in undecided]
-    return kept, narrower or bool(undecided)
-
-
-def served_cases(
-    rows: list[dict[str, Any]],
-    key_class: str | None,
-    supertypes: Mapping[str, set[str]],
-    constant_classes: Mapping[str, str | None],
-) -> list[dict[str, Any]]:
-    """The registrations a value of `key_class` can reach, whichever subtype it is: an inbound
-    key's handlers (spec 2026-11-04 §3d item 6), where the key names a class (`Command`) and a
-    sender sends any instance of it.
-
-    The hop rule, asked once per candidate class, so the two always agree: `reached_by` for
-    `key_class` and for each type in `supertypes` that has it among its supertypes (a
-    `Reserve`, a `Release`), and for each constant a value registration names whose class
-    (`constant_classes`, the constant's declared type) is one of those types
-    (`Tick.INSTANCE`). A registration shadowed for every one of them is not reached; a
-    predicated one is, as for a hop. Reading "every registration under a subtype" instead
-    would name one that a `Command` registration before it shadows, a handler no value can
-    run, and would miss a `Command` registration taking a subtype it was not registered for.
-
-    No class (`None`, not read) reaches nothing, never every registration. One entry per
-    registration, in `(group, position)` order."""
-    if key_class is None:
-        return []
-    classes = {key_class} | {
-        candidate for candidate in supertypes if key_class in _ancestry(candidate, supertypes)
-    }
-    values: list[tuple[str, str | None]] = [(candidate, None) for candidate in sorted(classes)]
-    for constant in sorted({str(row["key_value"]) for row in rows if row["key_value"]}):
-        constant_class = constant_classes.get(constant)
-        if constant_class in classes:
-            values.append((str(constant_class), constant))
-    reached: dict[tuple[str, int], dict[str, Any]] = {}
-    for candidate, value in values:
-        for registration in reached_by(rows, candidate, value, supertypes):
-            reached.setdefault(
-                (str(registration["group"]), int(registration["position"])), registration
-            )
-    return [reached[key] for key in sorted(reached)]
-
-
-def _ancestry(start: str, supertypes: Mapping[str, set[str]]) -> set[str]:
-    """`start` and every supertype of it, transitively: the classes a `start` is assignable
-    to."""
-    found = set[str]()
-    pending = [start]
-    while pending:
-        current = pending.pop()
-        if current not in found:
-            found.add(current)
-            pending.extend(supertypes.get(current, ()))
-    return found
-
-
-def _matches(registration: Mapping[str, Any], assignable: set[str], key_value: str | None) -> bool:
-    if registration["key_type"] is not None:
-        return registration["key_type"] in assignable
-    if registration["key_value"] is not None:
-        return key_value is not None and registration["key_value"] == key_value
-    return bool(registration["predicated"])
 
 
 def _rows_of(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, Any]]:
@@ -551,7 +325,7 @@ def _receive_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, 
         # handed the channel at (`object: argN`).
         slot: int | str = (
             RECEIVER
-            if receive["object"] == _RECEIVER_OBJECT
+            if receive["object"] == RECEIVER_OBJECT
             else int(str(receive["object"])[len("arg") :])
         )
         handler: str | None = str(site["caller"])
@@ -618,148 +392,6 @@ def _function_handler(
         joined, declared.by_type.get(str(named), []), declared.signatures, declared.modifiers
     )
     return declared.symbols[joined if target is None else target]
-
-
-class ObjectKeys:
-    """Which channel object a call site acts on, as the call that made it (spec 2026-11-05 §3):
-    `<caller>#<ordinal>` of each producer the object at a site's position (its receiver, or
-    an argument a static helper is handed) reaches, None for each path that reaches none. Two
-    sites act on one object exactly when they reach the same producer.
-
-    The object is followed by the value walk's object reader (`values.producer_paths`,
-    `which_object`: a call made ON the object does not make it another), through locals,
-    parameters across callers, helper returns and fields (a field read answered by each write
-    of that field, in its writer's frame). Where it ends is any call that makes an object: a
-    construction (`<init>`, the module's or a library's), or a call whose body is not here
-    (`ValueIndex.unscanned`, the unseen-object rule's producers: a library factory such as
-    `Queues.newLinkedBlockingQueue()`, or a getter handing back an object we cannot follow
-    further). A path ending anywhere else — a parameter nothing in the module calls, the
-    object a container injects — is None: the object is not read.
-
-    **A null check is not where an object is made.** A call the catalogs declare takes its
-    value without handing it off (`not_hand_offs`, `value-models/compiler-null-checks.yml`:
-    `Objects.requireNonNull`, a compiler's own null checks) and that returns a reference is
-    followed on into its arguments of the type it returns, rather than ending at the call (a
-    structural rule over the descriptor, never a model of one method). For a check returning
-    its argument (`this.q = Objects.requireNonNull(q)`) that argument is the object. One entry
-    returns null instead: the compiler's write of null into a spilled slot it read the value
-    from (`nullOutSpilledVariable`, CP-59 finding 21). Followed into its argument, the walk
-    comes back to that slot, a cycle adding no object, so it is never named as the object's
-    maker either; it adds no object it was not already given. **Where every path past a null
-    check ends at an object not read** (`this.q = Objects.requireNonNull(q)`, `q` a parameter
-    a container fills), the check's own call is the key: every reference it hands back is the
-    one object, so a put and a take through it still meet (final review, deferred minor).
-
-    **A view is the object it views.** A call the catalog declares under `dispatch_views`
-    (CP-59 finding 22: a read-only wrapper of a flow, a flow reading a channel) hands back
-    another reference to the object at its declared position, so the walk continues into that
-    position rather than ending at the call. Catalog data, so the walk names no library type. A null check no catalog declares (Guava's
-    `Preconditions.checkNotNull`) still ends the walk: one queue becomes two keys, a missing
-    hop.
-
-    **A path that comes back to where it started adds no object** (`terms.CYCLE`): a field
-    copied back into itself — a compiled closure copying its captured value into a fresh
-    instance of its own class, a copy constructor — carries only the values the other paths reaching
-    that field bring, so it is skipped rather than read as an object not read. Where every path
-    is one, no object was read.
-
-    **Stated bounds** (D01 `hops`, D02 §2m, spec 2026-11-05 §4 item 7), each over-linking:
-    a field read is answered by every write of that field, so two instances of one class each
-    holding its own queue in that field are one object; two objects one module helper makes
-    (`newQueue()` called twice) are one; and two objects one library call site hands back are
-    one.
-
-    Cost (GUIDELINES §8.7): the resolve's one shared value index, one walk per site and
-    position asked (and one more per null check passed through), each answer kept."""
-
-    def __init__(self, workspace: Workspace, catalog: Catalog) -> None:
-        self._index = cached_value_index(
-            workspace,
-            catalog.not_hand_offs,
-            catalog.hand_off_effects,
-            catalog.bean_models,
-            catalog.value_annotations,
-            returns_arguments=catalog.returns_arguments,
-        )
-        self._made = self._index.unscanned | frozenset(
-            (built, _CONSTRUCTOR) for built in self._index.constructed
-        )
-        self._keys: dict[tuple[str, int, int | str], tuple[str | None, ...]] = {}
-        # The catalog's declared views, by owner, name and parameter types: the position of
-        # the object each hands back a view of.
-        self._views: dict[tuple[str, str, str], int | str] = {
-            (view["owner"], view["method"], parameter_types(view["descriptor"])): (
-                RECEIVER
-                if view["object"] == _RECEIVER_OBJECT
-                else int(str(view["object"])[len("arg") :])
-            )
-            for view in catalog.dispatch_views
-        }
-
-    def of(self, site: Mapping[str, Any], slot: int | str = RECEIVER) -> tuple[str | None, ...]:
-        """Each object at `slot` of `site` (its receiver by default) can be, once each, in the
-        walk's order."""
-        at = (str(site["caller"]), int(site["ordinal"]), slot)
-        if at not in self._keys:
-            self._keys[at] = tuple(dict.fromkeys(self._ends(site, slot, frozenset()))) or (None,)
-        return self._keys[at]
-
-    def _ends(
-        self, site: Mapping[str, Any], slot: int | str, passed: frozenset[tuple[str, int]]
-    ) -> Iterator[str | None]:
-        for producer, _ in producer_paths(self._index, site, slot, self._made, which_object=True):
-            if producer.reason == CYCLE:
-                continue
-            if producer.caller is None or producer.ordinal is None:
-                yield None
-                continue
-            at = (producer.caller, producer.ordinal)
-            if at in passed:
-                # Back at a null check this walk passed through: a cycle, adding no object.
-                continue
-            made = self._index.sites.get(at)
-            viewed = () if made is None else self._viewed(made)
-            checked = () if made is None or viewed else self._checked_arguments(made)
-            if made is None or not (viewed or checked):
-                yield f"{producer.caller}#{producer.ordinal}"
-                continue
-            ends = [
-                end
-                for argument in viewed or checked
-                for end in self._ends(made, argument, passed | {at})
-            ]
-            # A null check over an object read on no path (a parameter a container fills) is
-            # still one object on every reference it hands back: its own call is the key.
-            if checked and ends and all(end is None for end in ends):
-                yield f"{producer.caller}#{producer.ordinal}"
-                continue
-            yield from ends
-
-    def _viewed(self, site: Mapping[str, Any]) -> tuple[int | str, ...]:
-        """The position of the object a declared view call hands back a view of (class
-        docstring), or nothing for any other call."""
-        recorded = site.get("descriptor")
-        if recorded is None or site.get("owner") is None:
-            return ()
-        key = (str(site.get("owner")), str(site["name"]), parameter_types(str(recorded)))
-        return (self._views[key],) if key in self._views else ()
-
-    def _checked_arguments(self, site: Mapping[str, Any]) -> tuple[int | str, ...]:
-        """The arguments a declared null check hands back (class docstring): where `site`
-        calls a `not_hand_offs` owner or method and returns a reference, each argument whose
-        declared type is the type it returns. Empty for any other call."""
-        if site.get("owner") is None:
-            return ()
-        owner, descriptor = str(site.get("owner")), site.get("descriptor")
-        declared = self._index.not_hand_offs
-        if descriptor is None or (
-            owner not in declared and owner + str(site["name"]) not in declared
-        ):
-            return ()
-        slots, returned = descriptor_slots(str(descriptor))
-        if not returned.startswith(_REFERENCE):
-            return ()
-        return tuple(index for index, slot in enumerate(slots) if slot == returned)
 
 
 class _Declarations:

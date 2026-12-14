@@ -39,6 +39,7 @@ from sextant.application.resolve.engines.fluent.routers import (
 from sextant.application.resolve.engines.fluent.urls import chooses_under_tests
 from sextant.application.resolve.engines.fluent.verbs import root_method_kind, root_verb
 from sextant.application.resolve.open_questions import record_open_questions
+from sextant.application.resolve.parameter_rules import parameter_rules
 from sextant.application.resolve.registration_conditions import (
     Conditions,
     Existence,
@@ -47,7 +48,6 @@ from sextant.application.resolve.registration_conditions import (
     existence_rows,
     settings_reads_of,
 )
-from sextant.application.resolve.request_requirements import parameter_rules
 from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
     CarrierRules,

@@ -420,7 +420,7 @@ def _body_parameter(
     **A framework that marks with a call** (`marker_calls`, `bound_by_calls`, plan
     2026-11-08-python-fastapi-inbound N4) is read off `calls`: each parameter's marker call, by
     declared index, as `(owner, method)` — the one its framework reads, chosen by the caller
-    (`request_requirements.read_parameters`), `BOUND` where the parameter is bound for a reason
+    (`parameter_rules.read_parameters`), `BOUND` where the parameter is bound for a reason
     of its own (a receiver, markers read differently on two paths), and absent where it carries
     none. A parameter marked with a `marker_calls` call is the body whatever its type; one
     marked with a `bound_by_calls` call is bound; and the `scalar` implicit binding binds an

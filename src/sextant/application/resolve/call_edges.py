@@ -214,7 +214,7 @@ def _site_rows(
     owners, tier = bound.get(key, ((), str(Resolution.UNRESOLVED)))
     function = (called or {}).get(key)
     if function is not None:
-        # The site's tier counts the function bodies too (`receiver_binding._tier`).
+        # The site's tier counts the function bodies too (`receiver_ends.tier`).
         tier = function.tier
     if not owners and function is None:
         return [
@@ -257,8 +257,8 @@ def _with_wrapped(
     called: Mapping[tuple[str, int], FunctionCalls] | None,
 ) -> list[dict[str, object]]:
     """`rows`, the edges of a call whose owner the facts name, and, where it is a `__call__` on
-    a library type whose receiver the binder found to be a function (`receiver_binding
-    ._wrapped`: a function passed as a `Callable`, or the one a `result_calls` wrapper runs,
+    a library type whose receiver the binder found to be a function (`receiver_paths
+    .wrapped`: a function passed as a `Callable`, or the one a `result_calls` wrapper runs,
     design 2026-11-06-reading-decorators §3e), an edge to each such function, looked up as a
     lambda body is (ruling R29). The library edge stays: the call runs the library's
     `__call__`, and that runs the function."""

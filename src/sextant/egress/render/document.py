@@ -36,14 +36,11 @@ from sextant.application.ports.detector import ModuleModel
 # — this module never reaches for a workspace, which is the import-linter
 # contract "Egress is read-only" in one line.
 from sextant.application.query.trace import Step, Trace
-from sextant.application.resolve.bean_conditions import (
-    COMPETITORS,
-    INHERITED,
-    NO_HEIR,
-    PRESENCE,
-    redact_condition_evidence,
-)
+from sextant.application.resolve.bean_conditions import INHERITED, NO_HEIR
+from sextant.application.resolve.condition_evidence import redact_condition_evidence
+from sextant.application.resolve.condition_types import PRESENCE
 from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.presence_verdicts import COMPETITORS
 from sextant.application.resolve.resolved_schedules import redact_schedule_value
 
 # The root a trace ran from, for the addresses it carries (2Q close, defect 1).
@@ -1523,14 +1520,14 @@ def _candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "web_stack":
         # Ruling 3 of the 2026-10-30 object-identity design: one stack the module might run
         # on and the configured prefix keys its entries would have applied, filed by
-        # `resolve/path_prefix.py::_ask_web_stack` and verified against that writer's own
+        # `resolve/prefix_questions.py::ask_web_stack` and verified against that writer's own
         # `candidates` line. The keys are the part a reader acts on — they are what the
         # published paths are missing if the answer is this stack.
         keys = ", ".join(f"`{key}`" for key in cast(list[str], candidate["keys"]))
         return f"on the {candidate['stack']} stack, {keys} would prefix the rows"
     if question == "prefix_not_measured":
         # Ruling 3: a configured prefix key the server model declares only for versions the
-        # module does not run, filed by `resolve/path_prefix.py::_ask_prefix_not_measured`
+        # module does not run, filed by `resolve/prefix_questions.py::ask_prefix_not_measured`
         # and verified against that writer's own `candidates` line. The sentence states both
         # versions because the gap between them is the whole question.
         running = ", ".join(cast(list[str], candidate["module_versions"])) or "an unread version"

@@ -18,7 +18,17 @@ import duckdb
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.bean_conditions import (
+from sextant.application.resolve.active_profiles import active_profiles, profile_holds
+from sextant.application.resolve.bean_conditions import record_bean_conditions
+from sextant.application.resolve.call_edges import record_call_edges
+from sextant.application.resolve.condition_evidence import (
+    _holds,
+    deployment_reading,
+    redact_condition_evidence,
+    verdict_of,
+)
+from sextant.application.resolve.condition_routes import _models
+from sextant.application.resolve.condition_types import (
     FAILS,
     HOLDS,
     PROFILE,
@@ -26,16 +36,7 @@ from sextant.application.resolve.bean_conditions import (
     UNRESOLVED,
     ActiveProfiles,
     ConditionModel,
-    _holds,
-    _judged,
-    _models,
-    _profile_holds,
-    active_profiles,
-    deployment_reading,
-    record_bean_conditions,
-    redact_condition_evidence,
 )
-from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.conditions import enclosing_type_of
 from sextant.application.resolve.config import resolve_config
 from sextant.application.resolve.endpoints import derive_endpoints
@@ -2083,7 +2084,7 @@ def test_a_profile_named_only_in_the_bases_active_list_is_open_in_a_profile_file
     assert _profile_verdict(["spring-data-jpa"], active["mysql"]) == (UNRESOLVED, "unresolved")
     assert _profile_verdict(["h2"], active["mysql"]) == (UNRESOLVED, "unresolved")
     assert _profile_verdict(["jdbc"], active["mysql"]) == (FAILS, "resolved")
-    assert _profile_holds({"expressions": ["spring-data-jpa"]}, active["mysql"]) == (
+    assert profile_holds({"expressions": ["spring-data-jpa"]}, active["mysql"]) == (
         UNRESOLVED,
         "unresolved",
         _OPEN_IN_A_PROFILE_FILE,
@@ -2098,7 +2099,7 @@ def test_the_reason_a_profile_is_open_names_no_environment_so_one_line_states_th
     shared-reason grouping states the four environments on one line."""
     active = _active({"spring.profiles.active": "h2,spring-data-jpa"}, _PETCLINIC)
     reasons = {
-        environment: _profile_holds({"expressions": ["spring-data-jpa"]}, active[environment])[2]
+        environment: profile_holds({"expressions": ["spring-data-jpa"]}, active[environment])[2]
         for environment in _PETCLINIC
         if environment != "default"
     }
@@ -2121,7 +2122,7 @@ def test_an_unfilled_placeholder_leaves_every_profile_not_otherwise_decided_open
         assert _profile_verdict(["ldap"], active[environment]) == (UNRESOLVED, "unresolved")
     assert _profile_verdict(["github"], active["github"]) == (HOLDS, "resolved")
     assert _profile_verdict(["github"], active["default"]) == (UNRESOLVED, "unresolved")
-    assert _profile_holds({"expressions": ["oidc"]}, active["github"])[2] == (
+    assert profile_holds({"expressions": ["oidc"]}, active["github"])[2] == (
         "the active profiles here come from `${apollo_profile}`, which this module does not fill"
     )
 
@@ -2212,7 +2213,7 @@ def test_a_profile_group_under_an_unknown_activation_stays_unknown():
     )
 
     assert _profile_verdict(["mysql"], active["h2"]) == (UNRESOLVED, "unresolved")
-    assert "the group `github`" in _profile_holds({"expressions": ["mysql"]}, active["h2"])[2]
+    assert "the group `github`" in profile_holds({"expressions": ["mysql"]}, active["h2"])[2]
     assert _profile_verdict(["h2"], active["h2"]) == (HOLDS, "resolved")
 
 
@@ -2668,7 +2669,7 @@ def test_the_shipped_bean_model_states_which_condition_kinds_a_deployment_sets()
 # --- what a deployment can set, the repository does not decide (spec 2026-10-23
 # deployment-set-conditions §3b) ----------------------------------------------------------
 #
-# `_judged` is what the pass publishes: a kind the bean model marks `set_by: deployment` is
+# `verdict_of` is what the pass publishes: a kind the bean model marks `set_by: deployment` is
 # decided only by the environment's own definition, the module's own reading kept as the
 # evidence. The models are built here, so the rule is seen to read the data, not Spring.
 
@@ -2687,7 +2688,7 @@ def _judged_profile(
 ) -> tuple[str, str, str]:
     """`names` judged in `environment` of a module whose BASE environment's own reading is
     `base` — the one reading every environment's evidence states."""
-    return _judged(
+    return verdict_of(
         _PROFILE_BY_DEPLOYMENT,
         PROFILE,
         {"expressions": names},
@@ -2703,7 +2704,7 @@ def _judged_property(
     keys: list[str], environment: str, config: dict[str, str | None]
 ) -> tuple[str, str, str]:
     expression = {"keys": keys, "having_value": "true", "match_if_missing": False}
-    return _judged(
+    return verdict_of(
         _PROPERTY_BY_DEPLOYMENT,
         PROPERTY,
         expression,
@@ -2925,7 +2926,7 @@ def test_evidence_quoting_no_configured_value_takes_the_free_text_pass_alone():
 
 def test_a_kind_no_deployment_sets_keeps_the_framework_rules_verdict():
     """A model without `set_by` is judged by the framework's rule (`_holds`,
-    `_profile_holds`) exactly: the rule reads the bean model, it does not assume Spring."""
+    `profile_holds`) exactly: the rule reads the bean model, it does not assume Spring."""
     unmarked = ConditionModel(kind=PROPERTY, annotation="com/acme/OnProperty#", members={})
     expression = {"keys": ["billing.enabled"], "having_value": "true", "match_if_missing": False}
     config: dict[str, str | None] = {"billing.enabled": "false"}
@@ -2934,15 +2935,19 @@ def test_a_kind_no_deployment_sets_keeps_the_framework_rules_verdict():
 
     unused = "unused without `set_by`"
 
-    assert _judged(unmarked, PROPERTY, expression, "prod", config, reading, "default", unused) == (
+    assert verdict_of(
+        unmarked, PROPERTY, expression, "prod", config, reading, "default", unused
+    ) == (
         *_holds(PROPERTY, expression, config, "prod"),
         "compiler",
     )
-    assert _judged(unmarked, PROPERTY, expression, "prod", config, reading, "default", unused) == (
+    assert verdict_of(
+        unmarked, PROPERTY, expression, "prod", config, reading, "default", unused
+    ) == (
         FAILS,
         "resolved",
         "compiler",
     )
-    assert _judged(
+    assert verdict_of(
         profile, PROFILE, {"expressions": ["jdbc"]}, "default", {}, reading, "default", unused
-    ) == _profile_holds({"expressions": ["jdbc"]}, reading)
+    ) == profile_holds({"expressions": ["jdbc"]}, reading)

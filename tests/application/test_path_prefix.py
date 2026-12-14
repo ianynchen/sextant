@@ -13,16 +13,18 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.path_prefix import (
-    _agreed,
-    _ant_matches,
-    _composed,
-    _for_handler,
+from sextant.application.resolve.configured_prefix import (
     _in_range,
-    _Installed,
+    agreed,
+    composed,
+    version_admits,
+)
+from sextant.application.resolve.path_prefix import apply_path_prefixes
+from sextant.application.resolve.prefix_installers import (
+    Installed,
+    _ant_matches,
     _matches_a_package,
-    _version_admits,
-    apply_path_prefixes,
+    for_handler,
 )
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.domain.closed_sets import OriginTier
@@ -39,7 +41,7 @@ def test_a_key_every_environment_agrees_on_is_the_prefix():
     config = {
         "server.servlet.context-path": {env: "/petclinic/" for env in ("default", "h2", "mysql")}
     }
-    assert _agreed(config, "server.servlet.context-path") == "/petclinic/"
+    assert agreed(config, "server.servlet.context-path") == "/petclinic/"
 
 
 def test_a_key_the_environments_DISAGREE_about_is_refused():
@@ -54,14 +56,14 @@ def test_a_key_the_environments_DISAGREE_about_is_refused():
     and the ledger stays where it already works.
     """
     config = {"server.servlet.context-path": {"dev": "/", "prod": "/shop"}}
-    assert _agreed(config, "server.servlet.context-path") is None
-    assert _composed(["server.servlet.context-path"], config) == ""
+    assert agreed(config, "server.servlet.context-path") is None
+    assert composed(["server.servlet.context-path"], config) == ""
 
 
 def test_a_key_no_environment_declares_contributes_nothing():
     """The framework's own default is empty, so a module configuring none derives its paths
     at `/` — which is why no catalog may `require` these keys."""
-    assert _composed(["server.servlet.context-path"], {}) == ""
+    assert composed(["server.servlet.context-path"], {}) == ""
 
 
 def test_the_keys_compose_in_declaration_order_and_the_separators_normalise():
@@ -73,13 +75,13 @@ def test_the_keys_compose_in_declaration_order_and_the_separators_normalise():
         "spring.mvc.servlet.path": {"default": "/api"},
     }
     assert (
-        _composed(["server.servlet.context-path", "spring.mvc.servlet.path"], config)
+        composed(["server.servlet.context-path", "spring.mvc.servlet.path"], config)
         == "/petclinic/api"
     )
     # Reversed declaration order reverses the composition: the order is the model's, not
     # alphabetical and not the config file's.
     assert (
-        _composed(["spring.mvc.servlet.path", "server.servlet.context-path"], config)
+        composed(["spring.mvc.servlet.path", "server.servlet.context-path"], config)
         == "/api/petclinic"
     )
 
@@ -88,8 +90,7 @@ def test_a_value_that_is_only_separators_contributes_nothing():
     """`server.servlet.context-path=/` is the default spelled out, and prefixing with it
     would turn every path into `//orders`."""
     assert (
-        _composed(["server.servlet.context-path"], {"server.servlet.context-path": {"d": "/"}})
-        == ""
+        composed(["server.servlet.context-path"], {"server.servlet.context-path": {"d": "/"}}) == ""
     )
 
 
@@ -105,10 +106,8 @@ def test_a_module_whose_version_is_outside_the_range_takes_no_prefix():
         "keys": [],
         "protocols": [],
     }
-    assert not _version_admits(
-        entry, {"org.springframework.boot:spring-boot-starter-web": "1.5.22"}
-    )
-    assert _version_admits(entry, {"org.springframework.boot:spring-boot-starter-webmvc": "4.1.1"})
+    assert not version_admits(entry, {"org.springframework.boot:spring-boot-starter-web": "1.5.22"})
+    assert version_admits(entry, {"org.springframework.boot:spring-boot-starter-webmvc": "4.1.1"})
 
     reactive = {
         "framework": "org.springframework.boot",
@@ -116,12 +115,12 @@ def test_a_module_whose_version_is_outside_the_range_takes_no_prefix():
         "keys": [],
         "protocols": [],
     }
-    assert _version_admits(
+    assert version_admits(
         reactive, {"org.springframework.boot:spring-boot-starter-webflux": "3.5.14"}
     )
     # 4.x reactive is outside what CP-38 could measure — `spring-boot-webflux` is in no
     # local repository — so the row declines rather than claiming it.
-    assert not _version_admits(
+    assert not version_admits(
         reactive, {"org.springframework.boot:spring-boot-starter-webflux": "4.1.1"}
     )
 
@@ -139,8 +138,8 @@ def test_an_unrecorded_version_admits_the_entry_and_the_configuration_decides():
         "keys": [],
         "protocols": [],
     }
-    assert _version_admits(entry, {})
-    assert _version_admits(entry, {"com.example:unrelated": "1.0.0"})
+    assert version_admits(entry, {})
+    assert version_admits(entry, {"com.example:unrelated": "1.0.0"})
 
 
 def test_a_qualifier_compares_as_the_release_it_qualifies():
@@ -204,32 +203,32 @@ def test_a_handler_no_pattern_names_takes_no_prefix_and_one_two_patterns_claim_t
     The third is a contradiction the facts cannot settle. The framework applies the FIRST
     matching entry of a `LinkedHashMap`, and nothing in the facts records that order, so two
     prefixes claiming one package are refused rather than resolved by a coin toss — the rule
-    `_agreed` applies to a divergent configuration key, one source over.
+    `agreed` applies to a divergent configuration key, one source over.
     """
     marker = "org/springframework/web/bind/annotation/RestController#"
     installed = (
-        _Installed(prefix="/admin-api", pattern="**.controller.admin.**", annotation=marker),
-        _Installed(prefix="/app-api", pattern="**.controller.app.**", annotation=marker),
+        Installed(prefix="/admin-api", pattern="**.controller.admin.**", annotation=marker),
+        Installed(prefix="/app-api", pattern="**.controller.app.**", annotation=marker),
     )
     handler = "sextant-jvm maven acme/orders 1 com/acme/pp/controller/admin/C#get(sig_1)."
     annotated = {"com/acme/pp/controller/admin/C#": frozenset({marker})}
-    assert _for_handler(handler, installed, annotated) == "/admin-api"
+    assert for_handler(handler, installed, annotated) == "/admin-api"
     other = "sextant-jvm maven acme/orders 1 org/springframework/boot/actuate/W#links(sig_1)."
-    assert _for_handler(other, installed, annotated) == ""
+    assert for_handler(other, installed, annotated) == ""
     # The same handler, in the same matching package, carrying no such annotation: a config
     # class, an entity, a functional-routing bean — none of them rows this mapping serves.
-    assert _for_handler(handler, installed, {}) == ""
+    assert for_handler(handler, installed, {}) == ""
     both = (
-        _Installed(prefix="/one", pattern="**.controller.admin.**", annotation=marker),
-        _Installed(prefix="/two", pattern="**.controller.**", annotation=marker),
+        Installed(prefix="/one", pattern="**.controller.admin.**", annotation=marker),
+        Installed(prefix="/two", pattern="**.controller.**", annotation=marker),
     )
-    assert _for_handler(handler, both, annotated) == ""
+    assert for_handler(handler, both, annotated) == ""
     # One prefix reached by two patterns is NOT a contradiction: the answer is the same.
     agreeing = (
-        _Installed(prefix="/admin-api", pattern="**.controller.admin.**", annotation=marker),
-        _Installed(prefix="/admin-api", pattern="**.controller.**", annotation=marker),
+        Installed(prefix="/admin-api", pattern="**.controller.admin.**", annotation=marker),
+        Installed(prefix="/admin-api", pattern="**.controller.**", annotation=marker),
     )
-    assert _for_handler(handler, agreeing, annotated) == "/admin-api"
+    assert for_handler(handler, agreeing, annotated) == "/admin-api"
 
 
 @pytest.mark.pins("path_prefix.a-package-predicate-is-what-identifies-a-declaration")
@@ -517,7 +516,7 @@ def _module_workspace(
     tmp_path: Path, coordinates: list[str], versions: dict[str, str] | None = None
 ) -> DuckDbWorkspace:
     """A workspace holding one module fact with these dependency coordinates — the facts
-    `_web_stack` reads the module's stack off — and nothing else yet."""
+    `web_stack` reads the module's stack off — and nothing else yet."""
     document = Document(
         document_id="doc_module",
         relative_path="module",

@@ -515,8 +515,8 @@ class ValueIndex:
         dataclass_field(default_factory=dict)
     )
     # The recipe the container gives each parameter it fills, `(method, index)` -> the
-    # `Injection` (`beans.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read from
-    # every bean model. `parameter` reads it before `callers`.
+    # `Injection` (`bean_injection.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read
+    # from every bean model. `parameter` reads it before `callers`.
     injected: Mapping[tuple[str, int], Injection] = dataclass_field(default_factory=dict)
     # Which method a call can run (`resolve/dispatch.py`), for the two questions the facts of
     # one file leave to the resolver (spec 2026-11-06 §3b): what a call whose owner is bound

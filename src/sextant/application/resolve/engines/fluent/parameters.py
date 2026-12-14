@@ -12,13 +12,13 @@ from sextant.application.resolve.parameter_markers import (
     producing_calls,
     recipe_sites,
 )
-from sextant.application.resolve.request_requirements import (
+from sextant.application.resolve.parameter_rules import (
     ParameterReading,
     ParameterRules,
-    body_field_requirement,
     read_dependant,
     read_parameters,
 )
+from sextant.application.resolve.request_param_calls import body_field_requirement
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.contracts import (
@@ -47,7 +47,7 @@ def row_parameters(
     """What the handler's parameters demand of a request on one row (plan
     2026-11-08-python-fastapi-inbound N3, N4): the reason the framework refuses the registration
     (None where it does not), the request body's descriptor, and one `endpoint_metadata` entry
-    per request parameter (`request_requirements.read_parameters`), `caller` the handler as on
+    per request parameter (`parameter_rules.read_parameters`), `caller` the handler as on
     every inbound entry. The body is the parameter the catalog's `request_body` rule picks with
     each parameter's marker call and kind beside its signature (`contracts._body_parameter`).
     A handler whose parameters were not read demands nothing that can be said.
@@ -55,7 +55,7 @@ def row_parameters(
     **The recipes the framework runs first** (N5, N6), last: each a handler parameter's marker
     names, and each the row's `dependencies=` name (the route's own, `dependencies`, and every
     router's and include's it is served through, `MountReader.dependencies_of` on `prefix`).
-    Their own parameters join the row's, recursively (`request_requirements.read_dependant`),
+    Their own parameters join the row's, recursively (`parameter_rules.read_dependant`),
     and the bodies that run are returned for the row's `roots` (N11)."""
     workspace, index = context.workspace, context.values
     if workspace is None or index is None:

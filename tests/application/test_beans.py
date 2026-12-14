@@ -23,6 +23,7 @@ import pytest
 import yaml
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.bean_injection import injected_parameters
 from sextant.application.resolve.beans import (
     NO_RECIPE,
     UNREAD_TYPE,
@@ -34,7 +35,6 @@ from sextant.application.resolve.beans import (
     Unresolved,
     bean_table,
     declared_beans,
-    injected_parameters,
     qualifier_of,
 )
 from sextant.domain.closed_sets import ConstructKind, OriginTier
@@ -148,7 +148,7 @@ def _catalog(model: dict, catalog_id: str = "invented") -> Catalog:
 
 def _library_headers() -> list[TypeHeaderFact]:
     """The class-file headers a resolved classpath gives for the library types these tests
-    use, so their place in the hierarchy is known (`beans.TypeLattice`)."""
+    use, so their place in the hierarchy is known (`type_lattice.TypeLattice`)."""
     channel = "org/springframework/messaging/MessageChannel#"
     supertypes = {
         channel: (),

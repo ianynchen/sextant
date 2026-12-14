@@ -521,8 +521,8 @@ marked fail the injection and read `ambiguous`), else its name — the container
 order, cited on the model (CP-27 row 15; `@Priority` is not read, a boundary stated there). For
 such a reference every rung weighs only the candidates of its type, as the container does: a
 bean whose type is the parameter's or a subtype of it (the module's type facts and its
-dependencies' class headers, `beans.TypeLattice`). A bean whose hierarchy was not read to the end
-may be a candidate, unless no unread type can reach the parameter's type: that type is the
+dependencies' class headers, `type_lattice.TypeLattice`). A bean whose hierarchy was not read to the
+end may be a candidate, unless no unread type can reach the parameter's type: that type is the
 module's own or a reactor sibling's (no dependency extends it), or it was read and the build tool
 resolved the classpath (a type with no header is then the platform's, which extends nothing in a
 jar or the module). A bean that may be a candidate: the `@Qualifier` rung keeps it (a qualifier
@@ -2241,7 +2241,7 @@ names only the key's first step (`init(Entity.of(KEY, …))`, whose `channel_via
 The engine still writes the row with the registering method as `handler`; after the
 registration pass, `resolve/dispatch_hops.record_key_handlers` re-runs that one walk per
 registering site and replaces each inbound row of the catalog with one row per handler a
-value of the class, or of any subtype of it, reaches (`dispatch_registrations.served_cases`:
+value of the class, or of any subtype of it, reaches (`dispatch_cases.served_cases`:
 the hop's match rule asked per candidate class, so a row and a hop always agree), the rows
 differing only in `handler`, as a route with two handlers is two rows (§5's insert, through
 `derive_call_endpoints.sql`). A class reaching no handler, or not read, leaves one row with
@@ -6995,7 +6995,7 @@ the one it retries with when the parameter's own finds nothing (Micronaut's
 `AbstractArgumentBinder.doResolve`, CP-25 row 18: `NameUtils.hyphenate(name)` — `pageSize` →
 `page-size` — for `@QueryValue`/`@CookieValue`, `hyphenate(capitalize(name), false)` —
 `xTenant` → `x-Tenant` — for `@Header`, both mirrored from the bytecode in
-`request_requirements.py`). Where that spelling differs from the declared name — exactly for
+`parameter_annotations.py`). Where that spelling differs from the declared name — exactly for
 a query parameter or cookie, case-insensitively for a header, whose names the framework's own
 `CaseInsensitiveMutableHttpHeaders` compares that way — the row keeps its requirement and
 names nothing (`name` NULL, `unresolved`): a requirement on a name with two accepted spellings
@@ -7082,7 +7082,7 @@ nothing — the `ApiBuilder` rows carry the lambda body as `handler` and read fu
 (no `name_arg`, no `requirement`, no `via`; anything else is refused naming the file).
 Django: `{ owner: django.http.request.HttpRequest, method: method, arity: 0, kind: method }`
 (`request.method`). It names no parameter and writes no `endpoint_metadata` row. The route
-engine reads it (`request_requirements.method_reads`) to doubt an any-method row: where the
+engine reads it (`request_reads.method_reads`) to doubt an any-method row: where the
 handler, or a wrapper the handler's path ran through, makes such a read in its body or in
 module code it hands the request to, the row is `partial`, method not read. The scanner
 writes an attribute read on a parameter whose class is not known as an ownerless call of
@@ -7460,7 +7460,7 @@ matches:
   does not name, by the call's descriptor's return type; a `parameter` by the method's
   declared parameter type; an instance `field` by the field's declared type. The value is
   that type or a subtype, so every registration of the type or a supertype is certainly
-  reached, and those hops are true under every `match` (`dispatch_registrations.certain_cases`,
+  reached, and those hops are true under every `match` (`dispatch_cases.certain_cases`,
   ruling 14 as corrected 2026-11-05). What the type cannot say is said by the not-read row. A
   registration MAY TAKE some subtype of the value where it names a strict subtype, or a type
   unrelated to the declared one unless both are known classes (a type the module itself

@@ -133,8 +133,8 @@ job; (b) `_parallel` is used by `bindings` and by the refusals, so it sits in `w
   `_channel_name`, `_row`, `_addressed`, `_protocol_of`, `_parallel`, the five `_derive_*`, the
   three `*_questions`, `_validate_matches`. Rename in one commit after the moves.
 - **Source code importing private names:** `format.py:61` (`_agreed`, `_config_values`) ->
-  `agreed_config`. Prose only: `open_questions.py:58` (`_candidates`), `path_prefix.py:217,755`,
-  `derived_resource.py:695,707`, `dependencies.py`, `shadow.py:114`.
+  `agreed_config`. Prose only: `open_questions.py:58` (`_candidates`), `configured_prefix.py:35`,
+  `path_prefix.py:186`, `derived_resource.py:695,707`, `dependencies.py`, `shadow.py:114`.
 - **Tests:** `test_config_join.py`, `test_channel_bindings.py` use `config_join.run`, `gaps`,
   `derives_rows`, `channel_index` only — all re-exported. No private test reach-in.
 - **`scripts/guard_check.py`: 10 edits** (string paths, lines 7076-7272): `wiring` 6 (4 in
@@ -236,7 +236,7 @@ None after the placement in B3. The only cycle risk was routes <-> constraints, 
 ### B6. Risks
 - **Private names crossing modules: 38** (all of `model`'s, 13 from `context`, 6 from
   `constraints`, `_routes_of`, `_routing_depth_rows`, `_validate_matches`). One rename commit.
-- **Source code importing private names:** `dispatch_registrations.py:91` imports
+- **Source code importing private names:** `dispatch_registrations.py:92` imports
   `combinator._handler_of` -> `combinator.routes.handler_of` (do NOT re-export it).
 - **Tests:** no code reach-in (`combinator._Requirement`, `_routing_depth_rows` appear in prose
   only). `test_combinator_engine.py` uses `run` (re-exported).
@@ -521,7 +521,7 @@ Largest: `catalog_words.py` ~370.
 
 ### E5. Import cycles
 None (E3). Outside: `annotation_driven` imports `beans`, `effective_annotations`,
-`dependencies`; none of those imports `annotation_driven` (checked: `beans.py:548`,
+`dependencies`; none of those imports `annotation_driven` (checked: `bean_injection.py:50`,
 `effective_annotations.py`, `conditions.py:6` name it in prose only).
 
 ### E6. Risks
@@ -531,10 +531,10 @@ None (E3). Outside: `annotation_driven` imports `beans`, `effective_annotations`
   `_sibling_sources`, `_synthetic_annotations`, `_type_media_sources`, `_validate_naming`).
 - **Callers by module attribute** (work through the re-exports; retarget later if the
   controller prefers no re-exports): `endpoints.py` (`run`, `stage`, `insert`),
-  `dispatch_registrations.py:159,519` (`registrations`, `generic_parameter`),
+  `dispatch_registrations.py:146,289` (`registrations`, `generic_parameter`),
   `service_identity.py:62` (`gaps`), `endpoint_attributes.py:59`
   (`effective_annotation_uses`, `metadata_from`), `routing_conflicts.py:60`,
-  `request_requirements.py:39` (`effective_annotation_uses`).
+  `request_requirements.py:34` (`effective_annotation_uses`).
 - **Tests:** `test_effective_annotations.py:23` imports `_inherited_sibling_fqns` ->
   `effective_uses`. Others use public names (`test_beans.py`, `test_endpoints.py`,
   `test_supertype_derived.py`, `test_pipeline.py`).
