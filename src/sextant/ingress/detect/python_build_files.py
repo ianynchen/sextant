@@ -13,9 +13,9 @@ from typing import Any, NamedTuple
 _PYPROJECT = "pyproject.toml"
 _SETUP_CFG = "setup.cfg"
 _SETUP_PY = "setup.py"
-_PIPFILE = "Pipfile"
+PIPFILE = "Pipfile"
 
-_REQUIREMENTS = re.compile(r"requirements.*\.txt")
+REQUIREMENTS = re.compile(r"requirements.*\.txt")
 
 # A requirement's distribution name (PEP 508): the name, then extras, a version, a
 # marker, a URL (`name @ url`) or nothing. A line that starts with an option (`-r`,
@@ -42,14 +42,14 @@ def normalize_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _is_build_file(name: str) -> bool:
+def is_build_file(name: str) -> bool:
     return (
-        name in (_PYPROJECT, _SETUP_CFG, _SETUP_PY, _PIPFILE)
-        or _REQUIREMENTS.fullmatch(name) is not None
+        name in (_PYPROJECT, _SETUP_CFG, _SETUP_PY, PIPFILE)
+        or REQUIREMENTS.fullmatch(name) is not None
     )
 
 
-class _UnreadableBuildFile(ValueError):
+class UnreadableBuildFile(ValueError):
     """A build file that is not valid TOML or `setup.cfg`, or not UTF-8."""
 
     def __init__(self, path: Path, reason: str) -> None:
@@ -63,7 +63,7 @@ def _read_toml(path: Path) -> dict[str, Any]:
         with path.open("rb") as handle:
             return tomllib.load(handle)
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as malformed:
-        raise _UnreadableBuildFile(path, str(malformed)) from malformed
+        raise UnreadableBuildFile(path, str(malformed)) from malformed
 
 
 def _read_cfg(path: Path) -> configparser.RawConfigParser:
@@ -73,7 +73,7 @@ def _read_cfg(path: Path) -> configparser.RawConfigParser:
     try:
         parser.read(path, encoding="utf-8")
     except (configparser.Error, UnicodeDecodeError) as malformed:
-        raise _UnreadableBuildFile(path, str(malformed)) from malformed
+        raise UnreadableBuildFile(path, str(malformed)) from malformed
     return parser
 
 
@@ -88,7 +88,7 @@ def _cfg_lines(value: str) -> list[str]:
     return [line for line in value.splitlines() if line.strip()]
 
 
-def _table(data: dict[str, Any], *keys: str) -> dict[str, Any]:
+def table_of(data: dict[str, Any], *keys: str) -> dict[str, Any]:
     """The nested table at `keys`, or an empty table where any part is absent."""
     for key in keys:
         value = data.get(key)
@@ -98,7 +98,7 @@ def _table(data: dict[str, Any], *keys: str) -> dict[str, Any]:
     return data
 
 
-class _BuildFiles:
+class BuildFiles:
     """The build files of one folder, each read once."""
 
     def __init__(self, folder: Path, files: list[str]) -> None:
@@ -106,26 +106,26 @@ class _BuildFiles:
         self.files = files
         self.pyproject = _read_toml(folder / _PYPROJECT) if _PYPROJECT in files else {}
         self.setup_cfg = _read_cfg(folder / _SETUP_CFG) if _SETUP_CFG in files else None
-        self.pipfile = _read_toml(folder / _PIPFILE) if _PIPFILE in files else {}
+        self.pipfile = _read_toml(folder / PIPFILE) if PIPFILE in files else {}
         self.poetry_settings = (
             _read_toml(folder / _POETRY_SETTINGS) if _POETRY_SETTINGS in files else {}
         )
 
     @property
     def project(self) -> dict[str, Any]:
-        return _table(self.pyproject, "project")
+        return table_of(self.pyproject, "project")
 
     @property
     def poetry(self) -> dict[str, Any]:
-        return _table(self.pyproject, "tool", "poetry")
+        return table_of(self.pyproject, "tool", "poetry")
 
     @property
     def workspace_patterns(self) -> tuple[list[str], list[str]] | None:
         """The `members` and `exclude` patterns of a uv workspace root, or None for any
         other folder."""
-        if "workspace" not in _table(self.pyproject, "tool", "uv"):
+        if "workspace" not in table_of(self.pyproject, "tool", "uv"):
             return None
-        workspace = _table(self.pyproject, "tool", "uv", "workspace")
+        workspace = table_of(self.pyproject, "tool", "uv", "workspace")
         return (
             [str(member) for member in workspace.get("members", [])],
             [str(excluded) for excluded in workspace.get("exclude", [])],
@@ -134,7 +134,7 @@ class _BuildFiles:
     @property
     def uses_poetry(self) -> bool:
         """`[tool.poetry]`, a `poetry.toml`, or Poetry's build backend."""
-        backend = str(_table(self.pyproject, "build-system").get("build-backend", ""))
+        backend = str(table_of(self.pyproject, "build-system").get("build-backend", ""))
         return bool(self.poetry) or bool(self.poetry_settings) or backend.startswith("poetry")
 
     def kind(self) -> str | None:
@@ -151,7 +151,7 @@ class _BuildFiles:
             return "setup_cfg"
         if _SETUP_PY in self.files:
             return "setup_py"
-        if _PIPFILE in self.files or any(_REQUIREMENTS.fullmatch(f) for f in self.files):
+        if PIPFILE in self.files or any(REQUIREMENTS.fullmatch(f) for f in self.files):
             return "requirements"
         return None
 
@@ -183,17 +183,17 @@ class _BuildFiles:
         names.update(_requirement_name(str(line)) for line in self.project.get("dependencies", []))
         names.update(
             normalize_name(key)
-            for key in _table(self.poetry, "dependencies")
+            for key in table_of(self.poetry, "dependencies")
             if key.lower() != "python"
         )
         if self.setup_cfg is not None:
             install_requires = self.setup_cfg.get("options", "install_requires", fallback="")
             names.update(_requirement_name(line) for line in _cfg_lines(install_requires))
         for name in self.files:
-            if _REQUIREMENTS.fullmatch(name):
+            if REQUIREMENTS.fullmatch(name):
                 text = (self.folder / name).read_text(encoding="utf-8", errors="replace")
                 names.update(_requirement_name(line) for line in text.splitlines())
-        names.update(normalize_name(key) for key in _table(self.pipfile, "packages"))
+        names.update(normalize_name(key) for key in table_of(self.pipfile, "packages"))
         return tuple(sorted(name for name in names if name))
 
     def _group_requirements(self) -> Iterator[str | None]:
@@ -202,7 +202,7 @@ class _BuildFiles:
         adds nothing: the group it names is read in its own right, so a cycle, a missing group
         or a spelling that differs by case or `-`/`_`/`.` cannot change the result. Any other
         entry is ignored."""
-        for entries in _table(self.pyproject, "dependency-groups").values():
+        for entries in table_of(self.pyproject, "dependency-groups").values():
             if isinstance(entries, list):
                 yield from (_requirement_name(e) for e in entries if isinstance(e, str))
 
@@ -216,8 +216,8 @@ class _BuildFiles:
         found: dict[str, str] = {}
         unread: list[str] = []
         tables = (
-            ("[project.scripts]", _table(self.project, "scripts")),
-            ("[tool.poetry.scripts]", _table(self.poetry, "scripts")),
+            ("[project.scripts]", table_of(self.project, "scripts")),
+            ("[tool.poetry.scripts]", table_of(self.poetry, "scripts")),
         )
         for label, table in tables:
             for name, target in table.items():
@@ -252,14 +252,14 @@ class _BuildFiles:
         name (§3e)."""
         folder = self.folder
         named: list[str] = []
-        setuptools = _table(self.pyproject, "tool", "setuptools")
+        setuptools = table_of(self.pyproject, "tool", "setuptools")
         package_dir = setuptools.get("package-dir", {})
         if isinstance(package_dir, dict) and "" in package_dir:
             named.append(str(package_dir[""]))
         named.extend(
-            str(where) for where in _table(setuptools, "packages", "find").get("where", [])
+            str(where) for where in table_of(setuptools, "packages", "find").get("where", [])
         )
-        wheel = _table(self.pyproject, "tool", "hatch", "build", "targets", "wheel")
+        wheel = table_of(self.pyproject, "tool", "hatch", "build", "targets", "wheel")
         named.extend(str(Path(str(package)).parent) for package in wheel.get("packages", []))
         for package in self.poetry.get("packages", []):
             if isinstance(package, dict):
@@ -278,7 +278,7 @@ class _BuildFiles:
 def names_no_import_root(folder: Path) -> bool:
     """Whether `folder` is a module folder that is its own import root only because its build
     files name none (§3e): the root a derived import root may move (D3)."""
-    files = _BuildFiles(folder, sorted(entry.name for entry in folder.iterdir() if entry.is_file()))
+    files = BuildFiles(folder, sorted(entry.name for entry in folder.iterdir() if entry.is_file()))
     return files.kind() is not None and not files.named_roots()
 
 

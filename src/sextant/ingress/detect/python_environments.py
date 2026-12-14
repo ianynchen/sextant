@@ -10,9 +10,9 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from sextant.ingress.detect.python_build_files import _BuildFiles, _table, normalize_name
+from sextant.ingress.detect.python_build_files import BuildFiles, normalize_name, table_of
 
-_ENVIRONMENT_MARKER = "pyvenv.cfg"
+ENVIRONMENT_MARKER = "pyvenv.cfg"
 # The folder names `python -m venv`, uv and Poetry give an environment beside the
 # build file, in the order they are tried. A folder is an environment only when it
 # holds `pyvenv.cfg`; `.python-version` names an interpreter and is never one.
@@ -36,7 +36,7 @@ class _Environment(NamedTuple):
     installed: dict[str, str]
 
 
-def _read_environment(folder: Path) -> _Environment:
+def read_environment(folder: Path) -> _Environment:
     """The distributions installed in one environment, from each `*.dist-info/METADATA`
     under `lib/python*/site-packages`. Only the `Name` and `Version` headers are read."""
     candidates = sorted((folder / "lib").glob("python*/site-packages"))
@@ -58,7 +58,7 @@ def _read_environment(folder: Path) -> _Environment:
 
 def _environment_in(folder: Path) -> Path | None:
     for name in _ENVIRONMENT_NAMES:
-        if (folder / name / _ENVIRONMENT_MARKER).is_file():
+        if (folder / name / ENVIRONMENT_MARKER).is_file():
             return folder / name
     return None
 
@@ -73,11 +73,11 @@ def _poetry_cache() -> Path:
     return Path.home() / ".cache" / "pypoetry"
 
 
-def _poetry_environments(files: _BuildFiles, name: str) -> tuple[Path, list[Path]]:
+def _poetry_environments(files: BuildFiles, name: str) -> tuple[Path, list[Path]]:
     """The folder Poetry keeps this project's environments in (`virtualenvs.path` from
     `poetry.toml`, else `<cache>/virtualenvs`), and each environment there that Poetry
     named for this project: its exact name, then `-py<major>.<minor>`."""
-    configured = _table(files.poetry_settings, "virtualenvs").get("path")
+    configured = table_of(files.poetry_settings, "virtualenvs").get("path")
     cache = _poetry_cache()
     if configured is None:
         location = cache / "virtualenvs"
@@ -89,7 +89,7 @@ def _poetry_environments(files: _BuildFiles, name: str) -> tuple[Path, list[Path
         sorted(
             entry
             for entry in location.iterdir()
-            if entry.name.startswith(prefix) and (entry / _ENVIRONMENT_MARKER).is_file()
+            if entry.name.startswith(prefix) and (entry / ENVIRONMENT_MARKER).is_file()
         )
         if location.is_dir()
         else []
@@ -97,8 +97,8 @@ def _poetry_environments(files: _BuildFiles, name: str) -> tuple[Path, list[Path
     return location, found
 
 
-def _environment_of(
-    files: _BuildFiles,
+def environment_of(
+    files: BuildFiles,
     name: str | None,
     module_id: str,
     workspaces: dict[Path, set[Path]],

@@ -73,16 +73,16 @@ from sextant.application.ports.detector import (
 from sextant.domain.ignorefile import IgnoreRules
 from sextant.domain.symbols import NOT_APPLICABLE
 from sextant.ingress.detect.python_build_files import (
-    _PIPFILE,
-    _REQUIREMENTS,
-    _BuildFiles,
-    _is_build_file,
-    _UnreadableBuildFile,
+    PIPFILE,
+    REQUIREMENTS,
+    BuildFiles,
+    UnreadableBuildFile,
+    is_build_file,
 )
 from sextant.ingress.detect.python_environments import (
-    _ENVIRONMENT_MARKER,
-    _environment_of,
-    _read_environment,
+    ENVIRONMENT_MARKER,
+    environment_of,
+    read_environment,
 )
 from sextant.ingress.detect.sextant_config import read_python_extract_libraries
 from sextant.ingress.extract.python.library_files import record_files
@@ -115,7 +115,7 @@ def is_skipped_folder(parent: str, name: str) -> bool:
     folder = os.path.join(parent, name)
     return (
         name in _SKIPPED_FOLDERS
-        or os.path.isfile(os.path.join(folder, _ENVIRONMENT_MARKER))
+        or os.path.isfile(os.path.join(folder, ENVIRONMENT_MARKER))
         or is_other_repository(folder)
     )
 
@@ -196,7 +196,7 @@ class PythonDetector:
     `allow_resolve` does nothing: nothing is ever downloaded."""
 
     def accepts(self, path: Path) -> bool:
-        return any(any(_is_build_file(name) for name in files) for _, files in _walk(path))
+        return any(any(is_build_file(name) for name in files) for _, files in _walk(path))
 
     def detect(self, path: Path, allow_resolve: bool = False) -> RepositoryModel:
         notes: list[str] = []
@@ -204,13 +204,13 @@ class PythonDetector:
         has_python = {
             folder for folder, files in listing.items() if any(f.endswith(".py") for f in files)
         }
-        build_files: dict[Path, _BuildFiles] = {}
+        build_files: dict[Path, BuildFiles] = {}
         for folder, files in listing.items():
-            if not any(_is_build_file(name) for name in files):
+            if not any(is_build_file(name) for name in files):
                 continue
             try:
-                build_files[folder] = _BuildFiles(folder, files)
-            except _UnreadableBuildFile as unreadable:
+                build_files[folder] = BuildFiles(folder, files)
+            except UnreadableBuildFile as unreadable:
                 # The folder asked for must be read; a nested one is a note (a tool's
                 # test data, a project template with `{{ }}` in it).
                 if folder == path:
@@ -231,7 +231,7 @@ class PythonDetector:
                 and (
                     self._nearest(folder, modules) or self._inside_a_package(path, folder, listing)
                 )
-                and any(n == _PIPFILE or _REQUIREMENTS.fullmatch(n) for n in listing[folder])
+                and any(n == PIPFILE or REQUIREMENTS.fullmatch(n) for n in listing[folder])
             ):
                 kinds[folder] = "requirements"
         for root in workspaces:
@@ -247,7 +247,7 @@ class PythonDetector:
                 names = ", ".join(
                     Path(os.path.relpath(folder / name, path)).as_posix()
                     for name in listing[folder]
-                    if name == _PIPFILE or _REQUIREMENTS.fullmatch(name)
+                    if name == PIPFILE or REQUIREMENTS.fullmatch(name)
                 )
                 notes.append(f"{_LIST_ONLY_NOTE}{names}")
         # Last, each `setup.py`, top down, only where no folder above it is a module.
@@ -306,7 +306,7 @@ class PythonDetector:
         return False
 
     @staticmethod
-    def _workspaces(build_files: dict[Path, _BuildFiles]) -> dict[Path, set[Path]]:
+    def _workspaces(build_files: dict[Path, BuildFiles]) -> dict[Path, set[Path]]:
         """Every uv workspace root, with the member folders its `members` patterns name
         and its `exclude` patterns do not."""
         workspaces: dict[Path, set[Path]] = {}
@@ -352,7 +352,7 @@ class PythonDetector:
     @staticmethod
     def _module_of(
         root: Path,
-        files: _BuildFiles,
+        files: BuildFiles,
         kind: str,
         modules: set[Path],
         has_python: set[Path],
@@ -368,9 +368,9 @@ class PythonDetector:
             if folder != root
             else folder.name
         )
-        environment_folder, notes = _environment_of(files, identity.name, module_id, workspaces)
+        environment_folder, notes = environment_of(files, identity.name, module_id, workspaces)
         environment = (
-            _read_environment(environment_folder) if environment_folder is not None else None
+            read_environment(environment_folder) if environment_folder is not None else None
         )
         installed = environment.installed if environment is not None else {}
 
