@@ -214,7 +214,7 @@ def _site_rows(
     owners, tier = bound.get(key, ((), str(Resolution.UNRESOLVED)))
     function = (called or {}).get(key)
     if function is not None:
-        # The site's tier counts the function bodies too (`receiver_binding._tier`).
+        # The site's tier counts the function bodies too (`receiver_ends._tier`).
         tier = function.tier
     if not owners and function is None:
         return [
