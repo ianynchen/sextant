@@ -8,7 +8,7 @@ from sextant.ingress.extract.python.generic_classes import is_property
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles
-from sextant.ingress.extract.python.library_tables import _class_node, _statements
+from sextant.ingress.extract.python.library_tables import class_node, statements_of
 from sextant.ingress.extract.python.typing_rules import written_type
 
 
@@ -22,7 +22,7 @@ class LibraryAttributes:
 
     def variable_type(self, target: Target) -> TypeRef | None:
         """The class the module variable `target` is written to hold, read from the tree
-        `_table` already parsed: its one annotated assignment (`environ: _Environ[str]`), where
+        `table` already parsed: its one annotated assignment (`environ: _Environ[str]`), where
         the library writes exactly one, whose written type names a class. The variable is
         looked up where the library defines it, as a member is (`member`)."""
         if target.member is None or "." in target.member:
@@ -31,25 +31,25 @@ class LibraryAttributes:
         if found is None or len(found) != 1 or found[0].member is None:
             return None
         (defined,) = found
-        table = self._core._table(defined.module)
+        table = self._core.table(defined.module)
         if table is None:
             return None
         written = [
             node.annotation
-            for node in _statements(table.tree.body, table.versions)
+            for node in statements_of(table.tree.body, table.versions)
             if isinstance(node, ast.AnnAssign)
             and isinstance(node.target, ast.Name)
             and node.target.id == defined.member
         ]
         if len(written) != 1:
             return None
-        recording, self._core._recording = self._core._recording, False
-        inside, self._core._inside = self._core._inside, True
+        recording, self._core.recording = self._core.recording, False
+        inside, self._core.inside = self._core.inside, True
         try:
-            typed = written_type(written[0], self._core._scope(table))
+            typed = written_type(written[0], self._core.scope(table))
         finally:
-            self._core._recording = recording
-            self._core._inside = inside
+            self._core.recording = recording
+            self._core.inside = inside
         return typed if names_a_type(typed.symbol) else None
 
     def attribute_type(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
@@ -64,22 +64,22 @@ class LibraryAttributes:
         if order is None or self._core.shape_of(receiver.symbol) is None:
             return None
         for symbol in (receiver.symbol, *(entry.symbol for entry in order)):
-            target = self._files._target_of(symbol)
-            table = None if target is None else self._core._table(target.module)
-            node = None if table is None or target is None else _class_node(table, target)
+            target = self._files.target_of(symbol)
+            table = None if target is None else self._core.table(target.module)
+            node = None if table is None or target is None else class_node(table, target)
             if table is None or node is None:
                 return None
-            inside, self._core._inside = self._core._inside, True
+            inside, self._core.inside = self._core.inside, True
             try:
-                scope = self._core._scope(table)
-                written = _written_attribute(list(_statements(node.body, table.versions)), name)
+                scope = self._core.scope(table)
+                written = _written_attribute(list(statements_of(node.body, table.versions)), name)
                 typed = (
                     None
                     if written in (None, _OTHER, _UNTYPED_PROPERTY)
                     else written_type(written, scope)
                 )
             finally:
-                self._core._inside = inside
+                self._core.inside = inside
             if written is None:
                 continue
             if written is _UNTYPED_PROPERTY:

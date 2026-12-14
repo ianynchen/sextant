@@ -527,14 +527,14 @@ def library_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     from sextant.ingress.extract.python import libraries
 
     read: list[str] = []
-    real = libraries.Libraries._table
+    real = libraries.Libraries.table
 
     def counted(self, module):
         if module not in self._tables:
             read.append(module)
         return real(self, module)
 
-    monkeypatch.setattr(libraries.Libraries, "_table", counted)
+    monkeypatch.setattr(libraries.Libraries, "table", counted)
     return read
 
 

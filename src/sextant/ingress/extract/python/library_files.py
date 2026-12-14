@@ -21,7 +21,7 @@ _VERSIONS_LINE = re.compile(r"\s*([\w.]+)\s*:\s*(\d+\.\d+)\s*-\s*(\d+\.\d+)?")
 
 
 @dataclass(frozen=True)
-class _Provider:
+class Provider:
     """Where the files of one top-level import name come from, and what their facts
     record: the folder import paths are relative to, the `origin`, and the package and
     version that prefix their symbols and name their headers."""
@@ -33,11 +33,11 @@ class _Provider:
 
 
 @dataclass(frozen=True)
-class _Source:
+class Source:
     module: str
     path: Path
     is_package: bool
-    provider: _Provider
+    provider: Provider
 
 
 class LibraryFiles:
@@ -50,10 +50,10 @@ class LibraryFiles:
         self._typeshed = typeshed
         self._commit = (typeshed / "COMMIT").read_text(encoding="utf-8").strip()
         self._site = _site_packages(environment) or (archives[0].archive if archives else None)
-        self._python = _python_version(environment, self._site)
+        self.python = _python_version(environment, self._site)
         # Its whole `sys.version_info` where the environment states it (task 4e review).
-        self._release = _python_release(environment, self._site)
-        self._stdlib = _stdlib_versions(typeshed / "stdlib" / "VERSIONS")
+        self.release = _python_release(environment, self._site)
+        self.stdlib = _stdlib_versions(typeshed / "stdlib" / "VERSIONS")
         self._stubs = {
             _normalize(folder.name): folder
             for folder in sorted((typeshed / "stubs").iterdir())
@@ -63,12 +63,12 @@ class LibraryFiles:
         for library in archives:
             for top in top_level_names(library):
                 self._installed.setdefault(top, library)
-        self._declared = frozenset(self._installed)
+        self.declared = frozenset(self._installed)
         # Every other distribution of the environment, by import name: read only where a
         # re-export of a declared one leads, and listed on first need.
         self._others: dict[str, LibraryRoot] | None = None
-        self._providers: dict[str, _Provider | None] = {}
-        self._sources: dict[str, _Source | None] = {}
+        self._providers: dict[str, Provider | None] = {}
+        self._sources: dict[str, Source | None] = {}
         # The file names, and the folder names, in each folder a module was looked for in, read
         # once.
         self._listings: dict[tuple[Path, bool], frozenset[str]] = {}
@@ -77,7 +77,7 @@ class LibraryFiles:
     def identity(self) -> str:
         """What the header read reads: the declared distributions and their versions, the
         environment's Python and the typeshed commit, one per line."""
-        lines = [f"typeshed {self._commit}", f"python {self._python[0]}.{self._python[1]}"]
+        lines = [f"typeshed {self._commit}", f"python {self.python[0]}.{self.python[1]}"]
         lines += sorted(
             {f"{library.coordinate} {library.version}" for library in self._installed.values()}
         )
@@ -92,7 +92,7 @@ class LibraryFiles:
         them, not only the declared ones: a re-export leads into any installed distribution
         (`_other_distributions`)."""
         digest = hashlib.sha256(self.identity.encode())
-        digest.update(f"\npython release {self._release}".encode())
+        digest.update(f"\npython release {self.release}".encode())
         for library in sorted(set(self._installed.values()), key=lambda one: one.coordinate):
             digest.update(f"\n{library.coordinate} {library.archive}".encode())
         for info in sorted(self._site.glob("*.dist-info")) if self._site else []:
@@ -103,21 +103,21 @@ class LibraryFiles:
                 digest.update(b"no RECORD")
         return "sha256:" + digest.hexdigest()
 
-    def _target_of(self, symbol: str) -> Target | None:
+    def target_of(self, symbol: str) -> Target | None:
         """The module or class a type symbol of a library names."""
         path = without_type_marker(symbol)
-        if self._source(path) is not None:
+        if self.source(path) is not None:
             return Target(path)
         module, _, member = path.rpartition("/")
-        if module and self._source(module) is not None:
+        if module and self.source(module) is not None:
             return Target(module, member.replace("$", "."))
         return None
 
-    def _source(self, module: str) -> _Source | None:
+    def source(self, module: str) -> Source | None:
         if module in self._sources:
             return self._sources[module]
         found = None
-        provider = self._provider(module.partition("/")[0]) if module else None
+        provider = self.provider(module.partition("/")[0]) if module else None
         if provider is not None and self._available(module, provider):
             base = provider.root / module
             candidates = [
@@ -126,7 +126,7 @@ class LibraryFiles:
             candidates += [(base / f"__init__{suffix}", True) for suffix in _SOURCE_SUFFIXES]
             for path, is_package in candidates:
                 if self._is_file(path):
-                    found = _Source(module, path, is_package, provider)
+                    found = Source(module, path, is_package, provider)
                     break
         self._sources[module] = found
         return found
@@ -153,26 +153,26 @@ class LibraryFiles:
                 self._listings[(folder, files)] = frozenset()
         return self._listings[(folder, files)]
 
-    def _available(self, module: str, provider: _Provider) -> bool:
+    def _available(self, module: str, provider: Provider) -> bool:
         """Whether the environment's Python has a standard library module (typeshed's
         `VERSIONS`); every other library module is there when its file is."""
         if provider.package != NOT_APPLICABLE:
             return True
         dotted = module.replace("/", ".")
         while dotted:
-            if dotted in self._stdlib:
-                low, high = self._stdlib[dotted]
-                return low <= self._python and (high is None or self._python <= high)
+            if dotted in self.stdlib:
+                low, high = self.stdlib[dotted]
+                return low <= self.python and (high is None or self.python <= high)
             dotted = dotted.rpartition(".")[0]
         return False
 
-    def _provider(self, top: str) -> _Provider | None:
+    def provider(self, top: str) -> Provider | None:
         if top in self._providers:
             return self._providers[top]
         provider = None
-        if top in self._stdlib:
-            version = f"{self._python[0]}.{self._python[1]}"
-            provider = _Provider(
+        if top in self.stdlib:
+            version = f"{self.python[0]}.{self.python[1]}"
+            provider = Provider(
                 self._typeshed / "stdlib",
                 f"typeshed@{self._commit}/stdlib@{version}",
                 NOT_APPLICABLE,
@@ -183,21 +183,21 @@ class LibraryFiles:
             stub = self._stubs.get(_normalize(library.coordinate))
             typed = (library.archive / top / _TYPED_MARKER).is_file()
             if stub is not None and not typed and _covers(stub, top):
-                provider = _Provider(
+                provider = Provider(
                     stub,
                     f"typeshed@{self._commit}/{stub.name}@{_stub_version(stub)}",
                     library.coordinate,
                     library.version,
                 )
             else:
-                provider = _Provider(
+                provider = Provider(
                     library.archive,
                     library.coordinate,
                     library.coordinate,
                     library.version,
                 )
         elif (other := self._other_distributions().get(top)) is not None:
-            provider = _Provider(
+            provider = Provider(
                 other.archive,
                 other.coordinate,
                 other.coordinate,

@@ -70,12 +70,12 @@ from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.ingress.extract.python.library_headers import LibraryHeaders
 from sextant.ingress.extract.python.library_overloads import LibraryOverloads
 from sextant.ingress.extract.python.library_tables import (
-    _bind,
-    _class_body,
-    _class_node,
-    _Entry,
-    _statements,
-    _Table,
+    Table,
+    TableEntry,
+    bind,
+    class_body,
+    class_node,
+    statements_of,
 )
 from sextant.ingress.extract.python.typing_rules import TypeScope
 from sextant.ingress.extract.python.version_tests import VersionTests, version_tests
@@ -96,16 +96,16 @@ class Libraries:
         self.notes: list[str] = []
         # Set while a library's own file is read: its names may lead into any installed
         # distribution, where a name of the scanned module starts only from a declared one.
-        self._inside = False
+        self.inside = False
         # Past `table_cap` entries the least recently asked module is dropped and re-parsed
         # on its next ask; the other caches are not bounded.
         self._table_cap = table_cap
         # The modules whose names are being bound: not in `_tables` yet, and not read again.
         self._binding: set[str] = set()
-        self._tables: OrderedDict[str, _Table | None] = OrderedDict()
+        self._tables: OrderedDict[str, Table | None] = OrderedDict()
         # A library's own files are read for the environment's Python (ruling R22).
-        self._index = ModuleIndex(frozenset(), self, versions=self._version_tests)
-        self._recording = True
+        self.index = ModuleIndex(frozenset(), self, versions=self._version_tests)
+        self.recording = True
         # Each library class's type parameters, bases and members, read once, and the
         # lookup orders they give.
         self._shapes: dict[str, ClassShape | None] = {}
@@ -125,18 +125,18 @@ class Libraries:
 
     def _version_tests(self, module: str) -> VersionTests | None:
         """How the library module `module`'s version tests are decided: read with its tree
-        (`_table`), which every read of the module starts from."""
+        (`table`), which every read of the module starts from."""
         table = self._tables.get(module)
         if table is None and module not in self._tables and module not in self._binding:
             # Evicted since its read (`table_cap`): read again, so the answer is the same.
-            table = self._table(module)
+            table = self.table(module)
         return None if table is None else table.versions
 
     # -- the scanner's questions (`imports.LibraryNames`) ------------------------------
 
     def member(self, target: Target, name: str) -> tuple[Target, ...] | None:
         top = target.module.partition("/")[0]
-        if not self._inside and top not in self._files._declared and top not in self._files._stdlib:
+        if not self.inside and top not in self._files.declared and top not in self._files.stdlib:
             return None
         if target.member is None:
             submodule = f"{target.module}/{name}" if target.module else name
@@ -147,23 +147,23 @@ class Libraries:
             # assignment of a name is what that name is, read one step as `_alias` reads (`path
             # = _path`); then a star import that gives it; the submodule only where the package
             # binds none.
-            table = self._table(target.module) if target.module else None
+            table = self.table(target.module) if target.module else None
             entries = () if table is None else table.names.get(name, ())
             values = [] if table is None else table.values.get(name, [])
             if (
                 entries == (("own", "variable"),)
                 and len(values) == 1
                 and isinstance(values[0], ast.Name)
-                and self._files._source(submodule) is not None
+                and self._files.source(submodule) is not None
             ):
                 # Over a submodule of the same name, what the assigned name is decides
                 # whether the attribute is that module (`path = _path`) or another value.
-                return self._defining(target.module, values[0].id, set()) or None
+                return self.defining(target.module, values[0].id, set()) or None
             if entries or (table is not None and table.stars):
-                found = self._defining(target.module, name, set())
+                found = self.defining(target.module, name, set())
                 if found or entries:
                     return found or None
-            if self._files._source(submodule) is not None:
+            if self._files.source(submodule) is not None:
                 return (Target(submodule),)
             return None
         if self._is_class(target.module, target.member):
@@ -224,16 +224,16 @@ class Libraries:
         if symbol in self._shapes:
             return self._shapes[symbol]
         self._shapes[symbol] = None
-        target = self._files._target_of(symbol)
-        table = None if target is None or target.member is None else self._table(target.module)
-        node = None if table is None or target is None else _class_node(table, target)
+        target = self._files.target_of(symbol)
+        table = None if target is None or target.member is None else self.table(target.module)
+        node = None if table is None or target is None else class_node(table, target)
         if table is not None and node is not None:
-            inside, self._inside = self._inside, True
+            inside, self.inside = self.inside, True
             try:
-                body = list(_statements(node.body, table.versions))
-                self._shapes[symbol] = class_shape(node, self._scope(table), body)
+                body = list(statements_of(node.body, table.versions))
+                self._shapes[symbol] = class_shape(node, self.scope(table), body)
             finally:
-                self._inside = inside
+                self.inside = inside
         return self._shapes[symbol]
 
     def headers(
@@ -248,14 +248,14 @@ class Libraries:
 
     # -- reading -------------------------------------------------------------------------
 
-    def _defining(self, module: str, name: str, seen: set[tuple[str, str]]) -> tuple[Target, ...]:
+    def defining(self, module: str, name: str, seen: set[tuple[str, str]]) -> tuple[Target, ...]:
         """Where `module.name` is defined, through the module's imports and star imports:
         one target, or the closed list where branches bind it differently. Empty where no
         library read says."""
         if (module, name) in seen:
             return ()
         seen.add((module, name))
-        table = self._table(module)
+        table = self.table(module)
         if table is None:
             return ()
         entries = table.names.get(name)
@@ -266,28 +266,28 @@ class Libraries:
                 target
                 for star in table.stars
                 if self._exports(star, name)
-                for target in self._defining(star, name, set(seen))
+                for target in self.defining(star, name, set(seen))
             )
         return _distinct(
             target for entry in entries for target in self._entry(module, name, entry, seen)
         )
 
     def _entry(
-        self, module: str, name: str, entry: _Entry, seen: set[tuple[str, str]]
+        self, module: str, name: str, entry: TableEntry, seen: set[tuple[str, str]]
     ) -> tuple[Target, ...]:
         if entry[0] == "own":
             return (Target(module, name),)
         if entry[0] == "module":
-            return (Target(entry[1]),) if self._files._source(entry[1]) is not None else ()
+            return (Target(entry[1]),) if self._files.source(entry[1]) is not None else ()
         base, original = entry[1], entry[2]
         submodule = f"{base}/{original}" if base else original
-        if self._files._source(submodule) is not None:
+        if self._files.source(submodule) is not None:
             return (Target(submodule),)
         top = base.partition("/")[0]
-        if base and self._files._provider(top) is None:
+        if base and self._files.provider(top) is None:
             # Defined in a distribution this environment does not hold: the name is the
             # one the library's own import gives, and the scan says it was not read.
-            if self._recording:
+            if self.recording:
                 note = (
                     f"{module.replace('/', '.')}.{name}: defined in {top}, "
                     "which is not installed in the scanned environment"
@@ -295,10 +295,10 @@ class Libraries:
                 if note not in self.notes:
                     self.notes.append(note)
             return (Target(base, original),)
-        return self._defining(base, original, seen)
+        return self.defining(base, original, seen)
 
     def _exports(self, module: str, name: str) -> bool:
-        table = self._table(module)
+        table = self.table(module)
         if table is None:
             return False
         if table.exports is not None:
@@ -306,32 +306,32 @@ class Libraries:
         return not name.startswith("_")
 
     def _is_class(self, module: str, member: str) -> bool:
-        table = self._table(module)
-        return table is not None and _class_body(table, Target(module, member)) is not None
+        table = self.table(module)
+        return table is not None and class_body(table, Target(module, member)) is not None
 
-    def _names_a_class(self, symbol: str) -> bool:
-        target = self._files._target_of(symbol)
+    def names_a_class(self, symbol: str) -> bool:
+        target = self._files.target_of(symbol)
         return (
             target is not None
             and target.member is not None
             and self._is_class(target.module, target.member)
         )
 
-    def _scope(self, table: _Table) -> TypeScope:
+    def scope(self, table: Table) -> TypeScope:
         if table.scope is None:
             source = table.source
             names: dict[str, Binding] = bind_names(
-                table.tree.body, source.module, is_package=source.is_package, index=self._index
+                table.tree.body, source.module, is_package=source.is_package, index=self.index
             )
-            table.scope = TypeScope(names=names, here=source.module, index=self._index)
+            table.scope = TypeScope(names=names, here=source.module, index=self.index)
         return table.scope
 
-    def _table(self, module: str) -> _Table | None:
+    def table(self, module: str) -> Table | None:
         if module in self._tables:
             if self._table_cap is not None:
                 self._tables.move_to_end(module)
             return self._tables[module]
-        source = self._files._source(module)
+        source = self._files.source(module)
         table = None
         if source is not None:
             try:
@@ -339,15 +339,15 @@ class Libraries:
             except (OSError, SyntaxError, ValueError, RecursionError):
                 tree = None
             if tree is not None:
-                table = _Table(
+                table = Table(
                     source,
                     tree,
-                    versions=version_tests(tree, self._files._python, self._files._release),
+                    versions=version_tests(tree, self._files.python, self._files.release),
                 )
                 package = module if source.is_package else module.rpartition("/")[0]
                 self._binding.add(module)
                 try:
-                    _bind(tree.body, table, package)
+                    bind(tree.body, table, package)
                 finally:
                     self._binding.discard(module)
         self._tables[module] = table

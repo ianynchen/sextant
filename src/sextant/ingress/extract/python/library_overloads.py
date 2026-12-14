@@ -12,6 +12,7 @@ from sextant.domain.type_solving import UNKNOWN_VALUE as _UNKNOWN_VALUE
 from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import bind_arguments
 from sextant.domain.type_solving import fits_builtin as _fits_builtin
+from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.typing_rules import ANY, BUILTINS, NONE, TypeScope, type_ref
@@ -19,8 +20,6 @@ from sextant.ingress.extract.python.typing_rules import ANY, BUILTINS, NONE, Typ
 # The kinds of argument whose type a call site states, with the Python value they hold.
 # The classes a value of a builtin class is accepted as beyond its own lookup order (the
 # typing specification's promotions: `int` where `float` is written).
-# The type of a class object, `type[X]`.
-_TYPE_OF = "builtins/type#"
 _PROMOTIONS = {
     "builtins/int#": ("builtins/float#", "builtins/complex#"),
     "builtins/bool#": ("builtins/float#", "builtins/complex#"),
@@ -35,7 +34,7 @@ class LibraryOverloads:
     def __init__(self, core: LibraryCore) -> None:
         self._core = core
 
-    def _choose(
+    def choose(
         self,
         defined: list[ast.FunctionDef | ast.AsyncFunctionDef],
         arguments: list[CallArgument],
@@ -73,7 +72,7 @@ class LibraryOverloads:
                 for position, annotation in bound.items()
                 if position != _RECEIVER
                 and _value(arguments[position]) is _UNKNOWN_VALUE
-                and (typed := _type_at(argument_types, position)) is not None
+                and (typed := type_at(argument_types, position)) is not None
             }
             if any(fit is False for fit in fits.values()):
                 continue
@@ -91,7 +90,7 @@ class LibraryOverloads:
         unknown = [
             p
             for p, argument in enumerate(arguments)
-            if _value(argument) is _UNKNOWN_VALUE and _type_at(argument_types, p) is None
+            if _value(argument) is _UNKNOWN_VALUE and type_at(argument_types, p) is None
         ]
         deciding = any(
             len({_text(bound.get(position)) for _, bound in matches}) > 1
@@ -128,7 +127,7 @@ class LibraryOverloads:
                 return self._fits_type(typed, written, scope, depth - 1)
             return None
         if isinstance(annotation, ast.Subscript):
-            targets = scope.lookup(annotation.value) if _is_name(annotation.value) else ()
+            targets = scope.lookup(annotation.value) if is_name(annotation.value) else ()
             if len(targets) != 1:
                 return None
             target = targets[0]
@@ -142,28 +141,28 @@ class LibraryOverloads:
                 return _any_fits([self._fits_type(typed, p, scope, depth - 1) for p in held])
             if target.module in _TYPING and target.member == "Annotated":
                 return self._fits_type(typed, parts[0], scope, depth - 1)
-            if target == Target(BUILTINS, "type") and typed.symbol == _TYPE_OF and len(parts) == 1:
+            if target == Target(BUILTINS, "type") and typed.symbol == TYPE_OF and len(parts) == 1:
                 # A class object `type[C]` fits `type[_T]`, as `_solve` fills `_T` with `C`
                 # (bounds are not read there either), and `type[X]` where a `C` fits `X`.
-                if _is_type_variable(parts[0], scope):
+                if is_type_variable(parts[0], scope):
                     return True
                 if len(typed.arguments) == 1:
                     return self._fits_type(typed.arguments[0], parts[0], scope, depth - 1)
             if (
                 target.module in _TYPING
-                or _is_callable_form(target)
+                or is_callable_form(target)
                 or target == Target(BUILTINS, "type")
             ):
                 return None
             # A generic class (`slice[int]`): the value fits its class or does not.
             return self._fits_type(typed, annotation.value, scope, depth - 1)
-        if not _is_name(annotation):
+        if not is_name(annotation):
             return None
         targets = scope.lookup(annotation)
         if len(targets) != 1:
             return None
         target = targets[0]
-        if target.kind == "type_variable" or _is_callable_form(target):
+        if target.kind == "type_variable" or is_callable_form(target):
             return None
         if target.module in _TYPING and target.member in ("Any", "LiteralString"):
             # A `str` may or may not be a literal one.
@@ -220,13 +219,13 @@ class LibraryOverloads:
             return None
         if isinstance(annotation, ast.Subscript):
             return self._fits_form(value, annotation, scope, depth)
-        if not _is_name(annotation):
+        if not is_name(annotation):
             return None
         targets = scope.lookup(annotation)
         if len(targets) != 1:
             return None
         target = targets[0]
-        if _is_callable_form(target):
+        if is_callable_form(target):
             # A bare `Callable`: a function and a class are callable; no literal is.
             return value is _FUNCTION_VALUE or value is _CLASS_VALUE
         if target.module == BUILTINS:
@@ -247,12 +246,12 @@ class LibraryOverloads:
             if isinstance(annotation.slice, ast.Tuple)
             else [annotation.slice]
         )
-        targets = scope.lookup(annotation.value) if _is_name(annotation.value) else ()
+        targets = scope.lookup(annotation.value) if is_name(annotation.value) else ()
         if len(targets) != 1:
             return None
         target = targets[0]
         callable_value = value is _FUNCTION_VALUE or value is _CLASS_VALUE
-        if _is_callable_form(target):
+        if is_callable_form(target):
             if not callable_value:
                 return False
             # `Callable[..., Any]` takes any callable. A listed signature or a written return
@@ -295,7 +294,7 @@ class LibraryOverloads:
 
     @staticmethod
     def _is_any(node: ast.expr, scope: TypeScope) -> bool:
-        if not _is_name(node):
+        if not is_name(node):
             return False
         targets = scope.lookup(node)
         return len(targets) == 1 and targets[0].module in _TYPING and targets[0].member == "Any"
@@ -305,17 +304,17 @@ class LibraryOverloads:
         the names of its module; None where it is not one such name."""
         if target.member is None or "." in target.member:
             return None
-        defined = self._core._defining(target.module, target.member, set())
+        defined = self._core.defining(target.module, target.member, set())
         if len(defined) != 1 or defined[0].member is None:
             return None
-        table = self._core._table(defined[0].module)
+        table = self._core.table(defined[0].module)
         if table is None:
             return None
         values = table.values.get(defined[0].member, [])
         entries = table.names.get(defined[0].member, ())
         if len(values) != 1 or entries != (("own", "variable"),):
             return None
-        return values[0], self._core._scope(table)
+        return values[0], self._core.scope(table)
 
 
 def _is_overload(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
@@ -370,7 +369,7 @@ _DEPTH = 16
 _RECEIVER = -1
 
 
-def _type_at(types: Sequence[TypeRef | None], position: int) -> TypeRef | None:
+def type_at(types: Sequence[TypeRef | None], position: int) -> TypeRef | None:
     return types[position] if 0 <= position < len(types) else None
 
 
@@ -381,18 +380,18 @@ def _any_fits(fits: list[bool | None]) -> bool | None:
     return False if all(fit is False for fit in fits) else None
 
 
-def _is_callable_form(target: Target) -> bool:
+def is_callable_form(target: Target) -> bool:
     """`typing.Callable` or `collections.abc.Callable`."""
     return target.member == "Callable" and target.module in _CALLABLE_MODULES
 
 
-def _is_type_variable(node: ast.expr, scope: TypeScope) -> bool:
+def is_type_variable(node: ast.expr, scope: TypeScope) -> bool:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         try:
             node = ast.parse(node.value.strip(), mode="eval").body
         except SyntaxError:
             return False
-    if not _is_name(node):
+    if not is_name(node):
         return False
     targets = scope.lookup(node)
     return len(targets) == 1 and targets[0].kind == "type_variable"
@@ -404,7 +403,7 @@ def _alternatives(node: ast.expr) -> list[ast.expr]:
     return [node]
 
 
-def _is_name(node: ast.expr) -> bool:
+def is_name(node: ast.expr) -> bool:
     return isinstance(node, ast.Name | ast.Attribute)
 
 

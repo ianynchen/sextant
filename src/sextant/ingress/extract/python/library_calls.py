@@ -8,19 +8,19 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import names_a_type, without_type_marker
 from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import solve_type_variables
+from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.generic_classes import parameter_mapping, substitute
 from sextant.ingress.extract.python.imports import CallableType, Returned, Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.ingress.extract.python.library_overloads import (
-    _TYPE_OF,
     LibraryOverloads,
-    _is_callable_form,
-    _is_name,
-    _is_type_variable,
-    _type_at,
+    is_callable_form,
+    is_name,
+    is_type_variable,
+    type_at,
 )
-from sextant.ingress.extract.python.library_tables import _class_body, _statements, _Table
+from sextant.ingress.extract.python.library_tables import Table, class_body, statements_of
 from sextant.ingress.extract.python.typing_rules import (
     SELF,
     UNION,
@@ -30,7 +30,7 @@ from sextant.ingress.extract.python.typing_rules import (
     written_type,
 )
 
-type _Function = tuple[_Table, Target, list[ast.FunctionDef | ast.AsyncFunctionDef]]
+type _Function = tuple[Table, Target, list[ast.FunctionDef | ast.AsyncFunctionDef]]
 
 
 class LibraryCalls:
@@ -98,11 +98,11 @@ class LibraryCalls:
         if known is None:
             return None
         table, target, defined = known
-        recording, self._core._recording = self._core._recording, False
-        inside, self._core._inside = self._core._inside, True
+        recording, self._core.recording = self._core.recording, False
+        inside, self._core.inside = self._core.inside, True
         try:
-            scope = replace(self._core._scope(table), self_type=SELF)
-            chosen = self._overloads._choose(
+            scope = replace(self._core.scope(table), self_type=SELF)
+            chosen = self._overloads.choose(
                 defined,
                 list(arguments),
                 list(argument_types),
@@ -112,8 +112,8 @@ class LibraryCalls:
             )
             found = None if chosen is None else self._filled(chosen, argument_types, mapping, scope)
         finally:
-            self._core._recording = recording
-            self._core._inside = inside
+            self._core.recording = recording
+            self._core.inside = inside
         if found is None:
             # A type variable (`-> _T`) nothing fills, a special form or a name no library
             # read defines: what the call returns depends on more than the signature says.
@@ -154,17 +154,17 @@ class LibraryCalls:
         if defining is None:
             return False
         found_in, _ = defining
-        if found_in == _TYPE_OF:
+        if found_in == TYPE_OF:
             return True
         known = self._function(found_in, _CALL)
         if known is None:
             return False
         table, _, defined = known
-        recording, self._core._recording = self._core._recording, False
-        inside, self._core._inside = self._core._inside, True
+        recording, self._core.recording = self._core.recording, False
+        inside, self._core.inside = self._core.inside, True
         try:
-            scope = replace(self._core._scope(table), self_type=SELF)
-            chosen = self._overloads._choose(
+            scope = replace(self._core.scope(table), self_type=SELF)
+            chosen = self._overloads.choose(
                 defined,
                 list(arguments),
                 list(argument_types),
@@ -183,8 +183,8 @@ class LibraryCalls:
                     else written.symbol
                 )
         finally:
-            self._core._recording = recording
-            self._core._inside = inside
+            self._core.recording = recording
+            self._core.inside = inside
         if len(answers) != 1:
             return False
         (answer,) = answers
@@ -225,11 +225,11 @@ class LibraryCalls:
             if known is None:
                 return None
             table, _, defined = known
-            recording, self._core._recording = self._core._recording, False
-            inside, self._core._inside = self._core._inside, True
+            recording, self._core.recording = self._core.recording, False
+            inside, self._core.inside = self._core.inside, True
             try:
-                scope = replace(self._core._scope(table), self_type=SELF)
-                chosen = self._overloads._choose(
+                scope = replace(self._core.scope(table), self_type=SELF)
+                chosen = self._overloads.choose(
                     defined,
                     list(arguments),
                     list(argument_types),
@@ -248,8 +248,8 @@ class LibraryCalls:
                     else TypeRef(symbol=SELF)
                 )
             finally:
-                self._core._recording = recording
-                self._core._inside = inside
+                self._core.recording = recording
+                self._core.inside = inside
             if made.symbol == SELF:
                 made = own
             if made.symbol != owner:
@@ -293,27 +293,27 @@ class LibraryCalls:
         if isinstance(returned, TypeRef):
             if returned.symbol == UNION:
                 return all(self._gives_a_class(member, given) for member in returned.arguments)
-            return returned.symbol in given or self._core._names_a_class(returned.symbol)
+            return returned.symbol in given or self._core.names_a_class(returned.symbol)
         result = returned.returns.symbol
         if names_a_type(result):
-            return self._core._names_a_class(result)
+            return self._core.names_a_class(result)
         return any(parameter.symbol == result for parameter in returned.parameters or ())
 
     def _function(self, owner: str, name: str) -> _Function | None:
         """Each written definition of the function `owner.name` (its `@overload` stubs
         among them), with the module it is in."""
-        target = self._files._target_of(owner)
+        target = self._files.target_of(owner)
         if target is None:
             return None
-        table = self._core._table(target.module)
+        table = self._core.table(target.module)
         if table is None:
             return None
-        body = table.tree.body if target.member is None else _class_body(table, target)
+        body = table.tree.body if target.member is None else class_body(table, target)
         if body is None:
             return None
         defined = [
             node
-            for node in _statements(body, table.versions)
+            for node in statements_of(body, table.versions)
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name
         ]
         return (table, target, defined) if defined else None
@@ -361,7 +361,7 @@ class LibraryCalls:
         parameters: list[TypeRef] = []
         arguments: list[TypeRef] = []
         for position, annotation in bound.items():
-            typed = _type_at(argument_types, position)
+            typed = type_at(argument_types, position)
             if typed is None or annotation is None:
                 continue
             written = type_ref(annotation, scope)
@@ -398,10 +398,10 @@ class LibraryCalls:
         if symbol in self._variables:
             return self._variables[symbol]
         self._variables[symbol] = False
-        target = self._files._target_of(symbol) if names_a_type(symbol) else None
+        target = self._files.target_of(symbol) if names_a_type(symbol) else None
         if target is not None and target.member is not None and "." not in target.member:
-            for defined in self._core._defining(target.module, target.member, set()):
-                table = None if defined.member is None else self._core._table(defined.module)
+            for defined in self._core.defining(target.module, target.member, set()):
+                table = None if defined.member is None else self._core.table(defined.module)
                 values = [] if table is None else table.values.get(str(defined.member), [])
                 if len(values) == 1 and _makes_type_variable(values[0]):
                     self._variables[symbol] = True
@@ -531,17 +531,17 @@ def _callable(annotation: ast.expr, scope: TypeScope) -> CallableType | None:
             annotation = ast.parse(annotation.value.strip(), mode="eval").body
         except SyntaxError:
             return None
-    if not isinstance(annotation, ast.Subscript) or not _is_name(annotation.value):
+    if not isinstance(annotation, ast.Subscript) or not is_name(annotation.value):
         return None
     targets = scope.lookup(annotation.value)
-    if len(targets) != 1 or not _is_callable_form(targets[0]):
+    if len(targets) != 1 or not is_callable_form(targets[0]):
         return None
     written = annotation.slice
     if not isinstance(written, ast.Tuple) or len(written.elts) != 2:
         return None
     parameters, result = written.elts
     returns = written_type(result, scope)
-    if not names_a_type(returns.symbol) and not _is_type_variable(result, scope):
+    if not names_a_type(returns.symbol) and not is_type_variable(result, scope):
         return None
     # `...`, a `ParamSpec` or `Concatenate[...]`: the parameters are not listed.
     listed = (

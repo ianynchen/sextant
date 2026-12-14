@@ -1806,7 +1806,7 @@ def test_the_table_cache_evicts_past_the_cap():
     libraries = Libraries((), typeshed_dir(), table_cap=2)
 
     for module in ("subprocess", "os", "json"):
-        libraries._table(module)
+        libraries.table(module)
 
     assert len(libraries._tables) == 2
     assert "subprocess" not in libraries._tables
@@ -1817,7 +1817,7 @@ def test_eviction_then_reparse_answers_identically():
     command = CallArgument(kind="array", elements=[_argument("string", "ls")])
 
     first = _returns(libraries.call_returns("subprocess#", "run", [command]))
-    libraries._table("os")
+    libraries.table("os")
     assert "subprocess" not in libraries._tables
     again = _returns(libraries.call_returns("subprocess#", "run", [command]))
 
@@ -1828,17 +1828,17 @@ def test_eviction_then_reparse_answers_identically():
 def test_a_failed_parse_stays_failed_after_eviction(tmp_path: Path):
     libraries = _bad_library(tmp_path, table_cap=1)
 
-    assert libraries._table("broken") is None
-    libraries._table("os")
+    assert libraries.table("broken") is None
+    libraries.table("os")
     assert "broken" not in libraries._tables
-    assert libraries._table("broken") is None
+    assert libraries.table("broken") is None
 
 
 def test_no_cap_means_no_eviction():
     libraries = Libraries((), typeshed_dir())
 
     for module in ("subprocess", "os", "json"):
-        libraries._table(module)
+        libraries.table(module)
 
     assert len(libraries._tables) == 3
 
@@ -1846,9 +1846,9 @@ def test_no_cap_means_no_eviction():
 def test_the_version_tests_of_an_evicted_module_are_read_again():
     capped = Libraries((), typeshed_dir(), table_cap=1)
     plain = Libraries((), typeshed_dir())
-    capped._table("subprocess")
-    plain._table("subprocess")
-    capped._table("os")
+    capped.table("subprocess")
+    plain.table("subprocess")
+    capped.table("os")
     assert "subprocess" not in capped._tables
 
     assert capped._version_tests("subprocess") == plain._version_tests("subprocess")

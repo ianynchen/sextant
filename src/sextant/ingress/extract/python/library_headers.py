@@ -33,8 +33,8 @@ from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.headers import class_header, header_body_tree, single_classes
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
-from sextant.ingress.extract.python.library_files import LibraryFiles, _Provider
-from sextant.ingress.extract.python.library_tables import _Table
+from sextant.ingress.extract.python.library_files import LibraryFiles, Provider
+from sextant.ingress.extract.python.library_tables import Table
 from sextant.ingress.extract.python.structure import file_facts
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
@@ -121,7 +121,7 @@ class LibraryHeaders:
         module class's lookup order (one of them, or up their bases) has its functions' bodies
         read, as a module method's are: the method `symbol`, its call sites, returns and field
         writes, in the header document (ruling 2026-11-23, option B)."""
-        declared_types: list[tuple[_Declared, _Provider]] = []
+        declared_types: list[tuple[_Declared, Provider]] = []
         unlocated = 0
         not_read: list[str] = []
         seen = set(own) | {_C3_ROOT}
@@ -129,7 +129,7 @@ class LibraryHeaders:
         seen.update(queue)
         # Only a member the library's own file defines as a class: deciding it reads the
         # class statements of one parsed file, where a declaration reads the whole module.
-        maybe = sorted(symbol for symbol in set(called) - seen if self._core._names_a_class(symbol))
+        maybe = sorted(symbol for symbol in set(called) - seen if self._core.names_a_class(symbol))
         seen.update(maybe)
         queue += maybe
         maybe_types = set(maybe)
@@ -174,7 +174,7 @@ class LibraryHeaders:
                 read = self._class_bodies(module, paths, document_id, whole)
                 bodies[module] = read
                 for symbol in read.called:
-                    if symbol not in seen and self._core._names_a_class(symbol):
+                    if symbol not in seen and self._core.names_a_class(symbol):
                         seen.add(symbol)
                         maybe_types.add(symbol)
                         queue.append(symbol)
@@ -227,15 +227,15 @@ class LibraryHeaders:
             [base for base in generic[1:] if base is not None],
         )
 
-    def _declaration(self, symbol: str) -> tuple[_Declared, _Provider] | None:
+    def _declaration(self, symbol: str) -> tuple[_Declared, Provider] | None:
         """What the library's own `symbol` fact for the type `symbol` (a class or a module)
         says, as the scanner reads a module file, and where it was read from. Read from the
         class statement alone where that is what the fact rests on (ruling R20), else from
         the whole module."""
-        target = self._files._target_of(symbol)
+        target = self._files.target_of(symbol)
         if target is None:
             return None
-        table = self._core._table(target.module)
+        table = self._core.table(target.module)
         if table is None:
             return None
         declared = self._class_declaration(table, target, symbol)
@@ -257,7 +257,7 @@ class LibraryHeaders:
         return declared, table.source.provider
 
     def _class_declaration(
-        self, table: _Table, target: Target, symbol: str
+        self, table: Table, target: Target, symbol: str
     ) -> _Declared | _WholeModule | None:
         """The type `symbol` as its module's `symbol` facts would say, read without them:
         a module is a module; a class one class statement of the file holds is read from
@@ -271,20 +271,20 @@ class LibraryHeaders:
         if target.member is None:
             return _Declared(prefix + symbol, ConstructKind.MODULE, None, [], None)
         if table.classes is None:
-            table.classes = single_classes(table.tree, table.source.module, self._core._index)
+            table.classes = single_classes(table.tree, table.source.module, self._core.index)
         chains, named = table.classes
         chain = chains.get(target.member)
         if chain is None:
             return WHOLE_MODULE if target.member.rpartition(".")[2] in named else None
-        recording, self._core._recording = self._core._recording, False
-        inside, self._core._inside = self._core._inside, True
+        recording, self._core.recording = self._core.recording, False
+        inside, self._core.inside = self._core.inside, True
         try:
             kind, written, parents_unread = class_header(
-                chain, source.module, self._core._scope(table), is_package=source.is_package
+                chain, source.module, self._core.scope(table), is_package=source.is_package
             )
         finally:
-            self._core._recording = recording
-            self._core._inside = inside
+            self._core.recording = recording
+            self._core.inside = inside
         return _Declared(
             prefix + symbol,
             kind,
@@ -296,7 +296,7 @@ class LibraryHeaders:
 
     @staticmethod
     def _in_order(
-        extended: Iterable[str], declared_types: list[tuple[_Declared, _Provider]]
+        extended: Iterable[str], declared_types: list[tuple[_Declared, Provider]]
     ) -> set[str]:
         """The library classes, bare, a module class's lookup order holds: each base the
         module's classes write that a header is written for, then up each one's bases."""
@@ -330,7 +330,7 @@ class LibraryHeaders:
         symbol. The classes at `whole` keep their functions' bodies, read as a module class's:
         every method `symbol` (nested functions and lambdas among them) and the call sites,
         returns and field writes of those bodies. The others' methods stay unread."""
-        table = self._core._table(module)
+        table = self._core.table(module)
         assert table is not None
         source = table.source
         here = source.module
@@ -338,22 +338,22 @@ class LibraryHeaders:
         full = frozenset(whole)
         read_owners = {type_symbol(Target(here, path)) for path in full}
         module_type = type_symbol(Target(here))
-        tree, names = header_body_tree(table.tree, paths, self._core._index, here, full)
+        tree, names = header_body_tree(table.tree, paths, self._core.index, here, full)
         context = FileContext(
             here,
             source.is_package,
-            self._core._index,
+            self._core.index,
             _prefix(source.provider),
             document_id,
             stub=source.path.suffix == ".pyi",
         )
-        recording, self._core._recording = self._core._recording, False
-        inside, self._core._inside = self._core._inside, True
+        recording, self._core.recording = self._core.recording, False
+        inside, self._core.inside = self._core.inside, True
         try:
             read = file_facts(tree, context, 1)
         finally:
-            self._core._recording = recording
-            self._core._inside = inside
+            self._core.recording = recording
+            self._core.inside = inside
         bodies = {method_descriptor(owner, CLINIT, PY_SIGNATURE) for owner in owners}
         module_body = method_descriptor(module_type, CLINIT, PY_SIGNATURE)
         kept: list[Fact] = []
@@ -436,20 +436,20 @@ class LibraryHeaders:
                 kept.append(fact)
         return _Bodies(kept, methods, keywords, list(dict.fromkeys(called)))
 
-    def _module_symbols(self, table: _Table) -> dict[str, SymbolFact]:
+    def _module_symbols(self, table: Table) -> dict[str, SymbolFact]:
         module = table.source.module
         if module not in self._symbols:
             source = table.source
             context = FileContext(
-                module, source.is_package, self._core._index, _prefix(source.provider), ""
+                module, source.is_package, self._core.index, _prefix(source.provider), ""
             )
-            recording, self._core._recording = self._core._recording, False
-            inside, self._core._inside = self._core._inside, True
+            recording, self._core.recording = self._core.recording, False
+            inside, self._core.inside = self._core.inside, True
             try:
                 read = file_facts(table.tree, context, 1)
             finally:
-                self._core._recording = recording
-                self._core._inside = inside
+                self._core.recording = recording
+                self._core.inside = inside
             self._symbols[module] = {
                 bare_descriptor(fact.symbol): fact
                 for fact in read.facts
@@ -530,7 +530,7 @@ def _argument_symbols(argument: CallArgument, into: set[str]) -> None:
         _argument_symbols(nested, into)
 
 
-def _prefix(provider: _Provider) -> str:
+def _prefix(provider: Provider) -> str:
     """The symbol prefix of a library module's facts: its distribution and version."""
     manager = NOT_APPLICABLE if provider.package == NOT_APPLICABLE else _PACKAGE_MANAGER
     return f"{PYTHON_SCHEME} {manager} {provider.package} {provider.version} "

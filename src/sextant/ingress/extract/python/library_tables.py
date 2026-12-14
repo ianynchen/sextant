@@ -5,26 +5,26 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from sextant.ingress.extract.python.imports import Target
-from sextant.ingress.extract.python.library_files import _Source
+from sextant.ingress.extract.python.library_files import Source
 from sextant.ingress.extract.python.typing_rules import TypeScope
 from sextant.ingress.extract.python.version_tests import VersionTests, version_test
 
 # One way a library module binds a name: `("own", kind)` for a definition, `("from", module,
 # name)` for an imported name and `("module", path)` for an imported module.
-type _Entry = tuple[str, ...]
+type TableEntry = tuple[str, ...]
 
 
 @dataclass
-class _Table:
+class Table:
     """The names one library module binds at its top level, without following them. A
     name that branches bind differently (a platform test, a `try` with an `except
     ImportError` fallback) has each binding, in written order: a closed list, as
     `imports.py` reads a name of the scanned module. Also the modules it star-imports,
     its `__all__` where it writes one, and the value of each name it assigns."""
 
-    source: _Source
+    source: Source
     tree: ast.Module
-    names: dict[str, tuple[_Entry, ...]] = field(default_factory=dict)
+    names: dict[str, tuple[TableEntry, ...]] = field(default_factory=dict)
     stars: list[str] = field(default_factory=list)
     # The submodules of this package its imports have loaded, read in order (`_bindings`).
     loaded: set[str] = field(default_factory=set)
@@ -39,16 +39,16 @@ class _Table:
     versions: VersionTests | None = None
 
 
-def _bind(body: list[ast.stmt], table: _Table, package: str) -> None:
+def bind(body: list[ast.stmt], table: Table, package: str) -> None:
     table.names = _bound(body, {}, table, package)
 
 
 def _bound(
     body: list[ast.stmt],
-    names: dict[str, tuple[_Entry, ...]],
-    table: _Table,
+    names: dict[str, tuple[TableEntry, ...]],
+    table: Table,
     package: str,
-) -> dict[str, tuple[_Entry, ...]]:
+) -> dict[str, tuple[TableEntry, ...]]:
     """The names after `body` ran, read as `imports.py` reads a module: a later binding
     replaces an earlier one, and branches that bind a name differently add up. An `if` on
     the Python version is decided (`table.versions`)."""
@@ -80,14 +80,14 @@ def _bound(
     return names
 
 
-def _bindings(node: ast.stmt, table: _Table, package: str) -> list[tuple[str, _Entry]]:
+def _bindings(node: ast.stmt, table: Table, package: str) -> list[tuple[str, TableEntry]]:
     if isinstance(node, ast.ClassDef):
         return [(node.name, ("own", "class"))]
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         return [(node.name, ("own", "function"))]
     if isinstance(node, ast.Assign | ast.AnnAssign | ast.TypeAlias | ast.AugAssign):
         targets = node.targets if isinstance(node, ast.Assign) else [_alias_name(node)]
-        found: list[tuple[str, _Entry]] = []
+        found: list[tuple[str, TableEntry]] = []
         for target in targets:
             if not isinstance(target, ast.Name):
                 continue
@@ -99,7 +99,7 @@ def _bindings(node: ast.stmt, table: _Table, package: str) -> list[tuple[str, _E
             found.append((target.id, ("own", "variable")))
         return found
     if isinstance(node, ast.Import):
-        imported: list[tuple[str, _Entry]] = [
+        imported: list[tuple[str, TableEntry]] = [
             (alias.asname, ("module", alias.name.replace(".", "/")))
             if alias.asname is not None
             else (alias.name.partition(".")[0], ("module", alias.name.partition(".")[0]))
@@ -110,7 +110,7 @@ def _bindings(node: ast.stmt, table: _Table, package: str) -> list[tuple[str, _E
         base = _from_base(node, package)
         if base is None:
             return []
-        named: list[tuple[str, _Entry]] = []
+        named: list[tuple[str, TableEntry]] = []
         if table.source.is_package and base.startswith(package + "/"):
             # Loading a submodule the first time sets the package's attribute of its name, before
             # the statement binds its own names (`from .late import y` makes `late` the module).
@@ -141,13 +141,13 @@ def _listed(
 
 
 def _either(
-    before: dict[str, tuple[_Entry, ...]], branches: list[dict[str, tuple[_Entry, ...]]]
-) -> dict[str, tuple[_Entry, ...]]:
+    before: dict[str, tuple[TableEntry, ...]], branches: list[dict[str, tuple[TableEntry, ...]]]
+) -> dict[str, tuple[TableEntry, ...]]:
     """`imports._either` for a library's names: a name a branch did not touch keeps its
     binding from before on that branch; different bindings are a closed list."""
-    merged: dict[str, tuple[_Entry, ...]] = {}
+    merged: dict[str, tuple[TableEntry, ...]] = {}
     for name in dict.fromkeys(key for branch in branches for key in branch):
-        entries: list[_Entry] = []
+        entries: list[TableEntry] = []
         for branch in branches:
             for entry in branch.get(name, before.get(name, ())):
                 if entry not in entries:
@@ -171,7 +171,7 @@ def _from_base(node: ast.ImportFrom, package: str) -> str | None:
     return "/".join(part for part in (package, written) if part)
 
 
-def _statements(body: list[ast.stmt], versions: VersionTests | None) -> Iterator[ast.stmt]:
+def statements_of(body: list[ast.stmt], versions: VersionTests | None) -> Iterator[ast.stmt]:
     """The statements of a module or class body that run: an `if` on the Python version
     is decided (`versions`, the module's), any other `if` gives both branches; a `try`
     gives its every block."""
@@ -179,25 +179,25 @@ def _statements(body: list[ast.stmt], versions: VersionTests | None) -> Iterator
         if isinstance(node, ast.If):
             decided = None if versions is None else version_test(node.test, versions)
             if decided is None:
-                yield from _statements(node.body, versions)
-                yield from _statements(node.orelse, versions)
+                yield from statements_of(node.body, versions)
+                yield from statements_of(node.orelse, versions)
             else:
-                yield from _statements(node.body if decided else node.orelse, versions)
+                yield from statements_of(node.body if decided else node.orelse, versions)
         elif isinstance(node, ast.Try | ast.TryStar):
             for block in (node.body, *(h.body for h in node.handlers), node.orelse):
-                yield from _statements(block, versions)
-            yield from _statements(node.finalbody, versions)
+                yield from statements_of(block, versions)
+            yield from statements_of(node.finalbody, versions)
         else:
             yield node
 
 
-def _class_body(table: _Table, target: Target) -> list[ast.stmt] | None:
+def class_body(table: Table, target: Target) -> list[ast.stmt] | None:
     body: list[ast.stmt] = table.tree.body
     for part in (target.member or "").split("."):
         found = next(
             (
                 node
-                for node in _statements(body, table.versions)
+                for node in statements_of(body, table.versions)
                 if isinstance(node, ast.ClassDef) and node.name == part
             ),
             None,
@@ -208,14 +208,14 @@ def _class_body(table: _Table, target: Target) -> list[ast.stmt] | None:
     return body
 
 
-def _class_node(table: _Table, target: Target) -> ast.ClassDef | None:
+def class_node(table: Table, target: Target) -> ast.ClassDef | None:
     body: list[ast.stmt] = table.tree.body
     found: ast.ClassDef | None = None
     for part in (target.member or "").split("."):
         found = next(
             (
                 node
-                for node in _statements(body, table.versions)
+                for node in statements_of(body, table.versions)
                 if isinstance(node, ast.ClassDef) and node.name == part
             ),
             None,
