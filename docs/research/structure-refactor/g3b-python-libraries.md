@@ -705,3 +705,55 @@ overrides it, test_libraries.py 1854, SEXTANT-603.
 11. The draft's backticked citation of libraries.py line 1926 (the `_either` docstring naming
     `imports._either`, which stays) is dropped: after the split it would point past the end of
     `libraries.py` (`test_source_citations`).
+
+## As built (2026-12-14)
+
+- **Modules: 17** (the 4 kept files and the 13 the map names, with the names and jobs it
+  gives), 3959 code lines in all (the four files had 3707). Largest: `imports.py` 498; no
+  module is over 500 and no file of the group is in `test_file_size.py` (libraries.py HARD
+  1880 and the three TARGET entries left as their files fell under 500). Code lines per
+  module at the head (`scripts/code_lines.py`):
+  - libraries: `library_files` 280, `library_tables` 176, `library_core` 18,
+    `library_overloads` 331, `library_calls` 447, `library_attributes` 118,
+    `library_headers` 417, `libraries` 249;
+  - imports: `version_tests` 112, `import_roots` 78, `imports` 498;
+  - project: `module_header` 137, `project_types` 165, `project` 346 (342 before ruff
+    re-wrapped the two `read_header` calls in step 13);
+  - detect: `python_build_files` 197, `python_environments` 89, `python` 301.
+  One function is over 100 code lines, listed in `test_function_size.py` at its size:
+  `library_headers.py::LibraryHeaders._class_bodies` 102 (moved whole).
+- **Order as run:** 1-6 (8B), 7-12 (8C), 13-15 (8D), as the map orders them; one commit per
+  step. Every move step compared as the map's "compare:" list says; no class was taken apart
+  inside a job. The scope flags `inside` and `recording` are only on the one `Libraries`
+  object; the 9 save-set-restore sites are in the core (`shape_of`), `LibraryAttributes` (2),
+  `LibraryCalls` (3) and `LibraryHeaders` (3).
+- **Map corrections:**
+  - The compare lists name no test file: steps 1 and 12 also list the test functions whose
+    only change is an import line or a patch target (8B, 8C).
+  - Section comment lines of libraries.py left with nothing under them were dropped in the
+    step that emptied them, and the import blocks the moves left short were joined (8C).
+  - `compare_moves.py` does not check the one-line delegations of `Libraries`: their old
+    definition matches the collaborator's method by its last name, and the delegation is then
+    neither differing nor new (8C). mypy, the tests and `facts_diff.py` check them.
+  - The open-issues.md 599 citation: the map expected `owns` at 305, then 304 after steps 1
+    and 2; it moved to 303, then 302. The citation now reads `imports.py:302` (8D).
+  - The crossing names, recomputed by an AST scan at `6c911d0b` (imports and every
+    `<object>._name` reach from another module): the map's 1, 28 and 9, no other (8D).
+  - Docstrings (8D): the module docstrings of `version_tests.py`, `import_roots.py`,
+    `module_header.py`, `project_types.py`, `python_build_files.py` and
+    `python_environments.py` are the one-job sentences of the tables above. The libraries.py
+    module docstring and the `Libraries` class docstring state the core's job; the design
+    notes they held move verbatim to the module that now does each part (`library_files`,
+    `library_headers`, `library_overloads`, `library_calls`). `written_returns.py` and
+    `frames.py` name `library_calls.py` for the library call returns. A stale comment line
+    above `_PROMOTIONS` (moved verbatim in step 9) is dropped.
+- **Renames: 38 crossing names, 37 renamed in steps 13-15 (4 not bare), 1 deleted** (ruling
+  4C-names):
+  project 1 (`read_header`); libraries 28, of which 27 renamed (`TableEntry`, as `Entry` is
+  `boundary/diff.py`'s; `statements_of`, as `statements` is a module of the same package)
+  and `_TYPE_OF` deleted for `class_objects.TYPE_OF` (the same value); detect 9 (`table_of`,
+  as `table` is a local of `BuildFiles.identity` and `.entry_points`). Names only tests reach
+  keep their `_`: `Libraries._tables`, `Libraries._version_tests`,
+  `LibraryHeaders._class_declaration`, `LibraryHeaders._module_symbols`,
+  `LibraryHeaders._symbols`. A fresh AST scan at the last rename finds 0 private names of a
+  g3b module that another `src` module imports or reaches.
