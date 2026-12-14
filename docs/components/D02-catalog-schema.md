@@ -7082,7 +7082,7 @@ nothing — the `ApiBuilder` rows carry the lambda body as `handler` and read fu
 (no `name_arg`, no `requirement`, no `via`; anything else is refused naming the file).
 Django: `{ owner: django.http.request.HttpRequest, method: method, arity: 0, kind: method }`
 (`request.method`). It names no parameter and writes no `endpoint_metadata` row. The route
-engine reads it (`request_requirements.method_reads`) to doubt an any-method row: where the
+engine reads it (`request_reads.method_reads`) to doubt an any-method row: where the
 handler, or a wrapper the handler's path ran through, makes such a read in its body or in
 module code it hands the request to, the row is `partial`, method not read. The scanner
 writes an attribute read on a parameter whose class is not known as an ownerless call of

@@ -38,9 +38,9 @@ import pytest
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.parameter_annotations import _fallback
 from sextant.application.resolve.path_prefix import apply_path_prefixes
+from sextant.application.resolve.request_reads import method_reads
 from sextant.application.resolve.request_requirements import (
     _expression,
-    method_reads,
     record_request_requirements,
 )
 from sextant.domain.closed_sets import OriginTier
