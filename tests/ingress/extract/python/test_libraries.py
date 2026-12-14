@@ -719,7 +719,7 @@ def test_a_version_test_compares_the_full_version_or_reads_both_arms(
     arms are read (None), never a guessed one."""
     import ast
 
-    from sextant.ingress.extract.python.imports import VersionTests, version_test
+    from sextant.ingress.extract.python.version_tests import VersionTests, version_test
 
     written = ast.parse(test, mode="eval").body
     names = frozenset({"sys"})
@@ -1188,7 +1188,8 @@ def test_a_library_function_written_per_version_returns_the_live_arms_type(tmp_p
 
 
 def _library_index(here: str):
-    from sextant.ingress.extract.python.imports import ModuleIndex, version_tests
+    from sextant.ingress.extract.python.imports import ModuleIndex
+    from sextant.ingress.extract.python.version_tests import version_tests
 
     def index_for(tree):
         tests = version_tests(tree, (3, 12))

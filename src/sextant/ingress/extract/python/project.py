@@ -41,12 +41,12 @@ from sextant.ingress.extract.python.imports import (
     ModuleIndex,
     Target,
     bind_names,
-    every_statement,
     star_bases,
     star_exports,
     tested_star_bases,
 )
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
+from sextant.ingress.extract.python.version_tests import every_statement
 
 # The question a file asks the module index for another file's header (`ModuleIndex.asked`).
 HEADER = "header"

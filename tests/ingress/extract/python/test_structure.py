@@ -24,8 +24,8 @@ from sextant.domain.facts import (
 )
 from sextant.domain.ignorefile import IgnoreRules
 from sextant.domain.symbols import PY_SIGNATURE, bare_descriptor, disambiguator_of, names_a_type
-from sextant.ingress.extract.python.imports import every_statement
 from sextant.ingress.extract.python.scanner import PythonScanner
+from sextant.ingress.extract.python.version_tests import every_statement
 
 DIS = disambiguator_of(PY_SIGNATURE)
 

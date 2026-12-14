@@ -5,7 +5,7 @@ from collections.abc import Iterable, Iterator
 
 from sextant.domain.facts import CallArgument
 from sextant.ingress.extract.python.frames import UNKNOWN
-from sextant.ingress.extract.python.imports import every_statement
+from sextant.ingress.extract.python.version_tests import every_statement
 
 _NESTED_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
 COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)

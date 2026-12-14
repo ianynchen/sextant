@@ -112,10 +112,7 @@ from sextant.ingress.extract.python.imports import (
     ModuleIndex,
     Returned,
     Target,
-    VersionTests,
     bind_names,
-    version_test,
-    version_tests,
 )
 from sextant.ingress.extract.python.structure import file_facts
 from sextant.ingress.extract.python.typing_rules import (
@@ -130,6 +127,7 @@ from sextant.ingress.extract.python.typing_rules import (
     type_symbol,
     written_type,
 )
+from sextant.ingress.extract.python.version_tests import VersionTests, version_test, version_tests
 
 _PACKAGE_MANAGER = "pypi"
 _TYPED_MARKER = "py.typed"

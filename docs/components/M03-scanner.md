@@ -572,13 +572,13 @@ is downloaded. A `sys.version_info` test in a type file is read against the envi
 Python (`pyvenv.cfg` of `ScanRequest.environment`, else its `site-packages` path); a
 `sys.platform` test gives both branches. That holds for every read of a library file, its
 names, its signatures and the facts its type headers are read from alike (ruling R22,
-2026-11-08; `imports.version_test`, one rule): only the arm that Python runs is read, so
+2026-11-08; `version_tests.version_test`, one rule): only the arm that Python runs is read, so
 typeshed's `enum.pyi`, which defines `IntEnum` once per version range, gives the header of
 the running arm, `IntEnum(int, ReprEnum)` on 3.12, not the last arm written. The test is
 decided by what its name is bound to, not by its spelling: `sys.version_info` where the
 module's imports bind the name to the module `sys` under any name (`import sys as _sys`),
 or `version_info` where they bind it to `sys.version_info` (`from sys import version_info`);
-a name an import also binds to something else is not decided (`imports.version_tests`).
+a name an import also binds to something else is not decided (`version_tests.version_tests`).
 The comparison is CPython's, against the whole `sys.version_info` where the environment
 states it (`pyvenv.cfg`'s `version_info = 3.12.4`; the running Python's where there is no
 environment): on 3.12.4 `> (3, 12)` holds and `<= (3, 12)` does not, and `>= (3, 12, 1)`

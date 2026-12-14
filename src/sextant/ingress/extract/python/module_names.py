@@ -2,7 +2,8 @@
 
 import ast
 
-from sextant.ingress.extract.python.imports import ModuleIndex, every_statement, live_arm
+from sextant.ingress.extract.python.imports import ModuleIndex
+from sextant.ingress.extract.python.version_tests import every_statement, live_arm
 
 
 def rebound_names(tree: ast.Module, index: ModuleIndex, here: str) -> set[str]:

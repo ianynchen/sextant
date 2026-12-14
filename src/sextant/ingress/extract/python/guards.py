@@ -5,9 +5,10 @@ from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallGuard, GuardWhen
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope
-from sextant.ingress.extract.python.imports import is_typing, live_arm
+from sextant.ingress.extract.python.imports import is_typing
 from sextant.ingress.extract.python.names import is_dotted
 from sextant.ingress.extract.python.reachability import always_raises, falls_through
+from sextant.ingress.extract.python.version_tests import live_arm
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

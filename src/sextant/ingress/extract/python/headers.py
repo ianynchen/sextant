@@ -13,12 +13,11 @@ from sextant.ingress.extract.python.imports import (
     ModuleIndex,
     Target,
     bind_names,
-    every_statement,
-    live_arm,
 )
 from sextant.ingress.extract.python.module_names import names
 from sextant.ingress.extract.python.project import HeaderTypes
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref, type_symbol
+from sextant.ingress.extract.python.version_tests import every_statement, live_arm
 
 
 def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bool) -> HeaderTypes:
@@ -56,7 +55,7 @@ def single_classes(
     beside one of its name inside a function, is not here: which statement the facts keep
     is the whole file's question. Beside them, the name of every class statement: a name
     none holds is no class of the file's facts. An arm of a version test the read does not
-    run (`imports.live_arm`) holds no class statement."""
+    run (`version_tests.live_arm`) holds no class statement."""
     counts: dict[str, int] = {}
     for every in every_statement(tree.body, index, here):
         if isinstance(every, ast.ClassDef):
