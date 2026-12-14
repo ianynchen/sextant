@@ -16,8 +16,10 @@ _STRENGTH = (RESOLVED, PARTIAL, UNRESOLVED)
 
 
 def weaker(one: str, other: str) -> str:
-    """The weaker of two of a field's resolution words (`mount_places.weaker`'s rule, but a word
-    outside the three ranks as partial here, where `mount_places.weaker` raises)."""
+    """The weaker of two of a field's resolution words. Not `mount_places.weaker`, which ranks
+    four words (`narrowed` between resolved and partial) and raises on any other: here only the
+    three rank, and any other word ranks as partial, so on that tie the first wins
+    (`weaker("narrowed", "partial")` is `narrowed` here, `partial` there)."""
     return max(one, other, key=lambda word: _STRENGTH.index(word) if word in _STRENGTH else 1)
 
 

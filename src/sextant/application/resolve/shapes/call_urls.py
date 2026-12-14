@@ -115,7 +115,7 @@ def url_of(argument: dict[str, Any] | None) -> tuple[str | None, str | None, str
             # called, which is why the walk leaves a leading hole anonymous and this renames
             # it. Matched through `holes` rather than against `{}` so the two stay one rule
             # if that ever changes.
-            path = _UNREADABLE_HOST + path[len(leading[0]) :]
+            path = UNREADABLE_HOST + path[len(leading[0]) :]
             authority_unread = True
         # **`resolved` means NOTHING about the destination went unread** (ruled by the user
         # 2026-10-19), and a hole-bearing template can satisfy that. `partial` keeps exactly
@@ -130,7 +130,7 @@ def url_of(argument: dict[str, Any] | None) -> tuple[str | None, str | None, str
         # wrote the variable inside the string or concatenated it, which is not a fact about
         # the destination. Measured: 3 rows on real code and 4 on the fixtures move to
         # `resolved`; nothing moves the other way, and every `<host>` row stays `partial`.
-        unread_piece = _HOLE in (path or "")
+        unread_piece = HOLE in (path or "")
         # And a template the walk read INEXACTLY (rule 9, OI-498) is no surer than `partial`,
         # as a whole text read so is above.
         unsure = authority_unread or unread_piece or bool(argument.get("inexact"))
@@ -141,13 +141,15 @@ def url_of(argument: dict[str, Any] | None) -> tuple[str | None, str | None, str
 # The walk's own spelling for a hole nothing filled (`terms.HOLE`), which is what the
 # recipe's `\u0001` prints as. Compared here rather than imported so that the two layers
 # stay separable; `test_a_hole_is_spelled_the_way_the_walk_spells_it` is the gate
-# that keeps the two spellings one.
-_HOLE = "{}"
+# that keeps the two spellings one. Exported, so no other module keeps a spelling of its own:
+# `inbound_routes.is_unrooted` asks whether a path starts with one, and `fluent.addresses`
+# puts one in place of `<host>` once the call's own `host`/`port` captures read the host.
+HOLE = "{}"
 # D00 §5's kind for an address the code ASSEMBLES, read here by `authority_of` for the same
 # reason the engines read it: the operands are the concat site's own arguments.
 _CONCAT = "concat"
 # The walk's own word for an answer that names WHO is called rather than WHERE (`values`'
-# `_AUTHORITY`). Spelled here for the reason `_HOLE` is: the two layers stay separable, and
+# `_AUTHORITY`). Spelled here for the reason `HOLE` is: the two layers stay separable, and
 # `test_a_hole_is_spelled_the_way_the_walk_spells_it`'s sibling pins the pair.
 _AUTHORITY = "authority"
 # **What an unread HOST is published as.** Ruled by the user on 2026-10-18, against a bare
@@ -159,15 +161,10 @@ _AUTHORITY = "authority"
 # FRAMEWORK substitutes per request — and `derive_endpoints` reads variable names out of
 # `{…}`. A `{host}` would be indistinguishable from a path variable called `host`, to a
 # reader and to this repository's own passes. No framework here spells a path variable with
-# `<>`.
-_UNREADABLE_HOST = "<host>"
-# The same marker, for the engines: once the peer is known by its own evidence the path no
-# longer has an unread half, so the marker comes off (`with_authority`). Exported
-# rather than re-spelled, so the two places cannot drift.
-UNREADABLE_HOST = _UNREADABLE_HOST
-# The walk's hole, exported for the same reason: `inbound_routes` asks whether a path starts
-# with one, and must not keep a spelling of its own.
-HOLE = _HOLE
+# `<>`. Exported rather than re-spelled, so the engines' copy cannot drift: once the peer is
+# known by its own evidence the path no longer has an unread half, so the marker comes off
+# (`with_authority`).
+UNREADABLE_HOST = "<host>"
 
 # **The kind a query parameter a CALL SENDS is recorded under** (`OI-151`).
 #
@@ -347,14 +344,14 @@ def with_authority(
     is the same evidence.
     """
     peer, path, resolution = address
-    if peer is not None or path is None or not path.startswith(_UNREADABLE_HOST):
+    if peer is not None or path is None or not path.startswith(UNREADABLE_HOST):
         return address
     named = authority_of(argument, caller, workspace, index, identities)
     if named is None:
         return address
     # The host is no longer the unread half — the peer column carries WHO — so the marker
     # comes off and the path reads as the path it is.
-    read = path.removeprefix(_UNREADABLE_HOST) or "/"
+    read = path.removeprefix(UNREADABLE_HOST) or "/"
     # **And the row says `resolved`**, because the reason it said `partial` has gone: the
     # authority was the unread half, and it has just been read from its own evidence. The
     # same rule `url_of` applies to a template it reads whole (2026-10-19) — `partial` only
@@ -363,7 +360,7 @@ def with_authority(
     # A remaining anonymous hole still answers `partial`: `{}/services/{}` names its peer
     # and still does not state what it asks for. So does a template the walk read INEXACTLY
     # (rule 9): the peer is read, the text it came with was not read in full.
-    return named, read, (resolution if _HOLE in read or inexact else str(Resolution.RESOLVED))
+    return named, read, (resolution if HOLE in read or inexact else str(Resolution.RESOLVED))
 
 
 # A hole the walk left in a template: anonymous (`{}`) or NAMED after the parameter that

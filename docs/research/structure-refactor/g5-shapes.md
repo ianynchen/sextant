@@ -524,11 +524,13 @@ and 15 as a cheap check that no row moved.
 - **`ModelNames` as built:** the collaborators take their own inputs, never the core (no
   cycle, also at TYPE_CHECKING): `ClassFacts(workspace)`, `ModelConfig(naming, index,
   facts)`, `OutputNames(naming, index, facts, config)`; the core builds the three. The reader
-  words go with their readers: `_CONFIG_READER`, `_NONE`, `_UNKNOWN`, `_NOT_READ`, `_Config`
+  words go with their readers: `_CONFIG_READER`, `_NONE` (now `NONE`), `_UNKNOWN`,
+  `_NOT_READ` (now `NOT_READ`), `_Config`
   to `model_config.py`; `_OUTPUT_FIELD_READER`, `_OUTPUT_OPEN_READER`, `_CALL_OF_VALUE` to
-  `model_output.py`. `model_naming.weaker` stays a copy of `mount_places.weaker`'s rule: the
-  import would make no cycle, but the bodies differ (here a word outside the three ranks as
-  partial; there it raises).
+  `model_output.py`. `model_naming.weaker` stays its own function: the import would make no
+  cycle, but the rules differ (`mount_places.weaker` ranks four words, `narrowed` among them,
+  and raises on any other; here only three rank and any other ranks as partial, so
+  `weaker("narrowed", "partial")` is `narrowed` here and `partial` there).
 - **`MountReader` as built:** the same rule. `MountPrefixes(workspace, index, rules,
   refuses_unrooted)`, `RouterHolds(workspace, index, rules, dispatch, owners)`,
   `Nesting(rules, programs)`, `ListTree(index, rules, declared, mounts, prefix_reads,
@@ -537,8 +539,9 @@ and 15 as a cheap check that no row moved.
   `_placed` is a module function of `mounts.py`, not a core method (it reads no `self`).
   `_UNREAD_END` is in `mount_prefixes.py`, its only reader, not in `mount_places.py`.
 - **Map corrections:**
-  - `chain_context.py` came in step 13, not 12: `_ChainContext` has a field typed
-    `_JoinFilter`, which is in `chain_entries.py`; in step 12 it would make an import cycle.
+  - `chain_context.py` came in step 13, not 12: `_ChainContext` (now `ChainContext`) has a
+    field typed `_JoinFilter` (now `JoinFilter`), which is in `chain_entries.py`; in step 12
+    it would make an import cycle.
   - `_method_symbols` (now `method_symbols_of`) stays in `chains.py`, not `chain_context.py`:
     its one walk reader `chain_ends` is there, and `dispatch_registrations.py` imports it on
     one line with `chain_ends` (the move would have raised that file's entry).
@@ -547,13 +550,15 @@ and 15 as a cheap check that no row moved.
     functions). It is in the scope of the coupling follow-up (SEXTANT-603).
   - More code, docs and catalog comments named moved and renamed names than the Risks lists
     say; each commit body lists them.
-- **Renames (step 16): 145 names, 14 not bare** (ruling 4C-names: the bare name is a local,
-  parameter or definition in the defining or an importing module): model_fields 15 (4:
+- **Renames: 145 crossing names, 143 renamed in step 16 (12 of them not bare) and 2 in fix
+  round 1** (ruling 4C-names: the bare name is a local, parameter or definition in the
+  defining or an importing module): model_fields 15 (4:
   `argument_of`, `written_closure_of` (`closure_of` is `shape_fields`' other walk),
   `first_of`, `literal_of`); expansion 10 (1: `wire_descriptor_of`, as
-  `written_types.descriptor_of` exists); arguments 17 (2: `_HOLE` and `_UNREADABLE_HOST`
-  keep their `_`, their importers take the public `HOLE` and `UNREADABLE_HOST` that
-  `call_urls.py` already exports for the same objects); client_base 12 (1: `matches_call`);
+  `written_types.descriptor_of` exists); arguments 17 (`_HOLE` and `_UNREADABLE_HOST` had
+  public aliases `HOLE` and `UNREADABLE_HOST` in `call_urls.py`: their importers took them,
+  then the fix round renamed the two constants to those names and deleted the aliases, so
+  each has one spelling); client_base 12 (1: `matches_call`);
   mounts 10 (1: `router_of`); chains 81 (5: `fold_captures`, `spells_bean_via`,
   `hand_offs_of`, `chain_key_of`, `method_symbols_of`). Names only tests reach keep their
-  `_`: `call_urls._HOLE`, `client_base._Ladder`, `chains._rootless_walk`, `chains._walk_back`.
+  `_`: `client_base._Ladder`, `chains._rootless_walk`, `chains._walk_back`.

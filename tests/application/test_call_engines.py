@@ -1441,11 +1441,11 @@ def test_a_hole_is_spelled_the_way_the_walk_spells_it():
     """Two modules name the same character pair — the walk writes a hole and this reader
     recognises one — and a drift between them would silently stop every partly-known
     address publishing. Compared rather than imported so the two layers stay separable
-    (`call_urls.py`'s own note at `_HOLE`)."""
+    (`call_urls.py`'s own note at `HOLE`)."""
     from sextant.application.resolve.shapes import call_urls
     from sextant.application.resolve.values import terms
 
-    assert call_urls._HOLE == terms.HOLE
+    assert call_urls.HOLE == terms.HOLE
 
 
 def test_url_of_answer_reads_the_walk_s_two_url_kinds_and_refuses_the_rest():
