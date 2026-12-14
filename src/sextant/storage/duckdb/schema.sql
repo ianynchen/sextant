@@ -1093,7 +1093,7 @@ CREATE TABLE IF NOT EXISTS hops (
 -- Spec 2026-11-05 §3 (from the actor design's `message_handlers`, 2026-11-04 §3b): every
 -- in-process dispatch registration a module makes — which key (a class, or a constant) reaches
 -- which handler, in each group in the order it is tried, and under which match rule. The rule
--- is `resolve/dispatch_registrations.reachable_handlers`, applied by the passes that read
+-- is `resolve/dispatch_cases.reachable_handlers`, applied by the passes that read
 -- this table: `first`, the first matching registration in its group, a predicated one never
 -- shadowing a later one; `all` and `one`, every matching registration. One row per
 -- registration. A derived TABLE because the reading is Python (the chain walk); replaced

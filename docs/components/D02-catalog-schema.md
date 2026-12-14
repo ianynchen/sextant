@@ -2241,7 +2241,7 @@ names only the key's first step (`init(Entity.of(KEY, …))`, whose `channel_via
 The engine still writes the row with the registering method as `handler`; after the
 registration pass, `resolve/dispatch_hops.record_key_handlers` re-runs that one walk per
 registering site and replaces each inbound row of the catalog with one row per handler a
-value of the class, or of any subtype of it, reaches (`dispatch_registrations.served_cases`:
+value of the class, or of any subtype of it, reaches (`dispatch_cases.served_cases`:
 the hop's match rule asked per candidate class, so a row and a hop always agree), the rows
 differing only in `handler`, as a route with two handlers is two rows (§5's insert, through
 `derive_call_endpoints.sql`). A class reaching no handler, or not read, leaves one row with
@@ -7460,7 +7460,7 @@ matches:
   does not name, by the call's descriptor's return type; a `parameter` by the method's
   declared parameter type; an instance `field` by the field's declared type. The value is
   that type or a subtype, so every registration of the type or a supertype is certainly
-  reached, and those hops are true under every `match` (`dispatch_registrations.certain_cases`,
+  reached, and those hops are true under every `match` (`dispatch_cases.certain_cases`,
   ruling 14 as corrected 2026-11-05). What the type cannot say is said by the not-read row. A
   registration MAY TAKE some subtype of the value where it names a strict subtype, or a type
   unrelated to the declared one unless both are known classes (a type the module itself

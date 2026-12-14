@@ -2,7 +2,7 @@
 the actor design of 2026-11-04 §3c, §3d items 3, 4 and 7).
 
 A send names no method of the receiver: it hands a value to a framework or a channel, and
-the registrations pick the handler by the value's class (`dispatch_registrations.reached_by`,
+the registrations pick the handler by the value's class (`dispatch_cases.reached_by`,
 each registration under its catalog's match rule). `call_edges` therefore stops at the
 library's send method, and the trace with it. This pass reads each declared send's value and
 writes, into `hops`, one row per handler that value reaches, keyed at the send's own call
@@ -36,7 +36,7 @@ A declared type `T` says the value is a `T` or a subtype of one, never which. So
 registration of `T` or a supertype of it is certainly reached under `match: all` and `one`,
 and the hop is true; a registration of a subtype only is missed, never invented. Under
 `first` it holds only in a group where no case names a strict subtype of `T`
-(`dispatch_registrations.certain_cases`): elsewhere the value may be the subtype a case before
+(`dispatch_cases.certain_cases`): elsewhere the value may be the subtype a case before
 takes, so that group gives the send's one not-read row instead of a guessed hop.
 
 A value no registration takes (a reply its asker reads off a future, a command told to a
@@ -66,7 +66,7 @@ thing it runs.
 
 A key (a producer call taking both, `create(Command.class, "stock")`) is an address and a
 class. Its inbound row's handlers are every registration a value of that class, any subtype
-of it, reaches (`dispatch_registrations.served_cases`, the hop rule asked once per candidate
+of it, reaches (`dispatch_cases.served_cases`, the hop rule asked once per candidate
 class), one row per handler as a route with two handlers is two rows. The class is read where
 the address is, in the same walk: the row's `channel_via` entry for the producer names its
 `class_arg`, and the walk answers the key's name carrying the class that same call names on
@@ -91,13 +91,9 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.dispatch_cases import certain_cases, reached_by, served_cases
 from sextant.application.resolve.dispatch_object_keys import ObjectKeys
-from sextant.application.resolve.dispatch_registrations import (
-    certain_cases,
-    dispatch_mechanism,
-    reached_by,
-    served_cases,
-)
+from sextant.application.resolve.dispatch_registrations import dispatch_mechanism
 from sextant.application.resolve.shapes.arguments import arg_at, channel_of_answer
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
 from sextant.application.resolve.values import cached_value_index, resolve_site
@@ -384,7 +380,7 @@ class _Reading:
 
     def key_handlers(self, key_class: str | None, mechanism: str) -> list[str | None]:
         """The handlers a value of `key_class`, any subtype of it, reaches
-        (`dispatch_registrations.served_cases`); a registration whose handler was not read
+        (`dispatch_cases.served_cases`); a registration whose handler was not read
         gives None, as for a hop. Nothing for a class not read."""
         if (key_class, mechanism) not in self._key_handlers:
             self._rooted(key_class)

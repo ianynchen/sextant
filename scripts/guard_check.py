@@ -7549,7 +7549,7 @@ GUARDS: dict[str, Guard] = {
         "`onMessage(Reserve)` gives a `Reserve` send a hop to a handler that never runs",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='            if match == _FIRST and not registration["predicated"]:\n                break\n',
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n"
                 "                break\n",
@@ -7563,7 +7563,7 @@ GUARDS: dict[str, Guard] = {
         "implements Stocked extends Command` send would reach no case and stop",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find="            pending.extend(supertypes.get(current, ()))\n",
                 replace="            pending.extend(())  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7576,7 +7576,7 @@ GUARDS: dict[str, Guard] = {
         "`onMessage(Release)` hides the handler that runs for every non-urgent release",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='            if match == _FIRST and not registration["predicated"]:\n                break\n',
                 replace="            if match == _FIRST:  # guard disabled by scripts/guard_check.py\n"
                 "                break\n",
@@ -7590,7 +7590,7 @@ GUARDS: dict[str, Guard] = {
         "handler is lost from every hop",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='    return bool(registration["predicated"])\n',
                 replace="    return False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7603,7 +7603,7 @@ GUARDS: dict[str, Guard] = {
         "never reach the class case that takes it",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='        return key_value is not None and registration["key_value"] == key_value\n',
                 replace="        return True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8159,7 +8159,7 @@ GUARDS: dict[str, Guard] = {
         "key reaches no case, and every key row loses its handlers",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find="    classes = {key_class} | {\n"
                 "        candidate for candidate in supertypes if key_class in _ancestry(candidate, supertypes)\n"
                 "    }\n",
@@ -8174,7 +8174,7 @@ GUARDS: dict[str, Guard] = {
         "sender reaches",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find="        if constant_class in classes:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8274,7 +8274,7 @@ GUARDS: dict[str, Guard] = {
         "`Reserve` listener after it, and a send's hop names one of several handlers that run",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='            if match == _FIRST and not registration["predicated"]:\n',
                 replace='            if not registration["predicated"]:  # guard disabled\n',
             ),
@@ -8301,7 +8301,7 @@ GUARDS: dict[str, Guard] = {
         "listener but the first in a group is lost",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find="        for registration in reachable_handlers(matching, key_type, key_value, "
                 "supertypes, match)\n",
                 replace="        for registration in reachable_handlers(matching, key_type, key_value, "
@@ -8840,7 +8840,7 @@ GUARDS: dict[str, Guard] = {
         why="final review I-1 ruling: the value may be the subtype the earlier case takes; asked as if exactly the declared type, a `tell(cmd)` hops to `onCommand` while the `Reserve` it carries runs `onReserve`",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))\n',
                 replace='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"])) and not below(str(row["key_type"]))  # guard disabled\n',
             ),
@@ -8851,7 +8851,7 @@ GUARDS: dict[str, Guard] = {
         why="re-review: `[Loggable, Command]` and a `Command` that also implements `Loggable` runs `onLoggable`; a hop to `onCommand` would be false",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))\n',
                 replace='            return below(str(row["key_type"]))  # guard disabled\n',
             ),
@@ -8862,7 +8862,7 @@ GUARDS: dict[str, Guard] = {
         why="re-review: `publish(DomainEvent e)` with only `Parcel` listeners wrote a stop naming `DomainEvent` with no handler, saying nobody handles it while the `Parcel` listener runs",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))\n',
                 replace='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"])) and not below(str(row["key_type"]))  # guard disabled\n',
             ),
@@ -8873,7 +8873,7 @@ GUARDS: dict[str, Guard] = {
         why="re-review of 42cfc95f: `publishEvent(DomainEvent e)` with `@EventListener on(Auditable e)` and an event implementing both wrote a stop saying nobody handles it while the `Auditable` listener runs",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))\n',
                 replace='            return below(str(row["key_type"]))  # guard disabled\n',
             ),
@@ -8898,7 +8898,7 @@ GUARDS: dict[str, Guard] = {
         "class and no handler would say nobody does",
         edits=(
             Edit(
-                path=_DISPATCH_REGISTRATIONS,
+                path="sextant/application/resolve/dispatch_cases.py",
                 find="        if keyless(row):\n            return True\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
                 "            return True\n",

@@ -16,12 +16,8 @@ import pytest
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.dispatch_registrations import (
-    reachable_handlers,
-    reached_by,
-    record_dispatch_registrations,
-    served_cases,
-)
+from sextant.application.resolve.dispatch_cases import reachable_handlers, reached_by, served_cases
+from sextant.application.resolve.dispatch_registrations import record_dispatch_registrations
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact, CallTarget, Document, SymbolFact

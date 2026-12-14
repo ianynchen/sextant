@@ -279,7 +279,7 @@ is tried, under the declaring catalog's match rule. One row per registration.
   §2m: `pekko-actors`, `spring-events`, `cdi-events`, `cdi-async-events`, `jdk-blocking-queue`,
   `kotlinx-coroutines`): a send's value, and an inbound key's class, is asked only of its own
   catalog's mechanism's rows, so one framework's value never reaches another's handler.
-- The match rule over these rows is `resolve/dispatch_registrations.reachable_handlers`:
+- The match rule over these rows is `resolve/dispatch_cases.reachable_handlers`:
   `first`, per group, the first unpredicated registration the value matches (its class or a
   supertype of it, transitively; a value registration by identity), and every predicated one
   before it that matches; `all` and `one`, every registration it matches. Each row is asked
