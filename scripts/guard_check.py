@@ -8640,7 +8640,9 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path=_BEANS,
                 find="            verdict = self._lattice.assignable(erased, erased_type)\n",
-                replace="            verdict = ASSIGNABLE if erased == erased_type else "
+                replace="            from sextant.application.resolve.type_lattice import "
+                "NOT_ASSIGNABLE\n"
+                "            verdict = ASSIGNABLE if erased == erased_type else "
                 "NOT_ASSIGNABLE  # guard disabled\n",
             ),
         ),
@@ -8651,7 +8653,7 @@ GUARDS: dict[str, Guard] = {
         "`ThreadPoolExecutor` bean is a true answer the JDK's unread hierarchy would turn to none",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/type_lattice.py",
                 find="        return UNREAD\n",
                 replace="        return NOT_ASSIGNABLE  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8663,7 +8665,7 @@ GUARDS: dict[str, Guard] = {
         "(ObjectMapper, Clock) is a maybe, and the only RestTemplate bean is no longer chosen",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/type_lattice.py",
                 find="        if self._resolved and declared in self._read:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8675,7 +8677,7 @@ GUARDS: dict[str, Guard] = {
         "dependency may extend its types, so a bean of an unread type may be one of them",
         edits=(
             Edit(
-                path=_BEANS,
+                path="sextant/application/resolve/type_lattice.py",
                 find='workspace.query("own_types")',
                 replace='workspace.query("declared_symbols")',
             ),

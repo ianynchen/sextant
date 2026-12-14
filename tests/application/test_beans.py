@@ -148,7 +148,7 @@ def _catalog(model: dict, catalog_id: str = "invented") -> Catalog:
 
 def _library_headers() -> list[TypeHeaderFact]:
     """The class-file headers a resolved classpath gives for the library types these tests
-    use, so their place in the hierarchy is known (`beans.TypeLattice`)."""
+    use, so their place in the hierarchy is known (`type_lattice.TypeLattice`)."""
     channel = "org/springframework/messaging/MessageChannel#"
     supertypes = {
         channel: (),

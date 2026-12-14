@@ -34,7 +34,6 @@ TARGET: dict[str, tuple[int, str]] = {
     "src/sextant/application/resolve/dispatch_registrations.py": (543, _NOT_YET),
     "src/sextant/application/resolve/path_prefix.py": (538, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
-    "src/sextant/application/resolve/beans.py": (505, _NOT_YET),
 }
 
 

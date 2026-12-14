@@ -521,8 +521,8 @@ marked fail the injection and read `ambiguous`), else its name — the container
 order, cited on the model (CP-27 row 15; `@Priority` is not read, a boundary stated there). For
 such a reference every rung weighs only the candidates of its type, as the container does: a
 bean whose type is the parameter's or a subtype of it (the module's type facts and its
-dependencies' class headers, `beans.TypeLattice`). A bean whose hierarchy was not read to the end
-may be a candidate, unless no unread type can reach the parameter's type: that type is the
+dependencies' class headers, `type_lattice.TypeLattice`). A bean whose hierarchy was not read to the
+end may be a candidate, unless no unread type can reach the parameter's type: that type is the
 module's own or a reactor sibling's (no dependency extends it), or it was read and the build tool
 resolved the classpath (a type with no header is then the platform's, which extends nothing in a
 jar or the module). A bean that may be a candidate: the `@Qualifier` rung keeps it (a qualifier

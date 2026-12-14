@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.beans import UNREAD, BeanRef, Unresolved, injected_bean
+from sextant.application.resolve.beans import BeanRef, Unresolved, injected_bean
 from sextant.application.resolve.shapes.arguments import (
     address_read,
     channels_of,
@@ -61,6 +61,7 @@ from sextant.application.resolve.shapes.chain_words import (
     UNPROVEN,
     WIDTH,
 )
+from sextant.application.resolve.type_lattice import UNREAD
 from sextant.application.resolve.values import (
     EXTERNAL,
     NON_ENUMERABLE,
