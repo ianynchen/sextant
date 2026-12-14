@@ -19,12 +19,12 @@ from sextant.application.resolve.configured_prefix import (
     _in_range,
     _version_admits,
 )
-from sextant.application.resolve.path_prefix import (
+from sextant.application.resolve.path_prefix import apply_path_prefixes
+from sextant.application.resolve.prefix_installers import (
     _ant_matches,
     _for_handler,
     _Installed,
     _matches_a_package,
-    apply_path_prefixes,
 )
 from sextant.application.resolve.value_index import ValueIndex
 from sextant.domain.closed_sets import OriginTier

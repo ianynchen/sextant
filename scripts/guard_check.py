@@ -3132,7 +3132,7 @@ GUARDS: dict[str, Guard] = {
         "literal as a resolved prefix would put endpoints under a prefix that may never apply",
         edits=(
             Edit(
-                path="sextant/application/resolve/path_prefix.py",
+                path="sextant/application/resolve/prefix_installers.py",
                 find="    if answer.narrowed:\n        return None\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        return None\n",
             ),
@@ -4269,7 +4269,7 @@ GUARDS: dict[str, Guard] = {
         "what a per-site pairing cannot see",
         edits=(
             Edit(
-                path=_PATH_PREFIX,
+                path="sextant/application/resolve/prefix_installers.py",
                 find="    for answers in resolve_positions(\n"
                 "        workspace, {_PREFIX: (entry_site, 0), _PATTERN: (matcher_site, 0)}, index\n"
                 "    ):\n"
@@ -4302,7 +4302,7 @@ GUARDS: dict[str, Guard] = {
         "case only a near-miss can state",
         edits=(
             Edit(
-                path=_PATH_PREFIX,
+                path="sextant/application/resolve/prefix_installers.py",
                 find="    return re.fullmatch(expression, segment) is not None",
                 replace="    return re.match(expression, segment) is not None  # guard disabled",
             ),
@@ -4320,7 +4320,7 @@ GUARDS: dict[str, Guard] = {
         "difference",
         edits=(
             Edit(
-                path=_PATH_PREFIX,
+                path="sextant/application/resolve/prefix_installers.py",
                 find='    arguments = site["arguments"] or []\n'
                 "    if len(arguments) < 2 or not isinstance(arguments[1], dict):\n"
                 "        return None\n"
@@ -4341,7 +4341,7 @@ GUARDS: dict[str, Guard] = {
         "the join is a one-line edit and every row the shipped fixture expects still derives",
         edits=(
             Edit(
-                path=_PATH_PREFIX,
+                path="sextant/application/resolve/prefix_installers.py",
                 find="        if not (_receiver_origins(index, site) & carries):\n"
                 "            continue",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
@@ -4362,7 +4362,7 @@ GUARDS: dict[str, Guard] = {
         "config class, entity and helper in a prefixed package is a candidate",
         edits=(
             Edit(
-                path=_PATH_PREFIX,
+                path="sextant/application/resolve/prefix_installers.py",
                 find="        if one.annotation in carries and _ant_matches(one.pattern, package)",
                 replace="        if _ant_matches(one.pattern, package)  # guard disabled",
             ),
@@ -4378,7 +4378,7 @@ GUARDS: dict[str, Guard] = {
         "even path-shaped, which every downstream reader then carries",
         edits=(
             Edit(
-                path=_PATH_PREFIX,
+                path="sextant/application/resolve/prefix_installers.py",
                 find="        if prefix and pattern and is_path_shaped(prefix):",
                 replace="        if prefix and pattern:  # guard disabled",
             ),
@@ -4394,7 +4394,7 @@ GUARDS: dict[str, Guard] = {
         "That is the collapse this whole item exists to fix, reappearing one subclass away",
         edits=(
             Edit(
-                path=_PATH_PREFIX,
+                path="sextant/application/resolve/prefix_installers.py",
                 find='    found = [site for site in named if str(site["owner"]) in owners]\n'
                 "    if len(found) == len(named):\n"
                 "        return found",
