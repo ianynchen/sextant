@@ -1182,7 +1182,7 @@ def test_a_handler_pass_through_question_names_the_handler_and_the_unread_code()
 
 def test_a_web_stack_question_names_each_stack_and_the_keys_it_would_apply():
     """Ruling 3's arm, for the reason every arm here has a test. Candidate shape (`stack`,
-    `keys`) matches what `path_prefix._ask_web_stack` writes; both identity halves are NULL
+    `keys`) matches what `prefix_questions._ask_web_stack` writes; both identity halves are NULL
     because the question is the module's, not one row's."""
     report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
@@ -1211,7 +1211,7 @@ def test_a_web_stack_question_names_each_stack_and_the_keys_it_would_apply():
 
 def test_a_prefix_not_measured_question_names_the_key_and_both_versions():
     """Ruling 3's version-bound arm. Candidate shape (`key`, `framework`,
-    `module_versions`, `declared_for`) matches `path_prefix._ask_prefix_not_measured`."""
+    `module_versions`, `declared_for`) matches `prefix_questions._ask_prefix_not_measured`."""
     report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
