@@ -19,13 +19,13 @@ HARD: dict[str, int] = {
     "src/sextant/ingress/extract/python/libraries.py": 1882,
     "src/sextant/storage/duckdb/workspace.py": 1715,
     "src/sextant/api.py": 1294,
-    "src/sextant/application/resolve/bean_conditions.py": 869,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
     "src/sextant/ingress/detect/maven.py": 836,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
 }
 
 TARGET: dict[str, tuple[int, str]] = {
+    "src/sextant/application/resolve/bean_conditions.py": (752, _NOT_YET),
     "src/sextant/ingress/extract/python/imports.py": (678, _NOT_YET),
     "src/sextant/ingress/extract/python/project.py": (578, _NOT_YET),
     "src/sextant/ingress/detect/python.py": (571, _NOT_YET),

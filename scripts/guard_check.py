@@ -3403,7 +3403,7 @@ GUARDS: dict[str, Guard] = {
         "unconditional one, and its endpoints read as served everywhere",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/route_facts.py",
                 find="        for row in composed_mapping_rows(rows, composing, {seed}):\n",
                 replace="        for row in ():  # guard disabled by scripts/guard_check.py\n",
             ),
