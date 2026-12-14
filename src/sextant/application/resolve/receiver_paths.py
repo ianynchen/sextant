@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.handed_on_values import _function
-from sextant.application.resolve.receiver_ends import _NONE_ON_A_BRANCH, _Found, _Walked
+from sextant.application.resolve.handed_on_values import function_of
+from sextant.application.resolve.receiver_ends import NONE_ON_A_BRANCH, Found, Walked
 from sextant.application.resolve.value_index import ABSENT, ValueIndex
 from sextant.application.resolve.values import (
     ESCAPES,
@@ -27,7 +27,7 @@ from sextant.domain.symbols import (
     read_class_object,
 )
 
-_VIRTUAL = "virtual"
+VIRTUAL = "virtual"
 _CALL = "__call__"
 # The calls the scanner writes for syntax (`xs[i]`, `for x in xs`), which Python looks up on
 # the value's type: on a class object that is the metaclass, or `__class_getitem__` for a
@@ -46,7 +46,7 @@ _Union = tuple[tuple[tuple[str, bool], ...], bool]
 
 
 @dataclass(frozen=True)
-class _Context:
+class Context:
     """What every round reads and no round changes: the functions handed on as values, and
     each parameter's written union."""
 
@@ -59,7 +59,7 @@ class _Context:
     never_return: frozenset[str] = frozenset()
 
 
-def _calls_a_library_wrapper(
+def calls_a_library_wrapper(
     index: ValueIndex, key: tuple[str, int], site: Mapping[str, Any]
 ) -> bool:
     """Whether `site` calls a value whose type the facts name and whose `__call__` no body
@@ -73,8 +73,8 @@ def _calls_a_library_wrapper(
     )
 
 
-def _wrapped(index: ValueIndex, site: Mapping[str, Any]) -> _Walked:
-    """The function bodies a call of a library-typed value runs (`_calls_a_library_wrapper`):
+def wrapped(index: ValueIndex, site: Mapping[str, Any]) -> Walked:
+    """The function bodies a call of a library-typed value runs (`calls_a_library_wrapper`):
     the ends of its receiver's paths that name a function — a function passed in, or the one a
     `result_calls` wrapper runs. No path names an owner here, so the site keeps the one its
     facts name and gets no `bound_receivers` row."""
@@ -86,10 +86,10 @@ def _wrapped(index: ValueIndex, site: Mapping[str, Any]) -> _Walked:
         body = None if producer.ended_at is None else called_function(producer.ended_at)
         if body is not None and body not in functions:
             functions.append(body)
-    return _Walked((), frozenset(depends_on), tuple(functions))
+    return Walked((), frozenset(depends_on), tuple(functions))
 
 
-def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Walked:
+def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walked:
     """Every path the walk reaches `site`'s receiver by, as the type it is there or the
     reason it is none — `which_object`, since what is done to an object never makes it an
     object of another type — and what the walk read that a binding round can change."""
@@ -113,7 +113,7 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
         union = context.unions.get((str(site["caller"]), int(str(parameter))))
         if union is not None:
             return _members(index, site, name, union)
-    found: list[_Found] = []
+    found: list[Found] = []
     depends_on: set[Any] = set()
     handed_on = context.handed_on
     functions: list[str] = []
@@ -182,7 +182,7 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
                     None,
                     NOT_READABLE,
                     (
-                        f"receiver of {name} {_NONE_ON_A_BRANCH}"
+                        f"receiver of {name} {NONE_ON_A_BRANCH}"
                         if path.written_under()
                         else f"receiver of {name} is None on this path"
                     )
@@ -213,9 +213,9 @@ def _paths(index: ValueIndex, site: Mapping[str, Any], context: _Context) -> _Wa
         if producer.parameter is not None and producer.reason != EXTERNAL:
             through.append(producer.parameter[0])
         for method in through:
-            if _function(method) in handed_on:
+            if function_of(method) in handed_on:
                 found.append(_escapes(name, method))
-    return _Walked(tuple(dict.fromkeys(found)), frozenset(depends_on), tuple(functions))
+    return Walked(tuple(dict.fromkeys(found)), frozenset(depends_on), tuple(functions))
 
 
 def _members(
@@ -224,7 +224,7 @@ def _members(
     name: str,
     union: _Union,
     how: str = "declared",
-) -> _Walked:
+) -> Walked:
     """A written union's members, one row each (carried item (c)); a `None` member has no
     method, which the detail says. A member that is a class object (`type[X]`) is the class:
     calling it constructs it, by its lookup order, as a class object the walk reaches does
@@ -236,7 +236,7 @@ def _members(
     detail = f"receiver of {name} is {how} {written}" + (
         f"; None has no {name}, so it is left out" if nullable else ""
     )
-    found: list[_Found] = []
+    found: list[Found] = []
     functions: list[str] = []
     for member, of_class in members:
         if of_class and name == _CALL:
@@ -248,10 +248,10 @@ def _members(
             found.append(("", None, NOT_READABLE, _class_object_detail(name, member)))
         else:
             found.append(("", member, None, detail))
-    return _Walked(tuple(dict.fromkeys(found)), frozenset(), tuple(functions))
+    return Walked(tuple(dict.fromkeys(found)), frozenset(), tuple(functions))
 
 
-def _declared_unions(
+def declared_unions(
     workspace: Workspace, open_types: frozenset[str]
 ) -> dict[tuple[str, int], _Union]:
     """Each parameter whose written type is a union of two or more types, every one a type
@@ -295,7 +295,7 @@ def _constructors(
     dispatch = index.dispatch
     if dispatch is None:
         return []
-    kind = _VIRTUAL if virtual else "special"
+    kind = VIRTUAL if virtual else "special"
     construction = {**site, "owner": owner, "name": "<init>", "invoke_kind": kind}
     return [bare_descriptor(callee) for callee in dispatch.candidates(construction)]
 
@@ -320,7 +320,7 @@ def _reason(
     field: object,
     reason: str | None,
     parameter: tuple[str, int] | None,
-    context: _Context,
+    context: Context,
     made_by: str | None = None,
 ) -> tuple[str, str]:
     """The reason and the detail of a path that reached no type. `field` is the field the
@@ -347,7 +347,7 @@ def _reason(
                     "the module names, but no edge reaches its body"
                 ),
             )
-        if _function(method) in context.handed_on:
+        if function_of(method) in context.handed_on:
             return (
                 ESCAPES,
                 (
@@ -398,7 +398,7 @@ def _library_call(index: ValueIndex, name: str, made_by: tuple[str, int] | None)
     return f"{row['owner']}{row['name']}"
 
 
-def _escapes(name: str, method: str) -> _Found:
+def _escapes(name: str, method: str) -> Found:
     return (
         f"{method}@value",
         None,

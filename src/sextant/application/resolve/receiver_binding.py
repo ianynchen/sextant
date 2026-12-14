@@ -54,18 +54,18 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.effective_calls import forget_bound_positions
 from sextant.application.resolve.handed_on_values import (
-    _handed_on_as_values,
-    _stated,
-    _unread_sites,
+    handed_on_as_values,
+    stated_calls_of,
+    unread_sites,
 )
-from sextant.application.resolve.receiver_ends import _FUNCTION_MARK, _rows, _tier, _Walked
+from sextant.application.resolve.receiver_ends import FUNCTION_MARK, Walked, site_rows_of, tier
 from sextant.application.resolve.receiver_paths import (
-    _VIRTUAL,
-    _calls_a_library_wrapper,
-    _Context,
-    _declared_unions,
-    _paths,
-    _wrapped,
+    VIRTUAL,
+    Context,
+    calls_a_library_wrapper,
+    declared_unions,
+    paths,
+    wrapped,
 )
 from sextant.application.resolve.value_index import Kept, ValueIndex, suffixes_kept
 from sextant.application.resolve.values import (
@@ -118,7 +118,7 @@ def bind_until_settled(
         workspace, returns_arguments=_returns_arguments(catalogs), **_beans(catalogs)
     )
     context = _context(workspace, index, catalogs)
-    walked: dict[tuple[str, int], _Walked] = {}
+    walked: dict[tuple[str, int], Walked] = {}
     changed: frozenset[Any] | None = None
     counts: list[int] = []
     capped = False
@@ -152,7 +152,7 @@ def bind_until_settled(
 
 def _every_round_whole(workspace: Workspace, catalogs: Sequence[Catalog]) -> tuple[int, ...]:
     counts: list[int] = []
-    walked: dict[tuple[str, int], _Walked] = {}
+    walked: dict[tuple[str, int], Walked] = {}
     for round_number in range(1, ROUNDS + 1):
         started = time.perf_counter()
         before = {key: one.reached for key, one in walked.items()}
@@ -196,20 +196,18 @@ def _beans(catalogs: Sequence[Catalog]) -> dict[str, Any]:
     }
 
 
-def _functions(walked: Mapping[tuple[str, int], _Walked]) -> dict[tuple[str, int], FunctionCalls]:
+def _functions(walked: Mapping[tuple[str, int], Walked]) -> dict[tuple[str, int], FunctionCalls]:
     """Each site a path of which ended at a function value: its bodies, and its tier."""
     return {
-        key: FunctionCalls(one.functions, _tier(one))
-        for key, one in walked.items()
-        if one.functions
+        key: FunctionCalls(one.functions, tier(one)) for key, one in walked.items() if one.functions
     }
 
 
-def _context(workspace: Workspace, index: ValueIndex, catalogs: Sequence[Catalog] = ()) -> _Context:
+def _context(workspace: Workspace, index: ValueIndex, catalogs: Sequence[Catalog] = ()) -> Context:
     open_types = {ANY_TYPE} | ({index.dispatch.root} if index.dispatch is not None else set())
-    return _Context(
-        frozenset(_handed_on_as_values(index, _unread_sites(workspace), _stated(catalogs))),
-        _declared_unions(workspace, frozenset(open_types)),
+    return Context(
+        frozenset(handed_on_as_values(index, unread_sites(workspace), stated_calls_of(catalogs))),
+        declared_unions(workspace, frozenset(open_types)),
         frozenset(
             method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
             for site in index.sites.values()
@@ -221,23 +219,23 @@ def _context(workspace: Workspace, index: ValueIndex, catalogs: Sequence[Catalog
 
 def _walk(
     index: ValueIndex,
-    context: _Context,
+    context: Context,
     changed: frozenset[Any] | None,
-    previous: Mapping[tuple[str, int], _Walked],
-) -> dict[tuple[str, int], _Walked]:
+    previous: Mapping[tuple[str, int], Walked],
+) -> dict[tuple[str, int], Walked]:
     """Every call the facts leave without an owner, walked — or, with `changed` set (the last
     round's new edges, as reads), only those whose previous walk read one of them, or is not
     known not to."""
-    walked: dict[tuple[str, int], _Walked] = {}
+    walked: dict[tuple[str, int], Walked] = {}
     for key, site in index.sites.items():
-        wrapper = _calls_a_library_wrapper(index, key, site)
-        if not wrapper and (site.get("owner") is not None or site.get("invoke_kind") != _VIRTUAL):
+        wrapper = calls_a_library_wrapper(index, key, site)
+        if not wrapper and (site.get("owner") is not None or site.get("invoke_kind") != VIRTUAL):
             continue
         if changed is not None:
             depends_on = previous[key].depends_on
             if depends_on is not None and depends_on.isdisjoint(changed):
                 continue
-        walked[key] = _wrapped(index, site) if wrapper else _paths(index, site, context)
+        walked[key] = wrapped(index, site) if wrapper else paths(index, site, context)
     return walked
 
 
@@ -245,7 +243,7 @@ def _with_new_callers(
     index: ValueIndex,
     newly: Sequence[tuple[str, int]],
     before: Mapping[tuple[str, int], frozenset[str]],
-    walked: Mapping[tuple[str, int], _Walked],
+    walked: Mapping[tuple[str, int], Walked],
 ) -> tuple[ValueIndex, frozenset[Any]]:
     """`index` as `value_index` would build it once `call_edges` held the edges of every
     owner `newly` gained, and the methods those edges reach: each new owner's bodies, by the
@@ -261,8 +259,8 @@ def _with_new_callers(
         bodies = [
             callee
             for mark in sorted(gained_here)
-            if mark.startswith(_FUNCTION_MARK)
-            for callee in dispatch.bodies.get(mark[len(_FUNCTION_MARK) :], ())
+            if mark.startswith(FUNCTION_MARK)
+            for callee in dispatch.bodies.get(mark[len(FUNCTION_MARK) :], ())
         ]
         for callee in bodies:
             if callee not in callees.get(key, ()):
@@ -358,7 +356,7 @@ def _with_new_callers(
 def _write(
     workspace: Workspace,
     index: ValueIndex,
-    walked: Mapping[tuple[str, int], _Walked],
+    walked: Mapping[tuple[str, int], Walked],
     capped: bool,
 ) -> None:
     """`bound_receivers`, whole. `capped`: the last round still bound something, so a round
@@ -379,7 +377,7 @@ def _write(
                 )
                 for end in found
             ]
-        rows.extend(_rows(caller, ordinal, list(dict.fromkeys(found)), one.functions))
+        rows.extend(site_rows_of(caller, ordinal, list(dict.fromkeys(found)), one.functions))
     workspace.derive("bound_receivers_reset")
     if rows:
         workspace.derive("bound_receivers_insert", rows=rows)

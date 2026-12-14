@@ -9,13 +9,13 @@ from sextant.application.resolve.value_index import ValueIndex
 from sextant.domain.symbols import bare_descriptor, member_name, method_name, owner_of
 
 
-def _function(method: str) -> tuple[str, str]:
+def function_of(method: str) -> tuple[str, str]:
     """A method as `(owner, name)`, the spelling a value naming it is matched in."""
     bare = bare_descriptor(method)
     return str(owner_of(bare)), method_name(bare)
 
 
-def _handed_on_as_values(
+def handed_on_as_values(
     index: ValueIndex,
     unread: frozenset[tuple[str, int]],
     stated: frozenset[tuple[str, str, str, int]] = frozenset(),
@@ -47,7 +47,7 @@ def _handed_on_as_values(
             continue
         function: tuple[str, str] | None = None
         if kind == "lambda":
-            function = _function(str(symbol))
+            function = function_of(str(symbol))
         elif kind == "field" and dispatch is not None:
             bare = bare_descriptor(str(symbol))
             owner = owner_of(bare)
@@ -107,7 +107,7 @@ def _binds_a_name(writer: str, field: str, entry: Mapping[str, Any]) -> bool:
     )
 
 
-def _stated(catalogs: Sequence[Catalog]) -> frozenset[tuple[str, str, str, int]]:
+def stated_calls_of(catalogs: Sequence[Catalog]) -> frozenset[tuple[str, str, str, int]]:
     """The calls a value model states change nothing of the value at one argument and hand
     it nowhere (`hand_off_effects` with no `binds`, `refuses` or `hands_to`, D02 §1f), in a
     site's own spelling: `setattr(f, name, v)` at `f`. The same on every catalog."""
@@ -118,7 +118,7 @@ def _stated(catalogs: Sequence[Catalog]) -> frozenset[tuple[str, str, str, int]]
     )
 
 
-def _unread_sites(workspace: Workspace) -> frozenset[tuple[str, int]]:
+def unread_sites(workspace: Workspace) -> frozenset[tuple[str, int]]:
     """The sites `call_edges` draws to code not read (a row naming no callee): a library, a
     target no lookup reached."""
     return frozenset(
