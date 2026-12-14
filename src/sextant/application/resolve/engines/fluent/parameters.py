@@ -12,10 +12,10 @@ from sextant.application.resolve.parameter_markers import (
     producing_calls,
     recipe_sites,
 )
+from sextant.application.resolve.request_param_calls import body_field_requirement
 from sextant.application.resolve.request_requirements import (
     ParameterReading,
     ParameterRules,
-    body_field_requirement,
     read_dependant,
     read_parameters,
 )
