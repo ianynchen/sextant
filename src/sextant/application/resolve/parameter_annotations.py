@@ -7,7 +7,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 
 
-def _name(parameter: dict[str, Any], args: dict[str, Any], entry: dict[str, Any]) -> str | None:
+def name_of(parameter: dict[str, Any], args: dict[str, Any], entry: dict[str, Any]) -> str | None:
     """The first of `name_attrs` written as a non-empty string literal, else the
     parameter's declared name, else None — a parameter compiled without names whose
     annotation wrote none binds something it does not name (§5b).
@@ -137,7 +137,7 @@ def _separate_camel_case(name: str, lower_case: bool, separator: str) -> str:
     return "".join(out)
 
 
-def _requirement(
+def requirement_of(
     parameter: dict[str, Any],
     args: dict[str, Any],
     entry: dict[str, Any],
@@ -181,7 +181,7 @@ def _requirement(
     return "required"
 
 
-def _request_params(catalog: Catalog) -> dict[str, dict[str, Any]]:
+def request_params(catalog: Catalog) -> dict[str, dict[str, Any]]:
     """The catalog's `request_params` entries keyed by annotation descriptor, or
     empty where it declares none. Validated here, at the pass's first use, the way
     `request_body`'s block is where `shapes/contracts.py` reads it: a closed
@@ -206,9 +206,9 @@ def _request_params(catalog: Catalog) -> dict[str, dict[str, Any]]:
         for key in ("annotation", "kind", "name_attrs", "requirement"):
             if key not in entry:
                 raise CatalogError(f"{where} entry lacks `{key}`: {entry!r}")
-        if entry["kind"] not in _KINDS:
+        if entry["kind"] not in KINDS:
             raise CatalogError(
-                f"{where} `kind` must be one of {sorted(_KINDS)}, got {entry['kind']!r}"
+                f"{where} `kind` must be one of {sorted(KINDS)}, got {entry['kind']!r}"
             )
         if entry["requirement"] not in _REQUIREMENTS:
             raise CatalogError(
@@ -274,7 +274,7 @@ _FALLBACK_SPELLINGS = frozenset({"hyphenated", "hyphenated-capitalized"})
 
 # D01 §3's inbound `kind` set: `param` only for an API that cannot tell query from form
 # (Spring's `@RequestParam`), said on the entry.
-_KINDS = frozenset({"header", "query", "cookie", "param"})
+KINDS = frozenset({"header", "query", "cookie", "param"})
 
 
 # `absent` is a route-tree word (§5c), never an annotation's: an annotation binds a value

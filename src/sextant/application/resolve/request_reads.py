@@ -4,12 +4,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.parameter_annotations import _KINDS
+from sextant.application.resolve.parameter_annotations import KINDS
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 
 # A `request_reads` entry may also read a field of a form body, where the API names the form
 # as one (`request.POST`; approved 2026-11-30).
-_READ_KINDS = _KINDS | {"form"}
+_READ_KINDS = KINDS | {"form"}
 # A read of the request's METHOD (`request.method`, approved 2026-11-23, spec
 # 2026-11-23-python-django-redesign §2 item 13): it names no parameter, so it takes no
 # `name_arg` and gives no metadata row. The route engine reads it to know that a handler
@@ -18,7 +18,7 @@ METHOD_READ = "method"
 
 
 @dataclass(frozen=True)
-class _Read:
+class Read:
     """One matched read in a handler body, before the row's own path is consulted."""
 
     kind: str
@@ -31,7 +31,7 @@ class _Read:
     only_catalog: str | None = None
 
 
-def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Read]:
+def scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[Read]:
     """Every read in one handler body an entry names. An `owner` entry matches on the
     site's own `(owner, name, arity)`; a `via` entry on `(name, arity)` plus the site
     whose `result` is this site's `receiver` — the call that PRODUCED the value being
@@ -58,7 +58,7 @@ def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Re
             first = site["arguments"][0]
             if first.get("kind") == "string" and isinstance(first.get("value"), str):
                 thrown_for.setdefault(str(site["owner"]), set()).add(first["value"])
-    reads: list[_Read] = []
+    reads: list[Read] = []
     for site in body:
         if site["name"] is None:
             continue
@@ -101,7 +101,7 @@ def _scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[_Re
                 # writes `guards`.
                 requirement = None
             reads.append(
-                _Read(
+                Read(
                     kind=entry["kind"],
                     name=name,
                     requirement=requirement,
@@ -130,12 +130,12 @@ def method_reads(catalog: Catalog) -> frozenset[tuple[str, str]]:
     method a handler body may make."""
     return frozenset(
         (str(entry["owner"]), str(entry["method"]))
-        for entry in _request_reads([catalog])
+        for entry in request_reads([catalog])
         if entry["kind"] == METHOD_READ
     )
 
 
-def _request_reads(catalogs: list[Catalog]) -> list[dict[str, Any]]:
+def request_reads(catalogs: list[Catalog]) -> list[dict[str, Any]]:
     """Every loaded catalog's `request_reads` entries, validated and converted to the
     descriptor forms the facts spell (`owner` a type descriptor, `via` — the producing
     call, written `{ owner, method }` — an `(owner descriptor, name)` pair), in catalog

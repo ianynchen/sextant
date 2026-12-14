@@ -34,7 +34,7 @@ _REQUEST_PARAM_CALL_KEYS = frozenset(
 _UNMARKED_KEYS = frozenset({"unmarked", "kind", "requirement", "scalar_only"})
 # `annotated_default`'s one word: a marker written in `Annotated` takes the parameter's own
 # default (FastAPI's `field_info.default = value`).
-_PARAMETER_DEFAULT = "parameter"
+PARAMETER_DEFAULT = "parameter"
 # `name_arg`'s rule form (D02 §1f, §2): every string the call writes positionally.
 ALL_STRINGS = "all_strings"
 # What a command-line parameter is (D01 §3's inbound `kind` set, design §3d, approved): a
@@ -60,7 +60,7 @@ def request_param_calls(catalog: Catalog) -> dict[tuple[str, str], dict[str, Any
     2026-11-08-python-fastapi-inbound N3): `kind` a request parameter's, `default_arg` one
     reference or a list, and `required_when`, `annotated_default`, `spelling` beside them; its
     `unmarked` entry is checked here and read by `unmarked_request_param`. Validated here,
-    for the reason `_request_params` gives: a misspelt key read as absent turns the rule into
+    for the reason `request_params` gives: a misspelt key read as absent turns the rule into
     another one silently. Empty where the catalog declares none."""
     declared = catalog.matches.get("request_params")
     if declared is None:
@@ -124,7 +124,7 @@ def request_param_calls(catalog: Catalog) -> dict[tuple[str, str], dict[str, Any
                 f"{where} `optional_when` is `{{arg: <reference>, equals: <literal>}}`, "
                 f"got {when!r}"
             )
-        _check_marker_keys(entry, where)
+        check_marker_keys(entry, where)
         call = (_catalog_symbol(str(entry["owner"])), str(entry["method"]))
         if call in entries:
             raise CatalogError(f"{where} names `{entry['owner']}.{entry['method']}` twice")
@@ -167,10 +167,10 @@ def request_param_rows(
             ]
         )
     else:
-        names = [_literal(arg_at(arguments, entry["name_arg"]), "string")]
-    requirement = _requirement_of_call(entry, arguments)
+        names = [literal(arg_at(arguments, entry["name_arg"]), "string")]
+    requirement = requirement_of_call(entry, arguments)
     kind = str(entry["kind"])
-    if "flag_arg" in entry and _literal(arg_at(arguments, entry["flag_arg"]), "boolean") is True:
+    if "flag_arg" in entry and literal(arg_at(arguments, entry["flag_arg"]), "boolean") is True:
         kind = FLAG
     return [
         (kind, name, requirement, "resolved" if name is not None else "unresolved")
@@ -178,18 +178,18 @@ def request_param_rows(
     ]
 
 
-def _requirement_of_call(entry: Mapping[str, Any], arguments: list[dict[str, Any]]) -> str | None:
+def requirement_of_call(entry: Mapping[str, Any], arguments: list[dict[str, Any]]) -> str | None:
     """`request_param_rows`' requirement, in its order of precedence."""
     if "required_arg" in entry:
         required = arg_at(arguments, entry["required_arg"])
         if required is not None:
-            stated = _literal(required, "boolean")
+            stated = literal(required, "boolean")
             return None if stated is None else ("required" if stated else "optional")
     when = entry.get("optional_when")
     if when is not None:
         written = arg_at(arguments, when["arg"])
         if written is not None:
-            value = written.get("value") if written.get("kind") in _LITERAL_KINDS else None
+            value = written.get("value") if written.get("kind") in LITERAL_KINDS else None
             if value is None:
                 return None
             if type(value) is type(when["equals"]) and value == when["equals"]:
@@ -200,13 +200,14 @@ def _requirement_of_call(entry: Mapping[str, Any], arguments: list[dict[str, Any
         if written is not None and _is_field(written, required_when["equals_field"]):
             return "required"
     if "default_arg" in entry and any(
-        arg_at(arguments, reference) is not None for reference in _references(entry["default_arg"])
+        arg_at(arguments, reference) is not None
+        for reference in references_of(entry["default_arg"])
     ):
         return "optional"
     return str(entry["requirement"])
 
 
-def _references(declared: Any) -> list[Any]:
+def references_of(declared: Any) -> list[Any]:
     """A `*_arg` key's references: the list `default_arg` may be, else the one."""
     return list(declared) if isinstance(declared, list) else [declared]
 
@@ -220,7 +221,7 @@ def _is_field(argument: Mapping[str, Any], dotted: str) -> bool:
     )
 
 
-def _check_marker_keys(entry: Mapping[str, Any], where: str) -> None:
+def check_marker_keys(entry: Mapping[str, Any], where: str) -> None:
     """The three keys an entry matched on a parameter's markers reads (N3), each in its one
     form: `required_when: {arg: <reference>, equals_field: <owner>.<name>}`, `annotated_default:
     parameter`, and `spelling: {replace: {<from>: <to>}, unless?: {arg: <reference>, equals:
@@ -237,9 +238,9 @@ def _check_marker_keys(entry: Mapping[str, Any], where: str) -> None:
             f"{where} `required_when` is `{{arg: <reference>, equals_field: <owner>.<name>}}`, "
             f"got {when!r}"
         )
-    if "annotated_default" in entry and entry["annotated_default"] != _PARAMETER_DEFAULT:
+    if "annotated_default" in entry and entry["annotated_default"] != PARAMETER_DEFAULT:
         raise CatalogError(
-            f"{where} `annotated_default` is `{_PARAMETER_DEFAULT}`, got "
+            f"{where} `annotated_default` is `{PARAMETER_DEFAULT}`, got "
             f"{entry['annotated_default']!r}"
         )
     spelling = entry.get("spelling")
@@ -313,7 +314,7 @@ def body_field_requirement(
         return defaulted
     if (
         marker.where == "annotation"
-        and declared.get("annotated_default") == _PARAMETER_DEFAULT
+        and declared.get("annotated_default") == PARAMETER_DEFAULT
         and parameter.get("declares_default") is True
     ):
         return "optional"
@@ -321,14 +322,14 @@ def body_field_requirement(
         "requirement": "required",
         **{key: declared[key] for key in ("required_when", "default_arg") if key in declared},
     }
-    return str(_requirement_of_call(entry, list(marker.site.get("arguments") or [])))
+    return str(requirement_of_call(entry, list(marker.site.get("arguments") or [])))
 
 
 # The literal kinds (D00 §5) an `optional_when` value is read from.
-_LITERAL_KINDS = frozenset({"string", "int", "long", "float", "double", "boolean"})
+LITERAL_KINDS = frozenset({"string", "int", "long", "float", "double", "boolean"})
 
 
-def _literal(argument: Mapping[str, Any] | None, kind: str) -> Any:
+def literal(argument: Mapping[str, Any] | None, kind: str) -> Any:
     """The value of an argument written as a literal of `kind` (D00 §5), else None."""
     if argument is None or argument.get("kind") != kind:
         return None

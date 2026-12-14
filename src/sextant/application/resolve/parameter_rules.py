@@ -10,13 +10,13 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.parameter_markers import Marker
 from sextant.application.resolve.request_param_calls import (
-    _LITERAL_KINDS,
-    _PARAMETER_DEFAULT,
-    _check_marker_keys,
-    _literal,
-    _references,
-    _requirement_of_call,
+    LITERAL_KINDS,
+    PARAMETER_DEFAULT,
+    check_marker_keys,
+    literal,
+    references_of,
     request_param_calls,
+    requirement_of_call,
     unmarked_request_param,
 )
 from sextant.application.resolve.shapes.arguments import arg_at
@@ -68,7 +68,7 @@ def parameter_rules(catalog: Catalog) -> ParameterRules | None:
 def _check_body_embedding(catalog: Catalog) -> None:
     """`request_body`'s embedding keys on a catalog of routes, checked at the run's start:
     `embed_markers: {calls: [<owner>.<method>, ...], unless_subtype_of: [<type>, ...]}`, and
-    the requirement keys a field reads, in a request-parameter entry's forms (`_check_marker_keys`)."""
+    the requirement keys a field reads, in a request-parameter entry's forms (`check_marker_keys`)."""
     declared = catalog.matches.get("request_body") or {}
     where = f"loading catalog {catalog.source}: `request_body`"
     markers = declared.get("embed_markers")
@@ -86,10 +86,10 @@ def _check_body_embedding(catalog: Catalog) -> None:
             f"{where} `embed_markers` is `{{calls: [<owner>.<method>, ...], unless_subtype_of: "
             f"[<type>, ...]}}`, got {markers!r}"
         )
-    _check_marker_keys(declared, where)
+    check_marker_keys(declared, where)
     if "default_arg" in declared and any(
         argument_reference(each, spelled=False) is None
-        for each in _references(declared["default_arg"])
+        for each in references_of(declared["default_arg"])
     ):
         raise CatalogError(f"{where} `default_arg` is a reference or a list of them")
 
@@ -327,17 +327,17 @@ def parameter_request_row(
     written = arg_at(arguments, entry.get("name_arg"))
     name: str | None
     if written is not None:
-        name = _literal(written, "string")
+        name = literal(written, "string")
     else:
         name = _spelled(str(parameter["name"]), entry.get("spelling"), arguments)
     if (
         marker.where == "annotation"
-        and entry.get("annotated_default") == _PARAMETER_DEFAULT
+        and entry.get("annotated_default") == PARAMETER_DEFAULT
         and parameter.get("declares_default") is True
     ):
         requirement: str | None = "optional"
     else:
-        requirement = _requirement_of_call(entry, arguments)
+        requirement = requirement_of_call(entry, arguments)
     return (str(entry["kind"]), name, requirement, "resolved" if name is not None else "unresolved")
 
 
@@ -370,7 +370,7 @@ def _spelled(
     if unless is not None:
         written = arg_at(arguments, unless["arg"])
         if written is not None:
-            value = written.get("value") if written.get("kind") in _LITERAL_KINDS else None
+            value = written.get("value") if written.get("kind") in LITERAL_KINDS else None
             if value is None:
                 return None
             if type(value) is type(unless["equals"]) and value == unless["equals"]:

@@ -33,12 +33,12 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.annotation_driven import effective_annotation_uses
 from sextant.application.resolve.parameter_annotations import (
-    _KINDS,
-    _name,
-    _request_params,
-    _requirement,
+    KINDS,
+    name_of,
+    request_params,
+    requirement_of,
 )
-from sextant.application.resolve.request_reads import METHOD_READ, _Read, _request_reads, _scan
+from sextant.application.resolve.request_reads import METHOD_READ, Read, request_reads, scan
 from sextant.application.resolve.routing_conflicts import _discriminators
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.domain.redaction import REDACTED, Redactor
@@ -198,12 +198,12 @@ def _from_parameters(
     """§5b, `request_params`: for each row this catalog owns, each parameter of the
     handler's signature carrying an annotation an entry names is one row — `kind` the
     entry's, `name` the first written name attribute else the parameter's own (NULL
-    where the entry's `fallback_spelling` respells that, `_name`), `value`
+    where the entry's `fallback_spelling` respells that, `name_of`), `value`
     NULL (an annotation names a parameter, it never demands a value), `requirement`
-    what `_requirement` reads. A parameter of one of the entry's `skip_types` — the
+    what `requirement_of` reads. A parameter of one of the entry's `skip_types` — the
     whole-map bindings that name nothing — is skipped, and a parameter the scanner could
     not type is a miss rather than a claim."""
-    entries = _request_params(catalog)
+    entries = request_params(catalog)
     if not entries:
         return []
     out: list[dict[str, Any]] = []
@@ -230,7 +230,7 @@ def _from_parameters(
                 if "args" not in use:
                     continue
                 args = use["args"]
-                name = _name(parameter, args, entry)
+                name = name_of(parameter, args, entry)
                 # A name that is one of the row's own path variables is bound from the
                 # path — Vert.x's `getParam` serves both alike (CP-25 row 12) — and is
                 # not a query parameter; the entry says so with `skip_path_variables`.
@@ -242,7 +242,7 @@ def _from_parameters(
                         kind=entry["kind"],
                         name=name,
                         value=None,
-                        requirement=_requirement(parameter, args, entry, erased, nullable),
+                        requirement=requirement_of(parameter, args, entry, erased, nullable),
                         resolution="resolved" if name is not None else "unresolved",
                         evidence="compiler",
                     )
@@ -366,8 +366,8 @@ def _request_requirement_attrs(catalog: Catalog) -> dict[str, str]:
     for attribute, kind in declared.items():
         if not isinstance(attribute, str) or not attribute:
             raise CatalogError(f"{where} keys are attribute names, got {attribute!r}")
-        if kind not in _KINDS:
-            raise CatalogError(f"{where} `kind` must be one of {sorted(_KINDS)}, got {kind!r}")
+        if kind not in KINDS:
+            raise CatalogError(f"{where} `kind` must be one of {sorted(KINDS)}, got {kind!r}")
         attrs[attribute] = str(kind)
     return attrs
 
@@ -399,7 +399,7 @@ def _from_reads(
     named method — the framework's own throwing accessor. A name that is not a string
     literal is a row with `name` NULL, `resolution: unresolved` (§5a). The handler body
     only, never a method it delegates to — stated on the catalogs."""
-    entries = [entry for entry in _request_reads(catalogs) if entry["kind"] != METHOD_READ]
+    entries = [entry for entry in request_reads(catalogs) if entry["kind"] != METHOD_READ]
     if not entries:
         return []
     handlers = {str(e["handler"]) for e in endpoints if e.get("handler") is not None}
@@ -411,13 +411,13 @@ def _from_reads(
         if caller in handlers:
             by_caller.setdefault(caller, []).append(site)
     out: list[dict[str, Any]] = []
-    reads_of: dict[str, list[_Read]] = {}
+    reads_of: dict[str, list[Read]] = {}
     for endpoint in endpoints:
         handler = endpoint.get("handler")
         if handler is None:
             continue
         if str(handler) not in reads_of:
-            reads_of[str(handler)] = _scan(by_caller.get(str(handler), []), entries)
+            reads_of[str(handler)] = scan(by_caller.get(str(handler), []), entries)
         variables = _path_variables(endpoint["path"])
         for read in reads_of[str(handler)]:
             if read.skip_path_variables and read.name in variables:
