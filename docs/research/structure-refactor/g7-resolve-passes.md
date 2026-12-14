@@ -8,7 +8,8 @@ replaced it from the call edges: an AST pass over every top-level unit of the si
 every name the unit loads (calls and plain reads, module level and nested functions, lambdas,
 comprehensions, decorators, default arguments, annotations, string annotations), resolved by
 scope (a parameter or local of the same name is not a read). "Calls between jobs" below is that
-pass's output. Estimates = the moved units' measured code lines + an import block (one line per
+pass's output. Comments that name a moved name were found in both forms, `module.name` and
+`file.py::name` (the second added in fix round 1). Estimates = the moved units' measured code lines + an import block (one line per
 `from` statement that fits in 100 columns, else names + 2); treat the import part as +-5.
 Only `beans.py` has `from __future__ import annotations`; in the other five an annotation is
 evaluated at import, so an annotation-only read is a run-time import edge there.
@@ -22,9 +23,9 @@ evaluated at import, so an annotation-only read is a run-time import edge there.
 | receiver_binding.py | 881 | handed_on_values 258, receiver_ends 53, receiver_paths 312, receiver_binding 283 |
 | dispatch_registrations.py | 543 | dispatch_object_keys 97, dispatch_cases 135, dispatch_registrations 318 |
 | path_prefix.py | 538 | configured_prefix 72, prefix_installers 247, prefix_questions 146, path_prefix 98 |
-| beans.py | 505 | bean_injection 209, beans 313 |
+| beans.py | 505 | type_lattice 63, bean_injection 208, beans 255 |
 
-19 new modules; the 6 files keep their names. Every module <= 312 code lines; no function is
+20 new modules; the 6 files keep their names. Every module <= 312 code lines; no function is
 taken apart (`_presence_verdicts`, 269, moves whole and stays listed in `test_function_size`).
 Every proposed import graph is acyclic, with every edge counted as a run-time edge
 (TYPE_CHECKING-only edges included): an AST pass over the proposed grouping gives a leaf-first
@@ -95,7 +96,7 @@ Every scope stays.
 | `route_facts.py` | Reads the module facts that the route search walks over. | D | 132 |
 | `condition_routes.py` | Lists every route by which a class comes to exist, with its conditions. | B | 222 |
 | `presence_verdicts.py` | Decides per environment whether each bean-presence condition is met. | C | 305 |
-| `bean_conditions.py` (kept) | Writes one condition row per route, condition and environment. | A | 247 |
+| `bean_conditions.py` (kept) | Writes the condition rows of the module's conditional beans. | A | 247 |
 
 **Import graph** (leaf first): condition_types < active_profiles < condition_evidence <
 route_facts < condition_routes < presence_verdicts < bean_conditions.
@@ -142,8 +143,8 @@ route_facts < condition_routes < presence_verdicts < bean_conditions.
   - stay: `record_bean_conditions` (pipeline.py, boundary/test_diff.py, boundary/test_source.py,
     both tests), `INHERITED`, `NO_HEIR` (document.py).
 - `egress/render/document.py` is HARD-listed at 2233 with no slack. Its import of these names is
-  7 code lines today; with the Order below it is 7 after step 9, 3 after step 11, 4 after step
-  14. It never grows. `storage/duckdb/workspace.py` (HARD 1715): one line stays one line.
+  7 code lines today; with the Order below it is 7 after step 10, 3 after step 12, 4 after step
+  15. It never grows. `storage/duckdb/workspace.py` (HARD 1715): one line stays one line.
 - Guard edits (23, all anchors occur once), by module: bean_conditions 3
   (`the-PASS-writes-a-row...`, `a-DECLARED-placeholder-nobody-filled...`,
   `beans.an-INHERITED-body-takes-the-OR...`); active_profiles 5 (`a-NEGATED-profile...` x2,
@@ -202,7 +203,7 @@ route_facts < condition_routes < presence_verdicts < bean_conditions.
   200-258, `_path_variables` 261-269, `_PATH_VARIABLES` 536-539, `_from_mapping_attributes`
   1234-1288, `_expression` 1291-1314, `_request_requirement_attrs` 1317-1335,
   `_NEGOTIATION_HEADERS` 1341, `_from_reads` 1344-1401.
-- B. Read a `request_params` entry into a parameter's name and requirement (§5b): `_name`
+- B. Read what a handler's `request_params` annotations require of each parameter (§5b): `_name`
   272-295, `_respelled` 298-303, `_fallback` 306-313, `_capitalize` 316-323, `_hyphenate` 326-334,
   `_is_hyphenated_lower_case` 337-338, `_separate_camel_case` 341-399, `_requirement` 402-443,
   `_request_params` 446-502; `_REQUEST_PARAMS_KEYS` 517-531, `_FALLBACK_SPELLINGS` 534, `_KINDS`
@@ -214,7 +215,7 @@ route_facts < condition_routes < presence_verdicts < bean_conditions.
   `_REQUEST_PARAM_CALL_KEYS` 562-577, `_UNMARKED_KEYS` 580, `_PARAMETER_DEFAULT` 583,
   `ALL_STRINGS` 585, `_CALL_KINDS`, `_PARAMETER_KINDS` 590-591, `_MARKER_KEYS` 593, `FLAG` 594,
   `_CALL_REQUIREMENTS` 597, `_LITERAL_KINDS` 1224.
-- D. Read a function's parameters and dependants by the parameter rules (fluent): `BOUND` 875,
+- D. Read a function's parameters by the catalog's parameter rules (fluent): `BOUND` 875,
   `ParameterRules` 878-889, `parameter_rules` 892-905, `_check_body_embedding` 908-934,
   `ParameterReading` 937-948, `read_parameters` 951-1025, `Dependant` 1028-1035, `read_dependant`
   1038-1082, `_call_of` 1085-1087, `_reading` 1090-1150, `parameter_request_row` 1153-1181,
@@ -242,10 +243,10 @@ compiled patterns, frozensets). Every scope stays.
 **Proposed modules.**
 | path | one-sentence job | moves | est. code |
 |---|---|---|---|
-| `parameter_annotations.py` | Reads a `request_params` entry into each parameter's name and requirement. | B | 175 |
+| `parameter_annotations.py` | Reads what a handler's `request_params` annotations require of each parameter. | B | 175 |
 | `request_reads.py` | Reads the requirements a handler body's own reads state. | E | 202 |
 | `request_param_calls.py` | Reads the catalog's request-parameter call vocabulary. | C | 242 |
-| `parameter_rules.py` | Reads a function's parameters and dependants by the catalog's parameter rules. | D | 269 |
+| `parameter_rules.py` | Reads a function's parameters by the catalog's parameter rules. | D | 269 |
 | `request_requirements.py` (kept) | Writes each mechanism's requirement rows, each value masked at the origin. | A | 257 |
 
 **Import graph** (leaf first): parameter_annotations < request_reads < request_requirements;
@@ -286,7 +287,11 @@ request_param_calls < parameter_rules (a second, separate chain).
   (engines/fluent/parameters.py, shapes/contracts.py, shapes/inbound_routes.py),
   `request_requirements.read_dependant` (engines/fluent/parameters.py),
   `request_requirements.method_reads` (docs/components/D02-catalog-schema.md). The mentions of
-  `request_requirements._entry` and `._from_stash` stay true.
+  `request_requirements._entry` and `._from_stash` stay true. In the `file.py::name` form:
+  scripts/probes/cp25_binder_rules.md line 83 cites `request_requirements.py::_separate_camel_case`
+  (moves to `parameter_annotations`); `scripts/probes/` is a record of a probe run, so it stays as
+  written. docs/components/D02-catalog-schema.md line 6949 cites
+  `resolve/request_requirements.py::record_request_requirements`, which stays.
 
 **Not a pure move.** None.
 
@@ -555,7 +560,11 @@ path_prefix.
   (`a-version-outside-the-measured-range-takes-no-prefix`); path_prefix 2 (stay). They use the
   `_PATH_PREFIX` path constant.
 - Comments naming a moved name with its module: `path_prefix._ask_web_stack`,
-  `path_prefix._ask_prefix_not_measured` (tests/egress/test_render_format.py docstrings).
+  `path_prefix._ask_prefix_not_measured` (tests/egress/test_render_format.py docstrings); in the
+  `file.py::name` form, `resolve/path_prefix.py::_ask_web_stack` and
+  `resolve/path_prefix.py::_ask_prefix_not_measured` (src/sextant/egress/render/document.py
+  comments, lines 1526 and 1533): both move to `prefix_questions`, so the step edits them. A
+  comment line is no code line, so HARD-listed `document.py` does not grow.
 
 **Not a pure move.** None.
 
@@ -576,29 +585,33 @@ path_prefix.
 (67), `_Injected` 576-622 (43), `TypeLattice` 158-218 (39), `_Fold` 485-525 (38).
 
 **Jobs.**
-- A. The result types and words: `BeanRef` 57-68, `Unresolved` 71-77, `ProvidedBy` 80-85,
-  `Ambiguous` 88-94, `NotProvided` 97-102, `Injection` 105, `NAMES_RECIPE` 109, `PARAMETER_TYPE`
-  112, `RecipeCalls` 115-125, `recipe_calls` 128-142, `NO_RECIPE` 147, `UNREAD_TYPE` 149,
-  `ASSIGNABLE`, `NOT_ASSIGNABLE`, `UNREAD` 153-155.
-- B. Answer is-a questions over the type graph: `TypeLattice` 158-218, `type_lattice` 221-225,
-  `_lattice` 228-240, `erased_type_of` 243-247.
-- C. Look up the bean for an injection point: `Parameter` 250-261, `DeclaredBeans` 264-273,
-  `BeanTable` 276-377, `injected_bean` 380-406, `known_channels` 409-422, `bean_table` 425-446,
-  `declared_beans` 449-461, `qualifier_of` 464-478, `_Fold` 485-525, `meta_annotated_types`
-  560-571, `_first_string` 808-820, `_string` 823-827, `_strings` 830-834.
+- A. The result types and words of a lookup: `BeanRef` 57-68, `Unresolved` 71-77, `ProvidedBy`
+  80-85, `Ambiguous` 88-94, `NotProvided` 97-102, `Injection` 105, `NAMES_RECIPE` 109,
+  `PARAMETER_TYPE` 112, `RecipeCalls` 115-125, `recipe_calls` 128-142, `NO_RECIPE` 147,
+  `UNREAD_TYPE` 149.
+- B. Answer is-a questions over the type graph: `ASSIGNABLE`, `NOT_ASSIGNABLE`, `UNREAD` 153-155
+  (the lattice's three verdicts), `TypeLattice` 158-218, `type_lattice` 221-225, `_lattice`
+  228-240.
+- C. Look up the bean for an injection point: `erased_type_of` 243-247, `Parameter` 250-261,
+  `DeclaredBeans` 264-273, `BeanTable` 276-377, `injected_bean` 380-406, `known_channels` 409-422,
+  `bean_table` 425-446, `declared_beans` 449-461, `qualifier_of` 464-478, `_Fold` 485-525,
+  `meta_annotated_types` 560-571, `_first_string` 808-820, `_string` 823-827, `_strings` 830-834.
 - D. Choose the recipe for every parameter the container fills: `injected_parameters` 528-557,
   `_Injected` 576-622, `_ExactKey` 625-746, `_Ladder` 749-773, `_parameters` 776-777, `_type_key`
   780-795, `_member` 798-800, `_modifier` 803-805.
 No rest.
 
 **Calls between jobs (measured).**
-- C -> A, B (`BeanTable` reads `TypeLattice`, `ASSIGNABLE`, `UNREAD`; `bean_table` reads
+- B -> nothing outside B: `TypeLattice` reads its three verdicts, `_lattice` reads `TypeLattice`,
+  `type_lattice` reads `_lattice`.
+- C -> A, B (`BeanTable` reads `ASSIGNABLE`, `UNREAD`, `TypeLattice`; `bean_table` reads
   `type_lattice`).
 - D -> A (`Ambiguous`, `BeanRef`, `Injection`, `NAMES_RECIPE`, `NO_RECIPE`, `NotProvided`,
-  `ProvidedBy`, `UNREAD`, `UNREAD_TYPE`), B (`type_lattice`), C (`BeanTable`, `declared_beans`,
+  `ProvidedBy`, `UNREAD_TYPE`), B (`UNREAD`, `type_lattice`), C (`BeanTable`, `declared_beans`,
   `injected_bean`, `meta_annotated_types`).
-- A, B, C -> D: none, once `injected_parameters` and `_Injected` are counted in D.
-No cycle.
+- A -> nothing. Nothing reads D.
+No cycle. `erased_type_of` is C's (its readers are `injected_bean` and
+`engines/annotation_driven/registrations.py`), not B's.
 
 **The recipe code and the import cycle (the plan's check).** The draft's split (`_ExactKey`,
 `_Ladder` and the small readers to `bean_recipes.py`, `_Injected` and `injected_parameters` kept
@@ -611,29 +624,46 @@ the types (A) to a `bean_types.py` leaf does not break it either. Grouping break
 and `injected_parameters` (the only callers of `_ExactKey` and `_Ladder`) move with them. Then
 `bean_injection.py` imports `beans.py` and `beans.py` imports nothing of it.
 
+**The type lattice (fix round 1).** B moved out alone would be a cycle: it reads the verdicts
+`ASSIGNABLE`, `NOT_ASSIGNABLE`, `UNREAD`, and C (in `beans.py`) reads B. The three verdicts are
+B's own words (what `TypeLattice.assignable` answers), so they move with B into one leaf,
+`type_lattice.py`, which reads nothing of the file. `beans.py` and `bean_injection.py` then import
+it; neither is imported by it.
+
 **State.** All three memos go through `Workspace.once`, keyed by the callable: `type_lattice` ->
-`once(_lattice)` (a function; stays in `beans.py`); `declared_beans` -> `once(_Fold(...))` (a
-frozen dataclass, keyed by class and fields; stays); `injected_parameters` ->
-`once(_Injected(...))` (moves with its class to `bean_injection.py`: the class object is the same
-one, so the key and the per-load scope stay). `_ExactKey` and `_Ladder` hold per-instance state
-built inside one `_Injected.__call__`; they move with it. `TypeLattice` and `BeanTable` hold
-per-instance state; they stay. No module-level mutable state.
+`once(_lattice)` (moves with `type_lattice` to `type_lattice.py`: the key is the function
+object, one object wherever it lives, so it stays ONE memo per load, and every reader still
+reaches it through `type_lattice`); `declared_beans` -> `once(_Fold(...))` (a frozen dataclass,
+keyed by class and fields; stays); `injected_parameters` -> `once(_Injected(...))` (moves with
+its class to `bean_injection.py`: the same class object, so the key and the per-load scope
+stay). `_ExactKey` and `_Ladder` hold per-instance state built inside one `_Injected.__call__`;
+they move with it. `TypeLattice` (moves) and `BeanTable` (stays) hold per-instance state. No
+module-level mutable state.
 
 **Proposed modules.**
 | path | one-sentence job | moves | est. code |
 |---|---|---|---|
-| `bean_injection.py` | Chooses the recipe for every parameter the container fills. | D | 209 |
-| `beans.py` (kept) | Looks up the bean for an injection point. | A, B, C | 313 |
+| `type_lattice.py` | Answers is-a questions over the module's type graph. | B | 63 |
+| `bean_injection.py` | Chooses the recipe for every parameter the container fills. | D | 208 |
+| `beans.py` (kept) | Looks up the bean for an injection point. | A, C | 255 |
 
-**Import graph** (leaf first): beans < bean_injection.
-- `bean_injection` <- beans (`Ambiguous`, `BeanRef`, `BeanTable`, `Injection`, `NAMES_RECIPE`,
-  `NO_RECIPE`, `NotProvided`, `ProvidedBy`, `UNREAD`, `UNREAD_TYPE`, `declared_beans`,
-  `injected_bean`, `meta_annotated_types`, `type_lattice`); keeps
-  `from __future__ import annotations` (`Injection` is read in annotations only).
+A stays with C: the result types are what a lookup answers (`injected_bean` returns
+`BeanRef | Unresolved`, the `Injection` union is the recipe answer D builds from them).
+
+**Import graph** (leaf first): type_lattice < beans < bean_injection.
+- `type_lattice`: nothing in the group (outside: `dependencies`, `dispatch`).
+- `beans` <- type_lattice (`ASSIGNABLE`, `TypeLattice`, `UNREAD`, `type_lattice`).
+- `bean_injection` <- type_lattice (`UNREAD`, `type_lattice`); beans (`Ambiguous`, `BeanRef`,
+  `BeanTable`, `Injection`, `NAMES_RECIPE`, `NO_RECIPE`, `NotProvided`, `ProvidedBy`,
+  `UNREAD_TYPE`, `declared_beans`, `injected_bean`, `meta_annotated_types`); keeps
+  `from __future__ import annotations` (`Injection` is read in annotations only), as does
+  `type_lattice.py`.
 
 **Risks.**
-- Crossing private names: none (every name `bean_injection` reads from `beans` is public).
+- Crossing private names: none (every crossing name is public).
 - Importers outside the file, by new home:
+  - `type_lattice`: `UNREAD` (src/sextant/application/resolve/shapes/chain_walk.py: its one
+    `beans` import line becomes two; 455 -> 456 code lines, not listed).
   - `bean_injection`: `injected_parameters` (values/index_build.py,
     tests/application/test_beans.py).
   - stay: all others (shapes/chain_walk.py, shapes/chain_context.py, shapes/chains.py,
@@ -645,14 +675,33 @@ per-instance state; they stay. No module-level mutable state.
   `a-COMPANION-recipe-and-its-STATIC-FORWARDER...`, `an-UNREAD-annotation-may-be-a-QUALIFIER` in
   `_ExactKey`; `TYPE-ARGUMENTS-are-part-of-the-key` in `_type_key`;
   `an-INJECT-constructor-s-parameters...`, `a-GENERIC-Spring-slot-has-NO-entry`,
-  `a-CONFIGURED-slot-has-NO-entry` in `_Injected`); beans 6 stay. They use the `_BEANS` path
-  constant.
-- Comments naming a moved name with its module: `beans.injected_parameters` (value_index.py).
+  `a-CONFIGURED-slot-has-NO-entry` in `_Injected`); type_lattice 3
+  (`a-bean-of-UNREAD-hierarchy-is-kept-by-the-QUALIFIER-only`,
+  `an-UNREAD-type-on-a-RESOLVED-classpath-is-the-PLATFORM-s` in `TypeLattice`;
+  `only-the-MODULE-and-its-SIBLINGS-are-never-extended-by-a-dependency` in `_lattice`); beans 3
+  stay (`the-NAME-rung-reads-only-the-TYPE-s-candidates`, `the-TYPE-rung-counts-SUBTYPES` in
+  `BeanTable`; `annotation-registrations.ONLY-a-QUALIFIER-makes-an-observer-KEYLESS` in
+  `meta_annotated_types`). They use the `_BEANS` path constant.
+- **A guard's replacement names a name that leaves `beans.py`.** `beans.the-TYPE-rung-counts-SUBTYPES`
+  stays in `BeanTable` but its `replace` text writes `NOT_ASSIGNABLE`, which `BeanTable` does not
+  read, so after the move `beans.py` does not import it. The disabled copy would then raise
+  `NameError` when the branch runs, and the guard check would count that failure as the test
+  noticing the guard. The type-lattice step edits that `replace` so the disabled copy imports the
+  name itself (a first line `from sextant.application.resolve.type_lattice import NOT_ASSIGNABLE`
+  at the same indent): the disabled code then computes what it computes today. Checked for every
+  guard of the six files: this is the only `replace` that names a name its new module would not
+  have.
+- Comments naming a moved name with its module: `beans.injected_parameters` (value_index.py);
+  `beans.TypeLattice` (docs/components/D02-catalog-schema.md line 524,
+  tests/application/test_beans.py line 151 docstring). In the `file.py::name` form:
+  docs/open-issues.md line 2119 cites `src/sextant/application/resolve/beans.py::declared_beans`,
+  which stays.
 - `docs/research/structure-refactor/g6-engines.md` cites `beans.py` at line 548 in the citation
-  form `test_source_citations.py` reads; after the move `beans.py` may end before it. The step
-  edits that citation if so.
+  form `test_source_citations.py` reads; after the moves `beans.py` may end before it. The step
+  that makes it shorter edits that citation if so.
 
-**Not a pure move.** None.
+**Not a pure move.** None. (The guard `replace` edit above is in `scripts/guard_check.py`, not in
+moved code.)
 
 **Corrections (7A).**
 1. The draft's split is a cycle in calls (above); `injected_parameters` and `_Injected` move with
@@ -661,8 +710,10 @@ per-instance state; they stay. No module-level mutable state.
    `bean_injection.py` (draft: `bean_recipes.py`, "picks the one recipe among candidates").
 3. `NO_RECIPE` and `UNREAD_TYPE` stay in `beans.py` with the other result words (only D reads
    them in `src/`; `test_beans.py` imports them from `beans`), so no test import changes for them.
-4. The draft's "11 importers" list mixed files that import names which do not move; the only
-   re-point is `injected_parameters` (2 files).
+4. The draft's "11 importers" list mixed files that import names which do not move; the re-points
+   are `injected_parameters` (2 files) and `UNREAD` (1 file).
+5. (Fix round 1.) B (the type lattice) is its own job: it moves with its three verdict words to
+   the leaf `type_lattice.py`; `erased_type_of` stays with C.
 
 ---------------------------------------------------------------------------------------------------
 ## Order (one commit per step; the per-commit gates, `scripts/guard_check.py` and `test_guard_pins.py` green after each)
@@ -680,38 +731,41 @@ Ratchet marks: **[shrinks]** the listed file loses more code lines than its new 
 moves each take out more than they add, and the only listed importers (`egress/render/document.py`
 HARD 2233, `storage/duckdb/workspace.py` HARD 1715) are measured in section 1.
 
-1. `beans`: add `bean_injection.py` (D). [shrinks; list: `beans.py` TARGET 505 -> removed]
-   Check the g6 map's `beans.py` line-548 citation.
-2. `dispatch_registrations`: add `dispatch_object_keys.py` (C). [shrinks; list:
+1. `beans`: add `type_lattice.py` (B, with `ASSIGNABLE`, `NOT_ASSIGNABLE`, `UNREAD`); point
+   `shapes/chain_walk.py`'s `UNREAD` at it; edit the `replace` of
+   `beans.the-TYPE-rung-counts-SUBTYPES` (section 6). [shrinks; list: `beans.py` TARGET 505 ->
+   removed (about 450)] Check the g6 map's `beans.py` line-548 citation.
+2. `beans`: add `bean_injection.py` (D).
+3. `dispatch_registrations`: add `dispatch_object_keys.py` (C). [shrinks; list:
    `dispatch_registrations.py` TARGET 543 -> removed (about 455)]
-3. `dispatch_registrations`: add `dispatch_cases.py` (B); point `dispatch_hops.py` at it.
-4. `path_prefix`: add `configured_prefix.py` (B). [shrinks; list: `path_prefix.py` TARGET 538 ->
+4. `dispatch_registrations`: add `dispatch_cases.py` (B); point `dispatch_hops.py` at it.
+5. `path_prefix`: add `configured_prefix.py` (B). [shrinks; list: `path_prefix.py` TARGET 538 ->
    removed (about 470)]
-5. `path_prefix`: add `prefix_installers.py` (C); `test_values.py` reads `_text` there.
-6. `path_prefix`: add `prefix_questions.py` (D).
-7. `receiver_binding`: add `handed_on_values.py` (D) and `receiver_ends.py` (C), both leaves.
+6. `path_prefix`: add `prefix_installers.py` (C); `test_values.py` reads `_text` there.
+7. `path_prefix`: add `prefix_questions.py` (D).
+8. `receiver_binding`: add `handed_on_values.py` (D) and `receiver_ends.py` (C), both leaves.
    [shrinks; list: HARD 882 -> TARGET about 590]
-8. `receiver_binding`: add `receiver_paths.py` (B). [shrinks; list: TARGET -> removed (about
+9. `receiver_binding`: add `receiver_paths.py` (B). [shrinks; list: TARGET -> removed (about
    283); `test_function_size` key `receiver_binding.py::_paths` -> `receiver_paths.py::_paths`]
-9. `bean_conditions`: add `condition_types.py` (T). [shrinks, about 1120; document.py import
+10. `bean_conditions`: add `condition_types.py` (T). [shrinks, about 1120; document.py import
    7 -> 7]
-10. `bean_conditions`: add `active_profiles.py` (F). [shrinks, about 1000]
-11. `bean_conditions`: add `condition_evidence.py` (E). [shrinks, about 870; document.py import
+11. `bean_conditions`: add `active_profiles.py` (F). [shrinks, about 1000]
+12. `bean_conditions`: add `condition_evidence.py` (E). [shrinks, about 870; document.py import
     7 -> 3]
-12. `bean_conditions`: add `route_facts.py` (D). [shrinks; list: HARD 1141 -> TARGET about 750]
-13. `bean_conditions`: add `condition_routes.py` (B). [shrinks, about 560;
+13. `bean_conditions`: add `route_facts.py` (D). [shrinks; list: HARD 1141 -> TARGET about 750]
+14. `bean_conditions`: add `condition_routes.py` (B). [shrinks, about 560;
     `test_function_size` key `bean_conditions.py::_routes` -> `condition_routes.py::_routes`]
-14. `bean_conditions`: add `presence_verdicts.py` (C). [shrinks; list: TARGET -> removed (about
+15. `bean_conditions`: add `presence_verdicts.py` (C). [shrinks; list: TARGET -> removed (about
     247); `test_function_size` key `::_presence_verdicts` -> `presence_verdicts.py::_presence_verdicts`
     (269, kept); document.py import 3 -> 4] Check the g4 map's `bean_conditions.py` line-423
     citation.
-15. `request_requirements`: add `parameter_annotations.py` (B). [shrinks, about 945]
-16. `request_requirements`: add `request_reads.py` (E). [shrinks; list: HARD 1110 -> TARGET about
+16. `request_requirements`: add `parameter_annotations.py` (B). [shrinks, about 945]
+17. `request_requirements`: add `request_reads.py` (E). [shrinks; list: HARD 1110 -> TARGET about
     750]
-17. `request_requirements`: add `request_param_calls.py` (C). [shrinks, about 525]
-18. `request_requirements`: add `parameter_rules.py` (D). [shrinks; list: TARGET -> removed (about
+18. `request_requirements`: add `request_param_calls.py` (C). [shrinks, about 525]
+19. `request_requirements`: add `parameter_rules.py` (D). [shrinks; list: TARGET -> removed (about
     257)]
-19-24. One rename commit per original file (beans has none): the crossing names lose the leading
+20-24. One rename commit per original file with crossing names (five; beans has none): the crossing names lose the leading
     `_`, with the importers, guard anchors and comments that quote them (ruling 4C-names: where
     the bare name is a local, parameter or definition in the defining or an importing module,
     another name).
@@ -719,7 +773,7 @@ HARD 2233, `storage/duckdb/workspace.py` HARD 1715) are measured in section 1.
 "About" sizes are estimates; each step measures with `scripts/code_lines.py` and writes the
 measured number into the list.
 
-**Names that cross modules after the moves (for 19-24).**
+**Names that cross modules after the moves (for 20-24).**
 - bean_conditions (22): `_Presence`, `_Registration`, `_Route`, `_COMPOSITION`,
   `_active_by_environment`, `_ancestors`*, `_assignable`, `_constructed_by`, `_created_from`,
   `_delegates`, `_effective_index`, `_expression`*, `_judged`*, `_lambdas_created_by`,
