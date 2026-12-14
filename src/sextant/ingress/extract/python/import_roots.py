@@ -1,6 +1,4 @@
-"""Where a file sits under its import root: the module path of a file, and the derived import
-root of a module folder (D3).
-"""
+"""Places a module's files under their import root (D3)."""
 
 import ast
 from collections.abc import Sequence

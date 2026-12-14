@@ -1,4 +1,11 @@
-"""`LibraryHeaders` writes the `type_header` facts of the library types a module refers to."""
+"""`LibraryHeaders` writes the `type_header` facts of the library types a module refers to.
+
+- **Headers, as on the JVM (ruled A, 2026-11-06):** what is written of a library is one
+  `type_header` (D00 §5) per library type the module refers to, then transitively up its
+  bases, each with its `origin` (the distribution, or `typeshed@<commit>/<stub
+  package>@<version>`). No library member, document or `symbol` fact is written: a
+  library's bodies are read only when the module opts in (`extract_libraries`, D04 §2a).
+"""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass

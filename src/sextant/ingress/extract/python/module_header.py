@@ -1,6 +1,4 @@
-"""Reads one project file's header from its tree: the names it binds, the classes, returns,
-fields and aliases it writes, and the digest of what a header says.
-"""
+"""Reads one project file's header from its tree."""
 
 import ast
 import hashlib

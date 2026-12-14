@@ -1,6 +1,4 @@
-"""Reads what one folder's Python build files declare: whether the folder is a module, its
-identity, dependencies, entry points and import roots.
-"""
+"""Reads what one folder's Python build files declare."""
 
 import configparser
 import os

@@ -1,18 +1,6 @@
-"""Library signatures and types for the Python scanner (spec 2026-11-06 §3e "Libraries").
+"""`Libraries` answers the scanner's library questions for one scan environment (spec
+2026-11-06 §3e "Libraries").
 
-The scanned module's libraries are read from the project's installed environment, the
-`site-packages` folder the detector reports (`ScanRequest.dependency_archives`), and from
-the pinned typeshed copy Sextant ships (`resources/typeshed`). Nothing is imported, run
-or downloaded: a library file is parsed with `ast`, as a module file is.
-
-- **Which libraries:** each distribution the module declares and the environment holds,
-  found by its `*.dist-info/RECORD`; and the standard library, from typeshed's `stdlib`
-  (its `VERSIONS` file says which modules the environment's Python has). A declared
-  library that is not installed has no symbols, so a name imported from it stays as the
-  import line writes it (the detector says it is not installed).
-- **Which files:** a type file (`.pyi`) before a source file. A distribution that ships
-  no types (no `py.typed` marker) is read from its typeshed stub package where typeshed
-  has one (`requests`).
 - **Defining symbols:** a library name is always its defining symbol. A re-export is
   followed through the library's own imports (`from .routing import APIRouter`), into any
   distribution the environment holds, and through star imports (`__all__`, else every
@@ -21,32 +9,14 @@ or downloaded: a library file is parsed with `ast`, as a module file is.
 - **Lazily:** only the modules a name of the scanned module leads to are read, and each
   once. Their signatures are used inside the scanner only, to type the module's own call
   sites, values and returns.
-- **Headers, as on the JVM (ruled A, 2026-11-06):** what is written of a library is one
-  `type_header` (D00 §5) per library type the module refers to, then transitively up its
-  bases, each with its `origin` (the distribution, or `typeshed@<commit>/<stub
-  package>@<version>`). No library member, document or `symbol` fact is written: a
-  library's bodies are read only when the module opts in (`extract_libraries`, D04 §2a).
-- **Overloads:** a call's return type is the one overload the argument types choose, as
-  a type checker chooses: the first that matches. An argument whose type is not known,
-  where the overloads that match give it different parameter types, leaves the closed
-  list of what those overloads return (`narrowed`). A literal is not callable, so it
-  never fits a `Callable` parameter.
-- **Type variables (OI-324):** a return written with a type variable takes the type the
-  receiver's type arguments give it (`list[User].pop()` is a `User`), through the class's
-  written bases to the one that defines the method (`dict_items[K, V].__iter__` is
-  `ItemsView`'s), with `Self` the receiver's own type; and a function's own type variable
-  takes the type of the argument that fills it (`sorted(users)` is a `list[User]`). The
-  overload is chosen first; a type variable nothing fills leaves the call untyped. An
-  argument whose type the scanner knows (a parameter written `int`, a slice) is checked
-  against the overloads' parameters by class, as a literal is by value.
-- **Callables (design 2026-11-06-reading-decorators §3b):** a return written
-  `Callable[[P, ...], R]` is a callable whose call gives `R` (a decorator factory's
-  result: `click.group()` returns `Callable[[F], Group]`). `R` is a class, or a type
-  variable the call's arguments fill; the scanner reads the call (`written_returns.py`).
 
 A `sys.version_info` test in a type file is read against the environment's Python (its
 `site-packages` path names it); a `sys.platform` test is not decided, so both branches
 are read.
+
+The rest of the library read is in the collaborators each `Libraries` builds once:
+`library_files.py`, `library_tables.py`, `library_overloads.py`, `library_calls.py`,
+`library_attributes.py`, `library_headers.py`.
 """
 
 import ast
@@ -82,7 +52,7 @@ from sextant.ingress.extract.python.version_tests import VersionTests, version_t
 
 
 class Libraries:
-    """The libraries of one scan (one environment), read lazily and each module once."""
+    """Answers the scanner's library questions for one scan environment."""
 
     def __init__(
         self,

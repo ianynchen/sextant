@@ -1,4 +1,11 @@
-"""`LibraryOverloads` chooses the written overloads a call's arguments fit."""
+"""`LibraryOverloads` chooses the written overloads a call's arguments fit.
+
+- **Overloads:** a call's return type is the one overload the argument types choose, as
+  a type checker chooses: the first that matches. An argument whose type is not known,
+  where the overloads that match give it different parameter types, leaves the closed
+  list of what those overloads return (`narrowed`). A literal is not callable, so it
+  never fits a `Callable` parameter.
+"""
 
 import ast
 from collections.abc import Sequence
@@ -17,7 +24,6 @@ from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.typing_rules import ANY, BUILTINS, NONE, TypeScope, type_ref
 
-# The kinds of argument whose type a call site states, with the Python value they hold.
 # The classes a value of a builtin class is accepted as beyond its own lookup order (the
 # typing specification's promotions: `int` where `float` is written).
 _PROMOTIONS = {

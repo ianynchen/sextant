@@ -55,7 +55,7 @@ class Body:
     returns: int = 0
     lambdas: int = 0
     # The type a library call's result is, by the library's written signature
-    # (`libraries.py`), keyed by the call's `result` value id, and the type a library
+    # (`library_calls.py`), keyed by the call's `result` value id, and the type a library
     # class's constructor makes, keyed by its receiver's.
     returned: dict[int, TypeRef] = field(default_factory=dict)
     # The callable a library call's result is (`Callable[[P, ...], R]`), keyed the same way.

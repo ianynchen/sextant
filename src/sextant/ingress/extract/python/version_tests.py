@@ -1,6 +1,4 @@
-"""Which arm of a `sys.version_info` test a library read runs (ruling R22): the walk over
-a file's statements that skips the arm the read does not run, and the decision of one test.
-"""
+"""Decides which arm of a `sys.version_info` test a library read runs (ruling R22)."""
 
 import ast
 from collections.abc import Callable, Iterator

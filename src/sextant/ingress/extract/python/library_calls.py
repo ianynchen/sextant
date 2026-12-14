@@ -1,4 +1,18 @@
-"""`LibraryCalls` gives the type a library call, construction or metaclass call returns."""
+"""`LibraryCalls` gives the type a library call, construction or metaclass call returns.
+
+- **Type variables (OI-324):** a return written with a type variable takes the type the
+  receiver's type arguments give it (`list[User].pop()` is a `User`), through the class's
+  written bases to the one that defines the method (`dict_items[K, V].__iter__` is
+  `ItemsView`'s), with `Self` the receiver's own type; and a function's own type variable
+  takes the type of the argument that fills it (`sorted(users)` is a `list[User]`). The
+  overload is chosen first; a type variable nothing fills leaves the call untyped. An
+  argument whose type the scanner knows (a parameter written `int`, a slice) is checked
+  against the overloads' parameters by class, as a literal is by value.
+- **Callables (design 2026-11-06-reading-decorators §3b):** a return written
+  `Callable[[P, ...], R]` is a callable whose call gives `R` (a decorator factory's
+  result: `click.group()` returns `Callable[[F], Group]`). `R` is a class, or a type
+  variable the call's arguments fill; the scanner reads the call (`written_returns.py`).
+"""
 
 import ast
 from collections.abc import Sequence

@@ -1,6 +1,4 @@
-"""Gives the type a project header writes for a name, a return or a field, each type by its
-defining symbol.
-"""
+"""`ProjectTypes` gives the type a project header writes for a name, return or field."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import replace

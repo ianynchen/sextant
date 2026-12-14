@@ -1,12 +1,12 @@
 """Gives the type a written signature or declaration gives a call or a read.
 
-- a library call's result has the class its written signature returns (`libraries.py`), and
+- a library call's result has the class its written signature returns (`library_calls.py`), and
   calling a result written `Callable[[P, ...], R]` gives `R`, where a type variable in `R`
   takes the type of the argument that fills it (`click.group()` applied to `cli` is a
   `Group`). Where `R` is still not a class, the result has no type;
 - a library method whose written return holds a type variable gives the type the receiver's
   type arguments, the class's own written bases (a class of this file among them) or the
-  arguments fill it with (OI-324, `libraries.py`); a method a class of this file defines
+  arguments fill it with (OI-324, `library_calls.py`); a method a class of this file defines
   has a body, which the resolver follows, so its own signature is not read here.
 """
 

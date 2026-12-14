@@ -1,4 +1,19 @@
-"""`LibraryFiles` finds where a library module's file comes from."""
+"""`LibraryFiles` finds where a library module's file comes from.
+
+The scanned module's libraries are read from the project's installed environment, the
+`site-packages` folder the detector reports (`ScanRequest.dependency_archives`), and from
+the pinned typeshed copy Sextant ships (`resources/typeshed`). Nothing is imported, run
+or downloaded: a library file is parsed with `ast`, as a module file is.
+
+- **Which libraries:** each distribution the module declares and the environment holds,
+  found by its `*.dist-info/RECORD`; and the standard library, from typeshed's `stdlib`
+  (its `VERSIONS` file says which modules the environment's Python has). A declared
+  library that is not installed has no symbols, so a name imported from it stays as the
+  import line writes it (the detector says it is not installed).
+- **Which files:** a type file (`.pyi`) before a source file. A distribution that ships
+  no types (no `py.typed` marker) is read from its typeshed stub package where typeshed
+  has one (`requests`).
+"""
 
 import hashlib
 import posixpath

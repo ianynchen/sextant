@@ -1,6 +1,4 @@
-"""Finds the virtual environment a Python module's libraries are installed in, and reads
-the distributions installed there.
-"""
+"""Finds the virtual environment a Python module's libraries are installed in."""
 
 import base64
 import hashlib
