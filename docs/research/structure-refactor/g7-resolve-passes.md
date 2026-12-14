@@ -801,3 +801,72 @@ measured number into the list.
 name. 63 names in all. Names only tests reach keep their `_` (`_holds`, `_models`, `_fallback`,
 `_expression` of request_requirements, `_in_range`, `_ant_matches`, `_matches_a_package`,
 `_text`).
+
+## As built (2026-12-14)
+
+- **Modules: 26** (the 6 kept files and the 20 the map names, with the names and jobs it
+  gives), 4941 code lines in all. Largest: `dispatch_registrations.py` 334; no module is over
+  500 and no file of the six is in `test_file_size.py`. Code lines per module (after the
+  renames; ruff re-wrapped a few lines the longer names made too long or the shorter ones let
+  fit):
+  - beans: `type_lattice` 63, `bean_injection` 208, `beans` 260;
+  - dispatch_registrations: `dispatch_object_keys` 82, `dispatch_cases` 135,
+    `dispatch_registrations` 334;
+  - path_prefix: `configured_prefix` 72, `prefix_installers` 247, `prefix_questions` 146,
+    `path_prefix` 98;
+  - receiver_binding: `handed_on_values` 258, `receiver_ends` 53, `receiver_paths` 312,
+    `receiver_binding` 285;
+  - bean_conditions: `condition_types` 44, `active_profiles` 128, `condition_evidence` 153,
+    `route_facts` 132, `condition_routes` 222, `presence_verdicts` 309, `bean_conditions` 253;
+  - request_requirements: `parameter_annotations` 175, `request_reads` 202,
+    `request_param_calls` 243, `parameter_rules` 270, `request_requirements` 257.
+  Functions over 100 code lines, all listed in `test_function_size.py` at their size:
+  `presence_verdicts.presence_verdicts` 269 (moved whole), `condition_routes.class_routes_of`
+  146, `receiver_paths.paths` 108, `receiver_binding._with_new_callers` 106.
+- **Order as run** (ruling T7-split): 1-7; the 7B fix round (`_Declarations` and
+  `_declarations` back to `dispatch_registrations.py`, below); 8 as two commits
+  (`handed_on_values.py`, then `receiver_ends.py`), 9; 16-19; 10-15; 20-24 (one rename commit
+  per file: dispatch_registrations, path_prefix, receiver_binding, bean_conditions,
+  request_requirements). Every step was a pure move; no class was split.
+- **Map corrections:**
+  - 7A replaced the draft from the call edges (33 corrections; 5 cycles of the draft's
+    grouping removed). In its review round the type lattice (`TypeLattice` and the verdict
+    words `ASSIGNABLE`, `NOT_ASSIGNABLE`, `UNREAD`) left `beans.py` for the leaf module
+    `type_lattice.py` (a new step 1), so that `beans.py` keeps one job.
+  - `_Declarations` and `_declarations` stay in `dispatch_registrations.py`, not
+    `dispatch_object_keys.py`: nothing in `dispatch_object_keys.py` reads them (7B fix round;
+    section 4 and the summary are corrected in place: `dispatch_object_keys` 82).
+  - Texts the map did not list, fixed in their step: the two `file.py::name` mentions in
+    `document.py` (7A; the same form in `scripts/probes/cp25_binder_rules.md` is a record,
+    kept), `call_edges.py`'s `receiver_paths.wrapped` (written over two lines), D02's "in
+    `request_requirements.py`" (the `_hyphenate` mirror), the comment over
+    `_REQUEST_PARAM_CALL_KEYS` (reworded: it read its subject off a constant that moved
+    elsewhere), the section banners of `path_prefix.py` (moved with their sections), and one
+    guard anchor that also occurs in `shapes/made_by.py` (re-pointed by hand).
+  - Line citations into the g7 files that pointed at other code (most moved with g7; three
+    of the g6 map's numbers were off before it), now at the code they name (old line numbers written
+    without backticks, so that no citation check reads them as claims): the g4 map's
+    bean_conditions.py line 423, now `condition_routes.py:41` (7D); in 7E the g4 map's
+    beans.py line 130, now `beans.py:128`; the g6 map's path_prefix.py lines 217 and 755, now
+    `configured_prefix.py:35` and `path_prefix.py:186`, dispatch_registrations.py line 91, now
+    `dispatch_registrations.py:92`, lines 159 and 519, now `dispatch_registrations.py:146,289`,
+    and request_requirements.py line 39, now `request_requirements.py:34`; and
+    value-reading-scenarios' test_bean_conditions.py line 2828, now
+    `test_bean_conditions.py:2827`, and test_dispatch_registrations.py line 187, now
+    `test_dispatch_registrations.py:183`.
+  - The `*` list above marks 11 names; at the rename (f60f9700) 10 met an identifier of the
+    same name: `_literal` (now `literal`) no longer does, so it lost only its `_`.
+- **Renames: 63 crossing names, all renamed in steps 20-24 (10 of them not bare)** (ruling
+  4C-names: the bare name is a local, parameter or definition in the defining or an
+  importing module; a name another module already gives another object was not taken):
+  dispatch_registrations 1; path_prefix 11; receiver_binding 16 (3: `function_of`,
+  `stated_calls_of`, `site_rows_of`, as `shape_rows.rows_of` exists); bean_conditions 22 (4:
+  `condition_expression_of`, as `schedules.expression_of` exists, `verdict_of`,
+  `class_routes_of`, as `combinator.routes.routes_of` exists, `ancestors_of`);
+  request_requirements 13 (3: `name_of`, `requirement_of`, `references_of`); beans none. No
+  module had a public alias of a private name. Names only tests reach keep their `_`:
+  `condition_evidence._holds`, `condition_routes._models`, `parameter_annotations._fallback`,
+  `request_requirements._expression`, `configured_prefix._in_range`,
+  `prefix_installers._ant_matches`, `prefix_installers._matches_a_package`,
+  `prefix_installers._text`. A fresh AST scan at the last rename finds 0 private names a g7
+  module defines that another `src` module imports.
