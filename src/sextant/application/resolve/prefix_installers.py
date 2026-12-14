@@ -32,7 +32,7 @@ _ANY_SEGMENTS = "**"
 
 
 @dataclass(frozen=True)
-class _Installed:
+class Installed:
     """One entry of an installed prefix map, read off the code that declares it.
 
     `prefix` is the address prefix, `pattern` the Ant pattern over package names it applies
@@ -45,7 +45,7 @@ class _Installed:
     annotation: str
 
 
-def _installed_prefixes(
+def installed_prefixes(
     workspace: Workspace,
     entry: dict[str, Any],
     not_hand_offs: Sequence[str] = (),
@@ -53,7 +53,7 @@ def _installed_prefixes(
     bean_models: Mapping[str, Mapping[str, Any]] | None = None,
     value_annotations: Sequence[str] = (),
     returns_arguments: Sequence[Mapping[str, Any]] = (),
-) -> tuple[_Installed, ...]:
+) -> tuple[Installed, ...]:
     """Every entry the module declares in code, measured.
 
     The shape, off `yudao-spring-boot-starter-web`'s facts rather than assumed:
@@ -106,7 +106,7 @@ def _installed_prefixes(
     for site in sites:
         bodies.setdefault(bare_descriptor(str(site["caller"])), []).append(site)
 
-    found: list[_Installed] = []
+    found: list[Installed] = []
     for site in sites:
         if not _declares(site, entry["entry"]):
             continue
@@ -127,7 +127,7 @@ def _installed_prefixes(
             if annotation is None:
                 continue
             found.extend(
-                _Installed(prefix=prefix, pattern=pattern, annotation=annotation)
+                Installed(prefix=prefix, pattern=pattern, annotation=annotation)
                 for prefix, pattern in _paired(workspace, index, site, matcher)
             )
     return tuple(dict.fromkeys(found))
@@ -380,8 +380,8 @@ def _produced_by(
     return found
 
 
-def _for_handler(
-    handler: Any, installed: tuple[_Installed, ...], annotated: dict[str, frozenset[str]]
+def for_handler(
+    handler: Any, installed: tuple[Installed, ...], annotated: dict[str, frozenset[str]]
 ) -> str:
     """The installed prefix a row's HANDLER CLASS takes, or `""`.
 
@@ -393,7 +393,7 @@ def _for_handler(
 
     A package that SEVERAL prefixes claim takes nothing either: the framework applies the
     first entry of a `LinkedHashMap` and the facts do not record that order, so a prefix is
-    refused rather than chosen — `_agreed`'s rule one source over.
+    refused rather than chosen — `agreed`'s rule one source over.
     """
     if not installed or not isinstance(handler, str):
         return ""
@@ -410,7 +410,7 @@ def _for_handler(
     return matched.pop() if len(matched) == 1 else ""
 
 
-def _annotated_types(workspace: Workspace) -> dict[str, frozenset[str]]:
+def annotated_types(workspace: Workspace) -> dict[str, frozenset[str]]:
     """`bare type -> the annotations it carries ITSELF`, which is what
     `Class#isAnnotationPresent` answers.
 

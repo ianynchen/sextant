@@ -10,7 +10,7 @@ from sextant.application.ports.workspace import Workspace
 # ---------------------------------------------------------------------------
 
 
-def _composed(keys: list[str], config: dict[str, dict[str, str | None]]) -> str:
+def composed(keys: list[str], config: dict[str, dict[str, str | None]]) -> str:
     """The declared keys' values joined in declaration order, or `""`.
 
     `server.servlet.context-path=/petclinic/` with `spring.mvc.servlet.path=/api` composes
@@ -19,7 +19,7 @@ def _composed(keys: list[str], config: dict[str, dict[str, str | None]]) -> str:
     """
     parts: list[str] = []
     for key in keys:
-        value = _agreed(config, key)
+        value = agreed(config, key)
         if value is None:
             continue
         trimmed = value.strip().strip("/")
@@ -28,7 +28,7 @@ def _composed(keys: list[str], config: dict[str, dict[str, str | None]]) -> str:
     return "/" + "/".join(parts) if parts else ""
 
 
-def _agreed(config: dict[str, dict[str, str | None]], key: str) -> str | None:
+def agreed(config: dict[str, dict[str, str | None]], key: str) -> str | None:
     """The one value every environment gives `key`, or None — including for a key no
     environment declares, and for one the environments DISAGREE about.
 
@@ -46,7 +46,7 @@ def _agreed(config: dict[str, dict[str, str | None]], key: str) -> str | None:
     return distinct.pop()
 
 
-def _version_admits(entry: dict[str, Any], versions: dict[str, str]) -> bool:
+def version_admits(entry: dict[str, Any], versions: dict[str, str]) -> bool:
     """Whether this entry's framework and version range admit the module.
 
     **An UNRECORDED version admits every entry for that framework**, and that is the
@@ -118,12 +118,12 @@ def _numeric(version: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
-def _framework_versions(workspace: Workspace) -> dict[str, str]:
+def framework_versions(workspace: Workspace) -> dict[str, str]:
     """`coordinate -> version` from the module fact, which records it already (F1).
 
     A coordinate absent from the map is a version this analysis could not read, which is a
     different answer from a dependency with no version — so the absence travels to
-    `_version_admits` as unanswerable rather than as a refusal.
+    `version_admits` as unanswerable rather than as a refusal.
     """
     versions: dict[str, str] = {}
     for row in workspace.query("module_dependencies"):

@@ -4,16 +4,16 @@ import json
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.configured_prefix import _agreed, _version_admits
+from sextant.application.resolve.configured_prefix import agreed, version_admits
 from sextant.application.resolve.open_questions import record_open_questions
 
 
-def _web_stack(workspace: Workspace, model: list[dict[str, Any]]) -> str | None:
+def web_stack(workspace: Workspace, model: list[dict[str, Any]]) -> str | None:
     """The stack the module runs on, or None where it runs none (ruling 3): the first of the
     server model's `stacks` whose coordinates the module carries.
 
     The framework deduces it from the classpath, so it is read off the module's dependency
-    coordinates — the same `module_dependencies` rows `_framework_versions` reads — and
+    coordinates — the same `module_dependencies` rows `framework_versions` reads — and
     the model's ORDER is the framework's: the shipped one tests the servlet stack first,
     so a servlet app that also carries the reactive stack's coordinates is a servlet app.
     """
@@ -31,7 +31,7 @@ def _web_stack(workspace: Workspace, model: list[dict[str, Any]]) -> str | None:
     return None
 
 
-def _ask_web_stack(
+def ask_web_stack(
     workspace: Workspace,
     model: list[dict[str, Any]],
     config: dict[str, dict[str, str | None]],
@@ -65,10 +65,10 @@ def _ask_web_stack(
         return
     unapplied: dict[tuple[str, str], list[str]] = {}
     for entry in model:
-        if "keys" not in entry or not _version_admits(entry, versions):
+        if "keys" not in entry or not version_admits(entry, versions):
             continue
         for key in entry["keys"]:
-            value = _agreed(config, key["key"])
+            value = agreed(config, key["key"])
             if value is None or not value.strip().strip("/"):
                 continue
             for protocol in entry["protocols"]:
@@ -98,7 +98,7 @@ def _ask_web_stack(
     record_open_questions(workspace, rows)
 
 
-def _ask_prefix_not_measured(
+def ask_prefix_not_measured(
     workspace: Workspace,
     model: list[dict[str, Any]],
     config: dict[str, dict[str, str | None]],
@@ -124,12 +124,12 @@ def _ask_prefix_not_measured(
     for entry in model:
         if "keys" not in entry or entry["stack"] != stack:
             continue
-        admitted = _version_admits(entry, versions)
+        admitted = version_admits(entry, versions)
         for key in entry["keys"]:
             if admitted:
                 applied.add(key["key"])
                 continue
-            value = _agreed(config, key["key"])
+            value = agreed(config, key["key"])
             if value is None or not value.strip().strip("/"):
                 continue
             found = declared.setdefault(

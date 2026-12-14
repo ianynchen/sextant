@@ -41,20 +41,20 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.configured_prefix import (
-    _composed,
-    _framework_versions,
-    _version_admits,
+    composed,
+    framework_versions,
+    version_admits,
 )
 from sextant.application.resolve.prefix_installers import (
-    _annotated_types,
-    _for_handler,
-    _Installed,
-    _installed_prefixes,
+    Installed,
+    annotated_types,
+    for_handler,
+    installed_prefixes,
 )
 from sextant.application.resolve.prefix_questions import (
-    _ask_prefix_not_measured,
-    _ask_web_stack,
-    _web_stack,
+    ask_prefix_not_measured,
+    ask_web_stack,
+    web_stack,
 )
 from sextant.domain.paths import canonical_http_path
 
@@ -85,8 +85,8 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
     if not model:
         return
     config = _per_environment(workspace)
-    versions = _framework_versions(workspace)
-    stack = _web_stack(workspace, model) if config else None
+    versions = framework_versions(workspace)
+    stack = web_stack(workspace, model) if config else None
 
     # Keyed by the DISPATCHER and the protocol (ruling 3): one servlet container holds the
     # DispatcherServlet, the container's own `@WebServlet`s and Jersey, and CP-57 measured
@@ -94,16 +94,16 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
     # DispatcherServlet's prefix — a `@WebServlet("/legacy")` published at
     # `/shop/api/legacy`, an address nothing serves.
     prefixes: dict[tuple[str | None, str], str] = {}
-    installed: dict[str, tuple[_Installed, ...]] = {}
+    installed: dict[str, tuple[Installed, ...]] = {}
     for entry in model:
         if "deduces" in entry:
-            # A `stacks` item, read by `prefix_questions._web_stack`.
+            # A `stacks` item, read by `prefix_questions.web_stack`.
             continue
         if entry.get("installed"):
             # §4's declaration names framework SYMBOLS rather than configuration keys, so
             # it is read from the call sites and not from `resolved_config` — and it carries
             # no version range, for the reason the shipped file states beside it.
-            declared = _installed_prefixes(
+            declared = installed_prefixes(
                 workspace,
                 entry,
                 catalogs[0].not_hand_offs if catalogs else (),
@@ -118,10 +118,10 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
             continue
         # Only the module's own stack: a reactive app has no servlet container, and CP-57
         # measured a leftover `server.servlet.context-path` doing nothing there.
-        if not config or entry["stack"] != stack or not _version_admits(entry, versions):
+        if not config or entry["stack"] != stack or not version_admits(entry, versions):
             continue
         for dispatcher in sorted({one for key in entry["keys"] for one in key["applies_to"]}):
-            prefix = _composed(
+            prefix = composed(
                 [key["key"] for key in entry["keys"] if dispatcher in key["applies_to"]], config
             )
             if not prefix:
@@ -137,13 +137,13 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
     # prefix, because Spring Boot's keys do not configure what serves it.
     dispatchers = {catalog.id: catalog.dispatcher for catalog in catalogs}
     if config and stack is None:
-        _ask_web_stack(workspace, model, config, versions, dispatchers)
+        ask_web_stack(workspace, model, config, versions, dispatchers)
     elif config:
-        _ask_prefix_not_measured(workspace, model, config, versions, stack, dispatchers)
+        ask_prefix_not_measured(workspace, model, config, versions, stack, dispatchers)
     if not prefixes and not installed:
         return
     # Read once, and only where an installed prefix exists to ask about it.
-    annotated = _annotated_types(workspace) if installed else {}
+    annotated = annotated_types(workspace) if installed else {}
 
     rows: list[dict[str, Any]] = []
     for endpoint in workspace.query("endpoints"):
@@ -160,7 +160,7 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
         # take both, one, or neither, and `""` from either reader is the neutral element.
         dispatcher = dispatchers.get(str(endpoint.get("catalog_id")))
         served_under = prefixes.get((dispatcher, protocol), "")
-        by_package = _for_handler(endpoint.get("handler"), installed.get(protocol, ()), annotated)
+        by_package = for_handler(endpoint.get("handler"), installed.get(protocol, ()), annotated)
         if not served_under and not by_package:
             continue
         rows.append(
