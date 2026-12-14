@@ -86,7 +86,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.dispatch_object_keys import _RECEIVER_OBJECT, ObjectKeys
+from sextant.application.resolve.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.effective_annotations import _synthesis_target
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.engines.combinator.routes import handler_of
@@ -325,7 +325,7 @@ def _receive_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, 
         # handed the channel at (`object: argN`).
         slot: int | str = (
             RECEIVER
-            if receive["object"] == _RECEIVER_OBJECT
+            if receive["object"] == RECEIVER_OBJECT
             else int(str(receive["object"])[len("arg") :])
         )
         handler: str | None = str(site["caller"])

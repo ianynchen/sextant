@@ -14,7 +14,7 @@ _CONSTRUCTOR = "<init>"
 # check hands back an object of.
 _REFERENCE = "L"
 # A receive's `object` naming the receiver; anything else is `argN`.
-_RECEIVER_OBJECT = "receiver"
+RECEIVER_OBJECT = "receiver"
 
 
 class ObjectKeys:
@@ -87,7 +87,7 @@ class ObjectKeys:
         self._views: dict[tuple[str, str, str], int | str] = {
             (view["owner"], view["method"], parameter_types(view["descriptor"])): (
                 RECEIVER
-                if view["object"] == _RECEIVER_OBJECT
+                if view["object"] == RECEIVER_OBJECT
                 else int(str(view["object"])[len("arg") :])
             )
             for view in catalog.dispatch_views
