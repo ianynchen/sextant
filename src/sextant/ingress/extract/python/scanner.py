@@ -31,7 +31,8 @@ from sextant.ingress.extract.python.libraries import (
     record_files,
     referenced_types,
 )
-from sextant.ingress.extract.python.project import ProjectHeaders, header_digest
+from sextant.ingress.extract.python.module_header import header_digest
+from sextant.ingress.extract.python.project import ProjectHeaders
 from sextant.ingress.extract.python.pytest_collection import PytestCollection, imported_tests
 from sextant.ingress.extract.python.structure import file_facts
 from sextant.resources import code_identity, typeshed_dir

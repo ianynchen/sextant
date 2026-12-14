@@ -14,8 +14,8 @@ from sextant.ingress.extract.python.imports import (
     Target,
     bind_names,
 )
+from sextant.ingress.extract.python.module_header import HeaderTypes
 from sextant.ingress.extract.python.module_names import names
-from sextant.ingress.extract.python.project import HeaderTypes
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref, type_symbol
 from sextant.ingress.extract.python.version_tests import every_statement, live_arm
 
