@@ -64,7 +64,6 @@ from sextant.domain.facts import (
     FieldWriteFact,
     HeaderMethod,
     MethodReturnFact,
-    ParameterKind,
     ParentsUnread,
     SymbolFact,
     TypeHeaderFact,
@@ -84,13 +83,8 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
-from sextant.domain.type_solving import CLASS_VALUE as _CLASS_VALUE
-from sextant.domain.type_solving import FUNCTION_VALUE as _FUNCTION_VALUE
-from sextant.domain.type_solving import SOME_TEXT as _SOME_TEXT
-from sextant.domain.type_solving import UNKNOWN_VALUE as _UNKNOWN_VALUE
 from sextant.domain.type_solving import argument_value as _value
-from sextant.domain.type_solving import bind_arguments, solve_type_variables
-from sextant.domain.type_solving import fits_builtin as _fits_builtin
+from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.generic_classes import (
     ClassShape,
@@ -110,6 +104,14 @@ from sextant.ingress.extract.python.imports import (
     bind_names,
 )
 from sextant.ingress.extract.python.library_files import LibraryFiles, _Provider
+from sextant.ingress.extract.python.library_overloads import (
+    _TYPE_OF,
+    LibraryOverloads,
+    _is_callable_form,
+    _is_name,
+    _is_type_variable,
+    _type_at,
+)
 from sextant.ingress.extract.python.library_tables import (
     _bind,
     _class_body,
@@ -120,9 +122,6 @@ from sextant.ingress.extract.python.library_tables import (
 )
 from sextant.ingress.extract.python.structure import file_facts
 from sextant.ingress.extract.python.typing_rules import (
-    ANY,
-    BUILTINS,
-    NONE,
     SELF,
     UNION,
     TypeScope,
@@ -142,16 +141,6 @@ _C3_ROOT = "builtins/object#"
 _TYPE_KINDS = frozenset(
     {ConstructKind.CLASS, ConstructKind.PROTOCOL, ConstructKind.ENUM, ConstructKind.MODULE}
 )
-# The kinds of argument whose type a call site states, with the Python value they hold.
-# The classes a value of a builtin class is accepted as beyond its own lookup order (the
-# typing specification's promotions: `int` where `float` is written).
-# The type of a class object, `type[X]`.
-_TYPE_OF = "builtins/type#"
-_PROMOTIONS = {
-    "builtins/int#": ("builtins/float#", "builtins/complex#"),
-    "builtins/bool#": ("builtins/float#", "builtins/complex#"),
-    "builtins/float#": ("builtins/complex#",),
-}
 
 
 @dataclass(frozen=True)
@@ -232,6 +221,7 @@ class Libraries:
         self._answers: dict[tuple[object, ...], Returned | None] = {}
         self._made: dict[tuple[object, ...], TypeRef | None] = {}
         self.hierarchy = Hierarchy(self.shape_of)
+        self._overloads = LibraryOverloads(self)
 
     @property
     def identity(self) -> str:
@@ -414,7 +404,7 @@ class Libraries:
         inside, self._inside = self._inside, True
         try:
             scope = replace(self._scope(table), self_type=SELF)
-            chosen = self._choose(
+            chosen = self._overloads._choose(
                 defined,
                 list(arguments),
                 list(argument_types),
@@ -476,7 +466,7 @@ class Libraries:
         inside, self._inside = self._inside, True
         try:
             scope = replace(self._scope(table), self_type=SELF)
-            chosen = self._choose(
+            chosen = self._overloads._choose(
                 defined,
                 list(arguments),
                 list(argument_types),
@@ -541,7 +531,7 @@ class Libraries:
             inside, self._inside = self._inside, True
             try:
                 scope = replace(self._scope(table), self_type=SELF)
-                chosen = self._choose(
+                chosen = self._overloads._choose(
                     defined,
                     list(arguments),
                     list(argument_types),
@@ -650,70 +640,6 @@ class Libraries:
 
     # -- overloads -----------------------------------------------------------------------
 
-    def _choose(
-        self,
-        defined: list[ast.FunctionDef | ast.AsyncFunctionDef],
-        arguments: list[CallArgument],
-        argument_types: list[TypeRef | None],
-        scope: TypeScope,
-        *,
-        method: bool,
-        unpacked: bool,
-    ) -> list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, dict[int, ast.expr | None]]] | None:
-        """The one overload the arguments choose, else the closed list of those they leave,
-        each with its parameters' annotations by argument position. A function with no
-        `@overload` that branches define differently is several definitions: each is one
-        of the closed list."""
-        overloads = [node for node in defined if _is_overload(node)]
-        alternatives = not overloads
-        candidates = overloads or defined
-        if unpacked:
-            # `*args` or `**options`: how many arguments, and which names, is not known.
-            return [(node, {}) for node in candidates]
-        matches: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, dict[int, ast.expr | None]]]
-        matches = []
-        # Per match, the positions whose fit this rule cannot decide.
-        undecided: set[int] = set()
-        for node in candidates:
-            bound = _bind_arguments(node, arguments, method=method)
-            if bound is None:
-                continue
-            fits = {
-                position: self._fits(_value(arguments[position]), annotation, scope, _DEPTH)
-                for position, annotation in bound.items()
-                if position != _RECEIVER and _value(arguments[position]) is not _UNKNOWN_VALUE
-            }
-            fits |= {
-                position: self._fits_type(typed, annotation, scope, _DEPTH)
-                for position, annotation in bound.items()
-                if position != _RECEIVER
-                and _value(arguments[position]) is _UNKNOWN_VALUE
-                and (typed := _type_at(argument_types, position)) is not None
-            }
-            if any(fit is False for fit in fits.values()):
-                continue
-            undecided |= {position for position, fit in fits.items() if fit is None}
-            matches.append((node, bound))
-        if not matches:
-            return None
-        if alternatives:
-            return matches
-        # An argument of unknown type, or one whose fit is not decided here (an alias or a
-        # protocol this rule does not read), decides nothing where every match gives its
-        # parameter the same written type; then the first match is the one a type checker
-        # takes. The receiver is one such argument: an overload that writes a type for
-        # `self` (`def lower(self: LiteralString)`) is chosen by it.
-        unknown = [
-            p
-            for p, argument in enumerate(arguments)
-            if _value(argument) is _UNKNOWN_VALUE and _type_at(argument_types, p) is None
-        ]
-        deciding = any(
-            len({_text(bound.get(position)) for _, bound in matches}) > 1
-            for position in [_RECEIVER, *unknown, *sorted(undecided)]
-        )
-        return matches if deciding else matches[:1]
-
     def _filled(
         self,
         chosen: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, dict[int, ast.expr | None]]],
@@ -802,224 +728,6 @@ class Libraries:
                 if len(values) == 1 and _makes_type_variable(values[0]):
                     self._variables[symbol] = True
         return self._variables[symbol]
-
-    def _fits_type(
-        self, typed: TypeRef, annotation: ast.expr | None, scope: TypeScope, depth: int
-    ) -> bool | None:
-        """Whether a value of the class `typed` fits the written type, by class: True where
-        the class is it or has it in its lookup order, False where its lookup order is read
-        and lacks it and it is not a protocol the class may satisfy (one of its members is
-        missing), else None."""
-        if annotation is None:
-            return True
-        if depth == 0:
-            return None
-        if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
-            return _any_fits(
-                [
-                    self._fits_type(typed, part, scope, depth - 1)
-                    for part in _alternatives(annotation)
-                ]
-            )
-        if isinstance(annotation, ast.Constant):
-            if annotation.value is None:
-                return typed.symbol == NONE
-            if isinstance(annotation.value, str):
-                try:
-                    written = ast.parse(annotation.value.strip(), mode="eval").body
-                except SyntaxError:
-                    return None
-                return self._fits_type(typed, written, scope, depth - 1)
-            return None
-        if isinstance(annotation, ast.Subscript):
-            targets = scope.lookup(annotation.value) if _is_name(annotation.value) else ()
-            if len(targets) != 1:
-                return None
-            target = targets[0]
-            parts = (
-                list(annotation.slice.elts)
-                if isinstance(annotation.slice, ast.Tuple)
-                else [annotation.slice]
-            )
-            if target.module in _TYPING and target.member in ("Optional", "Union"):
-                held = [*parts, ast.Constant(None)] if target.member == "Optional" else parts
-                return _any_fits([self._fits_type(typed, p, scope, depth - 1) for p in held])
-            if target.module in _TYPING and target.member == "Annotated":
-                return self._fits_type(typed, parts[0], scope, depth - 1)
-            if target == Target(BUILTINS, "type") and typed.symbol == _TYPE_OF and len(parts) == 1:
-                # A class object `type[C]` fits `type[_T]`, as `_solve` fills `_T` with `C`
-                # (bounds are not read there either), and `type[X]` where a `C` fits `X`.
-                if _is_type_variable(parts[0], scope):
-                    return True
-                if len(typed.arguments) == 1:
-                    return self._fits_type(typed.arguments[0], parts[0], scope, depth - 1)
-            if (
-                target.module in _TYPING
-                or _is_callable_form(target)
-                or target == Target(BUILTINS, "type")
-            ):
-                return None
-            # A generic class (`slice[int]`): the value fits its class or does not.
-            return self._fits_type(typed, annotation.value, scope, depth - 1)
-        if not _is_name(annotation):
-            return None
-        targets = scope.lookup(annotation)
-        if len(targets) != 1:
-            return None
-        target = targets[0]
-        if target.kind == "type_variable" or _is_callable_form(target):
-            return None
-        if target.module in _TYPING and target.member in ("Any", "LiteralString"):
-            # A `str` may or may not be a literal one.
-            return True if target.member == "Any" else None
-        named = type_ref(annotation, scope)
-        if named is None or not names_a_type(named.symbol) or named.symbol == ANY:
-            alias = self._alias(target)
-            if alias is None:
-                return None
-            return self._fits_type(typed, alias[0], alias[1], depth - 1)
-        wanted = named.symbol
-        if wanted == typed.symbol or wanted == "builtins/object#":
-            return True
-        if wanted in _PROMOTIONS.get(typed.symbol, ()):
-            return True
-        order = self.hierarchy.order(typed.symbol)
-        if order is None:
-            return None
-        if any(entry.symbol == wanted for entry in order):
-            return True
-        shape = self.shape_of(wanted)
-        if shape is None:
-            return None
-        defined: set[str] = set().union(*(self._members(entry.symbol) for entry in order))
-        return None if shape.methods <= defined else False
-
-    def _members(self, symbol: str) -> frozenset[str]:
-        shape = self.shape_of(symbol)
-        return frozenset() if shape is None else shape.members
-
-    def _fits(
-        self, value: object, annotation: ast.expr | None, scope: TypeScope, depth: int
-    ) -> bool | None:
-        """Whether a literal argument fits the written type: True, False, or None where
-        this rule cannot say (a protocol, a type variable, a class it does not read). An
-        alias is read through to what it names, in its own module."""
-        if annotation is None:
-            return True
-        if depth == 0:
-            return None
-        if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
-            return _any_fits(
-                [self._fits(value, part, scope, depth - 1) for part in _alternatives(annotation)]
-            )
-        if isinstance(annotation, ast.Constant):
-            if annotation.value is None:
-                return value is None
-            if isinstance(annotation.value, str):
-                try:
-                    written = ast.parse(annotation.value.strip(), mode="eval").body
-                except SyntaxError:
-                    return None
-                return self._fits(value, written, scope, depth - 1)
-            return None
-        if isinstance(annotation, ast.Subscript):
-            return self._fits_form(value, annotation, scope, depth)
-        if not _is_name(annotation):
-            return None
-        targets = scope.lookup(annotation)
-        if len(targets) != 1:
-            return None
-        target = targets[0]
-        if _is_callable_form(target):
-            # A bare `Callable`: a function and a class are callable; no literal is.
-            return value is _FUNCTION_VALUE or value is _CLASS_VALUE
-        if target.module == BUILTINS:
-            return _fits_builtin(value, target.member or "")
-        if target.module in _TYPING and target.member in ("Any", "LiteralString"):
-            return target.member == "Any" or isinstance(value, str) or value is _SOME_TEXT
-        alias = self._alias(target)
-        if alias is None:
-            return None
-        written, alias_scope = alias
-        return self._fits(value, written, alias_scope, depth - 1)
-
-    def _fits_form(
-        self, value: object, annotation: ast.Subscript, scope: TypeScope, depth: int
-    ) -> bool | None:
-        written = (
-            list(annotation.slice.elts)
-            if isinstance(annotation.slice, ast.Tuple)
-            else [annotation.slice]
-        )
-        targets = scope.lookup(annotation.value) if _is_name(annotation.value) else ()
-        if len(targets) != 1:
-            return None
-        target = targets[0]
-        callable_value = value is _FUNCTION_VALUE or value is _CLASS_VALUE
-        if _is_callable_form(target):
-            if not callable_value:
-                return False
-            # `Callable[..., Any]` takes any callable. A listed signature or a written return
-            # (`Callable[[int], str]`, `Callable[..., Awaitable[int]]`) asks what the
-            # function's own signature is, which is not read here.
-            return True if self._open_callable(written, scope) else None
-        if target.module == BUILTINS and target.member == "type" and callable_value:
-            if value is _FUNCTION_VALUE:
-                return False
-            # `type[Any]` takes any class; whether a class is a `type[X]` is not read here.
-            return True if self._is_any(written[0], scope) else None
-        if target.module in _TYPING:
-            if target.member == "Literal":
-                if value is _SOME_TEXT:
-                    return None
-                return any(
-                    isinstance(part, ast.Constant)
-                    and type(part.value) is type(value)
-                    and part.value == value
-                    for part in written
-                )
-            if target.member == "Optional":
-                return _any_fits([value is None, self._fits(value, written[0], scope, depth - 1)])
-            if target.member == "Union":
-                return _any_fits([self._fits(value, part, scope, depth - 1) for part in written])
-            if target.member == "Annotated":
-                return self._fits(value, written[0], scope, depth - 1)
-            return None
-        # A generic class (`list[str]`): the literal fits its class or does not.
-        return self._fits(value, annotation.value, scope, depth - 1)
-
-    def _open_callable(self, written: list[ast.expr], scope: TypeScope) -> bool:
-        """Whether `Callable[...]`'s arguments are `..., Any`: any callable fits."""
-        return (
-            len(written) == 2
-            and isinstance(written[0], ast.Constant)
-            and written[0].value is Ellipsis
-            and self._is_any(written[1], scope)
-        )
-
-    @staticmethod
-    def _is_any(node: ast.expr, scope: TypeScope) -> bool:
-        if not _is_name(node):
-            return False
-        targets = scope.lookup(node)
-        return len(targets) == 1 and targets[0].module in _TYPING and targets[0].member == "Any"
-
-    def _alias(self, target: Target) -> tuple[ast.expr, TypeScope] | None:
-        """What a library name assigned once to a type names (`OpenTextMode = ...`), with
-        the names of its module; None where it is not one such name."""
-        if target.member is None or "." in target.member:
-            return None
-        defined = self._defining(target.module, target.member, set())
-        if len(defined) != 1 or defined[0].member is None:
-            return None
-        table = self._table(defined[0].module)
-        if table is None:
-            return None
-        values = table.values.get(defined[0].member, [])
-        entries = table.names.get(defined[0].member, ())
-        if len(values) != 1 or entries != (("own", "variable"),):
-            return None
-        return values[0], self._scope(table)
 
     # -- the facts -----------------------------------------------------------------------
 
@@ -1582,58 +1290,8 @@ def _prefix(provider: _Provider) -> str:
 # -- overloads ------------------------------------------------------------------------------
 
 
-def _is_overload(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    return any(
-        (isinstance(d, ast.Name) and d.id == "overload")
-        or (isinstance(d, ast.Attribute) and d.attr == "overload")
-        for d in node.decorator_list
-    )
-
-
-def _bind_arguments(
-    node: ast.FunctionDef | ast.AsyncFunctionDef,
-    arguments: list[CallArgument],
-    *,
-    method: bool,
-) -> dict[int, ast.expr | None] | None:
-    """Each argument's parameter annotation (None where none is written), and for a
-    method the receiver's at `_RECEIVER`; or None where the arguments do not fit the
-    parameters: too many, a name it does not take, or a parameter with no default left
-    out (`type_solving.bind_arguments`, the resolver's rule for a header method too)."""
-    written = node.args
-    static = any(isinstance(d, ast.Name) and d.id == "staticmethod" for d in node.decorator_list)
-    by_place = [*written.posonlyargs, *written.args]
-    defaults = len(written.defaults)
-    optional = {a.arg for a in by_place[-defaults:]} if defaults else set()
-    optional |= {
-        a.arg for a, default in zip(written.kwonlyargs, written.kw_defaults) if default is not None
-    }
-    ordered: list[tuple[ast.arg, ParameterKind]] = [
-        *((a, "positional_only") for a in written.posonlyargs),
-        *((a, "positional") for a in written.args),
-    ]
-    bound: dict[int, ast.expr | None] = {}
-    if method and not static and ordered:
-        bound[_RECEIVER] = ordered[0][0].annotation
-        ordered = ordered[1:]
-    ordered += [(a, "var_positional") for a in (written.vararg,) if a is not None]
-    ordered += [(a, "keyword_only") for a in written.kwonlyargs]
-    ordered += [(a, "var_keyword") for a in (written.kwarg,) if a is not None]
-    places = bind_arguments([(a.arg, kind, a.arg in optional) for a, kind in ordered], arguments)
-    if places is None:
-        return None
-    return bound | {position: ordered[index][0].annotation for position, index in places.items()}
-
-
-_TYPING = frozenset({"typing", "typing_extensions"})
-_CALLABLE_MODULES = frozenset({*_TYPING, "collections/abc", "_collections_abc"})
-# A bound on how far a written type and its aliases are followed.
-_DEPTH = 16
 # A keyword argument unpacked from a mapping (`f(**options)`), as `call_sites.py` writes it.
 _UNPACKED = "**"
-# Where `_bind_arguments` puts the receiver's written type (`self`), beside the arguments'
-# positions.
-_RECEIVER = -1
 # A metaclass `__call__` answer: an instance of the class called (`metaclass_call`).
 _INSTANCE = "instance"
 # What calling a value runs: `type(value).__call__`.
@@ -1669,10 +1327,6 @@ def _type_key(typed: TypeRef | None) -> object:
     return (typed.symbol, typed.nullable, tuple(_type_key(a) for a in typed.arguments))
 
 
-def _type_at(types: Sequence[TypeRef | None], position: int) -> TypeRef | None:
-    return types[position] if 0 <= position < len(types) else None
-
-
 def _symbols_of(mapping: dict[str, TypeRef]) -> frozenset[str]:
     """The classes the types in `mapping` name, a union's members among them."""
     found: set[str] = set()
@@ -1681,13 +1335,6 @@ def _symbols_of(mapping: dict[str, TypeRef]) -> frozenset[str]:
         if typed.symbol == UNION:
             found.update(member.symbol for member in typed.arguments)
     return frozenset(found)
-
-
-def _any_fits(fits: list[bool | None]) -> bool | None:
-    """One of several types: fits where one fits, refuses where every one refuses."""
-    if any(fit is True for fit in fits):
-        return True
-    return False if all(fit is False for fit in fits) else None
 
 
 def _built_class(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.expr | None:
@@ -1785,37 +1432,6 @@ def _callable(annotation: ast.expr, scope: TypeScope) -> CallableType | None:
         else None
     )
     return CallableType(listed, returns)
-
-
-def _is_callable_form(target: Target) -> bool:
-    """`typing.Callable` or `collections.abc.Callable`."""
-    return target.member == "Callable" and target.module in _CALLABLE_MODULES
-
-
-def _is_type_variable(node: ast.expr, scope: TypeScope) -> bool:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        try:
-            node = ast.parse(node.value.strip(), mode="eval").body
-        except SyntaxError:
-            return False
-    if not _is_name(node):
-        return False
-    targets = scope.lookup(node)
-    return len(targets) == 1 and targets[0].kind == "type_variable"
-
-
-def _alternatives(node: ast.expr) -> list[ast.expr]:
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return [*_alternatives(node.left), *_alternatives(node.right)]
-    return [node]
-
-
-def _is_name(node: ast.expr) -> bool:
-    return isinstance(node, ast.Name | ast.Attribute)
-
-
-def _text(annotation: ast.expr | None) -> str:
-    return "" if annotation is None else ast.unparse(annotation)
 
 
 # What `_written_attribute` answers for a name a class declares in a way that gives it no type.
