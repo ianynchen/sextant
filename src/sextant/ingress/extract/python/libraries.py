@@ -52,7 +52,7 @@ are read.
 import ast
 from collections import OrderedDict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
@@ -83,34 +83,25 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
-from sextant.domain.type_solving import argument_value as _value
-from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.generic_classes import (
     ClassShape,
     Hierarchy,
     class_shape,
     is_property,
-    parameter_mapping,
-    substitute,
 )
 from sextant.ingress.extract.python.headers import class_header, header_body_tree, single_classes
 from sextant.ingress.extract.python.imports import (
     Binding,
-    CallableType,
     ModuleIndex,
     Returned,
     Target,
     bind_names,
 )
+from sextant.ingress.extract.python.library_calls import LibraryCalls
 from sextant.ingress.extract.python.library_files import LibraryFiles, _Provider
 from sextant.ingress.extract.python.library_overloads import (
-    _TYPE_OF,
     LibraryOverloads,
-    _is_callable_form,
-    _is_name,
-    _is_type_variable,
-    _type_at,
 )
 from sextant.ingress.extract.python.library_tables import (
     _bind,
@@ -122,11 +113,7 @@ from sextant.ingress.extract.python.library_tables import (
 )
 from sextant.ingress.extract.python.structure import file_facts
 from sextant.ingress.extract.python.typing_rules import (
-    SELF,
-    UNION,
     TypeScope,
-    is_class_object,
-    type_ref,
     type_symbol,
     written_type,
 )
@@ -179,9 +166,6 @@ class _WholeModule:
 WHOLE_MODULE = _WholeModule()
 
 
-type _Function = tuple[_Table, Target, list[ast.FunctionDef | ast.AsyncFunctionDef]]
-
-
 class Libraries:
     """The libraries of one scan (one environment), read lazily and each module once."""
 
@@ -209,19 +193,13 @@ class Libraries:
         # Each library module's own `symbol` facts, read once: where a header's construct
         # kind and written bases come from. They are not written.
         self._symbols: dict[str, dict[str, SymbolFact]] = {}
-        # A call's callee, read once however many calls name it (GUIDELINES §8.7).
-        self._functions: dict[tuple[str, str], _Function | None] = {}
         self._recording = True
         # Each library class's type parameters, bases and members, read once, and the
         # lookup orders they give.
         self._shapes: dict[str, ClassShape | None] = {}
-        # Whether a library name another module imports is a type variable, read once.
-        self._variables: dict[str, bool] = {}
-        # Each call shape's answer (`call_returns`) and each construction's (`construct`).
-        self._answers: dict[tuple[object, ...], Returned | None] = {}
-        self._made: dict[tuple[object, ...], TypeRef | None] = {}
         self.hierarchy = Hierarchy(self.shape_of)
         self._overloads = LibraryOverloads(self)
+        self._calls = LibraryCalls(self, self._files, self._overloads)
 
     @property
     def identity(self) -> str:
@@ -362,80 +340,18 @@ class Libraries:
         argument_types: Sequence[TypeRef | None] = (),
         self_type: TypeRef | None = None,
     ) -> Returned | None:
-        # One answer per call shape, read once however many calls ask it (GUIDELINES §8.7):
-        # what the answer depends on is exactly what the key holds.
-        key = (
+        return self._calls.call_returns(
             owner,
             name,
-            tuple(_argument_key(argument) for argument in arguments),
-            unpacked,
-            _type_key(receiver),
-            tuple(_type_key(typed) for typed in argument_types),
-            _type_key(self_type),
+            arguments,
+            unpacked=unpacked,
+            receiver=receiver,
+            argument_types=argument_types,
+            self_type=self_type,
         )
-        if key not in self._answers:
-            self._answers[key] = self._call_returns(
-                owner, name, arguments, unpacked, receiver, argument_types, self_type
-            )
-        return self._answers[key]
-
-    def _call_returns(
-        self,
-        owner: str,
-        name: str,
-        arguments: Sequence[CallArgument],
-        unpacked: bool,
-        receiver: TypeRef | None,
-        argument_types: Sequence[TypeRef | None],
-        self_type: TypeRef | None,
-    ) -> Returned | None:
-        defining = self._defining_class(owner, name, receiver, self_type)
-        if defining is None:
-            return None
-        found_in, mapping = defining
-        key = (found_in, name)
-        if key not in self._functions:
-            self._functions[key] = self._function(found_in, name)
-        known = self._functions[key]
-        if known is None:
-            return None
-        table, target, defined = known
-        recording, self._recording = self._recording, False
-        inside, self._inside = self._inside, True
-        try:
-            scope = replace(self._scope(table), self_type=SELF)
-            chosen = self._overloads._choose(
-                defined,
-                list(arguments),
-                list(argument_types),
-                scope,
-                method=target.member is not None,
-                unpacked=unpacked or any(a.keyword == _UNPACKED for a in arguments),
-            )
-            found = None if chosen is None else self._filled(chosen, argument_types, mapping, scope)
-        finally:
-            self._recording = recording
-            self._inside = inside
-        if found is None:
-            # A type variable (`-> _T`) nothing fills, a special form or a name no library
-            # read defines: what the call returns depends on more than the signature says.
-            return None
-        return found
 
     def defines_coroutine(self, owner: str, name: str) -> bool:
-        """Whether `name` called on `owner` (the class of its lookup order that defines it,
-        or the module) is written `async def` in every definition (U9): its call gives a
-        coroutine, whose awaited value is the written return."""
-        defining = self._defining_class(owner, name, None, None)
-        if defining is None:
-            return False
-        key = (defining[0], name)
-        if key not in self._functions:
-            self._functions[key] = self._function(defining[0], name)
-        known = self._functions[key]
-        return known is not None and all(
-            isinstance(node, ast.AsyncFunctionDef) for node in known[2]
-        )
+        return self._calls.defines_coroutine(owner, name)
 
     def metaclass_call(
         self,
@@ -445,52 +361,7 @@ class Libraries:
         *,
         unpacked: bool,
     ) -> TypeRef | bool:
-        """What calling a class whose metaclass is `metaclass` gives, by the typing
-        specification: the `__call__` the metaclass's lookup order defines decides it. True
-        where that is `type.__call__`, or where every overload the arguments choose returns a
-        type variable or `Self` (the class called: `EnumMeta.__call__`'s member lookup); the
-        one class every chosen overload names otherwise. False where an overload returns a
-        class object (`-> type[Enum]`: a new class), where the overloads disagree, or where
-        none is chosen: what the call makes is not one class this rule can name."""
-        defining = self._defining_class(metaclass, _CALL, None, None)
-        if defining is None:
-            return False
-        found_in, _ = defining
-        if found_in == _TYPE_OF:
-            return True
-        known = self._function(found_in, _CALL)
-        if known is None:
-            return False
-        table, _, defined = known
-        recording, self._recording = self._recording, False
-        inside, self._inside = self._inside, True
-        try:
-            scope = replace(self._scope(table), self_type=SELF)
-            chosen = self._overloads._choose(
-                defined,
-                list(arguments),
-                list(argument_types),
-                scope,
-                method=True,
-                unpacked=unpacked or any(a.keyword == _UNPACKED for a in arguments),
-            )
-            answers: set[str] = set()
-            for node, _ in chosen or []:
-                if node.returns is None or is_class_object(node.returns, scope):
-                    return False
-                written = written_type(node.returns, scope)
-                answers.add(
-                    _INSTANCE
-                    if written.symbol == SELF or not names_a_type(written.symbol)
-                    else written.symbol
-                )
-        finally:
-            self._recording = recording
-            self._inside = inside
-        if len(answers) != 1:
-            return False
-        (answer,) = answers
-        return True if answer == _INSTANCE else TypeRef(symbol=answer)
+        return self._calls.metaclass_call(metaclass, arguments, argument_types, unpacked=unpacked)
 
     def construct(
         self,
@@ -498,69 +369,7 @@ class Libraries:
         arguments: Sequence[CallArgument],
         argument_types: Sequence[TypeRef | None],
     ) -> TypeRef | None:
-        """The type a library class's constructor call makes, its type parameters filled
-        by the arguments its own `__new__` or `__init__` takes (`enumerate(users)` is an
-        `enumerate[User]`); None where the class has none or one is not filled."""
-        key = (
-            owner,
-            tuple(_argument_key(argument) for argument in arguments),
-            tuple(_type_key(typed) for typed in argument_types),
-        )
-        if key not in self._made:
-            self._made[key] = self._construct(owner, arguments, argument_types)
-        return self._made[key]
-
-    def _construct(
-        self,
-        owner: str,
-        arguments: Sequence[CallArgument],
-        argument_types: Sequence[TypeRef | None],
-    ) -> TypeRef | None:
-        shape = self.shape_of(owner)
-        if shape is None or not shape.parameters:
-            return None
-        own = TypeRef(symbol=owner, arguments=[TypeRef(symbol=p) for p in shape.parameters])
-        for method in ("__new__", "__init__"):
-            if method not in shape.members:
-                continue
-            known = self._function(owner, method)
-            if known is None:
-                return None
-            table, _, defined = known
-            recording, self._recording = self._recording, False
-            inside, self._inside = self._inside, True
-            try:
-                scope = replace(self._scope(table), self_type=SELF)
-                chosen = self._overloads._choose(
-                    defined,
-                    list(arguments),
-                    list(argument_types),
-                    scope,
-                    method=True,
-                    unpacked=any(a.keyword in (_UNPACKED, "*") for a in arguments),
-                )
-                if chosen is None or len(chosen) != 1:
-                    return None
-                ((node, bound),) = chosen
-                solved = self._solve(bound, argument_types, scope)
-                written = node.returns
-                made = (
-                    written_type(written, scope)
-                    if method == "__new__" and written is not None
-                    else TypeRef(symbol=SELF)
-                )
-            finally:
-                self._recording = recording
-                self._inside = inside
-            if made.symbol == SELF:
-                made = own
-            if made.symbol != owner:
-                return None
-            filled = substitute(made, solved)
-            if filled is None or len(filled.arguments) != len(shape.parameters):
-                return None
-            return filled
-        return None
+        return self._calls.construct(owner, arguments, argument_types)
 
     def shape_of(self, symbol: str) -> ClassShape | None:
         """A library class's type parameters, written bases and members; None for a name
@@ -579,155 +388,6 @@ class Libraries:
             finally:
                 self._inside = inside
         return self._shapes[symbol]
-
-    def _defining_class(
-        self, owner: str, name: str, receiver: TypeRef | None, self_type: TypeRef | None
-    ) -> tuple[str, dict[str, TypeRef]] | None:
-        """The class whose definition of `name` a call on `owner` runs, by its lookup order,
-        with what the receiver's type gives that class's type parameters (and `Self`). A
-        module, or a class whose order is not read, is looked in only itself."""
-        shape = self.shape_of(owner)
-        if shape is None:
-            return owner, {}
-        instance = receiver if receiver is not None and receiver.symbol == owner else None
-        instance = instance or TypeRef(symbol=owner)
-        itself = (self_type or instance).model_copy(
-            update={"nullable": None, "nullable_resolution": None}
-        )
-        given = parameter_mapping(instance, shape)
-        if name in shape.members:
-            return owner, {**given, SELF: itself}
-        order = self.hierarchy.order(owner)
-        for entry in order or []:
-            entry_shape = self.shape_of(entry.symbol)
-            if entry_shape is None or name not in entry_shape.members:
-                continue
-            filled = substitute(entry, given) or TypeRef(symbol=entry.symbol)
-            return entry.symbol, {**parameter_mapping(filled, entry_shape), SELF: itself}
-        return None if order is not None else (owner, {})
-
-    def _gives_a_class(self, returned: TypeRef | CallableType, given: frozenset[str]) -> bool:
-        """A class; or a callable whose call gives a class, or a type variable that one of
-        its own parameters fills, so the call's argument decides it. A type the scanned
-        code wrote and a type variable took (`given`) is one too; so is a union of them."""
-        if isinstance(returned, TypeRef):
-            if returned.symbol == UNION:
-                return all(self._gives_a_class(member, given) for member in returned.arguments)
-            return returned.symbol in given or self._names_a_class(returned.symbol)
-        result = returned.returns.symbol
-        if names_a_type(result):
-            return self._names_a_class(result)
-        return any(parameter.symbol == result for parameter in returned.parameters or ())
-
-    def _function(self, owner: str, name: str) -> _Function | None:
-        """Each written definition of the function `owner.name` (its `@overload` stubs
-        among them), with the module it is in."""
-        target = self._files._target_of(owner)
-        if target is None:
-            return None
-        table = self._table(target.module)
-        if table is None:
-            return None
-        body = table.tree.body if target.member is None else _class_body(table, target)
-        if body is None:
-            return None
-        defined = [
-            node
-            for node in _statements(body, table.versions)
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name
-        ]
-        return (table, target, defined) if defined else None
-
-    # -- overloads -----------------------------------------------------------------------
-
-    def _filled(
-        self,
-        chosen: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, dict[int, ast.expr | None]]],
-        argument_types: Sequence[TypeRef | None],
-        mapping: dict[str, TypeRef],
-        scope: TypeScope,
-    ) -> Returned | None:
-        """What the chosen definitions return, each type variable filled by the receiver's
-        type (`mapping`) or by the argument that fills a function's own one; None where one
-        is left, or a return is not a class."""
-        types: list[TypeRef | CallableType] = []
-        for node, bound in chosen:
-            # A function that states no return type and hands back an object it builds
-            # (`ns = Namespace(...)`, `return ns`) returns that class (`_built_class`).
-            stated = node.returns if node.returns is not None else _built_class(node)
-            if stated is None:
-                return None
-            returned = _callable(stated, scope) or written_type(stated, scope)
-            if isinstance(returned, TypeRef):
-                returned = self._unimported(returned)
-                given = {**self._solve(bound, argument_types, scope), **mapping}
-                filled = substitute(returned, given)
-                if filled is None or not self._gives_a_class(filled, _symbols_of(given)):
-                    return None
-                returned = filled
-            elif not self._gives_a_class(returned, frozenset()):
-                return None
-            if returned not in types:
-                types.append(returned)
-        return Returned(tuple(types), "narrowed" if len(types) > 1 else "resolved")
-
-    def _solve(
-        self,
-        bound: dict[int, ast.expr | None],
-        argument_types: Sequence[TypeRef | None],
-        scope: TypeScope,
-    ) -> dict[str, TypeRef]:
-        """A function's own type variables, each the type of the argument whose parameter
-        writes it (`type_solving.solve_type_variables`, the one rule the resolver applies
-        too)."""
-        parameters: list[TypeRef] = []
-        arguments: list[TypeRef] = []
-        for position, annotation in bound.items():
-            typed = _type_at(argument_types, position)
-            if typed is None or annotation is None:
-                continue
-            written = type_ref(annotation, scope)
-            if written is not None:
-                parameters.append(self._unimported(written))
-                arguments.append(typed)
-        return dict(solve_type_variables(parameters, arguments, as_base=self._as_base))
-
-    def _as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
-        """`actual` as the class `base` of its lookup order, its type parameters filled by
-        `actual`'s type arguments; None where the order is not read or lacks `base`."""
-        order = self.hierarchy.order(actual.symbol)
-        shape = self.shape_of(actual.symbol)
-        if order is None or shape is None:
-            return None
-        given = parameter_mapping(actual, shape)
-        for entry in order:
-            if entry.symbol == base:
-                return substitute(entry, given)
-        return None
-
-    def _unimported(self, written: TypeRef) -> TypeRef:
-        """`written` with each type variable another library module defines, which the
-        import reads as a name of that module (`from _typeshed import
-        SupportsRichComparisonT`), as the bare type variable it is."""
-        arguments = [self._unimported(argument) for argument in written.arguments]
-        if self._is_imported_variable(written.symbol):
-            return TypeRef(symbol=_member_name(written.symbol), nullable=written.nullable)
-        if arguments == list(written.arguments):
-            return written
-        return written.model_copy(update={"arguments": arguments})
-
-    def _is_imported_variable(self, symbol: str) -> bool:
-        if symbol in self._variables:
-            return self._variables[symbol]
-        self._variables[symbol] = False
-        target = self._files._target_of(symbol) if names_a_type(symbol) else None
-        if target is not None and target.member is not None and "." not in target.member:
-            for defined in self._defining(target.module, target.member, set()):
-                table = None if defined.member is None else self._table(defined.module)
-                values = [] if table is None else table.values.get(str(defined.member), [])
-                if len(values) == 1 and _makes_type_variable(values[0]):
-                    self._variables[symbol] = True
-        return self._variables[symbol]
 
     # -- the facts -----------------------------------------------------------------------
 
@@ -1285,153 +945,6 @@ def _prefix(provider: _Provider) -> str:
     """The symbol prefix of a library module's facts: its distribution and version."""
     manager = NOT_APPLICABLE if provider.package == NOT_APPLICABLE else _PACKAGE_MANAGER
     return f"{PYTHON_SCHEME} {manager} {provider.package} {provider.version} "
-
-
-# -- overloads ------------------------------------------------------------------------------
-
-
-# A keyword argument unpacked from a mapping (`f(**options)`), as `call_sites.py` writes it.
-_UNPACKED = "**"
-# A metaclass `__call__` answer: an instance of the class called (`metaclass_call`).
-_INSTANCE = "instance"
-# What calling a value runs: `type(value).__call__`.
-_CALL = "__call__"
-
-
-def _makes_type_variable(value: ast.expr) -> bool:
-    """`TypeVar("T", ...)`, `ParamSpec(...)` or `TypeVarTuple(...)`, the typing
-    specification's three."""
-    if not isinstance(value, ast.Call):
-        return False
-    called = value.func
-    name = called.id if isinstance(called, ast.Name) else getattr(called, "attr", None)
-    return name in ("TypeVar", "ParamSpec", "TypeVarTuple")
-
-
-def _member_name(symbol: str) -> str:
-    """The bare name of a library member's type symbol: `T` for `_typeshed/T#`."""
-    return without_type_marker(symbol).rpartition("/")[2]
-
-
-def _argument_key(argument: CallArgument) -> tuple[object, ...]:
-    """What the overload choice reads of an argument: its keyword and its Python value, with
-    the value's class (`True` and `1` are equal, and are not one argument)."""
-    value = _value(argument)
-    return (argument.keyword, type(value).__name__, value)
-
-
-def _type_key(typed: TypeRef | None) -> object:
-    """A type as a hashable key: its symbol, whether it may be None, and its arguments'."""
-    if typed is None:
-        return None
-    return (typed.symbol, typed.nullable, tuple(_type_key(a) for a in typed.arguments))
-
-
-def _symbols_of(mapping: dict[str, TypeRef]) -> frozenset[str]:
-    """The classes the types in `mapping` name, a union's members among them."""
-    found: set[str] = set()
-    for typed in mapping.values():
-        found.add(typed.symbol)
-        if typed.symbol == UNION:
-            found.update(member.symbol for member in typed.arguments)
-    return frozenset(found)
-
-
-def _built_class(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.expr | None:
-    """The name a function with no return annotation calls to build what it returns: every
-    `return` of its own body (not a nested function's) gives one call of the same name
-    (`return Namespace(...)`), or a local name the body writes once, with such a call
-    (`ns = Namespace(...)`, `return ns`). None for a generator, for a body that returns
-    anything else on some path, and where the returns name two things. A name the body binds
-    itself is no module name: a parameter, an import, a nested `def` or class, and a returned
-    name that is a parameter too (the caller may hand in another object) give None. Whether
-    the name is a class is the caller's check (`_gives_a_class`): a call of a function says
-    nothing."""
-    returns: list[ast.Return] = []
-    stores: dict[str, list[ast.expr | None]] = {}
-    arguments = node.args
-    for parameter in (
-        *arguments.posonlyargs,
-        *arguments.args,
-        *arguments.kwonlyargs,
-        *filter(None, (arguments.vararg, arguments.kwarg)),
-    ):
-        stores.setdefault(parameter.arg, []).append(None)
-    pending: list[ast.AST] = list(node.body)
-    while pending:
-        each = pending.pop()
-        if isinstance(each, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            stores.setdefault(each.name, []).append(None)
-            continue
-        if isinstance(each, ast.Lambda):
-            continue
-        if isinstance(each, ast.Import | ast.ImportFrom):
-            for alias in each.names:
-                stores.setdefault((alias.asname or alias.name).split(".")[0], []).append(None)
-        if isinstance(each, ast.MatchAs | ast.MatchStar) and each.name is not None:
-            stores.setdefault(each.name, []).append(None)
-        if isinstance(each, ast.Yield | ast.YieldFrom):
-            return None
-        if isinstance(each, ast.Return):
-            returns.append(each)
-        if isinstance(each, ast.Name) and isinstance(each.ctx, ast.Store):
-            stores.setdefault(each.id, []).append(None)
-        if (
-            isinstance(each, ast.Assign)
-            and len(each.targets) == 1
-            and isinstance(each.targets[0], ast.Name)
-        ):
-            # Counted once here, with its value; the target is not visited again.
-            stores.setdefault(each.targets[0].id, []).append(each.value)
-            pending.append(each.value)
-            continue
-        pending.extend(ast.iter_child_nodes(each))
-    built: dict[str, ast.expr] = {}
-    for returned in returns:
-        value = returned.value
-        if isinstance(value, ast.Name):
-            written = stores.get(value.id, [])
-            value = written[0] if len(written) == 1 else None
-        if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Name | ast.Attribute):
-            return None
-        named: ast.expr = value.func
-        while isinstance(named, ast.Attribute):
-            named = named.value
-        if not isinstance(named, ast.Name) or named.id in stores:
-            return None
-        built[ast.dump(value.func)] = value.func
-    return next(iter(built.values())) if len(built) == 1 else None
-
-
-def _callable(annotation: ast.expr, scope: TypeScope) -> CallableType | None:
-    """A return written `Callable[[P, ...], R]` (or `Callable[..., R]`), as the callable
-    it is; None for any other return. `R` is kept only where it is a class name or a type
-    variable: anything else (an alias, a special form) says nothing of what the call
-    gives."""
-    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
-        try:
-            annotation = ast.parse(annotation.value.strip(), mode="eval").body
-        except SyntaxError:
-            return None
-    if not isinstance(annotation, ast.Subscript) or not _is_name(annotation.value):
-        return None
-    targets = scope.lookup(annotation.value)
-    if len(targets) != 1 or not _is_callable_form(targets[0]):
-        return None
-    written = annotation.slice
-    if not isinstance(written, ast.Tuple) or len(written.elts) != 2:
-        return None
-    parameters, result = written.elts
-    returns = written_type(result, scope)
-    if not names_a_type(returns.symbol) and not _is_type_variable(result, scope):
-        return None
-    # `...`, a `ParamSpec` or `Concatenate[...]`: the parameters are not listed.
-    listed = (
-        tuple(written_type(parameter, scope) for parameter in parameters.elts)
-        if isinstance(parameters, ast.List)
-        else None
-    )
-    return CallableType(listed, returns)
 
 
 # What `_written_attribute` answers for a name a class declares in a way that gives it no type.

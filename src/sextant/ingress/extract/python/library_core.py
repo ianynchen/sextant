@@ -11,6 +11,8 @@ from sextant.ingress.extract.python.typing_rules import TypeScope
 class LibraryCore(Protocol):
     """What the library collaborators ask of the one `Libraries` object."""
 
+    _inside: bool
+    _recording: bool
     hierarchy: Hierarchy
 
     def shape_of(self, symbol: str) -> ClassShape | None: ...
@@ -22,3 +24,5 @@ class LibraryCore(Protocol):
     def _defining(
         self, module: str, name: str, seen: set[tuple[str, str]]
     ) -> tuple[Target, ...]: ...
+
+    def _names_a_class(self, symbol: str) -> bool: ...
