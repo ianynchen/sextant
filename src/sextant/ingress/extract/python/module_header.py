@@ -147,7 +147,7 @@ def _strip(body: list[ast.stmt]) -> None:
     body[:] = kept
 
 
-def _build(
+def read_header(
     module: str,
     path: Path,
     is_package: bool,

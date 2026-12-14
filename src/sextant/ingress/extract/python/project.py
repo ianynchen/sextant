@@ -38,7 +38,7 @@ from sextant.ingress.extract.python.imports import (
 from sextant.ingress.extract.python.module_header import (
     HeaderTypes,
     ModuleHeader,
-    _build,
+    read_header,
 )
 from sextant.ingress.extract.python.project_types import ProjectTypes
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
@@ -91,7 +91,9 @@ class ProjectHeaders:
         if self.asked is not None:
             self.asked.add((HEADER, module))
         if module not in self._headers:
-            self._headers[module] = _build(module, *self._files[module], self._plain, self._read)
+            self._headers[module] = read_header(
+                module, *self._files[module], self._plain, self._read
+            )
         return self._headers[module]
 
     def member(
@@ -477,6 +479,8 @@ class ProjectHeaders:
         if previous is not None and previous[0] == self._hashes[module]:
             return previous[1]
         if module not in self._headers:
-            self._headers[module] = _build(module, *self._files[module], self._plain, self._read)
+            self._headers[module] = read_header(
+                module, *self._files[module], self._plain, self._read
+            )
         built = self._headers[module]
         return None if built is None else built.digest
