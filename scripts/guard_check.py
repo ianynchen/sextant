@@ -3188,12 +3188,12 @@ GUARDS: dict[str, Guard] = {
         "the endpoint exists nowhere",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/active_profiles.py",
                 find="            state = FAILS if negated else HOLDS\n",
                 replace="            state = HOLDS  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/active_profiles.py",
                 find="            state = HOLDS if negated else FAILS\n",
                 replace="            state = FAILS  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3219,7 +3219,7 @@ GUARDS: dict[str, Guard] = {
         "verdict about a deployment this analysis does not see (CP-42 row 3)",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/active_profiles.py",
                 find="        if any(char in _COMPOSITION for char in text):\n            composed = True\n            continue\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            composed = True\n            continue\n",
             ),
@@ -3488,7 +3488,7 @@ GUARDS: dict[str, Guard] = {
         "no environment although the container registers them wherever the module runs",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/active_profiles.py",
                 find='    actives, active_open = listed(profiles.get("active_keys"))\n',
                 replace="    actives, active_open = [], []  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3502,7 +3502,7 @@ GUARDS: dict[str, Guard] = {
         "the container activates `mysql` and registers it",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/active_profiles.py",
                 find="                pending.extend(groups.get(name, ()))\n",
                 replace="                pass  # guard disabled by scripts/guard_check.py\n",
             ),

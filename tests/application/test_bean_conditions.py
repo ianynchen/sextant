@@ -18,12 +18,11 @@ import duckdb
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.active_profiles import _profile_holds, active_profiles
 from sextant.application.resolve.bean_conditions import (
     _holds,
     _judged,
     _models,
-    _profile_holds,
-    active_profiles,
     deployment_reading,
     record_bean_conditions,
     redact_condition_evidence,
