@@ -23,7 +23,8 @@ from sextant.domain.version import FACT_SCHEMA_VERSION, SEXTANT_VERSION
 from sextant.ingress.detect.python import is_skipped_folder, names_no_import_root
 from sextant.ingress.extract.python.calls import FileContext
 from sextant.ingress.extract.python.headers import header_types
-from sextant.ingress.extract.python.imports import ModuleIndex, import_prefix, module_path
+from sextant.ingress.extract.python.import_roots import import_prefix, module_path
+from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.libraries import (
     Libraries,
     called_types,
