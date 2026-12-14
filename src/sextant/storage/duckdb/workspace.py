@@ -6,7 +6,7 @@ from typing import TypeVar, cast
 import duckdb
 
 from sextant.application.boundary.source import STAMPS, NotABoundarySource
-from sextant.application.resolve.bean_conditions import redact_condition_evidence
+from sextant.application.resolve.condition_evidence import redact_condition_evidence
 from sextant.application.resolve.resolved_schedules import redact_schedule_value
 from sextant.domain.factfile import redact_config_entry_line
 from sextant.domain.redaction import Redactor

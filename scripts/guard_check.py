@@ -3206,7 +3206,7 @@ GUARDS: dict[str, Guard] = {
         "controller gated on a key the deployment never sets would be published as served there",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_evidence.py",
                 find='                if not expression["match_if_missing"]:\n                    return FAILS, "resolved"\n',
                 replace='                if False:  # guard disabled by scripts/guard_check.py\n                    return FAILS, "resolved"\n',
             ),
@@ -3298,7 +3298,7 @@ GUARDS: dict[str, Guard] = {
         "(CP-47): the repository's files state a default, never what production activates",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_evidence.py",
                 find='    if model.members.get("set_by") == "deployment":\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3313,7 +3313,7 @@ GUARDS: dict[str, Guard] = {
         "that is the framework's fallback, not anything the module configures (ruled at review)",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_evidence.py",
                 find="    if names == [default_profile]:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3327,7 +3327,7 @@ GUARDS: dict[str, Guard] = {
         "would ship the token the module's own file sets in the clear",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_evidence.py",
                 find='else f"`{_REDACTOR.redact_value(key, str(config[key]))}`"',
                 replace='else f"`{config[key]}`"  # guard disabled by scripts/guard_check.py',
             ),
@@ -3340,7 +3340,7 @@ GUARDS: dict[str, Guard] = {
         "reading stating only the placeholder drops what the module does activate",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_evidence.py",
                 find='        return prefix + base.otherwise + (f"; {own}" if own else "")\n',
                 replace="        return prefix + base.otherwise  # guard disabled by "
                 "scripts/guard_check.py\n",
@@ -3358,7 +3358,7 @@ GUARDS: dict[str, Guard] = {
         "document, the brief and the bundle in the clear",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/condition_evidence.py",
                 find='            + redactor.redact_value(found["key"], found["value"])\n',
                 replace='            + found["value"]  # guard disabled by scripts/guard_check.py\n',
             ),

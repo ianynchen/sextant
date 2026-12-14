@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from sextant.application.resolve.bean_conditions import _expression, _holds
 from sextant.application.resolve.bean_conditions import (
     record_bean_conditions as record_endpoint_conditions,
 )
+from sextant.application.resolve.condition_evidence import _expression, _holds
 from sextant.application.resolve.condition_types import (
     FAILS,
     HOLDS,

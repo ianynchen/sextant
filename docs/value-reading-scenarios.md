@@ -89,7 +89,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
    (`tests/application/test_environment_reads.py::test_a_text_parameter_joined_into_another_text_is_still_read`).
    A parameter with no written type is OI-497.
 8. **What a deployment can change is "not evaluated"**: the row exists and its condition is
-   stated (`tests/application/test_bean_conditions.py:2828`†; Python
+   stated (`tests/application/test_bean_conditions.py:2827`†; Python
    `tests/application/test_fastapi_conditions.py:59`). A test on a value the code fixes is
    not something a deployment can change: it is decided (ruled 2026-11-25, row in "Branches").
 9. **Framework behaviour is mirrored, measured by a probe** (a refused mount gives no row).
