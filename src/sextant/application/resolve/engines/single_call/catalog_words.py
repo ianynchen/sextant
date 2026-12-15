@@ -203,7 +203,7 @@ def validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     declaring both is a broken catalog, not two pieces of evidence. A row's
     own `direction`, where declared, still has to be one of D00's closed
     Direction values — the catalog-level `direction` is checked at load time
-    (`yaml_source.py`'s `_closed`), but a row's override lives inside
+    (`catalog_fields.py`'s `_closed`), but a row's override lives inside
     `matches`, opaque to that loader-level check, so it is checked here
     instead. `record_arg` (Task 7) IS the channel+payload source — a row
     declaring it alongside `url_arg`/`channel_arg`/`body_arg`/`response_arg`

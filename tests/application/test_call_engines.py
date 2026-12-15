@@ -1882,7 +1882,7 @@ def test_a_row_declaring_both_url_arg_and_channel_arg_is_refused_at_run_start(
 def test_an_invalid_row_level_direction_is_refused_at_run_start(tmp_path: Path):
     """A row's own `direction` override is still D00's closed Direction set
     (`inbound`/`outbound`/`both`) — a typo here is exactly the mistake
-    `yaml_source.py`'s own catalog-level `_closed` check exists to catch,
+    `catalog_fields.py`'s own catalog-level `_closed` check exists to catch,
     only this one is a row inside `matches`, invisible to that loader-level
     check, so `single_call` must refuse it itself, at `run` start, naming
     the file."""

@@ -15,7 +15,7 @@ _NOT_YET = "not yet split (structure refactor)"
 
 HARD: dict[str, int] = {
     "src/sextant/egress/render/document.py": 2230,
-    "src/sextant/ingress/catalogs/yaml_source.py": 1959,
+    "src/sextant/ingress/catalogs/yaml_source.py": 1918,
     "src/sextant/api.py": 1294,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
     "src/sextant/ingress/detect/maven.py": 836,
