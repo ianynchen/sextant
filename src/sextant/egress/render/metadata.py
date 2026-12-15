@@ -20,7 +20,7 @@ from sextant.domain.version import (
 
 # What Sextant knowingly does not do, rotated whole rather than narrowed as
 # capability lands (spec ruling I3): a gap that closes retires by name, and
-# every entry here has a matching human-readable sentence in document.py's
+# every entry here has a matching human-readable sentence in document_gaps.py's
 # _GAPS in the same order, so a catalog that cannot be complete never reads
 # as complete (M07 "Honesty obligations").
 KNOWN_GAPS = [

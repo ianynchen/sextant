@@ -9,7 +9,8 @@ from sextant.application.ports.detector import ModuleModel
 from sextant.application.ports.scanner import ScannerProvenance
 from sextant.application.resolve.pipeline import ResolveReport
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
-from sextant.egress.render.document import _GAPS, render_module_document
+from sextant.egress.render.document import render_module_document
+from sextant.egress.render.document_gaps import _GAPS
 from sextant.egress.render.metadata import KNOWN_GAPS, write_metadata
 
 # The facilities a fixture workspace's documents claim (D02 §3: capabilities and
@@ -1513,7 +1514,7 @@ def test_a_temporal_row_renders_its_kind_and_an_eventbus_row_does_not():
     classified it. `"temporal" in _VERBED_PROTOCOLS` is the whole assertion — the eventbus
     line is documentation of the pair, kept because deleting it would read as a claim that
     eventbus was never considered."""
-    from sextant.egress.render.document import _VERBED_PROTOCOLS, _VERBLESS_PROTOCOLS
+    from sextant.egress.render.wire_cells import _VERBED_PROTOCOLS, _VERBLESS_PROTOCOLS
 
     assert "temporal" in _VERBED_PROTOCOLS
     assert "eventbus" in _VERBLESS_PROTOCOLS
@@ -1975,7 +1976,7 @@ def test_the_config_in_code_gap_does_not_say_a_settings_module_is_not_read():
 def test_an_actor_row_renders_verbless():
     """`actor` is a key name or a topic, addressed rather than called, so it
     must land in the verbless half of the complement (spec 2026-09-22 §1c)."""
-    from sextant.egress.render.document import _VERBLESS_PROTOCOLS
+    from sextant.egress.render.wire_cells import _VERBLESS_PROTOCOLS
 
     assert "actor" in _VERBLESS_PROTOCOLS
 
@@ -1983,6 +1984,6 @@ def test_an_actor_row_renders_verbless():
 def test_an_in_process_protocol_renders_verbless():
     """`in_process` hands a value over by its class and names no verb, so it must land in
     the verbless half of the complement (spec 2026-09-22 §1c)."""
-    from sextant.egress.render.document import _VERBLESS_PROTOCOLS
+    from sextant.egress.render.wire_cells import _VERBLESS_PROTOCOLS
 
     assert "in_process" in _VERBLESS_PROTOCOLS

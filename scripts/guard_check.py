@@ -3701,7 +3701,7 @@ GUARDS: dict[str, Guard] = {
         "`methods` reads `(unresolved) /path`, a verb reported unread that serves every verb",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/wire_cells.py",
                 find='        any_method=endpoint.get("method_kind") == ANY_METHOD,\n',
                 replace="        any_method=False,  # guard disabled\n",
             ),
@@ -3714,7 +3714,7 @@ GUARDS: dict[str, Guard] = {
         "could call",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/wire_cells.py",
                 find='        pattern=endpoint.get("path_kind") == PATH_KIND_PATTERN,\n',
                 replace="        pattern=False,  # guard disabled\n",
             ),
@@ -3727,7 +3727,7 @@ GUARDS: dict[str, Guard] = {
         "reported unread on a route serving every verb",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/wire_cells.py",
                 find='    any_method = row.get("method_kind") == ANY_METHOD or (\n',
                 replace="    any_method = False or (  # guard disabled\n",
             ),

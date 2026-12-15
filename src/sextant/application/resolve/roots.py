@@ -93,7 +93,7 @@ class RootIdentity:
     that named the handler spells it — three columns, uncomposed.
 
     **Uncomposed on purpose.** `GET /order/list` is one string in the rendered
-    document and `egress/render/document.py::_wire_identity` is what builds it,
+    document and `egress/render/wire_cells.py::_wire_identity` is what builds it,
     from a protocol's own rules about whether it has a verb at all and through
     the render exit's redactor. Composing it here would put a second spelling
     of one address in the codebase (NFR-5) and would carry a `path` past the

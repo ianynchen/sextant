@@ -1587,7 +1587,7 @@ def test_a_wsdl_schema_first_operation_reaches_the_rendered_document(full_run: P
     The identity itself renders `soap {ns}quoteOrderRequest`, no
     `(unresolved)` marker — fix round 1's own ruling (spec §1): SOAP is
     verbless, the same D02 §2/2D messaging shape as a Kafka topic, so its rows
-    belong in `document.py`'s VERBLESS set, not the verbed one. They sat in
+    belong in `wire_cells.py`'s VERBLESS set, not the verbed one. They sat in
     the verbed half since 2H (when no catalog owned the protocol, so the
     misclassification rendered nothing live) through 2I Task 2's own rows,
     which is what let this row's first live pin carry the wrong,
