@@ -911,7 +911,7 @@ dispatcher: spring          # one of the server model's `dispatchers`; optional
 **A catalog without `dispatcher` takes no configured prefix.** That is the right answer for
 every framework the server model does not describe (Quarkus, Micronaut, Javalin, Ktor), whose
 servers Spring Boot's keys do not configure. A word outside the vocabulary is refused by file
-(`yaml_source._dispatcher`): read as absent, a typo would silently take the prefix off every
+(`server_entries._dispatcher`): read as absent, a typo would silently take the prefix off every
 row the catalog derives. On a catalog whose `resolves.direction` turns some rows inbound
 (`spring-http-interface`), the key applies to those rows only; an outbound row never takes a
 configured prefix.
