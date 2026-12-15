@@ -459,7 +459,7 @@ class Walk:
             # the default is unchanged and the exception is exactly the sentence above.
             #
             # Nothing is reverse-engineered. javac emits one `invokedynamic` plus a recipe
-            # of literal text, `MethodFlow.concatTemplate` already turns that into this
+            # of literal text, `ArgumentJson.concatTemplate` already turns that into this
             # template — already SUBSTITUTING the bootstrap's own constants, because
             # "that constant IS known" — and the operands are the concat site's own
             # arguments, reached exactly as `domain/facts.py` says: "What FILLS the hole is
