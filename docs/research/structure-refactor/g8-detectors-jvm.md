@@ -317,7 +317,7 @@ a `ClassFacts` reference (core held by collaborator). `ClassScanner.Visitor` own
   `ClassScanner.useCollectingVisitor` and `MAX_NESTED_ANNOTATION_DEPTH` (comments; update them).
 - **Prose references:** `derive_endpoints.sql` (lines 868, 876, 1065), `catalogs/jakarta-jws.yml:162`,
   `application/resolve/effective_annotations.py:995`, `shapes/parse_binding.py:330`, `engines/derived_resource.py:620`,
-  `storage/duckdb/workspace.py:208` name `ClassScanner.erasedSuperclassJson`, `methodModifiersJson`,
+  `storage/duckdb/fact_queries.py:166` name `ClassScanner.erasedSuperclassJson`, `methodModifiersJson`,
   `visitEnd` and `disambiguatorOf`. They are comments. Update the names after the move; none is a code anchor.
 - No `scripts/guard_check.py` anchor points into the Java files.
 

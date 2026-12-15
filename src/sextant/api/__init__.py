@@ -12,18 +12,18 @@ added `diff`, `observability`, `query` and the two options objects,
 **Built by extraction, not duplication.** Every composition that used to live
 inline inside a `click` command body in `cli/app.py` — the reactor loop
 `module analyze` walks, the tool-jail and door logic `module enrich`
-composes, the read-back-and-reassemble `render`/`export` share — moved here,
-its OWN observable behavior held fixed (nothing a `click` command printed
-moved earlier or later, no message text changed), so `cli/app.py`'s own
-commands could shrink to: parse flags, call one function below, translate a
-`SextantError` into a `click.ClickException` carrying the SAME message, then
-print the result. The existing CLI test suite, untouched, is the proof
+composes, the read-back-and-reassemble `render`/`export` share — moved into
+this package, its OWN observable behavior held fixed (nothing a `click`
+command printed moved earlier or later, no message text changed), so
+`cli/app.py`'s own commands could shrink to: parse flags, call one function
+of this package, translate a `SextantError` into a `click.ClickException`
+carrying the SAME message, then print the result. The existing CLI test suite, untouched, is the proof
 (2M's own discipline, restated for this task): a refactor is safe when the
 pins around it never moved. Fix round 1's own MAJOR-1 restored one such pin
 this extraction had actually MOVED (a report `cli/app.py` used to print
 before a later step could still fail, left printing only after that step —
-see `enrich_outcome_of`'s own docstring) — the claim above is the target this module
-is now held to, not a claim that the first pass got there untested.
+see `enrich_outcome_of`'s own docstring) — the claim above is the target this
+package is now held to, not a claim that the first pass got there untested.
 
 **The v1 contract, stated plainly:**
 
@@ -32,7 +32,7 @@ is now held to, not a claim that the first pass got there untested.
 - **Quiet.** No progress callbacks, no `rich` console output — that stays a
   `cli`-only concern (`RichProgress`, injected into the CLI's own calls
   through the same `Progress` port `application.stages.analyze` already
-  defines, never imported by this module).
+  defines, never imported by this package).
 - **Not thread-safe per module.** One workspace (`<module>/.sextant`) is one
   file tree; two calls against the same module at the same time are
   undefined, the same "one module, one workspace, one command" rule M00
@@ -40,7 +40,7 @@ is now held to, not a claim that the first pass got there untested.
 - **Embedded `enrich` defaults to `auth="api-key"`.** The CLI's own default
   is `subscription` (a developer's logged-in machine); a library host is a
   service with no login to hand Tradewind, so the facade's own default is
-  the opposite one, deliberately — see the module's own `enrich` docstring.
+  the opposite one, deliberately — see `enrich`'s own docstring.
 
 **`enrich_async`.** Task 4's own adapter review carried this forward
 (ledgered there, implemented here): `TradewindAgent.run` is `asyncio.run`
@@ -50,11 +50,11 @@ the thread an async service's own request handler runs on. `enrich_async`
 awaits the very same `enrich` composition, run on a worker thread
 (`asyncio.to_thread`) — a thread with no event loop of its own, so the
 adapter's own `asyncio.run` succeeds there — rather than re-driving Tradewind
-through some second, parallel async code path this module would then have to
+through some second, parallel async code path this package would then have to
 keep in sync with the sync one by hand. Calling the plain, synchronous
 `enrich` FROM a running loop is left to fail exactly as it already does:
 `TradewindAgent.run`'s own `except Exception` wraps `asyncio.run`'s
-`RuntimeError` into an `EnrichmentAgentError`, which this module turns into
+`RuntimeError` into an `EnrichmentAgentError`, which this package turns into
 an `EnrichmentError` the same way every other agent failure becomes one — no
 special-casing needed, and no `nest_asyncio` dependency added.
 
@@ -77,8 +77,8 @@ stated (review round 1): the real fix is a native async entry point on the
 future work, not this task's.
 
 **The `SextantError` family.** The spec asks for "a typed `SextantError`
-family", not naming the members — this module picks five, grouped by what a
-caller could sensibly want to catch and retry or report differently, not one
+family", not naming the members — this package defines five (`errors.py`),
+grouped by what a caller could sensibly want to catch and retry or report differently, not one
 subclass per refusal site:
 
 - `DetectionError` — `analyze`'s own refusals: a detector could not read the
@@ -94,7 +94,7 @@ subclass per refusal site:
 - `ConfigurationError` — Sextant's own on-disk artifacts written wrong: a
   malformed `.sextant.yml` (`redact:`, `enrich:`), a malformed
   `.sextant-enrichment.json` overlay, or a `redact:` rule that breaks a
-  claim's own schema when rendering. Also a call this module cannot honour as
+  claim's own schema when rendering. Also a call this package cannot honour as
   asked: `query` naming a question that is not one of the six or a symbol the
   workspace does not hold, and `analyze` given both its flag and an options
   object.
@@ -109,7 +109,7 @@ subclass per refusal site:
   message names the stamps and both values.
 
 Every one of these carries the exact string the CLI already prints for the
-same refusal — this module raises it; `cli/app.py` is the only place that
+same refusal — this package raises it; `cli/app.py` is the only place that
 still turns it into a `click.ClickException`.
 """
 
@@ -141,7 +141,10 @@ from sextant.api.results import (
 )
 from sextant.api.system import DEFAULT_ENVIRONMENT, system_analyze
 
-# The public names (structure refactor, Global Constraints).
+# The public names (structure refactor, Global Constraints). `cli/app.py` calls
+# `analyze_with_progress`, `render_from_workspace`, `export_from_workspace` and
+# `enrich_outcome_of`: each is what its verb above wraps, with the hooks, folders and flags
+# of the command. The v1 contract above is the contract of the verbs.
 __all__ = [
     "DEFAULT_ENVIRONMENT",
     "QUESTIONS",

@@ -12,8 +12,8 @@ from sextant.storage.duckdb.named_sql import run_named, sql_string
 
 # The tables the boundary queries read (spec 2026-10-22 §2): the ten a bundle ships as
 # `graph/<name>.parquet` and a workspace holds as tables or views of the same name. The set
-# the `boundary_*` queries above name and nothing else, so a read-only open creates only
-# what the diff can ask for.
+# the `boundary_*` queries (`derived_queries.py`) name and nothing else, so a read-only open
+# creates only what the diff can ask for.
 READ_ONLY_TABLES = (
     "documents",
     "endpoint_conditions",

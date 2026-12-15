@@ -133,7 +133,7 @@ _DISTRIBUTION_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 def coordinates_of(raw: dict[str, Any], path: Path) -> tuple[str, ...]:
     """D02 §1's `detect.coordinates`, checked here for the reason every other
-    value in this file is: it reaches a comparison against the coordinates a
+    catalog value is: it reaches a comparison against the coordinates a
     module's build declared, and a coordinate written in the wrong shape
     matches nothing while looking exactly like a framework that is absent.
 

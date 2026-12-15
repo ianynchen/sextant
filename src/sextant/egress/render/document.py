@@ -8,8 +8,9 @@ catalog skipped by capability gating — is named rather than silently absent
 `assemble_module_document` produces the `AssembledDocument` — a list of typed
 sections — and `markdown_document` writes it out as `architecture.md`. The
 HTML emitter consumes the SAME list. Nothing downstream parses the finished
-markdown to find out where a claim went: placement is decided once, here, and
-a second serializer that had to re-derive it would eventually disagree.
+markdown to find out where a claim went: placement is decided once, in
+`claim_interleave.py`, and a second serializer that had to re-derive it would
+eventually disagree.
 
 **Add-only.** An overlay's claims are INTERLEAVED at their anchors; machine
 text is never rewritten, reordered or replaced. The machine half of the

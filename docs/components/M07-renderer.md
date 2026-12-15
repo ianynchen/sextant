@@ -85,7 +85,7 @@ here; each is either derived now or carries its gap by name:
 | Inbound endpoints — contract field tables per endpoint | endpoints + descriptors + shapes | **built in 2B** |
 | Traces — one rendered trace and one sequence diagram per ROOT | `roots`, `call_edges`, `return_flows` through `application/query/trace.py`, handed to `assemble_module_document(traces=…)` | **built in 2Q** (`## Traces`; Mermaid `sequenceDiagram`). The gap `sequence_diagrams_pending_call_graph` retired by name, and so did `call_graph_not_implemented` |
 | Outbound endpoints | 2B's rows | **built in 2B** |
-| Components, descriptions, algorithm design, extension guides | LLM-authored via overlay, `evidence: llm` | **delivered, 2K** — not via M01: `.sextant-enrichment.json` ([D04](D04-config-and-exclusion.md) §4b, [ARCHITECTURE.md](../ARCHITECTURE.md) DR-2's amendment), a closed, pydantic-validated claim schema `enrich` writes and this renderer's own assembly (`egress/render/document.py`) interleaves at fixed anchors, never through M01's `Overlay` port |
+| Components, descriptions, algorithm design, extension guides | LLM-authored via overlay, `evidence: llm` | **delivered, 2K** — not via M01: `.sextant-enrichment.json` ([D04](D04-config-and-exclusion.md) §4b, [ARCHITECTURE.md](../ARCHITECTURE.md) DR-2's amendment), a closed, pydantic-validated claim schema `enrich` writes and this renderer's own assembly (`egress/render/document.py`, through `claim_interleave.py`) interleaves at fixed anchors, never through M01's `Overlay` port |
 
 **A section whose machinery does not exist is never rendered empty.** It is named as a gap
 instead — the same NFR-7 corollary the rest of this document argues from: an empty section

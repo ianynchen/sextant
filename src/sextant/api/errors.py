@@ -4,7 +4,7 @@
 
 
 class SextantError(RuntimeError):
-    """Base of every refusal the verbs below raise — never
+    """Base of every refusal the verbs of `sextant.api` raise — never
     `SystemExit`, never a bare `ValueError`/`RuntimeError` from underneath.
     `str(error)` is always the exact message the CLI prints for the same
     refusal."""
@@ -12,7 +12,7 @@ class SextantError(RuntimeError):
 
 class DetectionError(SextantError):
     """`analyze` could not detect, or could not walk, the repository at
-    `path` — see the module docstring's family summary."""
+    `path` — see the family summary in the docstring of `sextant.api`."""
 
 
 class NotAnalyzedError(SextantError):
@@ -25,9 +25,9 @@ class NotAnalyzedError(SextantError):
 
 class ConfigurationError(SextantError):
     """One of Sextant's own on-disk artifacts — `.sextant.yml`,
-    `.sextant-enrichment.json` — is written in a way this module cannot
+    `.sextant-enrichment.json` — is written in a way Sextant cannot
     read, or (renderer-side) a `redact:` rule collides with a claim's own
-    schema; or a call's own arguments name nothing this module has (an
+    schema; or a call's own arguments name nothing Sextant has (an
     unknown `query` question or symbol) or contradict each other (`analyze`
     given both `allow_resolve` and `options`)."""
 

@@ -27,7 +27,7 @@ def shape_model_of(
 
     A `shape_model` naming no file in `shape-models/` is refused in
     `_named_model`, which both model keys share, for the reason every other
-    value in this file is: it reaches the derivation as a bound parameter, and
+    catalog value is: it reaches the derivation as a bound parameter, and
     a typo would silently strip a catalog of the serialisation, nullability and
     wire-type knowledge it believes it has — which is `A-C3` again, arriving
     through a misspelling instead of an omission.
@@ -170,8 +170,8 @@ def _named_model(
 ) -> dict[str, Any] | None:
     """The model `raw[key]` names, or None when the catalog names none.
 
-    A name matching no file is refused here for the reason every other value
-    in this file is: it reaches the derivation as a bound parameter, and a typo
+    A name matching no file is refused here for the reason every other
+    catalog value is: it reaches the derivation as a bound parameter, and a typo
     would silently strip a catalog of the knowledge it believes it has — the
     serialisation, nullability and wire-type blocks for a `shape_model` (`A-C3`
     arriving through a misspelling), the whole dependency-injection vocabulary

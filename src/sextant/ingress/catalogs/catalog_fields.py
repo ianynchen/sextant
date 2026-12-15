@@ -37,7 +37,7 @@ def closed_or_absent(raw: dict[str, Any], key: str, values: type[StrEnum], path:
     import. `resolve/endpoints.py` refuses a catalog that MINTS ENDPOINT ROWS
     and declares no protocol, and one that mints none and declares one,
     carrying `Catalog.source` so either error still names the file — exactly
-    the split the module docstring above states for `style` itself.
+    the split `yaml_source.py`'s docstring states for `style` itself.
 
     A key written with a value outside the set is still refused right here: a
     typo is not an absence, and `protocol: htp` must never be read as "no wire

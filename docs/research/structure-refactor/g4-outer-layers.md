@@ -240,7 +240,7 @@ same name).
 | `errors.py` | Defines the errors the API raises. | the six error classes 221-266 | 6 |
 | `results.py` | Defines the typed values each API call exchanges with its caller. | `AnalyzeOptions` 270 to `DiffResult` 393 (9 classes) | 48 |
 | `module_identity.py` | Reads the identities a module's results are stamped with. | `_git` 588, `_commit_of`, `_remote_of`, `_module_commit_of`, `_catalog_hash` 616 | 27 |
-| `layout.py` | Finds a module's analysis results on disk. | `_modules_json_path` 462, `_workspace_dir_of` 644, `_MODULE_RESULT_FILES`, `_MODULE_RESULT_FOLDERS`, `_MODULE_RENDERED`, `_remove_other_layout`, `_remove_module_results`, `_results_of`, `_modules_sharing`, `_refuse_if_shared`, `_refuse_if_shared_folder`, `_stale_stamps`, `_refuse_if_unanalyzed` 797, `_results_name_of` 857 | 113 |
+| `layout.py` | Holds the rules for a module's analysis results on disk. | `_modules_json_path` 462, `_workspace_dir_of` 644, `_MODULE_RESULT_FILES`, `_MODULE_RESULT_FOLDERS`, `_MODULE_RENDERED`, `_remove_other_layout`, `_remove_module_results`, `_results_of`, `_modules_sharing`, `_refuse_if_shared`, `_refuse_if_shared_folder`, `_stale_stamps`, `_refuse_if_unanalyzed` 797, `_results_name_of` 857 | 113 |
 | `module_settings.py` | Reads the settings a module's `.sextant.yml` declares. | `_redactor_for` 842, `_enrich_defaults_for` 882 | 10 |
 | `analysis.py` | Analyzes a repository's modules into their workspaces. | `FirstAccepting` 432, `_DETECTORS` 456, `_root_relative`, `_skip_reason`, `_memory_shares`, `_scanners`, `_module_json_row`, `_KnownModuleDetector`, `_JvmDescriptorInterpreter`, `_ANALYZE_GC_THRESHOLDS` 906, `_fewer_collections`, `_run_analyze`, `_analyzed`, `_analyze_reactor`, `_analyze`, `analyze` 1210 | 292 |
 | `rendering.py` | Renders a module's document from its workspace. | `_overlay_for` 868, `_reconstructed_report` 1307, `_assembled_sections`, `_write_rendered_outputs`, `_stale_of`, `_render`, `render` 1476 | 119 |
@@ -760,3 +760,75 @@ citations, CHANGELOG.md, scripts/probes/):
 11. Tests and docs that reach moved code listed per step, with the comments in src, SQL and
     catalog files, the D02 lines and the line citations of 9G. The draft's re-exports in
     `document.py` and `workspace.py` are dropped; importers are updated.
+
+## As built (2026-12-15)
+
+- **Modules: 47** (43 new ones; `document.py`, `yaml_source.py` and `workspace.py` keep their
+  names, `api.py` is `api/__init__.py`), 7597 code lines in all (the four files had 7198; the
+  difference is mostly import blocks). Largest:
+  `yaml_source.py` 486; no module is over 500 and no file of the group is in
+  `test_file_size.py`. Code lines per module at the head (`scripts/code_lines.py`):
+  - storage (1710): `fact_queries` 355, `derived_queries` 350, `named_sql` 32,
+    `export_queries` 227, `read_only` 151, `bundle_export` 222, `workspace` 373;
+  - ingress (2050): `catalog_fields` 51, `argument_checks` 98, `shape_model_check` 216,
+    `bean_model_check` 192, `effect_entries` 184, `entry_identities` 165, `model_attachment`
+    131, `detect_fields` 129, `server_entries` 43, `dispatch_blocks` 355, `yaml_source` 486;
+  - egress (2416): `document_model` 86, `document_gaps` 90, `wire_cells` 96,
+    `condition_words` 323, `detail_items` 166, `schedule_sections` 148, `error_sections` 44,
+    `trace_tables` 239, `trace_candidates` 126, `trace_sequence` 187, `coverage_items` 120,
+    `contract_shapes` 210, `claim_interleave` 80, `markdown_lines` 155, `document` 346;
+  - api (1421): `errors` 6, `results` 51, `module_identity` 30, `layout` 120,
+    `module_settings` 19, `analysis` 335, `rendering` 141, `enrichment` 282, `bundles` 67,
+    `system` 201, `questions` 19, `boundary_diff` 65, `observability_map` 25, `__init__` 60.
+- **Functions over 100 code lines: 7**, each listed in `test_function_size.py` at its size and
+  each whole: `document.py::assemble_module_document` 237 (239 before D-R: ruff
+  joined lines that the shorter names made fit), `enrichment.py::enrich_outcome_of` 194,
+  `shape_model_check.py::check_shape_model` 183, `system.py::system_analyze` 128,
+  `YamlCatalogSource.server_model` 111, `BundleExporter._stage_redactions` 111,
+  `bean_model_check.py::check_bean_model` 110.
+- **Order as run:** W1-W4, Y1-Y2 (9B), Y3-Y7 (9C), D1-D5 (9D), D6-D9 (9E), A1-A7 (9F), then
+  W-R, Y-R, D-R, A-R and one commit of docs and comments (9G), as the map orders them. Two
+  commits more than the steps: `_check_request_body` back to `yaml_source.py` after Y7 (9C),
+  three comments of D1 (9D).
+- **Renames: 128 crossing names are public** (ruling 4C-names): storage 16, ingress 38, egress
+  52, api 22. 15 are not the bare name, for the collisions listed in "Names that cross
+  modules": `identities_of`, `is_declaration_only`, `required_of`, `coordinates_of`;
+  `runs_of`, `text_run`, `code_run`, `media_of`, `format_of`, `group_throws_by_root`,
+  `group_fields_by_shape`; `analyze_with_progress`, `render_from_workspace`,
+  `export_from_workspace`, `enrich_outcome_of`. An AST scan at the last rename finds 0 private
+  names of a g4 module that another `src` module imports or reaches; 17 private names are
+  reached by tests only and keep their `_`. `sextant.api.__all__` has 31 names: the 27 public
+  ones and the four `cli/app.py` calls.
+- **Map corrections:**
+  - 43 new modules, not 40 (the summary table lists 43).
+  - `_check_request_body` and `_BODY_CALL_KEYS` stay in `yaml_source.py`, their only reader
+    (ruling 9-body): `argument_checks` 98 (map 115), `yaml_source` 486 (map 470), and 38
+    crossing names, not 39. The commit is after Y7, because the file had a `HARD` entry until
+    then and an entry is never raised (9C).
+  - Ratchet bands: D8 brings `document.py` to 563 and A5 brings `api/__init__.py` to 587, so
+    each entry moves from `HARD` to `TARGET` one step before it is removed (D9, A6; the map
+    has the api one at A7). D9 also lowers the `api.py` entry, 1294 to 1292 (9E, 9F).
+  - The other estimates are within 20 lines; the differences are import blocks.
+  - Comments and docs that name a moved name and are in no step list were changed with their
+    step: `schema_operations.py`, `schema.sql`, `endpoint_attributes.py`,
+    `request_requirements.py`, `factfile.py`, `enrich/tools.py`, D01, PROJECT.md (9B);
+    `html.py`, `metadata.py`, `open_questions.py`, `config_join/engine.py`,
+    `derived_queries.py`, `symbols.py`, COVERAGE.md (9D); `closed_sets.py` (9E); D01, D02,
+    D04, ARCHITECTURE.md, COVERAGE.md (9F). `open_questions.py` named `_candidate_sentence`,
+    which is not in the code; it is `candidate_line`.
+  - `value_edges.sql` is the text of one query, so W1 could not change its header without
+    changing the query string; W-R changed it, and the SQL without its comments is the same.
+    The header now says that `derived_queries.py` reads the file into `DERIVED_QUERIES` (the
+    map expected the name `NAMED_QUERIES`).
+  - `resolve/open_questions.py` 28 cites the export that carries the rows: it is the
+    `open_questions` entry of `export_queries.py`, not `api/bundles.py` (which only calls it).
+  - The section banners of `api.py`: the errors and results ones are one comment in their
+    module, the others repeated a section title and are deleted (9F).
+  - Comments that were true of one file and false after the split ("above", "below", "this
+    file", "this module") are corrected in the docs commit; so is a dead constant,
+    `_DOCUMENT` in `scripts/guard_check.py`, and the count of readers in
+    `spring-actuator.yml`, which each move made stale, is dropped.
+- **Line citations:** REQUIREMENTS.md 416, RUNBOOK.md 335, archify-comparison.md 44 and 80,
+  g8-detectors-jvm.md 320, `resolve/open_questions.py` 28 and `stages/analyze.py` 174 name the
+  new modules. Two in value-reading-scenarios.md (194, 261, into `test_call_engines.py`) had
+  moved before this group and are re-pointed too.

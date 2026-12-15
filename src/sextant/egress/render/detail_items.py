@@ -45,8 +45,7 @@ def media_of(value: object) -> str:
 def format_of(endpoint: dict[str, object]) -> str:
     """The Format column beside Media: `protobuf` at `resolved`, `protobuf
     (assumed)` at anything else, `unresolved` where the ladder left `format`
-    NULL — the same NULL-renders-`unresolved` rule `rendered_handler` already
-    keeps below (2E precedent).
+    NULL.
 
     `format_resolution` is the authority on trust (schema.sql's own comment),
     and this column is the ONLY place a reader sees it — the rendered

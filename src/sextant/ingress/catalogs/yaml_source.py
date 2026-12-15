@@ -1,7 +1,7 @@
 """Reads Sextant's own catalog files from a directory (D02 §1, §6).
 
-Structural validation lives here, at the edge, because the values reach the
-derivation as bound parameters. What this cannot check is whether an engine
+Structural validation lives in this package, at the edge, because the values reach
+the derivation as bound parameters. What this cannot check is whether an engine
 implements the declared `style`: that is knowledge of `application/resolve`,
 which this layer must not import, so the style is checked where the engines
 are — carrying `Catalog.source` so the error still names the file."""

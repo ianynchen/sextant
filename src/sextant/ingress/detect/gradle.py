@@ -353,7 +353,7 @@ class GradleDetector:
     `./gradlew`, falling back to a `gradle` on PATH with the fallback
     recorded as a detect note. One invocation per attempt, at most two
     attempts — offline, then a flagged online retry — and never twice per
-    `analyze` (the CLI's own `_KnownModuleDetector` is what keeps a second
+    `analyze` (`api/analysis.py`'s `_KnownModuleDetector` is what keeps a second
     real detection from ever happening; this class only ever runs once per
     `detect()` call).
     """

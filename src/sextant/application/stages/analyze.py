@@ -171,7 +171,7 @@ def analyze(
     interpret: DescriptorInterpreter | None = None,
     # Threaded to the detector and nowhere else (2M design §1 network-posture
     # bullet): the port parameter exists on every detector, and the CLI's
-    # `--allow-resolve` passes it (`cli/app.py:61` → `api.py:696` → here), so an
+    # `--allow-resolve` passes it (`cli/app.py` → `api/analysis.py` → here), so an
     # offline-only build opts into the one online retry `allow_resolve` is for
     # by asking. Defaulted so every existing caller stays offline exactly as
     # before. *This read "nothing passed it" until the 2O documentation sweep

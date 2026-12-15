@@ -63,7 +63,7 @@ def error_handler_sections(
 
 
 def _cell(value: object, render: Callable[[str], str]) -> str:
-    """One optional column, rendered or marked as not recorded. NULL keeps
-    exactly one meaning in both tables — nothing evidenced it — and never
+    """One optional column, rendered or marked as not recorded. NULL has
+    exactly one meaning in the table — nothing evidenced it — and never
     becomes a guess at what the framework would have done."""
     return NONE_RECORDED if value is None else render(str(value))

@@ -1,4 +1,4 @@
-"""Finds a module's analysis results on disk."""
+"""Holds the rules for a module's analysis results on disk."""
 
 import json
 import shutil

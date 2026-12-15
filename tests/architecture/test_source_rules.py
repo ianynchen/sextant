@@ -381,12 +381,12 @@ def test_jvm_names_stay_in_the_jvm_extractor():
     MAVEN's goal, and the file it writes is the same language-neutral idea —
     the places symbols were read from — under the build tool's own word.
 
-    `api/analysis.py` was the composition-root exception (2N Task 5, §5b): the
+    `api/analysis.py` is the composition-root exception (2N Task 5, §5b): the
     reactor-walk/scan composition that used to live inline in `cli/app.py`'s
     own command bodies — the one place allowed to name
     `AsmScanner`/`JvmGeneratedNaming` directly — moved into `sextant.api`,
-    which is now the ONLY place that does; `cli` itself dropped out of this
-    exception (2N Task 6) once `cli/resources.py` — the last file under it
+    whose `analysis.py` is now the ONLY place that does; `cli` itself dropped
+    out of this exception (2N Task 6) once `cli/resources.py` — the last file under it
     that named JVM things — was retired in favor of `sextant.resources`
     (below). The exact filename, not a bare `"api"` prefix (fix round 1,
     MINOR-8): a prefix would silently exempt any future `api_*` module too,

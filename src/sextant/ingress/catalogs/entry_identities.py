@@ -85,7 +85,7 @@ def identities_of(raw: dict[str, Any], path: Path) -> list[dict[str, Any]]:
     `by` is REQUIRED, and it is the rule §7b names: `value-models/` becomes a dumping
     ground otherwise — entries accumulate because adding one is easy, and nobody measures
     whether the framework really identifies that value that way. Refused at the edge, as a
-    SHAPE, the way every other value in this file is; that the path names a committed probe
+    SHAPE, the way every other catalog value is; that the path names a committed probe
     which states what it measured against is checked where it can be — over the SHIPPED
     files, in `tests/architecture/test_value_model_probe_rows.py`, exactly as a `measured:`
     row's `by` is. A repository's own catalog set (D02 §6) cites its own probes, which are

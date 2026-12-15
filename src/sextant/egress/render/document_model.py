@@ -10,7 +10,7 @@ identifier, path or key, `("text", content)` for everything else, or
 `("shaperef", name)` for a named shape's display name where it is CITED
 rather than declared — a `### Shapes` entry's own table lives once, under
 its own heading, and every other place that shape is mentioned carries this
-instead of a second copy (2M design §5c). The builders below already know
+instead of a second copy (2M design §5c). The render modules' builders know
 which is which — every code span they ever wrote was wrapped in backticks by
 hand, and every citation is built through `_shape_ref` alone — so a `Run`
 never has to be guessed at after the fact by an HTML emitter that would
@@ -23,7 +23,7 @@ possible."""
 
 def runs_of(markdown: str) -> tuple[Run, ...]:
     """`markdown` split into alternating text/code runs on backtick-delimited
-    spans — the inverse of how every machine string below is already built.
+    spans — the inverse of how every machine string of the document is built.
 
     **Total: round-trips for ANY input, balanced or not** (fix round 2). A
     balanced (EVEN) backtick count is the common case — every code span this

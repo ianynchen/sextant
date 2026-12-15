@@ -249,8 +249,9 @@ DERIVED_QUERIES = {
     # invoke's declared return) and NULL for a rethrow whose type lives in the try-catch
     # table nothing here reads. `call_sites` is already scoped to `selected_documents` in
     # its own view definition, so this join needs no filter of its own — the
-    # `default_bodies` precedent above scopes at `raw_facts`; this one scopes at the view
-    # built on it. `egress/render/detail_items.py`'s `Fails with` line is the only reader.
+    # `default_bodies` precedent (`fact_queries.py`) scopes at `raw_facts`; this one scopes
+    # at the view built on it. `egress/render/detail_items.py`'s `Fails with` line is the
+    # only reader.
     "reachable_throws": """
         SELECT r.root AS root, cs.caller AS caller, cs.ordinal AS ordinal, cs.owner AS target
         FROM reachability r
@@ -555,7 +556,7 @@ DERIVED_QUERIES = {
     #
     # **Read, never executed as DDL.** §3b refuses a materialised copy of rows
     # three tables already hold, and a `CREATE VIEW` is still an object in the
-    # catalog — `schema_objects()` finds it, the export ratchet below quite
+    # catalog — `schema_objects()` finds it, the export ratchet quite
     # correctly demands a query for it, and every bundle then carries a derived
     # copy beside the three tables it derives from. Measured while it was a
     # view: 420 KB on `mall-admin`, the second-largest file in the bundle.

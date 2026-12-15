@@ -555,7 +555,7 @@ class DuckDbWorkspace:
         seven they omitted left every bundle quietly incomplete.
 
         Staged redaction tables are excluded by name — they are temp tables
-        this class creates and drops inside one export, never part of the
+        `BundleExporter` creates and drops inside one export, never part of the
         schema. So are the endpoint-candidates table the endpoints derivation
         stages, the route-requirements stash the combinator writes and the channel
         edge the engines write, for the same reason (`_ENDPOINT_CANDIDATES`,

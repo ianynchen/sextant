@@ -4,7 +4,7 @@ reads it, so it carries no `D` document (M07 "The view model is internal")."""
 
 from dataclasses import dataclass
 
-# Re-exported: document.py and diagrams.py both import `simple_name` from
+# Re-exported: the render modules that write a name import `simple_name` from
 # here, and the seam (`domain/symbols.py`) is where the definition now lives.
 from sextant.domain.symbols import simple_name
 

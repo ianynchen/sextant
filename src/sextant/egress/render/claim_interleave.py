@@ -110,7 +110,7 @@ def interleave(
                 _redacted_claim(index, claim, redactor)
             )
 
-    # A claim dropped silently is exactly what this file's own discipline
+    # A claim dropped silently is exactly what the document's own discipline
     # refuses everywhere else (NFR-7's visible stale-claim notice, below): a
     # section index outside the document's own range would otherwise sit in
     # `placed` unvisited by either loop below and vanish with no trace. Every

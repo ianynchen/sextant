@@ -66,7 +66,7 @@ def _tool_executor_for(path: Path, workspace_dir: Path, redactor: Redactor) -> T
     # 3), which raises `RuntimeError` rather than `ValueError` when no home
     # directory can be resolved — a container image with no `HOME` set,
     # above all (2K Task 8 review). Caught into the same message, for the
-    # same reason every other refusal in this module is: an environment the
+    # same reason every other refusal of the API is: an environment the
     # caller wiring this jail up needs to fix, not a crash in the tool.
     except (ValueError, RuntimeError) as refused:
         raise EnrichmentError(str(refused)) from refused
@@ -384,7 +384,8 @@ def enrich(
     """Runs one enrichment over the workspace `analyze`/`render` left at
     `path` — the library equivalent of `sextant module enrich`. `auth`
     defaults to `"api-key"`, the opposite of the CLI's own `"subscription"`
-    default (module docstring: a library host is a service with no login).
+    default (the docstring of `sextant.api`: a library host is a service with no
+    login).
     `model` has no facade parameter — it comes from `path`'s own
     `.sextant.yml enrich: model:`, the same source the CLI falls back to
     when `--model` is absent; a module with neither is refused exactly as
@@ -399,7 +400,7 @@ def enrich(
     Blocks until the run is done — including any network call the agent
     makes. Calling this from inside an already-running event loop reaches
     `TradewindAgent`'s own `asyncio.run` nested, which fails; use
-    `enrich_async` there instead (module docstring)."""
+    `enrich_async` there instead (the docstring of `sextant.api`)."""
     outcome = enrich_outcome_of(
         path,
         workspace_dir=None,
@@ -428,7 +429,7 @@ async def enrich_async(
     ingest: Path | None = None,
 ) -> EnrichResult:
     """`enrich`, awaited — the same composition, run on a worker thread
-    (module docstring's own "`enrich_async`" section states why): safe to
+    (the "`enrich_async`" section of `sextant.api`'s docstring states why): safe to
     call from inside an async service's own running event loop, unlike the
     plain synchronous `enrich`. Two costs that section also states: one
     blocked executor thread for the full run per concurrent call, and no

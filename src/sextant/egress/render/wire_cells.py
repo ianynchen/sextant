@@ -64,10 +64,10 @@ _VERB_OPTIONAL_PROTOCOLS = frozenset({"graphql"})
 def wire_identity(endpoint: dict[str, object], redactor: Redactor) -> str:
     """One `endpoints`-shaped row's wire identity, through `wire_address`.
 
-    Kept as the row-shaped entry point every caller in this file has always
-    used, so the three columns are named once here rather than at each call
-    site; `## Traces` reads the same three off a `RootIdentity` instead and
-    calls `wire_address` directly (2Q close, defect 1). Both spellings of one
+    Kept as the row-shaped entry point `document.py`'s sections use, so the
+    three columns are named once here rather than at each call site;
+    `## Traces` reads the same three off a `RootIdentity` instead and calls
+    `wire_address` directly (2Q close, defect 1). Both spellings of one
     address therefore come out of one function — two would be two answers to
     "what is this endpoint called" in one document.
     """

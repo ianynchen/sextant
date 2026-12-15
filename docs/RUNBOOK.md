@@ -332,7 +332,7 @@ is easy to promote into a component that was never built.
 ### A column that exists is not a column that answers
 
 2O Task 7b's brief said, of servlet handlers being `protected`: *"Is `protected`
-visibility recorded? (It is — `workspace.py:163-168` projects it — confirm
+visibility recorded? (It is — `fact_queries.py:286-291` projects it — confirm
 rather than assume.)"* The projection is real, the citation is correct, and the
 answer is still no: D00 §5a's `visibility` is TWO-VALUED, so a `protected`
 member is recorded as `other` and the column cannot say which. A design built on

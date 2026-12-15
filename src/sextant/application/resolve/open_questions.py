@@ -25,8 +25,8 @@ from sextant.application.ports.workspace import Workspace
 # switches on it and raises for a kind it does not know — which is why all three
 # of this phase's arrive together. *This read "both the renderer and the export
 # switch on it" until the 2O documentation sweep (`A-Mi12`): only the renderer
-# does. The export carries the rows through unread (`api.py:768`), so the cost
-# of a new kind is one arm, not two.*
+# does. The export carries the rows through unread (`export_queries.py`'s
+# `open_questions`), so the cost of a new kind is one arm, not two.*
 QUESTIONS = (
     "payload_binding",
     "format_conflict",

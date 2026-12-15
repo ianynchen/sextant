@@ -24,7 +24,7 @@ from sextant.storage.duckdb.export_queries import (
 
 
 class BundleExporter:
-    """Writes the workspace's tables to a bundle with the redactions applied."""
+    """Holds the workspace's connection, with the masked payload rows its two exports share."""
 
     def __init__(self, connection: duckdb.DuckDBPyConnection) -> None:
         self._connection = connection
@@ -39,6 +39,7 @@ class BundleExporter:
         self._staged_payloads: tuple[str, list[tuple[str, ...]]] | None = None
 
     def forget_staged_payloads(self) -> None:
+        """Drops the masked payload rows: the workspace no longer holds the facts they mask."""
         self._staged_payloads = None
 
     def export_tables(self, destination: Path, redactor: Redactor) -> list[str]:
