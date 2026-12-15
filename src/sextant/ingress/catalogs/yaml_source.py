@@ -17,7 +17,7 @@ import yaml
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.domain.closed_sets import Direction, Protocol
 from sextant.domain.symbols import type_descriptor
-from sextant.ingress.catalogs.argument_checks import _check_argument_references, _check_request_body
+from sextant.ingress.catalogs.argument_checks import _check_argument_references
 from sextant.ingress.catalogs.bean_model_check import _check_bean_model
 from sextant.ingress.catalogs.catalog_fields import (
     _closed_or_absent,
@@ -780,3 +780,28 @@ class YamlCatalogSource:
 
 # The `returns_arguments` form a `key_reads` entry is read as (`terms.KEY_READ`).
 KEY_READ = "key_read"
+
+
+# `request_body`'s keys that name the CALLS a framework marks a parameter with, and how it
+# embeds a body (plan 2026-11-08 N4, Task 7): read only by the `fluent` engine, which matches
+# a handler's parameters against its markers; an `annotation_driven` catalog reads annotations.
+_BODY_CALL_KEYS = ("marker_calls", "bound_by_calls", "embed_arg", "name_arg", "embed_markers")
+
+
+def _check_request_body(raw: dict[str, Any], path: Path) -> None:
+    """`request_body`'s call keys only on a `fluent` catalog, and `bound_by_calls` never beside
+    `fallback: sole_unannotated` (which reads no binding): either would be read as nothing."""
+    body = (raw.get("matches") or {}).get("request_body")
+    if not isinstance(body, dict):
+        return
+    misplaced = [key for key in _BODY_CALL_KEYS if key in body]
+    if misplaced and raw.get("style") != "fluent":
+        raise CatalogError(
+            f"loading catalog {path}: `request_body` keys {misplaced} name the calls a `fluent` "
+            f"catalog's handlers carry; a `{raw.get('style')}` catalog reads annotations"
+        )
+    if "bound_by_calls" in body and body.get("fallback") == "sole_unannotated":
+        raise CatalogError(
+            f"loading catalog {path}: `request_body.bound_by_calls` belongs to `fallback: "
+            f"sole_unbound`, not `sole_unannotated`"
+        )
