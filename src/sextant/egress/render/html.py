@@ -29,7 +29,7 @@ for whatever still reaches this emitter that way.
 
 **Every diagram, wrapped alike.** A `MachineDiagram` and a claim's own
 `DiagramClaim` both reach this module as mermaid *source* rather than a
-fenced block buried in prose (`document.MachineDiagram`'s own docstring), so
+fenced block buried in prose (`document_model.MachineDiagram`'s own docstring), so
 both go through the one `_diagram_html` wrapper — pan-zoom controls, a
 `<pre class="mermaid">` for the client-side library to render, and nothing
 that distinguishes a machine diagram from an LLM one except which section it

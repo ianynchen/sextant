@@ -253,7 +253,7 @@ def test_the_fixture_workspace_assembles_with_zero_untyped_machine_sections():
     diagram, both endpoint tables, an open question, the gap lists, a skipped
     catalog) carries no `MachineSection` at all. `MachineSection` is the
     escape hatch left behind for machine text with no typed shape of its own
-    (`document.MachineSection`'s own docstring); a real document reaching it
+    (`document_model.MachineSection`'s own docstring); a real document reaching it
     would be exactly the "0 headings, 0 tables" defect this task fixes."""
     sections = assemble_module_document(
         GOLDEN_MODULE,
@@ -874,7 +874,7 @@ def test_a_bare_code_style_rule_gives_every_code_run_the_same_chip():
 @dataclass(frozen=True)
 class _UnknownSection:
     """Stands in for a section kind this emitter has fallen behind — never a
-    real member of `document.Section`, which is exactly the point."""
+    real member of `document_model.Section`, which is exactly the point."""
 
 
 def test_an_unrecognized_section_kind_is_a_hard_error_not_a_skip():
