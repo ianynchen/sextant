@@ -15,7 +15,7 @@ import org.objectweb.asm.signature.SignatureVisitor;
 public final class TypeRefs {
     private TypeRefs() {}
 
-    // Package-private: ClassScanner's field type references share this exact
+    // Package-private: FieldFacts' field type references share this exact
     // symbol grammar rather than keeping their own copy of it.
     static String descriptorName(Type type) {
         return switch (type.getSort()) {

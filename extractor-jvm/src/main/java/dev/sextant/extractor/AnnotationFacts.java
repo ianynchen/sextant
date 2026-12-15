@@ -252,7 +252,7 @@ final class AnnotationFacts {
         if (value instanceof String text) return JsonOut.string(text);
         // NaN and the infinities are NOT JSON (RFC 8259 has no such
         // literals), so `String.valueOf` would write a bare token that a
-        // conforming reader refuses. Quoted, as `constantJson` does — the
+        // conforming reader refuses. Quoted, as `FieldFacts.constantJson` does — the
         // descriptor says the field is a double, so this cannot be confused
         // with a String that happens to read "NaN".
         if (value instanceof Double d && (d.isNaN() || d.isInfinite())) {
