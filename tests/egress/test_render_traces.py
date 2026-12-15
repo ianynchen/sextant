@@ -24,9 +24,9 @@ from sextant.application.query.trace import Step, Trace
 from sextant.application.resolve.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.redaction import RedactionRules, Redactor
-from sextant.egress.render.document import _returned_value, _trace_sections
 from sextant.egress.render.document_model import MachineDiagram, MachineTable, Run
 from sextant.egress.render.trace_sequence import _sequence_view
+from sextant.egress.render.trace_tables import _returned_value, _trace_sections
 
 REDACTOR = Redactor.from_rules()
 

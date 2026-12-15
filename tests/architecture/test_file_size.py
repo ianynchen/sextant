@@ -14,7 +14,6 @@ from ratchet import REPO, code_lines, ratchet
 _NOT_YET = "not yet split (structure refactor)"
 
 HARD: dict[str, int] = {
-    "src/sextant/egress/render/document.py": 895,
     "src/sextant/api.py": 1294,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
     "src/sextant/ingress/detect/maven.py": 836,
@@ -22,6 +21,7 @@ HARD: dict[str, int] = {
 }
 
 TARGET: dict[str, tuple[int, str]] = {
+    "src/sextant/egress/render/document.py": (563, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
 }
 

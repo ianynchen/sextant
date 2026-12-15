@@ -3568,7 +3568,7 @@ GUARDS: dict[str, Guard] = {
         "that only one of them exists where the module runs",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/trace_tables.py",
                 find="    entries.extend(_candidate_entries(trace, candidates))\n",
                 replace="    entries.extend([])  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3778,7 +3778,7 @@ GUARDS: dict[str, Guard] = {
         why="without it every verbless Vert.x route's trace reads `(unresolved) /path`",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find="                any_method=identity.method_kind == ANY_METHOD,\n",
                 replace="                any_method=False,  # guard disabled\n",
             ),
@@ -3790,7 +3790,7 @@ GUARDS: dict[str, Guard] = {
         why="without it a regular expression reads as a URL in the trace section",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find="                pattern=identity.path_kind == PATH_KIND_PATTERN,\n",
                 replace="                pattern=False,  # guard disabled\n",
             ),
@@ -9538,7 +9538,7 @@ GUARDS: dict[str, Guard] = {
         "navigate to, which is a section that is present and undeliverable",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find="    if not root.identities:\n        return _text(_NO_WIRE_ADDRESS)\n",
                 replace="    if True:  # guard disabled\n        return _text(_NO_WIRE_ADDRESS)\n",
             ),
@@ -9610,7 +9610,7 @@ GUARDS: dict[str, Guard] = {
         "for a call the diagram draws into a handler",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find="    if step.via is not None:\n"
                 '        return f"via {redactor.redact_text(step.via)}"\n',
                 replace="",
@@ -9637,7 +9637,7 @@ GUARDS: dict[str, Guard] = {
         "while the endpoint table hides it",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find='        return f"via {redactor.redact_text(step.via)}"\n',
                 replace='        return f"via {step.via}"  # guard disabled by scripts/guard_check.py\n',
             ),
@@ -9652,7 +9652,7 @@ GUARDS: dict[str, Guard] = {
         "elsewhere. Without the statement it claims to be the whole system",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find="                elides=_trace_elision(trace),",
                 replace="                elides=None,  # guard disabled",
             ),
