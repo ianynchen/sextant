@@ -9,7 +9,7 @@ import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-/** Reads one class file and emits symbol facts as JSONL lines. */
+/** Scans one class file into facts. */
 public final class ClassScanner {
     private final SymbolNames names;
 
@@ -78,6 +78,7 @@ public final class ClassScanner {
         return lines;
     }
 
+    /** Hands ASM's callbacks to the writers of each fact. */
     private final class Visitor extends ClassVisitor {
         private final Consumer<String> onKotlinMetadataUnsupported;
         private final Consumer<String> onSourceFile;
@@ -152,8 +153,10 @@ public final class ClassScanner {
          *  `KotlinOrder.java`, a file that does not exist in the module, and every
          *  `KotlinOrderRoutes$…` lambda class named the same non-existent file.
          *
-         *  <p>`debug` (the second parameter, `SourceDebugExtension`) is deliberately not
-         *  read here: it is a SEPARATE attribute with its own entry in §2.3's ledger. */
+         *  <p>`debug` (the second parameter, `SourceDebugExtension`) does not name the
+         *  file: it goes to `SourceMap.outputLinesOf`, which reads it only to bound the
+         *  lines that belong to `source`. It is a SEPARATE attribute with its own entry
+         *  in §2.3's ledger, and no fact publishes it. */
         @Override
         public void visitSource(String source, String debug) {
             if (source != null) onSourceFile.accept(source);

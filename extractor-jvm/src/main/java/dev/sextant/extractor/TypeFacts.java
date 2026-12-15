@@ -177,15 +177,15 @@ final class TypeFacts {
         if ((state.classAccess & Opcodes.ACC_MODULE) != 0) return;
         int access = state.classAccess;
         // The construct kind is read from the class file's OWN access word, not
-        // from `nestedAccess`. Measured over javac 21 output for a nested
+        // from the `access` word of the `InnerClasses` entry. Measured over javac 21 output for a nested
         // interface, enum, @interface, record and plain class: the two words
         // agree on ACC_INTERFACE, ACC_ENUM and ACC_ANNOTATION, and differ on
         // ACC_RECORD, which only the class file's word carries — ASM synthesises
         // it in `visit` from JVMS 4.7.30's `Record` attribute, and the
         // `InnerClasses` table has no attribute to synthesise it from. Routing
-        // the kind through `nestedAccess` therefore reported every NESTED record
+        // the kind through that word therefore reported every NESTED record
         // as `class`: 1,262 of the 1,739 records in the local dependency cache,
-        // 73%. `nestedAccess` answers nesting and visibility, which is what
+        // 73%. That word answers nesting and visibility, which is what
         // JVMS 4.7.6 knows; it does not answer what the type IS.
         symbols.emit(state.typeSymbol, constructKindOf(access), state.enclosingSymbol, null, access, null,
                      typeModifiersJson(access),

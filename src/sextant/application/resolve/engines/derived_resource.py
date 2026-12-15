@@ -618,14 +618,14 @@ def _queries(
     `RepositoryInformation.getQueryMethods()`, so the framework serves no
     `/search/` route for one — but nothing in the facts can tell a `default`
     method from an abstract one: `methodModifiersJson` (`extractor-jvm`'s own
-    `MethodFacts`) records `static` and `synthetic` and not
-    `ACC_ABSTRACT`, and an interface
+    `MethodFacts`) now records `modifiers.abstract` (`ACC_ABSTRACT`), but this
+    filter does not read it yet (OI-612), and an interface
     method carries no body in the facts either. So this over-reports by one row
     per `default` method on an already-exposed repository, bounded to modules
-    that legitimately have a Data REST API past the gate. Recording the
-    abstract bit is what would close it, and the day it is recorded this filter
-    gains one clause; until then the boundary is written down rather than left
-    for a reader to discover in a manifest.
+    that legitimately have a Data REST API past the gate. Reading
+    `modifiers.abstract` here is what would close it: the facts are ready and
+    the filter gains one clause (OI-612); until then the boundary is written
+    down rather than left for a reader to discover in a manifest.
     """
     exposed: dict[str, str] = {}
     for name, method_symbol in exposed_methods:

@@ -7,7 +7,7 @@ import java.util.function.Consumer;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
-/** Emits the {@code annotation} facts of one class. */
+/** Reads annotation values in one grammar. */
 final class AnnotationFacts {
     private final String documentId;
     private final List<String> lines;

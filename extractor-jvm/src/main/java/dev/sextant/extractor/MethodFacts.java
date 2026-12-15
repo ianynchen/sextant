@@ -239,8 +239,8 @@ final class MethodFacts {
                 if (parameterIndex < parameterNames.length) {
                     parameterNames[parameterIndex] = parameterName;
                     // `parameterAccess` was being discarded. It is JVMS 4.7.24's
-                    // flags, and it is the discriminator the generic-parameter
-                    // alignment below needs: counting alone cannot say whether a
+                    // flags, and it is the discriminator that
+                    // `MethodSignatures.alignedSignature` needs: counting alone cannot say whether a
                     // missing signature entry was dropped from the front or the end.
                     parameterFlags[parameterIndex] = parameterAccess;
                 }
@@ -441,13 +441,14 @@ final class MethodFacts {
         return JsonOut.array(declared);
     }
 
-    /** A METHOD's declaration modifiers — the same `modifiers` slot, a different
-     *  pair of keys, because the two constructs do not share a vocabulary.
+    /** A METHOD's declaration modifiers — the same `modifiers` slot as
+     *  {@code FieldFacts.modifiersJson}, with other keys, because the two constructs
+     *  do not share a vocabulary.
      *  {@code transient} is deliberately absent: its bit ({@code 0x0080}) is
      *  {@code ACC_VARARGS} on a method, so writing it here would report every
      *  varargs method as not-serialized — a modifier nobody declared.
      *
-     *  <p>Both keys answer the same question for a consumer enumerating a
+     *  <p>Two of the keys answer the same question for a consumer enumerating a
      *  class's exposed members: {@code static} is bound to the type rather than
      *  to an instance, and {@code synthetic} is compiler machinery nobody wrote
      *  — a covariant-return bridge, a lambda body, an accessor for a nested

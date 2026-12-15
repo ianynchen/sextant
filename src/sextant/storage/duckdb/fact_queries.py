@@ -161,12 +161,12 @@ FACT_QUERIES = {
     """,
     # Capability 9.13's own erased-superclass carrier (2O design §1b, Task 5):
     # every class symbol that declares one, keyed by the class's own
-    # (module-prefixed) symbol, its `superclass` alongside it — unlike
+    # (module-prefixed) symbol, its `superclass` alongside it — as with
     # `interfaces` above, both sides arrive ALREADY module-prefixed in the
-    # real emitted fact (`TypeFacts.erasedSuperclassJson` writes the
-    # full symbol form directly, not the bare descriptor `interfaces`
-    # entries carry), so no strip-then-reprefix step is needed at either
-    # side of a join against `symbols`/`superclasses` itself. A plain TEXT
+    # real emitted fact (`TypeFacts.erasedSuperclassJson` and
+    # `TypeFacts.interfaceSymbolsJson` both write the full symbol form
+    # through `symbolOf`, not a bare descriptor), so no strip-then-reprefix
+    # step is needed at either side of a join against `symbols`/`superclasses` itself. A plain TEXT
     # field, not a JSON one — `payload ->> 'superclass'` alone already
     # excludes an absent key (SQL NULL) the way `supertype`'s own
     # `json_type(...) NOT IN ('NULL')` guard has to spell out, because

@@ -101,9 +101,10 @@ final class SymbolFacts {
                        String ext, String modifiers, String supertype, String interfaces,
                        String genericInterfaces, String superclass, String annotationDefault,
                        String typeParameters) {
-        // 0/0 — no lines stated. Every construct but a method reaches here:
-        // a class carries no `LineNumberTable` of its own (JVMS 4.7.12 lives
-        // inside `Code`), and neither does a field.
+        // 0/0 — no lines stated. A field reaches here through the shorter
+        // overloads, and a field carries no `LineNumberTable` of its own
+        // (JVMS 4.7.12 lives inside `Code`). A type calls the 16-parameter
+        // overload and passes 0, 0 itself; a method passes its own lines.
         emit(symbol, constructKind, enclosing, signature, access, ext, modifiers, supertype,
              interfaces, genericInterfaces, superclass, annotationDefault, typeParameters, 0, 0);
     }

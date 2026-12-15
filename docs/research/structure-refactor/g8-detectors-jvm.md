@@ -165,7 +165,7 @@ entry points read by `ClassScanner` are `callSites`, `methodReturns` and `fieldW
 | Class | Job | Holds | Members, in the order they have today (**bold** = becomes package-private) |
 |---|---|---|---|
 | `SymbolNames` | Names the symbols of one scan. | `packageManager`, `coordinates`, `version` | `NOT_APPLICABLE`, the 3 fields, the constructor with its Javadoc, `disambiguatorOf` (static), `symbolOf` |
-| `AnnotationFacts` | Emits the `annotation` facts of one class. | `documentId`, `lines` | **annotationVisitor**, **typeAnnotationVisitor**, **parameterAnnotationVisitor**, **typeAnnotationEntryVisitor**, **useCollectingVisitor(String, Consumer)** (static), `MAX_NESTED_ANNOTATION_DEPTH`, `useCollectingVisitor(String, int, Consumer)`, **defaultValueVisitor**, `nestedUseVisitor`, `enumReference`, `literal` |
+| `AnnotationFacts` | Reads annotation values in one grammar. | `documentId`, `lines` | **annotationVisitor**, **typeAnnotationVisitor**, **parameterAnnotationVisitor**, **typeAnnotationEntryVisitor**, **useCollectingVisitor(String, Consumer)** (static), `MAX_NESTED_ANNOTATION_DEPTH`, `useCollectingVisitor(String, int, Consumer)`, **defaultValueVisitor**, `nestedUseVisitor`, `enumReference`, `literal` |
 | `MethodSignatures` | Writes the `signature` of a method. | nothing (static) | **signatureJson**, **sourceDeclaredSlots**, `alignedSignature` |
 | `ClassFacts` | Keeps what the class file has stated so far about its class. | the 19 fields below | the fields; no constructor, no method |
 | `SymbolFacts` | Emits the `symbol` fact of one declaration. | `documentId`, `lines`, `names`, `state` | `isType`, `visibilityOf`, **typeParametersJson**, the 10 `emit` overloads (**the ones with 7, 16 and 17 parameters**; the others stay private) |
