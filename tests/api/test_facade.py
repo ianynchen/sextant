@@ -29,7 +29,8 @@ from click.testing import CliRunner
 from fixture_build import compile_fixture
 from sextant import api
 from sextant.agents import AGENT_REGISTRY
-from sextant.api import module_identity, module_settings
+from sextant.api import module_identity, module_settings, rendering
+from sextant.application.boundary.observability import ObservabilityMap
 from sextant.application.boundary.source import BoundarySource
 from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.enrich.tools import ToolExecutor
@@ -753,7 +754,7 @@ def test_observability_of_a_workspace_is_the_map_analyze_wrote(rendered_root: Pa
 
     result = api.observability(rendered_root)
 
-    assert isinstance(result, api.ObservabilityMap)
+    assert isinstance(result, ObservabilityMap)
     assert result.to_json() == stored["observability"]
     assert api.observability(rendered_root / ".sextant").to_json() == stored["observability"]
     assert set(result.kinds) == set(KINDS)
@@ -806,12 +807,12 @@ def test_render_reads_each_skips_cause_back_from_the_metadata(rendered_root: Pat
     metadata = json.loads(path.read_text("utf-8"))
     workspace = DuckDbWorkspace(rendered_root / ".sextant" / "workspace.duckdb")
     try:
-        _, report = api._reconstructed_report(rendered_root, workspace, metadata)
+        _, report = rendering._reconstructed_report(rendered_root, workspace, metadata)
         recorded = {s["catalog_id"]: s["cause"] for s in metadata["skipped_catalogs"]}
         assert {s.catalog_id: s.cause for s in report.skipped_catalogs} == recorded
         for skipped in metadata["skipped_catalogs"]:
             del skipped["cause"]
-        _, old = api._reconstructed_report(rendered_root, workspace, metadata)
+        _, old = rendering._reconstructed_report(rendered_root, workspace, metadata)
     finally:
         workspace.close()
     assert old.skipped_catalogs and all(s.cause is None for s in old.skipped_catalogs)

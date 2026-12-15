@@ -118,7 +118,6 @@ import gc
 import hashlib
 import json
 import os
-import re
 import shutil
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -127,9 +126,10 @@ from pathlib import Path
 from typing import Any, cast
 from xml.etree.ElementTree import ParseError
 
-from pydantic import ValidationError
-
 from sextant.agents import AGENT_REGISTRY, DEFAULT_MAX_TURNS
+from sextant.api.boundary_diff import diff
+from sextant.api.bundles import _export as _export
+from sextant.api.bundles import export
 from sextant.api.errors import (
     ConfigurationError,
     DetectionError,
@@ -140,7 +140,6 @@ from sextant.api.errors import (
 )
 from sextant.api.layout import (
     _modules_json_path,
-    _refuse_if_shared_folder,
     _refuse_if_unanalyzed,
     _remove_module_results,
     _remove_other_layout,
@@ -149,8 +148,12 @@ from sextant.api.layout import (
     _stale_stamps,
     _workspace_dir_of,
 )
-from sextant.api.module_identity import _catalog_hash, _commit_of, _module_commit_of, _remote_of
+from sextant.api.module_identity import _catalog_hash, _commit_of, _module_commit_of
 from sextant.api.module_settings import _enrich_defaults_for, _redactor_for
+from sextant.api.observability_map import observability
+from sextant.api.questions import QUESTIONS, query
+from sextant.api.rendering import _assembled_sections, _stale_of, _write_rendered_outputs, render
+from sextant.api.rendering import _render as _render
 from sextant.api.results import (
     AnalyzeOptions,
     AnalyzeResult,
@@ -162,11 +165,7 @@ from sextant.api.results import (
     RenderResult,
     SystemResult,
 )
-from sextant.application.boundary.diff import DiffRefused, diff_sources
-from sextant.application.boundary.observability import ObservabilityMap, observability_of
-from sextant.application.boundary.source import BoundarySource, NotABoundarySource
 from sextant.application.enrich.tools import ToolDefinition, ToolExecutor
-from sextant.application.enrich.validate import stale_claims
 from sextant.application.ports.detector import (
     Detector,
     ModuleModel,
@@ -178,11 +177,6 @@ from sextant.application.ports.enrichment import EnrichmentAgentError
 from sextant.application.ports.progress import NullProgress, Progress
 from sextant.application.ports.scanner import Scanner, select_scanner
 from sextant.application.ports.selection import NoAdapterError
-from sextant.application.query.questions import QUESTIONS as _QUESTIONS
-from sextant.application.query.questions import QuestionRefused, answer
-from sextant.application.query.trace import traces_of
-from sextant.application.resolve.endpoints import SkippedCatalog
-from sextant.application.resolve.pipeline import ResolveReport, coverage_of
 from sextant.application.stages import enrich as enrich_stage
 from sextant.application.stages.analyze import AnalyzeResult as _StageAnalyzeResult
 from sextant.application.stages.analyze import analyze as _analyze_stage
@@ -193,16 +187,11 @@ from sextant.application.stitch import route_model as _route_model
 from sextant.application.stitch import uncalled as _uncalled_endpoints
 from sextant.application.stitch import with_registered_names as _with_registered_names
 from sextant.application.stitch.links import Link
-from sextant.domain.enrichment import EnrichmentOverlay, enrichment_file, load_overlay
+from sextant.domain.enrichment import enrichment_file
 from sextant.domain.facts import DeclaredShapeFact, EmbeddedDescriptorFact
 from sextant.domain.ignorefile import IgnoreRules
 from sextant.domain.redaction import Redactor
-from sextant.egress.export.index import write_index
-from sextant.egress.export.manifest import write_manifest
 from sextant.egress.render.claim_interleave import ClaimRedactionError
-from sextant.egress.render.document import assemble_module_document
-from sextant.egress.render.document_model import AssembledDocument
-from sextant.egress.render.html import html_document
 from sextant.egress.render.markdown_lines import markdown_document
 from sextant.egress.render.metadata import write_metadata
 from sextant.egress.render.system import render_system_document
@@ -217,7 +206,6 @@ from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.ingress.interpret.descriptors import interpret_descriptors
 from sextant.ingress.read.registry import READERS
 from sextant.resources import catalogs_dir, code_identity, extractor_jar, instructions_path
-from sextant.storage.duckdb.read_only import open_read_only
 from sextant.storage.duckdb.workspace import (
     DuckDbOutOfMemory,
     DuckDbWorkspace,
@@ -433,20 +421,6 @@ class _JvmDescriptorInterpreter:
         self, descriptors: Sequence[EmbeddedDescriptorFact]
     ) -> tuple[list[DeclaredShapeFact], list[str]]:
         return interpret_descriptors(descriptors, self._naming)
-
-
-def _overlay_for(path: Path, results_name: str | None = None) -> EnrichmentOverlay | None:
-    """The module's enrichment overlay, or `None` where it has none (2K
-    design §6). An overlay that is present and malformed becomes the message
-    a caller reads, for the reason `_redactor_for` turns a bad `redact:`
-    section into one: it is Sextant's own program artifact written wrong,
-    and a stack trace would report it as a crash in the tool."""
-    try:
-        return load_overlay(path, results_name)
-    except ValidationError as refused:
-        raise ConfigurationError(
-            f"{enrichment_file(path, results_name)} is not a valid overlay: {refused}"
-        ) from refused
 
 
 # --------------------------------------------------------------------------
@@ -794,11 +768,6 @@ def analyze(
     return result
 
 
-# --------------------------------------------------------------------------
-# render
-# --------------------------------------------------------------------------
-
-
 def _with_conditions(
     links: tuple[Link, ...],
     conditions: Sequence[Mapping[str, Any]],
@@ -861,186 +830,6 @@ def _with_conditions(
         )
         for link in links
     )
-
-
-def _reconstructed_report(
-    path: Path, workspace: DuckDbWorkspace, metadata: dict[str, Any]
-) -> tuple[ModuleModel, ResolveReport]:
-    """`analyze`'s own `ModuleModel`/`ResolveReport`, read back from
-    `metadata.json` and the workspace rather than re-derived — the "no
-    analysis" rule (M00) `render` and `enrich` both keep: neither
-    re-detects, re-scans, or re-resolves."""
-    module_info = metadata["module"]
-    reconstructed = ModuleModel(
-        module_id=module_info["id"],
-        coordinates=module_info["id"],
-        version="unknown",
-        root=path,
-        kind=module_info["kind"],
-        languages=frozenset(module_info["languages"]),
-        source_roots=(),
-        output_dirs=(),
-        libraries_not_resolved=tuple(metadata.get("libraries_not_resolved", [])),
-        # Absent from a `metadata.json` written before 2026-10-21, and then the declared
-        # set is what that analysis had — which is what the defaults say.
-        dependency_source=module_info.get("dependency_source", "declared"),
-        dependency_source_reason=module_info.get("dependency_source_reason"),
-    )
-    skipped_catalogs = [
-        SkippedCatalog(
-            skipped["catalog_id"],
-            tuple(skipped["missing_capabilities"]),
-            # Absent from a `metadata.json` written before 2026-10-22; nothing was recorded.
-            tuple(skipped.get("feeds", ())),
-            # Absent before the final review of 2026-10-22: `None`, which the map counts
-            # as a gap and says so.
-            skipped.get("cause"),
-        )
-        for skipped in metadata.get("skipped_catalogs", [])
-    ]
-    report = ResolveReport(
-        facts_loaded=cast(int, workspace.query("facts")[0]["facts"]),
-        endpoints=workspace.query("endpoints"),
-        # F8 §9.5 (W38). The DISTRIBUTIONS too, not just the document counts: `render`
-        # reads the workspace back rather than re-resolving, so a summary composed only in
-        # `resolve/pipeline.py` reached `metadata.json` and never the document a person
-        # opens — which is the reader the standing instrument exists for.
-        coverage=coverage_of(workspace),
-        skipped_catalogs=skipped_catalogs,
-        shapes=workspace.query("shapes"),
-        # Read back off the workspace, exactly as `endpoints` and `shapes` are,
-        # so `render` shows the two non-wire sections without re-resolving
-        # (M00's "no analysis" rule). Not from `metadata.json`: these are rows,
-        # and the workspace is where rows live.
-        scheduled_work=workspace.query("scheduled_work"),
-        resolved_schedules=workspace.query("resolved_schedules"),
-        error_handlers=workspace.query("error_handlers"),
-        bean_conditions=workspace.query("bean_conditions"),
-        bean_presence=workspace.query("bean_presence"),
-        symbol_beans=workspace.query("symbol_beans"),
-        candidate_presence=workspace.query("candidate_presence"),
-        endpoint_existence=workspace.query("endpoint_existence"),
-        config_existence=workspace.query("config_existence"),
-        unexpanded_types=tuple(metadata.get("shapes", {}).get("unexpanded_types", [])),
-    )
-    return reconstructed, report
-
-
-def _assembled_sections(
-    path: Path,
-    workspace: DuckDbWorkspace,
-    metadata: dict[str, Any],
-    redactor: Redactor,
-    overlay: EnrichmentOverlay | None,
-    stale: frozenset[int],
-) -> tuple[AssembledDocument, str]:
-    """One assembly, called by both `render` and `enrich` (2K design §8:
-    "the same code path, so the two can never disagree").
-
-    It passes no display choice down at all: there is one document, the
-    complete one, for the person and for the model alike. `render --brief`
-    was the one exception and was deleted rather than repaired (GUIDELINES
-    §8.4's audit list) — it drew a prefix of `## Traces` in table order, which
-    is an arbitrary cut presented as a reduced document."""
-    reconstructed, report = _reconstructed_report(path, workspace, metadata)
-    sections = assemble_module_document(
-        reconstructed,
-        report,
-        _commit_of(path),
-        tuple(metadata.get("uncovered", [])),
-        shape_fields=workspace.query("shape_fields"),
-        type_hierarchy=workspace.query("type_hierarchy"),
-        resolved_config=workspace.query("resolved_config"),
-        open_questions=workspace.query("open_questions"),
-        library_symbols=workspace.query("library_symbols"),
-        libraries_not_scanned=tuple(metadata.get("libraries_not_scanned", [])),
-        redactor=redactor,
-        overlay=overlay,
-        stale=stale,
-        # `G-74`'s join, read back rather than re-derived: `reachable_throws` is a
-        # `call_edges`/`reachability`-shaped answer, and deciding it a second time here
-        # would be the same derivation-in-egress `traces` below already refuses.
-        reachable_throws=workspace.query("reachable_throws"),
-        # The walk runs HERE, at the composition root, and its answer is
-        # handed to the renderer as data (2Q `G4`/`I3`). `traces_of` reads the
-        # workspace once for all roots — the three projections it builds are
-        # the expensive part and the walk itself is not — and `egress` never
-        # sees a workspace at all, which is what keeps "Egress is read-only"
-        # true of a section whose whole content is a graph traversal.
-        #
-        # Not "re-analysis" in M00's sense: `roots`, `call_edges` and
-        # `return_flows` are rows `analyze` already derived, and this reads
-        # them exactly as `endpoints` and `shapes` are read back above.
-        traces=traces_of(workspace),
-    )
-    return sections, reconstructed.module_id
-
-
-def _write_rendered_outputs(
-    workspace_dir: Path, sections: AssembledDocument, module_id: str
-) -> tuple[Path, Path]:
-    render_dir = workspace_dir / "render"
-    render_dir.mkdir(parents=True, exist_ok=True)
-    markdown_target = render_dir / "architecture.md"
-    markdown_target.write_text(markdown_document(sections), encoding="utf-8")
-    html_target = render_dir / "architecture.html"
-    html_target.write_text(html_document(sections, module_id), encoding="utf-8")
-    return markdown_target, html_target
-
-
-def _stale_of(
-    overlay: EnrichmentOverlay | None, workspace: DuckDbWorkspace, path: Path, redactor: Redactor
-) -> frozenset[int]:
-    """The positions in `overlay.claims` whose referents no longer exist
-    against `workspace` as it stands now (2K design §6) — empty where there
-    is no overlay at all."""
-    if overlay is None:
-        return frozenset()
-    return frozenset(refusal.index for refusal in stale_claims(overlay, workspace, path, redactor))
-
-
-def _render(path: Path, *, workspace_dir: Path | None) -> RenderResult:
-    """`render`'s own composition, shared by the public `render()` and
-    `cli/app.py`'s `module_render`. Reads the workspace `analyze` left
-    behind — it never re-detects, re-scans, or re-resolves (M00).
-
-    It takes no display flag: there is one document and it is the complete
-    one (GUIDELINES §8.4)."""
-    resolved_workspace_dir = _workspace_dir_of(path, workspace_dir)
-    _refuse_if_unanalyzed(path, resolved_workspace_dir)
-    metadata_path = resolved_workspace_dir / "metadata.json"
-    db_path = resolved_workspace_dir / "workspace.duckdb"
-
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    redactor = _redactor_for(path)
-    overlay = _overlay_for(path, _results_name_of(path, workspace_dir))
-
-    workspace = DuckDbWorkspace(db_path)
-    try:
-        try:
-            stale = _stale_of(overlay, workspace, path, redactor)
-            sections, module_id = _assembled_sections(
-                path, workspace, metadata, redactor, overlay, stale
-            )
-        except ClaimRedactionError as refused:
-            raise ConfigurationError(str(refused)) from refused
-        markdown_target, html_target = _write_rendered_outputs(
-            resolved_workspace_dir, sections, module_id
-        )
-    finally:
-        workspace.close()
-    return RenderResult(markdown=markdown_target, html=html_target)
-
-
-def render(path: Path) -> RenderResult:
-    """Renders the workspace `analyze` left at `path` — the library
-    equivalent of `sextant module render`. Raises `NotAnalyzedError` where
-    the CLI would refuse for the same reason, `ConfigurationError` for a bad
-    `.sextant.yml`/overlay.
-
-    There is one document and it is the complete one: this function carries
-    no display parameter, and `## Traces` draws every trace."""
-    return _render(path, workspace_dir=None)
 
 
 # --------------------------------------------------------------------------
@@ -1447,80 +1236,6 @@ async def enrich_async(
 
 
 # --------------------------------------------------------------------------
-# export
-# --------------------------------------------------------------------------
-
-
-def _export(path: Path, *, workspace_dir: Path | None, out_dir: Path | None = None) -> ExportResult:
-    """`export`'s own composition, shared by the public `export()` and
-    `cli/app.py`'s `module_export`. Reads what `analyze` left — it never
-    re-analyzes (M08)."""
-    resolved_workspace_dir = _workspace_dir_of(path, workspace_dir)
-    _refuse_if_unanalyzed(path, resolved_workspace_dir)
-    metadata_path = resolved_workspace_dir / "metadata.json"
-    db_path = resolved_workspace_dir / "workspace.duckdb"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    commit = str(metadata["provenance"]["commit"])
-    bundle_name = re.sub(r"[^A-Za-z0-9._-]", "-", str(metadata["module"]["id"])) + "@" + commit
-    bundle = (out_dir or resolved_workspace_dir / "bundles") / bundle_name
-
-    redactor = _redactor_for(path)
-    workspace = DuckDbWorkspace(db_path)
-    try:
-        tables = workspace.export_tables(bundle, redactor)
-        facts_files = workspace.export_facts(bundle, redactor)
-        # F8 §9.3 (W35). A third projection beside `graph/` and `render/`: the same rows,
-        # joined to a file and a line, in the shape a machine reader greps. Derived from
-        # the tables inside the same open workspace, so the index and the dataset it
-        # indexes can never be two different runs.
-        index_files = write_index(
-            bundle,
-            symbols=workspace.query("located_symbols"),
-            documents=workspace.query("located_documents"),
-            call_edges=workspace.query("call_edges"),
-            implementations=workspace.query("implementations"),
-            annotations=workspace.query("located_annotations"),
-            endpoints=workspace.query("endpoints"),
-            roots=workspace.query("roots"),
-            shapes=workspace.query("shapes"),
-            shape_fields=workspace.query("shape_fields"),
-            source_roots=[str(root) for root in metadata["module"].get("source_roots", [])],
-            module_root=path,
-            redactor=redactor,
-        )
-    finally:
-        workspace.close()
-
-    # Both rendered documents travel with the bundle when `render` has
-    # already produced them (2K design §6b) — copied verbatim, already
-    # masked at the render exit.
-    render_dir = resolved_workspace_dir / "render"
-    shipped_render: list[str] = []
-    for rendered in ("architecture.md", "architecture.html"):
-        source = render_dir / rendered
-        if source.is_file():
-            (bundle / "render").mkdir(parents=True, exist_ok=True)
-            (bundle / "render" / rendered).write_bytes(source.read_bytes())
-            shipped_render.append(rendered)
-
-    write_manifest(
-        bundle / "manifest.json",
-        metadata,
-        source={"repo": _remote_of(path), "commit": commit},
-        # Copied from what `analyze` recorded. Recomputed ONLY for a workspace analysed before
-        # `analyze` recorded it, whose metadata has no such key.
-        catalog_hash=metadata.get("catalog_hash") or _catalog_hash(catalogs_dir()),
-        redaction_set_hash=redactor.rule_set_hash,
-        module_commit=_module_commit_of(path),
-        tables=tables,
-        facts_files=facts_files,
-        render=shipped_render,
-        index=index_files,
-    )
-    return ExportResult(bundle=bundle)
-
-
-# --------------------------------------------------------------------------
 # system analyze
 # --------------------------------------------------------------------------
 
@@ -1708,169 +1423,3 @@ def system_analyze(path: Path, *, environment: str = DEFAULT_ENVIRONMENT) -> Sys
         uncalled=len(uncalled),
         route_refusals=len(refusals),
     )
-
-
-# The questions `query` answers, in their order — re-exported so a caller reads the set
-# from the facade it calls rather than from the application layer behind it.
-QUESTIONS = _QUESTIONS
-
-
-def query(
-    path: Path, question: str, *, symbol: str, workspace: Path | None = None
-) -> list[dict[str, object]] | dict[str, list[dict[str, object]]]:
-    """One of the six module-scope questions (`QUESTIONS`: source, callers, callees,
-    implementations, uses, impact) about `symbol`, answered from the workspace `analyze`
-    left at `path` — in process, with no CLI equivalent (spec 2026-10-22 §5).
-
-    A list of `{"symbol", "file", "line_start", "line_end"}` sorted by symbol, or for
-    `impact` the three partitions `{"definite", "possible", "unknown_regions"}`. Each
-    `unknown_regions` entry is `{"symbol", "reason"}`, whose `symbol` is a caller's full
-    symbol for a call whose callee body was not read, and an ancestor's bare descriptor for
-    an ancestor this workspace never scanned. Reads the workspace and never re-analyzes. Raises `NotAnalyzedError` where `render` would, and
-    `ConfigurationError` for a question that is not one of the six or a symbol the
-    workspace does not hold.
-
-    `workspace` names the results folder to read, as `render`'s `--workspace` does: a
-    folder that holds several modules (Android design M6) needs it, and the refusal there
-    names each module's `workspace=<path>`."""
-    workspace_dir = _workspace_dir_of(path, workspace)
-    _refuse_if_unanalyzed(path, workspace_dir, lambda results: f"workspace={results}")
-    graph = DuckDbWorkspace(workspace_dir / "workspace.duckdb")
-    try:
-        return answer(graph, question, symbol=symbol)
-    except QuestionRefused as refused:
-        raise ConfigurationError(str(refused)) from refused
-    finally:
-        graph.close()
-
-
-def export(path: Path) -> ExportResult:
-    """Exports the workspace `analyze` left at `path` as a D06 bundle
-    (Parquet plus a manifest) — the library equivalent of `sextant module
-    export`. Raises `NotAnalyzedError` where the CLI would refuse for the
-    same reason."""
-    return _export(path, workspace_dir=None)
-
-
-_DEFAULT_DIFF_OPTIONS = DiffOptions()
-
-
-def _side_redactor(path: Path, side: BoundarySource) -> Redactor:
-    """The exit one diff side is masked through: the built-ins for a bundle (masked at
-    export; its recorded hash is what it is compared on), its module's own for a workspace.
-
-    A workspace is its module's only where it IS that module's `.sextant` — the layout
-    `analyze` writes by default. One placed by `--workspace DIR` has `DIR.parent` above it,
-    which is not known to be the module, and reading that directory's `.sextant.yml` (or
-    none) would mask the side by rules nobody declared for it: refused, by name."""
-    if side.is_bundle:
-        return Redactor.from_rules()
-    root = side.module_root
-    # A results sub-folder (`<module>/.sextant/<name>`, Android design M6) is one level
-    # deeper: its module is the folder that holds that `.sextant`.
-    if root is not None and root.name == ".sextant":
-        root = root.parent
-    if root is None or path.resolve() not in (
-        root.resolve(),
-        _workspace_dir_of(root, None).resolve(),
-        _workspace_dir_of(root, None, path.name).resolve(),
-    ):
-        raise DiffRefusedError(
-            f"cannot diff {path}: it is a workspace outside its module's `.sextant` "
-            "directory, so which `.sextant.yml` names its redaction rules is unknown — "
-            "diff `<module>`, `<module>/.sextant` or `<module>/.sextant/<name>`"
-        )
-    return _redactor_for(root)
-
-
-def diff(
-    a: Path,
-    b: Path,
-    *,
-    options: DiffOptions = _DEFAULT_DIFF_OPTIONS,
-    out: Path | None = None,
-) -> DiffResult:
-    """What changed at the boundary from `a` to `b`, two analyses of one module
-    — the library equivalent of `sextant module diff`. Each side is a module,
-    its `.sextant` workspace, or an exported bundle directory.
-
-    Each side is masked under its OWN rules (spec §3d): a workspace side's module's
-    `.sextant.yml` (`_redactor_for` at its module root, exactly as `export` would mask it),
-    a bundle side's the rules its exporter recorded, the bundle being masked already. Two
-    sides whose rule sets differ are refused like the other producer stamps; allowed, both
-    are masked by the union of the two — except that a BUNDLE side's own extra `redact:`
-    rules cannot be applied to the other side, because only their hash travels in its
-    manifest. When `out` is given the diff's JSON is written there, parents created.
-
-    Raises `NotAnalyzedError` where a side is neither a workspace nor a bundle (naming what
-    was looked for — a bundle exported by an older Sextant lacks a table), and
-    `DiffRefusedError` where the two cannot be compared or a workspace side sits outside
-    its module's `.sextant` directory, so no `.sextant.yml` is known to mask it. Both sides
-    are opened read-only and closed before returning."""
-    sources: list[BoundarySource] = []
-    try:
-        for path in (a, b):
-            try:
-                sources.append(BoundarySource.open(path, open_read_only))
-            except NotABoundarySource as refused:
-                # `diff` takes a results folder, not `--workspace`, so a folder of several
-                # modules names each results folder to give it (Android design M6).
-                _refuse_if_shared_folder(path)
-                raise NotAnalyzedError(
-                    f"cannot diff {path}: {refused.looked_for} — analyze the module "
-                    f"(`sextant module analyze`), or export the bundle again with this Sextant."
-                ) from refused
-        redactors = [_side_redactor(path, side) for path, side in zip((a, b), sources)]
-        try:
-            found = diff_sources(
-                sources[0],
-                sources[1],
-                redactors[0],
-                redactors[1],
-                allow_producer_change=options.allow_producer_change,
-            )
-        except DiffRefused as refused:
-            raise DiffRefusedError(str(refused)) from refused
-    finally:
-        for source in sources:
-            source.close()
-
-    if out is None:
-        return DiffResult(diff=found, written=None)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(found.to_json(), sort_keys=True, indent=2) + "\n", encoding="utf-8")
-    return DiffResult(diff=found, written=out)
-
-
-def observability(path: Path) -> ObservabilityMap:
-    """Which boundary kinds this analysis could see, per kind and with the reasons — the
-    library equivalent of reading `observability` out of `metadata.json` (FR-23). `path` is
-    a module, its `.sextant` workspace, or an exported bundle directory.
-
-    The map is the one the analysis RECORDED (a workspace's `metadata.json`, or a bundle's
-    `manifest.json`, which copied it), returned as written and never re-derived. Only a file
-    written before the map existed has none, and then it is computed from the measurements
-    that file carries — the labelled degraded map, never an error.
-
-    Raises `NotAnalyzedError` where `path` holds neither a bundle nor a workspace."""
-    if (path / "manifest.json").is_file():
-        document = path / "manifest.json"
-    else:
-        found = [one / "metadata.json" for one in (path, _workspace_dir_of(path, None))]
-        document = next((one for one in found if one.is_file()), found[0])
-    try:
-        recorded = json.loads(document.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as refused:
-        # Like `diff`, this takes a results folder: a folder of several modules names
-        # each one (Android design M6).
-        _refuse_if_shared_folder(path)
-        raise NotAnalyzedError(
-            f"no analysis found at {path} — run `sextant module analyze {path}` first."
-        ) from refused
-    if not isinstance(recorded, dict):
-        raise NotAnalyzedError(
-            f"{document} is not a JSON object — run `sextant module analyze {path}` again."
-        )
-    if isinstance(recorded.get("observability"), dict):
-        return ObservabilityMap.from_json(recorded["observability"])
-    return observability_of(recorded)
