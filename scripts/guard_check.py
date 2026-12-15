@@ -193,7 +193,6 @@ _ROOTS = "sextant/application/resolve/roots.py"
 _PIPELINE = "sextant/application/resolve/pipeline.py"
 _CALL_EDGES = "sextant/application/resolve/call_edges.py"
 _TRACE = "sextant/application/query/trace.py"
-_API = "sextant/api.py"
 _INDEX = "sextant/egress/export/index.py"
 _DOCUMENT = "sextant/egress/render/document.py"
 _VALUE_INDEX = "sextant/application/resolve/value_index.py"
@@ -1320,7 +1319,7 @@ GUARDS: dict[str, Guard] = {
         "the whole reactor (OI-273 fix round 1)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find="    if not module.source_roots and not any(d.is_dir() for d in "
                 "module.output_dirs):\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
@@ -1435,7 +1434,7 @@ GUARDS: dict[str, Guard] = {
                 replace="            skip_reason=None,  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find="    if module.skip_reason is not None:\n        return module.skip_reason\n",
                 replace="",
             ),
@@ -1448,7 +1447,7 @@ GUARDS: dict[str, Guard] = {
         "(Android design M7, Android outbound Task 5b)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find="        overlay_path = enrichment_file(path, _results_name_of(path, workspace_dir))\n",
                 replace="        overlay_path = enrichment_file(path, None)\n",
             ),
@@ -1505,7 +1504,7 @@ GUARDS: dict[str, Guard] = {
         "`metadata.json` (OI-273 fix round 3)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find="        select_scanner(_scanners(), module.languages)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1519,7 +1518,7 @@ GUARDS: dict[str, Guard] = {
         "(Android design M6, Android outbound Task 3)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find='    if results_name is not None:\n        return path / ".sextant" / results_name\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        pass\n",
             ),
@@ -1533,7 +1532,7 @@ GUARDS: dict[str, Guard] = {
         "design M6, Task 3 review)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find="        _remove_other_layout(module.root, module.results_name)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1547,7 +1546,7 @@ GUARDS: dict[str, Guard] = {
         "final review I2)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find="            _remove_module_results(workspace_dir)\n",
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3236,7 +3235,7 @@ GUARDS: dict[str, Guard] = {
         "existed failure one tier up",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find='            inbound.setdefault((participant, method, path), set()).add(str(row["bean"]))\n',
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3253,7 +3252,7 @@ GUARDS: dict[str, Guard] = {
         "made everywhere, the published-as-if-it-always-existed failure on the calling side",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find='            outbound.setdefault((participant, method, path, caller), set()).add(str(row["bean"]))\n',
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3661,7 +3660,7 @@ GUARDS: dict[str, Guard] = {
         "a pre-2026-10-23 one holding credential peers — reached the system document",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find="            if stale:\n                raise NotAnalyzedError(\n"
                 '                    f"participant `{participant.name}`',
                 replace="            if False:  # guard disabled\n                raise NotAnalyzedError(\n"
@@ -3880,7 +3879,7 @@ GUARDS: dict[str, Guard] = {
         "participant's `redact:` rule hides must be hidden wherever it appears",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/__init__.py",
                 find="            redactor = redactor.union("
                 "_redactor_for(module_roots[participant.location]))\n",
                 replace="            redactor = redactor  # guard disabled\n",
@@ -9505,7 +9504,7 @@ GUARDS: dict[str, Guard] = {
         "that are wrong rather than missing",
         edits=(
             Edit(
-                path=_API,
+                path="sextant/api/__init__.py",
                 find="        if found != running\n",
                 replace="        if found != running and False  # guard disabled\n",
             ),
