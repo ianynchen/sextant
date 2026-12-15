@@ -1,7 +1,6 @@
 import os
 import shutil
 import subprocess
-from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -11,15 +10,14 @@ from sextant.ingress.detect.conventions import (
     RESOURCE_SCHEMA_SUFFIXES,
     SOURCE_SCHEMA_NAMES,
 )
+from sextant.ingress.detect.maven_classpath import (
+    _CLASSPATH_FILE,
+    _classpath_is_current,
+    _from_maven,
+)
 from sextant.ingress.detect.maven_libraries import _library_roots
 from sextant.ingress.detect.maven_model import _inherited_model, _resolved_dependencies
-from sextant.ingress.detect.maven_pom import (
-    _POM_NS,
-    _coordinates_of,
-    _parent_pom,
-    _parsed_pom,
-    _text,
-)
+from sextant.ingress.detect.maven_pom import _POM_NS, _parsed_pom, _text
 from sextant.ingress.detect.maven_reactor import _reactor_root, _sibling_roots
 from sextant.ingress.detect.maven_repository import _local_repository_archive
 
@@ -56,27 +54,10 @@ _SCHEMA_ROOT_PATHS = (
 # forbids fetching it — the ONE failure `allow_resolve` licenses a second, online attempt
 # for (M02), recognised by Maven's own words the way `gradle.py` recognises Gradle's.
 _OFFLINE_REFUSAL_SUBSTRING = "in offline mode"
-# Where `dependency:build-classpath` writes. RELATIVE, so Maven resolves it against each
-# module's own basedir and a reactor run leaves one file per module under the build output
-# directory every checkout already ignores.
-_CLASSPATH_FILE = Path("target") / "sextant-classpath.txt"
 # A cap, not a guess at how long a build takes (the Gradle detector's own figure): the
 # reactor form attaches `compile`, and a build that never finishes must become a named
 # reason, never a hang.
 _MAVEN_TIMEOUT_SECONDS = 900
-
-
-@dataclass(frozen=True)
-class _ResolvedClasspath:
-    """One module's compile classpath as MAVEN resolved it (spec 2026-10-21 §3b): the jars
-    under the local repository as archives with the coordinate and version their path
-    spells, the reactor siblings it lists as `target/classes` directories, and every entry
-    that is neither — named, so a reader can see what the resolved set left unnamed."""
-
-    archives: tuple[LibraryRoot, ...]
-    versions: dict[str, str]
-    siblings: tuple[LibraryRoot, ...]
-    unresolvable: tuple[str, ...]
 
 
 # Gradle's own build/settings files (2M design §1): when a directory this
@@ -232,7 +213,7 @@ class MavenDetector:
         # archives the header read walks become every jar on it, and the reactor siblings
         # become the directories it lists rather than the result of walking sibling POMs.
         # Where it gave none — the user's ruling (b) — the declared set stands, labelled.
-        resolved, dependency_source_reason = MavenDetector._from_maven(path, classpath_reason)
+        resolved, dependency_source_reason = _from_maven(path, classpath_reason)
         if resolved is not None:
             coordinates = tuple(sorted(resolved.versions))
             versions = dict(sorted(resolved.versions.items()))
@@ -367,7 +348,7 @@ class MavenDetector:
                 "no module declares or inherits a dependency, so the compile classpath is "
                 "empty and Maven was not asked"
             )
-        if all(MavenDetector._classpath_is_current(leaf) for leaf in built):
+        if all(_classpath_is_current(leaf) for leaf in built):
             return None  # §3d: every built module's file is newer than every POM it reads
         root = MavenDetector._invocation_root(path, pom, is_reactor)
         in_reactor = root.resolve() != path.resolve() or is_reactor
@@ -525,121 +506,6 @@ class MavenDetector:
             if child is not None and child_pom is not None:
                 leaves.extend(MavenDetector._leaf_dirs(child, child_pom, seen | {resolved}))
         return leaves
-
-    @staticmethod
-    def _classpath_is_current(module_dir: Path) -> bool:
-        """Spec §3d: the file is re-used while it is newer than every POM this module's
-        model is read from — its own, and each ancestor on disk up the `<parent>` chain. A
-        published parent in the local repository never changes, so it is not consulted."""
-        file = module_dir / _CLASSPATH_FILE
-        if not file.is_file():
-            return False
-        written = file.stat().st_mtime
-        return all(pom.stat().st_mtime <= written for pom in MavenDetector._poms_read(module_dir))
-
-    @staticmethod
-    def _poms_read(module_dir: Path) -> list[Path]:
-        poms = [module_dir / "pom.xml"]
-        pom = _parsed_pom(poms[0])
-        here = module_dir
-        repository = (Path.home() / ".m2" / "repository").resolve()
-        while pom is not None and len(poms) < 32:
-            parent = pom.find("m:parent", _POM_NS)
-            if parent is None:
-                break
-            located, pom, _reason = _parent_pom(parent, here)
-            if located is None or located.resolve().is_relative_to(repository):
-                break
-            poms.append(located)
-            here = located.parent
-        return poms
-
-    @staticmethod
-    def _from_maven(
-        path: Path, classpath_reason: str | None
-    ) -> "tuple[_ResolvedClasspath | None, str | None]":
-        """This module's resolved classpath, or the reason it has none: the analysis-wide
-        reason where Maven was not asked or did not answer, else that Maven ran and still
-        wrote nothing current for THIS module (a `-pl` run that did not reach it)."""
-        if classpath_reason is not None:
-            return None, classpath_reason
-        if not (path / "target" / "classes").is_dir():
-            return None, (
-                f"nothing is built under {path / 'target' / 'classes'}, so there is no "
-                "classpath to read for"
-            )
-        if not MavenDetector._classpath_is_current(path):
-            return None, (
-                f"Maven wrote no current {_CLASSPATH_FILE.as_posix()} for this module, so the "
-                "dependency set is what the POM declares"
-            )
-        return MavenDetector._classpath_entries(path / _CLASSPATH_FILE), None
-
-    @staticmethod
-    def _classpath_entries(file: Path) -> _ResolvedClasspath:
-        """The file `dependency:build-classpath` wrote, read — never interpreted. A jar under
-        the local repository names its coordinate and version by the layout
-        `_repository_layout` spells (`<group dirs>/<artifact>/<version>/<file>`); a directory
-        is a reactor sibling's output, named by ITS OWN POM; anything else is reported by
-        its path with the reason, the way Gradle's path-only entries are."""
-        repository = (Path.home() / ".m2" / "repository").resolve()
-        archives: list[LibraryRoot] = []
-        versions: dict[str, str] = {}
-        siblings: dict[str, LibraryRoot] = {}
-        unresolvable: list[str] = []
-        for raw in file.read_text(encoding="utf-8").strip().split(os.pathsep):
-            entry = Path(raw.strip())
-            if not raw.strip():
-                continue
-            if entry.is_dir():
-                sibling = MavenDetector._sibling_root_of(entry)
-                if sibling is not None:
-                    siblings.setdefault(sibling.coordinate, sibling)
-                else:
-                    unresolvable.append(
-                        f"{entry}: a directory on the compile classpath that is not a reactor "
-                        "module's own target/classes, so it has no coordinate this analysis "
-                        "can name"
-                    )
-                continue
-            try:
-                relative = entry.resolve().relative_to(repository)
-            except ValueError:
-                unresolvable.append(
-                    f"{entry}: on the compile classpath but outside the local repository, so "
-                    "it has no coordinate this analysis can name"
-                )
-                continue
-            if len(relative.parts) < 4 or entry.suffix != ".jar" or not entry.is_file():
-                unresolvable.append(f"{entry}: not a jar in the local repository's layout")
-                continue
-            *group, artifact, version, _name = relative.parts
-            coordinate = f"{'.'.join(group)}:{artifact}"
-            archives.append(LibraryRoot(coordinate=coordinate, version=version, archive=entry))
-            versions.setdefault(coordinate, version)
-        return _ResolvedClasspath(
-            archives=tuple(archives),
-            versions=versions,
-            siblings=tuple(siblings[key] for key in sorted(siblings)),
-            unresolvable=tuple(unresolvable),
-        )
-
-    @staticmethod
-    def _sibling_root_of(classes: Path) -> LibraryRoot | None:
-        """A `<module>/target/classes` directory as the library root `_sibling_roots` would
-        have made of it: coordinate and version from the module's own POM, never from the
-        directory name. None where the directory is not that shape or holds no class."""
-        if classes.name != "classes" or classes.parent.name != "target":
-            return None
-        module_dir = classes.parent.parent
-        pom = _parsed_pom(module_dir / "pom.xml")
-        if pom is None or not any(classes.rglob("*.class")):
-            return None
-        coordinate = _coordinates_of(pom)
-        if coordinate is None:
-            return None
-        version = _text(pom, "version", module_dir, inherited=True)
-        return LibraryRoot(coordinate=coordinate, version=version or "unversioned", archive=classes)
 
     @staticmethod
     def _source_roots(path: Path, pom: ElementTree.Element) -> tuple[Path, ...]:

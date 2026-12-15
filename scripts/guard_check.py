@@ -1143,9 +1143,9 @@ GUARDS: dict[str, Guard] = {
         "module still claims nothing is wrong",
         edits=(
             Edit(
-                path="sextant/ingress/detect/maven.py",
-                find="        return MavenDetector._classpath_entries(path / _CLASSPATH_FILE), None",
-                replace='        return None, "guard disabled by scripts/guard_check.py"',
+                path="sextant/ingress/detect/maven_classpath.py",
+                find="    return _classpath_entries(path / _CLASSPATH_FILE), None",
+                replace='    return None, "guard disabled by scripts/guard_check.py"',
             ),
         ),
     ),

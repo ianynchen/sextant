@@ -413,6 +413,7 @@ def test_jvm_names_stay_in_the_jvm_extractor():
         "domain/facts.py": {"classpath", "jvm"},
         "ingress/detect/gradle.py": {"classpath"},
         "ingress/detect/maven.py": {"classpath"},
+        "ingress/detect/maven_classpath.py": {"classpath"},
         "ingress/detect/maven_model.py": {"java"},
         # The platform's root type, where every method lookup ends (JVMS 5.4.3.3). Its name
         # is a wire name, like `java.version`; it is not a language branch. `jvm` is the
