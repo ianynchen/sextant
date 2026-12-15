@@ -2,8 +2,7 @@
 
 The scanned module's libraries are read from the project's installed environment, the
 `site-packages` folder the detector reports (`ScanRequest.dependency_archives`), and from
-the pinned typeshed copy Sextant ships (`resources/typeshed`). Nothing is imported, run
-or downloaded: a library file is parsed with `ast`, as a module file is.
+the pinned typeshed copy Sextant ships (`resources/typeshed`).
 
 - **Which libraries:** each distribution the module declares and the environment holds,
   found by its `*.dist-info/RECORD`; and the standard library, from typeshed's `stdlib`

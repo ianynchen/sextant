@@ -747,13 +747,20 @@ overrides it, test_libraries.py 1854, SEXTANT-603.
     `library_headers`, `library_overloads`, `library_calls`). `written_returns.py` and
     `frames.py` name `library_calls.py` for the library call returns. A stale comment line
     above `_PROMOTIONS` (moved verbatim in step 9) is dropped.
-- **Renames: 38 crossing names, 37 renamed in steps 13-15 (4 not bare), 1 deleted** (ruling
-  4C-names):
-  project 1 (`read_header`); libraries 28, of which 27 renamed (`TableEntry`, as `Entry` is
-  `boundary/diff.py`'s; `statements_of`, as `statements` is a module of the same package)
-  and `_TYPE_OF` deleted for `class_objects.TYPE_OF` (the same value); detect 9 (`table_of`,
-  as `table` is a local of `BuildFiles.identity` and `.entry_points`). Names only tests reach
-  keep their `_`: `Libraries._tables`, `Libraries._version_tests`,
+    Review fix 1 (8D): `detect/python.py` and `project.py` start with their map sentences;
+    the Dependencies, Identity and Entry points notes move to `python_build_files.py`, the
+    Environment note to `python_environments.py`, the note on what a header holds to
+    `module_header.py`; one sentence on overloads moves from `library_calls.py` to
+    `library_overloads.py`, the `ast` sentence from `library_files.py` to `libraries.py`.
+- **Renames: 38 crossing names: 37 are public after steps 13-15 (4 of them not the bare
+  name), 1 is deleted** (ruling 4C-names): project 1; libraries 28, of which 27 renamed and
+  `_TYPE_OF` deleted for `class_objects.TYPE_OF` (the same value); detect 9. The four not
+  bare: `read_header` (the map names the function by what it reads; `build` is used in no
+  touched file); `TableEntry` (`Entry` is used in no module that defines or imports it, but it
+  is the name of `boundary/diff.py`'s class); `statements_of` (`statements` is the module
+  `statements.py` of the same package); `table_of` (`table` is a local of
+  `BuildFiles.identity` and `.entry_points`, in the module that defines it). Names only
+  tests reach keep their `_`: `Libraries._tables`, `Libraries._version_tests`,
   `LibraryHeaders._class_declaration`, `LibraryHeaders._module_symbols`,
   `LibraryHeaders._symbols`. A fresh AST scan at the last rename finds 0 private names of a
   g3b module that another `src` module imports or reaches.

@@ -1,4 +1,12 @@
-"""Reads one project file's header from its tree."""
+"""Reads one project file's header from its tree.
+
+A file is still read one at a time (M03), but what it imports from another file of the same
+module is read the way a library is (`libraries.py`): that file's HEADER and nothing else of
+its bodies — its module-level names (imports, re-exports and aliases, as `imports.py` binds
+them), its classes' written bases and type parameters, the return each `def` declares, the
+attribute each class body declares (`client: HttpClient`) and the type each module-level
+type alias is (`DbSession = Annotated[Session, Depends(get_db)]` is `Session`).
+"""
 
 import ast
 import hashlib

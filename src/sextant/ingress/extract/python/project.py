@@ -1,12 +1,7 @@
-"""The headers of the module's own files (OI-324 part 2, round 1; user choice A, 2026-11-07).
+"""`ProjectHeaders` follows a name across the module's file headers, each read once (OI-324
+part 2, round 1; user choice A, 2026-11-07).
 
-A file is still read one at a time (M03), but what it imports from another file of the same
-module is read the way a library is (`libraries.py`): that file's HEADER and nothing else of
-its bodies — its module-level names (imports, re-exports and aliases, as `imports.py` binds
-them), its classes' written bases and type parameters, the return each `def` declares, the
-attribute each class body declares (`client: HttpClient`) and the type each module-level
-type alias is (`DbSession = Annotated[Session, Depends(get_db)]` is `Session`). A file's header is parsed
-once per scan, whichever files import it.
+A file's header is parsed once per scan, whichever files import it.
 
 - **Defining symbols, as for a library:** a name another file re-exports (`from .order import
   Order` in `polar/models/__init__.py`) or aliases (`Logger = structlog.stdlib.BoundLogger`)

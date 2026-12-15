@@ -1,4 +1,10 @@
-"""Finds the virtual environment a Python module's libraries are installed in."""
+"""Finds the virtual environment a Python module's libraries are installed in.
+
+**Environment (§3e).** `.venv`, `venv` or `env` beside the build file; for a uv workspace
+member, the same names at the workspace root; for a Poetry project, the folder Poetry
+itself names under `virtualenvs.path` from `poetry.toml`, or under Poetry's default cache.
+A Poetry project with no environment, or with more than one, gets a note.
+"""
 
 import base64
 import hashlib

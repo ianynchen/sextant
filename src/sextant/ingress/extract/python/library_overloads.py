@@ -1,10 +1,11 @@
 """`LibraryOverloads` chooses the written overloads a call's arguments fit.
 
-- **Overloads:** a call's return type is the one overload the argument types choose, as
-  a type checker chooses: the first that matches. An argument whose type is not known,
-  where the overloads that match give it different parameter types, leaves the closed
-  list of what those overloads return (`narrowed`). A literal is not callable, so it
-  never fits a `Callable` parameter.
+- **Overloads:** a call's return type is the one overload the argument types choose, as a
+  type checker chooses: the first that matches. An argument whose type is not known, where
+  the overloads that match give it different parameter types, leaves the closed list of what
+  those overloads return (`narrowed`). A literal is not callable, so it never fits a
+  `Callable` parameter. An argument whose type the scanner knows (a parameter written `int`,
+  a slice) is checked against the overloads' parameters by class, as a literal is by value.
 """
 
 import ast

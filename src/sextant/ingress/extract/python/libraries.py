@@ -1,6 +1,9 @@
 """`Libraries` answers the scanner's library questions for one scan environment (spec
 2026-11-06 §3e "Libraries").
 
+Nothing is imported, run or downloaded: a library file is parsed with `ast`, as a module
+file is.
+
 - **Defining symbols:** a library name is always its defining symbol. A re-export is
   followed through the library's own imports (`from .routing import APIRouter`), into any
   distribution the environment holds, and through star imports (`__all__`, else every

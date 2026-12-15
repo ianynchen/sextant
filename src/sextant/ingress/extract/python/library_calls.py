@@ -5,9 +5,7 @@
   written bases to the one that defines the method (`dict_items[K, V].__iter__` is
   `ItemsView`'s), with `Self` the receiver's own type; and a function's own type variable
   takes the type of the argument that fills it (`sorted(users)` is a `list[User]`). The
-  overload is chosen first; a type variable nothing fills leaves the call untyped. An
-  argument whose type the scanner knows (a parameter written `int`, a slice) is checked
-  against the overloads' parameters by class, as a literal is by value.
+  overload is chosen first; a type variable nothing fills leaves the call untyped.
 - **Callables (design 2026-11-06-reading-decorators §3b):** a return written
   `Callable[[P, ...], R]` is a callable whose call gives `R` (a decorator factory's
   result: `click.group()` returns `Callable[[F], Group]`). `R` is a class, or a type

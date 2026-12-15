@@ -1,6 +1,8 @@
-"""`PythonDetector` (Python design §3e): sibling of `MavenDetector` and `GradleDetector`
-for Python build files. It finds the modules a repository holds, their identity, their
-import roots and the environment their libraries are installed in.
+"""`PythonDetector` models the Python modules a repository holds.
+
+It is the sibling of `MavenDetector` and `GradleDetector` for Python build files (Python
+design §3e). `python_build_files.py` reads what one folder's build files declare;
+`python_environments.py` finds the environment a module's libraries are installed in.
 
 **What it reads.** Build files only (M02): `pyproject.toml` and `Pipfile` with
 `tomllib`, `setup.cfg` with `configparser`, `requirements*.txt` as lines, and the
@@ -34,27 +36,6 @@ noted, not analysed. The given root is always read.
 - A build file that cannot be read (not TOML, not UTF-8, a template with `{{ }}` in it)
   is a note, and its folder is not a module. Only the build file of the folder that was
   asked for is a refusal.
-
-**Dependencies (§3e).** The names in `[project] dependencies`, Poetry's table,
-`setup.cfg install_requires`, each `requirements*.txt`, `Pipfile [packages]` and every group
-of `[dependency-groups]` (amended 2026-11-23, approved by the user: zulip declares Django
-only there). All groups are read, as `requirements-dev.txt` is: a dependency in any group
-means the code path can exist (GUIDELINES §8).
-
-**Identity (§3e).** `[project]`, then `[tool.poetry]`, then `setup.cfg [metadata]`, with
-the name normalized by PEP 503. A dynamic version is the installed project's own
-version, else `.`. A module with no name is unpublished: its coordinates and version
-are `.`, and its id is its folder relative to the repository root (D00 §1).
-
-**Entry points (design 2026-11-06-reading-decorators §7a).** `[project.scripts]`,
-`[tool.poetry.scripts]` and `setup.cfg`'s `[options.entry_points] console_scripts`, each
-program name with its target as written (`sextant.cli.app:cli`). GUI scripts and
-`setup.py` are not read.
-
-**Environment (§3e).** `.venv`, `venv` or `env` beside the build file; for a uv workspace
-member, the same names at the workspace root; for a Poetry project, the folder Poetry
-itself names under `virtualenvs.path` from `poetry.toml`, or under Poetry's default cache.
-A Poetry project with no environment, or with more than one, gets a note.
 """
 
 import os

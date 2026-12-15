@@ -1,4 +1,21 @@
-"""Reads what one folder's Python build files declare."""
+"""Reads what one folder's Python build files declare.
+
+**Dependencies (§3e).** The names in `[project] dependencies`, Poetry's table,
+`setup.cfg install_requires`, each `requirements*.txt`, `Pipfile [packages]` and every group
+of `[dependency-groups]` (amended 2026-11-23, approved by the user: zulip declares Django
+only there). All groups are read, as `requirements-dev.txt` is: a dependency in any group
+means the code path can exist (GUIDELINES §8).
+
+**Identity (§3e).** `[project]`, then `[tool.poetry]`, then `setup.cfg [metadata]`, with
+the name normalized by PEP 503. A dynamic version is the installed project's own
+version, else `.`. A module with no name is unpublished: its coordinates and version
+are `.`, and its id is its folder relative to the repository root (D00 §1).
+
+**Entry points (design 2026-11-06-reading-decorators §7a).** `[project.scripts]`,
+`[tool.poetry.scripts]` and `setup.cfg`'s `[options.entry_points] console_scripts`, each
+program name with its target as written (`sextant.cli.app:cli`). GUI scripts and
+`setup.py` are not read.
+"""
 
 import configparser
 import os
