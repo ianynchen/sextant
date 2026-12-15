@@ -7395,7 +7395,7 @@ matches:
 ```
 
 - **`dispatch: {key, match, mechanism}`** — how the catalog's dispatch works, required beside
-  any block below (checked at load, `yaml_source._dispatch`). `mechanism` names the dispatch
+  any block below (checked at load, `dispatch_blocks._dispatch`). `mechanism` names the dispatch
   mechanism the catalog belongs to (`akka-actors`, `pekko-actors`, `spring-events`: data, a
   name of the author's choosing): a send, a delivering handler and an inbound key reach only
   the registrations of catalogs naming the same one, so one framework's value never lands on
@@ -7404,7 +7404,7 @@ matches:
   `dispatch: {mechanism}` alone, saying whose registrations serve its keys; its rows stay
   endpoint rows. The loader requires the setting on every such catalog and refuses a send or
   key catalog's mechanism that no registering catalog (registrations, implementations,
-  receives, or an annotation mapping) names (`yaml_source._check_mechanisms`). `key`: `type`, the handed value's class
+  receives, or an annotation mapping) names (`dispatch_blocks._check_mechanisms`). `key`: `type`, the handed value's class
   picks the handler (Akka and Pekko, Spring and CDI events), or `object`, the receivers of
   the same channel object take it (a queue, a channel). `match`: `first`, the first
   registration in its group the value matches (a behavior tries its cases in order); `all`,
@@ -7412,7 +7412,7 @@ matches:
   time, so a hop to each.
 - **`dispatch_registrations`** entries are `{owner, method, descriptor, class_arg |
   value_arg, handler_arg, predicate_arg?, returns_value?}`, checked at load
-  (`yaml_source._dispatch_registrations`): every position an argument the descriptor has, no
+  (`dispatch_blocks._dispatch_registrations`): every position an argument the descriptor has, no
   argument read for two meanings, never both `class_arg` and `value_arg`, and at least one of
   `class_arg`, `value_arg`, `predicate_arg`.
   - `class_arg` — the key's class, a class literal (`key_type`);
@@ -7445,11 +7445,11 @@ matches:
   `<caller>#<ordinal>`, at position 0. A handler argument that is a constructor reference
   (`Wrapped::new`) names the constructor.
 - **`dispatch_sends`** entries are `{owner, method, descriptor, value_arg}`, checked at load
-  (`yaml_source._dispatch_sends`): `value_arg` an argument the descriptor has, no other key.
+  (`dispatch_blocks._dispatch_sends`): `value_arg` an argument the descriptor has, no other key.
   A block any style may carry. `resolve/dispatch_hops.py` reads each call site (owner, an heir
   of it, name and parameter types) and writes its hops into `hops` (D01 §3) under the
   catalog's `protocol`, which a catalog declaring sends or a `returns_value` entry must carry
-  (refused at load otherwise, `yaml_source._dispatch`) although it mints no endpoint row. The
+  (refused at load otherwise, `dispatch_blocks._dispatch`) although it mints no endpoint row. The
   value at `value_arg` is read by its kind: an `instance`'s class; an `enum` constant or a
   static `field` by identity (its class and its own symbol); a `lambda` through each class its
   body returns (a constructor reference: its owner); a static call's result
@@ -7526,7 +7526,7 @@ matches:
   observer is reached by no hop even where a matching qualified fire exists (a missing hop;
   `@Observes @Any E` too, `@Any` being a qualifier).
 - **`dispatch_implementations`** entries are `{owner, method, descriptor, value_arg}`, checked
-  at load (`yaml_source._dispatch_implementations`): a registration made by IMPLEMENTING the
+  at load (`dispatch_blocks._dispatch_implementations`): a registration made by IMPLEMENTING the
   interface `owner` (`ApplicationListener`). Each module type below it (`Dispatch.subtypes`,
   transitively, through headered library types) that declares the method itself — joined by
   name and the declared, erased descriptor — registers it, keyed by the type of its parameter
@@ -7545,7 +7545,7 @@ matches:
   and a parameter-selected observer's. General: Micronaut's `ApplicationEventListener<E>` has
   the same shape.
 - **`dispatch_receives`** entries are `{owner, method, descriptor, object: receiver | argN,
-  handler: enclosing | lambda_arg}`, checked at load (`yaml_source._dispatch_receives`; `argN`
+  handler: enclosing | lambda_arg}`, checked at load (`dispatch_blocks._dispatch_receives`; `argN`
   must be an argument of the descriptor): a
   call that takes a value from an object key's channel (`take`, `receive`), the object it
   takes from, and where the code handling the value is — the method making the call, or the
@@ -7563,7 +7563,7 @@ matches:
   it hands the value to (`handler: lambda_arg`).
   The key has three stated bounds, each over-linking (two queues read as one, never one missed): a field read is answered by every write of that field, so two instances of one class each holding a queue in it are one object; two objects one module helper makes (`newQueue()` called twice) are one; and two objects one library call site hands back are one. A null check no catalog declares (Guava's `Preconditions.checkNotNull`) splits one queue into two keys instead, a missing hop.
   **`handler: lambda_arg`** (a flow's `collect { }`) names three more words, all required with
-  it and refused beside `enclosing` (`yaml_source._check_lambda_arg`): `handler_arg`, the index of
+  it and refused beside `enclosing` (`dispatch_blocks._check_lambda_arg`): `handler_arg`, the index of
   the object argument holding the function; and `handler_method` with `handler_descriptor`, the
   method the library calls on it with each value, by name and the interface's erased
   descriptor (`emit`, `(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;`).
@@ -7578,7 +7578,7 @@ matches:
   `handler_arg` and `handler_method` (a catalog built by hand) is refused where read. Users:
   `kotlinx-flows.yml`'s five `collect` entries (CP-59 finding 20).
 - **`dispatch_views`** entries are `{owner, method, descriptor, object: receiver | argN}`,
-  checked at load (`yaml_source._dispatch_views`; read only under `key: object`): a call handing
+  checked at load (`dispatch_blocks._dispatch_views`; read only under `key: object`): a call handing
   back a VIEW of the object at `object` — another reference to the same object (a read-only
   wrapper, a flow reading a channel) — which `ObjectKeys` passes through to that object instead
   of ending at it. A call making a new object from the values (a mapping operator) is not one.

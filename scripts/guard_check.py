@@ -7955,7 +7955,7 @@ GUARDS: dict[str, Guard] = {
         "argument runs; with them on an `enclosing` receive, words the reader ignores",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find="        _check_lambda_arg(entry, where)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7967,12 +7967,12 @@ GUARDS: dict[str, Guard] = {
         "hop is a silent stop",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find='    if declared["key"] == _OBJECT_KEY and by_class:\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find='        if declared["key"] != _OBJECT_KEY and block in blocks:\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8483,7 +8483,7 @@ GUARDS: dict[str, Guard] = {
         "only when the hops are written, a catalog typo surfaces as a resolve failure",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find='    if ("dispatch_sends" in blocks or delivering) and not raw.get("protocol"):\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8951,7 +8951,7 @@ GUARDS: dict[str, Guard] = {
         "framework's handlers, or by none",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find="        if keyed:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8963,7 +8963,7 @@ GUARDS: dict[str, Guard] = {
         "key handler becomes a silent stop, published as `no handler`",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find='        if catalog.dispatch is None or catalog.dispatch["mechanism"] in registering:\n',
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
