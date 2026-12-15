@@ -9522,7 +9522,7 @@ GUARDS: dict[str, Guard] = {
         "diagram exists to show, who calls whom, is the thing it stops showing",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find="    return step.target if step.callee is None else bare_descriptor(step.callee)",
                 replace="    return step.target  # guard disabled",
             ),
@@ -9554,7 +9554,7 @@ GUARDS: dict[str, Guard] = {
         "measured",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find="            labels[participants[key]] = name if len(colliding) == 1 else without_type_marker(key)",
                 replace="            labels[participants[key]] = name  # guard disabled",
             ),
@@ -9568,7 +9568,7 @@ GUARDS: dict[str, Guard] = {
         "make, on the 15 lambda bodies `mall-admin` alone reaches",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find='    if step.invoke_kind == "dynamic":\n        label = f"{label} (dynamic)"\n',
                 replace="",
             ),
@@ -9583,7 +9583,7 @@ GUARDS: dict[str, Guard] = {
         "`mall-admin`'s 2,608 edges are exactly that",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find='    if step.stop is not None:\n        label = f"{label} [{step.stop}]"\n',
                 replace="",
             ),
@@ -9596,7 +9596,7 @@ GUARDS: dict[str, Guard] = {
         "diagram shows a library call landing on a handler, with nothing saying how",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find="    if step.via is not None:\n"
                 '        label = f"{label} via {redactor.redact_text(step.via)}"\n',
                 replace="",
@@ -9624,7 +9624,7 @@ GUARDS: dict[str, Guard] = {
         "while the endpoint table hides it",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find='        label = f"{label} via {redactor.redact_text(step.via)}"\n',
                 replace='        label = f"{label} via {step.via}"  # guard disabled by scripts/guard_check.py\n',
             ),
