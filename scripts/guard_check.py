@@ -1156,9 +1156,9 @@ GUARDS: dict[str, Guard] = {
         "not ask for",
         edits=(
             Edit(
-                path="sextant/ingress/detect/maven.py",
-                find="        if not built:\n",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/ingress/detect/maven_run.py",
+                find="    if not built:\n",
+                replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1169,9 +1169,9 @@ GUARDS: dict[str, Guard] = {
         "withhold",
         edits=(
             Edit(
-                path="sextant/ingress/detect/maven.py",
-                find="        if not (allow_resolve and _OFFLINE_REFUSAL_SUBSTRING in combined):",
-                replace="        if True:  # guard disabled by scripts/guard_check.py",
+                path="sextant/ingress/detect/maven_run.py",
+                find="    if not (allow_resolve and _OFFLINE_REFUSAL_SUBSTRING in combined):",
+                replace="    if True:  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
@@ -1182,7 +1182,7 @@ GUARDS: dict[str, Guard] = {
         "forever and never the classpath Maven can in fact produce",
         edits=(
             Edit(
-                path="sextant/ingress/detect/maven.py",
+                path="sextant/ingress/detect/maven_run.py",
                 find='*(["-pl", selected, "-am"] if selected is not None and in_reactor else []),',
                 replace="            *([]),  # guard disabled by scripts/guard_check.py",
             ),
