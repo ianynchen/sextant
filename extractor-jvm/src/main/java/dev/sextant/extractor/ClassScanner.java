@@ -474,7 +474,7 @@ public final class ClassScanner {
             String bridgeOf = standsFor != null ? standsFor
                 : defaultBridge == null ? null : defaultBridge.function();
             // R2: inside a Kotlin lambda class, remember the two methods that can be its
-            // body. Spelled as `MethodFlow.lambdaSymbol` spells a `lambda` argument — the
+            // body. Spelled as `IndyArguments.lambdaSymbol` spells a `lambda` argument — the
             // bare descriptor path, no coordinates — so the key joins to
             // `call_sites.arguments[].symbol` and to the body's own symbol fact.
             if (kotlinLambdaClass) {

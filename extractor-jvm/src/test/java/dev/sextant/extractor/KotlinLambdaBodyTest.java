@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * (class-level `ACC_SYNTHETIC`) with the same typed-`invoke`-plus-bridge pair and no
  * `invokeSuspend` — a suspend reference's typed `invoke(String, Continuation)` is the body
  * (CP-23 Q9). The value is the body's BARE symbol — the spelling a
- * `lambda` argument's `symbol` carries (`MethodFlow.lambdaSymbol`), no module coordinates —
+ * `lambda` argument's `symbol` carries (`IndyArguments.lambdaSymbol`), no module coordinates —
  * so it joins to the body's own symbol fact by descriptor suffix.
  */
 class KotlinLambdaBodyTest {

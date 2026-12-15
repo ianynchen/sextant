@@ -1155,12 +1155,12 @@ public final class MethodFlow {
      *  StringConcatFactory} site's bootstrap arguments are a format recipe and
      *  a set of constants — there is no implementation method, so there is no
      *  symbol, and writing the recipe's owner here would claim a call to code
-     *  that does not exist. {@link #lambdaHandle} is the gate: null for every
+     *  that does not exist. {@link IndyArguments#lambdaHandle} is the gate: null for every
      *  bootstrap but {@code LambdaMetafactory}'s two. */
     private static String implementationOf(AbstractInsnNode insn) {
         if (!(insn instanceof InvokeDynamicInsnNode indy)) return null;
-        Handle implementation = lambdaHandle(indy);
-        return implementation == null ? null : lambdaSymbol(implementation);
+        Handle implementation = IndyArguments.lambdaHandle(indy);
+        return implementation == null ? null : IndyArguments.lambdaSymbol(implementation);
     }
 
     /** The owner's internal name, which is what {@code Analyzer.analyze} wants,
@@ -1371,7 +1371,7 @@ public final class MethodFlow {
             // method of its own and the call site only names it, in the bootstrap's
             // second argument. A method reference bootstraps identically and names
             // the referenced method itself.
-            Handle implementation = lambdaHandle(indy);
+            Handle implementation = IndyArguments.lambdaHandle(indy);
             // Now that an indy is a call site of its own, the value it produced
             // has a `result` id — so the same join a plain call's result gets
             // applies, whether or not the kind resolved to `lambda`.
@@ -1390,7 +1390,7 @@ public final class MethodFlow {
             // is the body's parameter k-1.
             int captured = Type.getArgumentTypes(indy.desc).length;
             int captures = isInstanceHandle(implementation) ? captured - 1 : captured;
-            return lambdaArgument(lambdaSymbol(implementation),
+            return lambdaArgument(IndyArguments.lambdaSymbol(implementation),
                                   String.valueOf(instructions.indexOf(producer)), captures);
         }
         if (producer instanceof MethodInsnNode) {
@@ -1583,47 +1583,6 @@ public final class MethodFlow {
             }
         }
         return out.toString();
-    }
-
-    /** The handle of the method a {@code LambdaMetafactory} call site will
-     *  invoke, or null when this indy is bootstrapped by something else — a
-     *  string concatenation, a record's generated {@code equals}, a framework's
-     *  own bootstrap. Those are honest {@code unresolved}s: there is no
-     *  implementation method to name.
-     *
-     *  <p>Both {@code metafactory} and {@code altMetafactory} put the
-     *  implementation handle in the same slot, behind the SAM method type. The
-     *  gate is the bootstrap's OWNER for that reason, never its name.
-     *
-     *  <p>Two readers, asking the same question at different sites: the {@code
-     *  lambda} argument kind, where a lambda is HANDED to another call, and
-     *  {@link #implementationOf} (capability 9.17), where the indy is the call
-     *  site itself. The second exists because the first only fires where the
-     *  lambda fills an argument slot — a lambda that is returned, stored in a
-     *  field, or invoked through its own interface reaches no slot, and its
-     *  body was then named nowhere. The first also reads the handle's KIND, to
-     *  count captured values, which is why the handle and not its symbol is
-     *  what this returns. */
-    private static Handle lambdaHandle(InvokeDynamicInsnNode indy) {
-        if (!"java/lang/invoke/LambdaMetafactory".equals(indy.bsm.getOwner())) return null;
-        if (indy.bsmArgs.length < 2 || !(indy.bsmArgs[1] instanceof Handle implementation)) return null;
-        return implementation;
-    }
-
-    /** The symbol of the method a {@link #lambdaHandle} names, spelled as the
-     *  **bare descriptor path** — {@code java/lang/String#trim(sig_…).} —
-     *  with no coordinates prefix, exactly like the {@code class}, {@code enum}
-     *  and {@code instance} kinds beside it. A method reference is very often
-     *  into a library, and D00 §1 requires that two modules seeing the same
-     *  library type produce the same string: stamping the *caller's* module
-     *  coordinates onto {@code java/lang/String} would mint a different symbol
-     *  for {@code String::trim} in every module that used it, and none of them
-     *  would join to the other. An in-module reference is joined to its own
-     *  method fact by the descriptor suffix, which is what every consumer of
-     *  these symbols already keys on. */
-    private static String lambdaSymbol(Handle implementation) {
-        return JsonOut.string(implementation.getOwner() + "#" + implementation.getName()
-            + "(" + SymbolNames.disambiguatorOf(implementation.getDesc()) + ").");
     }
 
     private static boolean isInstanceHandle(Handle handle) {
