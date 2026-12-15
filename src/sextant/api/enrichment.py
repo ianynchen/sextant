@@ -9,9 +9,9 @@ from pathlib import Path
 
 from sextant.agents import AGENT_REGISTRY, DEFAULT_MAX_TURNS
 from sextant.api.errors import EnrichmentError
-from sextant.api.layout import _refuse_if_unanalyzed, _results_name_of, _workspace_dir_of
-from sextant.api.module_settings import _enrich_defaults_for, _redactor_for
-from sextant.api.rendering import _assembled_sections, _stale_of, _write_rendered_outputs
+from sextant.api.layout import refuse_if_unanalyzed, results_name_of, workspace_dir_of
+from sextant.api.module_settings import enrich_defaults_for, redactor_for
+from sextant.api.rendering import assembled_sections, stale_of, write_rendered_outputs
 from sextant.api.results import EnrichResult
 from sextant.application.enrich.tools import ToolDefinition, ToolExecutor
 from sextant.application.ports.enrichment import EnrichmentAgentError
@@ -32,7 +32,7 @@ class _EnrichOutcome:
     print: both dry-run paths (the public result folds down to one), and the
     other two written documents. The per-claim refusal report itself is NOT
     a field here (fix round 1, MAJOR-1) — it is handed to `on_report` at the
-    one moment BASE printed it, inside `_enrich` itself, before this object
+    one moment BASE printed it, inside `enrich_outcome_of` itself, before this object
     is even built; carrying it here too would let a caller print it a
     second time, or read it after a run whose later assembly step failed
     and never returned one."""
@@ -80,7 +80,7 @@ def _tool_definition_json(definition: ToolDefinition) -> dict[str, object]:
     }
 
 
-def _enrich(
+def enrich_outcome_of(
     path: Path,
     *,
     workspace_dir: Path | None,
@@ -105,7 +105,7 @@ def _enrich(
     the overlay and transcript are written, but BEFORE the final assembly
     that can still raise `EnrichmentError` (a `redact:` rule wide enough to
     break the surviving overlay's own claim schema). The extraction's first
-    pass moved that report to `cli/app.py`, printed only after `_enrich`
+    pass moved that report to `cli/app.py`, printed only after `enrich_outcome_of`
     returned — which lost it precisely when assembly failed afterward, the
     one case a user most needs to see WHICH claims made it in before reading
     why the run then errored. `None` (the public `enrich()`/`enrich_async()`
@@ -122,13 +122,13 @@ def _enrich(
     # everything built from it agree on one spelling for the rest of this
     # call.
     path = path.resolve()
-    resolved_workspace_dir = _workspace_dir_of(path, workspace_dir)
-    _refuse_if_unanalyzed(path, resolved_workspace_dir)
+    resolved_workspace_dir = workspace_dir_of(path, workspace_dir)
+    refuse_if_unanalyzed(path, resolved_workspace_dir)
     metadata_path = resolved_workspace_dir / "metadata.json"
     db_path = resolved_workspace_dir / "workspace.duckdb"
 
-    redactor = _redactor_for(path)
-    defaults = _enrich_defaults_for(path)
+    redactor = redactor_for(path)
+    defaults = enrich_defaults_for(path)
     # `is None`, never `or` (2K Task 7 fix round 1, minor): a flag's own
     # falsy-but-meaningful value — `max_turns=0` above all — must reach
     # `TradewindAgent`'s own validation as what it is.
@@ -178,7 +178,7 @@ def _enrich(
         # `enrich`, the on-disk file is the ENRICHED one, and reading it
         # would feed a second run its own prior claims as if they were
         # findings.
-        sections, _ = _assembled_sections(
+        sections, _ = assembled_sections(
             path, workspace, metadata, redactor, overlay=None, stale=frozenset()
         )
         architecture_md = markdown_document(sections)
@@ -307,7 +307,7 @@ def _enrich(
         # Written BEFORE assembly, deliberately (2K Task 7 fix round 1): the
         # overlay IS the run's record — a later assembly failure must not
         # lose it.
-        overlay_path = enrichment_file(path, _results_name_of(path, workspace_dir))
+        overlay_path = enrichment_file(path, results_name_of(path, workspace_dir))
         overlay_path.write_text(
             result.overlay.model_dump_json(indent=2, exclude_none=True) + "\n", encoding="utf-8"
         )
@@ -348,13 +348,13 @@ def _enrich(
                 )
 
         try:
-            stale = _stale_of(result.overlay, workspace, path, redactor)
-            sections, module_id = _assembled_sections(
+            stale = stale_of(result.overlay, workspace, path, redactor)
+            sections, module_id = assembled_sections(
                 path, workspace, metadata, redactor, result.overlay, stale
             )
         except ClaimRedactionError as refused:
             raise EnrichmentError(str(refused)) from refused
-        markdown_target, html_target = _write_rendered_outputs(
+        markdown_target, html_target = write_rendered_outputs(
             resolved_workspace_dir, sections, module_id
         )
     finally:
@@ -400,7 +400,7 @@ def enrich(
     makes. Calling this from inside an already-running event loop reaches
     `TradewindAgent`'s own `asyncio.run` nested, which fails; use
     `enrich_async` there instead (module docstring)."""
-    outcome = _enrich(
+    outcome = enrich_outcome_of(
         path,
         workspace_dir=None,
         agent_flag=agent,

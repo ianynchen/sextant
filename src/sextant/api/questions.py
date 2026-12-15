@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from sextant.api.errors import ConfigurationError
-from sextant.api.layout import _refuse_if_unanalyzed, _workspace_dir_of
+from sextant.api.layout import refuse_if_unanalyzed, workspace_dir_of
 from sextant.application.query.questions import QUESTIONS as _QUESTIONS
 from sextant.application.query.questions import QuestionRefused, answer
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
@@ -31,8 +31,8 @@ def query(
     `workspace` names the results folder to read, as `render`'s `--workspace` does: a
     folder that holds several modules (Android design M6) needs it, and the refusal there
     names each module's `workspace=<path>`."""
-    workspace_dir = _workspace_dir_of(path, workspace)
-    _refuse_if_unanalyzed(path, workspace_dir, lambda results: f"workspace={results}")
+    workspace_dir = workspace_dir_of(path, workspace)
+    refuse_if_unanalyzed(path, workspace_dir, lambda results: f"workspace={results}")
     graph = DuckDbWorkspace(workspace_dir / "workspace.duckdb")
     try:
         return answer(graph, question, symbol=symbol)

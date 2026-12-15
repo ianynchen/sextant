@@ -16,7 +16,7 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/values/writes.py::BindingWrites.binding_writes": 242,
     "src/sextant/egress/render/document.py::assemble_module_document": 237,
     "src/sextant/ingress/extract/python/scanner.py::PythonScanner.scan": 217,
-    "src/sextant/api/enrichment.py::_enrich": 194,
+    "src/sextant/api/enrichment.py::enrich_outcome_of": 194,
     "src/sextant/application/stages/analyze.py::analyze": 194,
     "src/sextant/ingress/catalogs/shape_model_check.py::check_shape_model": 183,
     "src/sextant/ingress/extract/python/expressions.py::Expressions.value": 176,

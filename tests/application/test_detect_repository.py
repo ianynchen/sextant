@@ -245,8 +245,8 @@ def test_a_skipped_module_leaves_the_results_of_the_one_beside_it(tmp_path: Path
     model = detect_repository([_StubBuild("pom.xml", [skipped]), PythonDetector()], tmp_path)
     python_module = next(m for m in model.modules if m.kind != "maven")
     jvm_module = next(m for m in model.modules if m.kind == "maven")
-    kept = layout._workspace_dir_of(tmp_path, None, python_module.results_name)
-    gone = layout._workspace_dir_of(tmp_path, None, jvm_module.results_name)
+    kept = layout.workspace_dir_of(tmp_path, None, python_module.results_name)
+    gone = layout.workspace_dir_of(tmp_path, None, jvm_module.results_name)
     for folder in (kept, gone):
         _write(folder / "workspace.duckdb", "results")
     stage = SimpleNamespace(report=SimpleNamespace(endpoints=[], value_resolutions=0))

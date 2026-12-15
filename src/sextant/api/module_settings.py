@@ -12,7 +12,7 @@ from sextant.ingress.detect.sextant_config import (
 )
 
 
-def _redactor_for(path: Path) -> Redactor:
+def redactor_for(path: Path) -> Redactor:
     """The redactor both EXITS use (2K design §1): the built-in rule set,
     widened by this module's own `.sextant.yml`. Built at the composition root
     so render and export mask by one set and the manifest can name it.
@@ -27,9 +27,9 @@ def _redactor_for(path: Path) -> Redactor:
         raise ConfigurationError(str(refused)) from refused
 
 
-def _enrich_defaults_for(path: Path) -> EnrichDefaults:
+def enrich_defaults_for(path: Path) -> EnrichDefaults:
     """This module's `enrich:` defaults (2K design §3), or a message a
-    caller reads instead of a stack trace — the same turn `_redactor_for`
+    caller reads instead of a stack trace — the same turn `redactor_for`
     gives a bad `redact:` section, for the same reason (D04 §2a's
     refusal)."""
     try:

@@ -215,9 +215,9 @@ def test_git_queries_fall_back_to_unknown_when_git_is_missing(
         raise FileNotFoundError("git")
 
     monkeypatch.setattr(module_identity.subprocess, "run", missing)
-    assert module_identity._commit_of(tmp_path) == "unknown"
-    assert module_identity._remote_of(tmp_path) == "unknown"
-    assert module_identity._module_commit_of(tmp_path) == "unknown"
+    assert module_identity.commit_of(tmp_path) == "unknown"
+    assert module_identity.remote_of(tmp_path) == "unknown"
+    assert module_identity.module_commit_of(tmp_path) == "unknown"
 
 
 def test_a_reanalyze_that_dies_midway_is_refused_as_unanalyzed(
@@ -345,7 +345,7 @@ def test_a_workspace_missing_a_stamp_entirely_is_refused(tmp_path: Path):
 def test_export_refuses_a_stale_workspace_the_same_way_render_does(tmp_path: Path):
     """One gate, three verbs. `export` publishes a bundle other systems read
     (D06), so a stale workspace reaching it does not stop at one wrong
-    document — it ships. The refusal lives in `_refuse_if_unanalyzed`, which
+    document — it ships. The refusal lives in `refuse_if_unanalyzed`, which
     all three call, precisely so this cannot be true of one verb and not
     another."""
     _stamped_workspace(tmp_path, schema_version="0.9.0")
@@ -697,8 +697,8 @@ def test_a_redact_rule_only_side_b_declares_refuses_on_the_redaction_set_hash(
 
     message = str(refused.value)
     assert "redaction_set_hash" in message
-    assert module_settings._redactor_for(a).rule_set_hash in message
-    assert module_settings._redactor_for(b).rule_set_hash in message
+    assert module_settings.redactor_for(a).rule_set_hash in message
+    assert module_settings.redactor_for(b).rule_set_hash in message
 
 
 def test_allowed_a_rule_either_side_declares_masks_both_and_the_diff_is_labelled(

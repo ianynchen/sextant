@@ -999,7 +999,7 @@ def test_an_empty_modules_list_is_refused_by_name(tmp_path: Path):
     """2M final review wave, MINOR 4: `<modules/>` naming zero children used
     to walk to nothing and analyze successfully with no output — a
     `render`/`enrich`/`export` later pointed at that empty reactor root then
-    hit `_refuse_if_unanalyzed`'s own bare "one of: " listing with nothing
+    hit `refuse_if_unanalyzed`'s own bare "one of: " listing with nothing
     after it. Refused here instead, by the pom that declares the empty
     `<modules>`."""
     reactor = tmp_path / "reactor"

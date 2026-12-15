@@ -7,9 +7,9 @@ from typing import Any, cast
 from pydantic import ValidationError
 
 from sextant.api.errors import ConfigurationError
-from sextant.api.layout import _refuse_if_unanalyzed, _results_name_of, _workspace_dir_of
-from sextant.api.module_identity import _commit_of
-from sextant.api.module_settings import _redactor_for
+from sextant.api.layout import refuse_if_unanalyzed, results_name_of, workspace_dir_of
+from sextant.api.module_identity import commit_of
+from sextant.api.module_settings import redactor_for
 from sextant.api.results import RenderResult
 from sextant.application.enrich.validate import stale_claims
 from sextant.application.ports.detector import ModuleModel
@@ -29,7 +29,7 @@ from sextant.storage.duckdb.workspace import DuckDbWorkspace
 def _overlay_for(path: Path, results_name: str | None = None) -> EnrichmentOverlay | None:
     """The module's enrichment overlay, or `None` where it has none (2K
     design §6). An overlay that is present and malformed becomes the message
-    a caller reads, for the reason `_redactor_for` turns a bad `redact:`
+    a caller reads, for the reason `redactor_for` turns a bad `redact:`
     section into one: it is Sextant's own program artifact written wrong,
     and a stack trace would report it as a crash in the tool."""
     try:
@@ -103,7 +103,7 @@ def _reconstructed_report(
     return reconstructed, report
 
 
-def _assembled_sections(
+def assembled_sections(
     path: Path,
     workspace: DuckDbWorkspace,
     metadata: dict[str, Any],
@@ -123,7 +123,7 @@ def _assembled_sections(
     sections = assemble_module_document(
         reconstructed,
         report,
-        _commit_of(path),
+        commit_of(path),
         tuple(metadata.get("uncovered", [])),
         shape_fields=workspace.query("shape_fields"),
         type_hierarchy=workspace.query("type_hierarchy"),
@@ -153,7 +153,7 @@ def _assembled_sections(
     return sections, reconstructed.module_id
 
 
-def _write_rendered_outputs(
+def write_rendered_outputs(
     workspace_dir: Path, sections: AssembledDocument, module_id: str
 ) -> tuple[Path, Path]:
     render_dir = workspace_dir / "render"
@@ -165,7 +165,7 @@ def _write_rendered_outputs(
     return markdown_target, html_target
 
 
-def _stale_of(
+def stale_of(
     overlay: EnrichmentOverlay | None, workspace: DuckDbWorkspace, path: Path, redactor: Redactor
 ) -> frozenset[int]:
     """The positions in `overlay.claims` whose referents no longer exist
@@ -176,32 +176,32 @@ def _stale_of(
     return frozenset(refusal.index for refusal in stale_claims(overlay, workspace, path, redactor))
 
 
-def _render(path: Path, *, workspace_dir: Path | None) -> RenderResult:
+def render_from_workspace(path: Path, *, workspace_dir: Path | None) -> RenderResult:
     """`render`'s own composition, shared by the public `render()` and
     `cli/app.py`'s `module_render`. Reads the workspace `analyze` left
     behind — it never re-detects, re-scans, or re-resolves (M00).
 
     It takes no display flag: there is one document and it is the complete
     one (GUIDELINES §8.4)."""
-    resolved_workspace_dir = _workspace_dir_of(path, workspace_dir)
-    _refuse_if_unanalyzed(path, resolved_workspace_dir)
+    resolved_workspace_dir = workspace_dir_of(path, workspace_dir)
+    refuse_if_unanalyzed(path, resolved_workspace_dir)
     metadata_path = resolved_workspace_dir / "metadata.json"
     db_path = resolved_workspace_dir / "workspace.duckdb"
 
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    redactor = _redactor_for(path)
-    overlay = _overlay_for(path, _results_name_of(path, workspace_dir))
+    redactor = redactor_for(path)
+    overlay = _overlay_for(path, results_name_of(path, workspace_dir))
 
     workspace = DuckDbWorkspace(db_path)
     try:
         try:
-            stale = _stale_of(overlay, workspace, path, redactor)
-            sections, module_id = _assembled_sections(
+            stale = stale_of(overlay, workspace, path, redactor)
+            sections, module_id = assembled_sections(
                 path, workspace, metadata, redactor, overlay, stale
             )
         except ClaimRedactionError as refused:
             raise ConfigurationError(str(refused)) from refused
-        markdown_target, html_target = _write_rendered_outputs(
+        markdown_target, html_target = write_rendered_outputs(
             resolved_workspace_dir, sections, module_id
         )
     finally:
@@ -217,4 +217,4 @@ def render(path: Path) -> RenderResult:
 
     There is one document and it is the complete one: this function carries
     no display parameter, and `## Traces` draws every trace."""
-    return _render(path, workspace_dir=None)
+    return render_from_workspace(path, workspace_dir=None)

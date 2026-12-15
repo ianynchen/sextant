@@ -5,7 +5,7 @@ earlier runs. None of that exists, and a reactor needs none of it: `module analy
 reactor root already records every module it found in `modules.json`, and each module's graph
 is in its own workspace. So the participant set is that record, read rather than re-walked —
 which also makes "analyze must have run first" an explicit precondition instead of a
-surprise, the same precondition `api.layout._refuse_if_unanalyzed` already states off the same
+surprise, the same precondition `api.layout.refuse_if_unanalyzed` already states off the same
 file.
 
 **This module is pure.** It is handed what the file said and what the filesystem showed, and

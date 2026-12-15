@@ -21,19 +21,19 @@ def _git(path: Path, *args: str) -> str:
     return result.stdout.strip() or "unknown"
 
 
-def _commit_of(path: Path) -> str:
+def commit_of(path: Path) -> str:
     return _git(path, "rev-parse", "--short", "HEAD")
 
 
-def _remote_of(path: Path) -> str:
+def remote_of(path: Path) -> str:
     return _git(path, "remote", "get-url", "origin")
 
 
-def _module_commit_of(path: Path) -> str:
+def module_commit_of(path: Path) -> str:
     return _git(path, "log", "-1", "--format=%H", "--", ".")
 
 
-def _catalog_hash(catalogs: Path) -> str:
+def catalog_hash(catalogs: Path) -> str:
     """The identity of the framework knowledge a run was produced with: every file
     under the catalogs folder, by its path from that folder and its bytes, in sorted
     order.

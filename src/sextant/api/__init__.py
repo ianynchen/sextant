@@ -22,7 +22,7 @@ print the result. The existing CLI test suite, untouched, is the proof
 pins around it never moved. Fix round 1's own MAJOR-1 restored one such pin
 this extraction had actually MOVED (a report `cli/app.py` used to print
 before a later step could still fail, left printing only after that step —
-see `_enrich`'s own docstring) — the claim above is the target this module
+see `enrich_outcome_of`'s own docstring) — the claim above is the target this module
 is now held to, not a claim that the first pass got there untested.
 
 **The v1 contract, stated plainly:**
@@ -113,13 +113,10 @@ same refusal — this module raises it; `cli/app.py` is the only place that
 still turns it into a `click.ClickException`.
 """
 
-from sextant.api.analysis import FirstAccepting, analyze
-from sextant.api.analysis import _analyze as _analyze
+from sextant.api.analysis import FirstAccepting, analyze, analyze_with_progress
 from sextant.api.boundary_diff import diff
-from sextant.api.bundles import _export as _export
-from sextant.api.bundles import export
-from sextant.api.enrichment import _enrich as _enrich
-from sextant.api.enrichment import enrich, enrich_async
+from sextant.api.bundles import export, export_from_workspace
+from sextant.api.enrichment import enrich, enrich_async, enrich_outcome_of
 from sextant.api.errors import (
     ConfigurationError,
     DetectionError,
@@ -130,8 +127,7 @@ from sextant.api.errors import (
 )
 from sextant.api.observability_map import observability
 from sextant.api.questions import QUESTIONS, query
-from sextant.api.rendering import _render as _render
-from sextant.api.rendering import render
+from sextant.api.rendering import render, render_from_workspace
 from sextant.api.results import (
     AnalyzeOptions,
     AnalyzeResult,
@@ -166,12 +162,16 @@ __all__ = [
     "SextantError",
     "SystemResult",
     "analyze",
+    "analyze_with_progress",
     "diff",
     "enrich",
     "enrich_async",
+    "enrich_outcome_of",
     "export",
+    "export_from_workspace",
     "observability",
     "query",
     "render",
+    "render_from_workspace",
     "system_analyze",
 ]

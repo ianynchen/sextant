@@ -4,9 +4,9 @@ import json
 import re
 from pathlib import Path
 
-from sextant.api.layout import _refuse_if_unanalyzed, _workspace_dir_of
-from sextant.api.module_identity import _catalog_hash, _module_commit_of, _remote_of
-from sextant.api.module_settings import _redactor_for
+from sextant.api.layout import refuse_if_unanalyzed, workspace_dir_of
+from sextant.api.module_identity import catalog_hash, module_commit_of, remote_of
+from sextant.api.module_settings import redactor_for
 from sextant.api.results import ExportResult
 from sextant.egress.export.index import write_index
 from sextant.egress.export.manifest import write_manifest
@@ -14,12 +14,14 @@ from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 
-def _export(path: Path, *, workspace_dir: Path | None, out_dir: Path | None = None) -> ExportResult:
+def export_from_workspace(
+    path: Path, *, workspace_dir: Path | None, out_dir: Path | None = None
+) -> ExportResult:
     """`export`'s own composition, shared by the public `export()` and
     `cli/app.py`'s `module_export`. Reads what `analyze` left — it never
     re-analyzes (M08)."""
-    resolved_workspace_dir = _workspace_dir_of(path, workspace_dir)
-    _refuse_if_unanalyzed(path, resolved_workspace_dir)
+    resolved_workspace_dir = workspace_dir_of(path, workspace_dir)
+    refuse_if_unanalyzed(path, resolved_workspace_dir)
     metadata_path = resolved_workspace_dir / "metadata.json"
     db_path = resolved_workspace_dir / "workspace.duckdb"
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -27,7 +29,7 @@ def _export(path: Path, *, workspace_dir: Path | None, out_dir: Path | None = No
     bundle_name = re.sub(r"[^A-Za-z0-9._-]", "-", str(metadata["module"]["id"])) + "@" + commit
     bundle = (out_dir or resolved_workspace_dir / "bundles") / bundle_name
 
-    redactor = _redactor_for(path)
+    redactor = redactor_for(path)
     workspace = DuckDbWorkspace(db_path)
     try:
         tables = workspace.export_tables(bundle, redactor)
@@ -69,12 +71,12 @@ def _export(path: Path, *, workspace_dir: Path | None, out_dir: Path | None = No
     write_manifest(
         bundle / "manifest.json",
         metadata,
-        source={"repo": _remote_of(path), "commit": commit},
+        source={"repo": remote_of(path), "commit": commit},
         # Copied from what `analyze` recorded. Recomputed ONLY for a workspace analysed before
         # `analyze` recorded it, whose metadata has no such key.
-        catalog_hash=metadata.get("catalog_hash") or _catalog_hash(catalogs_dir()),
+        catalog_hash=metadata.get("catalog_hash") or catalog_hash(catalogs_dir()),
         redaction_set_hash=redactor.rule_set_hash,
-        module_commit=_module_commit_of(path),
+        module_commit=module_commit_of(path),
         tables=tables,
         facts_files=facts_files,
         render=shipped_render,
@@ -88,4 +90,4 @@ def export(path: Path) -> ExportResult:
     (Parquet plus a manifest) — the library equivalent of `sextant module
     export`. Raises `NotAnalyzedError` where the CLI would refuse for the
     same reason."""
-    return _export(path, workspace_dir=None)
+    return export_from_workspace(path, workspace_dir=None)

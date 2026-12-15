@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 
 from sextant.api.errors import DiffRefusedError, NotAnalyzedError
-from sextant.api.layout import _refuse_if_shared_folder, _workspace_dir_of
-from sextant.api.module_settings import _redactor_for
+from sextant.api.layout import refuse_if_shared_folder, workspace_dir_of
+from sextant.api.module_settings import redactor_for
 from sextant.api.results import DiffOptions, DiffResult
 from sextant.application.boundary.diff import DiffRefused, diff_sources
 from sextant.application.boundary.source import BoundarySource, NotABoundarySource
@@ -32,15 +32,15 @@ def _side_redactor(path: Path, side: BoundarySource) -> Redactor:
         root = root.parent
     if root is None or path.resolve() not in (
         root.resolve(),
-        _workspace_dir_of(root, None).resolve(),
-        _workspace_dir_of(root, None, path.name).resolve(),
+        workspace_dir_of(root, None).resolve(),
+        workspace_dir_of(root, None, path.name).resolve(),
     ):
         raise DiffRefusedError(
             f"cannot diff {path}: it is a workspace outside its module's `.sextant` "
             "directory, so which `.sextant.yml` names its redaction rules is unknown — "
             "diff `<module>`, `<module>/.sextant` or `<module>/.sextant/<name>`"
         )
-    return _redactor_for(root)
+    return redactor_for(root)
 
 
 def diff(
@@ -55,7 +55,7 @@ def diff(
     its `.sextant` workspace, or an exported bundle directory.
 
     Each side is masked under its OWN rules (spec §3d): a workspace side's module's
-    `.sextant.yml` (`_redactor_for` at its module root, exactly as `export` would mask it),
+    `.sextant.yml` (`redactor_for` at its module root, exactly as `export` would mask it),
     a bundle side's the rules its exporter recorded, the bundle being masked already. Two
     sides whose rule sets differ are refused like the other producer stamps; allowed, both
     are masked by the union of the two — except that a BUNDLE side's own extra `redact:`
@@ -75,7 +75,7 @@ def diff(
             except NotABoundarySource as refused:
                 # `diff` takes a results folder, not `--workspace`, so a folder of several
                 # modules names each results folder to give it (Android design M6).
-                _refuse_if_shared_folder(path)
+                refuse_if_shared_folder(path)
                 raise NotAnalyzedError(
                     f"cannot diff {path}: {refused.looked_for} — analyze the module "
                     f"(`sextant module analyze`), or export the bundle again with this Sextant."

@@ -1656,8 +1656,8 @@ contain one vintage.
 
 ### Where the comparison happens
 
-**`api.layout._stale_stamps`, at the read gate `render`, `enrich` and `export` all share**
-(`_refuse_if_unanalyzed`). Three stamps are compared against the build now running —
+**`api.layout.stale_stamps`, at the read gate `render`, `enrich` and `export` all share**
+(`refuse_if_unanalyzed`). Three stamps are compared against the build now running —
 `schema_version` (the graph stamp, written at `metadata.json`'s top level),
 `provenance.sextant_version` and `provenance.fact_schema_version` — and any disagreement is
 a refusal naming the stamp that moved, not a silent re-analysis: a `render` that quietly
@@ -1667,7 +1667,7 @@ mismatch; `egress/render/metadata.py` has always written all three.
 
 **`boundary_vocabulary_version` is not one of the three.** It versions the WORDS
 (§3, "The boundary vocabulary") and not a table, so a workspace with an older value is still
-a perfectly good graph for `render`, `enrich` and `export`, and `_stale_stamps` does not
+a perfectly good graph for `render`, `enrich` and `export`, and `stale_stamps` does not
 compare it. The one comparison is `sextant module diff`'s, which refuses across two values
 and names both ([M00](M00-cli.md)); `export` copies the value into the manifest's `producer`
 rather than stamping its own, since the vocabulary the entries were named in is the one

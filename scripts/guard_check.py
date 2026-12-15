@@ -1448,7 +1448,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/api/enrichment.py",
-                find="        overlay_path = enrichment_file(path, _results_name_of(path, workspace_dir))\n",
+                find="        overlay_path = enrichment_file(path, results_name_of(path, workspace_dir))\n",
                 replace="        overlay_path = enrichment_file(path, None)\n",
             ),
         ),
@@ -1533,7 +1533,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/api/analysis.py",
-                find="        _remove_other_layout(module.root, module.results_name)\n",
+                find="        remove_other_layout(module.root, module.results_name)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -1547,7 +1547,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/api/analysis.py",
-                find="            _remove_module_results(workspace_dir)\n",
+                find="            remove_module_results(workspace_dir)\n",
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -3880,7 +3880,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/api/system.py",
                 find="            redactor = redactor.union("
-                "_redactor_for(module_roots[participant.location]))\n",
+                "redactor_for(module_roots[participant.location]))\n",
                 replace="            redactor = redactor  # guard disabled\n",
             ),
         ),

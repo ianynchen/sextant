@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any, cast
 
 from sextant.api.errors import NotAnalyzedError
-from sextant.api.layout import _modules_json_path, _results_of, _stale_stamps
-from sextant.api.module_identity import _module_commit_of
-from sextant.api.module_settings import _redactor_for
+from sextant.api.layout import modules_json_path, results_of, stale_stamps
+from sextant.api.module_identity import module_commit_of
+from sextant.api.module_settings import redactor_for
 from sextant.api.results import SystemResult
 from sextant.application.stitch import gateway_links as _gateway_links
 from sextant.application.stitch import match as _match_links
@@ -116,7 +116,7 @@ def system_analyze(path: Path, *, environment: str = DEFAULT_ENVIRONMENT) -> Sys
     saying "no links" would be a claim about the system rather than about the run.
     """
     root = path.resolve()
-    modules_json = _modules_json_path(root)
+    modules_json = modules_json_path(root)
     if not modules_json.exists():
         raise NotAnalyzedError(
             f"no analysis found at {root}: `system analyze` reads the `modules.json` that "
@@ -132,14 +132,14 @@ def system_analyze(path: Path, *, environment: str = DEFAULT_ENVIRONMENT) -> Sys
     module_roots: dict[Path, Path] = {}
     for entry in entries:
         module_root = root / str(entry.get("dir") or "")
-        candidate = _results_of(root, entry) / "workspace.duckdb"
+        candidate = results_of(root, entry) / "workspace.duckdb"
         entry["location"] = candidate if candidate.exists() else None
-        entry["commit_id"] = _module_commit_of(module_root) if candidate.exists() else None
+        entry["commit_id"] = module_commit_of(module_root) if candidate.exists() else None
         if candidate.exists():
             module_roots[candidate] = module_root
     participants = _participants_of(entries)
     # A participant's workspace written by a different build is refused, by the stamps
-    # `render` refuses a module's own by (`_stale_stamps`, OI-24): its derived rows are
+    # `render` refuses a module's own by (`stale_stamps`, OI-24): its derived rows are
     # another derivation's, and the system tier reads them as they are. Until 2026-10-23
     # nothing here looked, so a workspace analysed before the userinfo fix fed its
     # credential peers straight into the system document. Before the redactors are built
@@ -158,7 +158,7 @@ def system_analyze(path: Path, *, environment: str = DEFAULT_ENVIRONMENT) -> Sys
                     f"`metadata.json`, so its analysis did not finish — re-run "
                     f"`sextant module analyze {root}`."
                 )
-            stale = _stale_stamps(metadata)
+            stale = stale_stamps(metadata)
             if stale:
                 raise NotAnalyzedError(
                     f"participant `{participant.name}` was analysed by a different Sextant "
@@ -167,10 +167,10 @@ def system_analyze(path: Path, *, environment: str = DEFAULT_ENVIRONMENT) -> Sys
                 )
     # The system document is an exit and prints every participant's rows, so it masks by
     # every rule set any of them declares, widened by the reactor root's own.
-    redactor = _redactor_for(root)
+    redactor = redactor_for(root)
     for participant in participants:
         if participant.present and participant.location is not None:
-            redactor = redactor.union(_redactor_for(module_roots[participant.location]))
+            redactor = redactor.union(redactor_for(module_roots[participant.location]))
 
     system_dir = root / ".sextant"
     system_dir.mkdir(parents=True, exist_ok=True)

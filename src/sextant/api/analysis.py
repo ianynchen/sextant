@@ -11,12 +11,12 @@ from xml.etree.ElementTree import ParseError
 
 from sextant.api.errors import ConfigurationError, DetectionError, SextantError
 from sextant.api.layout import (
-    _modules_json_path,
-    _remove_module_results,
-    _remove_other_layout,
-    _workspace_dir_of,
+    modules_json_path,
+    remove_module_results,
+    remove_other_layout,
+    workspace_dir_of,
 )
-from sextant.api.module_identity import _catalog_hash, _commit_of
+from sextant.api.module_identity import catalog_hash, commit_of
 from sextant.api.results import AnalyzeOptions, AnalyzeResult, ModuleOutcome
 from sextant.application.ports.detector import (
     Detector,
@@ -269,7 +269,7 @@ def _run_analyze(
             result.module,
             result.report,
             result.scanners,
-            _commit_of(path),
+            commit_of(path),
             result.uncovered,
             resolved_config=workspace.query("resolved_config"),
             schema_sources_not_compiled=result.schema_sources_not_compiled,
@@ -277,7 +277,7 @@ def _run_analyze(
             libraries_not_scanned=result.libraries_not_scanned,
             detect_notes=result.notes,
             # Recorded here, where the catalogs this run used are in hand; `export` copies it.
-            catalog_hash=_catalog_hash(catalogs_dir()),
+            catalog_hash=catalog_hash(catalogs_dir()),
         )
     finally:
         workspace.close()
@@ -314,7 +314,7 @@ def _analyzed(
             shadow=shadow,
             # What the resolve reads that the stage cannot see (OI-325): the catalogs, as
             # `metadata.json` records them, and Sextant's own code.
-            resolve_inputs=f"{_catalog_hash(catalogs_dir())} {code_identity()}",
+            resolve_inputs=f"{catalog_hash(catalogs_dir())} {code_identity()}",
         )
     except SextantConfigError as refused:
         raise ConfigurationError(str(refused)) from refused
@@ -344,7 +344,7 @@ def _analyze_reactor(
     module that was going to be analyzed has been, and any STALE inventory
     from a PRIOR run is removed at the start. A skipped module's own results
     from a PRIOR run are removed too, so nothing reads them as current."""
-    modules_path = _modules_json_path(path)
+    modules_path = modules_json_path(path)
     modules_path.unlink(missing_ok=True)
 
     outcomes: list[ModuleOutcome] = []
@@ -352,13 +352,13 @@ def _analyze_reactor(
         relative_dir = _root_relative(path, module.root)
         # Several modules can come from one folder (Android design M6), so each row names
         # its results folder, a skipped module's too.
-        workspace_dir = _workspace_dir_of(module.root, None, module.results_name)
+        workspace_dir = workspace_dir_of(module.root, None, module.results_name)
         results = Path(_root_relative(path, workspace_dir)).as_posix()
         reason = _skip_reason(module)
         if reason is not None:
             # The results an earlier run left are not this run's (Android design M5): a
             # part that now fails to build must not be read as analysed.
-            _remove_module_results(workspace_dir)
+            remove_module_results(workspace_dir)
             if on_module is not None:
                 on_module(f"skipped {relative_dir} ({module.module_id}): {reason}")
             outcomes.append(
@@ -367,7 +367,7 @@ def _analyze_reactor(
                 )
             )
             continue
-        _remove_other_layout(module.root, module.results_name)
+        remove_other_layout(module.root, module.results_name)
         try:
             stage_result = _run_analyze(
                 module.root,
@@ -419,7 +419,7 @@ def _analyze_reactor(
     return tuple(outcomes)
 
 
-def _analyze(
+def analyze_with_progress(
     path: Path,
     *,
     workspace_dir: Path | None,
@@ -480,9 +480,9 @@ def _analyze(
     reason = _skip_reason(module)
     if reason is not None:
         raise DetectionError(f"{path} ({module.module_id}) is not analyzed: {reason}")
-    resolved_workspace_dir = _workspace_dir_of(path, workspace_dir, module.results_name)
+    resolved_workspace_dir = workspace_dir_of(path, workspace_dir, module.results_name)
     if workspace_dir is None:
-        _remove_other_layout(path, module.results_name)
+        remove_other_layout(path, module.results_name)
     stage_result = _run_analyze(
         path,
         module,
@@ -524,7 +524,7 @@ def analyze(
             "analyze was given allow_resolve=True and an AnalyzeOptions — set "
             "allow_resolve on the options object alone"
         )
-    result, _multi_module = _analyze(
+    result, _multi_module = analyze_with_progress(
         path,
         workspace_dir=options.workspace_dir,
         allow_resolve=options.allow_resolve,

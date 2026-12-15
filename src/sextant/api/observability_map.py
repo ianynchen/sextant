@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from sextant.api.errors import NotAnalyzedError
-from sextant.api.layout import _refuse_if_shared_folder, _workspace_dir_of
+from sextant.api.layout import refuse_if_shared_folder, workspace_dir_of
 from sextant.application.boundary.observability import ObservabilityMap, observability_of
 
 
@@ -22,14 +22,14 @@ def observability(path: Path) -> ObservabilityMap:
     if (path / "manifest.json").is_file():
         document = path / "manifest.json"
     else:
-        found = [one / "metadata.json" for one in (path, _workspace_dir_of(path, None))]
+        found = [one / "metadata.json" for one in (path, workspace_dir_of(path, None))]
         document = next((one for one in found if one.is_file()), found[0])
     try:
         recorded = json.loads(document.read_text(encoding="utf-8"))
     except (OSError, ValueError) as refused:
         # Like `diff`, this takes a results folder: a folder of several modules names
         # each one (Android design M6).
-        _refuse_if_shared_folder(path)
+        refuse_if_shared_folder(path)
         raise NotAnalyzedError(
             f"no analysis found at {path} — run `sextant module analyze {path}` first."
         ) from refused

@@ -408,7 +408,7 @@ known_types: [ … ]
 and no boundary; no engine runs it, and it derives no rows. It lives in a subdirectory for
 that reason — thirteen places glob `catalogs/*.yml` expecting every hit to be a catalog,
 and none of them has to learn an exception. The two places that DO read the subdirectory
-say so where they read it: `api.module_identity._catalog_hash`, so an edit to the model changes the
+say so where they read it: `api.module_identity.catalog_hash`, so an edit to the model changes the
 analysis identity exactly as an edit to a catalog does, and
 `tests/architecture/test_known_types_mirror_the_projection.py`, so the wire-type table is
 still checked against the extractor's own projection.
@@ -553,7 +553,7 @@ no recipe for it.
 
 **A bean model is not a catalog**, for §1b's reasons and with §1b's mechanics: it declares
 no `style`, no `matches` and no boundary; a catalog naming an id no file carries is refused
-by file; `api.module_identity._catalog_hash` walks the directory so an edit changes the analysis identity.
+by file; `api.module_identity.catalog_hash` walks the directory so an edit changes the analysis identity.
 The `fluent` engine's `bean_via` (§2) is its one consumer by name; a catalog spelling
 `bean_via` with no `bean_model` is refused at load. The field ladder's missing bean rung —
 the field-held `Publisher`/`WebClient`/`KafkaTemplate` boundaries in COVERAGE — is the named
@@ -859,7 +859,7 @@ the key `NAME` too, and the condition is kind `property` (`registration_conditio
 SettingsReads.objects`: each environment's module is such an object). Refused naming the
 file: a missing `owner` or `by`, an unknown key, and one object stated twice.
 
-An edit here moves `_catalog_hash` (`api._MODEL_DIRECTORIES`), like an edit to any of the
+An edit here moves `api.module_identity.catalog_hash`, like an edit to any of the
 other four directories: it is knowledge a run was produced with.
 
 ## 1g. `client_model` — a client's base address, declared once
@@ -888,7 +888,7 @@ by file: an id no model carries; a catalog naming a model and declaring no `clie
 mapping (nothing says which argument is the client); a key declared on BOTH sides, so a
 catalog cannot carry a copy of the ladder that drifts from the model's. Whether the merged key
 is complete is refused where it is read, by `shapes/client_base_key.client_base_of`, which both
-engines call. An edit to the directory moves `_catalog_hash`.
+engines call. An edit to the directory moves `catalog_hash`.
 
 ## 1h. `dispatcher` and the server model — which configured prefix reaches a row
 

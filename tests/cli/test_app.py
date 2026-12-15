@@ -1149,7 +1149,7 @@ def test_an_empty_reactor_is_refused_by_name_at_detect(tmp_path: Path):
     """2M final review wave, MINOR 4: `<modules/>` naming zero children used
     to analyze successfully with nothing to show (2M Task 2 fix round 1,
     F8's own honest-empty table) — but a `render`/`enrich`/`export` pointed
-    at that root afterwards then hit `_refuse_if_unanalyzed`'s reactor
+    at that root afterwards then hit `refuse_if_unanalyzed`'s reactor
     listing with nothing after "one of: ". Refused at detect instead, by the
     pom that declares the empty `<modules>`, before anything on disk is
     touched."""
@@ -1294,9 +1294,9 @@ def _reactor_one_module(root: Path) -> ModuleModel:
 def test_a_modules_json_row_without_results_means_dir_sextant(tmp_path: Path):
     """A `modules.json` written before `results` existed still reads: a row
     without it means `<dir>/.sextant`, and a row with it means what it says."""
-    assert layout._results_of(tmp_path, {"dir": "core"}) == tmp_path / "core" / ".sextant"
+    assert layout.results_of(tmp_path, {"dir": "core"}) == tmp_path / "core" / ".sextant"
     assert (
-        layout._results_of(tmp_path, {"dir": "core", "results": "core/.sextant/jvm"})
+        layout.results_of(tmp_path, {"dir": "core", "results": "core/.sextant/jvm"})
         == tmp_path / "core" / ".sextant" / "jvm"
     )
 

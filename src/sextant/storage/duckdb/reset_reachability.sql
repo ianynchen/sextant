@@ -10,7 +10,7 @@
 -- `analyze` over one workspace left `reachability` alone doubled: 190 rows
 -- became 380 with 190 duplicated (root, symbol) pairs, and they shipped in the
 -- exported parquet. Re-running `analyze` on a workspace is the ordinary act —
--- it is what `_refuse_if_unanalyzed` tells a reader to do when the build stamps
+-- it is what `refuse_if_unanalyzed` tells a reader to do when the build stamps
 -- go stale — and every consumer asking what a handler reaches would have
 -- silently got twice the answer, then three times.
 --

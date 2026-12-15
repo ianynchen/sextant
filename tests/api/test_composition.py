@@ -5,7 +5,7 @@ sake: `_skip_reason = api._skip_reason` (no translation, an unchanged
 alias) and a `_tool_executor_for` wrapper that caught `api.EnrichmentError`
 and re-raised `click.ClickException`. Neither re-export had a production
 caller left after 2N Task 5's extraction — `module_enrich` calls
-`api._enrich` directly, which calls `api.enrichment._tool_executor_for` itself — so
+`api.enrich_outcome_of` directly, which calls `api.enrichment._tool_executor_for` itself — so
 both were dead code kept alive only by these tests. Ported faithfully
 against the real functions they always exercised, `sextant.api.analysis._skip_reason`
 and `sextant.api.enrichment._tool_executor_for`, asserting what those functions
@@ -168,13 +168,13 @@ def test_skip_reason_is_none_for_an_ordinary_undetermined_jar_module(tmp_path: P
 
 
 def test_the_catalog_hash_changes_when_any_model_beside_the_catalogs_changes(tmp_path: Path):
-    """`_catalog_hash` is the identity of the framework knowledge a run was produced
+    """`catalog_hash` is the identity of the framework knowledge a run was produced
     with, and the shape, bean, step, value and client models are that knowledge as much as
     the catalogs are (D02 §1b, §1c, §1f, §1g; spec 2026-09-21 §5; spec 2026-09-22 §2): an
     edit to any of the five directories must move it, or two runs would claim one knowledge while
     reading different tables."""
     (tmp_path / "invented.yml").write_text("id: invented\n", encoding="utf-8")
-    baseline = module_identity._catalog_hash(tmp_path)
+    baseline = module_identity.catalog_hash(tmp_path)
     hashes = [baseline]
     for subdirectory in (
         "shape-models",
@@ -192,7 +192,7 @@ def test_the_catalog_hash_changes_when_any_model_beside_the_catalogs_changes(tmp
         (tmp_path / subdirectory / "model.yml").write_text(
             f"id: {subdirectory}\n", encoding="utf-8"
         )
-        hashes.append(module_identity._catalog_hash(tmp_path))
+        hashes.append(module_identity.catalog_hash(tmp_path))
 
     assert len(set(hashes)) == len(hashes), "an edit to one of the model directories went unseen"
 

@@ -28,7 +28,7 @@ displayName: The JSON shape model (Jackson 2 annotations, JSpecify and friends)
 #
 # This file is NOT a catalog and lives outside the `*.yml` glob that loads
 # them: it declares no `style`, no `matches` and no boundary, and no engine
-# runs it. `_catalog_hash` covers this directory too, so an edit here changes
+# runs it. `catalog_hash` covers this directory too, so an edit here changes
 # the analysis identity exactly as an edit to a catalog does.
 
 # D02 §2f. Which annotation carries the wire name, which one removes the field

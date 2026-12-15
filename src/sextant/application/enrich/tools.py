@@ -394,7 +394,7 @@ class ToolExecutor:
     `ignore` must be loaded (`IgnoreRules.load`) against a repository root
     that contains every entry in `roots` — true of the module root together
     with its own `.sextant/facts` and `.sextant/render` (the layout
-    `_workspace_dir_of` builds), which is the only wiring Task 6 is
+    `workspace_dir_of` builds), which is the only wiring Task 6 is
     expected to construct this with. `__init__` checks this for every root
     and raises rather than build a jail that silently refuses every call
     (2K Task 5 fix round 1, I4): a mismatch here previously surfaced as an

@@ -10,15 +10,15 @@ from sextant.api.errors import NotAnalyzedError
 from sextant.domain.version import FACT_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, SEXTANT_VERSION
 
 
-def _modules_json_path(path: Path) -> Path:
+def modules_json_path(path: Path) -> Path:
     """`modules.json`'s own location (ARCHITECTURE §8's file layout:
     `<repo-root>/.sextant/modules.json`) — named once so the write site in
-    `_analyze_reactor` and the read site in `_refuse_if_unanalyzed`'s
+    `_analyze_reactor` and the read site in `refuse_if_unanalyzed`'s
     refusal cannot drift apart."""
     return path / ".sextant" / "modules.json"
 
 
-def _workspace_dir_of(
+def workspace_dir_of(
     path: Path, workspace_dir: Path | None, results_name: str | None = None
 ) -> Path:
     """Where the results of the module at `path` go — the one place that states the
@@ -48,14 +48,14 @@ _MODULE_RESULT_FOLDERS = ("facts",)
 _MODULE_RENDERED = ("architecture.md", "architecture.html")
 
 
-def _remove_other_layout(path: Path, results_name: str | None) -> None:
+def remove_other_layout(path: Path, results_name: str | None) -> None:
     """Removes the results the OTHER layout left in `<path>/.sextant` (Android design
     M6), so a single-module command never reads them as current. A module written to
     `<path>/.sextant/<results_name>` removes the one-module results at the top of
     `<path>/.sextant`. A module written to `<path>/.sextant` removes each sub-folder that
     holds a `workspace.duckdb`. Call it only for the default location, never for a
     `--workspace` the caller named."""
-    sextant = _workspace_dir_of(path, None)
+    sextant = workspace_dir_of(path, None)
     if not sextant.is_dir():
         return
     if results_name is None:
@@ -63,10 +63,10 @@ def _remove_other_layout(path: Path, results_name: str | None) -> None:
             if child.is_dir() and (child / "workspace.duckdb").is_file():
                 shutil.rmtree(child)
         return
-    _remove_module_results(sextant)
+    remove_module_results(sextant)
 
 
-def _remove_module_results(folder: Path) -> None:
+def remove_module_results(folder: Path) -> None:
     """Removes the results of one module from `folder`: the named files and folders above,
     and nothing else. A repository root's `modules.json`, `system.duckdb` and system
     document stay."""
@@ -79,14 +79,14 @@ def _remove_module_results(folder: Path) -> None:
         (folder / "render" / name).unlink(missing_ok=True)
 
 
-def _results_of(root: Path, entry: Mapping[str, object]) -> Path:
+def results_of(root: Path, entry: Mapping[str, object]) -> Path:
     """The results folder of one `modules.json` row, for the repository at `root`
     (Android design M6): the row's `results`, which is relative to `root`. A row
     without it was written before the key existed, and means `<dir>/.sextant`."""
     results = entry.get("results")
     if results:
         return root / str(results)
-    return _workspace_dir_of(root / str(entry.get("dir") or ""), None)
+    return workspace_dir_of(root / str(entry.get("dir") or ""), None)
 
 
 def _modules_sharing(workspace_dir: Path) -> list[tuple[str, Path]]:
@@ -123,14 +123,14 @@ def _refuse_if_shared(
         raise NotAnalyzedError(f"{path} holds {len(sharing)} modules: {listed}{then}")
 
 
-def _refuse_if_shared_folder(path: Path) -> None:
+def refuse_if_shared_folder(path: Path) -> None:
     """The refusal of `_refuse_if_shared` for a command that takes a results folder
     itself (`diff`, `observability`): `path` is the module folder or its `.sextant`."""
-    for folder in (path, _workspace_dir_of(path, None)):
+    for folder in (path, workspace_dir_of(path, None)):
         _refuse_if_shared(path, folder, str, " — pass the results folder itself")
 
 
-def _stale_stamps(metadata: dict[str, Any]) -> tuple[str, ...]:
+def stale_stamps(metadata: dict[str, Any]) -> tuple[str, ...]:
     """Which of the three stamps `metadata.json` carries disagree with the
     build now running — empty for a workspace this build could have written
     (OI-24, D01 §7).
@@ -171,7 +171,7 @@ def _stale_stamps(metadata: dict[str, Any]) -> tuple[str, ...]:
     )
 
 
-def _refuse_if_unanalyzed(
+def refuse_if_unanalyzed(
     path: Path,
     workspace_dir: Path,
     how: Callable[[Path], str] = lambda results: f"--workspace {results}",
@@ -194,7 +194,7 @@ def _refuse_if_unanalyzed(
     metadata_path = workspace_dir / "metadata.json"
     db_path = workspace_dir / "workspace.duckdb"
     if metadata_path.is_file() and db_path.is_file():
-        stale = _stale_stamps(json.loads(metadata_path.read_text(encoding="utf-8")))
+        stale = stale_stamps(json.loads(metadata_path.read_text(encoding="utf-8")))
         if stale:
             raise NotAnalyzedError(
                 f"the analysis at {workspace_dir} was produced by a different Sextant "
@@ -203,7 +203,7 @@ def _refuse_if_unanalyzed(
             )
         return
     _refuse_if_shared(path, workspace_dir, how)
-    modules_path = _modules_json_path(path)
+    modules_path = modules_json_path(path)
     if modules_path.is_file():
         modules = json.loads(modules_path.read_text(encoding="utf-8"))["modules"]
         dirs = ", ".join(sorted(str(module["dir"]) for module in modules))
@@ -216,12 +216,12 @@ def _refuse_if_unanalyzed(
     )
 
 
-def _results_name_of(path: Path, workspace_dir: Path | None) -> str | None:
+def results_name_of(path: Path, workspace_dir: Path | None) -> str | None:
     """The `results_name` of the module whose results are in `workspace_dir` (Android
     design M7): the folder name where `workspace_dir` is a sub-folder of
     `<path>/.sextant`, else `None`. It picks the module's description file."""
     if workspace_dir is None:
         return None
-    if workspace_dir.resolve().parent == _workspace_dir_of(path, None).resolve():
+    if workspace_dir.resolve().parent == workspace_dir_of(path, None).resolve():
         return workspace_dir.name
     return None

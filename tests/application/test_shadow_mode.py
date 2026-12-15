@@ -5,10 +5,10 @@ spelled the way a real scan spells it and one arm exists per rule. This file pin
 three things that file structurally cannot:
 
 * **the flag reaches `resolve`, at every hop.** `--shadow` is five hops of a defaulted
-  keyword — CLI, `api.analysis._analyze`, `_run_analyze`, `_analyzed`, the analyze stage — and a
-  defaulted keyword dropped anywhere along it fails SILENTLY: `sextant module analyze
-  --shadow` exits 0 with an empty table, and a reviewer reads "nothing would resolve" as
-  good news. For a safety mechanism that is the worst failure available. Two tests, because
+  keyword — CLI, `api.analysis.analyze_with_progress`, `_run_analyze`, `_analyzed`, the
+  analyze stage — and a defaulted keyword dropped anywhere along it fails SILENTLY:
+  `sextant module analyze --shadow` exits 0 with an empty table, and a reviewer reads
+  "nothing would resolve" as good news. For a safety mechanism that is the worst failure available. Two tests, because
   one road does not cover the other: the stage test builds the stage itself and would stay
   green with the facade's own hop deleted (measured, 40 passed), so the facade is driven
   separately over a tiny fixture.
@@ -552,17 +552,17 @@ _FACADE_FIXTURE = FIXTURE.parent / "orders-javalin"
 def test_the_shadow_flag_survives_the_facade_and_not_only_the_stage(tmp_path: Path):
     """**The hops ABOVE the stage, which the test at the top of this file does not reach.**
 
-    `--shadow` crosses `api.analysis._analyze` -> `_run_analyze` -> `_analyzed` -> the stage, each a
-    defaulted keyword. Deleting `shadow=shadow` at the FIRST of those left every test in
+    `--shadow` crosses `api.analysis.analyze_with_progress` -> `_run_analyze` -> `_analyzed`
+    -> the stage, each a defaulted keyword. Deleting `shadow=shadow` at the FIRST of those left every test in
     this file and in `test_values.py` green — 40 passed — because the stage test builds
     the stage itself and never travels that road. The CLI's own printed count is a
     mitigation for the same failure, not a test of it.
 
-    So this drives `api.analysis._analyze`, which is what `sextant module analyze` calls, and asserts
-    the two things a reviewer acts on: rows were recorded, and the number the run REPORTS is
+    So this drives `api.analysis.analyze_with_progress`, which is what `sextant module
+    analyze` calls, and asserts the two things a reviewer acts on: rows were recorded, and the number the run REPORTS is
     the number it wrote. A flag lost at any hop leaves both at zero."""
     compile_fixture(_FACADE_FIXTURE)
-    result, multi_module = analysis._analyze(
+    result, multi_module = analysis.analyze_with_progress(
         _FACADE_FIXTURE, workspace_dir=tmp_path, allow_resolve=False, shadow=True
     )
     assert not multi_module
@@ -580,7 +580,7 @@ def test_the_facade_records_nothing_without_the_flag(tmp_path: Path):
     same call without `shadow=True` records no row and reports 0. A recorder that ran
     unconditionally would satisfy every "it recorded rows" test in this file."""
     compile_fixture(_FACADE_FIXTURE)
-    result, _multi_module = analysis._analyze(
+    result, _multi_module = analysis.analyze_with_progress(
         _FACADE_FIXTURE, workspace_dir=tmp_path, allow_resolve=False, shadow=False
     )
     workspace = DuckDbWorkspace(tmp_path / "workspace.duckdb")

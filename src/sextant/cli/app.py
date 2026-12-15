@@ -97,7 +97,7 @@ def module_analyze(
     memory_limit_mb: int | None,
 ) -> None:
     try:
-        result, multi_module = api._analyze(
+        result, multi_module = api.analyze_with_progress(
             path,
             workspace_dir=workspace_dir,
             allow_resolve=allow_resolve,
@@ -179,7 +179,7 @@ def module_render(path: Path, workspace_dir: Path | None) -> None:
     It takes no display flag: one module, one document, and that document is
     the complete one (GUIDELINES §8.4)."""
     try:
-        result = api._render(path, workspace_dir=workspace_dir)
+        result = api.render_from_workspace(path, workspace_dir=workspace_dir)
     except api.SextantError as refused:
         raise click.ClickException(str(refused)) from refused
     click.echo(str(result.markdown))
@@ -236,7 +236,7 @@ def module_enrich(
     §8: "no second render command"). Refuses a workspace with no rendered
     document, naming `render`, before composing anything."""
     try:
-        outcome = api._enrich(
+        outcome = api.enrich_outcome_of(
             path,
             workspace_dir=workspace_dir,
             agent_flag=agent_flag,
@@ -246,7 +246,7 @@ def module_enrich(
             dry_run=dry_run,
             ingest_path=ingest_path,
             # The same shape `on_module=click.echo` already gives `analyze`
-            # (2N Task 5 fix round 1, MAJOR-1): `_enrich`'s own docstring
+            # (2N Task 5 fix round 1, MAJOR-1): `enrich_outcome_of`'s own docstring
             # states exactly where this fires, and why it can no longer be
             # printed here, after the call returns — a later assembly
             # failure raises before returning at all.
@@ -275,7 +275,7 @@ def module_export(path: Path, workspace_dir: Path | None, out_dir: Path | None) 
     anywhere is the caller's business; Sextant does not talk to artifact
     stores."""
     try:
-        result = api._export(path, workspace_dir=workspace_dir, out_dir=out_dir)
+        result = api.export_from_workspace(path, workspace_dir=workspace_dir, out_dir=out_dir)
     except api.SextantError as refused:
         raise click.ClickException(str(refused)) from refused
     click.echo(str(result.bundle))
