@@ -94,7 +94,7 @@ THROW = "throw"
 _NOT_INHERITED = frozenset({"<init>", "<clinit>"})
 # Where every class and interface lookup ends (JVMS 5.4.3.3, 5.4.3.4). A wire name of the
 # platform, recorded in the two language-confinement tests.
-_OBJECT = "java/lang/Object#"
+OBJECT = "java/lang/Object#"
 # The `c3` rule's own root (spec 2026-11-06 §3b): Python's `object`, which every class has
 # and the scanner does not write as a parent. A complete C3 order ends at it. A wire name of
 # that language, recorded as a confinement exception (ARCHITECTURE §10).
@@ -258,7 +258,7 @@ class Dispatch:
         for type_ in order[1:]:
             # An unread type is a position in the order, never a declaration. The JVM's
             # root type is asked whether it is read or not, as it always was.
-            if (type_ in self.scanned or type_ == _OBJECT) and method_descriptor(
+            if (type_ in self.scanned or type_ == OBJECT) and method_descriptor(
                 type_, name, descriptor
             ) in self.declared:
                 return type_, None
@@ -298,7 +298,7 @@ class Dispatch:
     @property
     def root(self) -> str:
         """The type every type is, at the end of every lookup order of this module's rule."""
-        return _C3_ROOT if self.lookup == "c3" else _OBJECT
+        return _C3_ROOT if self.lookup == "c3" else OBJECT
 
     def lookup_order(self, owner: str) -> list[str]:
         """The types a method is searched on for `owner`, in order, `owner` first: the
@@ -416,8 +416,8 @@ class Dispatch:
         # the platform's root type, where every type the search reached was read. The
         # extractor writes no superclass fact for it, so no chain above reached it.
         # Read, it answers; unread, it is the type the search left at.
-        if all(type_ in self.scanned for type_ in order[1:]) and _OBJECT not in order:
-            order.append(_OBJECT)
+        if all(type_ in self.scanned for type_ in order[1:]) and OBJECT not in order:
+            order.append(OBJECT)
         end = next((type_ for type_ in order[1:] if type_ not in self.scanned), None)
         return order, end
 
@@ -612,10 +612,10 @@ def _certain(candidate: str, one: _Linear, lists: list[_Linear]) -> bool:
 # A method as a holder body is matched to its interface method: the name and the
 # erased parameter symbols, in order — `engines/supertype_dispatch._members`'
 # selector, copied rather than imported because that engine reads this module.
-type _Selector = tuple[str, tuple[str, ...]]
+type Selector = tuple[str, tuple[str, ...]]
 
 
-def _selector_of(name: str, signature: object, *, drop: int = 0) -> _Selector:
+def selector_of(name: str, signature: object, *, drop: int = 0) -> Selector:
     """`name` plus the erased symbol of every parameter from `drop` on, bare.
 
     `erased_symbol` — the DESCRIPTOR's own answer — before `type.symbol`, for the
@@ -660,19 +660,19 @@ def _default_bodies(workspace: Workspace, bodies: dict[str, list[str]]) -> dict[
         # A module with no holder — the common case — skips the pass over
         # `method_declarations` below.
         return {}
-    declared_by_type: dict[str, dict[_Selector, str]] = defaultdict(dict)
+    declared_by_type: dict[str, dict[Selector, str]] = defaultdict(dict)
     for row in workspace.query("method_declarations"):
         if row["enclosing"] is None:
             continue
         symbol = str(row["symbol"])
-        selector = _selector_of(method_name(bare_descriptor(symbol)), row["signature"])
+        selector = selector_of(method_name(bare_descriptor(symbol)), row["signature"])
         declared_by_type[bare_descriptor(str(row["enclosing"]))][selector] = bare_descriptor(symbol)
     result: dict[str, list[str]] = defaultdict(list)
     for row in holder_bodies:
         body = str(row["symbol"])
         if bare_descriptor(body) not in bodies:
             continue
-        selector = _selector_of(str(row["stands_for"]), row["signature"], drop=1)
+        selector = selector_of(str(row["stands_for"]), row["signature"], drop=1)
         interface_method = declared_by_type.get(bare_descriptor(str(row["interface"])), {}).get(
             selector
         )

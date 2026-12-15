@@ -51,7 +51,7 @@ def _confined_sources() -> list[Path]:
 # lookup ends (JVMS 5.4.3.3). It is a wire name like `java.version`, not a language branch.
 _RECORDED = {
     ("ingress/detect/maven_model.py", '"java.version",'),
-    ("application/resolve/dispatch.py", '_OBJECT = "java/lang/Object#"'),
+    ("application/resolve/dispatch.py", 'OBJECT = "java/lang/Object#"'),
 }
 
 

@@ -779,11 +779,6 @@ baseline:
     - all_strings
     namespace_default:
     - reversed_package
-    needs:
-    - collection_read
-    - delete
-    - item_read
-    - save
     object:
     - receiver
     operation:
@@ -870,11 +865,6 @@ baseline:
     - handler
     - http_method
     - produces
-    repositories:
-    - collection_read
-    - delete
-    - item_read
-    - save
     request_requirement_attrs:
     - header
     - param
@@ -1289,7 +1279,7 @@ exemptions:
     matches.media_from_config.format_from: 'D02 §2d: serializer class -> format'
     matches.media_from_config.values: 'D02 §2d: serializer class -> media'
     matches.path_fallback.replace: 'D02: a character of the name -> its replacement'
-    matches.repositories: 'D02 Spring Data REST: contract fqn -> the CRUD operations it licenses'
+    matches.repositories: 'D02 Spring Data REST: contract fqn -> the CRUD methods it has'
     matches.request_params.spelling.replace: 'D02 `spelling: {replace: {<from>: <to>}}`: a character -> its replacement'
     matches.triggers: 'D02 scheduled: annotation attribute -> the framework''s word for the kind'
     matches.verb_values.fields: 'D02: `"<owner>#<field>"` -> verb'
@@ -1415,6 +1405,7 @@ exemptions:
     name_attrs: an annotation's or a connector's attribute name
     name_from: a keyword argument or attribute name of the framework
     names: an annotation's or a connector's attribute name
+    needs: a method, function, field or attribute name of the framework or the user's code
     nest: a separator, placeholder or syntax character
     no_repository_bean: an annotation, type or class name of the framework or the user's code
     none_types: an annotation, type or class name of the framework or the user's code
@@ -1456,6 +1447,7 @@ exemptions:
     registered_verb: an HTTP verb, media type or JVM descriptor
     remote_prefixes: a configuration key, key template or file pattern of the framework
     replace: a separator, placeholder or syntax character
+    repositories: a method, function, field or attribute name of the framework or the user's code
     required_attr: an annotation's or a connector's attribute name
     required_when_thrown: an annotation, type or class name of the framework or the user's code
     resource_annotation: an annotation, type or class name of the framework or the user's code

@@ -5010,13 +5010,14 @@ detect:
 requires: [annotation_args, implemented_interfaces, generic_interfaces]
 default_produces: ["application/hal+json"]
 matches:
-  repositories:                     # contract fqn -> the CRUD operations extending it licenses
-    org.springframework.data.repository.CrudRepository: [collection_read, item_read, save, delete]
-    org.springframework.data.repository.PagingAndSortingRepository: [collection_read]
-  routes:                           # the rule table; `needs` names the operation a route requires
-    - { method: GET,  item: false, needs: collection_read }   # EVERY route names one
-    - { method: POST, item: false, needs: save }
-    - { method: GET,  item: true,  needs: item_read }
+  repositories:                     # contract fqn -> the CRUD methods it has, as Java writes them
+    org.springframework.data.repository.CrudRepository:
+      ["findAll()", "findById(ID)", "save(T)", "delete(T)", "deleteById(ID)"]   # T: entity, ID: its id
+  routes:                           # the rule table; `needs`: the methods a route requires ONE of,
+    - { method: GET,  item: false, needs: ["findAll()"] }     # in the framework's lookup order.
+    - { method: POST, item: false, needs: ["save(T)"] }       # EVERY route names one
+    - { method: GET,  item: true,  needs: ["findById(ID)"] }
+    - { method: DELETE, item: true, needs: ["delete(T)", "deleteById(ID)"] }
   item_segment: "{id}"
   search_segment: search
   resource_annotation: org.springframework.data.rest.core.annotation.RepositoryRestResource
@@ -5041,7 +5042,7 @@ would mint an entire REST API for every plain Spring Data JPA module in every an
 repository.
 
 **`needs:` is mandatory on every route, and a route without one is refused at load**
-(W53, `G-46`). A route naming no required operation asserts the framework serves it for
+(W53, `G-46`). A route naming no required method asserts the framework serves it for
 EVERY contract the table enumerates, whatever that contract licenses — the strongest claim
 this style can make. The example above carried `- { method: GET, item: false }` for four
 phases and the claim was FALSE: a bare `org.springframework.data.repository.Repository`
@@ -5052,11 +5053,22 @@ declares no methods at all, so Spring Data REST's collection GET — guarded by
 than in a test because the unconditional route is precisely the one an author writes
 without noticing they have made a universal claim.
 
+**A switched-off CRUD method takes its routes away** (OI-613). For each route the framework
+picks ONE of the `needs` methods: the first that exists on the repository interface, looked up
+with the entity's and the identifier's own types (`deleteById(Long)`) and then with `T` and `ID`
+erased (`deleteById(Object)`, what a generic shared base declares). Where that method's
+`member_annotation`, or the nearest one it overrides, has `exported_attribute` false, the route
+does not exist. So `deleteById(Long)` switched off removes the DELETE, and a repository that also
+writes `delete(Order)` keeps it. `T` and `ID` are the only type variables; every other parameter
+is a full class name. A method that only one of `repositories` and `needs` names, or an entry not
+written as a method, is refused at load. A method's own `exported` is honoured under every
+detection strategy.
+
 **WHICH repositories are exposed is configuration, not a constant** (CP-2(0),
 `scripts/probes/cp2_data_rest.md`, verified live). The default exposes every PUBLIC
 repository honouring `exported = false`; `annotated` exposes only annotated ones — which
 empties the un-annotated case this style exists for — `all` ignores both visibility and
-`exported`, and `visibility` ignores `exported` alone. The engine reads the key
+the repository's own `exported`, and `visibility` ignores that `exported` alone. The engine reads the key
 READ-IF-PRESENT and derives NOTHING when configuration names a strategy the catalog does
 not enumerate, or names different ones per environment: which repositories are exposed is
 the precondition of every row, and an unanswered precondition produces no rows.

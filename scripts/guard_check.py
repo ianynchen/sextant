@@ -6344,14 +6344,29 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/derived_resource.py",
-                find="        if not any(name in annotations.get(parent, {}) for name in no_repository_beans):",
-                replace="        if False:  # guard disabled by scripts/guard_check.py",
+                find="            if parent in fragments:",
+                replace="            if False:  # guard disabled by scripts/guard_check.py",
+            ),
+        ),
+    ),
+    "derived_resource.a-method-with-a-body-is-no-query-method": Guard(
+        what="a repository method that has a body (a `default` method, a compiler bridge) is no "
+        "query method, and hides the base's query method it overrides",
+        why="Spring Data's `isQueryMethodCandidate` refuses a method where `isDefault()` or "
+        "`isBridge()` is true (spring-data-commons 2.7.18, 3.2.5, 4.1.0). Without it "
+        "`default List<Order> recent()` publishes `GET /orders/search/recent`, a route that "
+        "Spring Data REST does not serve (OI-612)",
+        edits=(
+            Edit(
+                path="sextant/application/resolve/engines/derived_resource.py",
+                find="        if not method.abstract or name in crud_methods:",
+                replace="        if name in crud_methods:  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
     "derived_resource.a-route-needs-an-operation-the-contract-licenses": Guard(
-        what="a route derives for a repository only where the repository reaches the CRUD "
-        "operation that route requires — and since W53 every route requires one",
+        what="a route derives for a repository only where a contract it reaches has one of the "
+        "CRUD methods that route requires — and since W53 every route requires one",
         why="`G-46`. The collection GET carried no `needs:` at all, on the belief that it is "
         "the one route every exposed repository serves whatever it extends. Measured in the "
         "framework: `CrudMethodsSupportedHttpMethods.getMethodsFor` adds GET only behind "
@@ -6363,8 +6378,23 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/derived_resource.py",
-                find="            if needed is not None and needed not in repository.operations:",
-                replace="            if False:  # guard disabled by scripts/guard_check.py",
+                find="    if licensed.isdisjoint(needs):\n        return False",
+                replace="    if licensed.isdisjoint(needs):  # guard disabled by scripts/guard_check.py"
+                "\n        return True",
+            ),
+        ),
+    ),
+    "derived_resource.a-switched-off-crud-method-gives-no-route": Guard(
+        what="a CRUD method with `@RestResource(exported = false)` takes away the routes it is "
+        "the picked method of",
+        why="it is the documented way to keep a verb from clients, and Spring Data REST does not "
+        "serve it. Without it `@RestResource(exported = false) void deleteById(Long id)` "
+        "still publishes `DELETE /orders/{id}` at `resolved` (OI-613)",
+        edits=(
+            Edit(
+                path="sextant/application/resolve/engines/derived_resource.py",
+                find="            return method.declared.get(exported_attribute) is not False",
+                replace="            return True  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),

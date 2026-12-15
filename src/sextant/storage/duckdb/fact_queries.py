@@ -276,12 +276,9 @@ FACT_QUERIES = {
     # the same reason every other declaration-level query here is.
     #
     # `static` comes through for the same reason it does on `fields` above —
-    # the declaring language is the only thing that can say it, and a reader
-    # enumerating an interface's exposed members has to tell a member bound to
-    # the TYPE from one bound to an instance. `derived_resource` is that reader
-    # (fix round 3, I-3): a `static` helper on a Spring Data repository is not
-    # a query method, and deriving a `/search/` route for one publishes a URL
-    # the framework does not serve. False where a scanner reports no modifiers
+    # the declaring language is the only thing that can say it. `exact_methods`
+    # (`shapes/pass_through.py`) is its reader: a reference to a `static` method
+    # runs that method, never an override. False where a scanner reports no modifiers
     # at all — an absent answer is not a claim that the method is static.
     "method_visibility": """
         SELECT symbol, enclosing, visibility,
@@ -582,7 +579,8 @@ FACT_QUERIES = {
         SELECT payload ->> 'symbol'            AS symbol,
                payload ->> 'visibility'        AS visibility,
                payload -> 'interfaces'         AS interfaces,
-               payload -> 'generic_interfaces' AS generic_interfaces
+               payload -> 'generic_interfaces' AS generic_interfaces,
+               payload -> 'type_parameters'    AS type_parameters
         FROM raw_facts
         WHERE kind = 'symbol' AND (payload ->> 'construct_kind') = 'interface'
           AND document_id IN (SELECT document_id FROM selected_documents)

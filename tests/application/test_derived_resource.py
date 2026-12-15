@@ -37,8 +37,10 @@ from sextant.domain.facts import (
     AnnotationUse,
     Document,
     ModuleFact,
+    Parameter,
     Signature,
     SymbolFact,
+    TypeParameter,
     TypeRef,
 )
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
@@ -53,6 +55,15 @@ _MODULE = "sextant-jvm maven com.acme/orders-service 1.0.0 "
 # and as the facts spell them (SCIP) where a fact needs one.
 CRUD = "org/springframework/data/repository/CrudRepository#"
 PAGING = "org/springframework/data/repository/PagingAndSortingRepository#"
+JPA = "org/springframework/data/jpa/repository/JpaRepository#"
+# The CRUD methods each contract has, as the catalog writes them.
+CRUD_METHODS = ["findAll()", "findById(ID)", "save(T)", "delete(T)", "deleteById(ID)"]
+PAGEABLE = "org/springframework/data/domain/Pageable#"
+SORT = "org/springframework/data/domain/Sort#"
+PAGING_METHODS = [
+    "findAll(org.springframework.data.domain.Pageable)",
+    "findAll(org.springframework.data.domain.Sort)",
+]
 # The bare marker. It declares no methods at all — measured with `javap` at
 # spring-data-commons 3.2.5 and 4.0.1, both interface bodies empty
 # (`scripts/probes/w53_data_rest_collection_read.md`).
@@ -63,6 +74,8 @@ NO_REPOSITORY_BEAN = "org/springframework/data/repository/NoRepositoryBean#"
 
 ORDER = "com/acme/orders/Order#"
 LONG = "java/lang/Long#"
+# What a type variable is in a JVM descriptor, so what `delete(T)` takes in a generic base.
+OBJECT = "java/lang/Object#"
 ORDER_REPOSITORY = "com/acme/orders/data/OrderRepository#"
 
 # The coordinate `spring-data-rest.yml` gates on. One of the three it names —
@@ -182,6 +195,29 @@ def _repository(
     return facts
 
 
+def _interface(
+    descriptor: str,
+    extends: str | None = None,
+    arguments: tuple[str, ...] = (),
+    *,
+    parameters: tuple[str, ...] = (),
+) -> SymbolFact:
+    """`interface <descriptor><parameters> extends <extends><arguments>`."""
+    return SymbolFact(
+        document_id="doc_1",
+        symbol=_MODULE + descriptor,
+        construct_kind=ConstructKind.INTERFACE,
+        visibility="public",
+        interfaces=[_MODULE + extends] if extends else [],
+        generic_interfaces=[
+            TypeRef(symbol=extends, arguments=[TypeRef(symbol=one) for one in arguments])
+        ]
+        if extends
+        else [],
+        type_parameters=[TypeParameter(name=one) for one in parameters],
+    )
+
+
 def _annotation(target: str, annotation: str, **args: object) -> AnnotationFact:
     return AnnotationFact(
         document_id="doc_1",
@@ -202,21 +238,20 @@ def _catalog(*, matches: dict[str, object] | None = None, **overrides: object) -
             # is false for it and the collection carries OPTIONS only (W53, `G-46`,
             # measured in `scripts/probes/w53_data_rest_collection_read.md`).
             "org.springframework.data.repository.Repository": [],
-            "org.springframework.data.repository.CrudRepository": [
-                "collection_read",
-                "item_read",
-                "save",
-                "delete",
+            "org.springframework.data.repository.CrudRepository": CRUD_METHODS,
+            "org.springframework.data.repository.PagingAndSortingRepository": PAGING_METHODS,
+            "org.springframework.data.jpa.repository.JpaRepository": [
+                *PAGING_METHODS,
+                *CRUD_METHODS,
             ],
-            "org.springframework.data.repository.PagingAndSortingRepository": ["collection_read"],
         },
         "routes": [
-            {"method": "GET", "item": False, "needs": "collection_read"},
-            {"method": "POST", "item": False, "needs": "save"},
-            {"method": "GET", "item": True, "needs": "item_read"},
-            {"method": "PUT", "item": True, "needs": "save"},
-            {"method": "PATCH", "item": True, "needs": "save"},
-            {"method": "DELETE", "item": True, "needs": "delete"},
+            {"method": "GET", "item": False, "needs": [*PAGING_METHODS, "findAll()"]},
+            {"method": "POST", "item": False, "needs": ["save(T)"]},
+            {"method": "GET", "item": True, "needs": ["findById(ID)"]},
+            {"method": "PUT", "item": True, "needs": ["save(T)"]},
+            {"method": "PATCH", "item": True, "needs": ["save(T)"]},
+            {"method": "DELETE", "item": True, "needs": ["delete(T)", "deleteById(ID)"]},
         ],
         "item_segment": "{id}",
         "search_segment": "search",
@@ -388,8 +423,8 @@ def test_item_routes_honour_which_crud_interface_is_extended(tmp_path: Path):
     the resource exists and the item route does not.
 
     Since W53 this also guards the other side of `G-46`'s measurement: the
-    collection read now needs `collection_read`, and this contract must still
-    have it. `PagingAndSortingRepository` declares `findAll(Pageable)` and
+    collection read now needs a `findAll`, and this contract must still
+    have one. `PagingAndSortingRepository` declares `findAll(Pageable)` and
     `findAll(Sort)` — both read with `javap` — so `exposesFindAll()` holds. A
     fix that took the collection GET away from every contract would pass the
     bare-marker test above and fail this one."""
@@ -495,15 +530,7 @@ def test_a_repository_reached_through_a_module_local_base_derives_the_full_set(t
     entity. The base itself exposes nothing (next test)."""
     base = "com/acme/orders/data/BaseRepository#"
     facts = [
-        SymbolFact(
-            document_id="doc_1",
-            symbol=_MODULE + base,
-            construct_kind=ConstructKind.INTERFACE,
-            interfaces=[_MODULE + CRUD],
-            generic_interfaces=[
-                TypeRef(symbol=CRUD, arguments=[TypeRef(symbol="T"), TypeRef(symbol="ID")])
-            ],
-        ),
+        *_base(base),
         _annotation(base, NO_REPOSITORY_BEAN),
         *_repository(extends=base),
     ]
@@ -521,17 +548,7 @@ def test_a_base_repository_whose_entity_is_a_type_variable_derives_nothing(tmp_p
     the first place. No `@NoRepositoryBean` here, deliberately: the entity rule
     alone must decline it."""
     base = "com/acme/orders/data/BaseRepository#"
-    facts = [
-        SymbolFact(
-            document_id="doc_1",
-            symbol=_MODULE + base,
-            construct_kind=ConstructKind.INTERFACE,
-            interfaces=[_MODULE + CRUD],
-            generic_interfaces=[
-                TypeRef(symbol=CRUD, arguments=[TypeRef(symbol="T"), TypeRef(symbol="ID")])
-            ],
-        )
-    ]
+    facts = _base(base)
     workspace, _ = _resolve(tmp_path, facts)
     routes = _routes(workspace)
     workspace.close()
@@ -670,6 +687,398 @@ def test_a_static_helper_on_a_repository_is_not_a_query_method(tmp_path: Path):
     assert skipped == []
     assert routes == FULL_ROUTES
     assert not any("/search/" in path for _, path in routes)
+
+
+def _method(owner: str, member: str, *, abstract: bool, synthetic: bool = False) -> SymbolFact:
+    """One instance method of an interface with the modifiers the extractor emits for it.
+    `member` is the name with the hash of the whole JVM descriptor, return type included, as
+    a method symbol ends. An override with another descriptor (a type variable's parameter, a
+    narrower return) differs there, and the compiler's bridge beside it has the base's."""
+    return SymbolFact(
+        document_id="doc_1",
+        symbol=f"{_MODULE}{owner}{member}.",
+        construct_kind=ConstructKind.METHOD,
+        enclosing=_MODULE + owner,
+        signature=Signature(),
+        modifiers={"static": False, "synthetic": synthetic, "abstract": abstract},
+    )
+
+
+@pytest.mark.pins("derived_resource.a-method-with-a-body-is-no-query-method")
+def test_a_default_method_on_a_repository_is_not_a_search_route(tmp_path: Path):
+    """OI-612. Spring Data's `isQueryMethodCandidate` refuses a method where `isDefault()` is
+    true (`javap -p -c`, spring-data-commons 2.7.18, 3.2.5 and 4.1.0), so `default
+    List<Order> recent() { ... }` has no `/search/` route. The abstract overload of a
+    `default` method is a query method still, and its route has the same name."""
+    facts = [
+        *_repository(),
+        _method(ORDER_REPOSITORY, "recent(sig_1)", abstract=False),
+        _method(ORDER_REPOSITORY, "findNewest(sig_1)", abstract=False),
+        _method(ORDER_REPOSITORY, "findNewest(sig_2)", abstract=True),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    handlers = {
+        str(row["path"]): row["handler"]
+        for row in workspace.query("endpoints")
+        if "/search/" in str(row["path"])
+    }
+    workspace.close()
+
+    assert handlers == {
+        "/orders/search/findNewest": f"{_MODULE}{ORDER_REPOSITORY}findNewest(sig_2)."
+    }
+
+
+def test_a_default_method_hides_the_base_query_method_it_overrides(tmp_path: Path):
+    """`getMethods()` gives the override alone, so a repository whose `default` method
+    overrides a shared base's query method serves no route for it. Where the base's
+    parameter is a type variable (`findLike(T)`), the compiler's bridge in the repository has
+    the base method's own descriptor. The base's other query method is served."""
+    base = "com/acme/orders/data/BaseRepository#"
+    facts = [
+        *_base_with_query(base, "findByTenant"),
+        _method(base, "findByStatus(sig_1)", abstract=True),
+        _method(base, "findLike(sig_object)", abstract=True),
+        *_repository(extends=base),
+        _method(ORDER_REPOSITORY, "findByStatus(sig_1)", abstract=False),
+        _method(ORDER_REPOSITORY, "findLike(sig_order)", abstract=False),
+        _method(ORDER_REPOSITORY, "findLike(sig_object)", abstract=False, synthetic=True),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES | {("GET", "/orders/search/findByTenant")}
+
+
+def test_a_bridge_does_not_hide_the_abstract_override_it_stands_for(tmp_path: Path):
+    """`T findByCode(String)` in a shared base, overridden as an abstract
+    `Order findByCode(String)`: the bridge beside the override has a body, the base's
+    descriptor and the override's parameter list. The override is a query method."""
+    base = "com/acme/orders/data/BaseRepository#"
+    facts = [
+        *_base_with_query(base, "findByTenant"),
+        _method(base, "findByCode(sig_object)", abstract=True),
+        *_repository(extends=base),
+        _method(ORDER_REPOSITORY, "findByCode(sig_object)", abstract=False, synthetic=True),
+        _method(ORDER_REPOSITORY, "findByCode(sig_order)", abstract=True),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    handlers = {str(row["path"]): row["handler"] for row in workspace.query("endpoints")}
+    workspace.close()
+
+    assert handlers["/orders/search/findByCode"] == (
+        f"{_MODULE}{ORDER_REPOSITORY}findByCode(sig_order)."
+    )
+
+
+@pytest.mark.parametrize(
+    ("on_base", "on_override", "searches"),
+    [
+        (None, {"exported": False}, set()),
+        (None, {"path": "named"}, {"/orders/search/named"}),
+        ({"path": "tagged"}, None, {"/orders/search/tagged"}),
+        ({"path": "tagged"}, {"path": "named"}, {"/orders/search/named"}),
+        ({"exported": False}, {"path": "named"}, {"/orders/search/named"}),
+    ],
+)
+def test_an_override_and_its_base_method_are_one_search_route(
+    tmp_path: Path,
+    on_base: dict[str, object] | None,
+    on_override: dict[str, object] | None,
+    searches: set[str],
+):
+    """Spring Data REST reads `@RestResource` with `AnnotationUtils.findAnnotation`
+    (`javap -p -c`, spring-data-rest-core 4.2.5 and 5.0.1): the override's own, else the
+    one of the base method it overrides. The base method gives no route beside it."""
+    base = "com/acme/orders/data/BaseRepository#"
+    member = "findByStatus(sig_1)"
+    facts = [
+        *_base_with_query(base, "save"),
+        _method(base, member, abstract=True),
+        *_repository(extends=base),
+        _method(ORDER_REPOSITORY, member, abstract=True),
+    ]
+    for owner, args in ((base, on_base), (ORDER_REPOSITORY, on_override)):
+        if args is not None:
+            facts.append(_annotation(f"{owner}{member}.", REST_RESOURCE, **args))
+    workspace, _ = _resolve(tmp_path, facts)
+    paths = {path for _, path in _routes(workspace) if "/search/" in path}
+    workspace.close()
+
+    assert paths == searches
+
+
+BASE = "com/acme/orders/data/BaseRepository#"
+OFF = {"exported": False}
+GET, POST = ("GET", "/orders"), ("POST", "/orders")
+ITEM, PUT, PATCH, DELETE = ((verb, "/orders/{id}") for verb in ("GET", "PUT", "PATCH", "DELETE"))
+
+
+def _crud(
+    owner: str, name: str, *parameters: str, rest: dict[str, object] | None = None
+) -> list[object]:
+    """One CRUD method `owner` writes, with its erased parameters and its `@RestResource`."""
+    hashed = "_".join(one.rstrip("#").rpartition("/")[2] for one in parameters)
+    member = f"{name}(sig_{hashed})."
+    facts: list[object] = [
+        SymbolFact(
+            document_id="doc_1",
+            symbol=f"{_MODULE}{owner}{member}",
+            construct_kind=ConstructKind.METHOD,
+            enclosing=_MODULE + owner,
+            signature=Signature(
+                parameters=[
+                    Parameter(name=None, type=TypeRef(symbol=one), erased_symbol=one)
+                    for one in parameters
+                ]
+            ),
+        )
+    ]
+    if rest is not None:
+        facts.append(_annotation(owner + member, REST_RESOURCE, **rest))
+    return facts
+
+
+@pytest.mark.pins("derived_resource.a-switched-off-crud-method-gives-no-route")
+@pytest.mark.parametrize(
+    ("extends", "written", "gone"),
+    [
+        # The collection GET: `findAll(Pageable)`, then `findAll(Sort)`, then `findAll()`.
+        (JPA, [("repo", "findAll", (), OFF)], set()),
+        (JPA, [("repo", "findAll", (PAGEABLE,), OFF)], {GET}),
+        (JPA, [("repo", "findAll", (SORT,), OFF)], set()),
+        (CRUD, [("repo", "findAll", (), OFF)], {GET}),
+        # A shared base writes the generic form: `delete(T)` takes an `Object`.
+        (CRUD, [("base", "deleteById", (OBJECT,), OFF)], set()),
+        (CRUD, [("base", "delete", (OBJECT,), OFF)], {DELETE}),
+        (CRUD, [("base", "save", (OBJECT,), OFF)], {POST, PUT, PATCH}),
+        (CRUD, [("base", "findById", (OBJECT,), OFF)], {ITEM}),
+        # The repository's own annotation, else the base's.
+        (
+            CRUD,
+            [("base", "save", (OBJECT,), OFF), ("repo", "save", (ORDER,), {"exported": True})],
+            set(),
+        ),
+        (
+            CRUD,
+            [("base", "save", (OBJECT,), OFF), ("repo", "save", (ORDER,), None)],
+            {POST, PUT, PATCH},
+        ),
+        (
+            CRUD,
+            [("base", "deleteById", (OBJECT,), OFF), ("repo", "deleteById", (LONG,), None)],
+            {DELETE},
+        ),
+        # DELETE: `delete(Order)` before `deleteById(Long)`, each before the generic forms.
+        (CRUD, [("repo", "deleteById", (LONG,), OFF)], {DELETE}),
+        (
+            CRUD,
+            [("repo", "deleteById", (LONG,), OFF), ("repo", "delete", (ORDER,), None)],
+            set(),
+        ),
+        (
+            CRUD,
+            [("repo", "delete", (ORDER,), OFF), ("repo", "deleteById", (LONG,), None)],
+            {DELETE},
+        ),
+        # Kotlin's `deleteById(id: Long)` takes a `long`: it and its bridge are not the method
+        # Spring finds. The bridge of `findById(id: Long)` is.
+        (
+            CRUD,
+            [("repo", "deleteById", ("long#",), OFF), ("repo", "deleteById", (OBJECT,), OFF)],
+            set(),
+        ),
+        (
+            CRUD,
+            [("repo", "findById", ("long#",), OFF), ("repo", "findById", (OBJECT,), OFF)],
+            {ITEM},
+        ),
+        # A method no route needs, and an attribute that switches nothing off.
+        (CRUD, [("repo", "deleteAll", (), OFF)], set()),
+        (CRUD, [("repo", "findAll", (), {"path": "everything"})], set()),
+    ],
+)
+def test_a_crud_method_that_is_not_exported_gives_no_route(
+    tmp_path: Path,
+    extends: str,
+    written: list[tuple[str, str, tuple[str, ...], dict[str, object] | None]],
+    gone: set[tuple[str, str]],
+):
+    """OI-613. `@RestResource(exported = false) void deleteById(Long id)` is the documented way
+    to keep a verb from clients, and the DELETE was still published as `resolved`.
+
+    Each case is a compiled repository whose verbs Spring itself was asked for
+    (spring-data-rest-core 4.2.5, spring-data-commons 3.2.5). `DefaultCrudMethods` picks ONE
+    method for each operation: the first that exists of a fixed list, the entity's own types
+    before the generic ones. That method's annotation alone decides."""
+    owners = {"repo": ORDER_REPOSITORY, "base": BASE}
+    facts: list[object] = []
+    if any(where == "base" for where, *_ in written):
+        facts += [*_base(BASE), _annotation(BASE, NO_REPOSITORY_BEAN), *_repository(extends=BASE)]
+    else:
+        facts += _repository(extends=extends)
+    for where, name, parameters, rest in written:
+        facts += _crud(owners[where], name, *parameters, rest=rest)
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = {route for route in _routes(workspace) if "/search/" not in route[1]}
+    workspace.close()
+
+    assert routes == FULL_ROUTES - gone
+
+
+@pytest.mark.parametrize(
+    ("parameters", "passed", "given", "gone"),
+    [
+        # A type parameter before the identifier, as Querydsl bases have: `Base<T, P, ID>`.
+        (("T", "P", "ID"), ("T", "ID"), (ORDER, "com/acme/QOrder#", LONG), {DELETE}),
+        # The identifier first: `Base<ID, T>`.
+        (("ID", "T"), ("T", "ID"), (LONG, ORDER), {DELETE}),
+        # The base fixes the entity: `Base<K> extends CrudRepository<Order, K>`.
+        (("K",), (ORDER, "K"), (LONG,), {DELETE}),
+    ],
+)
+def test_a_base_passes_its_type_parameters_by_name(
+    tmp_path: Path,
+    parameters: tuple[str, ...],
+    passed: tuple[str, str],
+    given: tuple[str, ...],
+    gone: set[tuple[str, str]],
+):
+    """The entity and the identifier are what the base's own type parameters stand for in
+    the repository, not the arguments at their places in it. `deleteById(Long)` off in the
+    repository removes the DELETE, and the collection has the entity's name."""
+    facts = [
+        _interface(BASE, CRUD, passed, parameters=parameters),
+        _annotation(BASE, NO_REPOSITORY_BEAN),
+        _interface(ORDER_REPOSITORY, BASE, given),
+        *_crud(ORDER_REPOSITORY, "deleteById", LONG, rest=OFF),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES - gone
+
+
+def test_an_identifier_fixed_by_a_second_base_is_the_one_spring_looks_up(tmp_path: Path):
+    """`Order extends LongKeyed<Order>`, `LongKeyed<E> extends Base<E, Long>`."""
+    keyed = "com/acme/orders/data/LongKeyed#"
+    facts = [
+        *_base(BASE),
+        _annotation(BASE, NO_REPOSITORY_BEAN),
+        _interface(keyed, BASE, ("E", LONG), parameters=("E",)),
+        _annotation(keyed, NO_REPOSITORY_BEAN),
+        _interface(ORDER_REPOSITORY, keyed, (ORDER,)),
+        *_crud(ORDER_REPOSITORY, "deleteById", LONG, rest=OFF),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES - {DELETE}
+
+
+def test_an_annotation_of_an_interface_beside_the_picked_method_does_not_count(tmp_path: Path):
+    """`extends Base<Order, Long>, Custom`: the base switches `delete(T)` off and `Custom`
+    writes `delete(Order)`. Spring picks `Custom`'s, which overrides nothing of the base."""
+    custom = "com/acme/orders/data/OrderRepositoryCustom#"
+    [repository] = _repository(extends=BASE)
+    facts = [
+        *_base(BASE),
+        _annotation(BASE, NO_REPOSITORY_BEAN),
+        *_crud(BASE, "delete", OBJECT, rest=OFF),
+        _interface(custom),
+        *_crud(custom, "delete", ORDER),
+        repository.model_copy(update={"interfaces": [_MODULE + BASE, _MODULE + custom]}),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES
+
+
+def test_a_base_without_no_repository_bean_switches_a_crud_method_off_too(tmp_path: Path):
+    """Spring looks a CRUD method up on the whole interface, so an unmarked base counts here,
+    though none of its methods is a query method."""
+    facts = [
+        *_base(BASE),
+        *_repository(extends=BASE),
+        *_crud(BASE, "delete", OBJECT, rest=OFF),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES - {DELETE}
+
+
+@pytest.mark.parametrize("strategy", ["default", "all", "annotated", "visibility"])
+def test_a_method_that_is_not_exported_gives_no_route_under_any_strategy(
+    tmp_path: Path, strategy: str
+):
+    """The detection strategy chooses the repositories. A method's own `exported = false` is
+    honoured whichever it chose, for a CRUD method and a query method alike
+    (`RepositoryMethodResourceMapping`, spring-data-rest-core 4.2.5)."""
+    facts = [
+        *_repository(),
+        _annotation(ORDER_REPOSITORY, REPOSITORY_REST_RESOURCE),
+        *_crud(ORDER_REPOSITORY, "deleteById", LONG, rest=OFF),
+        *_crud(ORDER_REPOSITORY, "findByStatus", rest=OFF),
+    ]
+    workspace, _ = _resolve(
+        tmp_path, facts, config=[("spring.data.rest.detection-strategy", "default", strategy)]
+    )
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES - {DELETE}
+
+
+@pytest.mark.parametrize("plain_first", [True, False])
+def test_a_default_method_hides_the_root_base_method_in_either_order_of_two_bases(
+    tmp_path: Path, plain_first: bool
+):
+    """`OrderRepository extends Plain, Custom`, both of them below one root base, and only
+    `Custom` overrides the root's query method with a `default` one. `getMethods()` gives the
+    override alone, in whichever order the two are written."""
+    root = "com/acme/orders/data/RootRepository#"
+    plain, custom = "com/acme/orders/data/Plain#", "com/acme/orders/data/Custom#"
+
+    def extending(descriptor: str, *parents: str, entity: str = "T") -> SymbolFact:
+        arguments = [TypeRef(symbol=entity), TypeRef(symbol=LONG if entity == ORDER else "ID")]
+        return SymbolFact(
+            document_id="doc_1",
+            symbol=_MODULE + descriptor,
+            construct_kind=ConstructKind.INTERFACE,
+            visibility="public",
+            interfaces=[_MODULE + parent for parent in parents],
+            generic_interfaces=[TypeRef(symbol=p, arguments=arguments) for p in parents],
+            type_parameters=[
+                TypeParameter(name=str(one.symbol)) for one in arguments if entity == "T"
+            ],
+        )
+
+    facts = [
+        *_base_with_query(root, "findByTenant"),
+        _method(root, "findByStatus(sig_1)", abstract=True),
+        extending(plain, root),
+        _annotation(plain, NO_REPOSITORY_BEAN),
+        extending(custom, root),
+        _annotation(custom, NO_REPOSITORY_BEAN),
+        _method(custom, "findByStatus(sig_1)", abstract=False),
+        extending(
+            ORDER_REPOSITORY,
+            *((plain, custom) if plain_first else (custom, plain)),
+            entity=ORDER,
+        ),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES | {("GET", "/orders/search/findByTenant")}
 
 
 def test_an_ordinary_interface_hierarchy_derives_nothing(tmp_path: Path):
@@ -1072,8 +1481,8 @@ def test_no_shipped_route_claims_every_contract_serves_it(tmp_path: Path):
 
     The loader REFUSES such a route now, so this reads the shipped file to show
     the refusal reaches it — the hand-built catalog above pins the engine, and a
-    catalog defect can walk straight past an engine test. Deleting `needs:
-    collection_read` from `spring-data-rest.yml` fails here."""
+    catalog defect can walk straight past an engine test. Deleting a `needs:`
+    from `spring-data-rest.yml` fails here."""
     from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
     from sextant.resources import catalogs_dir
 
@@ -1085,6 +1494,36 @@ def test_no_shipped_route_claims_every_contract_serves_it(tmp_path: Path):
         assert unconditional == [], (
             f"{catalog.id} declares a route no contract has to license: {unconditional}"
         )
+
+
+@pytest.mark.parametrize(
+    ("needs", "refused"),
+    [
+        (["collection_read"], "collection_read"),
+        (["removeById(ID)"], "removeById"),
+        ("delete(T)", "names no `needs:` list"),
+        ([], "names no `needs:` list"),
+    ],
+)
+def test_a_needs_entry_no_contract_has_is_refused_at_load(needs: object, refused: str):
+    """A misspelled method names a route no repository serves, or a switched-off method the
+    engine never finds. Both read as an answer, so the catalog does not load."""
+    matches = dict(_catalog().matches)
+    matches["routes"] = [
+        *matches["routes"],
+        {"method": "DELETE", "item": True, "needs": needs},
+    ]
+    with pytest.raises(CatalogError, match=refused):
+        derived_resource._validate_matches(_catalog(matches=matches))
+
+
+def test_a_misspelled_type_variable_is_refused_at_load():
+    """`Id` is no type variable of the contracts and no full class name."""
+    matches = dict(_catalog().matches)
+    matches["repositories"] = {"com.acme.Contract": ["deleteById(Id)"]}
+    matches["routes"] = [{"method": "DELETE", "item": True, "needs": ["deleteById(Id)"]}]
+    with pytest.raises(CatalogError, match="deleteById.Id"):
+        derived_resource._validate_matches(_catalog(matches=matches))
 
 
 def test_a_route_without_needs_is_refused_at_load():
@@ -1099,20 +1538,17 @@ def test_a_route_without_needs_is_refused_at_load():
 # --- `A-M13` (principles sweep §3.3): an interface's methods are inherited ---
 
 
+def _base(base: str) -> list[SymbolFact]:
+    """`interface BaseRepository<T, ID> extends CrudRepository<T, ID>`."""
+    return [_interface(base, CRUD, ("T", "ID"), parameters=("T", "ID"))]
+
+
 def _base_with_query(base: str, query: str) -> list[SymbolFact]:
     """A `@NoRepositoryBean` base that passes its type parameters through AND
     declares a query method of its own — the shape every shared-base repository
     layer in a real codebase has."""
     return [
-        SymbolFact(
-            document_id="doc_1",
-            symbol=_MODULE + base,
-            construct_kind=ConstructKind.INTERFACE,
-            interfaces=[_MODULE + CRUD],
-            generic_interfaces=[
-                TypeRef(symbol=CRUD, arguments=[TypeRef(symbol="T"), TypeRef(symbol="ID")])
-            ],
-        ),
+        *_base(base),
         SymbolFact(
             document_id="doc_1",
             symbol=f"{_MODULE}{base}{query}(sig).",
@@ -1163,7 +1599,7 @@ def test_the_inherited_walk_stops_at_the_frameworks_own_contract(tmp_path: Path)
     filter makes this fail with exactly that fabricated route, which is what
     makes the widened walk safe rather than merely wider.
 
-    It does NOT exercise the `contracts` skip in `_exposed_methods`: every
+    It does NOT exercise the `contracts` skip in `_inherited_methods`: every
     contract the catalog names lives in a jar, so the walk ends there anyway.
     That guard is stated in the engine and inert today."""
     base = "com/acme/orders/data/BaseRepository#"

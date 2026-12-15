@@ -17,6 +17,7 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **`sextant --version`** prints `sextant <version>` (the `SEXTANT_VERSION` the metadata records) and exits 0.
 - **Python Google Cloud Pub/Sub is read** (`google-cloud-pubsub.yml`, `google-cloud-pubsub-subscribe.yml`; google-cloud-pubsub 2.44.0). `publish(topic, data)` gives an
   outbound row, `pull(subscription=...)` an inbound row whose handler is the method that pulls, and
   `subscribe(path, callback)` an inbound row whose handler is the callback (a function, a bound
@@ -158,6 +159,21 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A CRUD method switched off with `@RestResource(exported = false)` gives no Spring Data REST
+  route** (OI-613). `deleteById(Long)` switched off removes the DELETE, `save(Order)` the POST,
+  PUT and PATCH, in the repository or in a shared base, by the framework's own choice of method.
+  A method's `exported = false` now counts under every detection strategy; before, a query method
+  kept its route under `all` and `visibility`. Catalog format: `repositories` and `needs` of
+  `derived_resource` name CRUD methods (`deleteById(ID)`) in place of `collection_read`,
+  `item_read`, `save` and `delete`.
+- **The entity of a Spring Data REST repository is read through a shared base's type parameters
+  by name.** `Base<ID, T> extends CrudRepository<T, ID>` gave the identifier's name as the path.
+- **A `default` method of a Spring Data REST repository gives no `/search/` route** (OI-612).
+  The framework serves none for it. A `default` method that overrides a shared base's query
+  method removes that route too, and an abstract overload of the same name keeps its own.
+- **A query method that overrides one of a shared base with the same descriptor gives one
+  `/search/` route, not two.**
+  Its `@RestResource` (`exported = false`, `path`) decides, or the base method's where it has none.
 - **The value walk finds a producer call by the call match's rule** (every language). A
   `channel_via`, `url_via` or `identified_by` producer is matched on a subclass that inherits the
   method and on the owner the receiver binding gives (a client held in a field, a call on the
