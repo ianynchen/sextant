@@ -21,7 +21,7 @@ for the named receiver, and `lambda` (symbol the synthetic body method,
 receiver — confirming both real registrations named in the task brief.
 CHECKPOINT FACT, also pinned by the probe: a class symbol fact's own
 `interfaces` entries are module-prefixed exactly like the class's own
-`symbol` (`ClassScanner`'s `interfaceSymbolsJson` runs every entry through
+`symbol` (`TypeFacts`'s `interfaceSymbolsJson` runs every entry through
 the same `symbolOf`), not the bare form a hand-built `SymbolFact` unit test
 elsewhere in this repo happens to use — both the outer key and each interface
 entry need the same module-prefix strip."""

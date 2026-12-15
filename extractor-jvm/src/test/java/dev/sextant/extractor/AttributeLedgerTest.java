@@ -106,7 +106,7 @@ class AttributeLedgerTest {
         assertFalse(readerExists("MethodFlow#constructKindOf"),
             "a method resolved against the wrong file");
         assertTrue(readerExists("visitLineNumber"), "a real override did not resolve");
-        assertTrue(readerExists("ClassScanner#constructKindOf"),
+        assertTrue(readerExists("TypeFacts#constructKindOf"),
             "a real method did not resolve");
     }
 

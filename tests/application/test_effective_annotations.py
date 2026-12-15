@@ -334,7 +334,7 @@ def _implements(symbol: str, interfaces: list[str]) -> dict:
 
 def _extends(symbol: str, superclass_symbol: str) -> dict:
     # Capability 9.13's `superclass` field, module-prefixed on BOTH sides
-    # (`ClassScanner.erasedSuperclassJson` writes it through `symbolOf`), and
+    # (`TypeFacts.erasedSuperclassJson` writes it through `symbolOf`), and
     # emitted for every non-`Object` superclass whether or not it is generic
     # — see `inherited_rows`'s docstring, and `A-C4` for the `supertypes`
     # edge this replaced.

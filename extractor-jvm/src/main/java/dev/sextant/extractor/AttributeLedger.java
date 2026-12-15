@@ -106,7 +106,7 @@ public final class AttributeLedger {
         // place that turns it into a fact is what the ledger has to name, because
         // `visit` alone also names the `AnnotationVisitor.visit` overrides and so
         // could not be falsified by deleting the reader.
-        read("Record", "4.7.30", "ClassScanner#constructKindOf"),
+        read("Record", "4.7.30", "TypeFacts#constructKindOf"),
         read("PermittedSubclasses", "4.7.31", "visitPermittedSubclass"));
 
     /** Every access flag, on any of the three tables that carry them. `evidence` names

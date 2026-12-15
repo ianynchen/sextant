@@ -330,7 +330,7 @@ def _reaches(symbol: str, targets: tuple[str, ...], facts: "_Facts") -> bool:
     that stood here said *"a plain `extends` is NOT in the fact stream at all
     (`supertype` is emitted only for a GENERIC superclass)"* — true when it
     was written, and **falsified by capability 9.13**, whose
-    `ClassScanner.erasedSuperclassJson` writes a `superclass` field for every
+    `TypeFacts.erasedSuperclassJson` writes a `superclass` field for every
     non-`Object` superclass. `supertype` really is the generic-arguments
     carrier and really does miss a plain `extends`; the error was reading it
     as the class-inheritance edge when a second field carries exactly that,

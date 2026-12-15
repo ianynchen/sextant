@@ -475,7 +475,7 @@ def _implemented_interfaces(workspace: Workspace) -> dict[str, list[str]]:
     applies to its own rows, D02 §2h, for the same reason).
 
     CHECKPOINT FACT: each declared interface is itself module-prefixed in the
-    real emitted fact (`ClassScanner`'s `interfaceSymbolsJson` runs every
+    real emitted fact (`TypeFacts`'s `interfaceSymbolsJson` runs every
     entry through the same `symbolOf` the class's own type symbol uses) —
     stripped here too, not only on the outer key, or a real registration's
     type would never be found to implement the catalog's declared

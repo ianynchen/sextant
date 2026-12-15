@@ -163,7 +163,7 @@ FACT_QUERIES = {
     # every class symbol that declares one, keyed by the class's own
     # (module-prefixed) symbol, its `superclass` alongside it — unlike
     # `interfaces` above, both sides arrive ALREADY module-prefixed in the
-    # real emitted fact (`ClassScanner`'s `erasedSuperclassJson` writes the
+    # real emitted fact (`TypeFacts.erasedSuperclassJson` writes the
     # full symbol form directly, not the bare descriptor `interfaces`
     # entries carry), so no strip-then-reprefix step is needed at either
     # side of a join against `symbols`/`superclasses` itself. A plain TEXT
