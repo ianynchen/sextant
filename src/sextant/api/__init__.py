@@ -131,7 +131,26 @@ from xml.etree.ElementTree import ParseError
 from pydantic import ValidationError
 
 from sextant.agents import AGENT_REGISTRY, DEFAULT_MAX_TURNS
-from sextant.application.boundary.diff import Diff, DiffRefused, diff_sources
+from sextant.api.errors import (
+    ConfigurationError,
+    DetectionError,
+    DiffRefusedError,
+    EnrichmentError,
+    NotAnalyzedError,
+    SextantError,
+)
+from sextant.api.results import (
+    AnalyzeOptions,
+    AnalyzeResult,
+    DiffOptions,
+    DiffResult,
+    EnrichResult,
+    ExportResult,
+    ModuleOutcome,
+    RenderResult,
+    SystemResult,
+)
+from sextant.application.boundary.diff import DiffRefused, diff_sources
 from sextant.application.boundary.observability import ObservabilityMap, observability_of
 from sextant.application.boundary.source import BoundarySource, NotABoundarySource
 from sextant.application.enrich.tools import ToolDefinition, ToolExecutor
@@ -155,24 +174,12 @@ from sextant.application.resolve.pipeline import ResolveReport, coverage_of
 from sextant.application.stages import enrich as enrich_stage
 from sextant.application.stages.analyze import AnalyzeResult as _StageAnalyzeResult
 from sextant.application.stages.analyze import analyze as _analyze_stage
-from sextant.application.stitch import (
-    gateway_links as _gateway_links,
-)
-from sextant.application.stitch import (
-    match as _match_links,
-)
-from sextant.application.stitch import (
-    participants_of as _participants_of,
-)
-from sextant.application.stitch import (
-    route_model as _route_model,
-)
-from sextant.application.stitch import (
-    uncalled as _uncalled_endpoints,
-)
-from sextant.application.stitch import (
-    with_registered_names as _with_registered_names,
-)
+from sextant.application.stitch import gateway_links as _gateway_links
+from sextant.application.stitch import match as _match_links
+from sextant.application.stitch import participants_of as _participants_of
+from sextant.application.stitch import route_model as _route_model
+from sextant.application.stitch import uncalled as _uncalled_endpoints
+from sextant.application.stitch import with_registered_names as _with_registered_names
 from sextant.application.stitch.links import Link
 from sextant.domain.enrichment import EnrichmentOverlay, enrichment_file, load_overlay
 from sextant.domain.facts import DeclaredShapeFact, EmbeddedDescriptorFact
@@ -211,189 +218,36 @@ from sextant.storage.duckdb.workspace import (
     StaleParticipantError,
 )
 
-# --------------------------------------------------------------------------
-# The SextantError family (module docstring above states the grouping).
-# --------------------------------------------------------------------------
-
-
-class SextantError(RuntimeError):
-    """Base of every refusal the verbs below raise — never
-    `SystemExit`, never a bare `ValueError`/`RuntimeError` from underneath.
-    `str(error)` is always the exact message the CLI prints for the same
-    refusal."""
-
-
-class DetectionError(SextantError):
-    """`analyze` could not detect, or could not walk, the repository at
-    `path` — see the module docstring's family summary."""
-
-
-class NotAnalyzedError(SextantError):
-    """`render`/`enrich`/`export` were pointed at a workspace `analyze`
-    never wrote, at a multi-module root instead of one of its modules, or at
-    one a DIFFERENT Sextant build wrote (OI-24, D01 §7) — all three are the
-    same answer to the caller: there is no analysis here this build can
-    read, run `analyze`."""
-
-
-class ConfigurationError(SextantError):
-    """One of Sextant's own on-disk artifacts — `.sextant.yml`,
-    `.sextant-enrichment.json` — is written in a way this module cannot
-    read, or (renderer-side) a `redact:` rule collides with a claim's own
-    schema; or a call's own arguments name nothing this module has (an
-    unknown `query` question or symbol) or contradict each other (`analyze`
-    given both `allow_resolve` and `options`)."""
-
-
-class EnrichmentError(SextantError):
-    """`enrich` could not complete: a door conflict, a missing rendered
-    document, the tool jail's own setup, an unknown agent or missing model,
-    the agent's own construction or run, or an answer that will not
-    validate."""
-
-
-class DiffRefusedError(SextantError):
-    """`diff` refused to compare the two sides: a stamp absent on one, a
-    schema or vocabulary version that differs, two different modules, or a
-    producer change the caller did not allow. The message is the refusal's own
-    text, which names the stamps."""
-
-
-# --------------------------------------------------------------------------
-# Result objects — frozen, no methods, nothing printed by any of them.
-# --------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class AnalyzeOptions:
-    """How `analyze` runs — the knobs the CLI has (spec 2026-10-22 §5), and a fourth,
-    `memory_limit_mb`, ordered by the user 2026-11-21 (spec
-    `docs/superpowers/specs/2026-11-21-memory-limit-flag-design.md`). `allow_resolve` lets
-    detection ask the build tool online once (`--allow-resolve`); `shadow` records the candidate value conversions (`--shadow`);
-    `workspace_dir` puts a single module's workspace there instead of `<path>/.sextant`
-    (`--workspace`), and is refused for a multi-module root as the CLI refuses it."""
-
-    allow_resolve: bool = False
-    shadow: bool = False
-    workspace_dir: Path | None = None
-    memory_limit_mb: int | None = None
-
-
-@dataclass(frozen=True)
-class ModuleOutcome:
-    """One module's own row in an `AnalyzeResult` — the same information
-    `modules.json` records for a reactor's own walk (`dir`, `module_id`,
-    `kind`, `analyzed`, `skip_reason`, `results`), plus `endpoints`: the count
-    `analyze` found, or `None` for a module that was skip-listed rather than
-    analyzed. A true single-module `analyze` (no `<modules>` reactor at
-    `path`) still returns exactly one of these — the facade never special-
-    cases "one module" the way the CLI's own JSON-only line does.
-
-    `results` is the module's results folder, relative to the reactor root
-    (Android design M6): `core/.sextant`, or `core/.sextant/jvm` where the
-    folder holds more than one module. A reactor walk sets it on every row,
-    because `modules.json` records it. A single-module run writes no
-    `modules.json` and leaves it `None`. Last and defaulted, so a caller that
-    builds one by position keeps working."""
-
-    dir: str
-    module_id: str
-    kind: str
-    analyzed: bool
-    skip_reason: str | None
-    endpoints: int | None
-    results: str | None = None
-
-
-@dataclass(frozen=True)
-class AnalyzeResult:
-    """`analyze`'s own outcome: every module the walk considered, root-
-    relative, in the same order `modules.json` would list them (sorted by
-    `dir`) for a reactor, or the one module `path` itself is otherwise.
-
-    `value_resolutions` is spec 2026-09-22 §7a's shadow row count — how many
-    candidate conversions the walk recorded. `0` on any run without `--shadow`,
-    and `None` for a REACTOR walk, where there is no single number to give: each
-    module records into its OWN workspace, and those counts go to `on_module`
-    instead, one line per module. Deliberately NOT on `ModuleOutcome`: that
-    dataclass is what `modules.json` records, and a published inventory is
-    exactly what shadow mode must not move."""
-
-    modules: tuple[ModuleOutcome, ...]
-    value_resolutions: int | None = None
-
-
-@dataclass(frozen=True)
-class RenderResult:
-    """`render`'s own outcome: the two documents it wrote, both already
-    masked by the module's own redaction rules."""
-
-    markdown: Path
-    html: Path
-
-
-@dataclass(frozen=True)
-class SystemResult:
-    """`system_analyze`'s own outcome: the document it wrote and what it found.
-
-    The counts are the ones a reader checks the run by — `links` against the participants
-    they expected to see connected, and `unmatched` against the calls they know leave the
-    system. `document` is the primary artifact: the table is intermediary and a blank
-    document is a failed run however green the table is (user ruling, 2026-10-17)."""
-
-    document: Path
-    workspace: Path
-    participants: int
-    links: int
-    unmatched: int
-    uncalled: int
-    # Gateway routes whose prefix could not be composed with the service's paths. Counted
-    # beside the links because a run with many is one whose gateway the document describes
-    # less completely than its link count suggests.
-    route_refusals: int
-
-
-@dataclass(frozen=True)
-class EnrichResult:
-    """`enrich`'s own outcome. `overlay` is the primary artifact the call
-    wrote: `.sextant-enrichment.json`'s path for a live run or an `--ingest`
-    run, or the composed brief's own path (`enrich-brief.json`) for
-    `dry_run=True`, which writes no overlay at all — `accepted`/`refused`/
-    `partial_reason` are all zero/`None` in that case, since no answer was
-    ever validated. `accepted`/`refused` count claims, not runs;
-    `partial_reason` is `None` for a clean answer."""
-
-    overlay: Path | None
-    accepted: int
-    refused: int
-    partial_reason: str | None
-
-
-@dataclass(frozen=True)
-class ExportResult:
-    """`export`'s own outcome: the bundle directory it wrote (Parquet, fact
-    files, the manifest, and either rendered document that already existed)."""
-
-    bundle: Path
-
-
-@dataclass(frozen=True)
-class DiffOptions:
-    """What `diff` may do beyond comparing like with like. `allow_producer_change`
-    lets a diff proceed across a different Sextant version, catalog hash or
-    redaction rule set — refused by default because such a diff can report rows
-    that changed with no code change — and then labels it `producer_changed`."""
-
-    allow_producer_change: bool = False
-
-
-@dataclass(frozen=True)
-class DiffResult:
-    """`diff`'s own outcome: the diff itself, and the file it was written to
-    (`None` when no `out` was given)."""
-
-    diff: Diff
-    written: Path | None
+# The public names (structure refactor, Global Constraints).
+__all__ = [
+    "DEFAULT_ENVIRONMENT",
+    "QUESTIONS",
+    "AnalyzeOptions",
+    "AnalyzeResult",
+    "ConfigurationError",
+    "DetectionError",
+    "DiffOptions",
+    "DiffRefusedError",
+    "DiffResult",
+    "EnrichResult",
+    "EnrichmentError",
+    "ExportResult",
+    "FirstAccepting",
+    "ModuleOutcome",
+    "NotAnalyzedError",
+    "RenderResult",
+    "SextantError",
+    "SystemResult",
+    "analyze",
+    "diff",
+    "enrich",
+    "enrich_async",
+    "export",
+    "observability",
+    "query",
+    "render",
+    "system_analyze",
+]
 
 
 @dataclass(frozen=True)

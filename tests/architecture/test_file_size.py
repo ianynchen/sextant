@@ -14,7 +14,7 @@ from ratchet import REPO, code_lines, ratchet
 _NOT_YET = "not yet split (structure refactor)"
 
 HARD: dict[str, int] = {
-    "src/sextant/api/__init__.py": 1292,
+    "src/sextant/api/__init__.py": 1274,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
     "src/sextant/ingress/detect/maven.py": 836,
     "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
