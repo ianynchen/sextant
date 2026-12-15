@@ -642,3 +642,46 @@ better as one method with named values. They move as they are.
     needs `MethodFacts.java`; the draft named three files.
 12. **Order, checks and parts** are new: `java_step.sh`, `extractor_diff.py`, `java_moves.py` and
     `static_moves.py`, each tried with planted changes that it reports.
+
+## As built (2026-12-15)
+
+- **Files: 29** (25 new ones; the four files keep their names), 3400 code lines in all (the four
+  had 3180; the difference is mostly import blocks, class headers and constructors). Largest:
+  `FlowGraph.java` 312; no file is over 500 and none of the group is in `test_file_size.py`, whose
+  two lists are empty. Code lines at the head (`scripts/code_lines.py`):
+  - Maven (851): `maven_repository` 8, `maven_pom` 62, `maven_model` 203, `maven_libraries` 63,
+    `maven_reactor` 96, `maven_classpath` 109, `maven_run` 132, `maven` 178;
+  - Gradle (508): `gradle_model` 285, `gradle_parts` 79, `gradle` 144;
+  - from `MethodFlow.java` (1108): `CallTargets` 29, `ValueSources` 27, `IndyArguments` 15,
+    `FlowGraph` 312, `ArgumentJson` 241, `CallSiteFacts` 190, `MethodReturnFacts` 50,
+    `FieldWriteFacts` 196, `MethodFlow` 48;
+  - from `ClassScanner.java` (933): `SymbolNames` 28, `AnnotationFacts` 173, `MethodSignatures`
+    113, `ClassFacts` 24, `SymbolFacts` 125, `FieldFacts` 83, `MethodFacts` 203, `TypeFacts` 64,
+    `ClassScanner` 120. Three of them are 1 over the map: a header that the map has on one line
+    is on two.
+- **Functions over 100 code lines: 1**, `MethodFacts.visitMethod` 160, listed at that size and
+  whole.
+- **Order as run:** J1-J9 (11B), J10-J16 (11C), M1-M7, G1, G2 (11D), M-R, G-R and one commit of
+  docs and comments (11E), as the map orders them. Two commits more than the steps, both of
+  comments and layout after a review: before J10 (11C) and before M1 (11D). `main` was merged
+  before M-R; it brought no Java change and no change in `ingress/detect/`.
+- **Renames: 22 crossing names are public** (ruling 4C-names): Maven 19, Gradle 3. Three are not
+  the bare name: `required_text`, `parent_pom_of`, `library_roots_of`. An AST scan after G-R finds
+  0 private names of a g8 Python module that another `src` module imports or reaches.
+- **Map corrections:**
+  - "Docs that name the four files" says that M02-detector.md 430-432 stay true. They did not:
+    since 2026-10-21 `maven_run` asks Maven for the classpath, offline first, and the POM reading is
+    the labelled fallback. M02, the header of `maven_model.py`, the docstrings of `MavenDetector` and
+    `gradle.py`, a comment in `maven.py` and one in `gradle_model.py`, and `field_check.py` said the
+    old thing and are corrected.
+  - The same section keeps `ClassScanner` in five places as the name of the scanner. Three say which
+    class makes the symbol, the key or the rule, so they name that class now: FieldWriteScanTest 28
+    (`MethodFacts`), `test_accessor_shapes.py` 92 (`MethodSignatures`) and `fact_queries.py` 708
+    (`SymbolFacts`). `test_accessor_shapes.py` 88 and `test_generic_shapes.py` 69 stay. A comment in
+    `FieldWriteFacts`, in no list, names `MethodFacts` for the same reason.
+  - In no step list and corrected in 11E: the comments that named a definition of another module
+    with its bare name (`maven_model`, `maven_libraries`, `maven_classpath`, `maven_run`,
+    `gradle_model`, `gradle_parts`), "seventeen rounds" in `maven_model.py` (the cap is 8), the
+    reasons in `test_source_rules.py`, the register row of GUIDELINES.md 298
+    (`maven_model.py::_MAX_INHERITANCE_DEPTH`), COVERAGE.md 3119 (`library_roots_of`), and
+    `_NOT_YET` in `test_file_size.py`, which had no reader after G1.
