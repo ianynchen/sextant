@@ -37,7 +37,8 @@ from sextant.cli.app import cli
 from sextant.domain.enrichment import ENRICHMENT_FILE
 from sextant.domain.redaction import REDACTED
 from sextant.domain.version import FACT_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, SEXTANT_VERSION
-from sextant.storage.duckdb.workspace import DuckDbWorkspace, open_read_only
+from sextant.storage.duckdb.read_only import open_read_only
+from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 REPO = Path(__file__).parents[2]
 FIXTURE = REPO / "fixtures" / "orders-service"

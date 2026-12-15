@@ -32,12 +32,11 @@ from sextant.resources import catalogs_dir
 from sextant.storage.duckdb import derived_queries, export_queries, fact_queries, named_sql
 from sextant.storage.duckdb import workspace as workspace_module
 from sextant.storage.duckdb.export_queries import _EXPORTED_TABLES
+from sextant.storage.duckdb.read_only import READ_ONLY_TABLES, open_read_only
 from sextant.storage.duckdb.workspace import (
     _FACT_VIEWS,
-    READ_ONLY_TABLES,
     DuckDbWorkspace,
     StaleParticipantError,
-    open_read_only,
 )
 
 

@@ -206,11 +206,11 @@ from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.ingress.interpret.descriptors import interpret_descriptors
 from sextant.ingress.read.registry import READERS
 from sextant.resources import catalogs_dir, code_identity, extractor_jar, instructions_path
+from sextant.storage.duckdb.read_only import open_read_only
 from sextant.storage.duckdb.workspace import (
     DuckDbOutOfMemory,
     DuckDbWorkspace,
     StaleParticipantError,
-    open_read_only,
 )
 
 # --------------------------------------------------------------------------

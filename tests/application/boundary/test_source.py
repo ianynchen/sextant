@@ -42,7 +42,8 @@ from sextant.domain.facts import (
 )
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.storage.duckdb import named_sql
-from sextant.storage.duckdb.workspace import DuckDbWorkspace, open_read_only
+from sextant.storage.duckdb.read_only import open_read_only
+from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 CATALOGS = Path(__file__).parents[3] / "src" / "sextant" / "catalogs"
 FIXTURE = Path(__file__).parents[3] / "fixtures" / "orders-service"
