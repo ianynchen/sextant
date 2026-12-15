@@ -252,7 +252,7 @@ def _module_sources() -> dict[str, str]:
 
 def test_every_origin_writing_endpoint_metadata_holds_a_redactor():
     """`schema.sql`'s `value` column, `insert_endpoint_metadata.sql`'s header and
-    `workspace.py`'s export map all state one invariant: a metadata value is masked AT THE
+    `export_queries.py`'s export map all state one invariant: a metadata value is masked AT THE
     ORIGIN, because nothing downstream masks one and the table is exported whole. Three
     passes write that table, and nothing tied the invariant to any of them — two of the
     three were writing values in the clear into a bundle, for waves, with every document
@@ -381,12 +381,12 @@ def test_jvm_names_stay_in_the_jvm_extractor():
     MAVEN's goal, and the file it writes is the same language-neutral idea —
     the places symbols were read from — under the build tool's own word.
 
-    `api.py` was the composition-root exception (2N Task 5, §5b): the
+    `api/analysis.py` is the composition-root exception (2N Task 5, §5b): the
     reactor-walk/scan composition that used to live inline in `cli/app.py`'s
     own command bodies — the one place allowed to name
     `AsmScanner`/`JvmGeneratedNaming` directly — moved into `sextant.api`,
-    which is now the ONLY place that does; `cli` itself dropped out of this
-    exception (2N Task 6) once `cli/resources.py` — the last file under it
+    whose `analysis.py` is now the ONLY place that does; `cli` itself dropped
+    out of this exception (2N Task 6) once `cli/resources.py` — the last file under it
     that named JVM things — was retired in favor of `sextant.resources`
     (below). The exact filename, not a bare `"api"` prefix (fix round 1,
     MINOR-8): a prefix would silently exempt any future `api_*` module too,
@@ -396,7 +396,7 @@ def test_jvm_names_stay_in_the_jvm_extractor():
     `extractor-jvm` path segment/prose that made the file need an exception
     before, and after.
     """
-    allowed = {"ingress/extract/jvm", "api.py", "resources.py"}
+    allowed = {"ingress/extract/jvm", "api/analysis.py", "resources.py"}
     files = [
         path
         for path in python_files() + sql_files()

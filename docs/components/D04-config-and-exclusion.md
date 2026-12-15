@@ -27,7 +27,7 @@ the catalog.
 > `~/.sextant/config.yml` nor the repository-root `sextant.yml` has a reader anywhere in
 > `src/`: `grep -rn "sextant\.yml" src/ | grep -v "\.sextant\.yml"` returns nothing, the
 > catalog set is hard-wired to the package's own directory
-> (`api.py` → `resources.py` → `ingress/catalogs/yaml_source.py`), `scanners.pin` has no
+> (`api/analysis.py` → `resources.py` → `ingress/catalogs/yaml_source.py`), `scanners.pin` has no
 > parameter to reach (`ports/scanner.py::select_scanner` takes no pin), and `tools.helm` has
 > no reader. Everything below about those two files, including the precedence chain and the
 > merge rule, describes a mechanism that was designed and never built.
@@ -205,14 +205,14 @@ indistinguishable from an unconfigured module for as long as nobody checked.
 >
 >   **Correction (2026-09-05, principles sweep `A-M16`).** That sentence describes what
 >   ships only since this correction. `analyze` loaded the file at the MODULE root, and
->   `api.py` analyzes each submodule of a reactor with its own root — so a reactor-root
+>   `api/analysis.py` analyzes each submodule of a reactor with its own root — so a reactor-root
 >   `.sextantignore` was read for no submodule at all, and a pattern written relative to the
 >   reactor root would not have matched even if it had been. It is now loaded at the root
 >   the run was invoked against, which is the reactor's for a submodule and the module's own
 >   for a single-module repository, where the two coincide and nothing changes. **The
 >   built-in layer was never affected**: it applies at every depth, so this was a coverage
 >   gap in the repository-authored layer and never a credential leak. **Still true of the
->   enrichment jail's own load** (`api.py::_tool_executor_for`): `sextant module enrich` is
+>   enrichment jail's own load** (`api/enrichment.py::_tool_executor_for`): `sextant module enrich` is
 >   invoked against one module and has no reactor model to ask, so a reactor-root file does
 >   not reach it — stated here rather than fixed, because inferring a repository root from a
 >   directory is a rule nobody has decided.

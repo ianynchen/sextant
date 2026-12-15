@@ -333,7 +333,8 @@ is easy to promote into a component that was never built.
 
 2O Task 7b's brief said, of servlet handlers being `protected`: *"Is `protected`
 visibility recorded? (It is — `workspace.py:163-168` projects it — confirm
-rather than assume.)"* The projection is real, the citation is correct, and the
+rather than assume.)"* The projection is real, the citation is correct (now
+`fact_queries.py:286-291`), and the
 answer is still no: D00 §5a's `visibility` is TWO-VALUED, so a `protected`
 member is recorded as `other` and the column cannot say which. A design built on
 "widen the selector from `public` to `protected`" would have had nothing to

@@ -29,6 +29,8 @@ from click.testing import CliRunner
 from fixture_build import compile_fixture
 from sextant import api
 from sextant.agents import AGENT_REGISTRY
+from sextant.api import analysis, module_identity, module_settings, rendering
+from sextant.application.boundary.observability import ObservabilityMap
 from sextant.application.boundary.source import BoundarySource
 from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.enrich.tools import ToolExecutor
@@ -37,7 +39,8 @@ from sextant.cli.app import cli
 from sextant.domain.enrichment import ENRICHMENT_FILE
 from sextant.domain.redaction import REDACTED
 from sextant.domain.version import FACT_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, SEXTANT_VERSION
-from sextant.storage.duckdb.workspace import DuckDbWorkspace, open_read_only
+from sextant.storage.duckdb.read_only import open_read_only
+from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 REPO = Path(__file__).parents[2]
 FIXTURE = REPO / "fixtures" / "orders-service"
@@ -211,10 +214,10 @@ def test_git_queries_fall_back_to_unknown_when_git_is_missing(
     def missing(*args: object, **kwargs: object) -> object:
         raise FileNotFoundError("git")
 
-    monkeypatch.setattr(api.subprocess, "run", missing)
-    assert api._commit_of(tmp_path) == "unknown"
-    assert api._remote_of(tmp_path) == "unknown"
-    assert api._module_commit_of(tmp_path) == "unknown"
+    monkeypatch.setattr(module_identity.subprocess, "run", missing)
+    assert module_identity.commit_of(tmp_path) == "unknown"
+    assert module_identity.remote_of(tmp_path) == "unknown"
+    assert module_identity.module_commit_of(tmp_path) == "unknown"
 
 
 def test_a_reanalyze_that_dies_midway_is_refused_as_unanalyzed(
@@ -229,7 +232,7 @@ def test_a_reanalyze_that_dies_midway_is_refused_as_unanalyzed(
     def dies(*args: object, **kwargs: object) -> object:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(api, "_analyzed", dies)
+    monkeypatch.setattr(analysis, "_analyzed", dies)
     with pytest.raises(KeyboardInterrupt):
         api.analyze(module_root)
 
@@ -342,7 +345,7 @@ def test_a_workspace_missing_a_stamp_entirely_is_refused(tmp_path: Path):
 def test_export_refuses_a_stale_workspace_the_same_way_render_does(tmp_path: Path):
     """One gate, three verbs. `export` publishes a bundle other systems read
     (D06), so a stale workspace reaching it does not stop at one wrong
-    document — it ships. The refusal lives in `_refuse_if_unanalyzed`, which
+    document — it ships. The refusal lives in `refuse_if_unanalyzed`, which
     all three call, precisely so this cannot be true of one verb and not
     another."""
     _stamped_workspace(tmp_path, schema_version="0.9.0")
@@ -694,8 +697,8 @@ def test_a_redact_rule_only_side_b_declares_refuses_on_the_redaction_set_hash(
 
     message = str(refused.value)
     assert "redaction_set_hash" in message
-    assert api._redactor_for(a).rule_set_hash in message
-    assert api._redactor_for(b).rule_set_hash in message
+    assert module_settings.redactor_for(a).rule_set_hash in message
+    assert module_settings.redactor_for(b).rule_set_hash in message
 
 
 def test_allowed_a_rule_either_side_declares_masks_both_and_the_diff_is_labelled(
@@ -751,7 +754,7 @@ def test_observability_of_a_workspace_is_the_map_analyze_wrote(rendered_root: Pa
 
     result = api.observability(rendered_root)
 
-    assert isinstance(result, api.ObservabilityMap)
+    assert isinstance(result, ObservabilityMap)
     assert result.to_json() == stored["observability"]
     assert api.observability(rendered_root / ".sextant").to_json() == stored["observability"]
     assert set(result.kinds) == set(KINDS)
@@ -804,12 +807,12 @@ def test_render_reads_each_skips_cause_back_from_the_metadata(rendered_root: Pat
     metadata = json.loads(path.read_text("utf-8"))
     workspace = DuckDbWorkspace(rendered_root / ".sextant" / "workspace.duckdb")
     try:
-        _, report = api._reconstructed_report(rendered_root, workspace, metadata)
+        _, report = rendering._reconstructed_report(rendered_root, workspace, metadata)
         recorded = {s["catalog_id"]: s["cause"] for s in metadata["skipped_catalogs"]}
         assert {s.catalog_id: s.cause for s in report.skipped_catalogs} == recorded
         for skipped in metadata["skipped_catalogs"]:
             del skipped["cause"]
-        _, old = api._reconstructed_report(rendered_root, workspace, metadata)
+        _, old = rendering._reconstructed_report(rendered_root, workspace, metadata)
     finally:
         workspace.close()
     assert old.skipped_catalogs and all(s.cause is None for s in old.skipped_catalogs)

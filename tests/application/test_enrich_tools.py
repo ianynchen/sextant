@@ -119,7 +119,7 @@ def _executor(
 
 def _fixture_executor() -> ToolExecutor:
     """The jail wired the way Task 6's loop is expected to wire it: the
-    redactor built through the SAME path `cli/app.py`'s `_redactor_for`
+    redactor built through the SAME path `api/module_settings.py`'s `redactor_for`
     uses (built-ins widened by the fixture's own `.sextant.yml`), and
     `ignore` loaded for the fixture's own module root."""
     redactor = Redactor.from_rules(read_redaction_rules(FIXTURE))

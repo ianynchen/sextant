@@ -342,8 +342,8 @@ single large files where compression and portability matter.
 query read it without re-analysing.
 
 **Redaction happens at the EXITS**, and the workspace stays verbatim. Masking runs where
-data crosses the trust boundary — the rendered document (`api.py::render`), the exported
-bundle (`api.py::export`), and the enrichment tools' read path — never during extraction.
+data crosses the trust boundary — the rendered document (`api/rendering.py::render`), the exported
+bundle (`api/bundles.py::export`), and the enrichment tools' read path — never during extraction.
 The reason is `resolved_config`: analysis needs the real values locally, because peer
 resolution substitutes real addresses into endpoint expressions, and a workspace of masked
 values is a workspace that cannot answer. **So `<module>/.sextant/facts/**` holds

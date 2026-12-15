@@ -193,9 +193,7 @@ _ROOTS = "sextant/application/resolve/roots.py"
 _PIPELINE = "sextant/application/resolve/pipeline.py"
 _CALL_EDGES = "sextant/application/resolve/call_edges.py"
 _TRACE = "sextant/application/query/trace.py"
-_API = "sextant/api.py"
 _INDEX = "sextant/egress/export/index.py"
-_DOCUMENT = "sextant/egress/render/document.py"
 _VALUE_INDEX = "sextant/application/resolve/value_index.py"
 _VOCABULARY = "sextant/application/boundary/vocabulary.py"
 _DIFF = "sextant/application/boundary/diff.py"
@@ -1320,7 +1318,7 @@ GUARDS: dict[str, Guard] = {
         "the whole reactor (OI-273 fix round 1)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/analysis.py",
                 find="    if not module.source_roots and not any(d.is_dir() for d in "
                 "module.output_dirs):\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
@@ -1435,7 +1433,7 @@ GUARDS: dict[str, Guard] = {
                 replace="            skip_reason=None,  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/analysis.py",
                 find="    if module.skip_reason is not None:\n        return module.skip_reason\n",
                 replace="",
             ),
@@ -1448,8 +1446,8 @@ GUARDS: dict[str, Guard] = {
         "(Android design M7, Android outbound Task 5b)",
         edits=(
             Edit(
-                path="sextant/api.py",
-                find="        overlay_path = enrichment_file(path, _results_name_of(path, workspace_dir))\n",
+                path="sextant/api/enrichment.py",
+                find="        overlay_path = enrichment_file(path, results_name_of(path, workspace_dir))\n",
                 replace="        overlay_path = enrichment_file(path, None)\n",
             ),
         ),
@@ -1505,7 +1503,7 @@ GUARDS: dict[str, Guard] = {
         "`metadata.json` (OI-273 fix round 3)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/analysis.py",
                 find="        select_scanner(_scanners(), module.languages)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1519,7 +1517,7 @@ GUARDS: dict[str, Guard] = {
         "(Android design M6, Android outbound Task 3)",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/layout.py",
                 find='    if results_name is not None:\n        return path / ".sextant" / results_name\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        pass\n",
             ),
@@ -1533,8 +1531,8 @@ GUARDS: dict[str, Guard] = {
         "design M6, Task 3 review)",
         edits=(
             Edit(
-                path="sextant/api.py",
-                find="        _remove_other_layout(module.root, module.results_name)\n",
+                path="sextant/api/analysis.py",
+                find="        remove_other_layout(module.root, module.results_name)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -1547,8 +1545,8 @@ GUARDS: dict[str, Guard] = {
         "final review I2)",
         edits=(
             Edit(
-                path="sextant/api.py",
-                find="            _remove_module_results(workspace_dir)\n",
+                path="sextant/api/analysis.py",
+                find="            remove_module_results(workspace_dir)\n",
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -1576,7 +1574,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/document.py",
-                find="    coverage_items += _type_header_items(report.coverage, module)\n",
+                find="    coverage_items += type_header_items(report.coverage, module)\n",
                 replace="",
             ),
         ),
@@ -1589,7 +1587,7 @@ GUARDS: dict[str, Guard] = {
         "(Android outbound Task 7)",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/coverage_items.py",
                 find='        if module.dependency_source == "declared"\n',
                 replace='        if module.dependency_source != "maven"  # guard disabled by scripts/guard_check.py\n',
             ),
@@ -1614,7 +1612,7 @@ GUARDS: dict[str, Guard] = {
         "real one looks identical to the real one — 9 headers either way",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/fact_queries.py",
                 find="               (SELECT coalesce(max(type_headers_unlocated), 0) FROM documents\n"
                 "                WHERE header_only)                                    AS type_headers_unlocated\n",
                 replace="               0 AS type_headers_unlocated\n",
@@ -3236,7 +3234,7 @@ GUARDS: dict[str, Guard] = {
         "existed failure one tier up",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/system.py",
                 find='            inbound.setdefault((participant, method, path), set()).add(str(row["bean"]))\n',
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3253,7 +3251,7 @@ GUARDS: dict[str, Guard] = {
         "made everywhere, the published-as-if-it-always-existed failure on the calling side",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/system.py",
                 find='            outbound.setdefault((participant, method, path, caller), set()).add(str(row["bean"]))\n',
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3548,14 +3546,13 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/document.py",
-                find="            conditions = _condition_entries(\n"
-                '                endpoint.get("caller"), beans, endpoint.get("served_by")\n'
-                "            )\n",
+                find="            conditions = condition_entries("
+                'endpoint.get("caller"), beans, endpoint.get("served_by"))\n',
                 replace="            conditions = []  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/egress/render/document.py",
-                find='        entries = _condition_entries(row["handler"], beans)\n',
+                path="sextant/egress/render/schedule_sections.py",
+                find='        entries = condition_entries(row["handler"], beans)\n',
                 replace="        entries = []  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -3568,8 +3565,8 @@ GUARDS: dict[str, Guard] = {
         "that only one of them exists where the module runs",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
-                find="    entries.extend(_candidate_entries(trace, candidates))\n",
+                path="sextant/egress/render/trace_tables.py",
+                find="    entries.extend(candidate_entries(trace, candidates))\n",
                 replace="    entries.extend([])  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -3581,7 +3578,7 @@ GUARDS: dict[str, Guard] = {
         "the bean would read as holding in half the environments it exists in, or in none",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/condition_words.py",
                 find="    verdict = _presence_verdict(index.presence.get(bean, []))\n",
                 replace="    verdict = _presence_verdict([row for rows in routes.values() for row in rows])  # guard disabled\n",
             ),
@@ -3636,7 +3633,7 @@ GUARDS: dict[str, Guard] = {
         "reader's join on `path` missed every row (OI-169)",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/workspace.py",
+                path="sextant/storage/duckdb/export_queries.py",
                 find="        SELECT m.* REPLACE (coalesce(a.masked, m.path) AS path)\n",
                 replace="        SELECT m.*  -- guard disabled\n",
             ),
@@ -3661,7 +3658,7 @@ GUARDS: dict[str, Guard] = {
         "a pre-2026-10-23 one holding credential peers — reached the system document",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/system.py",
                 find="            if stale:\n                raise NotAnalyzedError(\n"
                 '                    f"participant `{participant.name}`',
                 replace="            if False:  # guard disabled\n                raise NotAnalyzedError(\n"
@@ -3701,7 +3698,7 @@ GUARDS: dict[str, Guard] = {
         "`methods` reads `(unresolved) /path`, a verb reported unread that serves every verb",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/wire_cells.py",
                 find='        any_method=endpoint.get("method_kind") == ANY_METHOD,\n',
                 replace="        any_method=False,  # guard disabled\n",
             ),
@@ -3714,7 +3711,7 @@ GUARDS: dict[str, Guard] = {
         "could call",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/wire_cells.py",
                 find='        pattern=endpoint.get("path_kind") == PATH_KIND_PATTERN,\n',
                 replace="        pattern=False,  # guard disabled\n",
             ),
@@ -3727,7 +3724,7 @@ GUARDS: dict[str, Guard] = {
         "reported unread on a route serving every verb",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/wire_cells.py",
                 find='    any_method = row.get("method_kind") == ANY_METHOD or (\n',
                 replace="    any_method = False or (  # guard disabled\n",
             ),
@@ -3752,7 +3749,7 @@ GUARDS: dict[str, Guard] = {
         "every verb",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/export_queries.py",
                 find="               coalesce(a.masked, r.path) AS path, r.method_kind, r.path_kind\n"
                 "        FROM roots_by_address r\n",
                 replace="               coalesce(a.masked, r.path) AS path, r.method_kind, NULL AS path_kind\n"
@@ -3778,7 +3775,7 @@ GUARDS: dict[str, Guard] = {
         why="without it every verbless Vert.x route's trace reads `(unresolved) /path`",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find="                any_method=identity.method_kind == ANY_METHOD,\n",
                 replace="                any_method=False,  # guard disabled\n",
             ),
@@ -3790,7 +3787,7 @@ GUARDS: dict[str, Guard] = {
         why="without it a regular expression reads as a URL in the trace section",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find="                pattern=identity.path_kind == PATH_KIND_PATTERN,\n",
                 replace="                pattern=False,  # guard disabled\n",
             ),
@@ -3880,9 +3877,9 @@ GUARDS: dict[str, Guard] = {
         "participant's `redact:` rule hides must be hidden wherever it appears",
         edits=(
             Edit(
-                path="sextant/api.py",
+                path="sextant/api/system.py",
                 find="            redactor = redactor.union("
-                "_redactor_for(module_roots[participant.location]))\n",
+                "redactor_for(module_roots[participant.location]))\n",
                 replace="            redactor = redactor  # guard disabled\n",
             ),
         ),
@@ -3897,7 +3894,7 @@ GUARDS: dict[str, Guard] = {
         "nothing from it — the COVERAGE row `@ControllerAdvice` carried as ◐ for a month",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/fact_queries.py",
                 find="        WHERE kind = 'type_header' AND (payload ->> 'superclass') IS NOT NULL",
                 replace="        WHERE false  -- guard disabled by scripts/guard_check.py",
             ),
@@ -3926,7 +3923,7 @@ GUARDS: dict[str, Guard] = {
         "field pin asserting that count would move for a file nobody read",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/fact_queries.py",
                 find="        SELECT count(*) FILTER (WHERE NOT header_only)                AS documents,",
                 replace="        SELECT count(*)                                              AS documents,",
             ),
@@ -6667,9 +6664,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/document.py",
-                find="_scheduled_work_sections(report.scheduled_work, report.resolved_schedules, "
+                find="scheduled_work_sections(report.scheduled_work, report.resolved_schedules, "
                 "beans, redactor)",
-                replace="_scheduled_work_sections(report.scheduled_work, [], beans, redactor)",
+                replace="scheduled_work_sections(report.scheduled_work, [], beans, redactor)",
             ),
         ),
     ),
@@ -6681,7 +6678,7 @@ GUARDS: dict[str, Guard] = {
         "other exit masks it — the one-exit-forgot defect `field_writes.value` shipped",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/export_queries.py",
                 find="               s.environment, s.keys, coalesce(v.masked, s.value) AS value,\n",
                 replace="               s.environment, s.keys, s.value AS value,  -- guard disabled\n",
             ),
@@ -6695,7 +6692,7 @@ GUARDS: dict[str, Guard] = {
         "that hides it",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/bundle_export.py",
                 find='            "UNION SELECT DISTINCT expression FROM scheduled_work WHERE expression IS NOT NULL "\n'
                 '            "UNION SELECT DISTINCT expression FROM resolved_schedules "\n'
                 '            "WHERE expression IS NOT NULL "\n',
@@ -6710,14 +6707,14 @@ GUARDS: dict[str, Guard] = {
         "hands a reader the literal the bundle withheld",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='                row["expression"],\n                lambda value: redactor.redact_text(str(value)),\n',
                 replace='                row["expression"],\n                str,  # guard disabled\n',
             ),
             Edit(
-                path="sextant/egress/render/document.py",
-                find='        header += _code(redactor.redact_text(str(row["expression"])))\n',
-                replace='        header += _code(str(row["expression"]))  # guard disabled\n',
+                path="sextant/egress/render/schedule_sections.py",
+                find='        header += code_run(redactor.redact_text(str(row["expression"])))\n',
+                replace='        header += code_run(str(row["expression"]))  # guard disabled\n',
             ),
         ),
     ),
@@ -6729,12 +6726,12 @@ GUARDS: dict[str, Guard] = {
         "withheld",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/workspace.py",
+                path="sextant/storage/duckdb/export_queries.py",
                 find="        SELECT w.handler, w.trigger, coalesce(n.masked, w.name) AS name,\n",
                 replace="        SELECT w.handler, w.trigger, w.name AS name,  -- guard disabled\n",
             ),
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='                row["name"],\n                lambda value: redactor.redact_text(str(value)),\n',
                 replace='                row["name"],\n                str,  # guard disabled\n',
             ),
@@ -6752,13 +6749,13 @@ GUARDS: dict[str, Guard] = {
         "the code states but no path ties to the row (ruled 2026-10-29)",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find="    return isinstance(untied, (list, tuple)) and part in untied\n",
                 replace="    return False  # guard disabled\n",
             ),
             Edit(
-                path="sextant/egress/render/document.py",
-                find='    if value == "":\n        return _text(_DOES_NOT_APPLY)\n',
+                path="sextant/egress/render/schedule_sections.py",
+                find='    if value == "":\n        return text_run(_DOES_NOT_APPLY)\n',
                 replace="    # guard disabled\n",
             ),
         ),
@@ -7955,7 +7952,7 @@ GUARDS: dict[str, Guard] = {
         "argument runs; with them on an `enclosing` receive, words the reader ignores",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find="        _check_lambda_arg(entry, where)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7967,12 +7964,12 @@ GUARDS: dict[str, Guard] = {
         "hop is a silent stop",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find='    if declared["key"] == _OBJECT_KEY and by_class:\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find='        if declared["key"] != _OBJECT_KEY and block in blocks:\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8433,7 +8430,7 @@ GUARDS: dict[str, Guard] = {
         "unqualified fire of its class",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/model_attachment.py",
                 find='        and not model.get("qualifier_meta_annotations")\n',
                 replace="        and False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8446,7 +8443,7 @@ GUARDS: dict[str, Guard] = {
         "observer would be silently keyed",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/bean_model_check.py",
                 find="            not isinstance(markers, list)\n",
                 replace="            False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8459,7 +8456,7 @@ GUARDS: dict[str, Guard] = {
         "would match container-filled parameters to recipes by a rule nobody wrote",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/bean_model_check.py",
                 find="    if injection not in _INJECTIONS:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8471,7 +8468,7 @@ GUARDS: dict[str, Guard] = {
         "instead, far from the file that is wrong",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/bean_model_check.py",
                 find='    if injection == "candidates":\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8483,7 +8480,7 @@ GUARDS: dict[str, Guard] = {
         "only when the hops are written, a catalog typo surfaces as a resolve failure",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find='    if ("dispatch_sends" in blocks or delivering) and not raw.get("protocol"):\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8951,7 +8948,7 @@ GUARDS: dict[str, Guard] = {
         "framework's handlers, or by none",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find="        if keyed:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8963,7 +8960,7 @@ GUARDS: dict[str, Guard] = {
         "key handler becomes a silent stop, published as `no handler`",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/dispatch_blocks.py",
                 find='        if catalog.dispatch is None or catalog.dispatch["mechanism"] in registering:\n',
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9505,7 +9502,7 @@ GUARDS: dict[str, Guard] = {
         "that are wrong rather than missing",
         edits=(
             Edit(
-                path=_API,
+                path="sextant/api/layout.py",
                 find="        if found != running\n",
                 replace="        if found != running and False  # guard disabled\n",
             ),
@@ -9522,7 +9519,7 @@ GUARDS: dict[str, Guard] = {
         "diagram exists to show, who calls whom, is the thing it stops showing",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find="    return step.target if step.callee is None else bare_descriptor(step.callee)",
                 replace="    return step.target  # guard disabled",
             ),
@@ -9538,23 +9535,23 @@ GUARDS: dict[str, Guard] = {
         "navigate to, which is a section that is present and undeliverable",
         edits=(
             Edit(
-                path=_DOCUMENT,
-                find="    if not root.identities:\n        return _text(_NO_WIRE_ADDRESS)\n",
-                replace="    if True:  # guard disabled\n        return _text(_NO_WIRE_ADDRESS)\n",
+                path="sextant/egress/render/trace_tables.py",
+                find="    if not root.identities:\n        return text_run(_NO_WIRE_ADDRESS)\n",
+                replace="    if True:  # guard disabled\n        return text_run(_NO_WIRE_ADDRESS)\n",
             ),
         ),
     ),
     "render_trace.two-types-one-simple-name-are-two-lifelines": Guard(
         what="two distinct owning types whose SIMPLE names collide both fall back to their "
         "full descriptors as lifeline labels",
-        why="`_disambiguated_shape_names`' rule, and not a cosmetic one: two lifelines both "
+        why="`disambiguated_shape_names`' rule, and not a cosmetic one: two lifelines both "
         "labelled `Order` are read as one type, and the diagram then asserts a call between "
         "things that never touched. A package name is the only thing separating "
         "`a/one/Order` from `a/two/Order`, and dropping it publishes a relationship nobody "
         "measured",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find="            labels[participants[key]] = name if len(colliding) == 1 else without_type_marker(key)",
                 replace="            labels[participants[key]] = name  # guard disabled",
             ),
@@ -9568,7 +9565,7 @@ GUARDS: dict[str, Guard] = {
         "make, on the 15 lambda bodies `mall-admin` alone reaches",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find='    if step.invoke_kind == "dynamic":\n        label = f"{label} (dynamic)"\n',
                 replace="",
             ),
@@ -9583,7 +9580,7 @@ GUARDS: dict[str, Guard] = {
         "`mall-admin`'s 2,608 edges are exactly that",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find='    if step.stop is not None:\n        label = f"{label} [{step.stop}]"\n',
                 replace="",
             ),
@@ -9596,7 +9593,7 @@ GUARDS: dict[str, Guard] = {
         "diagram shows a library call landing on a handler, with nothing saying how",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find="    if step.via is not None:\n"
                 '        label = f"{label} via {redactor.redact_text(step.via)}"\n',
                 replace="",
@@ -9610,7 +9607,7 @@ GUARDS: dict[str, Guard] = {
         "for a call the diagram draws into a handler",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find="    if step.via is not None:\n"
                 '        return f"via {redactor.redact_text(step.via)}"\n',
                 replace="",
@@ -9624,7 +9621,7 @@ GUARDS: dict[str, Guard] = {
         "while the endpoint table hides it",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_sequence.py",
                 find='        label = f"{label} via {redactor.redact_text(step.via)}"\n',
                 replace='        label = f"{label} via {step.via}"  # guard disabled by scripts/guard_check.py\n',
             ),
@@ -9637,7 +9634,7 @@ GUARDS: dict[str, Guard] = {
         "while the endpoint table hides it",
         edits=(
             Edit(
-                path=_DOCUMENT,
+                path="sextant/egress/render/trace_tables.py",
                 find='        return f"via {redactor.redact_text(step.via)}"\n',
                 replace='        return f"via {step.via}"  # guard disabled by scripts/guard_check.py\n',
             ),
@@ -9652,8 +9649,8 @@ GUARDS: dict[str, Guard] = {
         "elsewhere. Without the statement it claims to be the whole system",
         edits=(
             Edit(
-                path=_DOCUMENT,
-                find="                elides=_trace_elision(trace),",
+                path="sextant/egress/render/trace_tables.py",
+                find="                elides=trace_elision(trace),",
                 replace="                elides=None,  # guard disabled",
             ),
         ),
@@ -10656,7 +10653,7 @@ GUARDS: dict[str, Guard] = {
         "the drift one declaration exists to end",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/model_attachment.py",
                 find="    twice = sorted(set(own) & set(shared))\n    if twice:\n",
                 replace="    twice = sorted(set(own) & set(shared))\n"
                 "    if False:  # guard disabled by scripts/guard_check.py\n",
@@ -10671,7 +10668,7 @@ GUARDS: dict[str, Guard] = {
         "`client_arg`, and a copy of the ladder per catalog is the drift the model exists to end",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/model_attachment.py",
                 find='    return {**matches, "client_base": {**shared, **own}}\n',
                 replace="    return matches  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11931,12 +11928,12 @@ GUARDS: dict[str, Guard] = {
         why="the document lists a job the framework refuses as a schedule that runs",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='        if row.get("refused") is not None:\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='                + (_REFUSED_RESOLUTION if row.get("refused") is not None else "")\n',
                 replace="                # guard disabled by scripts/guard_check.py\n",
             ),

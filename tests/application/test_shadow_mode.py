@@ -5,10 +5,10 @@ spelled the way a real scan spells it and one arm exists per rule. This file pin
 three things that file structurally cannot:
 
 * **the flag reaches `resolve`, at every hop.** `--shadow` is five hops of a defaulted
-  keyword — CLI, `api._analyze`, `_run_analyze`, `_analyzed`, the analyze stage — and a
-  defaulted keyword dropped anywhere along it fails SILENTLY: `sextant module analyze
-  --shadow` exits 0 with an empty table, and a reviewer reads "nothing would resolve" as
-  good news. For a safety mechanism that is the worst failure available. Two tests, because
+  keyword — CLI, `api.analysis.analyze_with_progress`, `_run_analyze`, `_analyzed`, the
+  analyze stage — and a defaulted keyword dropped anywhere along it fails SILENTLY:
+  `sextant module analyze --shadow` exits 0 with an empty table, and a reviewer reads
+  "nothing would resolve" as good news. For a safety mechanism that is the worst failure available. Two tests, because
   one road does not cover the other: the stage test builds the stage itself and would stay
   green with the facade's own hop deleted (measured, 40 passed), so the facade is driven
   separately over a tiny fixture.
@@ -33,7 +33,7 @@ import pytest
 
 from fixture_build import compile_fixture
 from reason_guard import value_answers_outside_the_list
-from sextant import api
+from sextant.api import analysis
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
@@ -552,17 +552,17 @@ _FACADE_FIXTURE = FIXTURE.parent / "orders-javalin"
 def test_the_shadow_flag_survives_the_facade_and_not_only_the_stage(tmp_path: Path):
     """**The hops ABOVE the stage, which the test at the top of this file does not reach.**
 
-    `--shadow` crosses `api._analyze` -> `_run_analyze` -> `_analyzed` -> the stage, each a
-    defaulted keyword. Deleting `shadow=shadow` at the FIRST of those left every test in
+    `--shadow` crosses `api.analysis.analyze_with_progress` -> `_run_analyze` -> `_analyzed`
+    -> the stage, each a defaulted keyword. Deleting `shadow=shadow` at the FIRST of those left every test in
     this file and in `test_values.py` green — 40 passed — because the stage test builds
     the stage itself and never travels that road. The CLI's own printed count is a
     mitigation for the same failure, not a test of it.
 
-    So this drives `api._analyze`, which is what `sextant module analyze` calls, and asserts
-    the two things a reviewer acts on: rows were recorded, and the number the run REPORTS is
+    So this drives `api.analysis.analyze_with_progress`, which is what `sextant module
+    analyze` calls, and asserts the two things a reviewer acts on: rows were recorded, and the number the run REPORTS is
     the number it wrote. A flag lost at any hop leaves both at zero."""
     compile_fixture(_FACADE_FIXTURE)
-    result, multi_module = api._analyze(
+    result, multi_module = analysis.analyze_with_progress(
         _FACADE_FIXTURE, workspace_dir=tmp_path, allow_resolve=False, shadow=True
     )
     assert not multi_module
@@ -580,7 +580,7 @@ def test_the_facade_records_nothing_without_the_flag(tmp_path: Path):
     same call without `shadow=True` records no row and reports 0. A recorder that ran
     unconditionally would satisfy every "it recorded rows" test in this file."""
     compile_fixture(_FACADE_FIXTURE)
-    result, _multi_module = api._analyze(
+    result, _multi_module = analysis.analyze_with_progress(
         _FACADE_FIXTURE, workspace_dir=tmp_path, allow_resolve=False, shadow=False
     )
     workspace = DuckDbWorkspace(tmp_path / "workspace.duckdb")
@@ -615,7 +615,7 @@ def _reactor_lines(tmp_path: Path, shadow: bool) -> tuple[list[str], Path]:
     shutil.copytree(_FACADE_FIXTURE, root, ignore=shutil.ignore_patterns(".sextant"))
     module = _reactor_module(root)
     lines: list[str] = []
-    api._analyze_reactor(
+    analysis._analyze_reactor(
         tmp_path,
         RepositoryModel(root=tmp_path, modules=(module,)),
         False,
@@ -702,7 +702,7 @@ def test_two_sources_contribute_one_table_and_a_shared_producer_once():
     analysis today has one source and nothing would fail.
 
     Deduplicated on what an entry MATCHES on, which is the loader's own rule
-    (`yaml_source._matching_keys`): `by` is provenance, not part of the claim, so one
+    (`entry_identities.matching_keys`): `by` is provenance, not part of the claim, so one
     producer declared by both sources is one entry and the first source's `by` travels with
     it. An entry the two sources DISCRIMINATE differently — one naming an `arity`, one not —
     is two claims and stays two, exactly as it does inside one source's table.

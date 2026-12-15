@@ -243,7 +243,7 @@ def test_the_document_names_every_fixture_endpoint_and_its_gaps(full_run: Path):
     assert (
         # `none recorded`, not `unresolved`, since 2026-10-17: a WebSocket destination
         # names no peer and never could, so reporting a failed read there was wrong
-        # (`OI-140`; the discriminator is `_peer_cell` — a NULL peer beside a path that
+        # (`OI-140`; the discriminator is `peer_cell` — a NULL peer beside a path that
         # WAS read is an address with no peer in it).
         "`websocket /topic/order-placed` | none recorded | `com/example/orders/ws/OrderStompController#place(sig_961974f8).` | json (assumed) | resolved |"
         in document
@@ -1587,7 +1587,7 @@ def test_a_wsdl_schema_first_operation_reaches_the_rendered_document(full_run: P
     The identity itself renders `soap {ns}quoteOrderRequest`, no
     `(unresolved)` marker — fix round 1's own ruling (spec §1): SOAP is
     verbless, the same D02 §2/2D messaging shape as a Kafka topic, so its rows
-    belong in `document.py`'s VERBLESS set, not the verbed one. They sat in
+    belong in `wire_cells.py`'s VERBLESS set, not the verbed one. They sat in
     the verbed half since 2H (when no catalog owned the protocol, so the
     misclassification rendered nothing live) through 2I Task 2's own rows,
     which is what let this row's first live pin carry the wrong,
@@ -2003,7 +2003,7 @@ def test_the_export_prefilter_admits_every_fact_payload_the_walk_would_change(
                 walked[text] = masked
         assert walked, "the fixture plants credentials, so the walk masks something"
 
-        workspace._stage_fact_redactions(redactor)
+        workspace._exporter._stage_fact_redactions(redactor)
         staged = dict(
             connection.execute("SELECT original, masked FROM redacted_payloads").fetchall()
         )

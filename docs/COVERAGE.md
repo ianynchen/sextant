@@ -1101,7 +1101,7 @@ breath that it looks perfect. It does. Measured:**
 | `spring-petclinic-rest` | 3,045 | 2,977 resolved, 68 narrowed | 971 (32%) |
 | `orders-service` (fixture) | 1,474 | 1,472 resolved, 2 narrowed | 468 (32%) |
 
-Each `body READ` percentage is the instrument's own — `round`, as `document.py` prints it.
+Each `body READ` percentage is the instrument's own — `round`, as `coverage_items.py` prints it.
 *Petclinic's read 31% here for one release: 971/3,045 is 31.9, and truncating instead of
 rounding put the document a point below the tool it describes.*
 
@@ -4207,7 +4207,7 @@ does and what a diagram drawn from it may assert.
 | `open_questions` | What no programmatic pass could answer, written for the enrichment tier | D06 §5 | **supported** — the table ships in the bundle |
 | An overlay that disagrees with the graph | *"No overlay silently overrides evidence: where an overlay and the graph disagree, the disagreement is recorded as an open question"* | FR-15 clause 3 | **unsupported.** `open_questions.py`'s `QUESTIONS` is a CLOSED set of twelve kinds — `record_open_questions` raises on anything outside it — and none of them is an overlay/graph disagreement; its four writers are the format, environment-divergence, service-identity and routing-conflict passes. The overlay FR-15 means is D03's, which has no producer at all (`PROJECT.md` lists D03 and M01's overlay as planned; the 2026-09-05 principles sweep records the whole tier as absent under `B-C2`). The only overlay in `src/` is the ENRICHMENT overlay, a different envelope — and when one of its claims disagrees with the graph, `enrich/validate.py` REFUSES the claim and render excludes it with a count, which is not a ledger entry |
 | A curation FILE supplying links and context | *"a claim about the world, never an edit to a fact"* | FR-16 clause 1 | **unsupported.** No curation file exists. The only overlay in `src/` is the ENRICHMENT overlay, which supplies prose rather than links, and D03's overlay tier — the one FR-16 means — has no producer at all (`PROJECT.md` carries D03 and M01 as `planned`; the 2026-09-05 principles sweep records the whole tier absent under `B-C2`) |
-| A proposal written in the form a curation takes | *"accepting it requires review rather than transcription"* | FR-16 clause 2 | **unsupported.** There is no curation form to write a proposal in, and no acceptance step: `domain/enrichment.py` carries no proposal or accepted state, and `api.py` loads `.sextant-enrichment.json` and applies it at render unconditionally. `validate.py`'s check is GROUNDING — a claim naming a symbol nothing declares is never written — which is a different guarantee from review |
+| A proposal written in the form a curation takes | *"accepting it requires review rather than transcription"* | FR-16 clause 2 | **unsupported.** There is no curation form to write a proposal in, and no acceptance step: `domain/enrichment.py` carries no proposal or accepted state, and `api/rendering.py` loads `.sextant-enrichment.json` and applies it at render unconditionally. `validate.py`'s check is GROUNDING — a claim naming a symbol nothing declares is never written — which is a different guarantee from review |
 
 > **Re-assessed 2026-09-10 (W52 review).** The FR-16 row here read *"no verb asserts, corrects
 > or deletes a statement"* as its evidence of a gap. That was evidence against the wording

@@ -394,7 +394,7 @@ class ToolExecutor:
     `ignore` must be loaded (`IgnoreRules.load`) against a repository root
     that contains every entry in `roots` — true of the module root together
     with its own `.sextant/facts` and `.sextant/render` (the layout
-    `_workspace_dir_of` builds), which is the only wiring Task 6 is
+    `workspace_dir_of` builds), which is the only wiring Task 6 is
     expected to construct this with. `__init__` checks this for every root
     and raises rather than build a jail that silently refuses every call
     (2K Task 5 fix round 1, I4): a mismatch here previously surfaced as an
@@ -1061,7 +1061,7 @@ def _mask_config_lines(text: str, redactor: Redactor) -> str:
     every `key: value` / `key = value` assignment line passed through
     `redactor.redact_value` — the same key-then-value shape
     `resolved_config`'s own masking already expects (`storage/duckdb/
-    workspace.py`), reached here one line at a time because `read_file`
+    bundle_export.py`), reached here one line at a time because `read_file`
     hands out raw text rather than a parsed document. A line that is not
     an assignment (a comment, a bare mapping header, a list item) is
     returned unchanged."""

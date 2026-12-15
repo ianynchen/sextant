@@ -25,8 +25,15 @@ from sextant.application.resolve.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.enrichment import ENRICHMENT_FILE, EnrichmentOverlay, load_overlay
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
-from sextant.egress.render.document import (
-    ClaimRedactionError,
+from sextant.egress.render.claim_interleave import Anchors, ClaimRedactionError, interleave
+from sextant.egress.render.contract_shapes import (
+    _shape_display_name,
+    contract_nodes,
+    disambiguated_shape_names,
+    shape_anchor_id,
+)
+from sextant.egress.render.document import assemble_module_document, render_module_document
+from sextant.egress.render.document_model import (
     DetailEntry,
     EnrichmentSection,
     MachineDiagram,
@@ -35,20 +42,11 @@ from sextant.egress.render.document import (
     MachineSection,
     MachineTable,
     StaleNoticeSection,
-    _Anchors,
-    _code,
-    _contract_nodes,
-    _disambiguated_shape_names,
-    _interleave,
-    _runs,
-    _runs_to_markdown,
-    _shape_anchor_id,
-    _shape_display_name,
-    _text,
-    assemble_module_document,
-    markdown_document,
-    render_module_document,
+    code_run,
+    runs_of,
+    text_run,
 )
+from sextant.egress.render.markdown_lines import _runs_to_markdown, markdown_document
 
 PROVENANCE = {
     "model": "a-model",
@@ -181,12 +179,12 @@ def _position(text: str, needle: str) -> int:
 
 
 # --- runs: the text/code split, and exactly how far its round-trip goes ---
-# Fix round 1, IMPORTANT 1: `_runs` claimed to be lossless for ANY input. It
+# Fix round 1, IMPORTANT 1: `runs_of` claimed to be lossless for ANY input. It
 # was not — `if part` dropped an EMPTY *code* run (an odd-index part) right
 # alongside a genuinely droppable empty *text* run, so a double backtick with
 # nothing between it (an empty code span, or the boundary two adjacent spans
 # share) silently vanished. Reachable through any repo-authored evidence text
-# this renderer passes through `_runs` unvalidated: an unresolved-config
+# this renderer passes through `runs_of` unvalidated: an unresolved-config
 # reason, a `config_join` site, a candidate's `why`/`seen_in`.
 
 
@@ -195,38 +193,38 @@ def test_an_empty_code_span_round_trips_instead_of_vanishing():
     empty code run between the two backtick pairs was dropped along with
     every genuinely-empty text run, losing two backticks outright rather than
     merely misplacing them."""
-    assert _runs_to_markdown(_runs("a``b")) == "a``b"
-    assert _runs("a``b") == (("text", "a"), ("code", ""), ("text", "b"))
+    assert _runs_to_markdown(runs_of("a``b")) == "a``b"
+    assert runs_of("a``b") == (("text", "a"), ("code", ""), ("text", "b"))
 
 
 def test_a_bare_empty_code_span_round_trips():
-    assert _runs_to_markdown(_runs("``")) == "``"
-    assert _runs("``") == (("code", ""),)
+    assert _runs_to_markdown(runs_of("``")) == "``"
+    assert runs_of("``") == (("code", ""),)
 
 
 def test_two_empty_code_spans_round_trip():
-    assert _runs_to_markdown(_runs("x``y``z")) == "x``y``z"
+    assert _runs_to_markdown(runs_of("x``y``z")) == "x``y``z"
 
 
 def test_an_odd_backtick_count_now_round_trips_too():
-    """Fix round 2: `_runs` used to claim round-tripping only for an EVEN
+    """Fix round 2: `runs_of` used to claim round-tripping only for an EVEN
     backtick count, and an unbalanced (odd) count reconstructed with a
-    spurious extra closing backtick (`_runs_to_markdown(_runs("a`b"))` used
-    to produce `` a`b` ``). `_runs` is now TOTAL — every input round-trips,
+    spurious extra closing backtick (`_runs_to_markdown(runs_of("a`b"))` used
+    to produce `` a`b` ``). `runs_of` is now TOTAL — every input round-trips,
     balanced or not — by merging the trailing unmatched split back into one
     text part with its backtick put back in literally, rather than reading
     it as a code span this renderer never opened."""
-    assert _runs_to_markdown(_runs("a`b")) == "a`b"
-    assert _runs("a`b") == (("text", "a`b"),)
+    assert _runs_to_markdown(runs_of("a`b")) == "a`b"
+    assert runs_of("a`b") == (("text", "a`b"),)
 
 
 def test_several_stray_backticks_still_round_trip():
     """Beyond the single-stray case: a genuine balanced pair ahead of a
     trailing unmatched backtick still splits into its own code run, and only
     the LAST, unmatched cut is the one merged back."""
-    assert _runs_to_markdown(_runs("a`b`c`d")) == "a`b`c`d"
-    assert _runs("a`b`c`d") == (("text", "a"), ("code", "b"), ("text", "c`d"))
-    assert _runs_to_markdown(_runs("`")) == "`"
+    assert _runs_to_markdown(runs_of("a`b`c`d")) == "a`b`c`d"
+    assert runs_of("a`b`c`d") == (("text", "a"), ("code", "b"), ("text", "c`d"))
+    assert _runs_to_markdown(runs_of("`")) == "`"
 
 
 # --- blank-line separation between adjacent sections (fix round 1, HIGH) --
@@ -239,8 +237,8 @@ def test_a_table_directly_followed_by_a_paragraph_gets_a_blank_line():
     `MachineParagraph`, must not let the paragraph land as a ghost row of
     the table in GFM (verified against cmark-gfm) — ZERO blank lines
     between them is exactly the broken shape this pins against."""
-    table = MachineTable(("A",), ((_text("1"),),))
-    paragraph = MachineParagraph(_text("a caption"))
+    table = MachineTable(("A",), ((text_run("1"),),))
+    paragraph = MachineParagraph(text_run("a caption"))
     text = markdown_document((table, paragraph))
     assert "| 1 |\n\na caption\n" in text
     assert "| 1 |\na caption" not in text
@@ -252,8 +250,8 @@ def test_two_adjacent_machine_lists_stay_one_continuous_list():
     `beside-open-question` claim can anchor on any one of them, and several
     with no claim between them must still read as ONE bulleted list, not as
     two paragraphs' worth of bullets with a blank line splitting them."""
-    first = MachineList((_text("first question"),))
-    second = MachineList((_text("second question"),))
+    first = MachineList((text_run("first question"),))
+    second = MachineList((text_run("second question"),))
     text = markdown_document((first, second))
     assert text == "- first question\n- second question\n"
 
@@ -301,8 +299,8 @@ def test_shape_anchors_stay_unique_across_different_collision_groups():
     become `-`. Without a final pass over the whole set, `p/q/A#` and
     `x/p-q-A#` would render duplicate, invalid `id="shape-p-q-A"` attributes."""
     cited_shapes = {"p/q/A#": [], "p/r/A#": [], "x/p-q-A#": []}
-    names = _disambiguated_shape_names(cited_shapes)
-    anchors = {shape_id: _shape_anchor_id(name) for shape_id, name in names.items()}
+    names = disambiguated_shape_names(cited_shapes)
+    anchors = {shape_id: shape_anchor_id(name) for shape_id, name in names.items()}
     assert len(set(anchors.values())) == 3, anchors
 
 
@@ -539,7 +537,7 @@ def test_a_module_with_no_overlay_renders_the_checked_in_golden_document():
     so it guards the change that introduced it rather than recording it.
 
     Regenerating is deliberate, never automatic — a golden that a test rewrites
-    pins nothing. When a machine-side change is intended (a new `_GAPS`
+    pins nothing. When a machine-side change is intended (a new `GAPS`
     sentence, a column added), inspect the diff and rewrite the file with:
 
         GOLDEN.write_text(_golden_document(), encoding="utf-8")
@@ -1083,13 +1081,13 @@ def test_an_enrichment_block_is_the_last_thing_in_the_document():
 
 def test_a_claim_anchored_outside_the_document_range_is_refused_not_dropped():
     """Unreachable through the public `assemble_module_document` path — every
-    `_Anchors` field it builds is `len(sections)` at some point during
-    assembly — so this drives `_interleave` directly with a broken one, the
+    `Anchors` field it builds is `len(sections)` at some point during
+    assembly — so this drives `interleave` directly with a broken one, the
     same way a future anchor kind might compute a bad index. This file's own
     discipline (NFR-7, the stale-claim notice) never drops a claim quietly;
     an out-of-range index must fail exactly as loudly."""
     machine = (MachineSection(("# a module",)),)
-    broken_anchors = _Anchors(
+    broken_anchors = Anchors(
         structure_end=99,
         endpoints_end=99,
         beside_question=(),
@@ -1099,7 +1097,7 @@ def test_a_claim_anchored_outside_the_document_range_is_refused_not_dropped():
     )
     overlay = _overlay(_component())
     with pytest.raises(ValueError, match="outside the document's own"):
-        _interleave(machine, broken_anchors, overlay, frozenset(), Redactor.from_rules())
+        interleave(machine, broken_anchors, overlay, frozenset(), Redactor.from_rules())
 
 
 # --- fix round 1, MINOR 7: a DetailEntry never carries both a body and a --
@@ -1113,13 +1111,13 @@ def test_a_detail_entry_refuses_to_carry_both_a_body_and_a_table():
     `ClaimRedactionError`/the html emitter's unrecognised-kind checks already
     take elsewhere in this file."""
     with pytest.raises(ValueError, match="EITHER a body OR a table"):
-        DetailEntry(_text("Request"), _text("string"), MachineTable(("Field",), ()))
+        DetailEntry(text_run("Request"), text_run("string"), MachineTable(("Field",), ()))
 
 
 def test_a_detail_entry_with_neither_a_body_nor_a_table_is_still_allowed():
     """The header entry every `MachineDetail` opens with — a bare title,
     deliberately neither — must not trip the new refusal."""
-    DetailEntry(_code("GET /v1/orders"), None, None)
+    DetailEntry(code_run("GET /v1/orders"), None, None)
 
 
 # ---------------------------------------------------------------------------
@@ -1145,7 +1143,7 @@ def test_an_ancestor_that_is_itself_a_contract_gets_an_inheritance_arrow():
     """Two payloads, one extending the other — the live shape on all three corpora that
     have any: `PmsProductParam <|-- PmsProductResult`, `AdminUserDTO <|-- ManagedUserVM`,
     and the fixture's `OrderResult <|-- DetailedOrderResult`."""
-    nodes, edges = _contract_nodes(
+    nodes, edges = contract_nodes(
         [_shape("a/Base#"), _shape("a/Derived#")],
         (),
         [_hierarchy("a/Derived#", "a/Base#", "extends", True)],
@@ -1160,7 +1158,7 @@ def test_an_implemented_contract_interface_draws_the_dotted_arrow():
     implementing an interface that is itself a payload — but `Page<T>`/`Slice<T>` is
     exactly that shape and W26 made such an interface expandable, so the rule is declared
     and pinned rather than left until something ships it."""
-    _nodes, edges = _contract_nodes(
+    _nodes, edges = contract_nodes(
         [_shape("a/Slice#"), _shape("a/Page#")],
         (),
         [_hierarchy("a/Page#", "a/Slice#", "implements", True)],
@@ -1173,7 +1171,7 @@ def test_an_unscanned_superclass_of_an_open_shape_is_drawn_as_open():
     """Where the rest of the contract lives. An unscanned superclass may declare fields
     nobody read — which is why the subtype is `open` — so it gets an arrow and a node of
     its own carrying no fields and the `<<open>>` stereotype."""
-    nodes, edges = _contract_nodes(
+    nodes, edges = contract_nodes(
         [_shape("a/Derived#", open=True)],
         (),
         [_hierarchy("a/Derived#", "vendor/Base#", "extends", False)],
@@ -1187,7 +1185,7 @@ def test_an_unscanned_superclass_of_an_open_shape_is_drawn_as_open():
 def test_an_unscanned_INTERFACE_gets_no_arrow():
     """An interface's own fields are constants, so an unscanned one explains no part of
     the payload. Counting it drew 30 arrows to one marker interface on `mall-admin`."""
-    nodes, edges = _contract_nodes(
+    nodes, edges = contract_nodes(
         [_shape("a/Derived#", open=True)],
         (),
         [_hierarchy("a/Derived#", "java/io/Serializable#", "implements", False)],
@@ -1206,7 +1204,7 @@ def test_a_CLOSED_shapes_unscanned_superclass_gets_no_arrow():
     runtime's unscanned `GeneratedMessage`, and drawing that arrow put four `<<open>>`
     boxes above four shapes the `.proto` describes completely.
     """
-    nodes, edges = _contract_nodes(
+    nodes, edges = contract_nodes(
         [_shape("a/Message#", open=False)],
         (),
         [_hierarchy("a/Message#", "runtime/GeneratedMessage#", "extends", False)],
@@ -1220,7 +1218,7 @@ def test_a_parameterised_shape_finds_its_own_types_ancestors():
     """The hierarchy is keyed on the TYPE; a shape id names a type plus its bound
     arguments. `CommonResult#<OrderView#>` must look up `CommonResult#`, exactly as the
     field and accessor passes do."""
-    _nodes, edges = _contract_nodes(
+    _nodes, edges = contract_nodes(
         [_shape("a/Base#"), _shape("a/CommonResult#<a/OrderView#>")],
         (),
         [_hierarchy("a/CommonResult#", "a/Base#", "extends", True)],
@@ -1240,7 +1238,7 @@ def test_a_scanned_ancestor_that_is_not_a_contract_gets_no_arrow(tmp_path: Path)
     has no inheritance; the flattening is what the wire carries, and this diagram draws the
     wire.
     """
-    _nodes, edges = _contract_nodes(
+    _nodes, edges = contract_nodes(
         [_shape("a/Child#")],
         (),
         [_hierarchy("a/Child#", "a/Parent#", "extends", True)],
@@ -1258,7 +1256,7 @@ def test_a_parameterised_contract_ancestor_is_found_under_its_binding(tmp_path: 
     parameterised contract ancestor. The child's own binding is preferred, because a
     generic type that extends another usually passes its parameter straight through.
     """
-    _nodes, edges = _contract_nodes(
+    _nodes, edges = contract_nodes(
         [_shape("a/Slice#<a/OrderView#>"), _shape("a/Page#<a/OrderView#>")],
         (),
         [_hierarchy("a/Page#", "a/Slice#", "implements", True)],
@@ -1274,7 +1272,7 @@ def test_an_ancestor_described_only_under_another_binding_is_not_guessed(tmp_pat
     `Slice#<Other#>`, the erased hierarchy fact does not say whether THIS child extends
     that binding — so there is no edge, rather than an arrow asserting a relationship
     between two payloads that may carry different types."""
-    _nodes, edges = _contract_nodes(
+    _nodes, edges = contract_nodes(
         [_shape("a/Slice#<a/Other#>"), _shape("a/Page#<a/OrderView#>")],
         (),
         [_hierarchy("a/Page#", "a/Slice#", "implements", True)],

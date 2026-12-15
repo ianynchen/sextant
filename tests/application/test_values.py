@@ -2970,7 +2970,7 @@ def test_a_roled_identity_entry_is_not_what_this_value_is(walked):
     one here would answer one value twice.** `new ProducerRecord(topic, …, payload)`
     hoists as two entries — `role: channel` and `role: payload` — because two positions of
     one constructor are not interchangeable and the CONSUMING row is what selects between
-    them (`yaml_source._constructor_identities`). A role-free entry makes the whole claim;
+    them (`entry_identities._constructor_identities`). A role-free entry makes the whole claim;
     a roled one makes half of it, and half is not an identity."""
     roled = {**_OF_TWO_IDENTITY, "role": "channel"}
     bindings = _identified(walked, _symbol(_IDENTIFIED, "use", "()V"), 1, [roled])

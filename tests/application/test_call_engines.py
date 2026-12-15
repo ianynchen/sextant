@@ -47,7 +47,8 @@ from sextant.domain.facts import (
 )
 from sextant.domain.redaction import REDACTED
 from sextant.domain.symbols import method_descriptor
-from sextant.ingress.catalogs.yaml_source import YamlCatalogSource, _hoisted
+from sextant.ingress.catalogs.entry_identities import hoisted
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 CATALOGS_DIR = Path(__file__).parents[2] / "src" / "sextant" / "catalogs"
@@ -812,7 +813,7 @@ def test_an_instance_of_a_type_with_no_supertype_fact_honestly_resolves_no_paylo
 def test_a_carrier_subtype_declared_in_a_different_document_still_resolves(
     tmp_path: Path,
 ):
-    """The `supertypes` named query (`storage/duckdb/workspace.py`) reads
+    """The `supertypes` named query (`storage/duckdb/fact_queries.py`) reads
     `raw_facts` across the whole workspace, never scoped to one document —
     proved by moving the anonymous PTR subclass's own symbol fact (which
     `_batch_facts`' `exchange` call references by symbol alone) into a
@@ -1511,14 +1512,14 @@ def _single_call_catalog(
     # hand-built catalog carrying `channel_via` in `matches` and nothing in `value_model`
     # would resolve NOTHING here while resolving in production, and the tests would be
     # measuring the absence of the table rather than the engine. Built by PRODUCTION's own
-    # `_hoisted` rather than a test-local copy of it, so the two spellings cannot drift
+    # `hoisted` rather than a test-local copy of it, so the two spellings cannot drift
     # (§0a) and Task 10's narrowing of the hoist reaches these tests automatically.
     #
     # Two normalisations happen first, and both record something real:
     #
     # 1. **A hop key is listified.** `_channel_via_entries` documents the engine's grammar
     #    as `{owner, method, arg}` OR `[{...}]` and accepts both, while the loader's
-    #    `_hoisted` refuses a bare mapping outright. MEASURED: all 75 `channel_via`/
+    #    `hoisted` refuses a bare mapping outright. MEASURED: all 75 `channel_via`/
     #    `url_via` declarations in the 101 shipped catalogs use the LIST form and none uses
     #    the bare one — so the engine's grammar is wider than anything that can actually be
     #    loaded, and these tests had been exercising the unreachable half. Listifying here
@@ -1532,7 +1533,7 @@ def _single_call_catalog(
     source = Path(f"tests/{catalog_id}.yml")
     model: list[dict[str, Any]] = []
     try:
-        _hoisted(_listified(matches), source, model)
+        hoisted(_listified(matches), source, model)
     except CatalogError:
         model = []
     return Catalog(
@@ -1882,7 +1883,7 @@ def test_a_row_declaring_both_url_arg_and_channel_arg_is_refused_at_run_start(
 def test_an_invalid_row_level_direction_is_refused_at_run_start(tmp_path: Path):
     """A row's own `direction` override is still D00's closed Direction set
     (`inbound`/`outbound`/`both`) — a typo here is exactly the mistake
-    `yaml_source.py`'s own catalog-level `_closed` check exists to catch,
+    `catalog_fields.py`'s own catalog-level `closed` check exists to catch,
     only this one is a row inside `matches`, invisible to that loader-level
     check, so `single_call` must refuse it itself, at `run` start, naming
     the file."""
@@ -4192,7 +4193,7 @@ def _fluent_catalog(matches: dict, catalog_id: str = "invented-fluent") -> Catal
     source = Path(f"tests/{catalog_id}.yml")
     model: list[dict[str, Any]] = []
     try:
-        _hoisted(_listified(matches), source, model)
+        hoisted(_listified(matches), source, model)
     except CatalogError:
         model = []
     return Catalog(

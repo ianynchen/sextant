@@ -909,7 +909,7 @@ each member as certain as the profile activating it.
 ratchet ([D06](D06-bundle-format.md), "Nothing is dropped on export"). `symbol_beans` and
 `interface_beans` hold symbols only. The other four are masked on export: the outbound rows
 of `endpoint_conditions` carry the endpoint's `path`, which can hold an address with URL
-userinfo, so it masks through the address map `endpoints.path` uses (`_REDACTED_ADDRESSES`);
+userinfo, so it masks through the address map `endpoints.path` uses (`REDACTED_ADDRESSES`);
 `expression` quotes a condition's annotation arguments verbatim and passes through
 `redact_json`, as `annotations.args` does; `evidence`, free text repeating an expression or a
 placeholder's raw spelling, passes through `redact_text`.
@@ -1480,7 +1480,7 @@ it is, and only a code change is a `conditions` change.
 A catalog that declares no `direction` — the `config_join` catalogs `spring-integration` and
 `spring-kafka-media`, whose rows are either direction, known only per row — feeds both
 `endpoint` and `dependency`. Each kind's rows come from ONE named
-query in `storage/duckdb/workspace.py`'s registry (`boundary_endpoint`, `boundary_dependency`,
+query in `storage/duckdb/named_sql.py`'s registry (`boundary_endpoint`, `boundary_dependency`,
 `boundary_contract`, `boundary_property`, `boundary_schedule`, `boundary_error_handler`;
 `module` is read off `metadata.json`), written as plain `SELECT`s over the exported tables'
 columns so the same query serves a workspace and a bundle's Parquet. `boundary_vocabulary_version`
@@ -1507,7 +1507,7 @@ literals are already extracted for endpoint paths; storing all of them is nearly
 > **PARTLY BUILT — six of the ten below have a reader, five of them new and under shorter
 > names; four do not.** `callers_of`, `callees_of`, `implementations_of`, `uses_of` and `impact_of` ship as
 > `question_callers`, `question_callees`, `question_implementations`, `question_uses` and
-> `question_impact_step` in `storage/duckdb/workspace.py`'s `_NAMED_QUERIES`, answered at MODULE
+> `question_impact_step` in `storage/duckdb/named_sql.py`'s `NAMED_QUERIES`, answered at MODULE
 > scope by `application/query/questions.py` and reached through `api.query` (spec
 > [2026-10-22](../superpowers/specs/2026-10-22-boundary-vocabulary-and-diff-design.md) §5,
 > FR-24). A sixth question that was never in the list, `source` (the file and line range
@@ -1519,7 +1519,7 @@ literals are already extracted for endpoint paths; storing all of them is nearly
 > over any of them: the agent query surface stays gated on language coverage (the 2026-09-18
 > ruling, reopened on 2026-10-22 for the in-process function alone).
 >
-> The same `_NAMED_QUERIES` registry also holds the resolver-internal set (`documents`,
+> The same `NAMED_QUERIES` registry also holds the resolver-internal set (`documents`,
 > `endpoints`, `shapes`, `annotations`, …) reached through `Workspace.query`, serving M04,
 > and the `boundary_*` reads the diff uses (§3, "The boundary vocabulary"). The 2O
 > documentation sweep recorded the original gap as entry #11 of `open-issues.md` OI-83,
@@ -1656,8 +1656,8 @@ contain one vintage.
 
 ### Where the comparison happens
 
-**`api._stale_stamps`, at the read gate `render`, `enrich` and `export` all share**
-(`_refuse_if_unanalyzed`). Three stamps are compared against the build now running —
+**`api.layout.stale_stamps`, at the read gate `render`, `enrich` and `export` all share**
+(`refuse_if_unanalyzed`). Three stamps are compared against the build now running —
 `schema_version` (the graph stamp, written at `metadata.json`'s top level),
 `provenance.sextant_version` and `provenance.fact_schema_version` — and any disagreement is
 a refusal naming the stamp that moved, not a silent re-analysis: a `render` that quietly
@@ -1667,7 +1667,7 @@ mismatch; `egress/render/metadata.py` has always written all three.
 
 **`boundary_vocabulary_version` is not one of the three.** It versions the WORDS
 (§3, "The boundary vocabulary") and not a table, so a workspace with an older value is still
-a perfectly good graph for `render`, `enrich` and `export`, and `_stale_stamps` does not
+a perfectly good graph for `render`, `enrich` and `export`, and `stale_stamps` does not
 compare it. The one comparison is `sextant module diff`'s, which refuses across two values
 and names both ([M00](M00-cli.md)); `export` copies the value into the manifest's `producer`
 rather than stamping its own, since the vocabulary the entries were named in is the one

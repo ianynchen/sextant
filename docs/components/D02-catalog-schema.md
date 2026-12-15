@@ -408,7 +408,7 @@ known_types: [ … ]
 and no boundary; no engine runs it, and it derives no rows. It lives in a subdirectory for
 that reason — thirteen places glob `catalogs/*.yml` expecting every hit to be a catalog,
 and none of them has to learn an exception. The two places that DO read the subdirectory
-say so where they read it: `api._catalog_hash`, so an edit to the model changes the
+say so where they read it: `api.module_identity.catalog_hash`, so an edit to the model changes the
 analysis identity exactly as an edit to a catalog does, and
 `tests/architecture/test_known_types_mirror_the_projection.py`, so the wire-type table is
 still checked against the extractor's own projection.
@@ -425,7 +425,7 @@ symbol.
 N12, N13), which `fastapi.yml` names. Its naming is read off the CALL that made a field's
 class-body value rather than off an annotation (§2f's call-read keys), and its `known_types`
 carry pydantic's JSON mode and mirror the Python projection's collections (§2g). The loader
-checks every shape model's keys (`yaml_source._check_shape_model`): an unknown key, or a key of
+checks every shape model's keys (`shape_model_check.check_shape_model`): an unknown key, or a key of
 §2f/§2g in another form, is refused naming the file.
 
 **A shape model may also declare `wrappers`** (§2a): a serialiser's envelope (pydantic's
@@ -493,7 +493,7 @@ jar (`by:`):
 | `injecting_annotations` | the annotations marking a constructor whose parameters the container fills (`javax.inject.Inject`, `jakarta.inject.Inject`). In `catalogs/bean-models/dagger.yml` | JSR-330 (stated) |
 | `interface_registrations` | a list of `{supertypes, annotation, excluded_by, by}`: an interface assignable to a listed supertype, or carrying `annotation` (itself, a meta-annotation, or an interface it extends), and not carrying `excluded_by` itself, is a bean the framework implements at run time (Spring Data repositories) | CP-46 |
 
-The loader (`yaml_source._check_bean_model`) refuses a malformed block, naming the file
+The loader (`bean_model_check.check_bean_model`) refuses a malformed block, naming the file
 (`loading model <file>: …`); the pass does not validate. **Every Spring catalog names
 `bean_model: spring`**: the vocabulary is the container's, so a catalog whose
 `detect.coordinates` names an `org.springframework` artifact, whatever it reads, carries the
@@ -553,7 +553,7 @@ no recipe for it.
 
 **A bean model is not a catalog**, for §1b's reasons and with §1b's mechanics: it declares
 no `style`, no `matches` and no boundary; a catalog naming an id no file carries is refused
-by file; `api._catalog_hash` walks the directory so an edit changes the analysis identity.
+by file; `api.module_identity.catalog_hash` walks the directory so an edit changes the analysis identity.
 The `fluent` engine's `bean_via` (§2) is its one consumer by name; a catalog spelling
 `bean_via` with no `bean_model` is refused at load. The field ladder's missing bean rung —
 the field-held `Publisher`/`WebClient`/`KafkaTemplate` boundaries in COVERAGE — is the named
@@ -859,7 +859,7 @@ the key `NAME` too, and the condition is kind `property` (`registration_conditio
 SettingsReads.objects`: each environment's module is such an object). Refused naming the
 file: a missing `owner` or `by`, an unknown key, and one object stated twice.
 
-An edit here moves `_catalog_hash` (`api._MODEL_DIRECTORIES`), like an edit to any of the
+An edit here moves `api.module_identity.catalog_hash`, like an edit to any of the
 other four directories: it is knowledge a run was produced with.
 
 ## 1g. `client_model` — a client's base address, declared once
@@ -881,14 +881,14 @@ matches:
 
 names a file in `catalogs/client-models/` holding an `id` and a `client_base:` mapping.
 **The loader MERGES the model's `client_base` into the catalog's own `matches.client_base`**
-(`yaml_source._with_client_model`), the `step_model` mechanism applied to one key: the catalog
+(`model_attachment.with_client_model`), the `step_model` mechanism applied to one key: the catalog
 states only what differs per catalog, `client_arg`, and there is no `Catalog.client_model`
 field — both engines read one merged `client_base` (§2's `fluent`, "`client_base`"). Refused
 by file: an id no model carries; a catalog naming a model and declaring no `client_base`
 mapping (nothing says which argument is the client); a key declared on BOTH sides, so a
 catalog cannot carry a copy of the ladder that drifts from the model's. Whether the merged key
 is complete is refused where it is read, by `shapes/client_base_key.client_base_of`, which both
-engines call. An edit to the directory moves `_catalog_hash`.
+engines call. An edit to the directory moves `catalog_hash`.
 
 ## 1h. `dispatcher` and the server model — which configured prefix reaches a row
 
@@ -911,7 +911,7 @@ dispatcher: spring          # one of the server model's `dispatchers`; optional
 **A catalog without `dispatcher` takes no configured prefix.** That is the right answer for
 every framework the server model does not describe (Quarkus, Micronaut, Javalin, Ktor), whose
 servers Spring Boot's keys do not configure. A word outside the vocabulary is refused by file
-(`yaml_source._dispatcher`): read as absent, a typo would silently take the prefix off every
+(`server_entries.dispatcher`): read as absent, a typo would silently take the prefix off every
 row the catalog derives. On a catalog whose `resolves.direction` turns some rows inbound
 (`spring-http-interface`), the key applies to those rows only; an outbound row never takes a
 configured prefix.
@@ -1257,7 +1257,7 @@ matches:
   earlier-catalog-wins insert, so that guard compares the address the row has.
 
   `class_arg` has PR #91's meaning (the argument holding a class literal). Refused at load
-  (`yaml_source._check_made_by`) anywhere but an outbound `annotation_driven` catalog, and
+  (`entry_identities.check_made_by`) anywhere but an outbound `annotation_driven` catalog, and
   unless it declares exactly the four keys with `owner` and `method` names and `class_arg` an
   argument index (the one rule for the word and its keys); only the steps are
   checked where the word is read (`made_by.validated_made_by`): every step names an `owner`
@@ -2226,7 +2226,7 @@ the producer through the hoisted entry (§1f), it reads `class_arg` in the calli
 the name was read in and answers the name carrying the class
 (`value_index.Answer.carried_class`), so two keys built by one helper from its two callers stay
 apart without any pairing afterwards. A key whose class is not a class literal on any agreeing
-path carries none: a class not read. Checked at load (`yaml_source._check_class_arg`): an
+path carries none: a class not read. Checked at load (`entry_identities._check_class_arg`): an
 argument index, other than `arg`, on a `channel_via` entry only. **It is a fact about the
 producer**, like `arg`, so it sits on every entry naming that producer — an outbound row's
 too, where nothing reads it — and reaches a row through the hoisted table even where the row
@@ -7395,7 +7395,7 @@ matches:
 ```
 
 - **`dispatch: {key, match, mechanism}`** — how the catalog's dispatch works, required beside
-  any block below (checked at load, `yaml_source._dispatch`). `mechanism` names the dispatch
+  any block below (checked at load, `dispatch_blocks.dispatch`). `mechanism` names the dispatch
   mechanism the catalog belongs to (`akka-actors`, `pekko-actors`, `spring-events`: data, a
   name of the author's choosing): a send, a delivering handler and an inbound key reach only
   the registrations of catalogs naming the same one, so one framework's value never lands on
@@ -7404,7 +7404,7 @@ matches:
   `dispatch: {mechanism}` alone, saying whose registrations serve its keys; its rows stay
   endpoint rows. The loader requires the setting on every such catalog and refuses a send or
   key catalog's mechanism that no registering catalog (registrations, implementations,
-  receives, or an annotation mapping) names (`yaml_source._check_mechanisms`). `key`: `type`, the handed value's class
+  receives, or an annotation mapping) names (`dispatch_blocks.check_mechanisms`). `key`: `type`, the handed value's class
   picks the handler (Akka and Pekko, Spring and CDI events), or `object`, the receivers of
   the same channel object take it (a queue, a channel). `match`: `first`, the first
   registration in its group the value matches (a behavior tries its cases in order); `all`,
@@ -7412,7 +7412,7 @@ matches:
   time, so a hop to each.
 - **`dispatch_registrations`** entries are `{owner, method, descriptor, class_arg |
   value_arg, handler_arg, predicate_arg?, returns_value?}`, checked at load
-  (`yaml_source._dispatch_registrations`): every position an argument the descriptor has, no
+  (`dispatch_blocks.dispatch_registrations`): every position an argument the descriptor has, no
   argument read for two meanings, never both `class_arg` and `value_arg`, and at least one of
   `class_arg`, `value_arg`, `predicate_arg`.
   - `class_arg` — the key's class, a class literal (`key_type`);
@@ -7445,11 +7445,11 @@ matches:
   `<caller>#<ordinal>`, at position 0. A handler argument that is a constructor reference
   (`Wrapped::new`) names the constructor.
 - **`dispatch_sends`** entries are `{owner, method, descriptor, value_arg}`, checked at load
-  (`yaml_source._dispatch_sends`): `value_arg` an argument the descriptor has, no other key.
+  (`dispatch_blocks.dispatch_sends`): `value_arg` an argument the descriptor has, no other key.
   A block any style may carry. `resolve/dispatch_hops.py` reads each call site (owner, an heir
   of it, name and parameter types) and writes its hops into `hops` (D01 §3) under the
   catalog's `protocol`, which a catalog declaring sends or a `returns_value` entry must carry
-  (refused at load otherwise, `yaml_source._dispatch`) although it mints no endpoint row. The
+  (refused at load otherwise, `dispatch_blocks.dispatch`) although it mints no endpoint row. The
   value at `value_arg` is read by its kind: an `instance`'s class; an `enum` constant or a
   static `field` by identity (its class and its own symbol); a `lambda` through each class its
   body returns (a constructor reference: its owner); a static call's result
@@ -7519,14 +7519,14 @@ matches:
   `@Observes @Named("x") E`, an application's `@Express`). Qualifier-ness is the container's
   knowledge, declared once in its bean model, so a catalog declaring `selected_by_parameter`
   must name a `bean_model` declaring `qualifier_meta_annotations` and is refused at load
-  otherwise (`yaml_source._bean_model_of`). A qualifier is decided by that meta-annotation — a
+  otherwise (`model_attachment.bean_model_of`). A qualifier is decided by that meta-annotation — a
   module annotation type's own annotation facts, a library type's `type_header` class-level
   annotations — never by "any other annotation": `@Observes @Priority(10) E` keeps its key. The
   fire sites' qualifiers (`@Inject @Express Event<E>`, `select(…)`) are not read, so a qualified
   observer is reached by no hop even where a matching qualified fire exists (a missing hop;
   `@Observes @Any E` too, `@Any` being a qualifier).
 - **`dispatch_implementations`** entries are `{owner, method, descriptor, value_arg}`, checked
-  at load (`yaml_source._dispatch_implementations`): a registration made by IMPLEMENTING the
+  at load (`dispatch_blocks.dispatch_implementations`): a registration made by IMPLEMENTING the
   interface `owner` (`ApplicationListener`). Each module type below it (`Dispatch.subtypes`,
   transitively, through headered library types) that declares the method itself — joined by
   name and the declared, erased descriptor — registers it, keyed by the type of its parameter
@@ -7545,7 +7545,7 @@ matches:
   and a parameter-selected observer's. General: Micronaut's `ApplicationEventListener<E>` has
   the same shape.
 - **`dispatch_receives`** entries are `{owner, method, descriptor, object: receiver | argN,
-  handler: enclosing | lambda_arg}`, checked at load (`yaml_source._dispatch_receives`; `argN`
+  handler: enclosing | lambda_arg}`, checked at load (`dispatch_blocks.dispatch_receives`; `argN`
   must be an argument of the descriptor): a
   call that takes a value from an object key's channel (`take`, `receive`), the object it
   takes from, and where the code handling the value is — the method making the call, or the
@@ -7563,7 +7563,7 @@ matches:
   it hands the value to (`handler: lambda_arg`).
   The key has three stated bounds, each over-linking (two queues read as one, never one missed): a field read is answered by every write of that field, so two instances of one class each holding a queue in it are one object; two objects one module helper makes (`newQueue()` called twice) are one; and two objects one library call site hands back are one. A null check no catalog declares (Guava's `Preconditions.checkNotNull`) splits one queue into two keys instead, a missing hop.
   **`handler: lambda_arg`** (a flow's `collect { }`) names three more words, all required with
-  it and refused beside `enclosing` (`yaml_source._check_lambda_arg`): `handler_arg`, the index of
+  it and refused beside `enclosing` (`dispatch_blocks._check_lambda_arg`): `handler_arg`, the index of
   the object argument holding the function; and `handler_method` with `handler_descriptor`, the
   method the library calls on it with each value, by name and the interface's erased
   descriptor (`emit`, `(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;`).
@@ -7578,7 +7578,7 @@ matches:
   `handler_arg` and `handler_method` (a catalog built by hand) is refused where read. Users:
   `kotlinx-flows.yml`'s five `collect` entries (CP-59 finding 20).
 - **`dispatch_views`** entries are `{owner, method, descriptor, object: receiver | argN}`,
-  checked at load (`yaml_source._dispatch_views`; read only under `key: object`): a call handing
+  checked at load (`dispatch_blocks.dispatch_views`; read only under `key: object`): a call handing
   back a VIEW of the object at `object` — another reference to the same object (a read-only
   wrapper, a flow reading a channel) — which `ObjectKeys` passes through to that object instead
   of ending at it. A call making a new object from the values (a mapping operator) is not one.

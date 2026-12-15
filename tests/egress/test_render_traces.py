@@ -24,14 +24,9 @@ from sextant.application.query.trace import Step, Trace
 from sextant.application.resolve.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.redaction import RedactionRules, Redactor
-from sextant.egress.render.document import (
-    MachineDiagram,
-    MachineTable,
-    Run,
-    _returned_value,
-    _sequence_view,
-    _trace_sections,
-)
+from sextant.egress.render.document_model import MachineDiagram, MachineTable, Run
+from sextant.egress.render.trace_sequence import sequence_view
+from sextant.egress.render.trace_tables import _returned_value, trace_sections
 
 REDACTOR = Redactor.from_rules()
 
@@ -83,7 +78,7 @@ def _trace(
 
 
 def _diagram(trace: Trace) -> MachineDiagram:
-    diagrams = [s for s in _trace_sections([trace], REDACTOR) if isinstance(s, MachineDiagram)]
+    diagrams = [s for s in trace_sections([trace], REDACTOR) if isinstance(s, MachineDiagram)]
     assert len(diagrams) == 1, diagrams
     return diagrams[0]
 
@@ -91,7 +86,7 @@ def _diagram(trace: Trace) -> MachineDiagram:
 def _step_table(trace: Trace) -> MachineTable:
     tables = [
         entry.table
-        for section in _trace_sections([trace], REDACTOR)
+        for section in trace_sections([trace], REDACTOR)
         if hasattr(section, "entries")
         for entry in section.entries
         if entry.table is not None
@@ -131,7 +126,7 @@ def test_a_root_that_calls_nothing_still_gets_a_block_and_a_lifeline():
     two correct zeroes — so the block says so in words rather than showing an
     empty table, and the diagram draws the root's own lifeline rather than
     nothing."""
-    sections = _trace_sections([_trace()], REDACTOR)
+    sections = trace_sections([_trace()], REDACTOR)
     detail = next(s for s in sections if hasattr(s, "entries"))
     assert any(
         entry.body is not None and "calls nothing" in entry.body[0][1] for entry in detail.entries
@@ -144,7 +139,7 @@ def test_a_module_with_no_roots_says_so_rather_than_dropping_the_section():
     one: "nothing in this module starts any work" is a finding, and a section
     that simply disappears leaves a reader unable to tell that from a Sextant
     that never walked (FR-17)."""
-    sections = _trace_sections([], REDACTOR)
+    sections = trace_sections([], REDACTOR)
     assert len(sections) == 1
     assert sections[0].runs == (("text", "None found."),)
 
@@ -153,14 +148,14 @@ def test_a_module_with_no_roots_says_so_rather_than_dropping_the_section():
 
 
 def _summary_row(trace: Trace) -> tuple[tuple[Run, ...], ...]:
-    tables = [s for s in _trace_sections([trace], REDACTOR) if isinstance(s, MachineTable)]
+    tables = [s for s in trace_sections([trace], REDACTOR) if isinstance(s, MachineTable)]
     assert len(tables) == 1, tables
     assert len(tables[0].rows) == 1
     return tables[0].rows[0]
 
 
 def _header_text(trace: Trace) -> str:
-    detail = next(s for s in _trace_sections([trace], REDACTOR) if hasattr(s, "entries"))
+    detail = next(s for s in trace_sections([trace], REDACTOR) if hasattr(s, "entries"))
     return "".join(content for _kind, content in detail.entries[0].title)
 
 
@@ -197,9 +192,7 @@ def test_a_handler_serving_several_addresses_is_one_trace_naming_all_of_them():
     printing three blocks would publish one answer three times."""
     trace = _trace(_step(), identities=(_address(), _address(method="POST", path="/order/add")))
     assert (("code", "GET /order/list; POST /order/add"),) in _summary_row(trace)
-    assert (
-        len([s for s in _trace_sections([trace], REDACTOR) if isinstance(s, MachineDiagram)]) == 1
-    )
+    assert len([s for s in trace_sections([trace], REDACTOR) if isinstance(s, MachineDiagram)]) == 1
 
 
 @pytest.mark.pins("render_trace.an-ANY-METHOD-root-says-any")
@@ -225,12 +218,12 @@ def test_a_root_reached_by_a_pattern_path_is_marked_a_pattern():
 def test_a_roots_path_passes_the_redactor_exactly_as_an_endpoints_does():
     """`path` is one of the two columns that can carry a whole address, so a
     credential in one is an exposure at the render exit (2K design §1). The
-    trace section reaches the same `_wire_address` the endpoint table does, so
+    trace section reaches the same `wire_address` the endpoint table does, so
     it inherits that masking rather than re-implementing it — and this is the
     test that fails if it ever stops doing so."""
     redactor = Redactor.from_rules(RedactionRules(value_patterns=("s3cret",)))
     trace = _trace(_step(), identities=(RootIdentity("http", "GET", "/x?token=s3cret"),))
-    tables = [s for s in _trace_sections([trace], redactor) if isinstance(s, MachineTable)]
+    tables = [s for s in trace_sections([trace], redactor) if isinstance(s, MachineTable)]
     assert "s3cret" not in "".join(content for _kind, content in tables[0].rows[0][0])
 
 
@@ -275,7 +268,7 @@ def test_every_trace_carries_a_diagram_however_many_there_are():
     bound spent, so a renderer that started counting again drops ten traces and
     ten diagrams here.
     """
-    sections = _trace_sections(_many(60), REDACTOR)
+    sections = trace_sections(_many(60), REDACTOR)
     assert len([s for s in sections if isinstance(s, MachineDiagram)]) == 60
     assert "Every trace is rendered in full" in " ".join(_paragraphs(sections))
 
@@ -364,7 +357,7 @@ def test_a_boundary_step_names_the_target_the_compiler_wrote():
 
 @pytest.mark.pins("render_trace.two-types-one-simple-name-are-two-lifelines")
 def test_two_types_sharing_a_simple_name_are_two_distinguishable_lifelines():
-    """`_disambiguated_shape_names`' rule, applied per diagram. Two lifelines
+    """`disambiguated_shape_names`' rule, applied per diagram. Two lifelines
     both labelled `Order` do not merely read badly — a reader takes them for
     one type, and the diagram then asserts a call between things that never
     touched."""
@@ -509,7 +502,7 @@ def test_a_hops_path_passes_the_redactor_exactly_as_an_endpoints_does():
             via="grpc s3cret.Greeter/SayHello",
         )
     )
-    sections = _trace_sections([trace], redactor)
+    sections = trace_sections([trace], redactor)
     [diagram] = [s for s in sections if isinstance(s, MachineDiagram)]
     [table] = [e.table for s in sections if hasattr(s, "entries") for e in s.entries if e.table]
     reaches = "".join(content for _kind, content in table.rows[0][-1])
@@ -597,7 +590,7 @@ def test_the_reachability_statement_is_in_the_prose_and_in_every_diagram():
     under the diagram, which is the artifact most likely to be screenshotted
     out of the document and read on its own — and a sequence diagram is
     exactly the shape that LOOKS like an execution."""
-    sections = _trace_sections([_trace(_step())], REDACTOR)
+    sections = trace_sections([_trace(_step())], REDACTOR)
     preamble = " ".join(run[1] for item in sections[0].items for run in item)
 
     assert "REACHABILITY, never execution" in preamble
@@ -628,7 +621,7 @@ def test_two_returns_are_printed_as_two_possible_answers():
             (1, '{"kind":"unresolved","source":47}'),
         )
     )
-    detail = next(s for s in _trace_sections([trace], REDACTOR) if hasattr(s, "entries"))
+    detail = next(s for s in trace_sections([trace], REDACTOR) if hasattr(s, "entries"))
     response = next(e for e in detail.entries if e.title == (("text", "Response"),))
     assert response.body == (("text", "unresolved value 21; unresolved value 47"),)
 
@@ -656,7 +649,7 @@ def test_a_kind_this_renderer_has_never_heard_of_still_prints():
 def test_a_returned_string_literal_passes_the_redactor():
     """The one place this section renders a VALUE rather than a name. A
     hard-coded credential returned from a method is the same exposure
-    `_wire_identity` already masks in a path, and redaction is default-on at
+    `wire_identity` already masks in a path, and redaction is default-on at
     this exit (2K design §1)."""
     redactor = Redactor.from_rules(RedactionRules(value_patterns=["sk-[a-z0-9]+"]))
     rendered = _returned_value({"kind": "string", "value": "sk-abc123"}, redactor)
@@ -676,7 +669,7 @@ def test_participants_and_messages_follow_the_walk_and_nothing_re_sorts_them():
         _step(ordinal=0, target="a/Zeta#one().", callee=None, stop=TraceStop.BOUNDARY),
         _step(ordinal=1, target="a/Alpha#two().", callee=None, stop=TraceStop.BOUNDARY),
     )
-    participants, messages = _sequence_view(trace, REDACTOR)
+    participants, messages = sequence_view(trace, REDACTOR)
 
     assert [p.label for p in participants] == ["Api", "Zeta", "Alpha"]
     assert [m.label for m in messages] == ["one [boundary]", "two [boundary]"]

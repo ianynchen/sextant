@@ -50,7 +50,8 @@ from sextant.domain.facts import (
 )
 from sextant.domain.facts import Parameter as DeclaredParameter
 from sextant.domain.symbols import method_descriptor
-from sextant.ingress.catalogs.yaml_source import YamlCatalogSource, _hoisted
+from sextant.ingress.catalogs.entry_identities import hoisted
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
@@ -102,7 +103,7 @@ def _catalog(
     # and `Catalog.value_model` defaults to EMPTY — so a hand-built catalog carrying
     # `channel_via` in `matches` and nothing in `value_model` resolves nothing here while
     # resolving in production, and these tests would be measuring the absence of the table
-    # rather than the engine. Built by PRODUCTION's own `_hoisted` rather than a copy of
+    # rather than the engine. Built by PRODUCTION's own `hoisted` rather than a copy of
     # it, so the two spellings cannot drift (§0a) and Task 10's narrowing reaches the tests
     # automatically. A catalog the hoist REFUSES keeps an empty table: the loader rejects
     # such a catalog in production, so a test handing one to the engine is exercising the
@@ -110,7 +111,7 @@ def _catalog(
     source = Path(f"tests/{catalog_id}.yml")
     model: list[dict[str, Any]] = []
     try:
-        _hoisted(matches, source, model)
+        hoisted(matches, source, model)
     except CatalogError:
         model = []
     return Catalog(

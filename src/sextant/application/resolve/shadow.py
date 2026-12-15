@@ -466,7 +466,7 @@ def _every_identity(catalogs: Sequence[Catalog]) -> list[dict[str, Any]]:
     """§2's table across every SOURCE the analysis loaded, in catalog order, deduplicated
     by what an entry matches on — `by` is provenance and not part of the claim.
 
-    **That key is `yaml_source._matching_keys`' rule, written out again here rather than
+    **That key is `entry_identities.matching_keys`' rule, written out again here rather than
     imported, and the reason is the layering** (ARCHITECTURE §7, `tests/architecture`'s
     import contracts): `ingress` is an outer group and `application` may not import it, so
     the one place that could share the helper is a layer neither belongs to. Two spellings

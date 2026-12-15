@@ -29,7 +29,7 @@
 --     and exists only to fill a column on rows other engines minted.
 --   * It CANNOT stamp another module's rows. `endpoints` carries no `module`
 --     column (`schema.sql`), every module gets its own workspace
---     (`api.py::_analyze_reactor`), and `resolve()` runs once per module — so
+--     (`api/analysis.py::_analyze_reactor`), and `resolve()` runs once per module — so
 --     the cross-module over-stamp sweep 1 alleged has no path to exist. That
 --     half of the allegation is false.
 --   * It is an OVER-REPORT for a row whose own catalog does not read the key

@@ -5,10 +5,10 @@ sake: `_skip_reason = api._skip_reason` (no translation, an unchanged
 alias) and a `_tool_executor_for` wrapper that caught `api.EnrichmentError`
 and re-raised `click.ClickException`. Neither re-export had a production
 caller left after 2N Task 5's extraction — `module_enrich` calls
-`api._enrich` directly, which calls `api._tool_executor_for` itself — so
+`api.enrich_outcome_of` directly, which calls `api.enrichment._tool_executor_for` itself — so
 both were dead code kept alive only by these tests. Ported faithfully
-against the real functions they always exercised, `sextant.api._skip_reason`
-and `sextant.api._tool_executor_for`, asserting what those functions
+against the real functions they always exercised, `sextant.api.analysis._skip_reason`
+and `sextant.api.enrichment._tool_executor_for`, asserting what those functions
 actually raise now that there is no CLI-layer translation to intercept it:
 `api.EnrichmentError`, not `click.ClickException`."""
 
@@ -17,8 +17,10 @@ from pathlib import Path
 import pytest
 
 from sextant import api
+from sextant.api import analysis, enrichment, module_identity
 from sextant.application.ports.detector import ModuleModel
 from sextant.domain.redaction import Redactor
+from sextant.storage.duckdb.workspace import DuckDbOutOfMemory, DuckDbWorkspace
 
 
 def test_a_missing_home_directory_is_reported_as_a_message_not_a_stack_trace(
@@ -45,7 +47,7 @@ def test_a_missing_home_directory_is_reported_as_a_message_not_a_stack_trace(
     monkeypatch.setattr(Path, "home", staticmethod(_no_home))
 
     with pytest.raises(api.EnrichmentError) as excinfo:
-        api._tool_executor_for(tmp_path, tmp_path, Redactor.from_rules())
+        enrichment._tool_executor_for(tmp_path, tmp_path, Redactor.from_rules())
     assert "could not determine the user's home directory" in str(excinfo.value)
 
 
@@ -70,7 +72,7 @@ def test_no_module_kind_causes_a_skip(tmp_path: Path):
             # KIND is in question here.
             output_dirs=(tmp_path,),
         )
-        assert api._skip_reason(module) is None, kind
+        assert analysis._skip_reason(module) is None, kind
 
 
 def test_skip_reason_names_packaging_pom():
@@ -85,7 +87,7 @@ def test_skip_reason_names_packaging_pom():
         output_dirs=(),
         packaging="pom",
     )
-    assert api._skip_reason(module) == "packaging is pom"
+    assert analysis._skip_reason(module) == "packaging is pom"
 
 
 @pytest.mark.pins("api.a-module-with-NOTHING-TO-SCAN-is-skipped")
@@ -106,7 +108,7 @@ def test_a_project_with_no_source_and_no_classes_is_skipped_with_its_reason(tmp_
         source_roots=(),
         output_dirs=(tmp_path / "build" / "classes" / "java" / "main",),
     )
-    assert api._skip_reason(module) == "no source and no compiled classes: nothing to scan"
+    assert analysis._skip_reason(module) == "no source and no compiled classes: nothing to scan"
 
 
 def test_skip_reason_puts_a_build_failure_first():
@@ -125,7 +127,7 @@ def test_skip_reason_puts_a_build_failure_first():
         packaging="pom",
         build_failure="not built: a part it needs failed to build (:lib)",
     )
-    assert api._skip_reason(module) == "not built: a part it needs failed to build (:lib)"
+    assert analysis._skip_reason(module) == "not built: a part it needs failed to build (:lib)"
 
 
 @pytest.mark.pins("detect.a-part-with-NO-JVM-TARGET-is-skipped-with-that-reason")
@@ -146,7 +148,7 @@ def test_skip_reason_gives_the_detectors_own_reason_before_packaging():
         packaging="pom",
         skip_reason=reason,
     )
-    assert api._skip_reason(module) == reason
+    assert analysis._skip_reason(module) == reason
 
 
 def test_skip_reason_is_none_for_an_ordinary_undetermined_jar_module(tmp_path: Path):
@@ -162,17 +164,17 @@ def test_skip_reason_is_none_for_an_ordinary_undetermined_jar_module(tmp_path: P
         source_roots=(),
         output_dirs=(tmp_path,),
     )
-    assert api._skip_reason(module) is None
+    assert analysis._skip_reason(module) is None
 
 
 def test_the_catalog_hash_changes_when_any_model_beside_the_catalogs_changes(tmp_path: Path):
-    """`_catalog_hash` is the identity of the framework knowledge a run was produced
+    """`catalog_hash` is the identity of the framework knowledge a run was produced
     with, and the shape, bean, step, value and client models are that knowledge as much as
     the catalogs are (D02 §1b, §1c, §1f, §1g; spec 2026-09-21 §5; spec 2026-09-22 §2): an
     edit to any of the five directories must move it, or two runs would claim one knowledge while
     reading different tables."""
     (tmp_path / "invented.yml").write_text("id: invented\n", encoding="utf-8")
-    baseline = api._catalog_hash(tmp_path)
+    baseline = module_identity.catalog_hash(tmp_path)
     hashes = [baseline]
     for subdirectory in (
         "shape-models",
@@ -190,7 +192,7 @@ def test_the_catalog_hash_changes_when_any_model_beside_the_catalogs_changes(tmp
         (tmp_path / subdirectory / "model.yml").write_text(
             f"id: {subdirectory}\n", encoding="utf-8"
         )
-        hashes.append(api._catalog_hash(tmp_path))
+        hashes.append(module_identity.catalog_hash(tmp_path))
 
     assert len(set(hashes)) == len(hashes), "an edit to one of the model directories went unseen"
 
@@ -233,9 +235,9 @@ def test_a_python_module_fact_names_its_entry_points(tmp_path: Path):
 
 
 def test_memory_shares_split():
-    assert api._memory_shares(2048) == (1024, 768, 1024)
-    assert api._memory_shares(256) == (128, 768, 128)
-    assert api._memory_shares(64) == (
+    assert analysis._memory_shares(2048) == (1024, 768, 1024)
+    assert analysis._memory_shares(256) == (128, 768, 128)
+    assert analysis._memory_shares(64) == (
         32,
         768,
         32,
@@ -248,14 +250,14 @@ def test_memory_limit_on_a_python_module_caps_the_live_duckdb(
     """OI-493: the limit reaches the real workspace — read back from DuckDB itself."""
     seen: list[object] = []
 
-    class Spy(api.DuckDbWorkspace):
+    class Spy(DuckDbWorkspace):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             seen.append(
                 self._connection.execute("SELECT current_setting('memory_limit')").fetchone()
             )
 
-    monkeypatch.setattr(api, "DuckDbWorkspace", Spy)
+    monkeypatch.setattr(analysis, "DuckDbWorkspace", Spy)
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname = "shop"\nversion = "1.0.0"\n', encoding="utf-8"
     )
@@ -275,9 +277,9 @@ def test_a_duckdb_out_of_memory_under_the_cap_names_the_flag(
     """OI-493: a capped run's DuckDB failure says which flag to raise; uncapped, it is unchanged."""
 
     def exhausted(**_kwargs):
-        raise api.DuckDbOutOfMemory("Out of Memory Error")
+        raise DuckDbOutOfMemory("Out of Memory Error")
 
-    monkeypatch.setattr(api, "_analyze_stage", exhausted)
+    monkeypatch.setattr(analysis, "_analyze_stage", exhausted)
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname = "shop"\nversion = "1.0.0"\n', encoding="utf-8"
     )
@@ -287,5 +289,5 @@ def test_a_duckdb_out_of_memory_under_the_cap_names_the_flag(
 
     with pytest.raises(api.SextantError, match="--memory-limit 64.*768 MiB.*larger"):
         api.analyze(tmp_path, options=api.AnalyzeOptions(memory_limit_mb=64))
-    with pytest.raises(api.DuckDbOutOfMemory):
+    with pytest.raises(DuckDbOutOfMemory):
         api.analyze(tmp_path, options=api.AnalyzeOptions())

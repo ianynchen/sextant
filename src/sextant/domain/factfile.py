@@ -48,7 +48,7 @@ def redact_config_entry_line(
     `redactor.redact_value` when — and only when — the line is a
     `config_entry` fact (2K Task 7 fix round 2, CRITICAL). The one place "a
     config_entry's value, masked by its OWN key" is expressed, so the bundle
-    export path (`storage/duckdb/workspace.py`'s `_stage_fact_redactions`,
+    export path (`storage/duckdb/bundle_export.py`'s `_stage_fact_redactions`,
     2K Task 1) and the enrichment jail's fact-serving path
     (`application/enrich/tools.py`, 2K Task 5/7) call the SAME function
     rather than each carrying its own copy of the same shape — a value

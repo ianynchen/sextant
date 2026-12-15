@@ -988,13 +988,13 @@ not a line in this one. **Falsified by** `genai` reading headers for the Spring 
 handlers and clients name, and `yudao-module-system` reading more than zero.
 
 ### OI-169 — the exporter masks `endpoints.path` but ships `endpoint_metadata.path` verbatim · **CLOSED 2026-10-23**
-**Re-rated Major and closed 2026-10-23** (branch `fix/peer-userinfo`): the entry understated it. `endpoint_metadata` carries OUTBOUND rows, and an outbound `path` may be a whole address, so an outbound call that sets a header shipped `https://svc:s3cret@…` in `endpoint_metadata.parquet` — a credential in the bundle, which by the standing ruling is never Minor. Its export now masks `path` by `_REDACTED_ADDRESSES`, and its paths join the map; pinned by `redaction.endpoint-METADATA-and-CONDITIONS-mask-the-endpoints-path`. The `endpoint_conditions` half was closed by `conditional-beans` (below).
+**Re-rated Major and closed 2026-10-23** (branch `fix/peer-userinfo`): the entry understated it. `endpoint_metadata` carries OUTBOUND rows, and an outbound `path` may be a whole address, so an outbound call that sets a header shipped `https://svc:s3cret@…` in `endpoint_metadata.parquet` — a credential in the bundle, which by the standing ruling is never Minor. Its export now masks `path` by `REDACTED_ADDRESSES`, and its paths join the map; pinned by `redaction.endpoint-METADATA-and-CONDITIONS-mask-the-endpoints-path`. The `endpoint_conditions` half was closed by `conditional-beans` (below).
 
 **Originally Minor · logged 2026-10-22 (final review of spec 2026-10-22-boundary-vocabulary-and-diff);
 restated 2026-10-23 when `cov/conditional-beans` merged `main` ·
-`src/sextant/storage/duckdb/workspace.py::_EXPORT_QUERIES`, `src/sextant/application/boundary/source.py`**
+`src/sextant/storage/duckdb/export_queries.py::EXPORT_QUERIES`, `src/sextant/application/boundary/source.py`**
 
-`export` passes `endpoints.path` (and `peer`) through the `_REDACTED_ADDRESSES` map, while
+`export` passes `endpoints.path` (and `peer`) through the `REDACTED_ADDRESSES` map, while
 `endpoint_metadata` and `endpoint_conditions` are exported whole, `path` included. Both are
 tied to their endpoint by carrying its identity columns rather than a key, and the boundary
 source joins them on `path` — so on a BUNDLE side, an endpoint whose path the redactor
@@ -1012,12 +1012,12 @@ pattern a route segment matches, on a module with a requirement or a condition o
 
 **The `endpoint_conditions` half is closed** (no longer part of this entry): spec
 2026-10-22-conditional-beans exports the `endpoint_conditions` view with `path` masked through
-the same `_REDACTED_ADDRESSES` map `endpoints.path` uses, so a bundle's condition rows join
+the same `REDACTED_ADDRESSES` map `endpoints.path` uses, so a bundle's condition rows join
 their endpoint on the masked spelling. `endpoint_metadata.path` is still exported verbatim.
 
-**Verify:** `grep -n '"endpoint_metadata": _NAMED_QUERIES' src/sextant/storage/duckdb/workspace.py`.
+**Verify:** `grep -n '"endpoint_metadata": NAMED_QUERIES' src/sextant/storage/duckdb/export_queries.py`.
 **Closes** when the exporter masks `endpoint_metadata.path` through the one
-`_REDACTED_ADDRESSES` map as well, so it stays spelled like `endpoints.path` in a bundle.
+`REDACTED_ADDRESSES` map as well, so it stays spelled like `endpoints.path` in a bundle.
 
 ### OI-187 — an `@GrpcClient` on a constructor or method PARAMETER derived nothing · **CLOSED 2026-10-24**
 **Major · logged and closed 2026-10-24 (task review of Quarkus gRPC) · `src/sextant/application/resolve/engines/injected_client.py::_matches`**
@@ -1801,8 +1801,8 @@ can be stated.*
 > yesterday.
 >
 > **Closed earlier the same day: the format and the two symbol columns.** `Format.ANY` now carries "no format
-> constraint exists" as a resolved answer (user ruling), and `_peer_cell` /
-> `_handler_fallback` carry "this evidence held no such symbol" instead of printing
+> constraint exists" as a resolved answer (user ruling), and `peer_cell` /
+> `handler_fallback` carry "this evidence held no such symbol" instead of printing
 > `unresolved` or the literal `None`. **Still open: the VERB.** It renders
 > `(unresolved)` and the choice between fanning the route out over `all_methods` and
 > rendering one row's absent verb as `any` is unmade — see the bottom of this entry.

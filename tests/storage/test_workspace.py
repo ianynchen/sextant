@@ -29,14 +29,14 @@ from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.export.index import write_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
+from sextant.storage.duckdb import derived_queries, export_queries, fact_queries, named_sql
 from sextant.storage.duckdb import workspace as workspace_module
+from sextant.storage.duckdb.export_queries import EXPORTED_TABLES
+from sextant.storage.duckdb.read_only import READ_ONLY_TABLES, open_read_only
 from sextant.storage.duckdb.workspace import (
-    _EXPORTED_TABLES,
     _FACT_VIEWS,
-    READ_ONLY_TABLES,
     DuckDbWorkspace,
     StaleParticipantError,
-    open_read_only,
 )
 
 
@@ -1737,7 +1737,7 @@ def test_the_two_new_fact_shaped_exports_mask_what_the_fact_stream_masks(tmp_pat
     same argument that put the mask on the fact stream in the first place.
 
     Both go through the one rule: `raw_facts` joins the SAME
-    `_REDACTED_PAYLOADS` map `export_facts` joins, and `config_entries` calls
+    `REDACTED_PAYLOADS` map `export_facts` joins, and `config_entries` calls
     the same `redact_value` keyed on the same `key_path`. So the three cannot
     disagree about one value. `soap.billing.uri` travels verbatim in both,
     which is what says this discriminates rather than blanks a column.
@@ -2942,8 +2942,8 @@ def test_a_query_over_a_derived_table_is_never_served_from_the_cache(tmp_path: P
     workspace.derive("endpoints_reset")
     assert workspace.query("endpoints") == []
     assert [sql for sql in connection.executed if sql.lstrip().startswith("SELECT")] == [
-        workspace_module._NAMED_QUERIES["endpoints"],
-        workspace_module._NAMED_QUERIES["endpoints"],
+        named_sql.NAMED_QUERIES["endpoints"],
+        named_sql.NAMED_QUERIES["endpoints"],
     ]
     workspace.close()
 
@@ -3033,20 +3033,20 @@ def _tables_written(sql: str) -> set[str]:
 
 
 def test_the_cache_rule_holds_for_every_named_query_and_every_derivation():
-    """The invalidation rule, checked rather than trusted: a `_FACT_ONLY` query reads
+    """The invalidation rule, checked rather than trusted: a `FACT_ONLY` query reads
     fact tables and nothing else; a query reading anything else is not in the set (a
     name that could be cached and is not is a defect too, since the set is what makes
     a resolve read each fact table once); and no derivation writes a fact table, which
     is what leaves `load_facts` as the one event that clears the cache."""
-    for name, sql in workspace_module._NAMED_QUERIES.items():
+    for name, sql in named_sql.NAMED_QUERIES.items():
         read = _tables_read(sql)
         assert read, f"{name}: reads no table at all?"
-        if name in workspace_module._FACT_ONLY:
+        if name in fact_queries.FACT_ONLY:
             assert read <= _FACT_TABLES, f"{name} is cached but reads {read - _FACT_TABLES}"
         else:
             assert not read <= _FACT_TABLES, f"{name} reads only fact tables and is not cached"
     for name, file in workspace_module._NAMED_DERIVATIONS.items():
-        sql = (workspace_module._SQL_DIR / file).read_text(encoding="utf-8")
+        sql = (derived_queries.SQL_DIR / file).read_text(encoding="utf-8")
         written = _tables_written(sql)
         assert written, f"{name}: writes no table?"
         assert not (written & _FACT_TABLES), f"{name} writes a fact table: {written}"
@@ -3076,7 +3076,7 @@ def test_decoded_columns_arrive_as_objects_and_a_json_null_as_none(tmp_path: Pat
 def test_a_list_parameter_binds_as_one_json_value_and_reads_back_verbatim(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """The rows a pass hands a derivation travel as one JSON value (`_bound`), and every
+    """The rows a pass hands a derivation travel as one JSON value (`bound`), and every
     value comes back exactly as it went in — quotes, backslashes, non-ASCII text, NULL —
     including a struct key the row does not carry, which the statement's own type
     supplies as NULL, the contract every hand-built row in this file relies on."""
@@ -3118,7 +3118,7 @@ def test_a_list_parameter_binds_as_one_json_value_and_reads_back_verbatim(
     ]
     # Only a conversion error is retried: a statement that fails to bind for any other
     # reason propagates from the first run, untouched and unrecorded. The statement lives
-    # under `tmp_path` — an absolute path, which `_SQL_DIR / <path>` resolves to as is.
+    # under `tmp_path` — an absolute path, which `SQL_DIR / <path>` resolves to as is.
     broken = tmp_path / "broken.sql"
     broken.write_text(
         "INSERT INTO call_edges SELECT r.* "
@@ -3474,7 +3474,7 @@ def test_the_edge_query_adds_no_database_object_and_moves_no_row(tmp_path: Path)
     # The two ratchets that would have to be argued with if it were an object,
     # asserted rather than left to the export test's own sorted comparison.
     assert "value_edges" not in workspace.schema_objects()
-    assert "value_edges" not in workspace_module._EXPORT_QUERIES
+    assert "value_edges" not in export_queries.EXPORT_QUERIES
     workspace.close()
 
 
@@ -4029,7 +4029,7 @@ def test_a_read_only_graph_cannot_be_written(tmp_path: Path):
 
 
 def test_every_table_a_read_only_graph_presents_is_one_a_bundle_ships():
-    assert set(READ_ONLY_TABLES) <= set(_EXPORTED_TABLES)
+    assert set(READ_ONLY_TABLES) <= set(EXPORTED_TABLES)
 
 
 def test_a_graph_missing_a_table_the_queries_read_is_unreadable_by_name(tmp_path: Path):

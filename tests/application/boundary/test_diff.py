@@ -14,7 +14,7 @@ from typing import cast
 import pytest
 from click.testing import CliRunner
 
-from sextant import api
+from sextant.api import module_settings
 from sextant.application.boundary.diff import DiffRefused, diff_sources
 from sextant.application.boundary.source import BoundarySource
 from sextant.application.boundary.vocabulary import KINDS
@@ -25,7 +25,8 @@ from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import AnnotationFact, AnnotationUse, Document, SymbolFact
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
-from sextant.storage.duckdb.workspace import DuckDbWorkspace, open_read_only
+from sextant.storage.duckdb.read_only import open_read_only
+from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 CATALOGS = Path(__file__).parents[3] / "src" / "sextant" / "catalogs"
 FIXTURE = Path(__file__).parents[3] / "fixtures" / "orders-service"
@@ -891,7 +892,7 @@ def test_the_fixture_bundle_and_its_workspace_diff_empty(
     )
     assert result.exit_code == 0, result.output
     bundle = Path(result.output.strip())
-    redactor = api._redactor_for(FIXTURE)
+    redactor = module_settings.redactor_for(FIXTURE)
     workspace, masked = sources(analyzed_workspace_copy), sources(bundle)
     values = {r["key"]: r["value"] for r in masked.rows(KINDS["boundary-property"])}
     assert REDACTED in values.values()  # the bundle did mask something

@@ -203,7 +203,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 continue
             seen.add((None, path))
             # `payload -> 'operation'` (the JSON, not text, extractor —
-            # `workspace.py`'s own choice, kept so `json.loads` below can read
+            # `fact_queries.py`'s own choice, kept so `json.loads` below can read
             # a nested object): a JSON `null` value comes back as the STRING
             # `"null"`, not SQL NULL, because pydantic always writes the key
             # (`OperationRecord | None = None` still dumps `"operation":
@@ -391,7 +391,7 @@ def _grpc_operation_row(
     one column needs to carry the combined word rather than each side stating
     its own half. `_shape_descriptor`'s `streaming` key is written under a
     name no other schema format's descriptor ever uses — every existing
-    reader of `request_shape`/`response_shape` (`document.py`'s detail block,
+    reader of `request_shape`/`response_shape` (`contract_shapes.py`'s detail block,
     `shapes/contracts.py`'s expansion) either ignores an unknown key or reads
     only `shape_id`/`item`, so this costs nothing beside the columns that
     already exist."""

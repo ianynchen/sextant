@@ -27,7 +27,8 @@ from reason_guard import (
 )
 from sextant.application.boundary.source import BoundarySource
 from sextant.application.boundary.vocabulary import KINDS
-from sextant.storage.duckdb.workspace import DuckDbWorkspace, open_read_only
+from sextant.storage.duckdb.read_only import open_read_only
+from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 
 @pytest.fixture(scope="module")

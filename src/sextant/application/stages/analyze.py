@@ -171,7 +171,7 @@ def analyze(
     interpret: DescriptorInterpreter | None = None,
     # Threaded to the detector and nowhere else (2M design §1 network-posture
     # bullet): the port parameter exists on every detector, and the CLI's
-    # `--allow-resolve` passes it (`cli/app.py:61` → `api.py:696` → here), so an
+    # `--allow-resolve` passes it (`cli/app.py` → `api/analysis.py` → here), so an
     # offline-only build opts into the one online retry `allow_resolve` is for
     # by asking. Defaulted so every existing caller stays offline exactly as
     # before. *This read "nothing passed it" until the 2O documentation sweep
@@ -180,12 +180,12 @@ def analyze(
     # The root a `.sextantignore` sits at and every pattern in it is written
     # against (D04 §3, `A-M16`). Defaulted to None so every existing caller —
     # every test that builds this pipeline by hand — keeps the module-root
-    # behaviour it had; `api.py` passes the analysed root, which is the
+    # behaviour it had; `api/analysis.py` passes the analysed root, which is the
     # reactor's for a submodule and the module's own for a single-module
     # repository.
     ignore_root: Path | None = None,
     # Spec 2026-09-22 §7a, threaded to `resolve` and nowhere else: the CLI's
-    # `--shadow` reaches it (`cli/app.py` -> `api.py` -> here) so a reviewer can
+    # `--shadow` reaches it (`cli/app.py` -> `api/analysis.py` -> here) so a reviewer can
     # ask one analysis what the backward value walk WOULD resolve, without a
     # single row of `endpoints`, `endpoint_metadata` or `shapes` moving.
     # Defaulted off, so every existing caller analyses exactly as before.
@@ -284,7 +284,7 @@ def analyze(
     # is itself an amendment: "One file, at the REPOSITORY root, and every
     # pattern in it is matched against a path made relative to THAT root."
     # Loading at `module.root` made that false for every multi-module reactor
-    # — `api.py` analyzes each submodule with its own root, so a
+    # — `api/analysis.py` analyzes each submodule with its own root, so a
     # `.sextantignore` at the reactor root was never read for any of them, and
     # a pattern written relative to the reactor root would not have matched if
     # it had. For a single-module repository the two roots coincide and this

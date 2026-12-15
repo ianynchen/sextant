@@ -33,14 +33,14 @@ from test_render_assembly import (
 
 from sextant.application.resolve.pipeline import ResolveReport
 from sextant.egress.render.asset_pins import MERMAID_SHA256, MERMAID_VERSION
-from sextant.egress.render.document import (
+from sextant.egress.render.document import assemble_module_document
+from sextant.egress.render.document_model import (
     DetailEntry,
     EnrichmentSection,
     MachineDetail,
     MachineHeading,
     MachineSection,
-    _code,
-    assemble_module_document,
+    code_run,
 )
 from sextant.egress.render.html import _STYLE, html_document
 
@@ -253,7 +253,7 @@ def test_the_fixture_workspace_assembles_with_zero_untyped_machine_sections():
     diagram, both endpoint tables, an open question, the gap lists, a skipped
     catalog) carries no `MachineSection` at all. `MachineSection` is the
     escape hatch left behind for machine text with no typed shape of its own
-    (`document.MachineSection`'s own docstring); a real document reaching it
+    (`document_model.MachineSection`'s own docstring); a real document reaching it
     would be exactly the "0 headings, 0 tables" defect this task fixes."""
     sections = assemble_module_document(
         GOLDEN_MODULE,
@@ -453,7 +453,7 @@ def test_two_shapes_sharing_a_simple_name_get_distinct_anchors_and_links():
     duplicate HTML id, and a citation's own link could no longer promise
     which of the two tables it lands on. Once `com/a/Order#` and
     `com/b/Order#` collide on the simple name `Order`, each disambiguates to
-    its own full id (`document._disambiguated_shape_names`), which is what
+    its own full id (`contract_shapes.disambiguated_shape_names`), which is what
     both the anchor and the display text are built from — so the two ids
     differ, and each citation's href targets the one table that actually
     carries its own field."""
@@ -526,7 +526,7 @@ def test_qname_shapes_colliding_only_after_sanitizing_get_distinct_anchors_too()
     """2M Task 7 ride-along: `{uri}order.request` and `{uri}order-request`
     read as two DIFFERENT display names (`order.request` != `order-request`),
     so MEDIUM 2's fix — which grouped on display-name EQUALITY — never
-    caught this collision at all: `_shape_anchor_id` replaces the dot with
+    caught this collision at all: `shape_anchor_id` replaces the dot with
     `-` the same character the hyphen already is, so both sanitize to the
     identical `shape-order-request`. Disambiguation now groups on the
     SANITIZED anchor id instead, catching this pair — and since even their
@@ -617,7 +617,7 @@ def test_a_header_only_detail_block_renders_as_just_the_identity_paragraph():
     every endpoint emit one, even with nothing else to say) renders as the
     `<p>` alone — never an empty `<dl class="detail"></dl>` sitting under
     it."""
-    detail = MachineDetail((DetailEntry(_code("GET /v1/orders"), None, None),))
+    detail = MachineDetail((DetailEntry(code_run("GET /v1/orders"), None, None),))
     document = _html((detail,))
     body = document.split("<script>", 1)[0]
     assert body.endswith('<p class="detail-identity"><code>GET /v1/orders</code></p>\n')
@@ -724,7 +724,7 @@ def test_an_unanswered_verdict_renders_as_the_honest_answer_it_is():
 
 def test_a_config_shaped_verdict_renders_in_html_too():
     """2N design §2. The second serializer reads the same claim
-    `document._verdict_lines`
+    `markdown_lines._verdict_lines`
     does (module docstring, "the HTML emitter consumes the SAME list") — a
     config-shaped `question` must render its own identity here exactly as it
     does in markdown, not raise on the endpoint shape's `protocol`/`path`
@@ -850,8 +850,8 @@ def test_rendering_the_same_sections_twice_is_byte_identical():
 def test_a_heading_level_outside_the_shared_bound_is_a_hard_error():
     """MINOR 4: `<h4>` is syntactically valid HTML, so without a bound of its
     own this emitter would happily render a level markdown's
-    `_HEADING_MARKERS` has no marker for at all — the two serializers must
-    fail on the SAME bound (`document.HEADING_LEVELS`) rather than one
+    `HEADING_MARKERS` has no marker for at all — the two serializers must
+    fail on the SAME bound (`document_model.HEADING_LEVELS`) rather than one
     `KeyError`-ing in markdown while HTML stays silently permissive."""
     with pytest.raises(ValueError, match="heading level"):
         _html((MachineHeading(4, "Too deep"),))
@@ -874,7 +874,7 @@ def test_a_bare_code_style_rule_gives_every_code_run_the_same_chip():
 @dataclass(frozen=True)
 class _UnknownSection:
     """Stands in for a section kind this emitter has fallen behind — never a
-    real member of `document.Section`, which is exactly the point."""
+    real member of `document_model.Section`, which is exactly the point."""
 
 
 def test_an_unrecognized_section_kind_is_a_hard_error_not_a_skip():

@@ -29,7 +29,7 @@ for whatever still reaches this emitter that way.
 
 **Every diagram, wrapped alike.** A `MachineDiagram` and a claim's own
 `DiagramClaim` both reach this module as mermaid *source* rather than a
-fenced block buried in prose (`document.MachineDiagram`'s own docstring), so
+fenced block buried in prose (`document_model.MachineDiagram`'s own docstring), so
 both go through the one `_diagram_html` wrapper — pan-zoom controls, a
 `<pre class="mermaid">` for the client-side library to render, and nothing
 that distinguishes a machine diagram from an LLM one except which section it
@@ -68,7 +68,8 @@ from sextant.domain.enrichment import (
     SectionClaim,
     VerdictClaim,
 )
-from sextant.egress.render.document import (
+from sextant.egress.render.contract_shapes import shape_anchor_id
+from sextant.egress.render.document_model import (
     HEADING_LEVELS,
     AssembledDocument,
     EnrichmentSection,
@@ -82,7 +83,6 @@ from sextant.egress.render.document import (
     Run,
     Section,
     StaleNoticeSection,
-    _shape_anchor_id,
 )
 
 _STYLE = """
@@ -231,7 +231,7 @@ def _section_html(section: Section) -> str:
         return _enrichment_html(section)
     if isinstance(section, StaleNoticeSection):
         return _stale_html(section)
-    # `Section` is the closed set `document.py` itself defines. A kind
+    # `Section` is the closed set `document_model.py` itself defines. A kind
     # reaching here means this emitter has fallen behind that set, and the
     # honest answer is a loud failure rather than a section silently missing
     # from the page (brief: "a kind you don't recognize is a hard error, not
@@ -245,7 +245,7 @@ def _runs_html(runs: tuple[Run, ...]) -> str:
     escaped text — which is the whole reason machine text carries runs now
     (2M design §5b): this never has to parse a backtick, or guess at a shape
     name sitting in plain prose, to know where a `<code>` tag or a link
-    belongs. The href is `_shape_anchor_id` over the run's own content —
+    belongs. The href is `shape_anchor_id` over the run's own content —
     the SAME function the `### Shapes` entry's own header id is built with
     (`_detail_html`), so the two can never name two different anchors for
     one shape."""
@@ -254,7 +254,7 @@ def _runs_html(runs: tuple[Run, ...]) -> str:
         if kind == "code":
             parts.append(f"<code>{html.escape(content)}</code>")
         elif kind == "shaperef":
-            href = _shape_anchor_id(content)
+            href = shape_anchor_id(content)
             parts.append(f'<a href="#{html.escape(href)}">{html.escape(content)}</a>')
         else:
             parts.append(html.escape(content))
@@ -264,8 +264,8 @@ def _runs_html(runs: tuple[Run, ...]) -> str:
 def _heading_html(section: MachineHeading) -> str:
     level = section.level
     if level not in HEADING_LEVELS:
-        # Bounded against the SAME table markdown's `_HEADING_MARKERS` reads
-        # (`document.HEADING_LEVELS`), so a level neither serializer knows
+        # Bounded against the SAME table markdown's `HEADING_MARKERS` reads
+        # (`document_model.HEADING_LEVELS`), so a level neither serializer knows
         # fails identically in both — `<h{level}>` would otherwise happily
         # emit a tag for a level markdown has no marker for at all.
         raise ValueError(f"heading level {level!r} outside {HEADING_LEVELS}")
@@ -382,7 +382,7 @@ def _stale_html(section: StaleNoticeSection) -> str:
 
 def _stale_sentence(count: int) -> str:
     """The visible count of what is not shown (2K design §6) — the same
-    wording `document._stale_sentence` renders as markdown, kept as its own
+    wording `markdown_lines._stale_sentence` renders as markdown, kept as its own
     copy rather than an import of that private helper: this module owns its
     own HTML fragment, and the two are pinned by their own suites."""
     return f"{count} enrichment claim{'' if count == 1 else 's'} stale, not shown."
@@ -403,7 +403,7 @@ def _badge(provenance: Provenance) -> str:
 
 
 def _claim_html(claim: Claim) -> str:
-    """One claim as HTML — mirrors `document._claim_lines`'s per-kind switch,
+    """One claim as HTML — mirrors `markdown_lines._claim_lines`'s per-kind switch,
     each kind rendering as what it is rather than as generic prose."""
     if isinstance(claim, ComponentClaim):
         return _component_claim_html(claim)
@@ -505,7 +505,7 @@ def _diagram_claim_html(claim: DiagramClaim) -> str:
 
 
 def _verdict_claim_html(claim: VerdictClaim) -> str:
-    """Mirrors `egress/render/document._verdict_lines` (2N design §2): the
+    """Mirrors `egress/render/markdown_lines._verdict_lines` (2N design §2): the
     question's own identity, whichever of the two shapes it carries — the
     two serializers read the same claim and must not disagree about what it
     says."""
