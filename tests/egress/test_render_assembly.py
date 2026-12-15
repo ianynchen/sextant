@@ -25,15 +25,17 @@ from sextant.application.resolve.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.enrichment import ENRICHMENT_FILE, EnrichmentOverlay, load_overlay
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
+from sextant.egress.render.contract_shapes import (
+    _contract_nodes,
+    _disambiguated_shape_names,
+    _shape_anchor_id,
+    _shape_display_name,
+)
 from sextant.egress.render.document import (
     ClaimRedactionError,
     _Anchors,
-    _contract_nodes,
-    _disambiguated_shape_names,
     _interleave,
     _runs_to_markdown,
-    _shape_anchor_id,
-    _shape_display_name,
     assemble_module_document,
     markdown_document,
     render_module_document,

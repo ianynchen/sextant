@@ -1101,7 +1101,7 @@ breath that it looks perfect. It does. Measured:**
 | `spring-petclinic-rest` | 3,045 | 2,977 resolved, 68 narrowed | 971 (32%) |
 | `orders-service` (fixture) | 1,474 | 1,472 resolved, 2 narrowed | 468 (32%) |
 
-Each `body READ` percentage is the instrument's own — `round`, as `document.py` prints it.
+Each `body READ` percentage is the instrument's own — `round`, as `coverage_items.py` prints it.
 *Petclinic's read 31% here for one release: 971/3,045 is 31.9, and truncating instead of
 rounding put the document a point below the tool it describes.*
 

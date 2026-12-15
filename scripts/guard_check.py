@@ -1589,7 +1589,7 @@ GUARDS: dict[str, Guard] = {
         "(Android outbound Task 7)",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/coverage_items.py",
                 find='        if module.dependency_source == "declared"\n',
                 replace='        if module.dependency_source != "maven"  # guard disabled by scripts/guard_check.py\n',
             ),

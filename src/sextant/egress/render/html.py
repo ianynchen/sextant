@@ -68,7 +68,7 @@ from sextant.domain.enrichment import (
     SectionClaim,
     VerdictClaim,
 )
-from sextant.egress.render.document import _shape_anchor_id
+from sextant.egress.render.contract_shapes import _shape_anchor_id
 from sextant.egress.render.document_model import (
     HEADING_LEVELS,
     AssembledDocument,

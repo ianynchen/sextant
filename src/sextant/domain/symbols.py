@@ -510,7 +510,7 @@ def without_type_marker(symbol: str) -> str:
     function ALSO drops everything before the last `/`, which is wrong for a
     caller that needs the WHOLE id kept (still unique) with only the
     trailing marker's redundant punctuation gone — a shape id disambiguated
-    by falling back to itself (`egress/render/document.py`,
+    by falling back to itself (`egress/render/contract_shapes.py`,
     `_disambiguated_shape_names`) is exactly this case."""
     return symbol.rstrip("#")
 

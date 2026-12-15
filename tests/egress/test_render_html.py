@@ -453,7 +453,7 @@ def test_two_shapes_sharing_a_simple_name_get_distinct_anchors_and_links():
     duplicate HTML id, and a citation's own link could no longer promise
     which of the two tables it lands on. Once `com/a/Order#` and
     `com/b/Order#` collide on the simple name `Order`, each disambiguates to
-    its own full id (`document._disambiguated_shape_names`), which is what
+    its own full id (`contract_shapes._disambiguated_shape_names`), which is what
     both the anchor and the display text are built from — so the two ids
     differ, and each citation's href targets the one table that actually
     carries its own field."""

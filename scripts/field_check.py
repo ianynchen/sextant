@@ -377,7 +377,7 @@ def _contracts(module: Path) -> dict[str, int]:
     """
     import duckdb
 
-    from sextant.egress.render.document import _contract_nodes
+    from sextant.egress.render.contract_shapes import _contract_nodes
 
     connection = duckdb.connect(str(module / ".sextant" / "workspace.duckdb"), read_only=True)
     try:
