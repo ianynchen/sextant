@@ -184,7 +184,7 @@ _CONFIG = "sextant/application/resolve/config.py"
 _ERROR_ADVICE = "sextant/application/resolve/engines/error_advice.py"
 _PATH_PREFIX = "sextant/application/resolve/path_prefix.py"
 _SPRING_BOOT_SERVER_MODEL = "sextant/catalogs/server-models/spring-boot.yml"
-_MAVEN = "sextant/ingress/detect/maven.py"
+_MAVEN_REACTOR = "sextant/ingress/detect/maven_reactor.py"
 _ARGUMENTS = "sextant/application/resolve/shapes/arguments.py"
 _CONTRACTS = "sextant/application/resolve/shapes/contracts.py"
 _PROTOCOL_HINT = "sextant/application/resolve/protocol_hint.py"
@@ -4207,13 +4207,13 @@ GUARDS: dict[str, Guard] = {
         "precisely the kind of silent reduction a guard is for",
         edits=(
             Edit(
-                path=_MAVEN,
-                find='            if up_pom.find("m:modules", _POM_NS) is None or not module_dir.is_relative_to(\n'
-                "                up_path.parent.resolve()\n"
-                "            ):\n"
-                "                break",
-                replace="            if False:  # guard disabled by scripts/guard_check.py\n"
-                "                break",
+                path=_MAVEN_REACTOR,
+                find='        if up_pom.find("m:modules", _POM_NS) is None or not module_dir.is_relative_to(\n'
+                "            up_path.parent.resolve()\n"
+                "        ):\n"
+                "            break",
+                replace="        if False:  # guard disabled by scripts/guard_check.py\n"
+                "            break",
             ),
         ),
     ),
