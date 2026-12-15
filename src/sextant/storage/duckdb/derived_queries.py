@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-_SQL_DIR = Path(__file__).parent
+SQL_DIR = Path(__file__).parent
 
 
 DERIVED_QUERIES = {
@@ -570,7 +570,7 @@ DERIVED_QUERIES = {
     #
     # Its ordering is the file's last statement, over the whole union and on
     # every column (NFR-1) — stated there, beside the arms whose ties it breaks.
-    "value_edges": (_SQL_DIR / "value_edges.sql").read_text(encoding="utf-8"),
+    "value_edges": (SQL_DIR / "value_edges.sql").read_text(encoding="utf-8"),
     # D01's system scope. The two native tables, ordered for NFR-1 exactly as every
     # other query here is: a tie left to insert order is not an ordering.
     "participants": "SELECT * FROM participants ORDER BY name, module_id",

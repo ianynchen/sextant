@@ -8,7 +8,7 @@ from typing import cast
 import duckdb
 
 from sextant.application.boundary.source import STAMPS, NotABoundarySource
-from sextant.storage.duckdb.named_sql import _run_named, _sql_string
+from sextant.storage.duckdb.named_sql import run_named, sql_string
 
 # The tables the boundary queries read (spec 2026-10-22 §2): the ten a bundle ships as
 # `graph/<name>.parquet` and a workspace holds as tables or views of the same name. The set
@@ -108,7 +108,7 @@ class ReadOnlyGraph:
         return self._module_root
 
     def query(self, name: str, **params: object) -> list[dict[str, object]]:
-        return _run_named(self._connection, name, params)
+        return run_named(self._connection, name, params)
 
     def close(self) -> None:
         self._connection.close()
@@ -148,7 +148,7 @@ def _open_workspace(workspace: Path) -> ReadOnlyGraph:
     try:
         # READ_ONLY is the guarantee: the engine refuses any write.
         connection.execute(
-            f"ATTACH {_sql_string(str(workspace / _WORKSPACE_FILE))} AS w (READ_ONLY)"
+            f"ATTACH {sql_string(str(workspace / _WORKSPACE_FILE))} AS w (READ_ONLY)"
         )
         _views(connection, lambda table: f"SELECT * FROM w.{table}")
     except duckdb.Error as error:
@@ -180,7 +180,7 @@ def _open_bundle(bundle: Path) -> ReadOnlyGraph:
         _views(
             connection,
             lambda table: (
-                f"SELECT * FROM read_parquet({_sql_string(str(bundle / 'graph' / f'{table}.parquet'))})"
+                f"SELECT * FROM read_parquet({sql_string(str(bundle / 'graph' / f'{table}.parquet'))})"
             ),
         )
     except duckdb.Error as error:

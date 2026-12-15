@@ -10,16 +10,16 @@ from sextant.application.resolve.resolved_schedules import redact_schedule_value
 from sextant.domain.factfile import redact_config_entry_line
 from sextant.domain.redaction import Redactor
 from sextant.storage.duckdb.export_queries import (
-    _EXPORT_QUERIES,
-    _EXPORTED_TABLES,
-    _REDACTED_ADDRESSES,
-    _REDACTED_CANDIDATES,
-    _REDACTED_CONFIG_VALUES,
-    _REDACTED_ENTRY_VALUES,
-    _REDACTED_EVIDENCE,
-    _REDACTED_JSON,
-    _REDACTED_PAYLOADS,
-    _REDACTED_SCHEDULE_VALUES,
+    EXPORT_QUERIES,
+    EXPORTED_TABLES,
+    REDACTED_ADDRESSES,
+    REDACTED_CANDIDATES,
+    REDACTED_CONFIG_VALUES,
+    REDACTED_ENTRY_VALUES,
+    REDACTED_EVIDENCE,
+    REDACTED_JSON,
+    REDACTED_PAYLOADS,
+    REDACTED_SCHEDULE_VALUES,
 )
 
 
@@ -50,23 +50,23 @@ class BundleExporter:
         # owned by either.
         self._stage_fact_redactions(redactor)
         try:
-            for name in _EXPORTED_TABLES:
-                sql = _EXPORT_QUERIES[name]
+            for name in EXPORTED_TABLES:
+                sql = EXPORT_QUERIES[name]
                 self._connection.execute(
                     f"COPY ({sql}) TO ? (FORMAT parquet, COMPRESSION zstd)",
                     [str(graph / f"{name}.parquet")],
                 )
         finally:
             self._drop_staged(
-                _REDACTED_CONFIG_VALUES,
-                _REDACTED_ADDRESSES,
-                _REDACTED_JSON,
-                _REDACTED_ENTRY_VALUES,
-                _REDACTED_PAYLOADS,
-                _REDACTED_EVIDENCE,
-                _REDACTED_SCHEDULE_VALUES,
+                REDACTED_CONFIG_VALUES,
+                REDACTED_ADDRESSES,
+                REDACTED_JSON,
+                REDACTED_ENTRY_VALUES,
+                REDACTED_PAYLOADS,
+                REDACTED_EVIDENCE,
+                REDACTED_SCHEDULE_VALUES,
             )
-        return list(_EXPORTED_TABLES)
+        return list(EXPORTED_TABLES)
 
     def _drop_staged(self, *names: str) -> None:
         """Dropped rather than left behind: these hold the very values the
@@ -95,7 +95,7 @@ class BundleExporter:
             "SELECT DISTINCT key, value FROM resolved_config WHERE value IS NOT NULL"
         ).fetchall()
         self._stage_map(
-            _REDACTED_CONFIG_VALUES,
+            REDACTED_CONFIG_VALUES,
             "key VARCHAR, value VARCHAR, masked VARCHAR",
             [
                 (str(key), str(value), masked)
@@ -143,7 +143,7 @@ class BundleExporter:
             "UNION SELECT DISTINCT name FROM resolved_schedules WHERE name IS NOT NULL"
         ).fetchall()
         self._stage_map(
-            _REDACTED_ADDRESSES,
+            REDACTED_ADDRESSES,
             "address VARCHAR, masked VARCHAR",
             [
                 (str(address), masked)
@@ -159,7 +159,7 @@ class BundleExporter:
             "SELECT DISTINCT keys, value FROM resolved_schedules WHERE value IS NOT NULL"
         ).fetchall()
         self._stage_map(
-            _REDACTED_SCHEDULE_VALUES,
+            REDACTED_SCHEDULE_VALUES,
             "keys VARCHAR, value VARCHAR, masked VARCHAR",
             [
                 (str(keys), str(value), masked)
@@ -177,7 +177,7 @@ class BundleExporter:
             candidates = json.loads(str(original))
             if (masked_candidates := redactor.redact_candidates(candidates)) != candidates:
                 staged.append((str(original), json.dumps(masked_candidates)))
-        self._stage_map(_REDACTED_CANDIDATES, "original VARCHAR, masked VARCHAR", staged)
+        self._stage_map(REDACTED_CANDIDATES, "original VARCHAR, masked VARCHAR", staged)
 
         # One map for one GRAMMAR: `call_sites.arguments`, `annotations.args`,
         # `return_flows.value`, `method_returns.value`, `constants.value` and
@@ -211,7 +211,7 @@ class BundleExporter:
             "UNION SELECT DISTINCT expression FROM config_existence WHERE expression IS NOT NULL"
         ).fetchall()
         self._stage_map(
-            _REDACTED_JSON,
+            REDACTED_JSON,
             "original VARCHAR, masked VARCHAR",
             [
                 (str(original), masked)
@@ -234,7 +234,7 @@ class BundleExporter:
             "UNION SELECT DISTINCT evidence FROM config_existence WHERE evidence IS NOT NULL"
         ).fetchall()
         self._stage_map(
-            _REDACTED_EVIDENCE,
+            REDACTED_EVIDENCE,
             "original VARCHAR, masked VARCHAR",
             [
                 (str(original), masked)
@@ -251,7 +251,7 @@ class BundleExporter:
             "SELECT DISTINCT key_path, value FROM config_entries WHERE value IS NOT NULL"
         ).fetchall()
         self._stage_map(
-            _REDACTED_ENTRY_VALUES,
+            REDACTED_ENTRY_VALUES,
             "key_path VARCHAR, value VARCHAR, masked VARCHAR",
             [
                 (str(key_path), str(value), masked)
@@ -288,7 +288,7 @@ class BundleExporter:
                 self._connection.execute(
                     "COPY (SELECT f.kind, f.document_id, "
                     f"      coalesce(m.masked::JSON, f.payload) AS payload "
-                    f"FROM raw_facts f LEFT JOIN {_REDACTED_PAYLOADS} m "
+                    f"FROM raw_facts f LEFT JOIN {REDACTED_PAYLOADS} m "
                     "     ON m.original = f.payload::VARCHAR "
                     "WHERE f.document_id = $1 ORDER BY f.rowid) "
                     "TO $2 (FORMAT parquet, COMPRESSION zstd)",
@@ -296,7 +296,7 @@ class BundleExporter:
                 )
             return len(rows)
         finally:
-            self._drop_staged(_REDACTED_PAYLOADS)
+            self._drop_staged(REDACTED_PAYLOADS)
 
     def _stage_fact_redactions(self, redactor: Redactor) -> None:
         """Masked `config_entry` payloads, keyed by the payload text the export
@@ -335,7 +335,7 @@ class BundleExporter:
         # same hash mask every payload the same way.
         if self._staged_payloads is not None and self._staged_payloads[0] == redactor.rule_set_hash:
             self._stage_map(
-                _REDACTED_PAYLOADS, "original VARCHAR, masked VARCHAR", self._staged_payloads[1]
+                REDACTED_PAYLOADS, "original VARCHAR, masked VARCHAR", self._staged_payloads[1]
             )
             return
         #
@@ -381,5 +381,5 @@ class BundleExporter:
         ]
         self._staged_payloads = (redactor.rule_set_hash, staged + staged_grammar)
         self._stage_map(
-            _REDACTED_PAYLOADS, "original VARCHAR, masked VARCHAR", self._staged_payloads[1]
+            REDACTED_PAYLOADS, "original VARCHAR, masked VARCHAR", self._staged_payloads[1]
         )

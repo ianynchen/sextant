@@ -298,7 +298,7 @@ def test_the_queries_filter_on_the_text_the_vocabulary_states():
         ("dependency", "boundary_dependency"),
     ):
         where = KINDS[name].where
-        assert where is not None and where in named_sql._NAMED_QUERIES[query]
+        assert where is not None and where in named_sql.NAMED_QUERIES[query]
 
 
 # --- rows that disagree, and the documents behind schedule, error-handler and contract ----

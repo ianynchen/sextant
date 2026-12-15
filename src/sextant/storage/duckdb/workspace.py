@@ -6,19 +6,19 @@ import duckdb
 
 from sextant.domain.redaction import Redactor
 from sextant.storage.duckdb.bundle_export import BundleExporter
-from sextant.storage.duckdb.derived_queries import _SQL_DIR
+from sextant.storage.duckdb.derived_queries import SQL_DIR
 from sextant.storage.duckdb.export_queries import (
-    _REDACTED_ADDRESSES,
-    _REDACTED_CANDIDATES,
-    _REDACTED_CONFIG_VALUES,
-    _REDACTED_ENTRY_VALUES,
-    _REDACTED_EVIDENCE,
-    _REDACTED_JSON,
-    _REDACTED_PAYLOADS,
-    _REDACTED_SCHEDULE_VALUES,
+    REDACTED_ADDRESSES,
+    REDACTED_CANDIDATES,
+    REDACTED_CONFIG_VALUES,
+    REDACTED_ENTRY_VALUES,
+    REDACTED_EVIDENCE,
+    REDACTED_JSON,
+    REDACTED_PAYLOADS,
+    REDACTED_SCHEDULE_VALUES,
 )
-from sextant.storage.duckdb.fact_queries import _FACT_ONLY
-from sextant.storage.duckdb.named_sql import _bound, _run_named, _sql_string
+from sextant.storage.duckdb.fact_queries import FACT_ONLY
+from sextant.storage.duckdb.named_sql import bound, run_named, sql_string
 
 T = TypeVar("T")
 
@@ -264,7 +264,7 @@ class DuckDbWorkspace:
             self._connection = duckdb.connect(
                 str(path), config={"memory_limit": f"{memory_limit_mb}MiB"}
             )
-        schema = (_SQL_DIR / "schema.sql").read_text(encoding="utf-8")
+        schema = (SQL_DIR / "schema.sql").read_text(encoding="utf-8")
         self._drop_tables_the_schema_made_views()
         # BEFORE the schema runs, not after: the schema's views select the tables'
         # columns, and `CREATE OR REPLACE VIEW` binds at creation — a view naming a
@@ -279,7 +279,7 @@ class DuckDbWorkspace:
         # is DuckDB's own parse of it, never a copy kept beside it.
         self._fact_view_definitions = self._fact_view_definitions_from_catalog()
         self._reuse_or_drop_materialized_facts()
-        # `_FACT_ONLY` rows already read since the last `load_facts`, keyed by the query
+        # `FACT_ONLY` rows already read since the last `load_facts`, keyed by the query
         # name and its bound values in order — the order `?` placeholders bind in.
         self._fact_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
         # What `once` built since the last `load_facts`, keyed by the builder (the
@@ -484,13 +484,13 @@ class DuckDbWorkspace:
         self._derive_once(name, True, **params)
 
     def _derive_once(self, name: str, retry: bool, **params: object) -> None:
-        sql = (_SQL_DIR / _NAMED_DERIVATIONS[name]).read_text(encoding="utf-8")
+        sql = (SQL_DIR / _NAMED_DERIVATIONS[name]).read_text(encoding="utf-8")
         try:
-            self._connection.execute(sql, _bound(params) or None)
+            self._connection.execute(sql, bound(params) or None)
         except duckdb.ConversionException:
             if not retry:
                 raise
-            # Where the JSON route refuses and the Python route did not (`_bound`):
+            # Where the JSON route refuses and the Python route did not (`bound`):
             # a struct key the statement declares and a bound row does not carry
             # (NULL by the Python route), a key the row carries and the struct does
             # not declare (`has unknown key`, dropped by the Python route), and a key
@@ -512,7 +512,7 @@ class DuckDbWorkspace:
             self._connection.execute(sql, params or None)
 
     def query(self, name: str, **params: object) -> list[dict[str, object]]:
-        if name not in _FACT_ONLY:
+        if name not in FACT_ONLY:
             if self._folding is not None:
                 raise ValueError(
                     f"{self._folding!r} reads `{name}`, which is not a query over facts "
@@ -539,7 +539,7 @@ class DuckDbWorkspace:
         return value
 
     def _read(self, name: str, params: dict[str, object]) -> list[dict[str, object]]:
-        return _run_named(self._connection, name, params)
+        return run_named(self._connection, name, params)
 
     def export_tables(self, destination: Path, redactor: Redactor) -> list[str]:
         return self._exporter.export_tables(destination, redactor)
@@ -567,14 +567,14 @@ class DuckDbWorkspace:
             "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ORDER BY table_name",
             [
-                _REDACTED_CONFIG_VALUES,
-                _REDACTED_ADDRESSES,
-                _REDACTED_CANDIDATES,
-                _REDACTED_JSON,
-                _REDACTED_ENTRY_VALUES,
-                _REDACTED_PAYLOADS,
-                _REDACTED_EVIDENCE,
-                _REDACTED_SCHEDULE_VALUES,
+                REDACTED_CONFIG_VALUES,
+                REDACTED_ADDRESSES,
+                REDACTED_CANDIDATES,
+                REDACTED_JSON,
+                REDACTED_ENTRY_VALUES,
+                REDACTED_PAYLOADS,
+                REDACTED_EVIDENCE,
+                REDACTED_SCHEDULE_VALUES,
                 _ENDPOINT_CANDIDATES,
                 _ROUTE_REQUIREMENTS,
                 _CHANNEL_BINDINGS,
@@ -627,7 +627,7 @@ class DuckDbWorkspace:
             # READ_ONLY because this workspace is the only one being written: a system run
             # must not be able to touch a participant's graph, and the flag is the
             # enforcement rather than a convention.
-            self._connection.execute(f"ATTACH {_sql_string(str(location))} AS {alias} (READ_ONLY)")
+            self._connection.execute(f"ATTACH {sql_string(str(location))} AS {alias} (READ_ONLY)")
             aliases.append((alias, name))
             # A view binds at creation, so a participant lacking one of the federated tables
             # — a workspace an OLDER Sextant derived, before that table existed — would make
@@ -663,7 +663,7 @@ class DuckDbWorkspace:
                 )
                 continue
             union = " UNION ALL ".join(
-                f"SELECT {_sql_string(name)} AS participant, {columns} FROM {alias}.{table}"
+                f"SELECT {sql_string(name)} AS participant, {columns} FROM {alias}.{table}"
                 for alias, name in aliases
             )
             self._connection.execute(f"CREATE OR REPLACE VIEW {view} AS {union}")

@@ -1,6 +1,6 @@
 """Holds the queries that write the tables of an export bundle."""
 
-from sextant.storage.duckdb.named_sql import _NAMED_QUERIES
+from sextant.storage.duckdb.named_sql import NAMED_QUERIES
 
 # What the export PROJECTION masks (2K design §1), each named where its own
 # query below says why. ONE MAP PER RULE, because the rule is the thing that
@@ -39,30 +39,30 @@ from sextant.storage.duckdb.named_sql import _NAMED_QUERIES
 # computes the masked strings in Python, through the one redactor, and stages
 # only the ones that actually change; `coalesce` leaves every other value
 # exactly as the table holds it, byte for byte.
-_REDACTED_CONFIG_VALUES = "redacted_config_values"
-_REDACTED_ADDRESSES = "redacted_addresses"
+REDACTED_CONFIG_VALUES = "redacted_config_values"
+REDACTED_ADDRESSES = "redacted_addresses"
 # `open_questions.candidates` — a `self_exchange` candidate carries a peer, and an
 # `environment_divergence` one per-environment config values — through `redact_candidates`.
-_REDACTED_CANDIDATES = "redacted_candidates"
-_REDACTED_JSON = "redacted_json"
-_REDACTED_PAYLOADS = "redacted_payloads"
+REDACTED_CANDIDATES = "redacted_candidates"
+REDACTED_JSON = "redacted_json"
+REDACTED_PAYLOADS = "redacted_payloads"
 # Free text that QUOTES the grammar — a condition's `evidence`, which repeats its expression
 # (`bean_presence`'s "the configured value is unknown here: …"), a placeholder's raw
 # spelling or a configured value — masked by `redact_condition_evidence`: each quoted value by
 # its key, the rest by `redact_text`, since it is not a JSON document `redact_json` can walk.
-_REDACTED_EVIDENCE = "redacted_evidence"
+REDACTED_EVIDENCE = "redacted_evidence"
 # `resolved_schedules.value`, keyed on (keys, value) — a schedule is the value of the keys
 # that configure it, so it masks by them (`redact_schedule_value`), as `resolved_config`'s
 # map keys on (key, value).
-_REDACTED_SCHEDULE_VALUES = "redacted_schedule_values"
+REDACTED_SCHEDULE_VALUES = "redacted_schedule_values"
 # `config_entries` is the RAW half of what `resolved_config` holds resolved —
 # the same values, before the resolver joined them — so it masks by the same
 # rule through the same `Redactor.redact_value`, keyed on the entry's own
 # `key_path` exactly as `redact_config_entry_line` keys it. Its own map rather
-# than `_REDACTED_CONFIG_VALUES` because the two are keyed on different key
+# than `REDACTED_CONFIG_VALUES` because the two are keyed on different key
 # spellings: a raw entry's `key_path` and a resolved row's `key` are not
 # always the same string, and a join across them would silently miss.
-_REDACTED_ENTRY_VALUES = "redacted_entry_values"
+REDACTED_ENTRY_VALUES = "redacted_entry_values"
 
 
 # One query per table and view IN THE SCHEMA — all of them, with no exclusion
@@ -80,13 +80,13 @@ _REDACTED_ENTRY_VALUES = "redacted_entry_values"
 # fast, and making a consumer re-derive what we already hold is the friction
 # the format removes.
 #
-# `_EXPORTED_TABLES` is DERIVED from this dict rather than restated beside it,
+# `EXPORTED_TABLES` is DERIVED from this dict rather than restated beside it,
 # so adding a table asks its author exactly two questions and neither can be
 # skipped: *does it export?* — write the query or the ratchet fails — and *does
 # analysis read its values?* — yes keeps the real value and redacts here, no
 # redacts at the origin instead (§6.2). There is no third answer to either.
-_EXPORT_QUERIES = {
-    "documents": _NAMED_QUERIES["documents"],
+EXPORT_QUERIES = {
+    "documents": NAMED_QUERIES["documents"],
     # `path` and `peer` are the columns that can carry a whole address (D01
     # §3, 2I's unsplit-expression ruling), so they carry URL userinfo too.
     # Ordered on the table's own columns — `e.path`, not the projected alias —
@@ -97,8 +97,8 @@ _EXPORT_QUERIES = {
                    REPLACE (coalesce(p.masked, e.path) AS path,
                             coalesce(q.masked, e.peer) AS peer)
         FROM endpoints e
-        LEFT JOIN {_REDACTED_ADDRESSES} p ON p.address = e.path
-        LEFT JOIN {_REDACTED_ADDRESSES} q ON q.address = e.peer
+        LEFT JOIN {REDACTED_ADDRESSES} p ON p.address = e.path
+        LEFT JOIN {REDACTED_ADDRESSES} q ON q.address = e.peer
         ORDER BY e.protocol, e.method, e.path, e.handler, e.caller
     """,
     # The ledger carries the SAME `path` an endpoint row does — it is keyed on
@@ -111,8 +111,8 @@ _EXPORT_QUERIES = {
                coalesce(c.masked::JSON, o.candidates) AS candidates, o.evidence,
                o.method_kind, o.path_kind
         FROM open_questions o
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = o.path
-        LEFT JOIN {_REDACTED_CANDIDATES} c ON c.original = o.candidates::VARCHAR
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = o.path
+        LEFT JOIN {REDACTED_CANDIDATES} c ON c.original = o.candidates::VARCHAR
         ORDER BY o.protocol, o.method, o.path, o.question, o.candidates::VARCHAR, o.evidence,
                  o.method_kind, o.path_kind
     """,
@@ -125,7 +125,7 @@ _EXPORT_QUERIES = {
         SELECT c.key, coalesce(m.masked, c.value) AS value, c.source, c.environment,
                c.unresolved_reason, c.unresolved_detail, c.resolution
         FROM resolved_config c
-        LEFT JOIN {_REDACTED_CONFIG_VALUES} m ON m.key = c.key AND m.value = c.value
+        LEFT JOIN {REDACTED_CONFIG_VALUES} m ON m.key = c.key AND m.value = c.value
         ORDER BY c.environment, c.key
     """,
     # Where a config row exists: `expression` and `evidence` quote the code's test, masked
@@ -134,12 +134,12 @@ _EXPORT_QUERIES = {
         SELECT x.* REPLACE (coalesce(j.masked, x.expression) AS expression,
                             coalesce(t.masked, x.evidence) AS evidence)
         FROM config_existence x
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = x.expression
-        LEFT JOIN {_REDACTED_EVIDENCE} t ON t.original = x.evidence
+        LEFT JOIN {REDACTED_JSON} j ON j.original = x.expression
+        LEFT JOIN {REDACTED_EVIDENCE} t ON t.original = x.evidence
         ORDER BY x.environment, x.key, x.route, x.position, x.via, x.kind, x.expression
     """,
-    "shapes": _NAMED_QUERIES["shapes"],
-    "shape_fields": _NAMED_QUERIES["shape_fields"],
+    "shapes": NAMED_QUERIES["shapes"],
+    "shape_fields": NAMED_QUERIES["shape_fields"],
     # A schedule's `expression` is the annotation's own literal, which `annotations.args`
     # carries and masks on the way out (the grammar map) — so it masks here too, or the
     # bundle hides a literal in one file and ships it in this one. Through the address map,
@@ -152,8 +152,8 @@ _EXPORT_QUERIES = {
                w.expression_source, w.resolution, w.evidence, w.catalog_id, w.untied,
                w.refused
         FROM scheduled_work w
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = w.expression
-        LEFT JOIN {_REDACTED_ADDRESSES} n ON n.address = w.name
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = w.expression
+        LEFT JOIN {REDACTED_ADDRESSES} n ON n.address = w.name
         ORDER BY w.handler, w.trigger, w.name, w.expression, w.expression_source, w.resolution,
                  w.evidence, w.catalog_id, w.untied, w.refused
     """,
@@ -162,7 +162,7 @@ _EXPORT_QUERIES = {
     # a response shape are types, and a status is a status. Stated rather than left to
     # inference, because "this table is exported unmasked" is the claim a reviewer has to
     # be able to check.
-    "error_handlers": _NAMED_QUERIES["error_handlers"],
+    "error_handlers": NAMED_QUERIES["error_handlers"],
     # Spec 2026-10-23-configured-schedules §3b: a job's schedule as each environment's
     # configuration resolves it. `value` IS configuration read into the bundle, so it masks
     # as configuration does: WHOLE where a key it was read through names a secret — the
@@ -177,9 +177,9 @@ _EXPORT_QUERIES = {
                s.environment, s.keys, coalesce(v.masked, s.value) AS value,
                s.unresolved_reason, s.unresolved_detail
         FROM resolved_schedules s
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = s.expression
-        LEFT JOIN {_REDACTED_ADDRESSES} n ON n.address = s.name
-        LEFT JOIN {_REDACTED_SCHEDULE_VALUES} v ON v.keys = s.keys AND v.value = s.value
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = s.expression
+        LEFT JOIN {REDACTED_ADDRESSES} n ON n.address = s.name
+        LEFT JOIN {REDACTED_SCHEDULE_VALUES} v ON v.keys = s.keys AND v.value = s.value
         ORDER BY s.handler, s.trigger, s.name, s.expression, s.environment
     """,
     # `arguments` and `args` carry JSON the analysis read out of code, and a
@@ -193,8 +193,8 @@ _EXPORT_QUERIES = {
         SELECT c.* REPLACE (coalesce(j.masked::JSON, c.arguments) AS arguments,
                             coalesce(g.masked, c.guards) AS guards)
         FROM call_sites c
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = c.arguments::VARCHAR
-        LEFT JOIN {_REDACTED_JSON} g ON g.original = c.guards
+        LEFT JOIN {REDACTED_JSON} j ON j.original = c.arguments::VARCHAR
+        LEFT JOIN {REDACTED_JSON} g ON g.original = c.guards
         ORDER BY c.caller, c.ordinal
     """,
     "symbols": "SELECT * FROM symbols ORDER BY symbol",
@@ -202,7 +202,7 @@ _EXPORT_QUERIES = {
         SELECT a.target, a.annotation, coalesce(j.masked::JSON, a.args) AS args,
                a.type_path, a.retention
         FROM annotations a
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = a.args::VARCHAR
+        LEFT JOIN {REDACTED_JSON} j ON j.original = a.args::VARCHAR
         ORDER BY a.target, a.annotation, a.type_path, a.args
     """,
     # ---- The six a bundle used to drop, plus the fact table itself (C10) ----
@@ -211,7 +211,7 @@ _EXPORT_QUERIES = {
     # per document, which is the shape a reader wanting ONE document's facts
     # needs. This is the other shape: the whole table, queryable in a single
     # scan beside the derived tables it explains. Same rows, same mask, same
-    # `_REDACTED_PAYLOADS` map — `export_facts` and this cannot disagree,
+    # `REDACTED_PAYLOADS` map — `export_facts` and this cannot disagree,
     # because there is one map and one redactor behind both.
     #
     # `rowid` is the order the facts were loaded in, which is the order the
@@ -220,7 +220,7 @@ _EXPORT_QUERIES = {
     "raw_facts": f"""
         SELECT f.kind, f.document_id, coalesce(m.masked::JSON, f.payload) AS payload
         FROM raw_facts f
-        LEFT JOIN {_REDACTED_PAYLOADS} m ON m.original = f.payload::VARCHAR
+        LEFT JOIN {REDACTED_PAYLOADS} m ON m.original = f.payload::VARCHAR
         ORDER BY f.rowid
     """,
     # Carries a whole address in `path` — copied column-for-column from the
@@ -242,7 +242,7 @@ _EXPORT_QUERIES = {
         SELECT r.handler, r.root_kind, r.protocol, r.method,
                coalesce(a.masked, r.path) AS path, r.method_kind, r.path_kind
         FROM roots_by_address r
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = r.path
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = r.path
         ORDER BY r.protocol, r.method, r.path, r.handler, r.root_kind, r.method_kind,
                  r.path_kind
     """,
@@ -250,12 +250,12 @@ _EXPORT_QUERIES = {
     # The ROOT here is a handler, not an address — `roots` carries the address, and this
     # table joins to it on the handler rather than repeating a column the redactor would
     # then have to reach in two places.
-    "reachability": _NAMED_QUERIES["reachability"],
+    "reachability": NAMED_QUERIES["reachability"],
     "roots": f"""
         SELECT r.handler, r.root_kind, r.protocol, r.method,
                coalesce(a.masked, r.path) AS path, r.method_kind, r.path_kind
         FROM roots r
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = r.path
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = r.path
         ORDER BY r.handler, r.root_kind, r.protocol, r.method, r.path, r.method_kind,
                  r.path_kind
     """,
@@ -277,7 +277,7 @@ _EXPORT_QUERIES = {
         SELECT v.catalog, v.caller, v.ordinal, v.slot, v.path, v.outcome,
                v.answer_kind, v.literal_kind, coalesce(m.masked, v.value) AS value, v.reason
         FROM value_resolutions v
-        LEFT JOIN {_REDACTED_ADDRESSES} m ON m.address = v.value
+        LEFT JOIN {REDACTED_ADDRESSES} m ON m.address = v.value
         ORDER BY v.catalog, v.caller, v.ordinal, v.slot, v.path
     """,
     # No masked column, and stated rather than left to inference (the
@@ -285,11 +285,11 @@ _EXPORT_QUERIES = {
     # a symbol, a descriptor, a dispatch form, an integer or a closed-set
     # value. There is nowhere in it for an address, a config value or a string
     # constant out of bytecode to be.
-    "call_edges": _NAMED_QUERIES["call_edges"],
+    "call_edges": NAMED_QUERIES["call_edges"],
     # Spec 2026-11-06 §3b. Symbols, an integer, closed-set words, a path of symbols and
     # ordinals, and a detail naming them: no column holds a value the code was handed, so the
     # named query exports verbatim, the `call_edges` reasoning.
-    "bound_receivers": _NAMED_QUERIES["bound_receivers"],
+    "bound_receivers": NAMED_QUERIES["bound_receivers"],
     # Spec 2026-10-25 §3e. Symbols, an integer and closed-set words (`evidence` is
     # `compiler` on every row, a dispatch send's included, spec 2026-11-04 §3c), plus
     # `path`: the wire path of the inbound row the hop lands on, so it masks by that
@@ -300,14 +300,14 @@ _EXPORT_QUERIES = {
         SELECT h.caller, h.ordinal, h.protocol, coalesce(a.masked, h.path) AS path,
                h.handler, h.evidence
         FROM hops h
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = h.path
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = h.path
         ORDER BY h.caller, h.ordinal, h.handler
     """,
     # Spec 2026-11-05 §3. Symbols, an integer, booleans and a closed-set word: a class, a
     # constant, an object's producing call and a handler are each named by its symbol, so
     # there is nowhere in it for an address, a config value or a string constant out of
     # bytecode to be, the `call_edges` reason above.
-    "dispatch_registrations": _NAMED_QUERIES["dispatch_registrations"],
+    "dispatch_registrations": NAMED_QUERIES["dispatch_registrations"],
     # F3 §4.2. Both carry only symbols, a closed-set value and an integer — no address,
     # config value or bytecode string — so redaction has nothing to reach here, the same
     # reason `call_edges` above is exported whole. W34's ratchet requires them: a table
@@ -327,8 +327,8 @@ _EXPORT_QUERIES = {
     # `roots.path` does for the same reason.
     "endpoint_metadata": f"""
         SELECT m.* REPLACE (coalesce(a.masked, m.path) AS path)
-        FROM ({_NAMED_QUERIES["endpoint_metadata"]}) m
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = m.path
+        FROM ({NAMED_QUERIES["endpoint_metadata"]}) m
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = m.path
         ORDER BY m.protocol, m.direction, m.method, m.path, m.caller, m.kind, m.name, m.value,
                  m.resolution, m.evidence, m.requirement
     """,
@@ -345,15 +345,15 @@ _EXPORT_QUERIES = {
     # expression, the raw spelling of a placeholder in the configuration, or a configured
     # value, so it takes `redact_condition_evidence` — `redact_text`'s strip, over text that is
     # not a JSON document, with each configured value it quotes masked by its key
-    # (`_REDACTED_EVIDENCE`). `symbol_beans` and `interface_beans` hold symbols only.
+    # (`REDACTED_EVIDENCE`). `symbol_beans` and `interface_beans` hold symbols only.
     "endpoint_conditions": f"""
         SELECT c.* REPLACE (coalesce(a.masked, c.path) AS path,
                             coalesce(j.masked, c.expression) AS expression,
                             coalesce(t.masked, c.evidence) AS evidence)
-        FROM ({_NAMED_QUERIES["endpoint_conditions"]}) c
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = c.path
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = c.expression
-        LEFT JOIN {_REDACTED_EVIDENCE} t ON t.original = c.evidence
+        FROM ({NAMED_QUERIES["endpoint_conditions"]}) c
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = c.path
+        LEFT JOIN {REDACTED_JSON} j ON j.original = c.expression
+        LEFT JOIN {REDACTED_EVIDENCE} t ON t.original = c.evidence
         ORDER BY c.protocol, c.direction, c.method, c.path, c.handler, c.kind, c.expression,
                  c.environment, c.caller, c.via, c.bean_kind, c.bean
     """,
@@ -366,35 +366,35 @@ _EXPORT_QUERIES = {
                             coalesce(j.masked, x.expression) AS expression,
                             coalesce(t.masked, x.evidence) AS evidence)
         FROM endpoint_existence x
-        LEFT JOIN {_REDACTED_ADDRESSES} a ON a.address = x.path
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = x.expression
-        LEFT JOIN {_REDACTED_EVIDENCE} t ON t.original = x.evidence
+        LEFT JOIN {REDACTED_ADDRESSES} a ON a.address = x.path
+        LEFT JOIN {REDACTED_JSON} j ON j.original = x.expression
+        LEFT JOIN {REDACTED_EVIDENCE} t ON t.original = x.evidence
         ORDER BY x.protocol, x.direction, x.method, x.path, x.handler, x.caller, x.route,
                  x.position, x.via, x.expression, x.environment
     """,
     "bean_conditions": f"""
         SELECT b.* REPLACE (coalesce(j.masked, b.expression) AS expression,
                             coalesce(t.masked, b.evidence) AS evidence)
-        FROM ({_NAMED_QUERIES["bean_conditions"]}) b
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = b.expression
-        LEFT JOIN {_REDACTED_EVIDENCE} t ON t.original = b.evidence
+        FROM ({NAMED_QUERIES["bean_conditions"]}) b
+        LEFT JOIN {REDACTED_JSON} j ON j.original = b.expression
+        LEFT JOIN {REDACTED_EVIDENCE} t ON t.original = b.evidence
         ORDER BY b.bean, b.bean_kind, b.via, b.kind, b.expression, b.environment, b.holds,
                  b.resolution, b.evidence
     """,
     "bean_presence": f"""
         SELECT p.* REPLACE (coalesce(t.masked, p.evidence) AS evidence)
-        FROM ({_NAMED_QUERIES["bean_presence"]}) p
-        LEFT JOIN {_REDACTED_EVIDENCE} t ON t.original = p.evidence
+        FROM ({NAMED_QUERIES["bean_presence"]}) p
+        LEFT JOIN {REDACTED_EVIDENCE} t ON t.original = p.evidence
         ORDER BY p.bean, p.environment
     """,
-    "symbol_beans": _NAMED_QUERIES["symbol_beans"],
+    "symbol_beans": NAMED_QUERIES["symbol_beans"],
     "candidate_presence": f"""
         SELECT p.* REPLACE (coalesce(t.masked, p.evidence) AS evidence)
-        FROM ({_NAMED_QUERIES["candidate_presence"]}) p
-        LEFT JOIN {_REDACTED_EVIDENCE} t ON t.original = p.evidence
+        FROM ({NAMED_QUERIES["candidate_presence"]}) p
+        LEFT JOIN {REDACTED_EVIDENCE} t ON t.original = p.evidence
         ORDER BY p.caller, p.ordinal, p.callee NULLS LAST, p.bean, p.environment
     """,
-    "interface_beans": _NAMED_QUERIES["interface_beans"],
+    "interface_beans": NAMED_QUERIES["interface_beans"],
     "method_resolution": ("SELECT * FROM method_resolution ORDER BY class, name, descriptor"),
     # `value` is an entry of the ARGUMENT grammar — the constant a field was written from —
     # so it takes the same `redact_json` pass `constants.value` and `call_sites.arguments`
@@ -407,23 +407,23 @@ _EXPORT_QUERIES = {
                coalesce(j.masked::JSON, w.value) AS value, w.written_by,
                coalesce(g.masked, w.guards) AS guards, w.replaceable
         FROM field_writes w
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = w.value::VARCHAR
-        LEFT JOIN {_REDACTED_JSON} g ON g.original = w.guards
+        LEFT JOIN {REDACTED_JSON} j ON j.original = w.value::VARCHAR
+        LEFT JOIN {REDACTED_JSON} g ON g.original = w.guards
         ORDER BY w.document_id, w.field, w.from_parameter NULLS LAST, w.value::VARCHAR,
                  w.written_by, w.guards
     """,
     # Worth carrying rather than recomputable: without it a consumer sees the
     # tagged copies in `documents` and cannot tell which one the derived rows
     # were built from.
-    "selected_documents": _NAMED_QUERIES["selected_documents"],
+    "selected_documents": NAMED_QUERIES["selected_documents"],
     # A constant IS a string read out of bytecode, which is the exact
-    # population `_REDACTED_JSON`'s userinfo rule exists for — the same rule
+    # population `REDACTED_JSON`'s userinfo rule exists for — the same rule
     # `call_sites.arguments` takes. Exporting it clear while `raw_facts` ships
     # the same literal masked would put both spellings in one bundle.
     "constants": f"""
         SELECT c.document_id, c.symbol, coalesce(j.masked::JSON, c.value) AS value
         FROM constants c
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = c.value::VARCHAR
+        LEFT JOIN {REDACTED_JSON} j ON j.original = c.value::VARCHAR
         ORDER BY c.symbol
     """,
     # `value` is an entry of the ARGUMENT grammar — the same JSON shape
@@ -435,7 +435,7 @@ _EXPORT_QUERIES = {
         SELECT rf.caller, rf.ordinal, rf.result, rf.callee, rf.return_ordinal,
                coalesce(j.masked::JSON, rf.value) AS value, rf.resolution, rf.evidence
         FROM return_flows rf
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = rf.value::VARCHAR
+        LEFT JOIN {REDACTED_JSON} j ON j.original = rf.value::VARCHAR
         ORDER BY rf.caller, rf.ordinal, rf.callee, rf.return_ordinal
     """,
     "method_returns": f"""
@@ -443,8 +443,8 @@ _EXPORT_QUERIES = {
                coalesce(j.masked::JSON, mr.value) AS value,
                coalesce(g.masked, mr.guards) AS guards
         FROM method_returns mr
-        LEFT JOIN {_REDACTED_JSON} j ON j.original = mr.value::VARCHAR
-        LEFT JOIN {_REDACTED_JSON} g ON g.original = mr.guards
+        LEFT JOIN {REDACTED_JSON} j ON j.original = mr.value::VARCHAR
+        LEFT JOIN {REDACTED_JSON} g ON g.original = mr.guards
         ORDER BY mr.document_id, mr.method, mr.ordinal
     """,
     # The raw half of `resolved_config` — a configuration value as the file
@@ -456,14 +456,14 @@ _EXPORT_QUERIES = {
         SELECT c.document_id, c.key_raw, c.key_path,
                coalesce(m.masked, c.value) AS value, c.doc_index, c.seq
         FROM config_entries c
-        LEFT JOIN {_REDACTED_ENTRY_VALUES} m
+        LEFT JOIN {REDACTED_ENTRY_VALUES} m
                ON m.key_path = c.key_path AND m.value = c.value
         ORDER BY c.document_id, c.doc_index, c.seq
     """,
 }
 
 
-# Derived, never restated (see the note above `_EXPORT_QUERIES`): the exported
+# Derived, never restated (see the note above `EXPORT_QUERIES`): the exported
 # list IS the set of queries, so the two cannot fall out of step. Sorted, so
 # the manifest's `contents.tables` is deterministic too.
-_EXPORTED_TABLES = tuple(sorted(_EXPORT_QUERIES))
+EXPORTED_TABLES = tuple(sorted(EXPORT_QUERIES))

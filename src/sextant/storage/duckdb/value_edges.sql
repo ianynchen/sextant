@@ -14,8 +14,8 @@
 -- growth is on §3b's own list of costs, so the fix is to stop growing the
 -- schema rather than to argue an exception into the ratchet.
 --
--- So this is the TEXT of a named query, read by `workspace.py` into
--- `_NAMED_QUERIES` and executed on demand — never `CREATE`d. Nothing is stored,
+-- So this is the TEXT of a named query, read by `derived_queries.py` into
+-- `DERIVED_QUERIES` and executed on demand — never `CREATE`d. Nothing is stored,
 -- nothing is exported, nothing can drift, and `workspace.query("value_edges")`
 -- reads the three tables as they stand at that moment. It is linear in the
 -- facts, which is what makes it safe to leave unbounded while the walk on top
@@ -35,11 +35,12 @@
 -- parameter for this arm to land on, so it carries its value in the fact and the
 -- walk reads it straight off `field_writes` instead.
 --
--- **Its own file rather than a string literal in `workspace.py`.** Five arms,
+-- **Its own file rather than a string literal in `derived_queries.py`.** Five arms,
 -- each carrying the fact and the projection behind it, is the value of this
 -- text and it would read badly wedged between one-line named queries. A reader
--- who opens this file is reading the WALK's input; `workspace.py` holds the
--- ordering the query is read in and nothing else.
+-- who opens this file is reading the WALK's input, the ordering it is read in
+-- included (the last statement); `derived_queries.py` holds the query's name
+-- and nothing else.
 --
 -- **Which projection each arm rides, stated per arm rather than assumed** (the
 -- I-3 finding: the tables disagreed and nothing said so). `effective_call_sites`

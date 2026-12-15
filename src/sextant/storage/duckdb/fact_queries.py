@@ -861,4 +861,4 @@ FACT_QUERIES = {
 # No caller opens two — `analyze` owns one workspace per module and `render`/`export`
 # reopen it only after `analyze` has closed — and two open handles writing one
 # DuckDB file would be a conflict the database refuses before the cache mattered.
-_FACT_ONLY = frozenset(FACT_QUERIES)
+FACT_ONLY = frozenset(FACT_QUERIES)

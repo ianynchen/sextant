@@ -7,7 +7,7 @@ import duckdb
 from sextant.storage.duckdb.derived_queries import DERIVED_QUERIES
 from sextant.storage.duckdb.fact_queries import FACT_QUERIES
 
-_NAMED_QUERIES = {**FACT_QUERIES, **DERIVED_QUERIES}
+NAMED_QUERIES = {**FACT_QUERIES, **DERIVED_QUERIES}
 
 
 # JSON columns a named query hands over DECODED — Python objects, not the JSON text
@@ -30,7 +30,7 @@ _DECODED_COLUMNS = {
 _JSON = duckdb.sqltype("JSON")
 
 
-def _bound(params: dict[str, object]) -> dict[str, object]:
+def bound(params: dict[str, object]) -> dict[str, object]:
     """The parameters as they are handed to DuckDB: a list, tuple or dict travels as
     ONE JSON value, everything else as itself.
 
@@ -76,10 +76,10 @@ def _bound(params: dict[str, object]) -> dict[str, object]:
     }
 
 
-def _run_named(
+def run_named(
     connection: duckdb.DuckDBPyConnection, name: str, params: dict[str, object]
 ) -> list[dict[str, object]]:
-    cursor = connection.execute(_NAMED_QUERIES[name], list(_bound(params).values()) or None)
+    cursor = connection.execute(NAMED_QUERIES[name], list(bound(params).values()) or None)
     columns = [column[0] for column in cursor.description]
     rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
     for column in _DECODED_COLUMNS.get(name, ()):
@@ -89,5 +89,5 @@ def _run_named(
     return rows
 
 
-def _sql_string(text: str) -> str:
+def sql_string(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"

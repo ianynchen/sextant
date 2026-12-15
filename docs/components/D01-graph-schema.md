@@ -909,7 +909,7 @@ each member as certain as the profile activating it.
 ratchet ([D06](D06-bundle-format.md), "Nothing is dropped on export"). `symbol_beans` and
 `interface_beans` hold symbols only. The other four are masked on export: the outbound rows
 of `endpoint_conditions` carry the endpoint's `path`, which can hold an address with URL
-userinfo, so it masks through the address map `endpoints.path` uses (`_REDACTED_ADDRESSES`);
+userinfo, so it masks through the address map `endpoints.path` uses (`REDACTED_ADDRESSES`);
 `expression` quotes a condition's annotation arguments verbatim and passes through
 `redact_json`, as `annotations.args` does; `evidence`, free text repeating an expression or a
 placeholder's raw spelling, passes through `redact_text`.
@@ -1507,7 +1507,7 @@ literals are already extracted for endpoint paths; storing all of them is nearly
 > **PARTLY BUILT — six of the ten below have a reader, five of them new and under shorter
 > names; four do not.** `callers_of`, `callees_of`, `implementations_of`, `uses_of` and `impact_of` ship as
 > `question_callers`, `question_callees`, `question_implementations`, `question_uses` and
-> `question_impact_step` in `storage/duckdb/named_sql.py`'s `_NAMED_QUERIES`, answered at MODULE
+> `question_impact_step` in `storage/duckdb/named_sql.py`'s `NAMED_QUERIES`, answered at MODULE
 > scope by `application/query/questions.py` and reached through `api.query` (spec
 > [2026-10-22](../superpowers/specs/2026-10-22-boundary-vocabulary-and-diff-design.md) §5,
 > FR-24). A sixth question that was never in the list, `source` (the file and line range
@@ -1519,7 +1519,7 @@ literals are already extracted for endpoint paths; storing all of them is nearly
 > over any of them: the agent query surface stays gated on language coverage (the 2026-09-18
 > ruling, reopened on 2026-10-22 for the in-process function alone).
 >
-> The same `_NAMED_QUERIES` registry also holds the resolver-internal set (`documents`,
+> The same `NAMED_QUERIES` registry also holds the resolver-internal set (`documents`,
 > `endpoints`, `shapes`, `annotations`, …) reached through `Workspace.query`, serving M04,
 > and the `boundary_*` reads the diff uses (§3, "The boundary vocabulary"). The 2O
 > documentation sweep recorded the original gap as entry #11 of `open-issues.md` OI-83,
