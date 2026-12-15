@@ -212,7 +212,7 @@ indistinguishable from an unconfigured module for as long as nobody checked.
 >   for a single-module repository, where the two coincide and nothing changes. **The
 >   built-in layer was never affected**: it applies at every depth, so this was a coverage
 >   gap in the repository-authored layer and never a credential leak. **Still true of the
->   enrichment jail's own load** (`api.py::_tool_executor_for`): `sextant module enrich` is
+>   enrichment jail's own load** (`api/enrichment.py::_tool_executor_for`): `sextant module enrich` is
 >   invoked against one module and has no reactor model to ask, so a reactor-root file does
 >   not reach it — stated here rather than fixed, because inferring a repository root from a
 >   directory is a rule nobody has decided.

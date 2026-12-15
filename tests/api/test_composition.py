@@ -5,10 +5,10 @@ sake: `_skip_reason = api._skip_reason` (no translation, an unchanged
 alias) and a `_tool_executor_for` wrapper that caught `api.EnrichmentError`
 and re-raised `click.ClickException`. Neither re-export had a production
 caller left after 2N Task 5's extraction — `module_enrich` calls
-`api._enrich` directly, which calls `api._tool_executor_for` itself — so
+`api._enrich` directly, which calls `api.enrichment._tool_executor_for` itself — so
 both were dead code kept alive only by these tests. Ported faithfully
 against the real functions they always exercised, `sextant.api._skip_reason`
-and `sextant.api._tool_executor_for`, asserting what those functions
+and `sextant.api.enrichment._tool_executor_for`, asserting what those functions
 actually raise now that there is no CLI-layer translation to intercept it:
 `api.EnrichmentError`, not `click.ClickException`."""
 
@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from sextant import api
-from sextant.api import module_identity
+from sextant.api import enrichment, module_identity
 from sextant.application.ports.detector import ModuleModel
 from sextant.domain.redaction import Redactor
 
@@ -46,7 +46,7 @@ def test_a_missing_home_directory_is_reported_as_a_message_not_a_stack_trace(
     monkeypatch.setattr(Path, "home", staticmethod(_no_home))
 
     with pytest.raises(api.EnrichmentError) as excinfo:
-        api._tool_executor_for(tmp_path, tmp_path, Redactor.from_rules())
+        enrichment._tool_executor_for(tmp_path, tmp_path, Redactor.from_rules())
     assert "could not determine the user's home directory" in str(excinfo.value)
 
 

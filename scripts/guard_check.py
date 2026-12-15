@@ -1447,7 +1447,7 @@ GUARDS: dict[str, Guard] = {
         "(Android design M7, Android outbound Task 5b)",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/enrichment.py",
                 find="        overlay_path = enrichment_file(path, _results_name_of(path, workspace_dir))\n",
                 replace="        overlay_path = enrichment_file(path, None)\n",
             ),

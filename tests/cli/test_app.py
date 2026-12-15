@@ -796,7 +796,7 @@ def test_a_redaction_rule_that_breaks_a_claim_is_a_message_at_the_render_exit(tm
 
 # (2N Task 6, carry (c)): the missing-home-directory whitebox test that
 # lived here moved to `tests/api/test_composition.py`, targeting
-# `sextant.api._tool_executor_for` directly, now that `cli/app.py`'s own
+# `sextant.api.enrichment._tool_executor_for` directly, now that `cli/app.py`'s own
 # `_tool_executor_for` shim — which existed only to give this test a
 # `click.ClickException` to catch — is deleted.
 
