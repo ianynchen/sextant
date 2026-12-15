@@ -8433,7 +8433,7 @@ GUARDS: dict[str, Guard] = {
         "unqualified fire of its class",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/model_attachment.py",
                 find='        and not model.get("qualifier_meta_annotations")\n',
                 replace="        and False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10656,7 +10656,7 @@ GUARDS: dict[str, Guard] = {
         "the drift one declaration exists to end",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/model_attachment.py",
                 find="    twice = sorted(set(own) & set(shared))\n    if twice:\n",
                 replace="    twice = sorted(set(own) & set(shared))\n"
                 "    if False:  # guard disabled by scripts/guard_check.py\n",
@@ -10671,7 +10671,7 @@ GUARDS: dict[str, Guard] = {
         "`client_arg`, and a copy of the ladder per catalog is the drift the model exists to end",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/model_attachment.py",
                 find='    return {**matches, "client_base": {**shared, **own}}\n',
                 replace="    return matches  # guard disabled by scripts/guard_check.py\n",
             ),

@@ -109,7 +109,7 @@ def uri_members() -> list[tuple[str, int, bool]]:
 
 def _hop_entries(catalog_id: str, owner: str) -> list[dict[str, object]]:
     """Every `channel_via`/`url_via` entry in one catalog naming `owner`, at any depth —
-    the same four keys `ingress.catalogs.yaml_source._HOP_KEYS` hoists, read here off the
+    the same four keys `ingress.catalogs.entry_identities._HOP_KEYS` hoists, read here off the
     file so this rule sees a declaration wherever a style puts it."""
     found: list[dict[str, object]] = []
 

@@ -702,7 +702,7 @@ def test_two_sources_contribute_one_table_and_a_shared_producer_once():
     analysis today has one source and nothing would fail.
 
     Deduplicated on what an entry MATCHES on, which is the loader's own rule
-    (`yaml_source._matching_keys`): `by` is provenance, not part of the claim, so one
+    (`entry_identities._matching_keys`): `by` is provenance, not part of the claim, so one
     producer declared by both sources is one entry and the first source's `by` travels with
     it. An entry the two sources DISCRIMINATE differently — one naming an `arity`, one not —
     is two claims and stays two, exactly as it does inside one source's table.

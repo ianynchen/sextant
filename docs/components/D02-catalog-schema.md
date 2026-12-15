@@ -881,7 +881,7 @@ matches:
 
 names a file in `catalogs/client-models/` holding an `id` and a `client_base:` mapping.
 **The loader MERGES the model's `client_base` into the catalog's own `matches.client_base`**
-(`yaml_source._with_client_model`), the `step_model` mechanism applied to one key: the catalog
+(`model_attachment._with_client_model`), the `step_model` mechanism applied to one key: the catalog
 states only what differs per catalog, `client_arg`, and there is no `Catalog.client_model`
 field — both engines read one merged `client_base` (§2's `fluent`, "`client_base`"). Refused
 by file: an id no model carries; a catalog naming a model and declaring no `client_base`
@@ -1257,7 +1257,7 @@ matches:
   earlier-catalog-wins insert, so that guard compares the address the row has.
 
   `class_arg` has PR #91's meaning (the argument holding a class literal). Refused at load
-  (`yaml_source._check_made_by`) anywhere but an outbound `annotation_driven` catalog, and
+  (`entry_identities._check_made_by`) anywhere but an outbound `annotation_driven` catalog, and
   unless it declares exactly the four keys with `owner` and `method` names and `class_arg` an
   argument index (the one rule for the word and its keys); only the steps are
   checked where the word is read (`made_by.validated_made_by`): every step names an `owner`
@@ -2226,7 +2226,7 @@ the producer through the hoisted entry (§1f), it reads `class_arg` in the calli
 the name was read in and answers the name carrying the class
 (`value_index.Answer.carried_class`), so two keys built by one helper from its two callers stay
 apart without any pairing afterwards. A key whose class is not a class literal on any agreeing
-path carries none: a class not read. Checked at load (`yaml_source._check_class_arg`): an
+path carries none: a class not read. Checked at load (`entry_identities._check_class_arg`): an
 argument index, other than `arg`, on a `channel_via` entry only. **It is a fact about the
 producer**, like `arg`, so it sits on every entry naming that producer — an outbound row's
 too, where nothing reads it — and reaches a row through the hoisted table even where the row
@@ -7519,7 +7519,7 @@ matches:
   `@Observes @Named("x") E`, an application's `@Express`). Qualifier-ness is the container's
   knowledge, declared once in its bean model, so a catalog declaring `selected_by_parameter`
   must name a `bean_model` declaring `qualifier_meta_annotations` and is refused at load
-  otherwise (`yaml_source._bean_model_of`). A qualifier is decided by that meta-annotation — a
+  otherwise (`model_attachment._bean_model_of`). A qualifier is decided by that meta-annotation — a
   module annotation type's own annotation facts, a library type's `type_header` class-level
   annotations — never by "any other annotation": `@Observes @Priority(10) E` keeps its key. The
   fire sites' qualifiers (`@Inject @Express Event<E>`, `select(…)`) are not read, so a qualified

@@ -10,7 +10,7 @@ displayName: The Spring Integration Java DSL flow definition (every member, clas
 # broker catalog that walks a flow: Kafka, AMQP and Pub/Sub name it with
 # `step_model: spring-integration`, and the loader merges these `steps` and the
 # `undeclared_steps` block into each catalog's `matches` beside the catalog's
-# own steps (`ingress/catalogs/yaml_source.py`, `_with_step_model`). Declared
+# own steps (`ingress/catalogs/model_attachment.py`, `_with_step_model`). Declared
 # once, so the three cannot drift apart — the `shape_model` discipline (D02
 # §1b) applied to a step table.
 #

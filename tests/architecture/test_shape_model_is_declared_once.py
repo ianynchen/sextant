@@ -30,7 +30,7 @@ instance is repaired.** Three things carry that claim, and this file is one:
    blocks and forty-two catalogs say `shape_model: json`. A missing entry
    cannot be missing from one copy, because there are no copies.
 2. The LOADER refuses a catalog that names a model and declares one of the
-   blocks beside it (`ingress/catalogs/yaml_source.py::_shape_model_of`) — so
+   blocks beside it (`ingress/catalogs/model_attachment.py::_shape_model_of`) — so
    a copy cannot be reintroduced by adding a block to a file that already
    references the model, which is the cheapest way back in.
 3. This file refuses a shipped catalog that declares one of the blocks with NO

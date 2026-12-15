@@ -47,7 +47,8 @@ from sextant.domain.facts import (
 )
 from sextant.domain.redaction import REDACTED
 from sextant.domain.symbols import method_descriptor
-from sextant.ingress.catalogs.yaml_source import YamlCatalogSource, _hoisted
+from sextant.ingress.catalogs.entry_identities import _hoisted
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 CATALOGS_DIR = Path(__file__).parents[2] / "src" / "sextant" / "catalogs"
