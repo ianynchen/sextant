@@ -7,18 +7,18 @@ from typing import Any
 from sextant.application.ports.catalogs import CatalogError
 
 
-def _declaration_only(raw: dict[str, Any], path: Path) -> bool:
+def is_declaration_only(raw: dict[str, Any], path: Path) -> bool:
     """Whether a file declares a model for its family and no boundary (D02 §1, amended
     2026-11-17): it has neither `style` nor `matches`, and then it needs `id`, `detect` and a
     `config_model`. No engine runs it. A file with either of the two keeps requiring both."""
     if "style" in raw or "matches" in raw:
         return False
     for key in ("id", "detect", "config_model"):
-        _required(raw, key, path)
+        required_of(raw, key, path)
     return True
 
 
-def _required(raw: dict[str, Any], key: str, path: Path) -> Any:
+def required_of(raw: dict[str, Any], key: str, path: Path) -> Any:
     if key not in raw:
         raise CatalogError(
             f"loading catalog {path}: no `{key}` — every catalog declares one (D02 §1)"
@@ -26,7 +26,7 @@ def _required(raw: dict[str, Any], key: str, path: Path) -> Any:
     return raw[key]
 
 
-def _closed_or_absent(raw: dict[str, Any], key: str, values: type[StrEnum], path: Path) -> str:
+def closed_or_absent(raw: dict[str, Any], key: str, values: type[StrEnum], path: Path) -> str:
     """`protocol`/`direction`: one of D00's closed sets, or the empty string
     where the catalog declares the key at all (2O design §4).
 
@@ -45,10 +45,10 @@ def _closed_or_absent(raw: dict[str, Any], key: str, values: type[StrEnum], path
     """
     if key not in raw:
         return ""
-    return _closed(raw, key, values, path)
+    return closed(raw, key, values, path)
 
 
-def _closed(raw: dict[str, Any], key: str, values: type[StrEnum], path: Path) -> str:
+def closed(raw: dict[str, Any], key: str, values: type[StrEnum], path: Path) -> str:
     """Checks one field against a closed set of D00 (`domain/closed_sets.py`).
 
     The sets are closed on purpose: adding a value is a schema change, never
@@ -56,7 +56,7 @@ def _closed(raw: dict[str, Any], key: str, values: type[StrEnum], path: Path) ->
     kind of endpoint, it is a mistake, and the only place it is still cheap
     to name is the file it came from.
     """
-    value = _required(raw, key, path)
+    value = required_of(raw, key, path)
     allowed = sorted(member.value for member in values)
     if value not in allowed:
         raise CatalogError(
@@ -75,7 +75,7 @@ _CATALOG_ROOT_KINDS = ("entry_point",)
 _ROOT_KIND_STYLES = ("fluent",)
 
 
-def _root_kind(raw: dict[str, Any], path: Path) -> str | None:
+def root_kind(raw: dict[str, Any], path: Path) -> str | None:
     """`root_kind`, checked: absent, or `entry_point` on a `fluent` catalog that declares no
     `protocol` and no `direction` (a program has no wire identity)."""
     if "root_kind" not in raw:

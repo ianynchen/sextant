@@ -17,56 +17,56 @@ import yaml
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.domain.closed_sets import Direction, Protocol
 from sextant.domain.symbols import type_descriptor
-from sextant.ingress.catalogs.argument_checks import _check_argument_references
-from sextant.ingress.catalogs.bean_model_check import _check_bean_model
+from sextant.ingress.catalogs.argument_checks import check_argument_references
+from sextant.ingress.catalogs.bean_model_check import check_bean_model
 from sextant.ingress.catalogs.catalog_fields import (
-    _closed_or_absent,
-    _declaration_only,
-    _required,
-    _root_kind,
+    closed_or_absent,
+    is_declaration_only,
+    required_of,
+    root_kind,
 )
 from sextant.ingress.catalogs.detect_fields import (
-    _coordinates,
-    _detect_required,
-    _detect_satisfied_by,
-    _detect_superseded_by,
-    _slice_outside,
+    coordinates_of,
+    detect_required,
+    detect_satisfied_by,
+    detect_superseded_by,
+    slice_outside,
 )
 from sextant.ingress.catalogs.dispatch_blocks import (
-    _check_mechanisms,
-    _dispatch,
-    _dispatch_implementations,
-    _dispatch_receives,
-    _dispatch_registrations,
-    _dispatch_sends,
-    _dispatch_views,
+    check_mechanisms,
+    dispatch,
+    dispatch_implementations,
+    dispatch_receives,
+    dispatch_registrations,
+    dispatch_sends,
+    dispatch_views,
 )
 from sextant.ingress.catalogs.effect_entries import (
-    _environment_read,
-    _hand_off_effect,
-    _returns_argument,
-    _terminals,
+    environment_read,
+    hand_off_effect,
+    returns_argument,
+    terminals,
 )
 from sextant.ingress.catalogs.entry_identities import (
-    _check_made_by,
-    _declared_method,
-    _hoisted,
-    _identities,
-    _matching_keys,
+    check_made_by,
+    declared_method,
+    hoisted,
+    identities_of,
+    matching_keys,
 )
 from sextant.ingress.catalogs.model_attachment import (
-    _bean_model_of,
-    _shape_model_of,
-    _with_client_model,
-    _with_step_model,
+    bean_model_of,
+    shape_model_of,
+    with_client_model,
+    with_step_model,
 )
 from sextant.ingress.catalogs.server_entries import (
-    _dispatcher,
-    _server_key,
-    _server_word,
-    _server_words,
+    dispatcher,
+    server_key,
+    server_word,
+    server_words,
 )
-from sextant.ingress.catalogs.shape_model_check import _check_shape_model
+from sextant.ingress.catalogs.shape_model_check import check_shape_model
 
 # The safe loader, compiled where the interpreter has the C library and pure
 # Python where it does not — the same YAML subset, the same Python objects
@@ -121,11 +121,11 @@ class YamlCatalogSource:
             raw = _load(path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
                 raise CatalogError(f"loading model {path}: not a YAML mapping")
-            models[str(_required(raw, "id", path))] = raw
+            models[str(required_of(raw, "id", path))] = raw
             if subdirectory == "bean-models":
-                _check_bean_model(raw, path)
+                check_bean_model(raw, path)
             if subdirectory == "shape-models":
-                _check_shape_model(raw, path)
+                check_shape_model(raw, path)
         return models
 
     def bean_models(self) -> dict[str, dict[str, Any]]:
@@ -171,7 +171,7 @@ class YamlCatalogSource:
             # Ruling 3's two vocabularies, declared in the file because both are framework
             # words: what serves a catalog's rows (`dispatchers`), and the stacks a module
             # can run on, each with the coordinates that select it.
-            dispatchers = _server_words(raw, "dispatchers", path)
+            dispatchers = server_words(raw, "dispatchers", path)
             stacks = raw.get("stacks")
             if not isinstance(stacks, list) or not stacks:
                 raise CatalogError(
@@ -225,10 +225,10 @@ class YamlCatalogSource:
                         "framework": str(entry["framework"]),
                         "versions": str(entry["versions"]),
                         "measured": [str(one) for one in measured],
-                        "stack": _server_word(entry["stack"], stack_names, "stack", path),
+                        "stack": server_word(entry["stack"], stack_names, "stack", path),
                         # ORDERED: the keys compose left to right, each for the
                         # dispatchers it applies to (ruling 3).
-                        "keys": [_server_key(key, dispatchers, path) for key in keys],
+                        "keys": [server_key(key, dispatchers, path) for key in keys],
                         "protocols": [str(one) for one in protocols],
                     }
                 )
@@ -273,7 +273,7 @@ class YamlCatalogSource:
                         "protocols": [str(one) for one in installed["protocols"]],
                     }
                     | {
-                        named: _declared_method(installed[named], f"{path}: `{named}`")
+                        named: declared_method(installed[named], f"{path}: `{named}`")
                         for named in (
                             "installer",
                             "entry",
@@ -410,7 +410,7 @@ class YamlCatalogSource:
             if not isinstance(declared, list):
                 raise CatalogError(f"loading value model {path}: `hand_off_effects` must be a list")
             for entry in declared:
-                effects.append(_hand_off_effect(entry, path))
+                effects.append(hand_off_effect(entry, path))
         return tuple(
             sorted(effects, key=lambda e: (e["owner"], e["method"], e["descriptor"], e["arg"]))
         )
@@ -444,7 +444,7 @@ class YamlCatalogSource:
                     f"loading value model {path}: `returns_argument` must be a non-empty list"
                 )
             for entry in declared:
-                read = _returns_argument(entry, path)
+                read = returns_argument(entry, path)
                 key = (read["owner"], read["method"])
                 if key in stated:
                     raise CatalogError(
@@ -475,7 +475,7 @@ class YamlCatalogSource:
                     f"loading value model {path}: `environment_reads` must be a non-empty list"
                 )
             for entry in declared:
-                read = _environment_read(entry, path)
+                read = environment_read(entry, path)
                 key = (read["owner"], read["method"])
                 if key in stated:
                     raise CatalogError(
@@ -534,7 +534,7 @@ class YamlCatalogSource:
 
         **Declared first, and that ordering is a reading convenience rather than a safety
         property.** It decides which entry a reader meets first and which `by` travels
-        beside it. It excludes nothing: `_matching_keys` includes `arity` and `descriptor`,
+        beside it. It excludes nothing: `matching_keys` includes `arity` and `descriptor`,
         so a discriminated entry and a bare one COEXIST, and a site the discriminated one
         turns away still matches the bare one. The estate HAD one such disagreement — an
         overload discriminator two consuming catalogs declared and three did not, where the
@@ -543,7 +543,7 @@ class YamlCatalogSource:
         exists, not the order of this list. `value-models/jdk.yml` records the measurement
         that settled it.
 
-        Deduplicated by what an entry MATCHES on (`_matching_keys`, so a declared entry and
+        Deduplicated by what an entry MATCHES on (`matching_keys`, so a declared entry and
         the hoisted catalog spelling of the same producer are one entry, the declared one),
         and otherwise in declaration order — `value-models/` by
         filename, then the catalogs by filename and document order — so two runs over one
@@ -567,26 +567,26 @@ class YamlCatalogSource:
             raw = _load(path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
                 raise CatalogError(f"loading value model {path}: not a YAML mapping")
-            model_id = str(_required(raw, "id", path))
-            for entry in _identities(raw, path):
-                seen_in = declared_in.get(_matching_keys(entry))
+            model_id = str(required_of(raw, "id", path))
+            for entry in identities_of(raw, path):
+                seen_in = declared_in.get(matching_keys(entry))
                 if seen_in is not None:
                     raise CatalogError(
                         f"loading value model {path}: `{model_id}` declares the identity "
-                        f"{_matching_keys(entry)} that `{seen_in[0]}` ({seen_in[1].name}) "
+                        f"{matching_keys(entry)} that `{seen_in[0]}` ({seen_in[1].name}) "
                         f"already declares — one producer is declared once, and two entries "
                         f"citing two probes would leave whichever file sorts first (D02 §1f)"
                     )
-                declared_in[_matching_keys(entry)] = (model_id, path)
+                declared_in[matching_keys(entry)] = (model_id, path)
                 model.append(entry)
         for path in sorted(self._directory.glob("*.yml")):
             raw = _load(path.read_text(encoding="utf-8"))
             if isinstance(raw, dict):
-                _hoisted(raw, path, model)
+                hoisted(raw, path, model)
         deduplicated: list[dict[str, Any]] = []
         seen: set[tuple[tuple[str, Any], ...]] = set()
         for entry in model:
-            if (identity := _matching_keys(entry)) not in seen:
+            if (identity := matching_keys(entry)) not in seen:
                 seen.add(identity)
                 deduplicated.append(entry)
         return deduplicated
@@ -635,20 +635,20 @@ class YamlCatalogSource:
             raw = _load(path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
                 raise CatalogError(f"loading catalog {path}: not a YAML mapping")
-            declaration_only = _declaration_only(raw, path)
+            declaration_only = is_declaration_only(raw, path)
             matches = raw.get("matches", {})
-            shape = _shape_model_of(raw, shape_models, path)
-            _check_made_by(raw, path)
-            _check_argument_references(raw, raw.get("style"), path)
+            shape = shape_model_of(raw, shape_models, path)
+            check_made_by(raw, path)
+            check_argument_references(raw, raw.get("style"), path)
             _check_request_body(raw, path)
             catalogs.append(
                 Catalog(
-                    id=_required(raw, "id", path),
-                    style="" if declaration_only else _required(raw, "style", path),
-                    protocol=_closed_or_absent(raw, "protocol", Protocol, path),
-                    direction=_closed_or_absent(raw, "direction", Direction, path),
+                    id=required_of(raw, "id", path),
+                    style="" if declaration_only else required_of(raw, "style", path),
+                    protocol=closed_or_absent(raw, "protocol", Protocol, path),
+                    direction=closed_or_absent(raw, "direction", Direction, path),
                     # Ruling 3 — optional, and a closed word where it is written.
-                    dispatcher=_dispatcher(raw, dispatchers, path),
+                    dispatcher=dispatcher(raw, dispatchers, path),
                     requires=tuple(raw.get("requires", [])),
                     # Spec 2026-09-21 §5: the step model's `steps` and
                     # `undeclared_steps` merged in beside the catalog's own, so
@@ -660,18 +660,18 @@ class YamlCatalogSource:
                     # whose calls it issues.
                     matches={}
                     if declaration_only
-                    else _with_client_model(
-                        _with_step_model(_required(raw, "matches", path), raw, step_models, path),
+                    else with_client_model(
+                        with_step_model(required_of(raw, "matches", path), raw, step_models, path),
                         raw,
                         client_models,
                         path,
                     ),
                     source=path,
-                    detect_coordinates=_coordinates(raw, path),
-                    detect_satisfied_by=_detect_satisfied_by(raw, path),
-                    detect_superseded_by=_detect_superseded_by(raw, path),
-                    slice_outside=_slice_outside(raw, path),
-                    detect_required=_detect_required(raw, path),
+                    detect_coordinates=coordinates_of(raw, path),
+                    detect_satisfied_by=detect_satisfied_by(raw, path),
+                    detect_superseded_by=detect_superseded_by(raw, path),
+                    slice_outside=slice_outside(raw, path),
+                    detect_required=detect_required(raw, path),
                     # D02 §2a — optional, and framework-specific: an envelope
                     # type a payload sits inside belongs to the framework that
                     # defines it, so `wrappers` stays on the catalog while the
@@ -695,7 +695,7 @@ class YamlCatalogSource:
                     # shape model — it describes what a CALLEE is, never how a payload
                     # serialises, so a catalog naming a `shape_model` still declares its
                     # own terminals.
-                    terminals=_terminals(raw, path),
+                    terminals=terminals(raw, path),
                     # D02 §2i — optional, one per framework family.
                     config_model=raw.get("config_model", {}),
                     # 2G design §7 — optional format vocabulary, carried
@@ -731,7 +731,7 @@ class YamlCatalogSource:
                     resolves=raw.get("resolves", {}),
                     # D02 §1c — the bean model's mapping, resolved above the
                     # way `shape_model` is; `{}` for a catalog naming none.
-                    bean_model=_bean_model_of(raw, bean_models, path),
+                    bean_model=bean_model_of(raw, bean_models, path),
                     # D02 §1c — every bean model, the same mapping on every catalog.
                     bean_models=bean_models,
                     # D02 §1f — the source's own identity table, built above.
@@ -739,7 +739,7 @@ class YamlCatalogSource:
                     not_hand_offs=not_hand_offs,
                     hand_off_effects=hand_off_effects,
                     returns_arguments=returns_arguments,
-                    root_kind=_root_kind(raw, path),
+                    root_kind=root_kind(raw, path),
                     # The source's own type-conformance table, built above.
                     type_model=conformance,
                     # The server's own prefix keys, built above.
@@ -747,20 +747,20 @@ class YamlCatalogSource:
                     # Spec 2026-11-05 §1-§2: how this catalog's dispatch works, what each
                     # declared registration call means, which calls hand a value over and
                     # where it is, and which calls take one from an object.
-                    dispatch=_dispatch(raw, path),
-                    dispatch_registrations=_dispatch_registrations(matches, path),
-                    dispatch_sends=_dispatch_sends(matches, path),
-                    dispatch_receives=_dispatch_receives(matches, path),
-                    dispatch_views=_dispatch_views(matches, path),
-                    dispatch_implementations=_dispatch_implementations(matches, path),
+                    dispatch=dispatch(raw, path),
+                    dispatch_registrations=dispatch_registrations(matches, path),
+                    dispatch_sends=dispatch_sends(matches, path),
+                    dispatch_receives=dispatch_receives(matches, path),
+                    dispatch_views=dispatch_views(matches, path),
+                    dispatch_implementations=dispatch_implementations(matches, path),
                 )
             )
             # The merged `matches` too: a client model's `client_base` rungs reach the engine
             # through it, read as positions.
-            _check_argument_references(
+            check_argument_references(
                 catalogs[-1].matches, raw.get("style"), path, "dispatch" in raw
             )
-        _check_mechanisms(catalogs)
+        check_mechanisms(catalogs)
         # The annotations that make the container fill a slot from configuration (Spring's
         # `@Value`), as every catalog already names them in `field_sources`: one sorted tuple
         # on every catalog, read by the value walk's recipe table (spec 2026-11-05

@@ -6,7 +6,7 @@ from typing import Any
 from sextant.application.ports.catalogs import CatalogError
 
 
-def _server_key(key: Any, dispatchers: set[str], path: Path) -> dict[str, Any]:
+def server_key(key: Any, dispatchers: set[str], path: Path) -> dict[str, Any]:
     """One `keys` item of a server-model entry: `{key, applies_to: [dispatcher…]}` (ruling 3).
 
     `applies_to` is what a key means at all. CP-57 measured `spring.mvc.servlet.path`
@@ -26,11 +26,11 @@ def _server_key(key: Any, dispatchers: set[str], path: Path) -> dict[str, Any]:
         )
     return {
         "key": str(key["key"]),
-        "applies_to": [_server_word(one, dispatchers, "applies_to", path) for one in applies_to],
+        "applies_to": [server_word(one, dispatchers, "applies_to", path) for one in applies_to],
     }
 
 
-def _server_words(raw: dict[str, Any], name: str, path: Path) -> set[str]:
+def server_words(raw: dict[str, Any], name: str, path: Path) -> set[str]:
     """A server model's own closed vocabulary: a non-empty list of words."""
     words = raw.get(name)
     if not isinstance(words, list) or not words:
@@ -40,7 +40,7 @@ def _server_words(raw: dict[str, Any], name: str, path: Path) -> set[str]:
     return {str(word) for word in words}
 
 
-def _server_word(value: Any, allowed: set[str], name: str, path: Path) -> str:
+def server_word(value: Any, allowed: set[str], name: str, path: Path) -> str:
     """One word of a server model's closed vocabulary, or a `CatalogError` naming it."""
     if value not in allowed:
         raise CatalogError(
@@ -50,7 +50,7 @@ def _server_word(value: Any, allowed: set[str], name: str, path: Path) -> str:
     return str(value)
 
 
-def _dispatcher(raw: dict[str, Any], dispatchers: set[str], path: Path) -> str | None:
+def dispatcher(raw: dict[str, Any], dispatchers: set[str], path: Path) -> str | None:
     """A catalog's `dispatcher` (ruling 3): absent is None, and a written word must be one
     the source's server model applies a key to.
 

@@ -38,7 +38,7 @@ def _models(model: dict[str, Any]) -> dict[str, ConditionModel]:
     """Every `conditions` entry of one bean model, keyed by the annotation's bare symbol.
     The loader has already refused a malformed block, naming the model's file and requiring
     a `by:` probe, because a rule nobody measured is a guess
-    (`bean_model_check._check_bean_model`)."""
+    (`bean_model_check.check_bean_model`)."""
     models: dict[str, ConditionModel] = {}
     for kind, entry in model["conditions"].items():
         if kind == OTHER:

@@ -11,7 +11,7 @@ displayName: Ktor's HTTP client base address (the `client_base` ladder, setter, 
 # and each of the three catalogs names it with `client_model: ktor`. The loader merges
 # this `client_base` into the catalog's own `matches.client_base`, which states only
 # what differs per catalog — `client_arg`, where the client sits at the call
-# (`ingress/catalogs/model_attachment.py`, `_with_client_model`). A key declared both here
+# (`ingress/catalogs/model_attachment.py`, `with_client_model`). A key declared both here
 # and in a catalog is refused by file: one ladder, never a copy that can drift. The
 # `step_model` discipline (spec 2026-09-21 §5) applied to a base address.
 #

@@ -38,7 +38,7 @@ def _declared_calls(matches: Any, key: str, path: Path) -> tuple[str, list[dict[
     return where, declared
 
 
-def _dispatch_registrations(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
+def dispatch_registrations(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
     """`matches.dispatch_registrations` (spec 2026-11-05 §2), checked and converted: each
     entry `{owner, method, descriptor, class_arg | value_arg, handler_arg, predicate_arg?,
     returns_value?}`, the owner as a type symbol (the facts' spelling) and every position an
@@ -106,7 +106,7 @@ def _dispatch_registrations(matches: Any, path: Path) -> tuple[dict[str, Any], .
     return tuple(entries)
 
 
-def _dispatch_sends(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
+def dispatch_sends(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
     """`matches.dispatch_sends` (spec 2026-11-05 §2), checked and converted: each entry
     `{owner, method, descriptor, value_arg}`, the owner as a type symbol (the facts'
     spelling) and `value_arg` the index of the argument holding the value handed over, one
@@ -152,7 +152,7 @@ _LAMBDA_ARG = "lambda_arg"
 _LAMBDA_ARG_WORDS = ("handler_arg", "handler_method", "handler_descriptor")
 
 
-def _dispatch_receives(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
+def dispatch_receives(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
     """`matches.dispatch_receives` (spec 2026-11-05 §2), checked and converted: each entry
     `{owner, method, descriptor, object, handler}`, the owner as a type symbol. `object` says
     which object the call takes its value from (`receiver`, the one it is called on, or
@@ -192,7 +192,7 @@ def _dispatch_receives(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
     return tuple(entries)
 
 
-def _dispatch_views(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
+def dispatch_views(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
     """`matches.dispatch_views` (spec 2026-11-05 §3), checked and converted: each entry
     `{owner, method, descriptor, object}`, a call that hands back a VIEW of the object at
     `object` (`receiver`, or `argN`, an argument of the descriptor): another reference to the
@@ -271,7 +271,7 @@ def _check_lambda_arg(entry: dict[str, Any], where: str) -> None:
         )
 
 
-def _dispatch_implementations(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
+def dispatch_implementations(matches: Any, path: Path) -> tuple[dict[str, Any], ...]:
     """`matches.dispatch_implementations` (spec 2026-11-05 §4 item 5), checked and converted:
     each entry `{owner, method, descriptor, value_arg}`, the owner (the interface) as a type
     symbol and `value_arg` the index of the parameter whose type keys the registration, one
@@ -322,7 +322,7 @@ _CLASS_KEYED_BLOCKS = ("dispatch_registrations", "dispatch_implementations")
 _OBJECT_KEY = "object"
 
 
-def _dispatch(raw: dict[str, Any], path: Path) -> dict[str, str] | None:
+def dispatch(raw: dict[str, Any], path: Path) -> dict[str, str] | None:
     """The catalog's `dispatch: {key, match, mechanism}` setting (spec 2026-11-05 §1-§2),
     checked: `key` and `match` from their closed sets, `mechanism` a name. Required, all
     three, where the catalog declares any dispatch block, since every one of them is read by
@@ -444,7 +444,7 @@ def _registers(catalog: Catalog) -> bool:
     )
 
 
-def _check_mechanisms(catalogs: list[Catalog]) -> None:
+def check_mechanisms(catalogs: list[Catalog]) -> None:
     """Refuses a send or key catalog whose `dispatch.mechanism` no registering catalog names:
     its values would be asked of no registration and every hop and key would be a silent stop,
     the shape a misspelt mechanism takes."""

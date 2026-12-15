@@ -70,14 +70,14 @@ _CONSTRUCTOR = "<init>"
 def validated_made_by(catalog: Catalog) -> Mapping[str, Any] | None:
     """`matches.made_by`, its steps checked, or None where the catalog declares none.
 
-    The catalog load is the one rule for the word itself (`entry_identities._check_made_by`): an
+    The catalog load is the one rule for the word itself (`entry_identities.check_made_by`): an
     outbound `annotation_driven` catalog only, the keys `owner` and `method` (the call that
     makes the client object), `class_arg` (the argument of that call holding the
     interface's class literal) and `steps`. Only the steps are checked here: they are the
     `fluent` engine's own step words, folded on the object that call is made on. Every step
     captures `base` and nothing else: a step capturing anything else would load and be read
     by nothing."""
-    # A mapping: the catalog load refuses any other (`entry_identities._check_made_by`).
+    # A mapping: the catalog load refuses any other (`entry_identities.check_made_by`).
     declared: Mapping[str, Any] | None = catalog.matches.get(MADE_BY)
     if declared is None:
         return None

@@ -7,7 +7,7 @@ from typing import Any
 from sextant.application.ports.catalogs import CatalogError
 
 
-def _detect_required(raw: dict[str, object], path: Path) -> bool:
+def detect_required(raw: dict[str, object], path: Path) -> bool:
     """`detect.required` — whether the coordinates are a conjunct (F2 §3.6).
 
     Refused unless the catalog also declares coordinates: a catalog requiring a
@@ -28,7 +28,7 @@ def _detect_required(raw: dict[str, object], path: Path) -> bool:
     return required
 
 
-def _detect_satisfied_by(raw: dict[str, object], path: Path) -> tuple[str, ...]:
+def detect_satisfied_by(raw: dict[str, object], path: Path) -> tuple[str, ...]:
     """`detect.satisfied_by` — the annotations that answer the dependency
     question on their own (F2 §3.6, `Catalog.detect_satisfied_by`).
 
@@ -36,7 +36,7 @@ def _detect_satisfied_by(raw: dict[str, object], path: Path) -> tuple[str, ...]:
     the key would describe a bypass of a gate that is not there, which reads to
     the next author as a rule and is not one.
 
-    Shape-checked here for `_coordinates`' reason — a fully-qualified name
+    Shape-checked here for `coordinates_of`' reason — a fully-qualified name
     written wrong matches nothing while looking exactly like an annotation
     nobody wrote.
     """
@@ -68,7 +68,7 @@ def _detect_satisfied_by(raw: dict[str, object], path: Path) -> tuple[str, ...]:
 _SLICE_KINDS = ("method_names", "annotation_names", "type_names")
 
 
-def _slice_outside(raw: dict[str, object], path: Path) -> tuple[dict[str, object], ...]:
+def slice_outside(raw: dict[str, object], path: Path) -> tuple[dict[str, object], ...]:
     """D02's `slice.outside` (F2 §3.8), shape-checked here like every other value.
 
     Every entry names an `owner`, a `why`, and exactly ONE of `method_names`,
@@ -131,7 +131,7 @@ def _slice_outside(raw: dict[str, object], path: Path) -> tuple[dict[str, object
 _DISTRIBUTION_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
-def _coordinates(raw: dict[str, Any], path: Path) -> tuple[str, ...]:
+def coordinates_of(raw: dict[str, Any], path: Path) -> tuple[str, ...]:
     """D02 §1's `detect.coordinates`, checked here for the reason every other
     value in this file is: it reaches a comparison against the coordinates a
     module's build declared, and a coordinate written in the wrong shape
@@ -183,7 +183,7 @@ def _coordinates(raw: dict[str, Any], path: Path) -> tuple[str, ...]:
     return tuple(declared)
 
 
-def _detect_superseded_by(raw: dict[str, Any], path: Path) -> tuple[str, ...]:
+def detect_superseded_by(raw: dict[str, Any], path: Path) -> tuple[str, ...]:
     """`detect.superseded_by` — `detect.coordinates`' negative twin
     (`Catalog.detect_superseded_by`, B/C Task 10 fix round 1): the coordinates
     whose presence in the module's build means another catalog is the real
@@ -192,7 +192,7 @@ def _detect_superseded_by(raw: dict[str, Any], path: Path) -> tuple[str, ...]:
     Refused unless the catalog also declares `detect.coordinates` — a catalog
     that YIELDS to something must say what it is FOR, the same reason
     `detect.satisfied_by` is refused without `detect.required`. Shape-checked
-    the same way `_coordinates` is: a `groupId:artifactId` written wrong
+    the same way `coordinates_of` is: a `groupId:artifactId` written wrong
     matches nothing while looking exactly like a real coordinate.
     """
     detect = raw.get("detect") or {}

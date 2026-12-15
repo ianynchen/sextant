@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.ingress.catalogs.argument_checks import _is_argument_reference
+from sextant.ingress.catalogs.argument_checks import is_argument_reference
 
 # D02 §1b, §2f, §2g: the keys a shape model may hold, the keys its `serialization` block may
 # hold, and N12's generator strategy words and `required` rule (`shapes.model_naming`,
@@ -37,7 +37,7 @@ _REQUIRED_RULES = frozenset({"no_default"})
 _KNOWN_TYPE_KEYS = frozenset({"type", "wire", "format", "nullable", "by"})
 
 
-def _check_shape_model(raw: dict[str, Any], path: Path) -> None:
+def check_shape_model(raw: dict[str, Any], path: Path) -> None:
     """Refuses a malformed shape model, naming the file (D02 §1b, §2f, §2g; plan
     2026-11-08-python-fastapi-inbound N12, N13): an unknown key, a `name_from` or
     `input_name_from` entry naming neither an `annotation` nor a `call` with its argument, a
@@ -58,7 +58,7 @@ def _check_shape_model(raw: dict[str, Any], path: Path) -> None:
         if not (
             isinstance(entry, dict)
             and dotted(entry.get("call"))
-            and _is_argument_reference(entry.get("arg"))
+            and is_argument_reference(entry.get("arg"))
             and set(entry) <= {"call", "arg"} | extra
         ):
             raise CatalogError(f"{where}: `{name}` entry is `{{call, arg}}`, got {entry!r}")
@@ -90,8 +90,8 @@ def _check_shape_model(raw: dict[str, Any], path: Path) -> None:
                     and all(dotted(call) for call in config_calls)
                 )
             )
-            and _is_argument_reference(generator.get("arg"))
-            and all(_is_argument_reference(one) for one in generator.get("by_name") or [])
+            and is_argument_reference(generator.get("arg"))
+            and all(is_argument_reference(one) for one in generator.get("by_name") or [])
             and isinstance(functions, list)
         ):
             raise CatalogError(
@@ -122,13 +122,13 @@ def _check_shape_model(raw: dict[str, Any], path: Path) -> None:
             and set(entry) <= {"call", "default_arg", "required_when"}
             and dotted(entry.get("call"))
             and isinstance(entry.get("default_arg"), list)
-            and all(_is_argument_reference(one) for one in entry["default_arg"])
+            and all(is_argument_reference(one) for one in entry["default_arg"])
             and (
                 when is None
                 or (
                     isinstance(when, dict)
                     and set(when) == {"arg", "equals_field"}
-                    and _is_argument_reference(when["arg"])
+                    and is_argument_reference(when["arg"])
                     and dotted(when["equals_field"])
                 )
             )
@@ -174,7 +174,7 @@ def _check_shape_model(raw: dict[str, Any], path: Path) -> None:
     if "open_when" in serialization and not (
         isinstance(opened, dict)
         and set(opened) == {"arg", "values"}
-        and _is_argument_reference(opened["arg"])
+        and is_argument_reference(opened["arg"])
         and isinstance(opened["values"], list)
         and opened["values"]
         and all(isinstance(value, str) for value in opened["values"])
@@ -189,7 +189,7 @@ def _check_shape_model(raw: dict[str, Any], path: Path) -> None:
             and set(entry) <= {"decorator", "name_from", "absent_when"}
             and dotted(entry.get("decorator"))
             and all(
-                _is_argument_reference(entry[key])
+                is_argument_reference(entry[key])
                 for key in ("name_from", "absent_when")
                 if key in entry
             )

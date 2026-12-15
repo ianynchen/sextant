@@ -480,7 +480,7 @@ def test_a_query_model_expands_to_one_param_per_field(tmp_path: Path, libraries)
     ],
 )
 def test_a_malformed_shape_model_is_refused_by_file(tmp_path: Path, serialization: str, says: str):
-    """`_check_shape_model` (D02 §1b, §2f): a key N12/N13 do not define, or one of theirs in
+    """`check_shape_model` (D02 §1b, §2f): a key N12/N13 do not define, or one of theirs in
     another form, is refused naming the file, never read as no naming at all."""
     (tmp_path / "shape-models").mkdir()
     (tmp_path / "shape-models" / "tiny.yml").write_text(

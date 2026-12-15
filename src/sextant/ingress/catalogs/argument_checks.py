@@ -6,8 +6,8 @@ from typing import Any
 from sextant.application.ports.catalogs import CatalogError
 
 
-def _is_argument_reference(value: Any) -> bool:
-    """A position, or `{keyword: name}` / `{arg: N, keyword: name}` (`_check_argument_references`'
+def is_argument_reference(value: Any) -> bool:
+    """A position, or `{keyword: name}` / `{arg: N, keyword: name}` (`check_argument_references`'
     form)."""
     if isinstance(value, int) and not isinstance(value, bool):
         return value >= 0
@@ -68,7 +68,7 @@ _NOT_AN_ARGUMENT = frozenset({"annotation_arg"})
 _REFERENCE_KEYS = frozenset({"arg", "keyword"})
 
 
-def _check_argument_references(node: Any, style: Any, path: Path, dispatch: bool = False) -> None:
+def check_argument_references(node: Any, style: Any, path: Path, dispatch: bool = False) -> None:
     """Every mapping a `*_arg` key in the catalog holds is an argument reference: exactly
     `{keyword: name}` or `{arg: N, keyword: name}`, a keyword that is an identifier and a
     position that is a non-negative integer, on a key whose every reader takes one in a style
@@ -79,7 +79,7 @@ def _check_argument_references(node: Any, style: Any, path: Path, dispatch: bool
         dispatch = True
     if isinstance(node, list):
         for item in node:
-            _check_argument_references(item, style, path, dispatch)
+            check_argument_references(item, style, path, dispatch)
         return
     if not isinstance(node, dict):
         return
@@ -93,7 +93,7 @@ def _check_argument_references(node: Any, style: Any, path: Path, dispatch: bool
             if (
                 style != "single_call"
                 or not value
-                or not all(_is_argument_reference(one) for one in value)
+                or not all(is_argument_reference(one) for one in value)
             ):
                 raise CatalogError(
                     f"loading catalog {path}: `{key}: {value!r}` — a list of argument "
@@ -128,4 +128,4 @@ def _check_argument_references(node: Any, style: Any, path: Path, dispatch: bool
                     f"argument position only; the keyword forms are read on "
                     f"{', '.join(sorted(_REFERENCE_ARGUMENT_KEYS))}"
                 )
-        _check_argument_references(value, style, path, dispatch)
+        check_argument_references(value, style, path, dispatch)

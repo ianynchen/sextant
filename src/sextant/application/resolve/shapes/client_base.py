@@ -28,7 +28,7 @@ and the base and the answer here:
 
 The key itself is declared once per CLIENT, not per catalog: a catalog names a model in
 `client-models/` (`client_model:`) and states only its own `client_arg`, and the loader
-merges the two (`ingress/catalogs/model_attachment._with_client_model`).
+merges the two (`ingress/catalogs/model_attachment.with_client_model`).
 """
 
 import json

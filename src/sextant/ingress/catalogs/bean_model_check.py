@@ -4,12 +4,12 @@ from pathlib import Path
 from typing import Any
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.ingress.catalogs.argument_checks import _is_argument_reference
+from sextant.ingress.catalogs.argument_checks import is_argument_reference
 
 _CONDITION_KINDS = ("profile", "property", "other")
 
 
-def _check_bean_model(raw: dict[str, Any], path: Path) -> None:
+def check_bean_model(raw: dict[str, Any], path: Path) -> None:
     """Refuses a malformed `conditions` or `presence` block of a bean model — or a malformed
     `stereotypes` / `configuration_annotation` / `stereotype_name_attrs` /
     `interface_registrations` / `qualifier_meta_annotations` — naming the file
@@ -159,7 +159,7 @@ def _check_names_recipe(raw: dict[str, Any], where: str) -> None:
             not isinstance(entry, dict)
             or set(entry) != {"owner", "method", "recipe_arg"}
             or not all(isinstance(entry[key], str) and entry[key] for key in ("owner", "method"))
-            or not _is_argument_reference(reference)
+            or not is_argument_reference(reference)
         ):
             raise CatalogError(
                 f"{where}: a `recipe_calls` entry is `{{owner, method, recipe_arg}}`, "

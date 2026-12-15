@@ -7,8 +7,8 @@ from typing import Any
 from sextant.application.ports.catalogs import CatalogError
 from sextant.domain.closed_sets import TargetKind, TerminalKind
 from sextant.domain.symbols import type_descriptor
-from sextant.ingress.catalogs.argument_checks import _is_argument_reference
-from sextant.ingress.catalogs.catalog_fields import _closed
+from sextant.ingress.catalogs.argument_checks import is_argument_reference
+from sextant.ingress.catalogs.catalog_fields import closed
 
 # The three ways one `terminals` rule may name a callee (D02 §2j). Exactly one
 # per rule: a rule naming none reaches nothing and would sit in the catalog
@@ -17,12 +17,12 @@ from sextant.ingress.catalogs.catalog_fields import _closed
 _TERMINAL_ROUTES = ("owner", "supertype", "scanned_by")
 
 
-def _terminals(raw: dict[str, Any], path: Path) -> list[dict[str, Any]]:
+def terminals(raw: dict[str, Any], path: Path) -> list[dict[str, Any]]:
     """The `terminals` block, with every rule checked HERE (D02 §2j, W30).
 
     `kind` and `target` are written straight into closed columns of `call_edges`
     and out into the exported bundle, so they take the same check `protocol` and
-    `direction` take and for the reason `_closed` gives: `kind: persistance`
+    `direction` take and for the reason `closed` gives: `kind: persistance`
     is not a new kind of terminal, it is a typo, and the file it came from is
     the last place naming it is cheap. Unchecked, it reached the column, the
     rendered `Reaches` cell and the bundle without a word.
@@ -44,9 +44,9 @@ def _terminals(raw: dict[str, Any], path: Path) -> list[dict[str, Any]]:
                 f"{', '.join(routes) or 'none'} — exactly one of "
                 f"{', '.join(_TERMINAL_ROUTES)} is required (D02 §2j)"
             )
-        _closed(rule, "kind", TerminalKind, path)
+        closed(rule, "kind", TerminalKind, path)
         if "target" in rule:
-            _closed(rule, "target", TargetKind, path)
+            closed(rule, "target", TargetKind, path)
     return list(declared)
 
 
@@ -55,7 +55,7 @@ def _terminals(raw: dict[str, Any], path: Path) -> list[dict[str, Any]]:
 _REFUSALS = ("bound_elsewhere",)
 
 
-def _hand_off_effect(entry: Any, path: Path) -> dict[str, Any]:
+def hand_off_effect(entry: Any, path: Path) -> dict[str, Any]:
     """One `hand_off_effects` entry, checked and converted: the owner as a type symbol (the
     facts' spelling), each `argN` as its index."""
     where = f"loading value model {path}: a `hand_off_effects` entry"
@@ -141,7 +141,7 @@ _RETURNS_RECEIVER = "returns_receiver"
 _RETURNS_NEW = "returns_new"
 
 
-def _returns_argument(entry: Any, path: Path) -> dict[str, Any]:
+def returns_argument(entry: Any, path: Path) -> dict[str, Any]:
     """One `returns_argument` entry, checked and converted: the owner as a type symbol (the
     facts' spelling, a module's included: `click.decorators` is `click/decorators#`), the one
     form it states, and its `argN` as the position N. The two-use form (`_TWO_USES`) states
@@ -210,7 +210,7 @@ def _returns_argument(entry: Any, path: Path) -> dict[str, Any]:
 ENVIRONMENT_READ = "environment_read"
 
 
-def _environment_read(entry: Any, path: Path) -> dict[str, Any]:
+def environment_read(entry: Any, path: Path) -> dict[str, Any]:
     """One `environment_reads` entry, checked and converted to a `returns_arguments` row."""
     where = f"loading value model {path}: an `environment_reads` entry"
     if not isinstance(entry, dict):
@@ -223,8 +223,8 @@ def _environment_read(entry: Any, path: Path) -> dict[str, Any]:
         or not isinstance(entry.get("method"), str)
         or not str(entry["method"]).isidentifier()
         or not entry.get("by")
-        or not _is_argument_reference(key)
-        or (default is not None and not _is_argument_reference(default))
+        or not is_argument_reference(key)
+        or (default is not None and not is_argument_reference(default))
     ):
         raise CatalogError(
             f"{where} is `{{owner, method, key_arg, default_arg?, by}}` with each `*_arg` an "

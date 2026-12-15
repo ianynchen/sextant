@@ -31,7 +31,7 @@ checks: the cited document exists in this repository and bounds itself.
 ## The split with the loader, and why there is one
 
 The loader refuses an entry that declares no `by:` at all
-(`entry_identities._identities`) — a shape check at the edge, where every other shape
+(`entry_identities.identities_of`) — a shape check at the edge, where every other shape
 check in that file lives, and the one that has to hold for a REPOSITORY'S OWN
 catalog set too ([D02](../../docs/components/D02-catalog-schema.md) §6), whose
 probes are not in this tree. What this file adds is the half a loader cannot

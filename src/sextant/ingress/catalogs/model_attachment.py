@@ -14,7 +14,7 @@ from sextant.domain.symbols import parameter_types
 _SHAPE_MODEL_BLOCKS = ("serialization", "nullability", "known_types")
 
 
-def _shape_model_of(
+def shape_model_of(
     raw: dict[str, Any], models: dict[str, dict[str, Any]], path: Path
 ) -> dict[str, Any]:
     """The three payload-type blocks this catalog uses (D02 §1b).
@@ -55,7 +55,7 @@ _MODEL_DIRECTORIES = {
 }
 
 
-def _with_step_model(
+def with_step_model(
     matches: Any, raw: dict[str, Any], models: dict[str, dict[str, Any]], path: Path
 ) -> Any:
     """`matches` with the named step model's `steps` and `undeclared_steps` merged in
@@ -97,7 +97,7 @@ def _with_step_model(
     return merged
 
 
-def _with_client_model(
+def with_client_model(
     matches: Any, raw: dict[str, Any], models: dict[str, dict[str, Any]], path: Path
 ) -> Any:
     """`matches` with the named client model's `client_base` merged into the catalog's own
@@ -108,7 +108,7 @@ def _with_client_model(
     what differs: where the client sits at its own call (`client_arg`).
 
     The UNION of the two halves, and a key both sides declare is refused by file, the
-    `_with_step_model` rule for the same reason: a catalog that cannot hold a copy of the
+    `with_step_model` rule for the same reason: a catalog that cannot hold a copy of the
     ladder cannot hold one that has drifted. Whether the merged key is COMPLETE is not asked
     here: `shapes/client_base_key.client_base_of`, which both engines declaring the key call,
     refuses a missing part with the catalog's name attached."""
@@ -190,7 +190,7 @@ def _named_model(
     return models[named]
 
 
-def _bean_model_of(
+def bean_model_of(
     raw: dict[str, Any], models: dict[str, dict[str, Any]], path: Path
 ) -> dict[str, Any]:
     """The bean model the catalog names (`{}` for none), refused where the catalog selects

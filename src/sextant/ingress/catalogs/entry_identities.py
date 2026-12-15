@@ -34,7 +34,7 @@ _WRAPPER_KEYS = ("call_wrappers", "record_wrappers")
 _CTOR_ARG = "_ctor_arg"
 
 
-def _declared_method(declared: object, where: str) -> dict[str, Any]:
+def declared_method(declared: object, where: str) -> dict[str, Any]:
     """A `{type, method}` pair as a projected call site's own two columns: `{"owners": (…),
     "name": …}`.
 
@@ -74,7 +74,7 @@ def _declared_method(declared: object, where: str) -> dict[str, Any]:
     }
 
 
-def _identities(raw: dict[str, Any], path: Path) -> list[dict[str, Any]]:
+def identities_of(raw: dict[str, Any], path: Path) -> list[dict[str, Any]]:
     """One `value-models/` file's `identified_by` entries, shape-checked here (D02 §1f).
 
     `owner` is OPTIONAL (spec §5a): Go's `nats.Connect(url)` and Python's
@@ -156,7 +156,7 @@ def _identities(raw: dict[str, Any], path: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def _matching_keys(entry: dict[str, Any]) -> tuple[tuple[str, Any], ...]:
+def matching_keys(entry: dict[str, Any]) -> tuple[tuple[str, Any], ...]:
     """What makes one identity entry the same claim as another: everything it matches on.
 
     `by` is left out, and that is the whole point of the helper. It is PROVENANCE — where
@@ -182,7 +182,7 @@ def _identity(entry: dict[str, Any], owner: Any) -> dict[str, Any]:
     return {**entry, "owner": type_descriptor(owner)}
 
 
-def _hoisted(node: Any, path: Path, into: list[dict[str, Any]]) -> None:
+def hoisted(node: Any, path: Path, into: list[dict[str, Any]]) -> None:
     """Every hop declaration anywhere in one catalog document, as identity entries.
 
     Anywhere, because the three keys are not at one depth: `url_via` sits on a `fluent`
@@ -193,13 +193,13 @@ def _hoisted(node: Any, path: Path, into: list[dict[str, Any]]) -> None:
     """
     if isinstance(node, list):
         for entry in node:
-            _hoisted(entry, path, into)
+            hoisted(entry, path, into)
         return
     if not isinstance(node, dict):
         return
     for key, value in node.items():
         if key not in _HOP_KEYS:
-            _hoisted(value, path, into)
+            hoisted(value, path, into)
             continue
         if not isinstance(value, list):
             raise CatalogError(f"loading catalog {path}: `{key}` must be a list of entries")
@@ -239,7 +239,7 @@ def _check_class_arg(entry: dict[str, Any], key: str, path: Path) -> None:
 _MADE_BY_KEYS = frozenset({"owner", "method", "class_arg", "steps"})
 
 
-def _check_made_by(raw: dict[str, Any], path: Path) -> None:
+def check_made_by(raw: dict[str, Any], path: Path) -> None:
     """`matches.made_by` (Android outbound spec M8), refused at load anywhere but an outbound
     `annotation_driven` catalog: the word says where an annotation-declared CLIENT gets its
     server address, and on any other catalog it would load and be read by nothing. Its keys

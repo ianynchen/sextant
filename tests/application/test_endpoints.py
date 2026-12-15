@@ -9285,7 +9285,7 @@ def test_narrowing_the_list_and_gating_on_it_is_what_would_lose_the_webflux_rows
     ],
 )
 def test_a_slice_that_states_nothing_is_refused(tmp_path: Path, block: str, expected: str):
-    """Each refusal in `_slice_outside`, exercised — the review that added this file
+    """Each refusal in `slice_outside`, exercised — the review that added this file
     found all four unreached, and the review of the NEXT change found the two rules
     that replaced them unreached as well (§10, twice).
 
