@@ -27,7 +27,7 @@ _OFFLINE_PLUGIN_REFUSAL_SUBSTRING = "could not resolve plugin artifact"
 _FAILED_TASK = re.compile(r"^Execution failed for task '([^']+)'")
 
 
-def _is_offline_refusal(output: str) -> bool:
+def is_offline_refusal(output: str) -> bool:
     """Something the local cache lacked and the network might have — a dependency or a
     plugin — and so worth the one online retry `--allow-resolve` permits."""
     return _OFFLINE_REFUSAL_SUBSTRING in output or _OFFLINE_PLUGIN_REFUSAL_SUBSTRING in output
@@ -83,8 +83,8 @@ def _failures_by_project(output: str) -> dict[str, str]:
     return {path: "\n".join(message) for path, message in sorted(found.items())}
 
 
-def _assemble(out_dir: Path, output: str = "") -> dict[str, Any]:
-    """The one document `_repository_model` reads, joined from the files the init script
+def assemble(out_dir: Path, output: str = "") -> dict[str, Any]:
+    """The one document `repository_model` reads, joined from the files the init script
     wrote (Android design M4): `build.json` from the root project's `sextantBuild` names
     every project and the included builds, and each project's own `sextantModel` wrote a
     list of records under `projects/`. A project with no file gets one record with empty
@@ -125,7 +125,7 @@ def _assemble(out_dir: Path, output: str = "") -> dict[str, Any]:
             )
             if output:
                 own = failures.get(str(project["path"]))
-                if own is not None and _is_offline_refusal(own):
+                if own is not None and is_offline_refusal(own):
                     own = f"{own} (--allow-resolve lets Gradle download it)"
                 records[-1]["buildFailure"] = own or (
                     f"not built: a part it needs failed to build (failed: {failed_paths})"

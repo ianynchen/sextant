@@ -38,9 +38,7 @@ def _records_by_path(reactor: Sequence[dict[str, Any]]) -> dict[str, list[dict[s
     return by_path
 
 
-def _repository_model(
-    path: Path, data: dict[str, Any], wrapper_note: str | None
-) -> RepositoryModel:
+def repository_model(path: Path, data: dict[str, Any], wrapper_note: str | None) -> RepositoryModel:
     """The init script's own JSON, translated into a `RepositoryModel` —
     pulled out of `detect()` so the unit suite drives it straight from a
     CAPTURED document (2M design §4: "no Gradle invocation in unit
@@ -251,7 +249,7 @@ def _module_of(
             if Path(str(entry["path"])).is_file()
         ),
         # Gradle's own reason this project was not built (Android design M5). Read from
-        # every record, not only from one `gradle_parts._assemble` made for a project with
+        # every record, not only from one `gradle_parts.assemble` made for a project with
         # no file: a record the init script writes may carry one too.
         build_failure=project.get("buildFailure"),
         # The init script's reason that a project it read holds nothing Sextant reads

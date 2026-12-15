@@ -36,7 +36,7 @@ CAPTURE = _load_capture()
 
 
 def _repository_model(data: dict, wrapper_note: str | None = None):
-    return gradle_model._repository_model(FIXTURE, data, wrapper_note)
+    return gradle_model.repository_model(FIXTURE, data, wrapper_note)
 
 
 def _minimal_project(
@@ -50,7 +50,7 @@ def _minimal_project(
     classes_dirs: list[str] | None = None,
 ) -> dict:
     """A bare, filesystem-independent project record — for tests that only
-    exercise `_repository_model`'s own translation (notes, module selection)
+    exercise `repository_model`'s own translation (notes, module selection)
     and never reach `_module_of`'s `is_dir()` checks (M1) because the
     project in question is never turned into a `ModuleModel` (the root
     aggregator) or the test does not care about source/resource roots."""
@@ -164,7 +164,7 @@ def test_assemble_reads_one_file_per_project(tmp_path: Path):
     (tmp_path / "projects" / "_service-app.json").write_text(json.dumps([app]), encoding="utf-8")
     (tmp_path / "projects" / "_pricing-lib.json").write_text(json.dumps([lib]), encoding="utf-8")
 
-    assembled = gradle_parts._assemble(tmp_path)
+    assembled = gradle_parts.assemble(tmp_path)
 
     assert assembled["projects"] == [lib, app]
     assert assembled["includedBuilds"] == ["tools"]
@@ -182,7 +182,7 @@ def test_assemble_gives_a_project_with_no_file_one_record_with_empty_lists(tmp_p
         json.dumps({"projects": [identity], "includedBuilds": []}), encoding="utf-8"
     )
 
-    [record] = gradle_parts._assemble(tmp_path)["projects"]
+    [record] = gradle_parts.assemble(tmp_path)["projects"]
 
     assert record["path"] == ":docs"
     assert record["classesDirs"] == [] and record["sourceRoots"] == []
@@ -821,7 +821,7 @@ def test_no_wrapper_and_no_gradle_on_path_is_refused(
 
 
 def test_the_wrapper_fallback_note_reaches_repositorymodel_notes():
-    """The parameter `_repository_model` takes for exactly this must
+    """The parameter `repository_model` takes for exactly this must
     actually be exercised non-`None` somewhere (2M Task 3 fix round 1, M4) —
     the fallback note flows all the way to `RepositoryModel.notes`, not only
     to `_gradle_command`'s own return value."""
@@ -1402,7 +1402,7 @@ def test_a_part_skipped_for_an_offline_refusal_names_allow_resolve_in_its_reason
 def test_a_compile_failure_does_not_name_allow_resolve(tmp_path: Path):
     root, lib = _root_record(), _project_record(":lib", "lib")
     _write_build(tmp_path, [root, lib], written=[root])
-    records = gradle_parts._assemble(tmp_path, _REAL_ONE_PART_FAILS)["projects"]
+    records = gradle_parts.assemble(tmp_path, _REAL_ONE_PART_FAILS)["projects"]
     [reason] = [record["buildFailure"] for record in records if record["path"] == ":lib"]
     assert reason.startswith("Compilation failed")
     assert "--allow-resolve" not in reason
@@ -1572,7 +1572,7 @@ def test_malformed_json_output_is_a_named_refusal(tmp_path: Path):
 
 def test_a_json_document_missing_an_expected_key_is_a_named_refusal():
     with pytest.raises(ValueError, match="missing the"):
-        gradle_model._repository_model(FIXTURE, {"projects": [{"path": ":"}]}, None)
+        gradle_model.repository_model(FIXTURE, {"projects": [{"path": ":"}]}, None)
 
 
 def test_a_non_executable_wrapper_is_a_named_refusal(
@@ -1833,7 +1833,7 @@ def test_a_one_project_build_with_two_versions_gives_both_modules_to_the_reactor
         classes.mkdir(parents=True)
         record = _project(tmp_path, path=":", name="shared", classes_dirs=[str(classes)])
         records.append({**record, "target": target, "platform": platform})
-    model = gradle_model._repository_model(
+    model = gradle_model.repository_model(
         tmp_path, {"projects": records, "includedBuilds": []}, None
     )
     assert model.multi_module is True
@@ -1925,7 +1925,7 @@ def test_the_android_capture_names_five_modules():
     five modules: one per release edition of the app (M3), one per version of the
     multiplatform part (M2), and `:server`. Each module that shares a folder keeps its
     results in a sub-folder named by its edition or version (M6)."""
-    model = gradle_model._repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
+    model = gradle_model.repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
     assert [(module.module_id, module.results_name) for module in model.modules] == [
         ("com.acme:app-free", "free"),
         ("com.acme:app-paid", "paid"),
@@ -1939,7 +1939,7 @@ def test_the_android_capture_names_five_modules():
 def test_an_android_edition_reads_the_classes_agp_gives_its_release_build():
     """The class directories are the ones AGP hands on for the release build of that
     edition (Android design 2a, 2b): the Kotlin and the Java (`BuildConfig`) output."""
-    model = gradle_model._repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
+    model = gradle_model.repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
     free = next(module for module in model.modules if module.module_id == "com.acme:app-free")
     assert [str(path.relative_to(ANDROID_FIXTURE)) for path in free.output_dirs] == [
         "app/build/intermediates/built_in_kotlinc/freeRelease/compileFreeReleaseKotlin/classes",
@@ -1951,7 +1951,7 @@ def test_an_android_edition_reads_the_classes_agp_gives_its_release_build():
 def test_the_class_jars_agp_lists_are_named_in_a_note():
     """Sextant reads class directories only. The jar AGP lists beside them (`R.jar`) is
     named in a note, so it is not left out silently (Android design 2e.5)."""
-    model = gradle_model._repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
+    model = gradle_model.repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
     assert model.notes == (
         "com.acme:app-free: AGP also lists class jars Sextant does not read: R.jar",
         "com.acme:app-paid: AGP also lists class jars Sextant does not read: R.jar",

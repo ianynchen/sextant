@@ -6,7 +6,7 @@ it. So this detector LEARNS the build by running the target repository's own
 (`sextant-model.init.gradle`). Each project's own task writes that project's
 records, and the root project's task names every project, all into a
 `-P`-named folder (Android design M4) — never stdout, which Gradle itself,
-the target build's own scripts, and JVM warnings all pollute. `gradle_parts._assemble`
+the target build's own scripts, and JVM warnings all pollute. `gradle_parts.assemble`
 joins the files into one document.
 
 **Honesty (2M design §1a).** Invoking `./gradlew` executes the target
@@ -53,8 +53,8 @@ from pathlib import Path
 from typing import Any
 
 from sextant.application.ports.detector import RepositoryModel
-from sextant.ingress.detect.gradle_model import _repository_model
-from sextant.ingress.detect.gradle_parts import _assemble, _is_offline_refusal
+from sextant.ingress.detect.gradle_model import repository_model
+from sextant.ingress.detect.gradle_parts import assemble, is_offline_refusal
 
 _SETTINGS_FILES = ("settings.gradle.kts", "settings.gradle")
 _SINGLE_MODULE_BUILD_FILES = ("build.gradle.kts", "build.gradle")
@@ -203,7 +203,7 @@ class GradleDetector:
         gradle_command, wrapper_note = self._gradle_command(path)
         with tempfile.TemporaryDirectory() as workdir:
             data = self._invoke(gradle_command, path, Path(workdir), allow_resolve)
-        return _repository_model(path, data, wrapper_note)
+        return repository_model(path, data, wrapper_note)
 
     @staticmethod
     def _gradle_command(path: Path) -> tuple[list[str], str | None]:
@@ -232,26 +232,26 @@ class GradleDetector:
         it, into an empty output folder.
 
         A failed run that still wrote `build.json` is a PARTIAL result (Android design
-        M5): `--continue` let every project that could build finish, and `_assemble`
+        M5): `--continue` let every project that could build finish, and `assemble`
         gives each project that did not its reason. Without `allow_resolve`, an offline
         refusal in it adds a note that names the flag. A failed run with no `build.json`
         never reached the projects at all, and surfaces as Gradle's own error verbatim
         (DR-6)."""
         first = self._run_once(gradle_command, path, out_dir, offline=True)
         if first.returncode == 0:
-            return _assemble(out_dir)
+            return assemble(out_dir)
 
         combined = first.stdout + first.stderr
         if _is_distribution_absent(combined):
             raise ValueError(_distribution_absent_message(path, combined))
-        if not (allow_resolve and _is_offline_refusal(combined)):
-            notes = [_OFFLINE_PARTS_NOTE] if _is_offline_refusal(combined) else []
+        if not (allow_resolve and is_offline_refusal(combined)):
+            notes = [_OFFLINE_PARTS_NOTE] if is_offline_refusal(combined) else []
             return self._partial(out_dir, combined, notes)
 
         _clear(out_dir)
         second = self._run_once(gradle_command, path, out_dir, offline=False)
         if second.returncode == 0:
-            return _assemble(out_dir)
+            return assemble(out_dir)
         combined_retry = second.stdout + second.stderr
         if _is_distribution_absent(combined_retry):
             raise ValueError(_distribution_absent_message(path, combined_retry))
@@ -270,7 +270,7 @@ class GradleDetector:
         happens to the parts that hold the code."""
         if not (out_dir / "build.json").is_file():
             raise ValueError(output.strip())
-        assembled = _assemble(out_dir, output)
+        assembled = assemble(out_dir, output)
         if not any(
             "buildFailure" not in record and (record["sourceRoots"] or record["classesDirs"])
             for record in assembled["projects"]
