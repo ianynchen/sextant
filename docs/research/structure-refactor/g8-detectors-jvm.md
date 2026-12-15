@@ -1,343 +1,602 @@
-# G8 map: Maven and Gradle detectors, Java extractor (MethodFlow, ClassScanner)
+# Refactor map g8: the Maven and Gradle detectors, the Java extractor
 
-Method: code lines from `loc.py` (Python) and a comment/blank-stripping counter for Java
-(`/private/tmp/claude-501/-Users-yining-programming-ai-sextant/aa20223c-baf4-4e27-b3f8-a38dc11144ef/scratchpad/jloc.py`).
-Java totals match the brief: MethodFlow 1013, ClassScanner 808. All figures are estimates (+/- 10%).
+Read from `HEAD` `4031f438` (corrected in part 11A; the draft was read before the g1-g4 rulings).
+"Code" = code lines (`scripts/code_lines.py`: blanks, comments, docstrings and Javadoc are not
+counted). Line numbers are physical lines of `4031f438`, in
+every step: find the place by its name or text once an earlier step has moved it.
 
----------------------------------------------------------------------------------------------------
-## 1. `src/sextant/ingress/detect/maven.py`
+**How this map was made (11A).** Python: an AST pass over every top-level unit and every method
+of `maven.py` and `gradle.py` reads every name a unit loads, `MavenDetector.x`,
+`GradleDetector.x` and `self.x` included. Neither file has `from __future__ import annotations`,
+a `TYPE_CHECKING` block or a local import. Java: each member body was read. **Both splits were
+then made to the end in a scratch copy**, with a script that moves whole members: the 16 Java
+steps (345 extractor tests pass, the output is byte-identical) and the 9 Python steps, one by
+one, then the 2 rename commits (228 detector tests pass). Sizes, readers, crossing names, guard
+text and import edges below are measured on those copies, not estimated, except where a number
+has "about". The end states are kept in the git-ignored
+`.superpowers/sdd/2026-12-09-structure-refactor/g8-prototype/` (its README says what is what):
+use them as the answer sheet. Their comments are not corrected; "Comments" in each step says
+which are.
 
-### Size
-836 code lines (1553 physical). `MavenDetector` is 1338 physical lines but about 640 code lines; the rest
-is docstrings. About 93 code lines sit above the class (imports, constants, 10 helper functions).
-Largest methods (code lines): `_module_of` 57, `_managed_versions` 50, `_ask_maven` 48, `_resolved_dependencies` 43,
-`_classpath_entries` 43, `_sibling_roots` 34, `_reactor_modules` 34, `_walk` 33, `_inherited_model` 31.
-**Key fact: `MavenDetector` has no state.** There is no `__init__` and no `self._x`. Every method is a
-`@staticmethod` that calls its siblings as `MavenDetector._x(...)`. So the class is a namespace, and the
-"core that keeps state" is empty. The split is a move of static functions into module-level functions.
-No memo, budget or depth exists to keep in scope.
+**Rules this map follows.** One job per module and per class, in one sentence with no "and"; at
+most 500 code lines per file. A name goes where its readers are (ruling 7-readers); a name read
+by two or more modules sits in the lowest one they all import. No import cycle. Moves first,
+then one rename commit per original file (ruling 4C-names); in Java `private` becomes
+package-private in the move commit. A collaborator holds its own inputs, never a whole core,
+where it reads few fields (ruling 6A-core). No re-export, alias or delegate keeps an old private
+path alive. An entry of a ratchet list is never raised.
 
-### Jobs
-| # | Job (one sentence) | Members (code lines) |
-|---|---|---|
-| J1 | Reads one POM file as XML, with `${...}` interpolation. | `_POM_NS`, `_MAIN_CLASS`, `_PLACEHOLDER`, `_MAX_INTERPOLATION_PASSES`, `_text_of` 5, `_coordinate_of` 4, `_coordinates_of` 7, `_parsed_pom` 7, `_interpolated` 10, `_text` 8, `_properties` 10 |
-| J2 | Finds a POM in the local Maven repository. | `_repository_layout` 3, `_local_repository_archive` 2, `_local_repository_pom` 2 |
-| J3 | Builds the inherited model (properties, managed versions, declared versions) of a POM. | `_MAX_INHERITANCE_DEPTH`, `_IMPORT_SCOPE`, `_parent_pom` 29, `_inherited_model` 31, `_managed_versions` 50, `_project_properties` 18, `_declared_versions` 7, `_declared_release` 24, `_release_number` 11 |
-| J4 | Turns a module's dependencies into library roots. | `_ResolvedClasspath` 5, `_no_version_reason` 11, `_library_roots` 26, `_dependency_versions` 19, `_non_default_type` 4, `_resolved_dependencies` 43 |
-| J5 | Finds the sibling modules of a reactor. | `_reactor_root` 23, `_reactor_modules` 34, `_sibling_roots` 34 |
-| J6 | Runs `mvn` to write the classpath file. | `_OFFLINE_REFUSAL_SUBSTRING`, `_CLASSPATH_FILE`, `_MAVEN_TIMEOUT_SECONDS`, `_ask_maven` 48, `_declares_dependencies` 9, `_run_maven` 15, `_maven_reason` 22, `_invocation_root` 16, `_leaf_dirs` 18 |
-| J7 | Reads the classpath file `mvn` wrote. | `_classpath_is_current` 7, `_poms_read` 16, `_from_maven` 17, `_classpath_entries` 43, `_sibling_root_of` 13 |
-| J8 | Shapes one POM into a `ModuleModel` and walks aggregators. | `accepts`, `detect`, `_walk` 33, `_parse_pom` 7, `_module_of` 57, `_notes` 8, `_source_roots` 21, `_classify` 7, `_packaging` 4, `_GRADLE_BUILD_FILES`, `_GRADLE_COEXISTENCE_NOTE`, `_NON_SOURCE_DIRECTORIES`, `_SCHEMA_DIRECTORIES`, `_SCHEMA_ROOT_PATHS` |
-
-No rest: every definition fits a job.
-
-### Who calls whom (direction, no cycles between modules)
-`J8 -> {J4, J5, J7, J3-via-J4}`; `J8.detect -> J6`; `J6 -> {J7, J5(_reactor_root), J3(_declares_dependencies uses _inherited_model)}`;
-`J7 -> {J3(_parent_pom), J1}`; `J4 -> {J3, J2, J1}`; `J5 -> {J3(_parent_pom), J1}`; `J3 -> {J2, J1}`; `J2 -> J1`.
-One real cycle exists **inside J3**: `_inherited_model <-> _managed_versions` (a BOM import recurses into the
-inherited model). `_parent_pom` is called by J3, J5 and J7 but calls nothing in the class. The proposal keeps
-`_inherited_model` and `_managed_versions` in one module, so the cycle stays inside one file.
-Layering that results: `pom -> model -> {libraries, reactor, classpath} -> run -> maven.py`.
-
-### Proposed modules (all in `src/sextant/ingress/detect/`)
-| Path | One-sentence job | Moves | Est. code |
-|---|---|---|---|
-| `maven_pom.py` | Reads one POM as XML and interpolates its placeholders. | J1 and J2 | ~110 |
-| `maven_model.py` | Builds the inherited property, managed-version and declared-version model of a POM. | J3 | ~210 |
-| `maven_libraries.py` | Turns a module's dependencies into library roots. | J4 | ~130 |
-| `maven_reactor.py` | Finds the root and the sibling modules of a reactor. | J5 | ~100 |
-| `maven_classpath.py` | Reads the classpath file that `mvn` wrote. | J7 | ~120 |
-| `maven_run.py` | Runs `mvn` and reports why it failed. | J6 | ~190 |
-| `maven.py` (kept) | Detects one Maven module and walks aggregators. | J8; `MavenDetector` stays a thin class (`accepts`, `detect`, `_walk`, `_parse_pom`, `_module_of`, `_notes`) | ~230 |
-
-Largest: `maven_run.py` ~190. All are far below 500. Total about 1090 vs 836 now, because each file needs its
-own imports and the constants move with their user; the sum still drops once repeated blank lines are not counted.
-Functions become public module functions (no leading `_`) when they cross a module: `parent_pom`, `inherited_model`,
-`reactor_root`, `reactor_modules`, `sibling_roots`, `classpath_entries`, `classpath_is_current`, `from_maven`,
-`ask_maven`, `library_roots`, `resolved_dependencies`, `text_of`, `parsed_pom`, `interpolated`.
-
-### Import cycles
-None, given the layering above. The only risk is putting `_parent_pom` into `maven_reactor.py` (J3 would then
-import J5, which imports J3). So `_parent_pom` goes into `maven_model.py`, and `maven_reactor.py` imports it.
-
-### Risks
-- **Private names that cross modules:** about 14 (listed above); all become public in the new module.
-- **Tests that import private names:** `tests/ingress/test_maven_detector.py` uses `MavenDetector._maven_reason`
-  (3 calls) and patches `maven_module.shutil.which` (8) and `maven_module.subprocess.run` (6). Those patch the
-  global `shutil`/`subprocess` module objects, so they keep working only if `maven.py` still has
-  `import shutil, subprocess`. Keep both imports in `maven.py`, or edit the tests to patch `subprocess` directly.
-  Fix for `_maven_reason`: leave a one-line static on the class, or edit the 3 test calls to
-  `maven_run.maven_reason`. `tests/cli/test_app.py` patches `MavenDetector.detect` (3): stays valid.
-- **`scripts/guard_check.py` anchors in maven.py:** 5 (lines 1131, 1145, 1158, 1171, 1184). The `find` strings
-  carry the 8-space method indent and call `MavenDetector._classpath_entries(...)`. Each moves with its code to
-  the new path and loses 4 spaces of indent. Re-point `path=` and `find=` in the same commit as the move.
-- **Docs:** `docs/components/M02-detector.md:96` names `gradle.py` only. `docs/open-issues.md:1900` names
-  `maven.py::_interpolated` (a history note; leave as written). `tests/fixture_stub.py` names `MavenDetector` in prose.
-- `scripts/field_check.py` mentions `MavenDetector`; check it does not import a private name (grep found none).
-
-### Not a pure move
-None. (`MavenDetector._x` call sites turn into function calls, which has no behaviour effect.)
-
-### Order
-1. `maven_pom.py` (J1 + J2). Leaf, no dependants beyond the class. Update guard anchors if any fall here.
-2. `maven_model.py` (J3).
-3. `maven_libraries.py` (J4) and `maven_reactor.py` (J5). Independent of each other; one commit each.
-4. `maven_classpath.py` (J7), then `maven_run.py` (J6). Update the 5 guard anchors with these two commits.
-5. Trim `MavenDetector` to the J8 members. Suite and `guard_check.py` pass after every commit.
-
----------------------------------------------------------------------------------------------------
-## 2. `src/sextant/ingress/detect/gradle.py`
-
-### Size
-523 code lines (1008 physical). `GradleDetector` is 660 physical lines, about 330 code lines. Over the 500
-target by 23; well under the 800 hard limit. A split is optional by the hard rule and wanted by the target.
-Largest: `_module_of` 67, `_sibling_roots` 44, `_assemble` 42, `_library_roots` 41, `_repository_model` 29,
-`_identity` 28, `_run_once` 21, `_invoke` 20.
-`GradleDetector` is also stateless (all static, no `self._x`). Constants before the class: about 80 code lines.
-
-### Jobs
-| # | Job | Members (code lines) |
-|---|---|---|
-| G1 | Builds the `gradle` command line and runs it once. | `_SETTINGS_FILES`, `_SINGLE_MODULE_BUILD_FILES`, `_INIT_SCRIPT_RESOURCE`, `_WRAPPER_FALLBACK_NOTE`, `_init_script` 5, `_compose_argv` 17, `_gradle_command` 12, `_run_once` 21, `_WRAPPER_BOOTSTRAP_SUBSTRINGS` |
-| G2 | Classifies a Gradle build failure. | `_OFFLINE_REFUSAL_SUBSTRING`, `_OFFLINE_PLUGIN_REFUSAL_SUBSTRING`, `_BUILD_FAILURE_BANNERS`, `_FAILED_TASK`, `_OFFLINE_PARTS_NOTE`, `_distribution_absent_message` 9, `_is_distribution_absent` 4, `_is_offline_refusal` 2, `_failures_by_project` 14 |
-| G3 | Reads the JSON the init script wrote. | `_read_json` 12, `_clear` 6, `_assemble` 42, `_project_file_name` 2, `_partial` 11, `_invoke` 20 (retry order) |
-| G4 | Shapes one Gradle project into a `ModuleModel`. | `_Identity` 6, `_identity` 28, `_languages` 11, `_sibling_roots` 44, `_dependency_versions` 10, `_schema_roots` 14, `_classify` 5, `_library_roots` 41, `_module_of` 67, `_records_by_path` 5 |
-| G5 | Builds the repository model and its notes. | `accepts`, `detect`, `_repository_model` 29, `_composite_build_notes` 6, `_project_jars_notes` 13, `_root_sources_notes` 10, `_root_not_built_notes` 6, `_COMPOSITE_BUILD_NOTE_PREFIX`, `MissingInitScriptError` |
-
-### Who calls whom
-`G5.detect -> G1(_gradle_command), G3(_invoke)`; `G3(_invoke) -> G1(_run_once), G2, G3(_assemble)`;
-`G5._repository_model -> G4(_module_of), G3(_records_by_path)`; `G4._module_of -> G4 only`. No cycles.
-
-### Proposed modules
-| Path | One-sentence job | Moves | Est. code |
-|---|---|---|---|
-| `gradle_model.py` | Shapes one Gradle project into a `ModuleModel`. | G4 (including `_records_by_path`) | ~260 |
-| `gradle_build.py` | Reads the build outcome and classifies its failures. | G2 and the pure parts of G3 (`_read_json`, `_clear`, `_assemble`, `_failures_by_project`, `_project_file_name`, `_compose_argv`, `_init_script`, `_distribution_absent_message`) | ~190 |
-| `gradle.py` (kept) | Runs Gradle once and builds the repository model. | `GradleDetector` with `accepts`, `detect`, `_repository_model`, `_gradle_command`, `_invoke`, `_partial`, `_run_once`, notes, `MissingInitScriptError` | ~190 |
-
-Largest: `gradle_model.py` ~260. Stays at three files because two are enough to go under 500.
-
-### Import cycles
-None: `gradle.py -> {gradle_build, gradle_model}`, and neither of those imports `gradle.py`.
-
-### Risks
-- **Tests patch the class:** `setattr(GradleDetector, "_run_once", staticmethod(fake))` (19 uses in
-  `tests/ingress/test_gradle_detector.py`) works only if `_invoke` calls `GradleDetector._run_once` through
-  the class. So `_invoke` and `_run_once` stay on `GradleDetector` (that is why they are not moved). `_partial`
-  stays with `_invoke`.
-- **Tests that call private names:** `GradleDetector._module_of` (41 calls), `_repository_model` (6), `_gradle_command`
-  (3); `gradle_module._assemble`, `_failures_by_project`, `_init_script`, `_is_distribution_absent`,
-  `_project_file_name`, `_read_json`, `_records_by_path`, `_OFFLINE_REFUSAL_SUBSTRING`, and
-  `from ... gradle import _compose_argv, _distribution_absent_message`. Three e2e tests import
-  `_OFFLINE_REFUSAL_SUBSTRING` from `gradle`. Cheapest path: `gradle.py` re-exports the moved names it still
-  needs, and `GradleDetector._module_of` stays as a one-line static that calls `gradle_model.module_of`. Then no
-  test changes in the move commits; a later cleanup commit may repoint tests.
-- Tests patch `gradle_module.shutil.which`, `gradle_module.subprocess.run`, `gradle_module.resources.files`
-  and read `gradle_module.__file__` (for `sextant-model.init.gradle`). They need `shutil`, `subprocess`,
-  `resources` imported in `gradle.py`, and the init script stays beside `gradle.py`. `_init_script` resolves by
-  `resources.files("sextant")`, so it is path independent, but patching `gradle_module.resources.files` still
-  hits the global module and works.
-- **`guard_check.py` anchors in gradle.py:** 18 (lines 1199 to 1560). Each re-points to its new file;
-  indent shifts by 4 where code leaves the class (`_Identity(` anchor and the `_module_of` ones).
-- Docs: `docs/components/M02-detector.md:96` names `gradle.py`; still true.
-
-### Not a pure move
-None.
-
-### Order
-1. `gradle_model.py` (G4). It is the biggest and an isolated leaf. Re-point the anchors for `_module_of`/`_identity`/`_library_roots` code.
-2. `gradle_build.py` (G2 + pure G3). Re-point the rest.
-3. Optional last commit: repoint tests off the re-exports and delete them.
-
----------------------------------------------------------------------------------------------------
-## 3. `extractor-jvm/.../MethodFlow.java`
-
-**JDK note:** every Java split rebuilds the jar. Rebuild it with **JDK 21** (CI pins 21; javac 27 renumbers lambdas
-per method, and the stamp hides the mismatch; see memory `fixture-rebuild-renumbers-lambdas`).
-
-### Size
-1013 code lines (1991 physical). One `public final class MethodFlow` with a private constructor, no fields,
-only `static` methods. Nested: `FlowGraph` (333 physical, 256 code, holds `Tree` nested at line 420),
-`Dominance` (92 physical, 38 code), `CopyTransparentSourceInterpreter` (40, 18), record `Target` (24).
-Largest members (physical): `FlowGraph` 333, `producerJson` 191, `fieldWrites` 172, `callSites` 123,
-`fieldWriteJson` 101, `Dominance` 92, `callSiteJson` 52, `constantInt` 58. All state is per call (each entry
-point creates its own `FlowGraph` and frames); there is no static mutable state to protect.
-
-### Jobs
-| # | Job | Members (line range, code lines of the range) |
-|---|---|---|
-| F1 | Builds the control-flow graph and dominator tree of one method. | `analyze` x2 (180-201), `FlowGraph` + `Tree` (202-534, 256), `isSite` (535), `Dominance` (551-642, 38), `CopyTransparentSourceInterpreter` (1137-1176, 18), `ownerOf` (1232-1257) |
-| F2 | Emits one JSON line for each call and throw in a method. | `callSites` (57-179, 60), `callSiteJson` (1825-1876), `putPosition` (1877-1897), `thrownType` (1898), `typeOf` (1938), `throwSiteJson` (1959-1982), `invokeKind` (1983), `Target` record (1198), `targetOf` (1177), `implementationOf` (1222) |
-| F3 | Emits one JSON fact for each value a method returns. | `methodReturns` (643-672), `isReturn` (673), `methodReturnJson` (677-705) |
-| F4 | Emits one JSON fact for each field write. | `fieldWrites` (706-877, 105), `callBefore`, `endsInConstructorCall`, `newBefore`, `writesThis`, `overwrittenInBlock` (878-948), `basicBlocks` (949), `storedSlots` (988), `isLoad` (1003), `fieldWriteJson` (1036-1136, 12 code lines) |
-| F5 | Renders the producer of one value as JSON. | `argumentJson` (1258), `producerJson` (1293-1483, 68), `isArrayCreation`, `isArrayStore`, `constantInt` (1484-1559), `arrayElementsJson` (1560), `consumedByInvoke` (1603), `literalEntry` (1721), `argument` x2 (1743-1768) |
-| F6 | Reads string concatenations and lambdas from `invokedynamic`. | `concatTemplate` (1624-1668), `lambdaHandle`, `lambdaSymbol`, `isInstanceHandle`, `lambdaArgument` (1669-1720) |
-| F7 | Maps a stack value to its source instruction, parameter or field. | `sourceId` (1769), `parameterIndex` (1784), `receiverFieldOf` (1798), `singleSource` (1813), `parameterSlotsOf` (1013), `indexOfSlot` (1029) |
-
-### Who calls whom
-`F2 -> F1, F5, F7`; `F3 -> F1, F5, F7(parameterSlotsOf)`; `F4 -> F1, F5(producerJson, literalEntry), F7`;
-`F5 -> F5, F6, F7(indexOfSlot, singleSource)`; `F5.arrayElementsJson -> F5.argumentJson` (a cycle inside F5);
-`F6.concatTemplate` and `lambdaArgument` call `argument` (F5); so **F5 <-> F6 is a cycle** through `argument`.
-`F1.Dominance -> F1.FlowGraph` (both nested, same file). `F1.FlowGraph -> isSite -> targetOf (F2)`: F1 reaches
-into F2 via `isSite` and `consumedByInvoke -> targetOf`. Resolution below.
-
-### Proposed modules (package `dev.sextant.extractor`; new classes are package-private, `final`, private constructor, static methods)
-| File | One-sentence job | Moves | Est. code |
-|---|---|---|---|
-| `MethodFlow.java` (kept, public) | Names the three entry points that turn one method into JSON facts. | `callSites`, `methodReturns`, `fieldWrites` (each delegates), `isReturn`, `methodReturnJson` | ~140 |
-| `FlowGraph.java` | Builds the control-flow graph of one method. | F1 `analyze`, `FlowGraph`, `Tree`, `CopyTransparentSourceInterpreter`, `ownerOf` | ~300 |
-| `Dominance.java` | Computes the dominators of the call sites of one graph. | `Dominance`, `isSite` | ~45 |
-| `CallSites.java` | Writes the JSON lines of calls and throws. | F2 | ~190 |
-| `FieldWrites.java` | Writes the JSON lines of field writes. | F4 (the bodies of `fieldWrites` and its helpers) | ~190 |
-| `ArgumentJson.java` | Renders the producer of one value as JSON. | F5 | ~180 |
-| `IndyArguments.java` | Reads concatenations and lambdas out of `invokedynamic`. | F6 | ~60 |
-| `ValueSources.java` | Maps a stack value to its source, parameter or field. | F7 | ~60 |
-
-Largest: `FlowGraph.java` ~300 (one cohesive analyzer; `Tree` is nested inside it and stays with it).
-`Target` and `targetOf` are used by F1 (`isSite`), F2, and F5 (`consumedByInvoke`), so they go in a
-small `Target.java` (~35) holding the record, `targetOf`, `implementationOf` and `invokeKind`. That is the
-nine files total. It keeps F1 from depending on F2.
-
-### Import cycles
-The shape is a Java package, so cycles between top-level classes compile, but they are still a smell.
-- **F5 <-> F6** (via `argument`): move `argument` x2 and `literalEntry` into `ValueSources`? Not right (they
-  render JSON). Better: `argument` (the 2 overloads, 26 lines) moves to a tiny `ArgumentEntry.java` (~30)
-  that both F5 and F6 call; F6 then calls no F5 method. F5 calls F6 one way.
-- **F5.arrayElementsJson -> argumentJson** stays inside `ArgumentJson` (self-recursion).
-- **F1 -> F2 (isSite -> targetOf)** removed by `Target.java`, as above.
-- Result: `ArgumentEntry, Target, ValueSources` (leaves) <- `IndyArguments`, `FlowGraph` <- `Dominance`, `ArgumentJson`
-  <- `CallSites, FieldWrites, MethodFlow`. No cycle.
-
-### Risks
-- **Private names crossing files:** about 25 methods become package-private (no `private`). Package-private is
-  the Java default and the other classes in the package already do this (`ClassScanner.disambiguatorOf`).
-- **Tests:** `MethodFlow.callSites` (10), `fieldWrites` (20), `methodReturns` (3) are called from tests and from
-  `DescriptorHarvest` (javadoc link). They stay on `MethodFlow` as delegates, so tests do not change.
-- **`AttributeLedger.java:82` token `"MethodFlow#lambdaSymbol"`**: `AttributeLedgerTest.readerExists` reads the
-  SOURCE of `MethodFlow.java` for a declaration of `lambdaSymbol`. After the move it must read
-  `IndyArguments#lambdaSymbol`. Edit that token in `AttributeLedger.java` in the same commit.
-- **`AttributeLedgerTest.visitorCallbacks`** scans `ClassScanner.java`, `MethodFlow.java`, `TypeRefs.java` for
-  `visit*` overrides. `FlowGraph`'s `newControlFlowEdge` is not a `visit*`, but the interpreter override
-  `copyOperation` is not either; the list needs the new class files only if a `visit*` override moves. For
-  MethodFlow none does. For ClassScanner (below) they do.
-- **Prose references:** `scripts/probes/spring-integration-destinations.md`, `src/sextant/catalogs/spring-webflux-router.yml:989`
-  and `src/sextant/ingress/extract/python/flow.py:3` name `MethodFlow.argumentJson` and `MethodFlow.FlowGraph`. Comments only; update the names.
-- **Byte identity:** each step must produce byte-identical extractor output. Check: run the extractor on the
-  committed fixtures with the old jar and the new jar (both built with JDK 21) and `diff` the JSON lines. The
-  Python suite's fixture goldens also fail on any change. Hash-order sensitivity: all maps are `TreeMap` or
-  insertion-ordered lists today; do not change any collection type in the move.
-- No `scripts/guard_check.py` anchors point into the Java files (grep found none). No `docs/components/` names.
-
-### Not a pure move
-None. Changing a nested `private static class` to a top-level package-private class has no output effect. Note
-the visibility widening (private to package-private) is a mild API change inside the package only.
-
-### Order
-1. `Target.java`, `ArgumentEntry.java`, `ValueSources.java` (leaves). Commit; build with JDK 21; diff output.
-2. `IndyArguments.java` and update the ledger token.
-3. `FlowGraph.java` and `Dominance.java`.
-4. `ArgumentJson.java`, then `CallSites.java`, then `FieldWrites.java` (one commit each).
-5. Trim `MethodFlow` to the three delegates. Run Gradle tests (`./gradlew test`) and the Python suite after every commit.
-
----------------------------------------------------------------------------------------------------
-## 4. `extractor-jvm/.../ClassScanner.java`
-
-### Size
-808 code lines (1866 physical): above the 800 hard limit by 8. One `public final class ClassScanner` (44 code lines:
-three `scan` overloads, `disambiguatorOf`, `collectAnnotationUse`, `symbolOf`, three constructor fields) plus one
-inner class `Visitor extends ClassVisitor` (lines 138-1866, about 750 code lines). `Visitor` is a framework
-subclass (allowed by the rules). The problem is that it is one object doing all the jobs.
-Largest members (physical): `visitMethod` 406 (466-872, with an anonymous `MethodNode` subclass and its
-callbacks inside), `signatureJson` 225 (1250-1475), `visitEnd` 70 + 9 `emit` overloads about 140,
-`useCollectingVisitor` family about 150, `modifiersJson`/`methodModifiersJson` about 56.
-
-### Visitor state (the core)
-Per class: `lines`, `documentId`, `onKotlinMetadataUnsupported`, `onSourceFile`, `typeSymbol`, `superName`,
-`internalName`, `classAccess`, `classSignature`, `nestHost`, `nestMembers`, `unreadAttributes`,
-`permittedSubclasses`, `classInterfaces`, `enclosingSymbol`, `defaultImplsOf`, `defaultImplsMethods`,
-`defaultImplsShape`, `kotlinLambdaClass`, `lambdaTypedInvoke`, `lambdaInvokeSuspend`, `kotlinNullability`.
-`visitMethod` writes `kotlinLambdaClass`, `lambdaTypedInvoke`, `lambdaInvokeSuspend`, `defaultImplsMethods`,
-`defaultImplsShape`; `visitEnd` reads them (and `visitAnnotation` writes `kotlinNullability`, read by `visitField`
-and `visitMethod`). So the per-class mutable record is the core.
-
-### Jobs
-| # | Job | Members (physical range, code lines of range) |
-|---|---|---|
-| C1 | Names every symbol of a scan. | `ClassScanner` fields, constructor, `symbolOf` (133), `disambiguatorOf` (112) |
-| C2 | Reads the class header (nest, permitted, source, outer, inner, attributes). | `visitNestHost`, `visitNestMember`, `visitAttribute`, `visitPermittedSubclass`, `visitSource`, `visit`, `visitOuterClass`, `visitInnerClass` (202-328) |
-| C3 | Writes the JSON of a type header. | `genericInterfacesJson`, `erasedSuperclassJson`, `interfaceSymbolsJson`, `isType`, `visibilityOf`, `constructKindOf`, `typeModifiersJson` (329-465) |
-| C4 | Reads each method into one fact. | `visitMethod` and its anonymous callbacks (466-872, 161 code lines), `throwsJson` (1243) |
-| C5 | Writes the JSON signature of a method. | `signatureJson` (1250-1474, 77), `sourceDeclaredSlots`, `alignedSignature`, `typeParametersJson`, `methodModifiersJson` (1475-1650) |
-| C6 | Reads each field into one fact. | `visitField` (873-932), `fieldSignatureJson`, `kotlinExt`, `modifiersJson` (1567-1626) |
-| C7 | Writes the JSON of annotations. | `visitAnnotation` (933), `annotationVisitor`, `typeAnnotationVisitor`, `parameterAnnotationVisitor`, `typeAnnotationEntryVisitor`, `useCollectingVisitor` x2, `nestedUseVisitor`, `enumReference`, `literal`, `constantJson` (957-1242, about 175 code lines) |
-| C8 | Writes one fact line and closes the class. | `emit` x9 overloads (1651-1800), `visitEnd` (1666-1735) |
-
-### Who calls whom
-`C2, C3, C4, C6, C8 -> C1(symbolOf)`; `C4 -> {C5, C7, C3(visibilityOf? no), C8(emit)}`; `C6 -> {C7, C8, C5(modifiersJson)}`;
-`C8.visitEnd -> {C3, C5(typeParametersJson), C7 none}`; `C7 -> C8? no (adds to lines directly)`.
-Shared mutable state: C4 writes lambda and default-impl flags that C8 reads: one cycle in state, not in code.
-
-### Proposed modules (package `dev.sextant.extractor`)
-`ClassScanner.visit...` stays one ASM `ClassVisitor` (framework integration) as a thin class that
-**delegates**; the shared per-class state moves into one core object that the collaborators hold.
-| File | One-sentence job | Moves | Est. code |
-|---|---|---|---|
-| `ClassScanner.java` (kept, public) | Scans one class file and keeps the scan's coordinates. | C1, the three `scan` overloads, `collectAnnotationUse`; the inner `Visitor` shrinks to the thin ASM adapter (all `visit*` callbacks delegate, about 60 lines) | ~150 |
-| `ClassFacts.java` | Keeps the per-class state that every fact writer reads. | The core: the field list above, `lines`, `documentId`, `symbolOf` link, `emit` x9 (C8 minus `visitEnd`) | ~160 |
-| `TypeFacts.java` | Writes the facts of a class header and its end. | C2, C3, `visitEnd` | ~230 |
-| `MethodFacts.java` | Reads each method into one fact. | C4 (the `MethodNode` subclass stays inside it as the allowed ASM subclass), `throwsJson` | ~175 |
-| `MethodSignatures.java` | Writes the JSON signature of a method. | C5 | ~140 |
-| `FieldFacts.java` | Reads each field into one fact. | C6 | ~95 |
-| `AnnotationFacts.java` | Writes the JSON of annotations. | C7 | ~180 |
-
-Largest: `TypeFacts.java` ~230. Only `ClassFacts` holds state; the others are stateless static or hold
-a `ClassFacts` reference (core held by collaborator). `ClassScanner.Visitor` owns the single `ClassFacts`.
-`AnnotationFacts.useCollectingVisitor` is already `static` and stateless, so `TypeHeaders` can call it directly
-(it uses it through `ClassScanner.collectAnnotationUse` today; keep that delegate).
-
-### Import cycles
-- `TypeFacts.visitEnd` reads state that `MethodFacts` writes. Both reach it through `ClassFacts`, so they do not import each other.
-- `AnnotationFacts` writes to `lines` through `ClassFacts.emit`/`add`: depends on `ClassFacts`, not the reverse.
-- `FieldFacts` and `MethodFacts` call `AnnotationFacts` and `MethodSignatures` one way. `MethodSignatures` and
-  `AnnotationFacts` do not call back. No cycle.
-
-### Risks
-- **Output order:** `lines` is one `List<String>`; the order in which facts are appended is the order in which ASM calls the
-  callbacks. The delegate must call the same callbacks in the same order. Byte-identical output is the test: run old and new jars (JDK 21)
-  on every fixture and `diff`. Also `ClassScannerTest`, `FactInvariantTest`, `AnnotationScanTest`, `EnumScanTest`.
-- **`AttributeLedgerTest.visitorCallbacks`** reads the SOURCE of `ClassScanner.java`, `MethodFlow.java`, `TypeRefs.java`
-  for `visit*` overrides. After the split `visitField`, `visitAnnotation`, `visitParameter`, `visitLineNumber`,
-  `visitAnnotableParameterCount`, `visitAnnotationDefault` and the type-annotation callbacks sit in `MethodFacts`,
-  `FieldFacts`, `AnnotationFacts`. Add those three files (and any other that gets a `visit*` override) to the
-  file list at `AttributeLedgerTest` line 144. That is a test edit, not a behaviour change. Also fix the ledger
-  token `"ClassScanner#constructKindOf"` (`AttributeLedger.java:109`) to `TypeFacts#constructKindOf`.
-- **Private names crossing files:** about 30 inner `private` methods become package-private.
-- **Tests that name the scanner:** 47 `new ClassScanner(...)`, 9 `ClassScanner.disambiguatorOf`, 1
-  `ClassScanner.collectAnnotationUse`. All stay valid. Comments in `NestedAnnotated.java` mention
-  `ClassScanner.useCollectingVisitor` and `MAX_NESTED_ANNOTATION_DEPTH` (comments; update them).
-- **Prose references:** `derive_endpoints.sql` (lines 868, 876, 1065), `catalogs/jakarta-jws.yml:162`,
-  `application/resolve/effective_annotations.py:995`, `shapes/parse_binding.py:330`, `engines/derived_resource.py:620`,
-  `storage/duckdb/fact_queries.py:166` name `ClassScanner.erasedSuperclassJson`, `methodModifiersJson`,
-  `visitEnd` and `disambiguatorOf`. They are comments. Update the names after the move; none is a code anchor.
-- No `scripts/guard_check.py` anchor points into the Java files.
-
-### Not a pure move
-- The nine `emit(...)` overloads (a telescoping constructor smell: each calls the next with one more `null`)
-  would be better as one builder. That is a clean-up, NOT part of this split: move them as they are into `ClassFacts`.
-- `AttributeLedgerTest` file list and the ledger token edits are test and data edits, not behaviour.
-
-### Order
-1. `AnnotationFacts.java` (C7). It is almost fully static, so it is the safest first step; keep a delegate in `Visitor`. Fixes the 8 lines over the hard limit at once.
-2. `MethodSignatures.java` (C5, static).
-3. `ClassFacts.java` core (state + `emit`): `Visitor` holds it and reads its fields through it. Biggest step; one commit.
-4. `FieldFacts.java`, then `MethodFacts.java`, then `TypeFacts.java` (one commit each).
-5. Update the `AttributeLedgerTest` file list and ledger tokens in the commit that moves the callbacks.
-Each step: rebuild with JDK 21, diff the extractor output, `./gradlew test`, Python suite.
-
----------------------------------------------------------------------------------------------------
 ## Summary
-Proposed modules: Maven 6 new files (+ `maven.py` kept), Gradle 2 new (+ `gradle.py` kept), MethodFlow 8 new
-(+ `MethodFlow.java` kept), ClassScanner 6 new (+ `ClassScanner.java` kept): 22 new files, 4 kept.
-Largest estimated file: `FlowGraph.java` ~300 code lines (then `gradle_model.py` ~260, `TypeFacts.java` ~230).
-Top risk: the Java split must keep extractor output byte-identical (rebuild with JDK 21 and diff old and new jars);
-second: `AttributeLedgerTest` reads the source of `ClassScanner.java` and `MethodFlow.java` by file name.
+
+| File now | Code / physical | Files after (code) |
+|---|---|---|
+| `src/sextant/ingress/detect/maven.py` | 836 / 1553 | maven_repository 8, maven_pom 62, maven_model 203, maven_libraries 63, maven_reactor 96, maven_classpath 109, maven_run 132, maven 178 |
+| `src/sextant/ingress/detect/gradle.py` | 523 / 1008 | gradle_model 285, gradle_parts 79, gradle 144 |
+| `extractor-jvm/.../MethodFlow.java` | 1013 / 1991 | CallTargets 29, ValueSources 57, IndyArguments 46, FlowGraph 312, ArgumentJson 211, CallSiteFacts 163, MethodReturnFacts 50, FieldWriteFacts 196, MethodFlow 48 |
+| `extractor-jvm/.../ClassScanner.java` | 808 / 1866 | SymbolNames 28, AnnotationFacts 173, MethodSignatures 112, ClassFacts 32, SymbolFacts 119, FieldFacts 82, MethodFacts 196, TypeFacts 60, ClassScanner 121 |
+
+25 new files (7 Maven, 2 Gradle, 16 Java); the four files keep their names. Largest:
+`FlowGraph.java` 312. Every file is under 500, so every entry of `test_file_size.py` for this
+group leaves the list.
+
+**The ratchet entries of these files, and the step that changes each.**
+
+| List | Entry | Steps |
+|---|---|---|
+| `test_file_size.HARD` | `MethodFlow.java` 1013 | J2 about 992, J3 about 947, J4 about 908 (lower it); J5 about 611: to `TARGET`; J6 about 423: removed |
+| `test_file_size.HARD` | `ClassScanner.java` 808 | J1 about 794: to `TARGET`; J10 about 632, J11 about 530, J12 about 515 (lower it); J13 about 410: removed |
+| `test_file_size.HARD` | `maven.py` 836 | M1 828 (lower it); M2 782: to `TARGET`; M3 569, M4 509 (lower it); M5 418: removed |
+| `test_file_size.TARGET` | `gradle.py` 523 | G1 220: removed |
+| `test_function_size.FUNCTIONS` | `ClassScanner.java::ClassScanner.Visitor.visitMethod` 160 | J15: re-pointed to `MethodFacts.java::MethodFacts.visitMethod`, 160 |
+
+Write the measured number of each step. `visitMethod` is the only function over 100 code lines
+in the four files; it moves whole. A `TARGET` entry needs a reason: use `_NOT_YET`.
+`visitMethod` is at exactly 160, so no line of it may be wrapped when a qualifier makes it
+longer (there is no Java line-length check; the prototype is at 160 with no wrap).
+
+**State.** Checked: `MavenDetector` has no `__init__` and no class attribute; its instance
+methods (`accepts`, `detect`, `_walk`, `_ask_maven`) read no field. `GradleDetector` has one
+class attribute, the constant `_SUBPROCESS_TIMEOUT_SECONDS`; it stays, because `_run_once`
+stays. Neither module has a cache or a mutable module-level value (all are strings, numbers,
+tuples, frozensets, a `Path` and two compiled patterns). Java: `MethodFlow` and `ClassScanner`
+have no static mutable field (the only static fields are the constants `NOT_APPLICABLE` and
+`MAX_NESTED_ANNOTATION_DEPTH`). State is per call (`FlowGraph`'s edge lists, the frames) and per
+class (`Visitor`'s fields, section 4).
+
+---------------------------------------------------------------------------------------------------
+## 1. `ingress/detect/maven.py`
+
+All new files are siblings in `src/sextant/ingress/detect/`. A static method that moves becomes a
+module function: it loses `@staticmethod` and 4 spaces, and `MavenDetector._x(` becomes `_x(`.
+The comment block above a definition moves with it (the 39 lines at 558, "F1: the RESOLVED
+dependency set", go with `_resolved_dependencies`).
+
+| Module | Job | Contents, in file order |
+|---|---|---|
+| `maven_repository.py` | Names the path of one artifact in the local Maven repository. | `_repository_layout`, `_local_repository_archive`, `_local_repository_pom` |
+| `maven_pom.py` | Reads one `pom.xml`, or the parent it names. | `_POM_NS`, `_text_of`, `_coordinate_of`, `_coordinates_of`, `_parsed_pom`, `_parent_pom`, `_text` |
+| `maven_model.py` | Resolves what a POM declares or inherits, each version with its properties applied. | `_MAX_INHERITANCE_DEPTH`, `_MAX_INTERPOLATION_PASSES`, `_IMPORT_SCOPE`, `_PLACEHOLDER`, `_interpolated`, `_resolved_dependencies`, `_inherited_model`, `_managed_versions`, `_declared_release`, `_release_number`, `_project_properties`, `_properties`, `_declared_versions` |
+| `maven_libraries.py` | Finds the archives that `.sextant.yml` lets a Maven module's reader open. | `_no_version_reason`, `_library_roots`, `_dependency_versions`, `_non_default_type` |
+| `maven_reactor.py` | Finds the modules that one Maven reactor builds. | `_sibling_roots`, `_reactor_root`, `_reactor_modules` |
+| `maven_classpath.py` | Reads the classpath file that Maven wrote for one module. | `_CLASSPATH_FILE`, `_ResolvedClasspath`, `_classpath_is_current`, `_poms_read`, `_from_maven`, `_classpath_entries`, `_sibling_root_of` |
+| `maven_run.py` | Runs Maven for the classpath of every module in one analysis. | `_OFFLINE_REFUSAL_SUBSTRING`, `_MAVEN_TIMEOUT_SECONDS`, `_ask_maven`, `_declares_dependencies`, `_run_maven`, `_maven_reason`, `_invocation_root`, `_leaf_dirs` |
+| `maven.py` (kept) | Turns the POMs of a repository into modules. | `_MAIN_CLASS`, `_NON_SOURCE_DIRECTORIES`, `_SCHEMA_DIRECTORIES`, `_SCHEMA_ROOT_PATHS`, `_GRADLE_BUILD_FILES`, `_GRADLE_COEXISTENCE_NOTE`, `MavenDetector` with `accepts`, `detect`, `_walk`, `_parse_pom`, `_module_of`, `_notes`, `_source_roots`, `_classify`, `_packaging` |
+
+`MavenDetector` after: "Reads a Maven repository through the detector port." `_ask_maven` loses
+its unused `self`: `detect` calls `_ask_maven(path, top_pom, is_reactor, allow_resolve)`.
+
+**Imports between the modules** (complete; no cycle):
+
+- `maven_repository`: none
+- `maven_pom` -> `maven_repository` (`_local_repository_pom`, `_repository_layout`)
+- `maven_model` -> `maven_pom` (`_POM_NS`, `_coordinate_of`, `_parent_pom`, `_parsed_pom`, `_text_of`), `maven_repository` (`_local_repository_pom`, `_repository_layout`)
+- `maven_libraries` -> `maven_pom` (`_POM_NS`), `maven_repository` (`_local_repository_archive`, `_repository_layout`)
+- `maven_reactor` -> `maven_pom` (`_POM_NS`, `_coordinate_of`, `_parent_pom`, `_parsed_pom`, `_text`)
+- `maven_classpath` -> `maven_pom` (`_POM_NS`, `_coordinates_of`, `_parent_pom`, `_parsed_pom`, `_text`)
+- `maven_run` -> `maven_classpath` (`_CLASSPATH_FILE`, `_classpath_is_current`), `maven_model` (`_inherited_model`), `maven_pom` (`_POM_NS`, `_parsed_pom`), `maven_reactor` (`_reactor_root`)
+- `maven` -> `maven_classpath` (`_from_maven`), `maven_libraries` (`_library_roots`), `maven_model` (`_resolved_dependencies`), `maven_pom` (`_POM_NS`, `_text`), `maven_reactor` (`_sibling_roots`), `maven_repository` (`_local_repository_archive`), `maven_run` (`_ask_maven`)
+
+The one call cycle of the file, `_inherited_model` <-> `_managed_versions` (a BOM import reads
+the inherited model of the BOM), stays inside `maven_model.py`. `_parent_pom` has three readers
+(model, reactor, classpath) and reads only names of `maven_pom` and `maven_repository`, so it is
+in `maven_pom.py`. `_text` raises where the tag is absent and `_text_of` gives `None`: they are
+two functions, and both stay.
+
+## 2. `ingress/detect/gradle.py`
+
+| Module | Job | Contents, in file order |
+|---|---|---|
+| `gradle_model.py` | Turns the document `sextant-model.init.gradle` wrote into a `RepositoryModel`. | `_COMPOSITE_BUILD_NOTE_PREFIX`, `_Identity`, `_records_by_path`, `_repository_model`, `_composite_build_notes`, `_project_jars_notes`, `_root_sources_notes`, `_root_not_built_notes`, `_module_of`, `_languages`, `_identity`, `_sibling_roots`, `_dependency_versions`, `_schema_roots`, `_classify`, `_library_roots` |
+| `gradle_parts.py` | Joins the files one Gradle run wrote into one document. | `_OFFLINE_REFUSAL_SUBSTRING`, `_OFFLINE_PLUGIN_REFUSAL_SUBSTRING`, `_FAILED_TASK`, `_is_offline_refusal`, `_read_json`, `_project_file_name`, `_failures_by_project`, `_assemble` |
+| `gradle.py` (kept) | Runs Gradle, offline first, to learn what a repository builds. | `_SETTINGS_FILES`, `_SINGLE_MODULE_BUILD_FILES`, `_INIT_SCRIPT_RESOURCE`, `_WRAPPER_FALLBACK_NOTE`, `_BUILD_FAILURE_BANNERS`, `_OFFLINE_PARTS_NOTE`, `_WRAPPER_BOOTSTRAP_SUBSTRINGS`, `MissingInitScriptError`, `_init_script`, `_compose_argv`, `_distribution_absent_message`, `_is_distribution_absent`, `_clear`, `GradleDetector` with `accepts`, `detect`, `_gradle_command`, `_invoke`, `_partial`, `_SUBPROCESS_TIMEOUT_SECONDS`, `_run_once` |
+
+`_is_offline_refusal` has two readers, `_assemble` and `GradleDetector._invoke`: it sits in the
+lower module. What only `_invoke` or `_run_once` reads (`_init_script`, `_compose_argv`,
+`_is_distribution_absent`, `_distribution_absent_message`, `_clear`, `_partial`) stays with them.
+So the tests that patch `gradle_module.resources.files`, `.shutil`, `.subprocess` or read
+`gradle_module.__file__` do not change.
+
+Imports: `gradle` -> `gradle_model` (`_repository_model`), `gradle_parts` (`_assemble`,
+`_is_offline_refusal`). `gradle_model` and `gradle_parts` import neither each other nor `gradle`.
+
+---------------------------------------------------------------------------------------------------
+## 3. `MethodFlow.java`
+
+Package `dev.sextant.extractor`. Every new class is `final`, package-private, with a private
+constructor and static methods (the style of `TypeRefs`). Names do not change. A call to another
+class is written `Class.method(...)`, as the package does today; no static import.
+`MethodFlow` becomes package-private (no reader outside the package).
+
+| Class | Job | Members, in file order (**bold** = becomes package-private; the others keep their modifier) |
+|---|---|---|
+| `CallTargets` | Reads what one call instruction invokes. | **targetOf**, **Target** (record), `invokeKind(int)` |
+| `ValueSources` | Names what a stack value came from. | **parameterSlotsOf**, **indexOfSlot**, **sourceId**, **parameterIndex**, **receiverFieldOf**, **singleSource** |
+| `IndyArguments` | Reads what the bootstrap arguments of an `invokedynamic` site name. | **concatTemplate**, **lambdaHandle**, **lambdaSymbol**, **isInstanceHandle** |
+| `FlowGraph` | Records the control-flow edges of one method, which answer the dominance questions about its sites. | the members of today's nested `FlowGraph` (with `Tree` nested), `isSite`, **Dominance** (nested class), **isReturn** |
+| `ArgumentJson` | Writes one value as an argument entry of a fact. | **argumentJson**, **producerJson**, `isArrayCreation`, `isArrayStore`, `constantInt`, `arrayElementsJson`, `consumedByInvoke`, `lambdaArgument`, **literalEntry**, `argument` x2 |
+| `CallSiteFacts` | Emits the `call_site` facts of one method body. | **callSites** (is `public` today), `implementationOf`, `callSiteJson`, `putPosition`, `thrownType`, `typeOf`, `throwSiteJson` |
+| `MethodReturnFacts` | Emits the `method_return` facts of one method body. | **methodReturns**, `methodReturnJson` |
+| `FieldWriteFacts` | Emits the `field_write` facts of one method body. | **fieldWrites**, `callBefore`, `endsInConstructorCall`, `newBefore`, `writesThis`, `overwrittenInBlock`, `basicBlocks`, `storedSlots`, `isLoad`, `fieldWriteJson` |
+| `MethodFlow` (kept) | Runs ASM's dataflow analysis over one method body. | **analyze** x2, **CopyTransparentSourceInterpreter** (nested), `ownerOf` |
+
+Calls between the classes (complete; no cycle): `IndyArguments` -> `SymbolNames`; `FlowGraph` ->
+`CallTargets`; `ArgumentJson` -> `CallTargets`, `ValueSources`, `IndyArguments`; `CallSiteFacts`
+-> `CallTargets`, `ValueSources`, `IndyArguments`, `FlowGraph`, `ArgumentJson`, `MethodFlow`;
+`MethodReturnFacts` -> `ValueSources`, `FlowGraph` (`isReturn`), `ArgumentJson`, `MethodFlow`;
+`FieldWriteFacts` -> `ValueSources`, `ArgumentJson`, `MethodFlow`. `CallTargets`, `ValueSources`
+and `MethodFlow` call none of them.
+
+- **`Target` stays a nested record.** A top-level class `Target` hides `kotlin.annotation.Target`
+  for the Kotlin test sources of the same package: `compileTestKotlin` fails with "Illegal
+  annotation class 'Target'" (tried). Outside `CallTargets` it is written `CallTargets.Target`.
+- **`Dominance` stays in the file of `FlowGraph`.** `FlowGraph.dominance` builds it, and it reads
+  `FlowGraph.before`, `after` and `isSite`: two files would be a cycle. Outside, it is written
+  `FlowGraph.Dominance`.
+
+## 4. `ClassScanner.java`
+
+| Class | Job | Holds | Members, in file order (**bold** = becomes package-private) |
+|---|---|---|---|
+| `SymbolNames` | Names the symbols of one scan. | `packageManager`, `coordinates`, `version` | `NOT_APPLICABLE`, the 3 fields, the constructor with its Javadoc, `disambiguatorOf` (static), `symbolOf` |
+| `AnnotationFacts` | Emits the `annotation` facts of one class. | `documentId`, `lines` | **annotationVisitor**, **typeAnnotationVisitor**, **parameterAnnotationVisitor**, **typeAnnotationEntryVisitor**, **useCollectingVisitor(String, Consumer)** (static), `MAX_NESTED_ANNOTATION_DEPTH`, `useCollectingVisitor(String, int, Consumer)`, **defaultValueVisitor**, `nestedUseVisitor`, `enumReference`, `literal` |
+| `MethodSignatures` | Writes the `signature` of a method. | nothing (static) | **signatureJson**, **sourceDeclaredSlots**, `alignedSignature` |
+| `ClassFacts` | Keeps what the class file has stated so far about its class. | the fields below | the fields, a constructor `(names, documentId, lines)`; no method |
+| `SymbolFacts` | Emits the `symbol` fact of one declaration. | `ClassFacts state` | the 10 `emit` overloads (**the ones with 7, 16 and 17 parameters**; the others stay private), `isType`, `visibilityOf`, **typeParametersJson** |
+| `FieldFacts` | Emits the facts of one field. | `documentId`, `lines`, `names`, `symbols`, `annotations` | **visitField**, `fieldSignatureJson`, `kotlinExt`, `modifiersJson`, `constantJson` |
+| `MethodFacts` | Emits the facts of one method. | `state`, `symbols`, `annotations` | **visitMethod**, `throwsJson`, `methodModifiersJson` |
+| `TypeFacts` | Emits the class's own symbol fact. | `state`, `symbols` | **visitEnd**, `genericInterfacesJson`, `erasedSuperclassJson`, `interfaceSymbolsJson`, `constructKindOf`, `typeModifiersJson` |
+| `ClassScanner` (kept, public) | Scans one class file into facts. | `names` | its public constructor `(coordinates, version)`, `scan` x3, the inner `Visitor` |
+
+`ClassScanner.Visitor` (kept, "Hands ASM's callbacks to the writers of each fact") keeps the
+header callbacks, which write the state: `visitNestHost`, `visitNestMember`, `visitAttribute`,
+`visitPermittedSubclass`, `visitSource`, `visit`, `visitOuterClass`, `visitInnerClass`,
+`visitAnnotation`. `visitField`, `visitMethod` and `visitEnd` become one call each. It also keeps
+`onKotlinMetadataUnsupported` (read by `visitAnnotation` only) and `onSourceFile` (read by
+`visitSource` only).
+
+**Who reads and writes the per-class state** (counted on the prototype; `lines` is the list every
+writer appends to):
+
+| Class | Reads | Writes | Decision |
+|---|---|---|---|
+| `AnnotationFacts` | 2: `documentId`, `lines` | none | holds these two |
+| `MethodSignatures` | 1: `kotlinNullability` | none | takes it as a first parameter |
+| `SymbolFacts` | 12: `documentId`, `lines`, `names`, `nestHost`, `nestMembers`, `unreadAttributes`, `defaultImplsOf`, `defaultImplsMethods`, `defaultImplsShape`, `kotlinLambdaClass`, `lambdaTypedInvoke`, `lambdaInvokeSuspend` | none | holds `ClassFacts`: the values are final only at `visitEnd` |
+| `FieldFacts` | 5: `documentId`, `lines`, `names`, `typeSymbol`, `kotlinNullability` | none | holds the first three; the last two, which `visit` and `visitAnnotation` set later, are parameters |
+| `MethodFacts` | 11: `documentId`, `lines`, `names`, `typeSymbol`, `internalName`, `superName`, `kotlinNullability`, `ownLines`, `defaultImplsOf`, `kotlinLambdaClass`, `lambdaTypedInvoke` | 4: `defaultImplsMethods`, `defaultImplsShape`, `lambdaTypedInvoke`, `lambdaInvokeSuspend` | holds `ClassFacts` |
+| `TypeFacts` | 9: `lines`, `names`, `typeSymbol`, `superName`, `classAccess`, `classSignature`, `classInterfaces`, `enclosingSymbol`, `permittedSubclasses` | none | holds `ClassFacts` |
+| `Visitor` | 4: `typeSymbol`, `internalName`, `enclosingSymbol`, `kotlinNullability` | 15: the header fields | owns the one `ClassFacts` |
+
+`ClassFacts` has 22 fields: `names`, `lines`, `documentId`, and from `Visitor` with their comments
+`typeSymbol`, `superName`, `internalName`, `classAccess`, `classSignature`, `nestHost`,
+`nestMembers`, `unreadAttributes`, `permittedSubclasses`, `classInterfaces`, `enclosingSymbol`,
+`defaultImplsOf`, `defaultImplsMethods`, `defaultImplsShape`, `kotlinLambdaClass`,
+`lambdaTypedInvoke`, `lambdaInvokeSuspend`, `kotlinNullability`, `ownLines`. They lose `private`;
+`names`, `lines`, `documentId` and the three collections are `final`.
+
+Calls between the classes (complete; no cycle): `ClassFacts` -> `SymbolNames` (a field type);
+`SymbolFacts` -> `ClassFacts`; `FieldFacts` -> `SymbolNames`, `SymbolFacts`, `AnnotationFacts`;
+`MethodFacts` -> `ClassFacts`, `SymbolNames`, `SymbolFacts`, `AnnotationFacts`,
+`MethodSignatures`, `CallSiteFacts`, `MethodReturnFacts`, `FieldWriteFacts`; `TypeFacts` ->
+`ClassFacts`, `SymbolFacts`; `ClassScanner` -> all of them except `MethodSignatures`. Today
+`ClassScanner` -> `MethodFlow` -> `ClassScanner.disambiguatorOf` is a cycle of the two files: J1
+removes it, so J1 is the first step.
+
+---------------------------------------------------------------------------------------------------
+## Order (one commit per step)
+
+Java first (J1-J16), then Python (M1-M7, G1, G2), then the renames (M-R, G-R). The two halves do
+not touch each other. Each step moves its members, updates every reader (main, tests), the
+ratchet entries, the guard anchors, the ledger tokens and the comments listed for it, in the same
+commit. `F=.superpowers/sdd/2026-12-09-structure-refactor` below.
+
+### What checks a Java step
+
+**1. Build and test (about 45 s; kill at 3 minutes).**
+
+    (cd extractor-jvm && JAVA_HOME=/opt/homebrew/opt/openjdk@21 \
+        ./gradlew --quiet --no-watch-fs test shadowJar)
+
+`shadowJar` writes straight to `src/sextant/extractor-jvm/sextant-extractor.jar` (git-ignored);
+there is no copy step. **`--no-watch-fs` is required.** Without it, Gradle's file watcher missed an
+edit in 11A: `compileJava` said UP-TO-DATE and left the old classes, so a wrong edit compiled and
+the old jar was compared with itself. JDK 21 is required (the toolchain says it, and javac 27
+numbers lambdas in another way). Two builds of one source give the same bytes. Expect 36 test
+classes, 345 tests, 0 skipped, 0 failed (counted from `extractor-jvm/build/test-results/test`).
+
+**2. The output does not change (about 10 s; kill at 60 s).**
+
+    .venv/bin/python $F/extractor_diff.py $F/frozen/g8-base.jar \
+      src/sextant/extractor-jvm/sextant-extractor.jar \
+      --root extractor-jvm/build/classes/java/test \
+      --root extractor-jvm/build/classes/kotlin/test \
+      --root extractor-jvm/build/classes/kotlin/testLambdaClass
+
+It runs both jars the way `module analyze` does over every class root of the 44 JVM fixtures (54
+roots, 20,082 facts) and of the extractor's own test classes, and compares every fact file byte
+for byte. Expect 57 roots, all `same`. `SAME JAR` means the new jar was not rebuilt. The old jar is
+always the one of BASE (sha256
+`1ec82a409aa032c840687f25d4eae45f00f568ad0514af126e7670bb7989728b`), so a difference cannot
+build up over steps. These roots show every fact kind, argument kind, invoke kind and construct
+kind; the only key they never show is `unread_attributes` (no class here has an attribute ASM does
+not know), and `java_moves.py` covers its code.
+
+**3. The bodies did not change (1 s).** `.venv/bin/python $F/java_moves.py <parent> HEAD` (or
+`<parent> .` before the commit). It finds each member of the changed files again by name, in any
+class, and compares tokens: modifiers and `@Override` before the body, `this.`, and a qualifier
+that is a class of the package or a field of one of the new types are dropped. It prints the
+differing, missing and new members, the members whose comment changed (read those), an import that
+is not used and a `{@link #x}` to a member the file does not declare (javac reports neither). It
+exits 1 where a step below lists a difference: compare its output with the "compare:" list, which
+is exact. "new" lists the new classes, their constructors and fields; only J14-J16 also list a
+callback there (`Visitor.visitField`, `visitMethod`, `visitEnd`: the new one-line bodies).
+
+**4.** Lint and `tests/architecture` (2.5 minutes; kill at 8). Base: 868 passed, 5 skipped, 3
+xfailed.
+
+At the end of each Java part also: `extractor_diff.py` with `--pins` (about 20 s more: 28 class
+roots of the 6 JVM pins, read in the main checkout's `examples/`), and
+`.venv/bin/python -m pytest tests/e2e -q` (its time was not measured in 11A).
+
+### What checks a Python step
+
+- `.venv/bin/python $F/static_moves.py <parent> HEAD`: `scripts/compare_moves.py` with three more
+  rewrites, because every move here drops `@staticmethod` and `MavenDetector.` and the plain script
+  reports all of those bodies (43 of 75 on the whole split). Expect 0 differing, 0 missing, 0 new
+  at every move step (run on each of the 9 steps in 11A: all identical, `_ask_maven` included).
+- `.venv/bin/python $F/data_moves.py <parent> HEAD <old file>`: the module-level constants.
+- `tests/ingress/test_maven_detector.py`, `tests/ingress/test_gradle_detector.py`,
+  `tests/application/test_detect_repository.py`, `tests/application/test_analyze_library_wiring.py`
+  (a few seconds), lint, `tests/architecture`, `test_guard_pins.py` in it.
+- **[facts]**, every Python step: `scripts/facts_diff.py` of the parent's and the step's frozen
+  `src` on the fixtures (about 4 minutes; kill at 12):
+
+      for rev in <parent> <step>; do
+        mkdir -p $F/frozen/$rev && git archive $rev src | tar -x -C $F/frozen/$rev
+        mkdir -p $F/frozen/$rev/src/sextant/extractor-jvm
+        cp src/sextant/extractor-jvm/sextant-extractor.jar $F/frozen/$rev/src/sextant/extractor-jvm/
+      done
+      timeout 720 .venv/bin/python scripts/facts_diff.py $F/frozen/<parent>/src $F/frozen/<step>/src
+
+### The `{@link #x}` that cross classes
+
+A Javadoc link to a member that is no longer in the file is written `{@link Class#x}`. The complete
+list, by line at BASE; each is rewritten in each step that moves the member it is in or the member
+it names (`java_moves.py` fails on one that is left):
+
+| Line | In the Javadoc of | Links to |
+|---|---|---|
+| `MethodFlow` 178 | `analyze` | `callSites`, `methodReturns` (J7, J8) |
+| `MethodFlow` 631, 641 | `methodReturns` | `singleSource` (J3), `callSites` (J7) |
+| `MethodFlow` 1135 | `CopyTransparentSourceInterpreter` | `sourceId` (J3) |
+| `MethodFlow` 1206, 1220 | `implementationOf` | `targetOf` (J2), `lambdaHandle` (J4) |
+| `MethodFlow` 1539 | `arrayElementsJson` | `singleSource` (J3) |
+| `MethodFlow` 1662 | `lambdaHandle` | `implementationOf` (J4: `MethodFlow#`, J7: `CallSiteFacts#`) |
+| `ClassScanner` 356 | `interfaceSymbolsJson` | `symbolOf` (J1) |
+| `ClassScanner` 597 | `visitMethod` | `sourceDeclaredSlots` (J11) |
+
+### Java steps: `MethodFlow.java`
+
+Every step, the same way: (1) make `<Class>.java` with `package dev.sextant.extractor;`, the
+imports its members use, the job sentence of the table as its Javadoc, the class header; (2) move
+the members whole, with their Javadoc and the comments above them, in the order of the table (the
+order they have today); a member of `Visitor` loses 4 spaces; (3) take `private` (or `public`) off
+the members in bold and off no other; (4) qualify each call that now crosses a class, in the moved
+members and in the ones that stay; (5) delete the old members and the imports they leave unused
+(`java_moves.py` names them); (6) the tests, ledger, ratchet and comments of the step; (7) the
+checks. No delegates, and no wrapped line in `visitMethod`.
+
+The number after a file name is the moved code lines. Test files are in
+`extractor-jvm/src/test/java/dev/sextant/extractor/`. "Ledger" = `AttributeLedger.java` and
+`AttributeLedgerTest.java`. A bare path like `domain/symbols.py` is under `src/sextant/`, and
+`test_*.py` is under `tests/`.
+
+- **J1** `SymbolNames.java`. Moves the constructor body, the 3 fields, `NOT_APPLICABLE`,
+  `disambiguatorOf` and `symbolOf` out of `ClassScanner` (18). `ClassScanner` gets `private final
+  SymbolNames names` and its constructor becomes `this.names = new SymbolNames(coordinates,
+  version);`; its Javadoc goes to `SymbolNames`. In `Visitor`, `symbolOf(` becomes
+  `names.symbolOf(` and `disambiguatorOf(` becomes `SymbolNames.disambiguatorOf(`;
+  `MethodFlow.lambdaSymbol` calls `SymbolNames.disambiguatorOf`.
+  Tests: `ClassScanner.disambiguatorOf` -> `SymbolNames.disambiguatorOf` (KotlinDeclaresDefaultTest
+  57; KotlinLambdaBodyTest 40, 49, 57, 66; MethodFlowDominatorTest 43, 450; MethodFlowTest 38) and
+  `new ClassScanner(c, v).symbolOf(` -> `new SymbolNames(c, v).symbolOf(` (MethodFlowDominatorTest
+  42, 449; MethodFlowTest 37). Every other `new ClassScanner(...)` stays.
+  Comments: `TypeHeaders` 194 (`{@link SymbolNames#symbolOf}`);
+  KotlinDeclaresDefaultTest 52; `domain/symbols.py` 195, 212, 230; `derive_endpoints.sql` 868;
+  `test_endpoints.py` 2136; `test_return_flow.py` 262; `test_symbols.py` 98.
+  compare: `ClassScanner.ClassScanner` (the constructor).
+- **J2** `CallTargets.java` (21). compare: none. Comments: `resolve/dispatch.py` 78
+  (`CallTargets.invokeKind`).
+- **J3** `ValueSources.java` (45). compare: none. Comments: `MethodFlow` 1815
+  (`MethodFlow.CopyTransparentSourceInterpreter`) and 1779 (names `argumentJson`: write
+  `MethodFlow.argumentJson` now, `ArgumentJson.argumentJson` in J6).
+- **J4** `IndyArguments.java` (39). Ledger: `AttributeLedger` 82 `"MethodFlow#lambdaSymbol"` ->
+  `"IndyArguments#lambdaSymbol"`. Comments: `ClassScanner` 521; KotlinLambdaBodyTest 27;
+  `values/core.py` 462, `values/terms.py` 274 (`IndyArguments.concatTemplate`).
+  compare: `AttributeLedger.ATTRIBUTES`.
+- **J5** `FlowGraph.java` (297). `isSite`, `isReturn` and `Dominance` go into the class; in
+  `methodReturns`, `isReturn(` becomes `FlowGraph.isReturn(`. compare: none. Comments: the two
+  mentions of `callSites` (534, 561) wait for J7; `extract/python/flow.py` 3 (`FlowGraph`).
+  Ratchet: `MethodFlow.java` to `TARGET`.
+- **J6** `ArgumentJson.java` (188). compare: none. Comments: `MethodFlow` 1297 and 1362 ("the
+  `CopyTransparentSourceInterpreter` above" is in `MethodFlow`), 1779;
+  `spring-webflux-router.yml` 989, COVERAGE.md 2737 (`ArgumentJson.argumentJson`);
+  `test_call_engines.py` 5957, `test_combinator_engine.py` 6269 (`ArgumentJson.java`).
+  Ratchet: `MethodFlow.java` leaves the list.
+- **J7** `CallSiteFacts.java` (145). `analyze` (3 parameters) and
+  `CopyTransparentSourceInterpreter` become package-private. `ClassScanner.visitMethod` calls
+  `CallSiteFacts.callSites`. Tests: `MethodFlow.callSites` -> `CallSiteFacts.callSites`
+  (MethodFlowTest 43, 747, 916; MethodFlowDominatorTest 44, 451; FieldWriteScanTest 218, 232, 251,
+  540). Comments: the class Javadoc of `MethodFlow` (34-50) describes the `call_site` facts and the
+  value ids: it moves to `CallSiteFacts`, and its second paragraph (why ASM's `SourceInterpreter`)
+  stays as the Javadoc of `MethodFlow`; 1911 ("the rule this file already applies twice" -> "the
+  rule `ValueSources` and `MethodReturnFacts` apply"); `ClassScanner` 653 (`CallSiteFacts numbers
+  positions in`); in `FlowGraph`, the two mentions of `callSites` ->
+  `CallSiteFacts.callSites`, and the same at 1044 (`fieldWriteJson`).
+  compare: none.
+- **J8** `MethodReturnFacts.java` (36). `analyze` (2 parameters) becomes package-private. Tests:
+  `MethodFlow.methodReturns` -> `MethodReturnFacts.methodReturns` (MethodFlowTest 48, 918).
+  Comments: the two "`methodReturns`" in `CallSiteFacts` -> `MethodReturnFacts.methodReturns`.
+  compare: none.
+- **J9** `FieldWriteFacts.java` (169). Tests: `MethodFlow.fieldWrites` ->
+  `FieldWriteFacts.fieldWrites` (FieldWriteScanTest, 19 calls: 33, 58, 119, 146, 174, 199, 211, 229,
+  246, 279, 303, 327, 353, 373, 395, 405, 433, 471, 537). Comments: 871
+  (`{@link MethodFlow.CopyTransparentSourceInterpreter}`), `DescriptorHarvest` 79
+  (`{@link FieldWriteFacts#fieldWrites}`), `ClassScanner` 852 (`FieldWriteFacts keeps its own`),
+  "{@code fieldWrites}" in `ArgumentJson.literalEntry`. `MethodFlow` loses `public`.
+  compare: none.
+
+### Java steps: `ClassScanner.java`
+
+- **J10** `AnnotationFacts.java` (162). `Visitor` builds `annotations = new
+  AnnotationFacts(documentId, lines)`. The delegate `ClassScanner.collectAnnotationUse` is deleted
+  and `TypeHeaders` 182 calls `AnnotationFacts.useCollectingVisitor(...)`; the delegate's Javadoc
+  (the reason a second producer uses it) joins that method's. No test calls the delegate. Comments:
+  NestedAnnotated 86 (`AnnotationFacts.MAX_NESTED_ANNOTATION_DEPTH`); `test_error_advice.py` 6,
+  `test_scheduled_work.py` 7, 501. NestedAnnotated 12 and the fixture `NestedAnnotationShapes.java`
+  17 say what the old code did not do: they are history and stay.
+  compare: `ClassScanner.Visitor.Visitor` (builds `annotations`), `TypeHeaders.readHeader`; missing:
+  `ClassScanner.collectAnnotationUse`.
+- **J11** `MethodSignatures.java` (102). `signatureJson` and `alignedSignature` become static;
+  `signatureJson` takes `KotlinNullability.Decoded kotlinNullability` first, and the one call, in
+  the `visitEnd` of `visitMethod`, passes it on the same line. Comments: `TypeRefs` 156
+  (`{@link MethodSignatures}`). compare: `signatureJson`, `visitMethod`.
+- **J12** `ClassFacts.java` (19 fields). `Visitor` gets `private final ClassFacts state = ...`
+  and loses the fields, `lines` and `documentId` included; every read and write of one becomes
+  `state.x`. Two traps: `erasedSuperclassJson(String superName)` and `visit(..., String superName,
+  ...)` have a parameter that hides the field, so there only `this.superName` becomes
+  `state.superName`. No line of `visitMethod` is wrapped. Comments: at `kotlinNullability`, "see
+  visitAnnotation below" -> "see `ClassScanner`'s visitAnnotation".
+  compare: `ClassScanner.Visitor.Visitor`.
+- **J13** `SymbolFacts.java` (109). `Visitor` builds `symbols = new SymbolFacts(state)`. compare:
+  `ClassScanner.Visitor.Visitor`. Ratchet: `ClassScanner.java` leaves the list.
+- **J14** `FieldFacts.java` (63). `visitField` takes `typeSymbol` and `kotlinNullability` first;
+  `Visitor.visitField` passes `state.typeSymbol, state.kotlinNullability`. Ledger: add
+  `"FieldFacts.java"` to the file list of `AttributeLedgerTest` 148 (the list says it is every
+  `visit*` override of the scanner; the test also passes without it). Comments: `TypeRefs` 18
+  (`FieldFacts' field type references`); "`constantJson`" in `AnnotationFacts.literal`
+  (`FieldFacts.constantJson`); `shapes/identity_calls.py` 19 (`FieldFacts.visitField`).
+  compare: `ClassScanner.Visitor.Visitor`, `ClassScanner.Visitor.visitField`.
+- **J15** `MethodFacts.java` (180). `Visitor` builds `methods = new MethodFacts(state, symbols,
+  annotations)`. Ledger: add `"MethodFacts.java"` to the file list (`visitLineNumber`,
+  `visitParameter`, `visitParameterAnnotation`, `visitAnnotationDefault` are overridden only there,
+  so the test fails without it: tried). Ratchet: the function key. Comments: `ClassScanner`
+  268 ("settled per method below" -> "settled per method in `MethodFacts`"); `jakarta-jws.yml` 162,
+  `derive_endpoints.sql` 876 (`MethodFacts.visitMethod`, not `visitEnd`) and 1065,
+  `engines/interface_implementation.py` 340, `engines/derived_resource.py` 621 (the line citation
+  `ClassScanner, line 541` -> `MethodFacts.methodModifiersJson`), `test_derived_resource.py` 143,
+  `test_interface_engine.py` 820. compare: `ClassScanner.Visitor.Visitor`.
+- **J16** `TypeFacts.java` (48). Ledger: `AttributeLedger` 109 `"ClassScanner#constructKindOf"` ->
+  `"TypeFacts#constructKindOf"`, and the `assertTrue` at `AttributeLedgerTest` 109 the same. The two
+  `assertFalse` (`ClassScanner#noSuchMethod`, `MethodFlow#constructKindOf`) stay true and stay.
+  Comments: `effective_annotations.py` 995, `parse_binding.py` 333, `fact_queries.py` 166,
+  `test_effective_annotations.py` 337 (`TypeFacts.erasedSuperclassJson`);
+  `interface_implementation.py` 478, `test_interface_engine.py` 24 (`TypeFacts`'s
+  `interfaceSymbolsJson`). compare: `ClassScanner.Visitor.Visitor`, `AttributeLedger.ATTRIBUTES`.
+
+`AnnotationFacts.java` is not added to the ledger's file list: its overrides are written
+`@Override public ...` on one line, which the test's pattern does not read, and it has no
+callback name that the other files lack.
+
+### Python steps: `maven.py`
+
+Every step, the same way: (1) make the module with its job sentence as docstring; (2) move the
+definitions in the order of the table, with the comments above them; a method loses `@staticmethod`
+and 4 spaces; (3) in every file, `MavenDetector._x` and `self._x` of a moved `_x` become `_x`,
+imported by name from the new module; the names keep their `_` until M-R and G-R; (4) `ruff check
+--fix --select F401,I` and `ruff format` on the files touched; (5) the guards, tests, ratchet and
+comments of the step; (6) the checks. The number after the file name is the measured code lines of
+the old file after the step.
+
+Each guard below is in `scripts/guard_check.py` (line of its name). "dedent" = the `find` and the
+`replace` lose 4 spaces on each line and any `MavenDetector.` or `GradleDetector.`, because the
+method became a function; `scripts/repoint_guards.py` only rewrites `path=` and refuses these, so
+change `path`, `find` and `replace` by hand. "path" = only `path=` changes (the script does it).
+
+- **M1** `maven_repository.py`. 828. Guards, tests: none. Comments: `enrich/tools.py` 854
+  (`ingress/detect/maven_repository.py`).
+- **M2** `maven_pom.py`. 782. Guards, tests: none. Comments: the docstring of `_parsed_pom` names
+  `MavenDetector._pom`, which does not exist: it is `MavenDetector._parse_pom`.
+- **M3** `maven_model.py`. 569. Tests: `test_language_confinement.py` 53, the recorded line
+  `"java.version",` -> `ingress/detect/maven_model.py`, and its comment at 41;
+  `test_source_rules.py` 415: `maven.py` keeps `{"classpath"}`, a new entry
+  `"ingress/detect/maven_model.py": {"java"}`, and the docstring at 370. Comments: in `maven.py`,
+  "`_resolved_dependencies` for what that reads".
+- **M4** `maven_libraries.py`. 509. Guards, tests: none.
+- **M5** `maven_reactor.py`. 418. Guard 4197 `maven.a-climb-stops-at-the-aggregator-...`
+  (`_reactor_root`): dedent; it uses the constant `_MAVEN` (187), its only reader, which becomes
+  `_MAVEN_REACTOR = "sextant/ingress/detect/maven_reactor.py"`.
+- **M6** `maven_classpath.py`. 313. Guard 1138 `detect.mavens-FILE-feeds-...` (`_from_maven`):
+  dedent; `find` is `    return _classpath_entries(path / _CLASSPATH_FILE), None`. Tests:
+  `test_source_rules.py`, new entry `"ingress/detect/maven_classpath.py": {"classpath"}`.
+- **M7** `maven_run.py`. 178. Guards (`_ask_maven`): 1152 `detect.a-POM-with-nothing-built-...`
+  dedent; 1165 `detect.a-STALE-file-...` dedent; 1178 `detect.a-reactor-CHILD-...` path. (1123
+  `detect.mavens-OWN-classpath-...` is in `_module_of` and stays.) Tests, in
+  `test_maven_detector.py`: `MavenDetector._maven_reason` -> `maven_run._maven_reason` (1775, 1784,
+  1785); `maven_module.shutil` -> `maven_run.shutil` (1622, 1631, 1647, 1690, 1727, 1813, 1853,
+  1899); `maven_module.subprocess` -> `maven_run.subprocess` (1587, 1703, 1751, 1836, 1882, 1930);
+  line 9 imports `maven_run` and no longer `maven as maven_module`. `maven.py` no longer imports
+  `shutil` or `subprocess`. `test_source_rules.py`, new entry `"ingress/detect/maven_run.py":
+  {"classpath"}`; `maven.py` keeps its own (`classpath_reason`). Comments: "the way `gradle.py`
+  recognises Gradle's" stays true until G2; `_from_maven` in a comment of `_ask_maven`.
+
+compare: none at every step. `MavenDetector.detect` patches (`tests/cli/test_app.py` 658-827,
+`tests/api/test_facade.py` 188) stay valid.
+
+### Python steps: `gradle.py`
+
+- **G1** `gradle_model.py`. 220. Guards, all dedent: 1191 `a-GROUPED-gradle-project-...`, 1207
+  `a-NESTED-no-group-...`, 1368 `a-TWO-VERSION-gradle-part-...` (`_identity`); 1221
+  `a-gradle-source-roots-LANGUAGE-...`, 1469 `a-GENERATED-source-directory-...` (`_languages`); 1253
+  `a-NO-GROUP-sibling-...`, 1382 `a-part-uses-the-VERSION-...`, 1396 `a-two-version-part-...`
+  (`_sibling_roots`); 1411 `the-class-JARS-agp-lists-...`, 1554 `a-ONE-PROJECT-build-...`
+  (`_repository_model`); 1424 `a-part-with-NO-JVM-TARGET-...` (`_module_of`).
+  Tests, in `test_gradle_detector.py`: `GradleDetector._module_of` and
+  `GradleDetector._repository_model` -> `gradle_model._...` (47 places),
+  `gradle_module._records_by_path` -> `gradle_model._records_by_path` (12). `test_source_rules.py`, new entry
+  `"ingress/detect/gradle_model.py": {"classpath"}`, and the docstring at 363. Docs: REQUIREMENTS.md
+  416 cites `gradle.py` line 319 (the `subprocess.run`): cite `GradleDetector._run_once` by name.
+  `api/analysis.py` 97 (`GradleDetector._classify` -> `gradle_model._classify`).
+  Comments: "`detect()`'s own `_invoke`" in `_repository_model` -> "`GradleDetector._invoke`".
+- **G2** `gradle_parts.py`. 144. Guard 1455 `an-OFFLINE-PLUGIN-refusal-...` (`_is_offline_refusal`):
+  path. (1328 `a-download-that-SUCCEEDED-...`, 1341 `SEVERAL-failed-parts-...`, 1355
+  `a-part-that-FAILED-...` stay in `gradle.py`.) Tests: `gradle_module._assemble` (166, 184, 1404),
+  `_failures_by_project` (1274, 1281, 1292), `_project_file_name` (991, 992, 993, 1254),
+  `_read_json` (1562, 1569), `_OFFLINE_REFUSAL_SUBSTRING` (874) -> `gradle_parts._...`; the three e2e files that
+  import `_OFFLINE_REFUSAL_SUBSTRING` from `detect.gradle` (test_gradle_android_fixture 29,
+  test_gradle_part_failure 20, test_gradle_fixture_builds 35) import it from `detect.gradle_parts`.
+  `test_source_rules.py` 414: the entry of `gradle.py` is replaced by
+  `"ingress/detect/gradle_parts.py": {"classpath"}` (measured: `gradle.py` has no such word left).
+  Comments: the module docstring of `gradle.py` ("`_assemble` joins the files" ->
+  "`gradle_parts._assemble`"); `maven_run.py`, "the way `gradle.py` recognises" ->
+  "`gradle_parts.py`"; `_assemble` in a comment of `gradle_model._module_of`.
+
+compare: none at both.
+
+### Renames (one commit per original file)
+
+- **M-R** (19 names) and **G-R** (3 names): the lists below. Importers, tests, guard text and
+  comments change in the same commit. Guard text: in M-R, 1138 (`CLASSPATH_FILE`) and 4197
+  (`POM_NS`, both the `find` and its second line); in G-R, none. Tests: in M-R, none; in G-R,
+  `gradle_model._repository_model` (6) and `gradle_parts._assemble` (3).
+  static_moves, M-R: differing exactly `MavenDetector._module_of`, `_poms_read`, `_sibling_root_of`,
+  `_inherited_model`, `_sibling_roots`, `_reactor_root`, `_reactor_modules` (they call a name whose
+  new spelling is not the bare one); missing exactly `_library_roots`, `_parent_pom`, `_text`; new,
+  the three new spellings. G-R: nothing in `src`.
+
+### Parts
+
+- **11B** = J1-J9 (9 steps, about 960 moved code lines). End: `extractor_diff.py --pins`,
+  `tests/e2e`.
+- **11C** = J10-J16 (7 steps, about 685 moved, plus the `state.` rewrite of about 85 places). End:
+  the same.
+- **11D** = M1-M7, G1, G2 (9 steps, about 1,040 moved). End: the 9 [facts] runs, the detector tests,
+  `tests/e2e`.
+- **11E** = M-R, G-R; the "As built" section of this map; the mentions left in docs and comments;
+  the ratchet lists (measured); `scripts/guard_check.py` on the guards named above (21 anchors); the
+  full suite.
+- **11F** = the group gates on the reviewed head: `facts_diff.py` on the fixtures and the 13 Python
+  pins; `field_check.py` on the 19 pins; `extractor_diff.py --pins` against `g8-base.jar`;
+  `./gradlew test`; the HA memory peak, at most 9.91 GB; and the body of PR 11.
+
+---------------------------------------------------------------------------------------------------
+## Names that cross modules after the moves (Python)
+
+Bare name unless marked `*` (ruling 4C: the bare name is already a local or a parameter in a
+module that reads it; scanned on the prototype). A name only tests reach keeps its `_`.
+
+- **maven (19):** `POM_NS`, `text_of`, `coordinate_of`, `coordinates_of`, `parsed_pom`, `_text` ->
+  `required_text`* (a local `text` in `maven._walk`; it raises where `text_of` gives `None`),
+  `_parent_pom` -> `parent_pom_of`* (a local in `_reactor_root` and `_reactor_modules`);
+  `repository_layout`, `local_repository_archive`, `local_repository_pom`; `inherited_model`,
+  `resolved_dependencies`; `_library_roots` -> `library_roots_of`* (a local and a keyword in
+  `_module_of`); `sibling_roots`, `reactor_root`; `CLASSPATH_FILE`, `classpath_is_current`,
+  `from_maven`; `ask_maven`.
+- **gradle (3):** `repository_model`, `assemble`, `is_offline_refusal`.
+- Reached by tests only, keep `_`: `gradle_model._module_of`, `_records_by_path`;
+  `gradle_parts._read_json`, `_project_file_name`, `_failures_by_project`,
+  `_OFFLINE_REFUSAL_SUBSTRING`; `gradle._compose_argv`, `_distribution_absent_message`,
+  `_is_distribution_absent`, `_init_script`; `maven_run._maven_reason`.
+
+Java: the names in bold in sections 3 and 4. No Java name changes except
+`ClassScanner.collectAnnotationUse`, which is deleted.
+
+## Docs that name the four files
+
+- They stay true: M02-detector.md 15, 16, 96, 430-432; COVERAGE.md 379, 1593, 4154
+  (`MethodFlowTest.java` keeps its name); `ports/detector.py` 75; `detect/python.py` 3;
+  `sextant-model.init.gradle` (`GradleDetector`); `test_accessor_shapes.py` 88, 92,
+  `test_generic_shapes.py` 69, `fact_queries.py` 710, FieldWriteScanTest 28 (the scanner still
+  emits these); `test_project_register.py` 48 (`maven.py` is the evidence file of M02).
+- Closed entries of docs/open-issues.md (927, 1902, 1963, 2512, 2636, 2685, 2696) say what the code
+  was when they closed: they stay, as records do (docs/superpowers/, docs/research/ except "As
+  built" and line citations, CHANGELOG.md, scripts/probes/).
+- The test classes `MethodFlowTest`, `MethodFlowDominatorTest` and `ClassScannerTest` keep their
+  names: a test edit changes only imports, patch targets, source paths and, above, a comment.
+
+## Not a pure move
+
+- J1: `ClassScanner`'s constructor builds a `SymbolNames` (1 line).
+- J10: `ClassScanner.collectAnnotationUse` is deleted; `TypeHeaders` calls the method it called.
+- J10, J12-J16: `Visitor`'s constructor builds the collaborators (6 lines in all), in this order:
+  `state`, `annotations`, `symbols`, `fields`, `methods`, `type`. No output order changes: `lines`
+  stays one list, and ASM calls the same callbacks in the same order.
+- J11: `signatureJson` gets one parameter. J14: `visitField` gets two.
+- M7: `_ask_maven` loses `self`.
+
+Not in this refactor: the 10 `emit` overloads (each calls a longer one with more `null`) would be
+better as one method with named values. They move as they are.
+
+## Map corrections (11A)
+
+1. **Sizes.** The four totals of the draft are right; its method sizes are 1 high (they count the
+   decorator). Every number here is from `scripts/code_lines.py`. The ratchet steps are listed; none
+   raises an entry.
+2. **Calls, Python.** `_parent_pom` calls 5 module helpers (the draft: "nothing in the class"), so
+   it is in `maven_pom.py`, not the model; `_resolved_dependencies` belongs to the model, not to the
+   libraries; `_interpolated` and `_properties` are read by the model only; `_ResolvedClasspath` is
+   read by the classpath reader, not the libraries; `_text` has readers in three modules.
+   `gradle._clear` is read by `_invoke`, not by `_assemble`. `TYPE_CHECKING`: there is none.
+3. **Calls, Java.** There is no cycle "F5 <-> F6 through `argument`": `concatTemplate` does not call
+   it and `lambdaArgument` has one reader, `producerJson`, so it goes to `ArgumentJson` and
+   `ArgumentEntry.java` is dropped. Two cycles the draft missed: `FlowGraph` <-> `Dominance` (one
+   file now) and the files `ClassScanner` <-> `MethodFlow` (through `disambiguatorOf`; J1).
+4. **Readers.** `implementationOf` goes with `callSites`, `isReturn` and `isSite` with `FlowGraph`,
+   `constantJson` with `visitField`, `typeParametersJson` with `emit`, the Gradle run helpers with
+   `_run_once`. The draft's `gradle_build.py` is `gradle_parts.py`, with fewer names.
+5. **State.** Both detectors are stateless (proved above). The draft said `visitMethod` writes
+   `kotlinLambdaClass`: `visit` writes it, `visitMethod` writes 4 other fields.
+6. **Jobs.** Sentences with "and" are gone; `maven_repository.py`, `SymbolNames`, `SymbolFacts`,
+   `MethodReturnFacts` are new. `ClassFacts` holds state only: the draft gave it the `emit` family
+   too. Only the three classes that read 9 to 12 of its 22 fields hold it.
+7. **No old path kept.** The draft's delegates on `MethodFlow` and `ClassScanner`, its re-exports in
+   `gradle.py` and its one-line statics are dropped; every test is listed with its new target.
+8. **`Target` cannot be a top-level class** (it breaks the Kotlin tests): `CallTargets`.
+9. **Names.** 19 Maven and 3 Gradle names, 3 of them not bare (the draft: "about 14").
+10. **Guards.** 21 anchors (the draft counted 5 and 18): 6 into `maven.py`, 15 into `gradle.py`; 15
+    need new text and not only a new path, 2 a new path, 4 stay.
+11. **Tests the draft did not list:** `test_source_rules.py` and `test_language_confinement.py`
+    record the file that may say `java.version` or `classpath`. The file list of the ledger test
+    needs `MethodFacts.java`; the draft named three files.
+12. **Order, checks and parts** are new: `extractor_diff.py`, `java_moves.py` and `static_moves.py`,
+    each tried with planted changes that it reports; Gradle's `--no-watch-fs`.
