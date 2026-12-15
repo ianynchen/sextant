@@ -3,7 +3,7 @@ design §4b, Task 8).
 
 Facts are hand-built in the shapes the extractor emits — a class reference
 argument is the type's own symbol, an enum reference is
-`<Owner>#<CONSTANT>.` (`ClassScanner.enumReference`) — and every identity
+`<Owner>#<CONSTANT>.` (`AnnotationFacts.enumReference`) — and every identity
 string is invented, the `test_injected_client.py` discipline.
 
 The invariant these tests are about: an error handler is a claim about what the

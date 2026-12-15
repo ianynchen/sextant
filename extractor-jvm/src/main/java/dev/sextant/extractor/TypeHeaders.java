@@ -179,7 +179,7 @@ final class TypeHeaders {
                 header.interfaces = interfaces == null ? new String[0] : interfaces;
             }
             @Override public AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
-                return ClassScanner.collectAnnotationUse(descriptor, header.annotations::add);
+                return AnnotationFacts.useCollectingVisitor(descriptor, header.annotations::add);
             }
             @Override public FieldVisitor visitField(int a, String n, String d, String s, Object v) {
                 return null;

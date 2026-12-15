@@ -18,7 +18,7 @@ HARD: dict[str, int] = {
 }
 
 TARGET: dict[str, tuple[int, str]] = {
-    "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": (787, _NOT_YET),
+    "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": (627, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
 }
 
