@@ -9,7 +9,7 @@ from click.testing import CliRunner
 
 from fixture_build import compile_fixture
 from sextant import api
-from sextant.api import layout
+from sextant.api import analysis, layout
 from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.ports.scanner import ScannerProvenance, ScanReport, ScanRequest
@@ -1051,7 +1051,7 @@ def test_a_leaf_module_packaged_pom_is_skip_listed_with_that_reason(tmp_path: Pa
 
 # (2N Task 6, carry (c)): the three `_skip_reason` unit tests that lived
 # here moved to `tests/api/test_composition.py`, targeting
-# `sextant.api._skip_reason` directly, now that `cli/app.py`'s own
+# `sextant.api.analysis._skip_reason` directly, now that `cli/app.py`'s own
 # `_skip_reason = api._skip_reason` re-export — which existed only so this
 # file could import a local name — is deleted.
 
@@ -1242,7 +1242,7 @@ def shared_folder_repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
     core = repo / "core"
     shutil.copytree(_SHARED_FOLDER_FIXTURE, core, ignore=shutil.ignore_patterns(".sextant"))
     modules = (_shared_folder_module(core, "jvm"), _shared_folder_module(core, "android"))
-    api._analyze_reactor(repo, RepositoryModel(root=repo, modules=modules), False, None, None)
+    analysis._analyze_reactor(repo, RepositoryModel(root=repo, modules=modules), False, None, None)
     return repo
 
 
@@ -1270,7 +1270,7 @@ def test_a_one_module_folder_row_names_its_own_sextant_folder(tmp_path: Path):
     core = tmp_path / "core"
     shutil.copytree(_SHARED_FOLDER_FIXTURE, core, ignore=shutil.ignore_patterns(".sextant"))
     module = _reactor_one_module(core)
-    api._analyze_reactor(
+    analysis._analyze_reactor(
         tmp_path, RepositoryModel(root=tmp_path, modules=(module,)), False, None, None
     )
     assert (core / ".sextant" / "workspace.duckdb").is_file()
@@ -1418,7 +1418,7 @@ def test_observability_at_a_shared_folder_asks_for_the_results_folder(
 
 
 def _analyze_in_place(repo: Path, modules: tuple[ModuleModel, ...]) -> None:
-    api._analyze_reactor(repo, RepositoryModel(root=repo, modules=modules), False, None, None)
+    analysis._analyze_reactor(repo, RepositoryModel(root=repo, modules=modules), False, None, None)
 
 
 @pytest.mark.pins("api.a-module-REMOVES-the-results-the-OTHER-layout-left")
@@ -1467,7 +1467,7 @@ def test_two_modules_of_the_root_folder_are_both_analyzed_and_read(
         def detect(self, path: Path, allow_resolve: bool = False) -> RepositoryModel:
             return RepositoryModel(root=path, modules=modules, multi_module=True)
 
-    monkeypatch.setattr(api, "_DETECTORS", [_OneProject()])
+    monkeypatch.setattr(analysis, "_DETECTORS", [_OneProject()])
 
     analyzed = CliRunner().invoke(cli, ["module", "analyze", str(core)])
     assert analyzed.exit_code == 0, analyzed.output
@@ -1740,7 +1740,7 @@ def test_a_single_module_with_nothing_to_read_is_refused_by_name_not_a_traceback
     in a raw `NoAdapterError` traceback (OI-273 fix round 2). Real input never earns a
     traceback: both shapes — nothing on disk to read, and classes in no language a scanner
     reads — are refused with the reason, as a message."""
-    from sextant import api
+    from sextant.api import analysis
     from sextant.application.ports.detector import ModuleModel
 
     classes = tmp_path / "build" / "classes"
@@ -1756,7 +1756,7 @@ def test_a_single_module_with_nothing_to_read_is_refused_by_name_not_a_traceback
         source_roots=(),
         output_dirs=(classes,),
     )
-    monkeypatch.setattr(api, "_DETECTORS", [_OneModuleDetector(module)])
+    monkeypatch.setattr(analysis, "_DETECTORS", [_OneModuleDetector(module)])
 
     result = CliRunner().invoke(cli, ["module", "analyze", str(tmp_path)])
 
@@ -1777,7 +1777,7 @@ def test_a_reactor_module_no_scanner_reads_is_skipped_and_the_rest_analysed(
     language no registered scanner reads. The refusal used to stop the WHOLE reactor, so the
     Java modules beside it were never analysed (pre-existing; OI-273 fix round 3). It is
     skipped with the reason the single-module path states, and the walk goes on."""
-    from sextant import api
+    from sextant.api import analysis
     from sextant.application.ports.detector import ModuleModel, RepositoryModel
 
     compiled = REPO / "fixtures" / "orders-soap-client" / "target" / "classes"
@@ -1812,7 +1812,7 @@ def test_a_reactor_module_no_scanner_reads_is_skipped_and_the_rest_analysed(
                 multi_module=True,
             )
 
-    monkeypatch.setattr(api, "_DETECTORS", [_Reactor()])
+    monkeypatch.setattr(analysis, "_DETECTORS", [_Reactor()])
 
     result = CliRunner().invoke(cli, ["module", "analyze", str(tmp_path)])
 
@@ -1827,7 +1827,7 @@ def test_a_one_module_folder_keeps_the_old_file_name(tmp_path: Path):
     compile_fixture(_SHARED_FOLDER_FIXTURE)
     core = tmp_path / "core"
     shutil.copytree(_SHARED_FOLDER_FIXTURE, core, ignore=shutil.ignore_patterns(".sextant"))
-    api._analyze_reactor(
+    analysis._analyze_reactor(
         tmp_path,
         RepositoryModel(root=tmp_path, modules=(_reactor_one_module(core),)),
         False,
@@ -1868,7 +1868,7 @@ def test_memory_limit_reaches_the_extractor_and_duckdb(
             )
 
     monkeypatch.setattr(subprocess, "run", recording_run)
-    monkeypatch.setattr(api, "DuckDbWorkspace", Spy)
+    monkeypatch.setattr(analysis, "DuckDbWorkspace", Spy)
 
     result = CliRunner().invoke(
         cli,

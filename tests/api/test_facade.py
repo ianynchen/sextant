@@ -29,7 +29,7 @@ from click.testing import CliRunner
 from fixture_build import compile_fixture
 from sextant import api
 from sextant.agents import AGENT_REGISTRY
-from sextant.api import module_identity, module_settings, rendering
+from sextant.api import analysis, module_identity, module_settings, rendering
 from sextant.application.boundary.observability import ObservabilityMap
 from sextant.application.boundary.source import BoundarySource
 from sextant.application.boundary.vocabulary import KINDS
@@ -232,7 +232,7 @@ def test_a_reanalyze_that_dies_midway_is_refused_as_unanalyzed(
     def dies(*args: object, **kwargs: object) -> object:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(api, "_analyzed", dies)
+    monkeypatch.setattr(analysis, "_analyzed", dies)
     with pytest.raises(KeyboardInterrupt):
         api.analyze(module_root)
 

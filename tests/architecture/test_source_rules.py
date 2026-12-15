@@ -381,7 +381,7 @@ def test_jvm_names_stay_in_the_jvm_extractor():
     MAVEN's goal, and the file it writes is the same language-neutral idea —
     the places symbols were read from — under the build tool's own word.
 
-    `api/__init__.py` was the composition-root exception (2N Task 5, §5b): the
+    `api/analysis.py` was the composition-root exception (2N Task 5, §5b): the
     reactor-walk/scan composition that used to live inline in `cli/app.py`'s
     own command bodies — the one place allowed to name
     `AsmScanner`/`JvmGeneratedNaming` directly — moved into `sextant.api`,
@@ -396,7 +396,7 @@ def test_jvm_names_stay_in_the_jvm_extractor():
     `extractor-jvm` path segment/prose that made the file need an exception
     before, and after.
     """
-    allowed = {"ingress/extract/jvm", "api/__init__.py", "resources.py"}
+    allowed = {"ingress/extract/jvm", "api/analysis.py", "resources.py"}
     files = [
         path
         for path in python_files() + sql_files()

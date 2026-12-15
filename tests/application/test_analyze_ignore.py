@@ -190,7 +190,7 @@ def test_an_ignored_schema_file_contributes_zero_shapes(tmp_path: Path):
 
 
 def _analyzed_submodule(reactor_root: Path, module_root: Path, ignore_root: Path | None) -> Path:
-    """One SUBMODULE of a reactor, analyzed exactly as `api.py` analyzes one:
+    """One SUBMODULE of a reactor, analyzed exactly as `api/analysis.py` analyzes one:
     its own module root, its own workspace, its own fact tree — and, since
     `A-M16`, the reactor's root for the ignore file."""
     fact_root = module_root / "facts"
@@ -246,7 +246,7 @@ def test_a_reactor_root_ignore_file_reaches_a_submodule(tmp_path: Path):
     amendment: "One file, at the **repository root**, and every pattern in it
     is matched against a path made relative to THAT root."
 
-    `analyze` loaded it at `module.root`, and `api.py` analyzes each submodule
+    `analyze` loaded it at `module.root`, and `api/analysis.py` analyzes each submodule
     with its own root — so a reactor-root `.sextantignore` was read for NO
     submodule, and a pattern written relative to the reactor root would not
     have matched even if it had been. Both halves are exercised here: the file

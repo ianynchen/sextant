@@ -1319,7 +1319,7 @@ GUARDS: dict[str, Guard] = {
         "the whole reactor (OI-273 fix round 1)",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/analysis.py",
                 find="    if not module.source_roots and not any(d.is_dir() for d in "
                 "module.output_dirs):\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
@@ -1434,7 +1434,7 @@ GUARDS: dict[str, Guard] = {
                 replace="            skip_reason=None,  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/analysis.py",
                 find="    if module.skip_reason is not None:\n        return module.skip_reason\n",
                 replace="",
             ),
@@ -1504,7 +1504,7 @@ GUARDS: dict[str, Guard] = {
         "`metadata.json` (OI-273 fix round 3)",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/analysis.py",
                 find="        select_scanner(_scanners(), module.languages)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1532,7 +1532,7 @@ GUARDS: dict[str, Guard] = {
         "design M6, Task 3 review)",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/analysis.py",
                 find="        _remove_other_layout(module.root, module.results_name)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -1546,7 +1546,7 @@ GUARDS: dict[str, Guard] = {
         "final review I2)",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/analysis.py",
                 find="            _remove_module_results(workspace_dir)\n",
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),

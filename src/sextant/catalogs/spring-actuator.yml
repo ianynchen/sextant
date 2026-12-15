@@ -48,7 +48,7 @@ matches:
     # documentation sweep (`A-Mi11`). It was wrong when written: the table is
     # queried at SEVEN call sites across SIX files — `agreed_config.py`,
     # `engines/derived_resource.py`, `api/rendering.py` (feeding render),
-    # `api/__init__.py` (the metadata document), `enrich/brief.py` twice and
+    # `api/analysis.py` (the metadata document), `enrich/brief.py` twice and
     # `enrich/validate.py` for the unresolved rows. The count was never the
     # point, and not one of them is `annotation_driven`; the operative claim is that THIS engine cannot
     # see a configuration value, and that one holds.*

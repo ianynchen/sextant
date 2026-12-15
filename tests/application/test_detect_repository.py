@@ -9,8 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sextant import api
-from sextant.api import FirstAccepting, layout
+from sextant.api import FirstAccepting, analysis, layout
 from sextant.application.ports.detector import (
     ModuleModel,
     NoModulesFound,
@@ -196,7 +195,7 @@ def test_a_jvm_build_and_a_python_project_of_two_languages_are_both_read(tmp_pat
 def test_the_registry_reads_the_jvm_builds_as_one_choice_maven_first():
     """The registry main's `select_detector` chose among (Maven before Gradle) is one
     choice; the Python detector is beside it."""
-    jvm, python = api._DETECTORS
+    jvm, python = analysis._DETECTORS
     assert isinstance(jvm, FirstAccepting)
     assert [type(detector) for detector in jvm.detectors] == [MavenDetector, GradleDetector]
     assert isinstance(python, PythonDetector)
@@ -251,10 +250,10 @@ def test_a_skipped_module_leaves_the_results_of_the_one_beside_it(tmp_path: Path
     for folder in (kept, gone):
         _write(folder / "workspace.duckdb", "results")
     stage = SimpleNamespace(report=SimpleNamespace(endpoints=[], value_resolutions=0))
-    monkeypatch.setattr(api, "_run_analyze", lambda *args, **kwargs: stage)
-    monkeypatch.setattr(api, "_skip_reason", lambda module: module.skip_reason)
+    monkeypatch.setattr(analysis, "_run_analyze", lambda *args, **kwargs: stage)
+    monkeypatch.setattr(analysis, "_skip_reason", lambda module: module.skip_reason)
 
-    api._analyze_reactor(tmp_path, model, False, None, None)
+    analysis._analyze_reactor(tmp_path, model, False, None, None)
 
     assert (kept / "workspace.duckdb").is_file()
     assert not (gone / "workspace.duckdb").exists()

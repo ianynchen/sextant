@@ -22,6 +22,7 @@ import duckdb
 import pytest
 
 from sextant import api, resources
+from sextant.api import analysis
 from sextant.application.stages import analyze as stage
 
 _FILES = {
@@ -442,7 +443,7 @@ def test_a_catalog_model_edited_resolves_again(
     the catalogs (`server-models/`) edited must re-run it (OI-325 fix round 1)."""
     catalogs = tmp_path / "catalogs"
     shutil.copytree(resources.catalogs_dir(), catalogs)
-    monkeypatch.setattr(api, "catalogs_dir", lambda root=None: catalogs)
+    monkeypatch.setattr(analysis, "catalogs_dir", lambda root=None: catalogs)
     warm = tmp_path / "warm"
     _analyze(project, warm)
 
@@ -466,7 +467,7 @@ def test_a_code_file_changed_rereads_every_file_and_resolves_again(
     _analyze(project, warm)
     before = _modified(warm)
 
-    for module in (api, scanner):
+    for module in (analysis, scanner):
         monkeypatch.setattr(module, "code_identity", lambda: "sha256:another build")
     _analyze(project, warm)
 
