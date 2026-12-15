@@ -3235,7 +3235,7 @@ GUARDS: dict[str, Guard] = {
         "existed failure one tier up",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/system.py",
                 find='            inbound.setdefault((participant, method, path), set()).add(str(row["bean"]))\n',
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3252,7 +3252,7 @@ GUARDS: dict[str, Guard] = {
         "made everywhere, the published-as-if-it-always-existed failure on the calling side",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/system.py",
                 find='            outbound.setdefault((participant, method, path, caller), set()).add(str(row["bean"]))\n',
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3660,7 +3660,7 @@ GUARDS: dict[str, Guard] = {
         "a pre-2026-10-23 one holding credential peers — reached the system document",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/system.py",
                 find="            if stale:\n                raise NotAnalyzedError(\n"
                 '                    f"participant `{participant.name}`',
                 replace="            if False:  # guard disabled\n                raise NotAnalyzedError(\n"
@@ -3879,7 +3879,7 @@ GUARDS: dict[str, Guard] = {
         "participant's `redact:` rule hides must be hidden wherever it appears",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/system.py",
                 find="            redactor = redactor.union("
                 "_redactor_for(module_roots[participant.location]))\n",
                 replace="            redactor = redactor  # guard disabled\n",

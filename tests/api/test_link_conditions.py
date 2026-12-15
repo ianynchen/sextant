@@ -3,7 +3,7 @@ picks each end's bean from the federated `endpoint_conditions` rows by direction
 the verdict `bean_presence` gives — never the per-condition rows, which read two exclusive
 factories as a bean that exists nowhere."""
 
-from sextant.api import _with_conditions
+from sextant.api.system import _with_conditions
 from sextant.application.stitch.links import Link
 
 CALLER = "s maven c 1 com/acme/Client#call()."
