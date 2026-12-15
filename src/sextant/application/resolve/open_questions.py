@@ -21,7 +21,7 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 
 # 2G design §6's closed question set, extended by 2O design §0. Adding a kind
-# is a schema change — `egress/render/document.py`'s `_candidate_sentence`
+# is a schema change — `egress/render/detail_items.py`'s `_candidate_line`
 # switches on it and raises for a kind it does not know — which is why all three
 # of this phase's arrive together. *This read "both the renderer and the export
 # switch on it" until the 2O documentation sweep (`A-Mi12`): only the renderer

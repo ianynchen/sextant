@@ -246,7 +246,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
                 "path": channel.name,
                 "question": CHANNEL_DESTINATION,
                 # A list of dicts, the shape every other question kind and
-                # every renderer arm uses (`egress/render/document.py`).
+                # every renderer arm uses (`egress/render/detail_items.py`).
                 "candidates": json.dumps(
                     [{"channel": channel.name, "handler": channel.handler}],
                     sort_keys=True,

@@ -250,7 +250,7 @@ DERIVED_QUERIES = {
     # table nothing here reads. `call_sites` is already scoped to `selected_documents` in
     # its own view definition, so this join needs no filter of its own — the
     # `default_bodies` precedent above scopes at `raw_facts`; this one scopes at the view
-    # built on it. `egress/render/document.py`'s `Fails with` line is the only reader.
+    # built on it. `egress/render/detail_items.py`'s `Fails with` line is the only reader.
     "reachable_throws": """
         SELECT r.root AS root, cs.caller AS caller, cs.ordinal AS ordinal, cs.owner AS target
         FROM reachability r
