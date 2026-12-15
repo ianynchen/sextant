@@ -25,21 +25,14 @@ from sextant.application.resolve.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.enrichment import ENRICHMENT_FILE, EnrichmentOverlay, load_overlay
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
+from sextant.egress.render.claim_interleave import ClaimRedactionError, _Anchors, _interleave
 from sextant.egress.render.contract_shapes import (
     _contract_nodes,
     _disambiguated_shape_names,
     _shape_anchor_id,
     _shape_display_name,
 )
-from sextant.egress.render.document import (
-    ClaimRedactionError,
-    _Anchors,
-    _interleave,
-    _runs_to_markdown,
-    assemble_module_document,
-    markdown_document,
-    render_module_document,
-)
+from sextant.egress.render.document import assemble_module_document, render_module_document
 from sextant.egress.render.document_model import (
     DetailEntry,
     EnrichmentSection,
@@ -53,6 +46,7 @@ from sextant.egress.render.document_model import (
     _runs,
     _text,
 )
+from sextant.egress.render.markdown_lines import _runs_to_markdown, markdown_document
 
 PROVENANCE = {
     "model": "a-model",

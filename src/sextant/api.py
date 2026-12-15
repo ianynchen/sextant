@@ -181,13 +181,11 @@ from sextant.domain.redaction import RedactionError, Redactor
 from sextant.domain.version import FACT_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, SEXTANT_VERSION
 from sextant.egress.export.index import write_index
 from sextant.egress.export.manifest import write_manifest
-from sextant.egress.render.document import (
-    ClaimRedactionError,
-    assemble_module_document,
-    markdown_document,
-)
+from sextant.egress.render.claim_interleave import ClaimRedactionError
+from sextant.egress.render.document import assemble_module_document
 from sextant.egress.render.document_model import AssembledDocument
 from sextant.egress.render.html import html_document
+from sextant.egress.render.markdown_lines import markdown_document
 from sextant.egress.render.metadata import write_metadata
 from sextant.egress.render.system import render_system_document
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

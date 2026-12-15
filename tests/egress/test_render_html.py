@@ -724,7 +724,7 @@ def test_an_unanswered_verdict_renders_as_the_honest_answer_it_is():
 
 def test_a_config_shaped_verdict_renders_in_html_too():
     """2N design §2. The second serializer reads the same claim
-    `document._verdict_lines`
+    `markdown_lines._verdict_lines`
     does (module docstring, "the HTML emitter consumes the SAME list") — a
     config-shaped `question` must render its own identity here exactly as it
     does in markdown, not raise on the endpoint shape's `protocol`/`path`

@@ -382,7 +382,7 @@ def _stale_html(section: StaleNoticeSection) -> str:
 
 def _stale_sentence(count: int) -> str:
     """The visible count of what is not shown (2K design §6) — the same
-    wording `document._stale_sentence` renders as markdown, kept as its own
+    wording `markdown_lines._stale_sentence` renders as markdown, kept as its own
     copy rather than an import of that private helper: this module owns its
     own HTML fragment, and the two are pinned by their own suites."""
     return f"{count} enrichment claim{'' if count == 1 else 's'} stale, not shown."
@@ -403,7 +403,7 @@ def _badge(provenance: Provenance) -> str:
 
 
 def _claim_html(claim: Claim) -> str:
-    """One claim as HTML — mirrors `document._claim_lines`'s per-kind switch,
+    """One claim as HTML — mirrors `markdown_lines._claim_lines`'s per-kind switch,
     each kind rendering as what it is rather than as generic prose."""
     if isinstance(claim, ComponentClaim):
         return _component_claim_html(claim)
@@ -505,7 +505,7 @@ def _diagram_claim_html(claim: DiagramClaim) -> str:
 
 
 def _verdict_claim_html(claim: VerdictClaim) -> str:
-    """Mirrors `egress/render/document._verdict_lines` (2N design §2): the
+    """Mirrors `egress/render/markdown_lines._verdict_lines` (2N design §2): the
     question's own identity, whichever of the two shapes it carries — the
     two serializers read the same claim and must not disagree about what it
     says."""
