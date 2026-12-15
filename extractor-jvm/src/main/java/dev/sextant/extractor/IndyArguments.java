@@ -19,7 +19,7 @@ final class IndyArguments {
      *
      *  <p>Two readers, asking the same question at different sites: the {@code
      *  lambda} argument kind, where a lambda is HANDED to another call, and
-     *  {@link MethodFlow#implementationOf} (capability 9.17), where the indy is the call
+     *  {@link CallSiteFacts#implementationOf} (capability 9.17), where the indy is the call
      *  site itself. The second exists because the first only fires where the
      *  lambda fills an argument slot — a lambda that is returned, stored in a
      *  field, or invoked through its own interface reaches no slot, and its

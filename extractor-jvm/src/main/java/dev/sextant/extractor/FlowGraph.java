@@ -352,7 +352,7 @@ final class FlowGraph extends Analyzer<SourceValue> {
         return one;
     }
 
-    /** Whether an instruction is one {@code callSites} numbers: an invoke or a throw. */
+    /** Whether an instruction is one {@code CallSiteFacts.callSites} numbers: an invoke or a throw. */
     private static boolean isSite(AbstractInsnNode insn) {
         return insn.getOpcode() == Opcodes.ATHROW || CallTargets.targetOf(insn) != null;
     }
@@ -379,7 +379,7 @@ final class FlowGraph extends Analyzer<SourceValue> {
 
         Dominance(AbstractInsnNode[] insns, int[] nearest, boolean[] onEveryExit,
                   int[] nearestAfter, boolean[] fails, int[] loopGroups) {
-            // Every invoke and throw takes an ordinal, reached or not (`callSites`).
+            // Every invoke and throw takes an ordinal, reached or not (`CallSiteFacts.callSites`).
             this.ordinals = new int[insns.length];
             int ordinal = 0;
             for (int i = 0; i < insns.length; i++) {

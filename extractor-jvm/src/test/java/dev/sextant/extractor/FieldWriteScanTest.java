@@ -215,7 +215,7 @@ class FieldWriteScanTest {
             lines.get(0));
         assertTrue(!lines.get(0).contains("from_parameter"), lines.get(0));
         int source = sourceOf(lines.get(0));
-        assertTrue(MethodFlow.callSites("doc", SYMBOL, constructor).stream()
+        assertTrue(CallSiteFacts.callSites("doc", SYMBOL, constructor).stream()
             .anyMatch(site -> site.contains("\"name\":\"make\"")
                 && site.contains("\"result\":" + source + ",")),
             "no call site whose result is " + source);
@@ -229,7 +229,7 @@ class FieldWriteScanTest {
         List<String> lines = MethodFlow.fieldWrites("doc", SYMBOL, constructor);
         assertEquals(1, lines.size(), String.join("\n", lines));
         int source = sourceOf(lines.get(0));
-        assertTrue(MethodFlow.callSites("doc", SYMBOL, constructor).stream()
+        assertTrue(CallSiteFacts.callSites("doc", SYMBOL, constructor).stream()
             .anyMatch(site -> site.contains("\"name\":\"get\"")
                 && site.contains("\"result\":" + source + ",")),
             "no call site whose result is " + source);
@@ -248,7 +248,7 @@ class FieldWriteScanTest {
         assertTrue(lines.get(0).contains("\"field\":\"" + OWNER + "#NAMES.\""), lines.get(0));
         assertTrue(lines.get(0).contains("\"written_by\":\"" + written + "\""), lines.get(0));
         int source = sourceOf(lines.get(0));
-        assertTrue(MethodFlow.callSites("doc", written, initialiser).stream()
+        assertTrue(CallSiteFacts.callSites("doc", written, initialiser).stream()
             .anyMatch(site -> site.contains("\"name\":\"of\"")
                 && site.contains("\"result\":" + source + ",")),
             "no call site whose result is " + source);
@@ -537,7 +537,7 @@ class FieldWriteScanTest {
         List<String> lines = MethodFlow.fieldWrites("doc", SYMBOL, writer);
         assertEquals(1, lines.size(), String.join("\n", lines));
         int source = sourceOf(lines.get(0));
-        assertTrue(MethodFlow.callSites("doc", SYMBOL, writer).stream()
+        assertTrue(CallSiteFacts.callSites("doc", SYMBOL, writer).stream()
             .anyMatch(site -> site.contains("\"name\":\"make\"")
                 && site.contains("\"result\":" + source + ",")),
             "no call site whose result is " + source);

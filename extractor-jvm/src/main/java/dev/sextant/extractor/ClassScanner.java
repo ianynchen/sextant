@@ -606,7 +606,7 @@ public final class ClassScanner {
                 public void visitLineNumber(int line, org.objectweb.asm.Label start) {
                     // Delegated FIRST and unconditionally. This visitor is a
                     // MethodNode, and MethodNode.visitLineNumber appends a
-                    // LineNumberNode to the very instruction list MethodFlow
+                    // LineNumberNode to the very instruction list CallSiteFacts
                     // numbers positions in — a call-site argument's `source`, a
                     // `receiver` and a `result` are all `instructions.indexOf(…)`.
                     // Swallowing the callback silently renumbered every one of
@@ -794,7 +794,7 @@ public final class ClassScanner {
                          bridgeOf == null ? null : JsonOut.string(bridgeOf));
                     // After the method's own symbol, never before: a call site
                     // names its caller, and a fact file reads top-down.
-                    lines.addAll(MethodFlow.callSites(documentId, methodSymbol, this));
+                    lines.addAll(CallSiteFacts.callSites(documentId, methodSymbol, this));
                     // D00 §5's method_return: what this method hands back, one
                     // fact per return instruction. After the call sites, not
                     // before, because a returned value's `source` names one of
