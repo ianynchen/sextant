@@ -1,6 +1,6 @@
 """Each call's place in its body's control flow (D00 §5 `call_site` rule 9): `dominator`,
 `on_every_exit`, `post_dominator`, `reaches_return` and `loop_group`, with the meanings the
-JVM extractor gives them (`MethodFlow.FlowGraph`).
+JVM extractor gives them (`FlowGraph`).
 
 `statements.py` drives a `Flow`, with the jobs it dispatches to, while it reads one body,
 statement by statement: the graph is built from the syntax tree's own structure, never
