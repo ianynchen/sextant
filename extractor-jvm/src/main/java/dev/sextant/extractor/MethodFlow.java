@@ -111,7 +111,7 @@ public final class MethodFlow {
                     dominance.loopGroup(i)));
                 continue;
             }
-            Target target = targetOf(insns[i]);
+            CallTargets.Target target = CallTargets.targetOf(insns[i]);
             if (target == null) continue;
             Frame<SourceValue> frame = frames[i];
             // Unreachable code: no frame ever reached this invoke. It keeps its
@@ -533,7 +533,7 @@ public final class MethodFlow {
 
     /** Whether an instruction is one {@code callSites} numbers: an invoke or a throw. */
     private static boolean isSite(AbstractInsnNode insn) {
-        return insn.getOpcode() == Opcodes.ATHROW || targetOf(insn) != null;
+        return insn.getOpcode() == Opcodes.ATHROW || CallTargets.targetOf(insn) != null;
     }
 
     /** {@code call_site}'s {@code dominator} and {@code on_every_exit} for each reached
@@ -1165,45 +1165,12 @@ public final class MethodFlow {
         }
     }
 
-    /** What a call site needs to know about its callee, read from whichever of
-     *  the JVM's two invoke shapes this instruction is — or null when it is not
-     *  an invoke at all.
-     *
-     *  <p>An {@code invokedynamic} is a call site (D00 §5's {@code dynamic}
-     *  dispatch form) and skipping it would be silent: the value it produces is
-     *  already reachable as another argument's {@code source}, so an unemitted
-     *  indy leaves that join pointing at nothing — a string concatenation, a
-     *  lambda, a record's {@code toString} all dead-end there. */
-    private static Target targetOf(AbstractInsnNode insn) {
-        if (insn instanceof MethodInsnNode invoke) {
-            return new Target(invoke.owner, invoke.name, invoke.desc,
-                              invokeKind(invoke.getOpcode()),
-                              invoke.getOpcode() != Opcodes.INVOKESTATIC);
-        }
-        if (insn instanceof InvokeDynamicInsnNode indy) {
-            // An indy has no receiver, and therefore no owner in the sense every
-            // other call site means it: the name and descriptor on the
-            // instruction describe the *call site's* signature, not a method on
-            // some type. What does say what the site means is the bootstrap
-            // method's owner — `LambdaMetafactory`, `StringConcatFactory`,
-            // `ObjectMethods` — so that is what `owner` records, and a consumer
-            // reading the target triple learns which of them it is looking at
-            // rather than "a method called `apply` on nothing in particular".
-            return new Target(indy.bsm.getOwner(), indy.name, indy.desc, "dynamic", false);
-        }
-        return null;
-    }
-
-    /** One invoke's callee, in the two spellings the JVM has for it. */
-    private record Target(String owner, String name, String descriptor, String invokeKind,
-                          boolean hasReceiver) {}
-
     /** Capability 9.17: the method a call site's DISPATCH will land in, where
      *  the instruction's own target does not name it — or null wherever the
      *  target already is the answer.
      *
      *  <p>Only an {@code invokedynamic} has the gap, and only some of those.
-     *  {@link #targetOf} records the bootstrap method's owner, which is what
+     *  {@link CallTargets#targetOf} records the bootstrap method's owner, which is what
      *  says what the site MEANS; the body the site will actually run is a
      *  different thing and until now was recorded nowhere at all. A lambda's
      *  code is lifted into a synthetic method of the enclosing class — a method
@@ -1602,7 +1569,7 @@ public final class MethodFlow {
      *  PUTFIELD}, {@code ARETURN}) and none of them changes an element. */
     private static boolean consumedByInvoke(AbstractInsnNode insn, Frame<SourceValue> frame,
                                             AbstractInsnNode creation) {
-        Target target = targetOf(insn);
+        CallTargets.Target target = CallTargets.targetOf(insn);
         if (target == null) return false;
         int consumed = Type.getArgumentTypes(target.descriptor()).length
             + (target.hasReceiver() ? 1 : 0);
@@ -1822,7 +1789,7 @@ public final class MethodFlow {
         return value.insns.iterator().next();
     }
 
-    private static String callSiteJson(String documentId, String callerSymbol, Target invoke,
+    private static String callSiteJson(String documentId, String callerSymbol, CallTargets.Target invoke,
                                        int ordinal, Integer receiver, Integer receiverParameter,
                                        String receiverField, boolean receiverOnThis,
                                        Integer result, String implementation,
@@ -1975,17 +1942,5 @@ public final class MethodFlow {
         fact.put("arguments", JsonOut.array(List.of()));
         putPosition(fact, dominator, onEveryExit, postDominator, reachesReturn, loopGroup);
         return JsonOut.object(fact);
-    }
-
-    /** D00 §5's dispatch forms, named after the JVM's own five —
-     *  {@code dynamic} is settled at {@link #targetOf}, where the instruction
-     *  shape rather than an opcode decides it. */
-    private static String invokeKind(int opcode) {
-        return switch (opcode) {
-            case Opcodes.INVOKESTATIC -> "static";
-            case Opcodes.INVOKEINTERFACE -> "interface";
-            case Opcodes.INVOKESPECIAL -> "special";
-            default -> "virtual";
-        };
     }
 }
