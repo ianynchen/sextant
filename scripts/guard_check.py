@@ -3636,7 +3636,7 @@ GUARDS: dict[str, Guard] = {
         "reader's join on `path` missed every row (OI-169)",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/workspace.py",
+                path="sextant/storage/duckdb/export_queries.py",
                 find="        SELECT m.* REPLACE (coalesce(a.masked, m.path) AS path)\n",
                 replace="        SELECT m.*  -- guard disabled\n",
             ),
@@ -3752,7 +3752,7 @@ GUARDS: dict[str, Guard] = {
         "every verb",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/export_queries.py",
                 find="               coalesce(a.masked, r.path) AS path, r.method_kind, r.path_kind\n"
                 "        FROM roots_by_address r\n",
                 replace="               coalesce(a.masked, r.path) AS path, r.method_kind, NULL AS path_kind\n"
@@ -6681,7 +6681,7 @@ GUARDS: dict[str, Guard] = {
         "other exit masks it — the one-exit-forgot defect `field_writes.value` shipped",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/export_queries.py",
                 find="               s.environment, s.keys, coalesce(v.masked, s.value) AS value,\n",
                 replace="               s.environment, s.keys, s.value AS value,  -- guard disabled\n",
             ),
@@ -6729,7 +6729,7 @@ GUARDS: dict[str, Guard] = {
         "withheld",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/workspace.py",
+                path="sextant/storage/duckdb/export_queries.py",
                 find="        SELECT w.handler, w.trigger, coalesce(n.masked, w.name) AS name,\n",
                 replace="        SELECT w.handler, w.trigger, w.name AS name,  -- guard disabled\n",
             ),

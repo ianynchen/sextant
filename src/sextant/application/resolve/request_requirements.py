@@ -51,7 +51,7 @@ from sextant.domain.symbols import bare_descriptor
 #
 # `storage/duckdb/schema.sql`'s `value` column states the invariant — a metadata value is
 # masked AT THE ORIGIN, because nothing downstream masks one and `endpoint_metadata` is in
-# `workspace.py`'s export map, which exports it whole on exactly that stated ground.
+# `export_queries.py`'s export map, which exports it whole on exactly that stated ground.
 # `insert_endpoint_metadata.sql`'s own header repeats the claim. This pass was violating
 # it: `@GetMapping(headers = "X-Api-Key=s3cret")` is ordinary Spring input — `spring-mvc.yml`
 # and `spring-web.yml` both declare `request_requirement_attrs: {params: param, headers:

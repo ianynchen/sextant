@@ -271,7 +271,7 @@ def _entry(endpoint: dict[str, object], *, kind: str, value: str) -> dict[str, A
 
     **The value is REDACTED here, and here is the only place it can be** (`schema.sql`'s
     own invariant on the column): nothing downstream masks a metadata value, and
-    `endpoint_metadata` is in `workspace.py`'s export map, so a value written in the clear
+    `endpoint_metadata` is in `export_queries.py`'s export map, so a value written in the clear
     reaches `graph/*.parquet` in the clear.
 
     The rule applied is the ordinary rule-based one, `redact_value`, with the row's `kind`

@@ -29,10 +29,10 @@ from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.export.index import write_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
-from sextant.storage.duckdb import derived_queries, fact_queries, named_sql
+from sextant.storage.duckdb import derived_queries, export_queries, fact_queries, named_sql
 from sextant.storage.duckdb import workspace as workspace_module
+from sextant.storage.duckdb.export_queries import _EXPORTED_TABLES
 from sextant.storage.duckdb.workspace import (
-    _EXPORTED_TABLES,
     _FACT_VIEWS,
     READ_ONLY_TABLES,
     DuckDbWorkspace,
@@ -3475,7 +3475,7 @@ def test_the_edge_query_adds_no_database_object_and_moves_no_row(tmp_path: Path)
     # The two ratchets that would have to be argued with if it were an object,
     # asserted rather than left to the export test's own sorted comparison.
     assert "value_edges" not in workspace.schema_objects()
-    assert "value_edges" not in workspace_module._EXPORT_QUERIES
+    assert "value_edges" not in export_queries._EXPORT_QUERIES
     workspace.close()
 
 
