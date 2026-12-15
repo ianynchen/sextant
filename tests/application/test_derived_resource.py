@@ -672,6 +672,168 @@ def test_a_static_helper_on_a_repository_is_not_a_query_method(tmp_path: Path):
     assert not any("/search/" in path for _, path in routes)
 
 
+def _method(owner: str, member: str, *, abstract: bool, synthetic: bool = False) -> SymbolFact:
+    """One instance method of an interface with the modifiers the extractor emits for it.
+    `member` is the name with the hash of the whole JVM descriptor, return type included, as
+    a method symbol ends. An override with another descriptor (a type variable's parameter, a
+    narrower return) differs there, and the compiler's bridge beside it has the base's."""
+    return SymbolFact(
+        document_id="doc_1",
+        symbol=f"{_MODULE}{owner}{member}.",
+        construct_kind=ConstructKind.METHOD,
+        enclosing=_MODULE + owner,
+        signature=Signature(),
+        modifiers={"static": False, "synthetic": synthetic, "abstract": abstract},
+    )
+
+
+@pytest.mark.pins("derived_resource.a-method-with-a-body-is-no-query-method")
+def test_a_default_method_on_a_repository_is_not_a_search_route(tmp_path: Path):
+    """OI-612. Spring Data's `isQueryMethodCandidate` refuses a method where `isDefault()` is
+    true (`javap -p -c`, spring-data-commons 2.7.18, 3.2.5 and 4.1.0), so `default
+    List<Order> recent() { ... }` has no `/search/` route. The abstract overload of a
+    `default` method is a query method still, and its route has the same name."""
+    facts = [
+        *_repository(),
+        _method(ORDER_REPOSITORY, "recent(sig_1)", abstract=False),
+        _method(ORDER_REPOSITORY, "findNewest(sig_1)", abstract=False),
+        _method(ORDER_REPOSITORY, "findNewest(sig_2)", abstract=True),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    handlers = {
+        str(row["path"]): row["handler"]
+        for row in workspace.query("endpoints")
+        if "/search/" in str(row["path"])
+    }
+    workspace.close()
+
+    assert handlers == {
+        "/orders/search/findNewest": f"{_MODULE}{ORDER_REPOSITORY}findNewest(sig_2)."
+    }
+
+
+def test_a_default_method_hides_the_base_query_method_it_overrides(tmp_path: Path):
+    """`getMethods()` gives the override alone, so a repository whose `default` method
+    overrides a shared base's query method serves no route for it. Where the base's
+    parameter is a type variable (`findLike(T)`), the compiler's bridge in the repository has
+    the base method's own descriptor. The base's other query method is served."""
+    base = "com/acme/orders/data/BaseRepository#"
+    facts = [
+        *_base_with_query(base, "findByTenant"),
+        _method(base, "findByStatus(sig_1)", abstract=True),
+        _method(base, "findLike(sig_object)", abstract=True),
+        *_repository(extends=base),
+        _method(ORDER_REPOSITORY, "findByStatus(sig_1)", abstract=False),
+        _method(ORDER_REPOSITORY, "findLike(sig_order)", abstract=False),
+        _method(ORDER_REPOSITORY, "findLike(sig_object)", abstract=False, synthetic=True),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES | {("GET", "/orders/search/findByTenant")}
+
+
+def test_a_bridge_does_not_hide_the_abstract_override_it_stands_for(tmp_path: Path):
+    """`T findByCode(String)` in a shared base, overridden as an abstract
+    `Order findByCode(String)`: the bridge beside the override has a body, the base's
+    descriptor and the override's parameter list. The override is a query method."""
+    base = "com/acme/orders/data/BaseRepository#"
+    facts = [
+        *_base_with_query(base, "findByTenant"),
+        _method(base, "findByCode(sig_object)", abstract=True),
+        *_repository(extends=base),
+        _method(ORDER_REPOSITORY, "findByCode(sig_object)", abstract=False, synthetic=True),
+        _method(ORDER_REPOSITORY, "findByCode(sig_order)", abstract=True),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    handlers = {str(row["path"]): row["handler"] for row in workspace.query("endpoints")}
+    workspace.close()
+
+    assert handlers["/orders/search/findByCode"] == (
+        f"{_MODULE}{ORDER_REPOSITORY}findByCode(sig_order)."
+    )
+
+
+@pytest.mark.parametrize(
+    ("on_base", "on_override", "searches"),
+    [
+        (None, {"exported": False}, set()),
+        (None, {"path": "named"}, {"/orders/search/named"}),
+        ({"path": "tagged"}, None, {"/orders/search/tagged"}),
+        ({"path": "tagged"}, {"path": "named"}, {"/orders/search/named"}),
+        ({"exported": False}, {"path": "named"}, {"/orders/search/named"}),
+    ],
+)
+def test_an_override_and_its_base_method_are_one_search_route(
+    tmp_path: Path,
+    on_base: dict[str, object] | None,
+    on_override: dict[str, object] | None,
+    searches: set[str],
+):
+    """Spring Data REST reads `@RestResource` with `AnnotationUtils.findAnnotation`
+    (`javap -p -c`, spring-data-rest-core 4.2.5 and 5.0.1): the override's own, else the
+    one of the base method it overrides. The base method gives no route beside it."""
+    base = "com/acme/orders/data/BaseRepository#"
+    member = "findByStatus(sig_1)"
+    facts = [
+        *_base_with_query(base, "save"),
+        _method(base, member, abstract=True),
+        *_repository(extends=base),
+        _method(ORDER_REPOSITORY, member, abstract=True),
+    ]
+    for owner, args in ((base, on_base), (ORDER_REPOSITORY, on_override)):
+        if args is not None:
+            facts.append(_annotation(f"{owner}{member}.", REST_RESOURCE, **args))
+    workspace, _ = _resolve(tmp_path, facts)
+    paths = {path for _, path in _routes(workspace) if "/search/" in path}
+    workspace.close()
+
+    assert paths == searches
+
+
+@pytest.mark.parametrize("plain_first", [True, False])
+def test_a_default_method_hides_the_root_base_method_in_either_order_of_two_bases(
+    tmp_path: Path, plain_first: bool
+):
+    """`OrderRepository extends Plain, Custom`, both of them below one root base, and only
+    `Custom` overrides the root's query method with a `default` one. `getMethods()` gives the
+    override alone, in whichever order the two are written."""
+    root = "com/acme/orders/data/RootRepository#"
+    plain, custom = "com/acme/orders/data/Plain#", "com/acme/orders/data/Custom#"
+
+    def extending(descriptor: str, *parents: str, entity: str = "T") -> SymbolFact:
+        arguments = [TypeRef(symbol=entity), TypeRef(symbol=LONG if entity == ORDER else "ID")]
+        return SymbolFact(
+            document_id="doc_1",
+            symbol=_MODULE + descriptor,
+            construct_kind=ConstructKind.INTERFACE,
+            visibility="public",
+            interfaces=[_MODULE + parent for parent in parents],
+            generic_interfaces=[TypeRef(symbol=p, arguments=arguments) for p in parents],
+        )
+
+    facts = [
+        *_base_with_query(root, "findByTenant"),
+        _method(root, "findByStatus(sig_1)", abstract=True),
+        extending(plain, root),
+        _annotation(plain, NO_REPOSITORY_BEAN),
+        extending(custom, root),
+        _annotation(custom, NO_REPOSITORY_BEAN),
+        _method(custom, "findByStatus(sig_1)", abstract=False),
+        extending(
+            ORDER_REPOSITORY,
+            *((plain, custom) if plain_first else (custom, plain)),
+            entity=ORDER,
+        ),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES | {("GET", "/orders/search/findByTenant")}
+
+
 def test_an_ordinary_interface_hierarchy_derives_nothing(tmp_path: Path):
     """The other near-miss, and the one Task 5 shipped a defect for at gRPC's
     scale: an interface extending a module-local GENERIC interface is ordinary

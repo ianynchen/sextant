@@ -283,9 +283,12 @@ FACT_QUERIES = {
     # a query method, and deriving a `/search/` route for one publishes a URL
     # the framework does not serve. False where a scanner reports no modifiers
     # at all — an absent answer is not a claim that the method is static.
+    # `abstract` is for the same reader: a method with a body is not a query
+    # method (OI-612). True where no modifiers are reported, for the same reason.
     "method_visibility": """
         SELECT symbol, enclosing, visibility,
-               coalesce((modifiers ->> 'static')::BOOLEAN, false) AS "static"
+               coalesce((modifiers ->> 'static')::BOOLEAN, false) AS "static",
+               coalesce((modifiers ->> 'abstract')::BOOLEAN, true) AS "abstract"
         FROM symbols
         WHERE construct_kind = 'method' ORDER BY symbol
     """,

@@ -601,6 +601,9 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-598 | [SEXTANT-591](https://app.plane.so/portolan/browse/SEXTANT-591/) | Python: an overloaded `__get__` (overloads with different returns for class and instance access) gives no type, ruling R2-1 (audit A16, research G1a, 2026-12-03); measured count 0 on the pins (the one project class is set at run time with `setattr`), so logged, not built |
 | OI-609 | [SEXTANT-602](https://app.plane.so/portolan/browse/SEXTANT-602/) | guard `scheduled_chain.a-pairing-call-with-NO-PAIRING-is-undecided` survives: its pinned test still passes with the guard off |
 | OI-610 | [SEXTANT-604](https://app.plane.so/portolan/browse/SEXTANT-604/) | guard `fluent.root-owner-is-the-declared-type` survives: one pinned test passes with the owner check off, five cannot be measured |
+| OI-612 | [SEXTANT-606](https://app.plane.so/portolan/browse/SEXTANT-606/) | Spring Data REST derived a `/search/` route for a `default` repository method · **CLOSED 2026-12-15** |
+| OI-613 | [SEXTANT-607](https://app.plane.so/portolan/browse/SEXTANT-607/) | Spring Data REST: a CRUD method switched off with `@RestResource(exported = false)` still gives its route, `resolved` |
+| OI-614 | [SEXTANT-608](https://app.plane.so/portolan/browse/SEXTANT-608/) | Spring Data REST: the base method whose `@RestResource` an override takes is found by descriptor alone |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |
