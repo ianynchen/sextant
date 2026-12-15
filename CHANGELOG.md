@@ -159,6 +159,13 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A CRUD method switched off with `@RestResource(exported = false)` gives no Spring Data REST
+  route** (OI-613). `deleteById(Long)` switched off removes the DELETE, `save(Order)` the POST,
+  PUT and PATCH, in the repository or in a shared base, by the framework's own choice of method.
+  A method's `exported = false` now counts under every detection strategy; before, a query method
+  kept its route under `all` and `visibility`. Catalog format: `repositories` and `needs` of
+  `derived_resource` name CRUD methods (`deleteById(ID)`) in place of `collection_read`,
+  `item_read`, `save` and `delete`.
 - **A `default` method of a Spring Data REST repository gives no `/search/` route** (OI-612).
   The framework serves none for it. A `default` method that overrides a shared base's query
   method removes that route too, and an abstract overload of the same name keeps its own.

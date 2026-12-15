@@ -276,19 +276,13 @@ FACT_QUERIES = {
     # the same reason every other declaration-level query here is.
     #
     # `static` comes through for the same reason it does on `fields` above —
-    # the declaring language is the only thing that can say it, and a reader
-    # enumerating an interface's exposed members has to tell a member bound to
-    # the TYPE from one bound to an instance. `derived_resource` is that reader
-    # (fix round 3, I-3): a `static` helper on a Spring Data repository is not
-    # a query method, and deriving a `/search/` route for one publishes a URL
-    # the framework does not serve. False where a scanner reports no modifiers
+    # the declaring language is the only thing that can say it. `exact_methods`
+    # (`shapes/pass_through.py`) is its reader: a reference to a `static` method
+    # runs that method, never an override. False where a scanner reports no modifiers
     # at all — an absent answer is not a claim that the method is static.
-    # `abstract` is for the same reader: a method with a body is not a query
-    # method (OI-612). True where no modifiers are reported, for the same reason.
     "method_visibility": """
         SELECT symbol, enclosing, visibility,
-               coalesce((modifiers ->> 'static')::BOOLEAN, false) AS "static",
-               coalesce((modifiers ->> 'abstract')::BOOLEAN, true) AS "abstract"
+               coalesce((modifiers ->> 'static')::BOOLEAN, false) AS "static"
         FROM symbols
         WHERE construct_kind = 'method' ORDER BY symbol
     """,

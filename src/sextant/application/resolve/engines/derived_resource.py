@@ -45,8 +45,10 @@ Boot 4.0.1 / spring-data-rest 5.0.1):
 * **Item routes honour which CRUD interface is extended.** Since Spring Data 3
   `PagingAndSortingRepository` no longer extends `CrudRepository`, and a
   repository extending only it serves a collection GET and nothing else — not
-  even an item GET. The catalog carries which operations each contract
-  licenses; this module composes the table from them.
+  even an item GET. The catalog carries which CRUD methods each contract
+  has; this module composes the table from them.
+* **`@RestResource(exported = false)` on a CRUD method takes its routes away**
+  (OI-613): `_serves` picks the one method Spring asks for each operation.
 * **A declared method is a search route only if it is not a CRUD method.** An
   override of `findAll(Pageable)` gets no `/search/` route (observed 404).
 
@@ -69,12 +71,14 @@ base repository shipped in a dependency has no facts here to walk.
 """
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import agreed_value_of, config_values
+from sextant.application.resolve.dispatch import OBJECT, Selector, selector_of
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.pluralize import pluralize
@@ -112,6 +116,11 @@ _STRATEGY_FLAGS = frozenset({"public_only", "annotated_only", "honors_exported"}
 # the flags themselves stay catalog data.
 _DEFAULT_STRATEGY = "default"
 
+# A CRUD method as the catalog writes it: its name and its parameter types. `T` and `ID` are
+# the contracts' own type variables, the entity and its identifier.
+_CRUD_METHOD = re.compile(r"(\w+)\(([\w.$, ]*)\)")
+_TYPE_VARIABLES = ("T", "ID")
+
 
 @dataclass(frozen=True)
 class _Repository:
@@ -122,9 +131,8 @@ class _Repository:
     # The collection path segment: `path=` when the annotation gave one, else
     # the pluralized uncapitalized entity simple name.
     collection: str
-    # The CRUD operations the contracts it reaches license — which item routes
-    # exist is a function of this and nothing else.
-    operations: frozenset[str]
+    # The entries of the catalog's route table that it serves.
+    routes: list[dict[str, Any]]
     # `{search path: query method symbol}`, one per exported query method.
     queries: dict[str, str]
 
@@ -172,7 +180,6 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     if not repositories:
         return
     base = _base_path(workspace, catalog)
-    routes = list(catalog.matches["routes"])
     item_segment = str(catalog.matches["item_segment"])
     search_segment = str(catalog.matches["search_segment"])
     produces = _produces(catalog)
@@ -180,10 +187,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str | None, str]] = set()
     for repository in repositories:
-        for route in routes:
-            needed = route.get("needs")
-            if needed is not None and needed not in repository.operations:
-                continue
+        for route in repository.routes:
             segments = [item_segment] if route.get("item") else []
             path = _path(catalog, base, repository.collection, *segments)
             _append(rows, seen, catalog, base, str(route["method"]), path, None, produces)
@@ -326,8 +330,8 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
         return []
     matches = catalog.matches
     contracts = {
-        type_descriptor(fqn): frozenset(str(op) for op in operations)
-        for fqn, operations in dict(matches["repositories"]).items()
+        type_descriptor(fqn): frozenset(str(method) for method in crud)
+        for fqn, crud in dict(matches["repositories"]).items()
     }
     # LISTS or scalars (§3.1). Plural names, so a consumer left doing a single
     # dict lookup fails loudly rather than looking up a tuple and finding nothing.
@@ -346,7 +350,12 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
 
     declarations = _interface_declarations(workspace)
     annotations = _annotations(workspace)
-    methods = _methods(workspace)
+    methods = _methods(workspace, annotations, member_annotations)
+    fragments = frozenset(
+        descriptor
+        for descriptor in declarations
+        if not any(name in annotations.get(descriptor, {}) for name in no_repository_beans)
+    )
 
     repositories: list[_Repository] = []
     for descriptor, declaration in sorted(declarations.items()):
@@ -364,7 +373,7 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
             and declared.get(exported_attribute) is False
         ):
             continue
-        operations, hops = _reach(descriptor, declarations, contracts)
+        licensed, hops = _reach(descriptor, declarations, contracts)
         if not hops:
             continue
         collection = _collection(declared, path_attribute, hops)
@@ -373,26 +382,32 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
             # resource, and composing a path from the REPOSITORY's own name
             # would be a spelling the framework never serves.
             continue
+        inherited = _inherited_methods(descriptor, declarations, contracts, methods)
+        types = {
+            variable: argument
+            for position, variable in enumerate(_TYPE_VARIABLES)
+            if (argument := _type_argument(hops, position)) is not None
+        }
         repositories.append(
             _Repository(
                 symbol=declaration.symbol,
                 collection=collection,
-                operations=operations,
+                routes=[
+                    route
+                    for route in matches["routes"]
+                    if _serves(
+                        [str(method) for method in route["needs"]],
+                        licensed,
+                        inherited,
+                        types,
+                        exported_attribute,
+                    )
+                ],
                 queries=_queries(
-                    _exposed_methods(
-                        descriptor,
-                        declarations,
-                        contracts,
-                        methods,
-                        annotations,
-                        no_repository_beans,
-                    ),
-                    annotations,
+                    _inherited_methods(descriptor, declarations, contracts, methods, fragments),
                     crud_methods,
-                    member_annotations,
                     path_attribute,
                     exported_attribute,
-                    flags,
                 ),
             )
         )
@@ -410,7 +425,7 @@ def _collection(
         overridden = declared.get(path_attribute)
         if isinstance(overridden, str) and overridden:
             return overridden
-    entity = _entity_of(hops)
+    entity = _type_argument(hops, 0)
     if entity is None:
         return None
     name = simple_name(entity)
@@ -436,9 +451,10 @@ def _collection(
     return pluralize(name[:1].lower() + name[1:])
 
 
-def _entity_of(hops: list[dict[str, Any]]) -> str | None:
-    """The entity type, taken TOP-DOWN: the first hop whose first type argument
-    is a real class rather than a type variable (module docstring).
+def _type_argument(hops: list[dict[str, Any]], position: int) -> str | None:
+    """The entity type (`position` 0) or its identifier's (1), taken TOP-DOWN: the
+    first hop whose type argument there is a real class rather than a type
+    variable (module docstring).
 
     None when no hop names one — a base repository whose every hop passes type
     variables through IS such a case, and it is correct that it derives
@@ -446,9 +462,9 @@ def _entity_of(hops: list[dict[str, Any]]) -> str | None:
     """
     for hop in hops:
         arguments = list(hop.get("arguments", []))
-        if not arguments:
+        if len(arguments) <= position:
             continue
-        symbol = str(arguments[0].get("symbol", ""))
+        symbol = str(arguments[position].get("symbol", ""))
         # A type reference's symbol is a type DESCRIPTOR (D00 §5a) and a type
         # VARIABLE is recorded by its own bare name (`T`), so asking the symbol
         # seam who OWNS this reference separates them: a descriptor owns
@@ -464,12 +480,12 @@ def _reach(
     contracts: dict[str, frozenset[str]],
     seen: frozenset[str] = frozenset(),
 ) -> tuple[frozenset[str], list[dict[str, Any]]]:
-    """The CRUD operations `descriptor` reaches, and the generic hops from the
-    contract it reached back down to its own — ordered top-down, which is the
-    order `_entity_of` reads them in.
+    """The CRUD methods of the contracts `descriptor` reaches, and the generic hops
+    from the contract it reached back down to its own — ordered top-down, which
+    is the order `_type_argument` reads them in.
 
     A repository may extend more than one contract (`CrudRepository` AND
-    `PagingAndSortingRepository` is the ordinary shape), so operations are
+    `PagingAndSortingRepository` is the ordinary shape), so methods are
     UNIONED across every path; the hops kept are the first path in declaration
     order that yields any, which is deterministic and is the same path for two
     runs over the same facts (NFR-1).
@@ -482,37 +498,89 @@ def _reach(
     declaration = declarations.get(descriptor)
     if declaration is None or descriptor in seen:
         return frozenset(), []
-    operations: frozenset[str] = frozenset()
+    licensed: frozenset[str] = frozenset()
     hops: list[dict[str, Any]] = []
     for parent in declaration.interfaces:
         hop = declaration.generic.get(parent)
         if parent in contracts:
-            operations |= contracts[parent]
+            licensed |= contracts[parent]
             if not hops:
                 hops = [hop] if hop is not None else []
             continue
         reached, above = _reach(parent, declarations, contracts, seen | {descriptor})
         if not above and not reached:
             continue
-        operations |= reached
+        licensed |= reached
         if not hops:
             hops = [*above, *([hop] if hop is not None else [])]
-    return operations, hops
+    return licensed, hops
 
 
-def _exposed_methods(
+def _selector(method: str, types: dict[str, str]) -> Selector:
+    """A CRUD method of the catalog with `types` in place of its type variables. A variable
+    `types` does not name is what it is in the contract's own descriptor."""
+    name, _, written = method.rstrip(")").partition("(")
+    parameters = [one.strip() for one in written.split(",") if one.strip()]
+    return name, tuple(
+        types.get(one, OBJECT) if one in _TYPE_VARIABLES else type_descriptor(one)
+        for one in parameters
+    )
+
+
+def _serves(
+    needs: list[str],
+    licensed: frozenset[str],
+    methods: "list[_Method]",
+    types: dict[str, str],
+    exported_attribute: str,
+) -> bool:
+    """Whether a repository serves a route that needs one of the CRUD methods `needs`.
+
+    It needs a contract that has one of them, and the ONE Spring picks must be exported.
+    `DefaultCrudMethods` looks them up in a fixed order on the repository interface, first
+    with the entity's and the identifier's own types, then with the variables erased, and
+    takes the first that exists (`javap -p -c`, spring-data-commons 3.2.5; each rule here was
+    compared with what Spring answers for compiled repositories, OI-613). So
+    `@RestResource(exported = false) void deleteById(Long id)` removes the DELETE, unless the
+    repository also writes `delete(Order)`, which is picked before it.
+
+    The annotation is the picked method's own, else the nearest one of a method it overrides
+    (`AnnotationUtils.findAnnotation`): `methods` has each interface before those above it.
+    The detection strategy has no say in it: it chooses repositories, not methods."""
+    if licensed.isdisjoint(needs):
+        return False
+    written = {method.selector for method in methods}
+    candidates = [
+        (_selector(need, known), _selector(need, {}), need in licensed)
+        for known in (types, {})
+        for need in needs
+    ]
+    picked = next(
+        {selector, erased}
+        for selector, erased, inherited in candidates
+        if selector in written or (inherited and selector == erased)
+    )
+    for method in methods:
+        if method.selector in picked and method.declared is not None:
+            return method.declared.get(exported_attribute) is not False
+    return True
+
+
+def _inherited_methods(
     descriptor: str,
     declarations: "dict[str, _Declaration]",
     contracts: dict[str, frozenset[str]],
-    methods: dict[str, list[tuple[str, str, bool]]],
-    annotations: dict[str, dict[str, dict[str, Any]]],
-    no_repository_beans: tuple[str, ...],
-) -> list[tuple[str, str, bool]]:
-    """Every method a repository interface EXPOSES as a QUERY-method candidate
-    — its own, then those it inherits from a module-local superinterface that
-    is a REPOSITORY BASE rather than a custom fragment. Each interface comes
-    before every interface above it, so an override comes before the declaration
-    it overrides, also where two bases share a base of their own.
+    methods: "dict[str, list[_Method]]",
+    fragments: frozenset[str] = frozenset(),
+) -> "list[_Method]":
+    """Every method of a repository interface: its own, then those it inherits
+    from a module-local superinterface that is not one of `fragments`. Each
+    interface comes before every interface above it, so an override comes before
+    the declaration it overrides, also where two bases share a base of their own.
+
+    Spring looks a CRUD method up on the whole interface, so `_serves` names no
+    fragments. The rest of this text is about the QUERY-method candidates, where
+    only a REPOSITORY BASE is crossed, never a custom fragment.
 
     **This used to be `methods.get(symbol, [])`: the ones it DECLARES**
     (`A-M13`). JLS 9.2/9.4.1 says an interface inherits its superinterfaces'
@@ -577,7 +645,7 @@ def _exposed_methods(
         for parent in reversed(declaration.interfaces):
             if parent in contracts:
                 continue
-            if not any(name in annotations.get(parent, {}) for name in no_repository_beans):
+            if parent in fragments:
                 # A FRAGMENT, not a base (CP-13 Q7). Its methods are custom methods
                 # and the framework serves no `/search/` route for any of them.
                 continue
@@ -589,13 +657,10 @@ def _exposed_methods(
 
 
 def _queries(
-    exposed_methods: list[tuple[str, str, bool]],
-    annotations: dict[str, dict[str, dict[str, Any]]],
+    exposed_methods: "list[_Method]",
     crud_methods: set[str],
-    member_annotations: tuple[str, ...],
     path_attribute: str,
     exported_attribute: str,
-    flags: frozenset[str],
 ) -> dict[str, str]:
     """`{search path segment: the method's own symbol}` for every query method
     the repository exposes.
@@ -603,7 +668,8 @@ def _queries(
     A declared method is a query method only when it is not one of the CRUD
     interfaces' own method names — an override of `findAll(Pageable)` gets no
     search route (CP-2, observed 404) — and `@RestResource` renames it or
-    removes it exactly as the class-level annotation does for the repository.
+    removes it, under every detection strategy (`RepositoryMethodResourceMapping`,
+    `javap -p -c`, spring-data-rest-core 4.2.5).
     Overloads of one name collapse to the one route the framework serves.
     `_methods` has already dropped the `static` ones, which are not query
     methods at all.
@@ -623,29 +689,28 @@ def _queries(
     4.1.0), and `getMethods()` gives no private one.
     """
     declared_of: dict[str, dict[str, Any]] = {}
-    for _, method_symbol, _ in exposed_methods:
-        descriptor = bare_descriptor(method_symbol)
-        declared = _first_declared(annotations.get(descriptor, {}), member_annotations)
-        if declared is not None:
-            declared_of.setdefault(member_name(descriptor), declared)
+    for method in exposed_methods:
+        if method.declared is not None:
+            declared_of.setdefault(member_name(bare_descriptor(method.symbol)), method.declared)
     exposed: dict[str, str] = {}
     seen: set[str] = set()
-    for name, method_symbol, abstract in exposed_methods:
-        member = member_name(bare_descriptor(method_symbol))
+    for method in exposed_methods:
+        name, _ = method.selector
+        member = member_name(bare_descriptor(method.symbol))
         if member in seen:
             continue
         seen.add(member)
-        if not abstract or name in crud_methods:
+        if not method.abstract or name in crud_methods:
             continue
         declared = declared_of.get(member)
         if declared is not None:
-            if "honors_exported" in flags and declared.get(exported_attribute) is False:
+            if declared.get(exported_attribute) is False:
                 continue
             overridden = declared.get(path_attribute)
             if isinstance(overridden, str) and overridden:
-                exposed.setdefault(overridden, method_symbol)
+                exposed.setdefault(overridden, method.symbol)
                 continue
-        exposed.setdefault(name, method_symbol)
+        exposed.setdefault(name, method.symbol)
     return exposed
 
 
@@ -712,6 +777,18 @@ class _Declaration:
     generic: dict[str, dict[str, Any]]
 
 
+@dataclass(frozen=True)
+class _Method:
+    """One method an interface of this module writes."""
+
+    symbol: str
+    # Its name and its erased parameter types.
+    selector: Selector
+    abstract: bool
+    # The arguments of its own `@RestResource`, or None where it has none.
+    declared: dict[str, Any] | None
+
+
 def _first_declared(on_target: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any] | None:
     """The arguments of the first of `names` present on this target, or None.
 
@@ -767,11 +844,13 @@ def _annotations(workspace: Workspace) -> dict[str, dict[str, dict[str, Any]]]:
     return annotations
 
 
-def _methods(workspace: Workspace) -> dict[str, list[tuple[str, str, bool]]]:
-    """`{enclosing type symbol: [(method name, method symbol, abstract)]}`, in symbol
-    order (NFR-1) — the same `method_visibility` projection Task 5's style
-    reads, for the one question this one asks of it: which methods does this
-    interface itself declare.
+def _methods(
+    workspace: Workspace,
+    annotations: dict[str, dict[str, dict[str, Any]]],
+    member_annotations: tuple[str, ...],
+) -> dict[str, list[_Method]]:
+    """`{enclosing type symbol: its methods}`, in symbol order (NFR-1): which
+    methods does this interface itself declare.
 
     A `static` method is dropped here rather than in `_queries`, because it is
     not a candidate at all: Spring Data builds a query method from the
@@ -782,16 +861,22 @@ def _methods(workspace: Workspace) -> dict[str, list[tuple[str, str, bool]]]:
     means by it in the facts this reads; a language whose `static` members were
     dispatched on an instance would need the flag interpreted, not just read.
     """
-    methods: dict[str, list[tuple[str, str, bool]]] = {}
-    for row in workspace.query("method_visibility"):
+    methods: dict[str, list[_Method]] = {}
+    for row in workspace.query("method_declarations"):
         enclosing = row["enclosing"]
-        if enclosing is None:
-            continue
-        if row["static"]:
+        modifiers: dict[str, Any] = dict(row["modifiers"] or {})  # type: ignore[call-overload]
+        if enclosing is None or modifiers.get("static"):
             continue
         symbol = str(row["symbol"])
+        descriptor = bare_descriptor(symbol)
         methods.setdefault(str(enclosing), []).append(
-            (method_name(bare_descriptor(symbol)), symbol, bool(row["abstract"]))
+            _Method(
+                symbol=symbol,
+                selector=selector_of(method_name(descriptor), row["signature"]),
+                # No modifiers reported is not a claim that the method has a body.
+                abstract=bool(modifiers.get("abstract", True)),
+                declared=_first_declared(annotations.get(descriptor, {}), member_annotations),
+            )
         )
     return methods
 
@@ -834,13 +919,26 @@ def _validate_matches(catalog: Catalog) -> None:
         # rather than caught by a test, because a test has to be remembered and this
         # cannot be: the unconditional route is exactly the one a catalog author writes
         # without noticing they have made a universal claim.
-        if "needs" not in route:
+        if not route.get("needs"):
             raise CatalogError(
                 f"loading catalog {catalog.source}: the `routes` entry {route!r} names no "
                 f"`needs:`, which asserts every enumerated contract serves it — state the "
-                f"operation it requires, and give the contracts that lack it an empty list "
-                f"(W53, `G-46`)"
+                f"CRUD methods it requires one of, and give the contracts that lack them an "
+                f"empty list (W53, `G-46`)"
             )
+    # A method one side misspells is a route nobody gets, or a switched-off method nothing
+    # finds. So each side names the same methods, each written as a method.
+    licensed = {str(method) for crud in dict(matches["repositories"]).values() for method in crud}
+    needed = {str(method) for route in matches["routes"] for method in route["needs"]}
+    stray = sorted(
+        (licensed ^ needed) | {one for one in licensed if not _CRUD_METHOD.fullmatch(one)}
+    )
+    if stray:
+        raise CatalogError(
+            f"loading catalog {catalog.source}: {', '.join(stray)} — `repositories` and the "
+            f"`needs:` of `routes` name the same CRUD methods, each written as "
+            f"`deleteById(ID)` (OI-613)"
+        )
     strategies = matches["detection_strategy"].get("strategies")
     if not isinstance(strategies, dict) or not strategies:
         raise CatalogError(
