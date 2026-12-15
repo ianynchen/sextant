@@ -1502,6 +1502,7 @@ def test_no_shipped_route_claims_every_contract_serves_it(tmp_path: Path):
         (["collection_read"], "collection_read"),
         (["removeById(ID)"], "removeById"),
         ("delete(T)", "names no `needs:` list"),
+        ([], "names no `needs:` list"),
     ],
 )
 def test_a_needs_entry_no_contract_has_is_refused_at_load(needs: object, refused: str):

@@ -519,7 +519,7 @@ def _serves(
 
     The annotation is the picked method's own, else the nearest one of a method it overrides
     (`AnnotationUtils.findAnnotation`), never one of an interface beside it. A contract's own
-    methods have none. The detection strategy has no say in it: it chooses repositories, not methods."""
+    methods have none. The detection strategy has no say in it: it chooses repositories."""
     if licensed.isdisjoint(needs):
         return False
     written: dict[Selector, str] = {}
@@ -905,7 +905,7 @@ def _validate_matches(catalog: Catalog) -> None:
         # rather than caught by a test, because a test has to be remembered and this
         # cannot be: the unconditional route is exactly the one a catalog author writes
         # without noticing they have made a universal claim.
-        if not isinstance(route.get("needs"), list):
+        if not (isinstance(route.get("needs"), list) and route["needs"]):
             raise CatalogError(
                 f"loading catalog {catalog.source}: the `routes` entry {route!r} names no "
                 f"`needs:` list, which asserts every enumerated contract serves it — state the "
