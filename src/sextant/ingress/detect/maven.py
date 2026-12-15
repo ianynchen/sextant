@@ -12,6 +12,15 @@ from sextant.ingress.detect.conventions import (
     RESOURCE_SCHEMA_SUFFIXES,
     SOURCE_SCHEMA_NAMES,
 )
+from sextant.ingress.detect.maven_pom import (
+    _POM_NS,
+    _coordinate_of,
+    _coordinates_of,
+    _parent_pom,
+    _parsed_pom,
+    _text,
+    _text_of,
+)
 from sextant.ingress.detect.maven_repository import (
     _local_repository_archive,
     _local_repository_pom,
@@ -19,7 +28,6 @@ from sextant.ingress.detect.maven_repository import (
 )
 from sextant.ingress.detect.sextant_config import read_extract_libraries
 
-_POM_NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 _MAIN_CLASS = f"{{{_POM_NS['m']}}}mainClass"
 
 # Maven's own non-code build directories. Named here because they are build
@@ -107,55 +115,6 @@ class _ResolvedClasspath:
 
 
 _PLACEHOLDER = re.compile(r"\$\{([^{}]+)\}")
-
-
-def _text_of(element: ElementTree.Element, tag: str) -> str | None:
-    """One child element's stripped text, or `None` where the child is absent
-    or empty. An empty element is an absence rather than an empty value: a
-    `<version/>` names no version."""
-    child = element.find(f"m:{tag}", _POM_NS)
-    if child is None or child.text is None or not child.text.strip():
-        return None
-    return child.text.strip()
-
-
-def _coordinate_of(dependency: ElementTree.Element) -> str | None:
-    """`groupId:artifactId`, or `None` for a declaration missing either — a
-    dependency with no coordinate is a broken POM element, and skipping it is
-    what this detector already did before it had a name for it."""
-    group = _text_of(dependency, "groupId")
-    artifact = _text_of(dependency, "artifactId")
-    return None if group is None or artifact is None else f"{group}:{artifact}"
-
-
-def _coordinates_of(pom: ElementTree.Element) -> str | None:
-    """A POM's own `groupId:artifactId`, with groupId falling back to its
-    parent's the way Maven's inheritance does. Read to CHECK a `<relativePath>`
-    candidate is the parent it claims to be, never to identify a module."""
-    group = _text_of(pom, "groupId")
-    if group is None:
-        parent = pom.find("m:parent", _POM_NS)
-        group = None if parent is None else _text_of(parent, "groupId")
-    artifact = _text_of(pom, "artifactId")
-    return None if group is None or artifact is None else f"{group}:{artifact}"
-
-
-def _parsed_pom(path: Path) -> ElementTree.Element | None:
-    """A POM this resolution went looking for, or `None` where it is absent or
-    unreadable.
-
-    `None` rather than a raise, unlike `MavenDetector._pom` (which reads the
-    module's OWN pom, where malformed XML is a refusal): an ANCESTOR that
-    cannot be parsed is a shortfall in reach, the caller names it in
-    `dependencies_not_resolved`, and failing the whole detection over somebody
-    else's published pom would answer a question nobody asked.
-    """
-    if not path.is_file():
-        return None
-    try:
-        return ElementTree.parse(path).getroot()
-    except ElementTree.ParseError:
-        return None
 
 
 def _interpolated(raw: str, properties: dict[str, str]) -> str | None:
@@ -316,9 +275,9 @@ class MavenDetector:
         # omit its own elements entirely (Maven's inheritance rule) —
         # artifactId alone is never inherited. Reading the parent's value is
         # Maven convention data, not a guess.
-        group = MavenDetector._text(pom, "groupId", path, inherited=True)
-        artifact = MavenDetector._text(pom, "artifactId", path)
-        version = MavenDetector._text(pom, "version", path, inherited=True)
+        group = _text(pom, "groupId", path, inherited=True)
+        artifact = _text(pom, "artifactId", path)
+        version = _text(pom, "version", path, inherited=True)
         source_roots = MavenDetector._source_roots(path, pom)
         resources = path / "src" / "main" / "resources"
         library_roots, libraries_not_resolved = MavenDetector._library_roots(path, pom)
@@ -658,7 +617,7 @@ class MavenDetector:
         declared: dict[str, str | None] = {}
         parent = pom.find("m:parent", _POM_NS)
         if parent is not None:
-            located, ancestor, reason = MavenDetector._parent_pom(parent, pom_dir)
+            located, ancestor, reason = _parent_pom(parent, pom_dir)
             if located is None or ancestor is None:
                 unreadable.append(reason)
             elif depth >= _MAX_INHERITANCE_DEPTH or located in seen:
@@ -731,7 +690,7 @@ class MavenDetector:
                 # `mall-common`, through `mall-security` — appears in neither this
                 # module's `<dependencies>` nor its version map, and "unversioned"
                 # would then travel into every symbol that sibling declares.
-                declared_version = versions.get(coordinate) or MavenDetector._text(
+                declared_version = versions.get(coordinate) or _text(
                     sibling_pom, "version", sibling_dir, inherited=True
                 )
                 found[coordinate] = LibraryRoot(
@@ -968,7 +927,7 @@ class MavenDetector:
             parent = pom.find("m:parent", _POM_NS)
             if parent is None:
                 break
-            located, pom, _reason = MavenDetector._parent_pom(parent, here)
+            located, pom, _reason = _parent_pom(parent, here)
             if located is None or located.resolve().is_relative_to(repository):
                 break
             poms.append(located)
@@ -1059,7 +1018,7 @@ class MavenDetector:
         coordinate = _coordinates_of(pom)
         if coordinate is None:
             return None
-        version = MavenDetector._text(pom, "version", module_dir, inherited=True)
+        version = _text(pom, "version", module_dir, inherited=True)
         return LibraryRoot(coordinate=coordinate, version=version or "unversioned", archive=classes)
 
     @staticmethod
@@ -1073,7 +1032,7 @@ class MavenDetector:
         parent = pom.find("m:parent", _POM_NS)
         if parent is None:
             return None
-        parent_path, parent_pom, _reason = MavenDetector._parent_pom(parent, path)
+        parent_path, parent_pom, _reason = _parent_pom(parent, path)
         if parent_path is None or parent_pom is None:
             return None
         # **AND THE WALK STARTS AT THE TOP OF THE REACTOR, not at this module's parent**
@@ -1099,7 +1058,7 @@ class MavenDetector:
         climbed: set[Path] = {parent_path.resolve()}
         module_dir = path.resolve()
         while (grandparent := parent_pom.find("m:parent", _POM_NS)) is not None:
-            up_path, up_pom, _reason = MavenDetector._parent_pom(grandparent, parent_path.parent)
+            up_path, up_pom, _reason = _parent_pom(grandparent, parent_path.parent)
             if up_path is None or up_pom is None or up_path.resolve() in climbed:
                 break
             if up_pom.find("m:modules", _POM_NS) is None or not module_dir.is_relative_to(
@@ -1179,53 +1138,12 @@ class MavenDetector:
                 frontier.append((sibling, sibling_pom))
                 # The sibling's OWN coordinates, inherited from its parent the way Maven
                 # inherits them — never the directory name.
-                group = MavenDetector._text(sibling_pom, "groupId", sibling, inherited=True)
-                artifact = MavenDetector._text(sibling_pom, "artifactId", sibling)
+                group = _text(sibling_pom, "groupId", sibling, inherited=True)
+                artifact = _text(sibling_pom, "artifactId", sibling)
                 if group is None or artifact is None:
                     continue
                 found[f"{group}:{artifact}"] = (sibling, sibling_pom)
         return found
-
-    @staticmethod
-    def _parent_pom(
-        parent: ElementTree.Element, pom_dir: Path
-    ) -> tuple[Path | None, ElementTree.Element | None, str]:
-        """The `<parent>` this POM names, as a file this detector opened.
-
-        Maven's own order, and its own check: `<relativePath>` (defaulting to
-        `../pom.xml`, and empty meaning "do not look on disk") is tried first
-        and is ACCEPTED ONLY IF the pom there declares the coordinates the
-        `<parent>` element names — an aggregator that is not this module's
-        parent sits at exactly that path in plenty of real layouts, and reading
-        its properties as inherited would be a fabrication. Otherwise the
-        published pom in the local repository, which is where a parent from
-        outside the repository lives once anything has built.
-        """
-        group = _text_of(parent, "groupId")
-        artifact = _text_of(parent, "artifactId")
-        version = _text_of(parent, "version")
-        if group is None or artifact is None or version is None:
-            return None, None, "a <parent> naming no groupId/artifactId/version cannot be read"
-        coordinate = f"{group}:{artifact}"
-        relative = parent.find("m:relativePath", _POM_NS)
-        spelled = "../pom.xml" if relative is None else (relative.text or "").strip()
-        if spelled:
-            candidate = pom_dir / spelled
-            if candidate.is_dir():
-                candidate = candidate / "pom.xml"
-            found = _parsed_pom(candidate)
-            if found is not None and _coordinates_of(found) == coordinate:
-                return candidate, found, ""
-        published = _local_repository_pom(coordinate, version)
-        found = _parsed_pom(published)
-        if found is not None:
-            return published, found, ""
-        published_at = _repository_layout(coordinate, version)[: -len(".jar")]
-        reason = (
-            f"{coordinate}:{version}: no parent pom on disk at `{spelled or '(none declared)'}` "
-            f"and none in the local repository (expected at {published_at}.pom)"
-        )
-        return None, None, reason
 
     @staticmethod
     def _managed_versions(
@@ -1518,15 +1436,3 @@ class MavenDetector:
         never reaches here, since it never becomes a `ModuleModel`."""
         node = pom.find("m:packaging", _POM_NS)
         return node.text.strip() if node is not None and node.text else "jar"
-
-    @staticmethod
-    def _text(pom: ElementTree.Element, tag: str, path: Path, inherited: bool = False) -> str:
-        # Named by its pom (2M final review wave, MINOR 3): "pom.xml has no
-        # <groupId>" points nowhere in a many-pom reactor — the reader needs
-        # to know WHICH pom.xml.
-        node = pom.find(f"m:{tag}", _POM_NS)
-        if node is None and inherited:
-            node = pom.find(f"m:parent/m:{tag}", _POM_NS)
-        if node is None or node.text is None:
-            raise ValueError(f"{path / 'pom.xml'} has no <{tag}>")
-        return node.text.strip()

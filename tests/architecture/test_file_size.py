@@ -13,11 +13,10 @@ from ratchet import REPO, code_lines, ratchet
 
 _NOT_YET = "not yet split (structure refactor)"
 
-HARD: dict[str, int] = {
-    "src/sextant/ingress/detect/maven.py": 834,
-}
+HARD: dict[str, int] = {}
 
 TARGET: dict[str, tuple[int, str]] = {
+    "src/sextant/ingress/detect/maven.py": (782, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
 }
 
