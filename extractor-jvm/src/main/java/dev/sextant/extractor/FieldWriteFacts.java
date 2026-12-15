@@ -351,7 +351,7 @@ final class FieldWriteFacts {
         fact.put("document_id", JsonOut.string(documentId));
         fact.put("field", JsonOut.string(field.owner + "#" + field.name + "."));
         // **WHICH method wrote it**, as the caller's own symbol form — the same string
-        // `CallSiteFacts.callSites` puts in `caller`, built by `ClassScanner` once per method. Without it
+        // `CallSiteFacts.callSites` puts in `caller`, built by `MethodFacts` once per method. Without it
         // the fact says "some method's parameter N" and a reader has to guess among the
         // owner's methods: with the guard lifted a field commonly has several writers (a
         // constructor AND a setter, both assigning parameter 0), and guessing would cross to

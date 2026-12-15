@@ -47,9 +47,9 @@ def ask_maven(
     # there to let Maven see its siblings, not to produce them — so the question is
     # asked for the modules that ARE built and for no other: a reactor is told
     # `-pl <built modules>`, and a module with nothing under `target/classes` carries
-    # that as its own reason (`maven_classpath.from_maven`). Its siblings' answers do not depend on
-    # it — MEASURED in CI, where a reactor adopting a built fixture beside an unbuilt
-    # one read the built fixture differently through the reactor than alone.
+    # that as its own reason (`maven_classpath.from_maven`). Its siblings' answers do not
+    # depend on it — MEASURED in CI, where a reactor adopting a built fixture beside an
+    # unbuilt one read the built fixture differently through the reactor than alone.
     built = [leaf for leaf in leaves if (leaf / "target" / "classes").is_dir()]
     if not built:
         # `leaves` is empty for a reactor the walk is about to REFUSE (a cycle, an
@@ -112,7 +112,8 @@ def ask_maven(
 
 def _declares_dependencies(module_dir: Path) -> bool:
     """Whether this module's POM, or any ancestor it can open, declares a dependency —
-    the same merge `resolved_dependencies` reads, asked only for its emptiness."""
+    the same merge `maven_model.resolved_dependencies` reads, asked only for its
+    emptiness."""
     pom = parsed_pom(module_dir / "pom.xml")
     if pom is None:
         return False
@@ -175,16 +176,17 @@ def _invocation_root(path: Path, pom: ElementTree.Element, is_reactor: bool) -> 
     top = reactor_root(path, pom)
     if top is None:
         return path
-    # `normpath`, as `_walk` spells a `<module>` path: the parent chain is built from
-    # `<relativePath>`s like `../pom.xml`, and Maven is told a directory, not a route.
+    # `normpath`, as `MavenDetector._walk` spells a `<module>` path: the parent chain is
+    # built from `<relativePath>`s like `../pom.xml`, and Maven is told a directory, not a
+    # route.
     root = Path(os.path.normpath(top[0].parent))
     # **The top of the `<parent>` chain is a reactor root only if it AGGREGATES this
     # module** — declares `<modules>` and contains it. The climb's own first step is
-    # not checked for that (`_reactor_modules` reads nothing from a non-aggregator and
-    # loses nothing), so a module whose parent is a published POM in the local
-    # repository — `jhipster-sample-app` on `spring-boot-starter-parent` — arrives here
-    # with `root` under `~/.m2`. MEASURED: the field pin failed on exactly that, with a
-    # `relative_to` error where a single-module run was the answer.
+    # not checked for that (`maven_reactor._reactor_modules` reads nothing from a
+    # non-aggregator and loses nothing), so a module whose parent is a published POM in the
+    # local repository — `jhipster-sample-app` on `spring-boot-starter-parent` — arrives
+    # here with `root` under `~/.m2`. MEASURED: the field pin failed on exactly that, with
+    # a `relative_to` error where a single-module run was the answer.
     if top[1].find("m:modules", POM_NS) is None or not path.resolve().is_relative_to(
         root.resolve()
     ):
@@ -205,7 +207,8 @@ def _leaf_dirs(
     path: Path, pom: ElementTree.Element, seen: frozenset[Path] = frozenset()
 ) -> list[Path]:
     """Every module directory under `path` that is not itself an aggregator — the ones
-    that will each read a classpath file. Cheap: POMs only, which `_walk` re-reads."""
+    that will each read a classpath file. Cheap: POMs only, which `MavenDetector._walk`
+    re-reads."""
     resolved = path.resolve()
     if resolved in seen:
         return []

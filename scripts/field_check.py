@@ -292,11 +292,11 @@ def _ensure_compiled(
     jdk: str | None = None,
 ) -> None:
     """`target/classes` populated at the checked-out commit — the compiled-first reading
-    `MavenDetector` requires (it never runs Maven itself). Skipped when `target/classes`
-    already exists AND `force` is `False`: `_checkout` proves the tree's SOURCES are at
-    the pinned commit, never that `target/classes` was compiled from them — `target/` is
-    untracked and survives `git checkout` untouched (2M final review wave, I1), so
-    skipping unconditionally on "already exists" validates a PIN REFRESH's new sources
+    `MavenDetector` requires (it asks Maven nothing for a module with none). Skipped when
+    `target/classes` already exists AND `force` is `False`: `_checkout` proves the tree's
+    SOURCES are at the pinned commit, never that `target/classes` was compiled from them
+    — `target/` is untracked and survives `git checkout` untouched (2M final review wave,
+    I1), so skipping unconditionally on "already exists" validates a PIN REFRESH's new sources
     against the OLD commit's leftover bytecode. `force=True` — `_checkout` just moved
     HEAD — rebuilds unconditionally regardless of what is already in `target/classes`;
     the ordinary case between two runs of this script (HEAD unmoved) still skips, so a

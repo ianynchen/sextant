@@ -84,9 +84,9 @@ def from_maven(
 def _classpath_entries(file: Path) -> _ResolvedClasspath:
     """The file `dependency:build-classpath` wrote, read — never interpreted. A jar under
     the local repository names its coordinate and version by the layout
-    `repository_layout` spells (`<group dirs>/<artifact>/<version>/<file>`); a directory
-    is a reactor sibling's output, named by ITS OWN POM; anything else is reported by
-    its path with the reason, the way Gradle's path-only entries are."""
+    `maven_repository.repository_layout` spells (`<group dirs>/<artifact>/<version>/<file>`);
+    a directory is a reactor sibling's output, named by ITS OWN POM; anything else is
+    reported by its path with the reason, the way Gradle's path-only entries are."""
     repository = (Path.home() / ".m2" / "repository").resolve()
     archives: list[LibraryRoot] = []
     versions: dict[str, str] = {}
@@ -131,9 +131,10 @@ def _classpath_entries(file: Path) -> _ResolvedClasspath:
 
 
 def _sibling_root_of(classes: Path) -> LibraryRoot | None:
-    """A `<module>/target/classes` directory as the library root `sibling_roots` would
-    have made of it: coordinate and version from the module's own POM, never from the
-    directory name. None where the directory is not that shape or holds no class."""
+    """A `<module>/target/classes` directory as the library root
+    `maven_reactor.sibling_roots` would have made of it: coordinate and version from the
+    module's own POM, never from the directory name. None where the directory is not that
+    shape or holds no class."""
     if classes.name != "classes" or classes.parent.name != "target":
         return None
     module_dir = classes.parent.parent

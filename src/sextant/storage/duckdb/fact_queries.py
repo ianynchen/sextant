@@ -705,7 +705,7 @@ FACT_QUERIES = {
     # DECLARATION ORDER — which is what binds them to a reference's own `arguments`:
     # `CommonResult<T>` seen as `CommonResult<UmsAdmin>` binds `T` to `UmsAdmin` by
     # position, and a list that lost its order would bind the wrong one silently.
-    # Emitted only where a declaration HAS parameters (`ClassScanner`'s "nothing
+    # Emitted only where a declaration HAS parameters (`SymbolFacts`'s "nothing
     # generic, nothing captured" rule), so an absent row means a non-generic type.
     # A declared symbol with the document that declared it, so a consumer can ask where
     # a type came from (W25's `shapes.origin_tier`). `declared_symbols` answers the

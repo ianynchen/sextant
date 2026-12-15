@@ -376,10 +376,16 @@ def test_jvm_names_stay_in_the_jvm_extractor():
     instead was measured and rejected: the commonest Boot module in the estate
     would then report no declared release at all, and multi-release selection
     would fall back to the class-file major — a worse answer than the pom
-    actually states. Since 2026-10-21 `maven.py` carries `classpath`, for the
-    reason Gradle's entry does: `dependency:build-classpath` is the name of
-    MAVEN's goal, and the file it writes is the same language-neutral idea —
-    the places symbols were read from — under the build tool's own word.
+    actually states.
+
+    Since 2026-10-21 the Maven detector carries `classpath`, in three files, for the
+    reason Gradle's entry does: it is the build tool's own word for the same language-neutral
+    idea, the places symbols were read from. `maven_run.py` starts
+    `dependency:build-classpath`, the name of MAVEN's goal; `maven_classpath.py`
+    reads the file that goal writes; and `maven.py` calls the two and passes on
+    the reason there is no such file (`classpath_reason`). `gradle_parts.py`
+    writes the key `gradle_model.py` reads: a project Gradle gave no record for
+    gets an empty `"classpath"`.
 
     `api/analysis.py` is the composition-root exception (2N Task 5, §5b): the
     reactor-walk/scan composition that used to live inline in `cli/app.py`'s

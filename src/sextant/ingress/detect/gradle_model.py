@@ -40,7 +40,7 @@ def _records_by_path(reactor: Sequence[dict[str, Any]]) -> dict[str, list[dict[s
 
 def repository_model(path: Path, data: dict[str, Any], wrapper_note: str | None) -> RepositoryModel:
     """The init script's own JSON, translated into a `RepositoryModel` —
-    pulled out of `detect()` so the unit suite drives it straight from a
+    pulled out of `GradleDetector.detect` so the unit suite drives it straight from a
     CAPTURED document (2M design §4: "no Gradle invocation in unit
     tests"), the same separation `GradleDetector._invoke` keeps for the
     subprocess half. A key the init script's own schema promises but this
@@ -211,8 +211,8 @@ def _module_of(
         # of our own is needed or wanted on this side: the report is the
         # output of Gradle's own conflict resolution, so the version here
         # is the one that would actually be on the classpath — which is a
-        # STRONGER answer than the Maven side's, where a version is read
-        # off the poms that declare it and transitives are out of reach.
+        # STRONGER answer than the Maven side's fallback, where a version is
+        # read off the poms that declare it and transitives are out of reach.
         #
         # An entry with no `version` is skipped rather than defaulted: a
         # `files()` entry and an inter-project dependency carry no
@@ -485,7 +485,7 @@ def _classify(path: Path, project: dict[str, Any]) -> str:
     reference, not by distribution. `MavenDetector` already refuses the
     same guess in almost these words — "every POM declares coordinates
     whether anything is published or not — reading that as evidence would
-    be the guess this method exists to refuse" — and this method used to
+    be the guess this method exists to refuse" — and this function used to
     make exactly that guess for Gradle, which made the SAME repo analyze
     differently under the two build systems.
 

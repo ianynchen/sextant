@@ -23,8 +23,8 @@ _MAX_INHERITANCE_DEPTH = 16
 
 
 # `${…}` interpolation passes. A property whose value names another property
-# is ordinary; one that needs seventeen rounds to settle is a loop, and a loop
-# must terminate as "unresolved" rather than spin.
+# is ordinary; one that has not settled after this many is read as a loop, and a
+# loop must terminate as "unresolved" rather than spin.
 _MAX_INTERPOLATION_PASSES = 8
 
 
@@ -57,14 +57,14 @@ def _interpolated(raw: str, properties: dict[str, str]) -> str | None:
 
 # --- F1: the RESOLVED dependency set, with versions -------------------
 #
-# **What this reads, and what it refuses to.** Maven's answer is
-# `mvn dependency:list`, and this detector must not have it: `mvn` may not
-# be installed, and running a build as a side effect of ANALYSING it is not
-# a thing an analyser may do (M02 is offline by default; the prerequisite
-# is a build that already happened). So the resolution below is done from
-# POM FILES alone — the module's own, every ancestor it can open, and every
-# BOM those import — which reaches four of the five things a POM parse used
-# to miss:
+# **What this reads, and what it refuses to.** Maven's own answer is
+# `dependency:build-classpath`, and `maven_run` asks for it: offline first,
+# online once where Maven refuses offline and `--allow-resolve` is set. What
+# is below is the FALLBACK for a module Maven gave no answer for — `mvn` may
+# not be installed, or the module not built — and `dependency_source:
+# declared` labels it. So it starts no process and is done from POM FILES
+# alone — the module's own, every ancestor it can open, and every BOM those
+# import — which reaches four of the five things a POM parse used to miss:
 #
 #   * a dependency INHERITED from a parent's own `<dependencies>` (the case
 #     that had `resolve/dependencies.py` skipping a Spring Cloud Stream
@@ -168,8 +168,8 @@ def inherited_model(
     `<version>` text — `None` where the element is absent — because the
     managed lookup and the interpolation both happen afterwards, in the
     child's property context, and nulling a `${…}` here (which
-    `_dependency_versions` does, for its own different purpose) would send
-    the caller looking for a managed version that does not exist.
+    `maven_libraries._dependency_versions` does, for its own different purpose)
+    would send the caller looking for a managed version that does not exist.
     """
     unreadable: list[str] = []
     properties: dict[str, str] = {}

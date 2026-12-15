@@ -25,7 +25,7 @@ import org.objectweb.asm.tree.MethodNode;
 class FieldWriteScanTest {
 
     private static final String OWNER = "dev/sextant/extractor/ConstructorSample";
-    /** Stands in for the symbol `ClassScanner` mints per method; the fact carries it
+    /** Stands in for the symbol `MethodFacts` mints per method; the fact carries it
      *  verbatim, so the test asserts the string it was handed rather than a shape. */
     private static final String SYMBOL = "doc com/acme/Sample#<init>(sig_abc).";
 

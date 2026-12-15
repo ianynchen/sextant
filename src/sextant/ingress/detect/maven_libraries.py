@@ -104,8 +104,8 @@ def _dependency_versions(pom: ElementTree.Element) -> dict[str, str | None]:
       `<artifact>-<version>.jar` at all, and composing that name anyway
       would name a file that either does not exist or is the wrong one.
 
-    **The first two are reached by `resolved_dependencies` and NOT by this
-    function, and the split is deliberate rather than an oversight (F1).**
+    **The first two are reached by `maven_model.resolved_dependencies` and NOT by
+    this function, and the split is deliberate rather than an oversight (F1).**
     This one answers a different question: which ARCHIVE to open for a
     `.sextant.yml` library opt-in, where a classifier or a non-jar type
     makes the file name wrong however well the version resolves. Routing it

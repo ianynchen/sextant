@@ -442,8 +442,8 @@ final class MethodFacts {
     }
 
     /** A METHOD's declaration modifiers — the same `modifiers` slot as
-     *  {@code FieldFacts.modifiersJson}, with other keys, because the two constructs
-     *  do not share a vocabulary.
+     *  {@code FieldFacts.modifiersJson}, with its own set of keys, because the two
+     *  constructs do not share a vocabulary.
      *  {@code transient} is deliberately absent: its bit ({@code 0x0080}) is
      *  {@code ACC_VARARGS} on a method, so writing it here would report every
      *  varargs method as not-serialized — a modifier nobody declared.

@@ -13,8 +13,8 @@ joins the files into one document.
 repository's own build code — the same trust already extended when the
 fixture suite compiles Maven fixtures with `mvn` (build plugins are code).
 Sextant adds no sandbox around that. Nor is this detector filesystem-read-only
-for the target the way `MavenDetector` is: Gradle writes `.gradle/` state
-into the repository it runs against and may start a background daemon. And
+for the target: Gradle writes `.gradle/` state into the repository it runs
+against and may start a background daemon. And
 the probe is not cheap or narrowly scoped (2M Task 3 fix round 1, I4): the
 init script's `sextantModel` task in EVERY source-set-owning project depends
 on that project's own `classes` task, so one invocation compiles the ENTIRE

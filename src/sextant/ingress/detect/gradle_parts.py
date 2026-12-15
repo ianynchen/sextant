@@ -84,12 +84,12 @@ def _failures_by_project(output: str) -> dict[str, str]:
 
 
 def assemble(out_dir: Path, output: str = "") -> dict[str, Any]:
-    """The one document `repository_model` reads, joined from the files the init script
-    wrote (Android design M4): `build.json` from the root project's `sextantBuild` names
-    every project and the included builds, and each project's own `sextantModel` wrote a
-    list of records under `projects/`. A project with no file gets one record with empty
-    lists — its build identity only, nothing to scan. Records are in `(path, target)`
-    order, so the document is the same on every run (NFR-1).
+    """The one document `gradle_model.repository_model` reads, joined from the files the
+    init script wrote (Android design M4): `build.json` from the root project's
+    `sextantBuild` names every project and the included builds, and each project's own
+    `sextantModel` wrote a list of records under `projects/`. A project with no file gets
+    one record with empty lists — its build identity only, nothing to scan. Records are in
+    `(path, target)` order, so the document is the same on every run (NFR-1).
 
     `output` is Gradle's output from a run that FAILED, and empty for a run that did not
     (Android design M5). After a failed run, every project's `sextantModel` that ran wrote a

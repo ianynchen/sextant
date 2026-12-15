@@ -11,8 +11,6 @@ the list, so the next split cannot let it grow back.
 
 from ratchet import REPO, code_lines, ratchet
 
-_NOT_YET = "not yet split (structure refactor)"
-
 HARD: dict[str, int] = {}
 
 TARGET: dict[str, tuple[int, str]] = {}

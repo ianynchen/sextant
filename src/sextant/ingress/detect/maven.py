@@ -1,3 +1,5 @@
+"""Turns the POMs of a repository into modules."""
+
 import os
 from pathlib import Path
 from xml.etree import ElementTree
@@ -59,18 +61,21 @@ _GRADLE_COEXISTENCE_NOTE = "gradle build files present; maven selected"
 
 
 class MavenDetector:
-    """Reads the build, never a convention. Offline by default (M02): the
+    """Reads a Maven repository through the detector port.
+
+    It reads the build, never a convention. Offline by default (M02): the
     prerequisite is a successful build, so the local cache already has the
-    classpath.
+    classpath. `maven_run` asks Maven for that classpath, offline first, and
+    online only where Maven refuses offline and `allow_resolve` is set. A
+    module Maven gave no answer for keeps what its POMs declare and inherit,
+    labelled (`dependency_source`).
 
     A single-module POM is read directly. An aggregation-only POM (one
     declaring `<modules>`, never a module in its own right — 2M design §2)
     is walked recursively instead, each child read by the same
     `_module_of` every leaf goes through, so a reactor child is detected
     identically whether it was reached through the walk or handed to
-    `detect` on its own. Classpath resolution via `mvn -o` lands when a
-    fixture needs it; any future `mvn` invocation this detector makes must
-    pass `-o` unless `allow_resolve` is set.
+    `detect` on its own.
     """
 
     def accepts(self, path: Path) -> bool:
@@ -246,10 +251,10 @@ class MavenDetector:
             # What this module DECLARES or INHERITS, sorted (NFR-1), with the
             # version each one resolved to beside it (F1 — see
             # `maven_model.resolved_dependencies` for what that reads and what it refuses
-            # to). TRANSITIVES are still absent: a coordinate this list omits
-            # was not declared or inherited HERE, which is a weaker statement
-            # than "absent from the classpath", and `ModuleModel`'s own field
-            # comment is where that distinction is stated for readers.
+            # to) — or Maven's own set, where it answered. TRANSITIVES are absent from
+            # the first: a coordinate it omits was not declared or inherited HERE, which
+            # is a weaker statement than "absent from the classpath", and
+            # `ModuleModel.dependency_source` is where a reader sees which one it holds.
             dependency_coordinates=coordinates,
             dependency_versions=versions,
             declared_release=declared_release,
