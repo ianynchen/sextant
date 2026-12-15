@@ -58,7 +58,7 @@ public final class MethodFlow {
         // A static method's parameter 0 lives in slot 0; an instance method's
         // slot 0 is `this`, which is a parameter of neither the descriptor nor
         // D00 §5's numbering.
-        int[] parameterSlots = parameterSlotsOf(
+        int[] parameterSlots = ValueSources.parameterSlotsOf(
             method.desc, (method.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1);
         // A body the analyser cannot walk yields no call facts. The method's
         // own symbol was already emitted, so the loss is bounded and visible
@@ -161,7 +161,7 @@ public final class MethodFlow {
             // alone reads the same as a static field's (`Owner#name.`), and a reader writing
             // the call as source would otherwise write `Owner.name.call()` for `this.name`.
             boolean receiverOnThis = receiverField != null
-                && singleSource(frame.getStack(base - 1)).getOpcode() == Opcodes.GETFIELD;
+                && ValueSources.singleSource(frame.getStack(base - 1)).getOpcode() == Opcodes.GETFIELD;
             Integer result = Type.getReturnType(target.descriptor()).getSort() == Type.VOID ? null : i;
             lines.add(callSiteJson(documentId, callerSymbol, target, ordinal++, receiver,
                                    receiverParameter, receiverField, receiverOnThis, result,
@@ -628,7 +628,7 @@ public final class MethodFlow {
      *  <li>Several returns in one method are several facts, each with its own
      *  {@code ordinal}. A method with two {@code return} statements has two
      *  possible answers and no single one; picking either would be a fact about
-     *  code that may never run, which is the same rule {@link #singleSource}
+     *  code that may never run, which is the same rule {@link ValueSources#singleSource}
      *  applies to a merged value.</li>
      *  </ul>
      *
@@ -645,7 +645,7 @@ public final class MethodFlow {
         Frame<SourceValue>[] frames = analyze(methodSymbol, method);
         if (frames == null) return List.of();
         Type returnType = Type.getReturnType(method.desc);
-        int[] parameterSlots = parameterSlotsOf(
+        int[] parameterSlots = ValueSources.parameterSlotsOf(
             method.desc, (method.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1);
         InsnList instructions = method.instructions;
         AbstractInsnNode[] insns = instructions.toArray();
@@ -721,7 +721,7 @@ public final class MethodFlow {
         // instructions write another object's field. Static methods are scanned now only for
         // `PUTSTATIC` (CP-33 row 6, 2026-10-26), whose parameters count from slot 0.
         boolean isStatic = (method.access & Opcodes.ACC_STATIC) != 0;
-        int[] parameterSlots = parameterSlotsOf(method.desc, isStatic ? 0 : 1);
+        int[] parameterSlots = ValueSources.parameterSlotsOf(method.desc, isStatic ? 0 : 1);
         List<AbstractInsnNode> real = new ArrayList<>();
         for (AbstractInsnNode insn : method.instructions) {
             if (insn.getOpcode() >= 0) real.add(insn);
@@ -784,7 +784,7 @@ public final class MethodFlow {
             // and the published row carried no address at all; and on the CP-54 probe, where
             // every read of a Ktor client held in a top-level `val` answered the same.
             if (direct && written instanceof VarInsnNode valueLoad && isLoad(valueLoad.getOpcode())) {
-                int parameterIndex = indexOfSlot(parameterSlots, valueLoad.var);
+                int parameterIndex = ValueSources.indexOfSlot(parameterSlots, valueLoad.var);
                 // **A parameter's slot holds the parameter only where nothing stores to it.**
                 // `if (!host.startsWith("https://")) host = "https://fallback…"; HOST = host;`
                 // loads slot 0 right below the write, in the write's own block, and the slot
@@ -897,7 +897,7 @@ public final class MethodFlow {
         if (frames == null) return null;
         Frame<SourceValue> frame = frames[instructions.indexOf(put)];
         if (frame == null || frame.getStackSize() < 1) return null;
-        return singleSource(frame.getStack(frame.getStackSize() - 1))
+        return ValueSources.singleSource(frame.getStack(frame.getStackSize() - 1))
             instanceof TypeInsnNode created && created.getOpcode() == Opcodes.NEW ? created : null;
     }
 
@@ -912,7 +912,7 @@ public final class MethodFlow {
         if (frames == null) return false;
         Frame<SourceValue> frame = frames[instructions.indexOf(put)];
         if (frame == null || frame.getStackSize() < 2) return false;
-        return singleSource(frame.getStack(frame.getStackSize() - 2))
+        return ValueSources.singleSource(frame.getStack(frame.getStackSize() - 2))
             instanceof VarInsnNode receiver && receiver.var == 0;
     }
 
@@ -1002,35 +1002,6 @@ public final class MethodFlow {
      *  ALOAD} are contiguous in the JVM's own numbering. */
     private static boolean isLoad(int opcode) {
         return opcode >= Opcodes.ILOAD && opcode <= Opcodes.ALOAD;
-    }
-
-    /** The local slot each declared parameter starts at, counting from {@code
-     *  firstSlot} — 1 where slot 0 holds {@code this} (a constructor is never
-     *  static), 0 for a static method, which is the only difference between
-     *  the two callers. {@code long}/{@code double} occupy two slots, so a
-     *  parameter's own index and its starting slot agree only up to the first
-     *  wide one — the mapping the two-slot fixture case pins. */
-    private static int[] parameterSlotsOf(String descriptor, int firstSlot) {
-        Type[] parameterTypes = Type.getArgumentTypes(descriptor);
-        int[] slots = new int[parameterTypes.length];
-        int slot = firstSlot;
-        for (int i = 0; i < parameterTypes.length; i++) {
-            slots[i] = slot;
-            slot += parameterTypes[i].getSize();
-        }
-        return slots;
-    }
-
-    /** The parameter index whose slot this is, or -1 when the loaded slot is
-     *  not a parameter's own starting slot at all — {@code this} itself, a
-     *  local declared inside the constructor body, or the second slot of a
-     *  wide parameter loaded on its own (which no real bytecode does, since a
-     *  {@code long}/{@code double} load always names the first slot). */
-    private static int indexOfSlot(int[] parameterSlots, int slot) {
-        for (int i = 0; i < parameterSlots.length; i++) {
-            if (parameterSlots[i] == slot) return i;
-        }
-        return -1;
     }
 
     private static String fieldWriteJson(
@@ -1267,7 +1238,7 @@ public final class MethodFlow {
         // parameter — neither of which is a parameter D00 §5 numbers, so those
         // stay the honest `unresolved`.
         if (producer instanceof VarInsnNode parameter) {
-            int index = indexOfSlot(parameterSlots, parameter.var);
+            int index = ValueSources.indexOfSlot(parameterSlots, parameter.var);
             return index < 0
                 ? argument("unresolved", null, null, null)
                 : argument("parameter", String.valueOf(index), null, null);
@@ -1503,7 +1474,7 @@ public final class MethodFlow {
      *  one. A loop's {@code arr[i] = …} has a non-constant index; a
      *  conditionally populated {@code if (…) arr[0] = a; else arr[0] = b;} has
      *  two stores at index 0 and no single answer for it — the same merge rule
-     *  {@link #singleSource} applies one level down.</li>
+     *  {@link ValueSources#singleSource} applies one level down.</li>
      *  <li>Every index in {@code 0..length-1} is written. A partially populated
      *  array is a real shape ({@code new String[2]} with one store, the other
      *  element left null) and reporting the written half as the whole would
@@ -1531,7 +1502,7 @@ public final class MethodFlow {
         Frame<SourceValue> creationFrame = frames[creationIndex];
         if (creationFrame == null || creationFrame.getStackSize() < 1) return null;
         Integer length =
-            constantInt(singleSource(creationFrame.getStack(creationFrame.getStackSize() - 1)));
+            constantInt(ValueSources.singleSource(creationFrame.getStack(creationFrame.getStackSize() - 1)));
         if (length == null || length < 0) return null;
         String[] elements = new String[length];
         AbstractInsnNode[] insns = instructions.toArray();
@@ -1540,9 +1511,9 @@ public final class MethodFlow {
             if (frame == null || j == invokeIndex) continue;
             int top = frame.getStackSize();
             if (isArrayStore(insns[j].getOpcode())) {
-                if (top < 3 || singleSource(frame.getStack(top - 3)) != creation) continue;
+                if (top < 3 || ValueSources.singleSource(frame.getStack(top - 3)) != creation) continue;
                 if (j < creationIndex || j > invokeIndex) return null;
-                Integer at = constantInt(singleSource(frame.getStack(top - 2)));
+                Integer at = constantInt(ValueSources.singleSource(frame.getStack(top - 2)));
                 if (at == null || at < 0 || at >= length || elements[at] != null) return null;
                 elements[at] = argumentJson(frame.getStack(top - 1), elementType, instructions,
                                             parameterSlots, null, -1);
@@ -1575,7 +1546,7 @@ public final class MethodFlow {
             + (target.hasReceiver() ? 1 : 0);
         int top = frame.getStackSize();
         for (int k = 1; k <= consumed && k <= top; k++) {
-            if (singleSource(frame.getStack(top - k)) == creation) return true;
+            if (ValueSources.singleSource(frame.getStack(top - k)) == creation) return true;
         }
         return false;
     }
@@ -1734,7 +1705,7 @@ public final class MethodFlow {
      *  producers means a branch merged two of them, and D00 §5's answer to that
      *  is silence rather than a guess. */
     private static Integer sourceId(SourceValue value, InsnList instructions) {
-        AbstractInsnNode producer = singleSource(value);
+        AbstractInsnNode producer = ValueSources.singleSource(value);
         // A parameter marker is not in this method's instruction list, so it
         // has no index to report: a receiver that arrives as a parameter or as
         // `this` stays null, the answer it has given since copy transparency
@@ -1749,9 +1720,9 @@ public final class MethodFlow {
      *  `this` and the second half of a wide parameter are no numbered parameter and
      *  stay null, exactly as they do for an argument. */
     private static Integer parameterIndex(SourceValue value, int[] parameterSlots) {
-        AbstractInsnNode producer = singleSource(value);
+        AbstractInsnNode producer = ValueSources.singleSource(value);
         if (!(producer instanceof VarInsnNode parameter)) return null;
-        int index = indexOfSlot(parameterSlots, parameter.var);
+        int index = ValueSources.indexOfSlot(parameterSlots, parameter.var);
         return index < 0 ? null : index;
     }
 
@@ -1764,29 +1735,17 @@ public final class MethodFlow {
      *  reads were ruled in on 2026-10-26, `this`'s fields on 2026-10-31 (D00 §5). */
     private static String receiverFieldOf(SourceValue value, InsnList instructions,
                                           Frame<SourceValue>[] frames, boolean isStatic) {
-        AbstractInsnNode producer = singleSource(value);
+        AbstractInsnNode producer = ValueSources.singleSource(value);
         if (!(producer instanceof FieldInsnNode field)) return null;
         if (field.getOpcode() == Opcodes.GETFIELD) {
             Frame<SourceValue> read = frames[instructions.indexOf(field)];
             if (isStatic || read == null) return null;
-            AbstractInsnNode object = singleSource(read.getStack(read.getStackSize() - 1));
+            AbstractInsnNode object = ValueSources.singleSource(read.getStack(read.getStackSize() - 1));
             if (!(object instanceof VarInsnNode load) || load.var != 0) return null;
         } else if (field.getOpcode() != Opcodes.GETSTATIC) {
             return null;
         }
         return field.owner + "#" + field.name + ".";
-    }
-
-    private static AbstractInsnNode singleSource(SourceValue value) {
-        // Exactly one producer, or nothing. A parameter counts as one of them
-        // — it carries the marker CopyTransparentSourceInterpreter gave its
-        // initial value — so a slot merged from a parameter and a literal is
-        // two producers and reads as none, exactly as two literals do. That
-        // costs recall against the empty set a parameter used to contribute,
-        // and it is the point: reporting the literal there asserted one
-        // branch's value as the whole argument.
-        if (value == null || value.insns.size() != 1) return null;
-        return value.insns.iterator().next();
     }
 
     private static String callSiteJson(String documentId, String callerSymbol, CallTargets.Target invoke,
