@@ -1460,7 +1460,7 @@ GUARDS: dict[str, Guard] = {
         "whose plugins were not already cached (OI-273 fix round 1)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
+                path="sextant/ingress/detect/gradle_parts.py",
                 find=" or _OFFLINE_PLUGIN_REFUSAL_SUBSTRING in output",
                 replace="  # guard disabled by scripts/guard_check.py",
             ),

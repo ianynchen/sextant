@@ -17,7 +17,7 @@ import pytest
 from click.testing import CliRunner
 
 from sextant.cli.app import cli
-from sextant.ingress.detect.gradle import _OFFLINE_REFUSAL_SUBSTRING
+from sextant.ingress.detect.gradle_parts import _OFFLINE_REFUSAL_SUBSTRING
 
 WRAPPER_SOURCE = Path(__file__).parents[2] / "fixtures" / "gradle-orders"
 

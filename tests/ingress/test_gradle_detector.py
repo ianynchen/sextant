@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from sextant.ingress.detect import gradle as gradle_module
-from sextant.ingress.detect import gradle_model
+from sextant.ingress.detect import gradle_model, gradle_parts
 from sextant.ingress.detect.gradle import (
     GradleDetector,
     _compose_argv,
@@ -164,7 +164,7 @@ def test_assemble_reads_one_file_per_project(tmp_path: Path):
     (tmp_path / "projects" / "_service-app.json").write_text(json.dumps([app]), encoding="utf-8")
     (tmp_path / "projects" / "_pricing-lib.json").write_text(json.dumps([lib]), encoding="utf-8")
 
-    assembled = gradle_module._assemble(tmp_path)
+    assembled = gradle_parts._assemble(tmp_path)
 
     assert assembled["projects"] == [lib, app]
     assert assembled["includedBuilds"] == ["tools"]
@@ -182,7 +182,7 @@ def test_assemble_gives_a_project_with_no_file_one_record_with_empty_lists(tmp_p
         json.dumps({"projects": [identity], "includedBuilds": []}), encoding="utf-8"
     )
 
-    [record] = gradle_module._assemble(tmp_path)["projects"]
+    [record] = gradle_parts._assemble(tmp_path)["projects"]
 
     assert record["path"] == ":docs"
     assert record["classesDirs"] == [] and record["sourceRoots"] == []
@@ -872,7 +872,7 @@ def test_an_ordinary_build_failure_carries_the_banner_and_is_not_distribution_ab
         "offline mode.\n"
     )
     assert gradle_module._is_distribution_absent(real_offline_failure) is False
-    assert gradle_module._OFFLINE_REFUSAL_SUBSTRING in real_offline_failure
+    assert gradle_parts._OFFLINE_REFUSAL_SUBSTRING in real_offline_failure
 
 
 def test_distribution_absent_message_names_the_wrapper_properties_file():
@@ -989,9 +989,9 @@ def test_several_offline_failures_after_a_download_retry_online_under_the_flag(
 
 def test_the_project_file_name_is_distinct_for_every_project_path():
     """`:a_b` and `:a:b` are two projects; `_` is escaped first, so their files differ."""
-    assert gradle_module._project_file_name(":") == "_.json"
-    assert gradle_module._project_file_name(":a:b") == "_a_b.json"
-    assert gradle_module._project_file_name(":a_b") == "_a__b.json"
+    assert gradle_parts._project_file_name(":") == "_.json"
+    assert gradle_parts._project_file_name(":a:b") == "_a_b.json"
+    assert gradle_parts._project_file_name(":a_b") == "_a__b.json"
 
 
 @pytest.mark.pins("detect.a-download-that-SUCCEEDED-is-not-a-missing-distribution")
@@ -1252,7 +1252,7 @@ def _write_build(out_dir: Path, records: list[dict], written: list[dict]) -> Non
     )
     (out_dir / "projects").mkdir(exist_ok=True)
     for record in written:
-        name = gradle_module._project_file_name(record["path"])
+        name = gradle_parts._project_file_name(record["path"])
         (out_dir / "projects" / name).write_text(json.dumps([record]), encoding="utf-8")
 
 
@@ -1272,14 +1272,14 @@ def test_failures_by_project_reads_each_failed_task():
         "                         ^\n"
         "1 error"
     )
-    assert gradle_module._failures_by_project(_REAL_TWO_PARTS_FAIL) == {
+    assert gradle_parts._failures_by_project(_REAL_TWO_PARTS_FAIL) == {
         ":": compile_error.format(file="src/main/java/r/R.java", name="R"),
         ":lib": compile_error.format(file="lib/src/main/java/l/L.java", name="L"),
     }
 
 
 def test_failures_by_project_keeps_every_cause_line_of_an_offline_refusal():
-    reasons = gradle_module._failures_by_project(_REAL_DOWNLOAD_THEN_TWO_OFFLINE_FAILURES)
+    reasons = gradle_parts._failures_by_project(_REAL_DOWNLOAD_THEN_TWO_OFFLINE_FAILURES)
     assert sorted(reasons) == [":a", ":b"]
     assert reasons[":a"].startswith(
         "Could not resolve all files for configuration ':a:compileClasspath'.\n"
@@ -1290,7 +1290,7 @@ def test_failures_by_project_keeps_every_cause_line_of_an_offline_refusal():
 
 
 def test_output_with_no_failed_task_names_no_project():
-    assert gradle_module._failures_by_project(_REAL_BAD_JAVA_HOME_FAILURE) == {}
+    assert gradle_parts._failures_by_project(_REAL_BAD_JAVA_HOME_FAILURE) == {}
 
 
 @pytest.mark.pins("detect.a-part-that-FAILED-to-build-is-skipped-not-the-repository")
@@ -1402,7 +1402,7 @@ def test_a_part_skipped_for_an_offline_refusal_names_allow_resolve_in_its_reason
 def test_a_compile_failure_does_not_name_allow_resolve(tmp_path: Path):
     root, lib = _root_record(), _project_record(":lib", "lib")
     _write_build(tmp_path, [root, lib], written=[root])
-    records = gradle_module._assemble(tmp_path, _REAL_ONE_PART_FAILS)["projects"]
+    records = gradle_parts._assemble(tmp_path, _REAL_ONE_PART_FAILS)["projects"]
     [reason] = [record["buildFailure"] for record in records if record["path"] == ":lib"]
     assert reason.startswith("Compilation failed")
     assert "--allow-resolve" not in reason
@@ -1560,14 +1560,14 @@ def test_the_online_retry_does_not_read_a_file_the_offline_attempt_left(
 def test_a_successful_exit_with_no_output_file_is_a_named_refusal(tmp_path: Path):
     missing = tmp_path / "does-not-exist.json"
     with pytest.raises(ValueError, match="wrote no model"):
-        gradle_module._read_json(missing)
+        gradle_parts._read_json(missing)
 
 
 def test_malformed_json_output_is_a_named_refusal(tmp_path: Path):
     bad = tmp_path / "bad.json"
     bad.write_text("{not valid json", encoding="utf-8")
     with pytest.raises(ValueError, match="invalid JSON"):
-        gradle_module._read_json(bad)
+        gradle_parts._read_json(bad)
 
 
 def test_a_json_document_missing_an_expected_key_is_a_named_refusal():

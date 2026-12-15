@@ -411,8 +411,8 @@ def test_jvm_names_stay_in_the_jvm_extractor():
         # lookup rule the JVM uses. The user approved the value in the Python reader
         # spec (2026-11-06 §3b), so it is a wire value and not a language branch.
         "domain/facts.py": {"classpath", "jvm"},
-        "ingress/detect/gradle.py": {"classpath"},
         "ingress/detect/gradle_model.py": {"classpath"},
+        "ingress/detect/gradle_parts.py": {"classpath"},
         "ingress/detect/maven.py": {"classpath"},
         "ingress/detect/maven_classpath.py": {"classpath"},
         "ingress/detect/maven_model.py": {"java"},

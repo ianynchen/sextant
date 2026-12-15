@@ -16,7 +16,7 @@ from sextant.ingress.detect.maven_reactor import _reactor_root
 
 # What Maven prints when a dependency it needs is not in the local repository and `-o`
 # forbids fetching it — the ONE failure `allow_resolve` licenses a second, online attempt
-# for (M02), recognised by Maven's own words the way `gradle.py` recognises Gradle's.
+# for (M02), recognised by Maven's own words the way `gradle_parts.py` recognises Gradle's.
 _OFFLINE_REFUSAL_SUBSTRING = "in offline mode"
 
 
