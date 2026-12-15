@@ -68,7 +68,8 @@ from sextant.domain.enrichment import (
     SectionClaim,
     VerdictClaim,
 )
-from sextant.egress.render.document import (
+from sextant.egress.render.document import _shape_anchor_id
+from sextant.egress.render.document_model import (
     HEADING_LEVELS,
     AssembledDocument,
     EnrichmentSection,
@@ -82,7 +83,6 @@ from sextant.egress.render.document import (
     Run,
     Section,
     StaleNoticeSection,
-    _shape_anchor_id,
 )
 
 _STYLE = """
@@ -231,7 +231,7 @@ def _section_html(section: Section) -> str:
         return _enrichment_html(section)
     if isinstance(section, StaleNoticeSection):
         return _stale_html(section)
-    # `Section` is the closed set `document.py` itself defines. A kind
+    # `Section` is the closed set `document_model.py` itself defines. A kind
     # reaching here means this emitter has fallen behind that set, and the
     # honest answer is a loud failure rather than a section silently missing
     # from the page (brief: "a kind you don't recognize is a hard error, not
@@ -265,7 +265,7 @@ def _heading_html(section: MachineHeading) -> str:
     level = section.level
     if level not in HEADING_LEVELS:
         # Bounded against the SAME table markdown's `_HEADING_MARKERS` reads
-        # (`document.HEADING_LEVELS`), so a level neither serializer knows
+        # (`document_model.HEADING_LEVELS`), so a level neither serializer knows
         # fails identically in both — `<h{level}>` would otherwise happily
         # emit a tag for a level markdown has no marker for at all.
         raise ValueError(f"heading level {level!r} outside {HEADING_LEVELS}")

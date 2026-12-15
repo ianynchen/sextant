@@ -27,6 +27,18 @@ from sextant.domain.enrichment import ENRICHMENT_FILE, EnrichmentOverlay, load_o
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.render.document import (
     ClaimRedactionError,
+    _Anchors,
+    _contract_nodes,
+    _disambiguated_shape_names,
+    _interleave,
+    _runs_to_markdown,
+    _shape_anchor_id,
+    _shape_display_name,
+    assemble_module_document,
+    markdown_document,
+    render_module_document,
+)
+from sextant.egress.render.document_model import (
     DetailEntry,
     EnrichmentSection,
     MachineDiagram,
@@ -35,19 +47,9 @@ from sextant.egress.render.document import (
     MachineSection,
     MachineTable,
     StaleNoticeSection,
-    _Anchors,
     _code,
-    _contract_nodes,
-    _disambiguated_shape_names,
-    _interleave,
     _runs,
-    _runs_to_markdown,
-    _shape_anchor_id,
-    _shape_display_name,
     _text,
-    assemble_module_document,
-    markdown_document,
-    render_module_document,
 )
 
 PROVENANCE = {

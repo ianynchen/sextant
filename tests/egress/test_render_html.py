@@ -33,14 +33,14 @@ from test_render_assembly import (
 
 from sextant.application.resolve.pipeline import ResolveReport
 from sextant.egress.render.asset_pins import MERMAID_SHA256, MERMAID_VERSION
-from sextant.egress.render.document import (
+from sextant.egress.render.document import assemble_module_document
+from sextant.egress.render.document_model import (
     DetailEntry,
     EnrichmentSection,
     MachineDetail,
     MachineHeading,
     MachineSection,
     _code,
-    assemble_module_document,
 )
 from sextant.egress.render.html import _STYLE, html_document
 
@@ -851,7 +851,7 @@ def test_a_heading_level_outside_the_shared_bound_is_a_hard_error():
     """MINOR 4: `<h4>` is syntactically valid HTML, so without a bound of its
     own this emitter would happily render a level markdown's
     `_HEADING_MARKERS` has no marker for at all — the two serializers must
-    fail on the SAME bound (`document.HEADING_LEVELS`) rather than one
+    fail on the SAME bound (`document_model.HEADING_LEVELS`) rather than one
     `KeyError`-ing in markdown while HTML stays silently permissive."""
     with pytest.raises(ValueError, match="heading level"):
         _html((MachineHeading(4, "Too deep"),))
