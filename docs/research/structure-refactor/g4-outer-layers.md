@@ -376,7 +376,8 @@ terminal kinds, narrowed sites, candidate presence, contracts (through `_contrac
 for fixtures and pins. It is a script outside `scripts/` (no plan item needs it there):
 `.superpowers/sdd/2026-12-09-structure-refactor/render_diff.py` (beside the ledger; tried: a
 planted one-character change in the markdown is reported for a single module and a
-multi-module fixture, and the same tree on both sides reports `same`). For each module it runs
+multi-module fixture, and the same tree on both sides reports `same` for every fixture but the
+expected failures below). For each module it runs
 `module analyze` then `module render` with `PYTHONPATH=OLD`, then with `NEW`, and compares every
 `render/architecture.md` and `architecture.html` byte for byte. A single module is analysed with
 `--workspace <scratch>` (nothing is written into it); a multi-module root is analysed in one
@@ -384,6 +385,34 @@ copy reused by both sides (so a printed path is the same), each analysed row of 
 `modules.json` rendered. Each side analyzes before it renders (the workspace is stamped with
 `code_identity`; render refuses a stale one). The render output holds no time and no code
 digest (checked: no `datetime`, `now()` or `code_identity` in `egress/render/`).
+
+Failures count. The two failure texts are compared too (elapsed times and the frozen tree's
+own path aside): a failure on one side only, or two different failure texts, is `DIFFERS`. A
+module that fails on both sides alike prints `BOTH FAILED` and still exits 1, unless its folder
+is on the script's expected-failure list (`_EXPECTED_FAILURES`), which holds exactly these,
+each failing with every tree for a reason outside Sextant's code:
+- `gradle-android`: the Gradle build needs an Android SDK (`ANDROID_HOME`), which this
+  machine does not have ("SDK location not found").
+- `orders-pubsub`: the fixture tracks no source file (only `pyproject.toml`, `uv.lock`, a
+  README; its tests write the sources), so analyze refuses: "no scanner accepts a module with
+  no language".
+A new entry needs the same proof: the same failure with the parent tree on both sides.
+
+Pin setup. `--pins <checkout>/scripts/field_check.py` (the main checkout, where `examples/`
+is) loads that `field_check.py` and runs, for every one of its 19 expectation files, the same
+setup steps as its `_check_one` and in the same order: `_ensure_repo_present`, `_checkout` (it
+puts the clone at the pinned commit and refuses a tree with tracked changes),
+`_ensure_environment` for a `uv` pin or `_ensure_compiled` for a Maven or Gradle pin (none for
+`build: none`). A pin that cannot be set up raises, and the run stops before any comparison:
+the byte check never compares an unpinned or unbuilt tree. The group gate also runs
+`field_check.py` itself on all 19 pins.
+
+Time. Fixtures: measured 236 s with the same tree on both sides (48 folders, one
+after the other); hard kill at 720 s (three times) (`timeout`). Pins: expected about 80 minutes:
+home-assistant about 55 (one analysis is 1,280-1,810 s in the g1-g3 gates, twice, plus two
+renders), the other 18 about 25 (their facts_diff runs take 2-3 min a pin for both sides, the
+JVM pins under 1 min once built), plus the setup (no build where the pin is already built).
+Hard kill at 3 hours (`timeout 10800`); if it is killed, report the pins it finished.
 
 Commands (run from the worktree; `F=.superpowers/sdd/2026-12-09-structure-refactor`):
 
@@ -393,22 +422,22 @@ Commands (run from the worktree; `F=.superpowers/sdd/2026-12-09-structure-refact
       cp src/sextant/extractor-jvm/sextant-extractor.jar $F/frozen/$rev/src/sextant/extractor-jvm/
     done
     # fixtures, per [render] step:
-    .venv/bin/python $F/render_diff.py $F/frozen/<parent>/src $F/frozen/<step>/src
-    # pins, at the group gate, after field_check.py has checked out and built each pin
-    # (OLD = the part base, NEW = the branch head; E = the main checkout's examples/):
-    E=/Users/yining/programming/ai/sextant/examples
-    .venv/bin/python $F/render_diff.py $F/frozen/<base>/src $F/frozen/<head>/src --no-fixtures \
-      $(.venv/bin/python -c "import json,glob; print(' '.join('--repo $E/' + d['repo'] + '/' + (d.get('module') or '') for d in map(lambda p: json.load(open(p)), sorted(glob.glob('scripts/field-expectations/*.json')))))")
+    timeout 720 .venv/bin/python $F/render_diff.py $F/frozen/<parent>/src $F/frozen/<step>/src
+    # pins, at the group gate (OLD = a958e097, the group base; NEW = the branch head):
+    timeout 10800 .venv/bin/python $F/render_diff.py $F/frozen/a958e097/src $F/frozen/<head>/src \
+      --no-fixtures --pins /Users/yining/programming/ai/sextant/scripts/field_check.py
 
-That is the 19 pin modules (13 Python, 6 JVM), each at its pinned commit.
+That is the 19 pin modules (13 Python, 6 JVM), each set up at its pinned commit first.
 
 **Data check.** `compare_moves.py` compares functions only, and `facts_diff.py` does not run
 `export`. So every step also runs `.superpowers/sdd/2026-12-09-structure-refactor/data_moves.py
 <parent> <step> <old file>`: each module-level assignment of the old file (key tables, SQL
-text, `_EXPORT_QUERIES`, `_GAPS`, ...) must be found by name in the file's folder (or package)
-at the step with an equal `ast.dump` (leading `_` ignored in targets and inside values, so the
-rename commits pass too). Tried: equal on `a958e097` against itself for the four files, and a
-planted change to `_LADDER_KEYS` is reported. W1 passes `--except _NAMED_QUERIES --except
+text, `_EXPORT_QUERIES`, `_GAPS`, ...), its annotation included, and each PEP 695 `type`
+alias (`Run`, `Section`, `AssembledDocument`, which move in D1) must be found by name in the
+file's folder (or package) at the step with an equal `ast.dump` (leading `_` ignored in targets
+and inside values, so the rename commits pass too). Tried: equal on `a958e097` against itself
+for the four files (34, 45, 29, 10 statements), and planted changes to `_LADDER_KEYS`, to the
+`Section` alias and to the annotation of `_FEDERATED_VIEWS` are each reported. W1 passes `--except _NAMED_QUERIES --except
 _FACT_ONLY` (its own data check covers them). Class bodies move whole and are read in the diff
 (`git diff --color-moved`).
 
@@ -565,8 +594,9 @@ _FACT_ONLY` (its own data check covers them). Class bodies move whole and are re
   render byte check on the fixtures.
 - **9G** = W-R, Y-R, D-R, A-R; the "As built" section of this map; the line citations into the
   four files; the ratchet lists (measured); the group gates (facts_diff on the fixtures and the
-  13 Python pins, `field_check.py` on the 6 JVM pins with the render byte check on every pin,
-  guard pins, HA memory peak at most 9.91 GB) and PR 9.
+  13 Python pins, `field_check.py` on the 19 pins, the render byte check on the 19 pins
+  (`--pins`, about 80 minutes, killed at 3 hours), guard pins, HA memory peak at most 9.91 GB)
+  and PR 9.
 
 ## Names that cross modules after the moves (for 9G)
 
