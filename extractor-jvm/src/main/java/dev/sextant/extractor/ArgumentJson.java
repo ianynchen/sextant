@@ -457,7 +457,7 @@ final class ArgumentJson {
      *  constant D00 §5's table has no kind for.
      *
      *  <p>Two callers read the same mapping — a call site's argument and a FIELD WRITE from
-     *  a constant ({@code fieldWrites}) — so it lives here once. Returning {@code null}
+     *  a constant ({@code FieldWriteFacts.fieldWrites}) — so it lives here once. Returning {@code null}
      *  rather than an {@code unresolved} entry is what lets them differ where they must: an
      *  argument slot must be filled whatever was found, because an absent slot renumbers its
      *  neighbours, while a field write with no readable value is better not emitted at all.

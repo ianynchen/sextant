@@ -76,7 +76,7 @@ public final class DescriptorHarvest {
      *  its generated code, so a lite-only artifact harvests nothing, which is a
      *  gap and never a guess.) For Avro the record class is itself the holder.
      *
-     *  <p>Gated on {@code <clinit>} here, the way {@link MethodFlow#fieldWrites}
+     *  <p>Gated on {@code <clinit>} here, the way {@link FieldWriteFacts#fieldWrites}
      *  gates on {@code <init>}, so the caller can call it for every method.
      *
      *  @param typeSymbol the holder's bare type descriptor

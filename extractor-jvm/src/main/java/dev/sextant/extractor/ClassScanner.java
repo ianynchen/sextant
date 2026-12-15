@@ -805,14 +805,14 @@ public final class ClassScanner {
                     // symbol of the method that did it. Constructors only until
                     // 2026-10-18 — the guard was hiding about two thirds of the
                     // writes on real code (spec 2026-10-18-the-sixth-edge-design.md
-                    // §0) — and `PUTSTATIC` only since 2026-10-26. MethodFlow keeps
+                    // §0) — and `PUTSTATIC` only since 2026-10-26. FieldWriteFacts keeps
                     // its own static-method rule (a static method writes no field
                     // of `this`), the same way it does its own per-instruction
                     // scan, so this call stays unconditional.
                     //
                     // `methodSymbol` is the one the call sites above carry, so a
                     // write and a call name their method identically.
-                    lines.addAll(MethodFlow.fieldWrites(documentId, methodSymbol, this));
+                    lines.addAll(FieldWriteFacts.fieldWrites(documentId, methodSymbol, this));
                     // D00 §5's embedded_descriptor: static initializers only,
                     // gated inside DescriptorHarvest for the same reason. The
                     // fact names the class, not the method, so it is emitted
