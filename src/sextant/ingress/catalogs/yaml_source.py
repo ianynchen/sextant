@@ -155,7 +155,7 @@ class YamlCatalogSource:
         rather than going quiet — ruled by the user 2026-10-18.
 
         Read whole and interpreted by `resolve/path_prefix.py`, as `value_model` and
-        `type_model` above are read by their own consumers. Validated HERE, loudly, because
+        `type_model` below are read by their own consumers. Validated HERE, loudly, because
         a `.yml` under `catalogs/` is an instruction written for Sextant and a typo that
         read as "prefix nothing" would be indistinguishable from a module that configures
         none.

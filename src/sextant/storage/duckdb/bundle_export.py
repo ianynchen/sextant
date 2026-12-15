@@ -24,7 +24,7 @@ from sextant.storage.duckdb.export_queries import (
 
 
 class BundleExporter:
-    """Holds the workspace's connection, with the masked payload rows its two exports share."""
+    """Exports the workspace's tables or facts, masking each payload once for both."""
 
     def __init__(self, connection: duckdb.DuckDBPyConnection) -> None:
         self._connection = connection

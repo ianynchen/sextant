@@ -263,7 +263,7 @@ FACT_QUERIES = {
         ORDER BY symbol
     """,
     # Every declared method's own enclosing type and visibility (2O design
-    # §1b, Task 5): `method_declarations` above carries `signature` instead,
+    # §1b, Task 5): `method_declarations` below carries `signature` instead,
     # which this join has no use for, and `method_symbols` carries neither
     # `enclosing` nor `visibility` at all — `supertype_derived`'s own
     # `overridden_public_methods` evidence needs both, to tell an
