@@ -3581,7 +3581,7 @@ GUARDS: dict[str, Guard] = {
         "the bean would read as holding in half the environments it exists in, or in none",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/condition_words.py",
                 find="    verdict = _presence_verdict(index.presence.get(bean, []))\n",
                 replace="    verdict = _presence_verdict([row for rows in routes.values() for row in rows])  # guard disabled\n",
             ),
