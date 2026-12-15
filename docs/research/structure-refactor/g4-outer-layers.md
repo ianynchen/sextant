@@ -28,14 +28,16 @@ port does not change. The public `sextant.api` names stay importable.
 
 | File now | Code | Proposed files (est. code) |
 |---|---|---|
-| egress/render/document.py | 2230 | document_model 75, document_gaps 90, wire_cells 95, condition_words 315, detail_items 168, schedule_sections 137, error_sections 33, trace_tables 222, trace_candidates 120, trace_sequence 182, coverage_items 118, contract_shapes 208, claim_interleave 75, markdown_lines 136, document 310 |
-| ingress/catalogs/yaml_source.py | 1959 | catalog_fields 52, argument_checks 115, shape_model_check 216, bean_model_check 192, effect_entries 183, entry_identities 166, model_attachment 132, detect_fields 130, server_entries 44, dispatch_blocks 358, yaml_source 425 |
-| storage/duckdb/workspace.py | 1715 | fact_queries 410, derived_queries 342, named_sql 33, export_queries 228, read_only 152, bundle_export 205, workspace 365 |
+| egress/render/document.py | 2230 | document_model 75, document_gaps 90, wire_cells 95, condition_words 315, detail_items 168, schedule_sections 137, error_sections 33, trace_tables 222, trace_candidates 120, trace_sequence 182, coverage_items 118, contract_shapes 208, claim_interleave 75, markdown_lines 136, document 355 |
+| ingress/catalogs/yaml_source.py | 1959 | catalog_fields 52, argument_checks 115, shape_model_check 216, bean_model_check 192, effect_entries 183, entry_identities 166, model_attachment 132, detect_fields 130, server_entries 44, dispatch_blocks 358, yaml_source 470 |
+| storage/duckdb/workspace.py | 1715 | fact_queries 352, derived_queries 342, named_sql 33, export_queries 228, read_only 152, bundle_export 207, workspace 375 |
 | api.py | 1294 | package `sextant/api/`: errors 6, results 52, module_identity 30, layout 120, module_settings 15, analysis 340, rendering 140, enrichment 280, bundles 62, system 200, questions 18, boundary_diff 63, observability_map 24, `__init__` 75 |
 
 40 new modules and one new package; three files keep their names, `api.py` becomes
-`api/__init__.py`. Largest: `yaml_source.py` about 425, `fact_queries.py` about 410,
-`workspace.py` about 365, `dispatch_blocks.py` about 358. No module is near 500.
+`api/__init__.py`. Largest: `yaml_source.py` about 470 (411 moved code plus about 60 import
+lines: it imports the entry points of ten modules), `workspace.py` about 375, `dispatch_blocks.py`
+about 358, `document.py` about 355 (276 plus about 80 import lines), `fact_queries.py` about
+352. `yaml_source.py` is the one module near 500: Y7 measures it and stops if it is over.
 
 Functions over 100 code lines (all listed in `test_function_size.py`; all move whole, none is
 taken apart, none keeps its file over 500): `assemble_module_document` 239 (stays),
@@ -88,7 +90,7 @@ importers are updated).
 
 **Calls between modules** (body reads; arrows are "imports"). `document_model` <- every other
 module. `wire_cells` <- `condition_words`, `trace_tables`, `trace_candidates` (`_short_handler`,
-`_wire_address`), `document` (the five cell functions). `condition_words` <-
+`_wire_address`), `document` (the six cell functions, `_handler_fallback` among them). `condition_words` <-
 `schedule_sections`, `error_sections` (`_BeanConditions`, `_condition_entries`),
 `trace_candidates` (`_masked_evidence`, `_reason_words`), `document`. `trace_sequence` <-
 `trace_tables` (`_sequence_view`, `_trace_elision`), `trace_candidates` (`_sequence_labels`).
@@ -101,7 +103,7 @@ module. `wire_cells` <- `condition_words`, `trace_tables`, `trace_candidates` (`
 `document.py`, its one reader).
 
 **Readers (7-readers).** Every moved name has a reader in its module, or it is that module's
-entry point. Entry points read only by `document.py`: `_GAPS`, the five cell functions of
+entry point. Entry points read only by `document.py`: `_GAPS`, the six cell functions of
 `wire_cells`, `_bean_conditions`, `_existence_entries`, `_shared_root_condition`,
 `_detail_header`, `_MEDIA_LEGEND`, `_media`, `_format`, `_via_entry`, `_fails_with_entry`,
 `_library_gap_item`, `_throws_by_root`, `_candidate_line`. `HEADING_LEVELS` is read by `html.py`
@@ -169,16 +171,17 @@ it is an entry point of `catalog_fields` (the draft put it in the dispatch block
 
 | Module | Job (one sentence) | Contents | Moved code |
 |---|---|---|---|
-| `fact_queries.py` | Holds the named queries that read only facts. | `FACT_QUERIES` (new name): the 56 entries of `_NAMED_QUERIES` whose names `_FACT_ONLY` holds, in their order, with their comments; `_FACT_ONLY` | 409 |
+| `fact_queries.py` | Holds the named queries that read only facts. | `FACT_QUERIES` (new name): the 56 entries of `_NAMED_QUERIES` whose names `_FACT_ONLY` holds, in their order, with their comments; `_FACT_ONLY = frozenset(FACT_QUERIES)` (new line, under the cache-rule comment that sits above `_FACT_ONLY` today); the 9 per-name comments of the `_FACT_ONLY` literal move onto their `FACT_QUERIES` entries | 350 |
 | `derived_queries.py` | Holds the named queries that read derived tables. | `DERIVED_QUERIES` (new name): the other 63 entries, in their order; `_SQL_DIR` (the `value_edges` entry reads it) | 340 |
 | `named_sql.py` | Runs a named query on a DuckDB connection. | `_NAMED_QUERIES = {**FACT_QUERIES, **DERIVED_QUERIES}` (new line), `_DECODED_COLUMNS`, `_JSON`, `_bound`, `_run_named`, `_sql_string` | 28 |
 | `export_queries.py` | Holds the queries that write the tables of an export bundle. | the 8 `_REDACTED_*`, `_EXPORT_QUERIES`, `_EXPORTED_TABLES` | 226 |
 | `read_only.py` | Opens a workspace or a bundle for reading only. | `READ_ONLY_TABLES` to `_open_bundle` (`ReadOnlyGraph`, `open_read_only` included) | 144 |
-| `bundle_export.py` | Writes the workspace's tables to a bundle with the redactions applied. | new class `BundleExporter(connection)`: `export_tables`, `export_facts`, `_stage_redactions`, `_stage_fact_redactions`, `_stage_map`, `_drop_staged`; it holds `_connection` and `_staged_payloads` | about 200 |
+| `bundle_export.py` | Writes the workspace's tables to a bundle with the redactions applied. | new class `BundleExporter(connection)`: `export_tables`, `export_facts`, `_stage_redactions`, `_stage_fact_redactions`, `_stage_map`, `_drop_staged`, and a new `forget_staged_payloads()`; it holds `_connection` and `_staged_payloads` | about 202 |
 | `workspace.py` (stays) | Runs the analysis database through the `Workspace` port. | `T`, `_ENDPOINT_CANDIDATES`, `_ROUTE_REQUIREMENTS`, `_CHANNEL_BINDINGS`, `_NAMED_DERIVATIONS`, `_FACT_VIEWS`, `_fact_table`, `_CHUNK_ROWS`, `_CHUNKED_DERIVATIONS`, `DuckDbOutOfMemory`, `StaleParticipantError`, `_FEDERATED_VIEWS`, `_TABLES_NOW_VIEWS`, `DuckDbWorkspace` core | about 350 |
 
 The 119 keys of `_NAMED_QUERIES` are unique, and every one of the 56 `_FACT_ONLY` names is a
-key. Fact and derived entries alternate in 20 runs; each comment moves with the entry under
+key. After W1, membership of `FACT_QUERIES` is the one statement of "this query reads only
+facts": `_FACT_ONLY` is derived from it, so the split creates no second list to keep in step. Fact and derived entries alternate in 20 runs; each comment moves with the entry under
 it. The merged dict changes key order only; every reader looks it up by key (`_run_named`, the
 16 lookups in `_EXPORT_QUERIES`) or loops over it with a per-entry assertion (test_workspace
 `test_the_cache_rule_holds_for_every_named_query_and_every_derivation`).
@@ -192,15 +195,16 @@ has the methods `load_facts`, `derive`, `query`, `once`, `federate`, `export_tab
 `self._staged_payloads = None`. The six export methods read only `self._connection`, each
 other and `_staged_payloads` (measured); `self._connection` is assigned only in `__init__`, so
 the exporter's reference is never stale (the one test that swaps it, test_workspace
-`_counting`, never exports). `load_facts` and `close` write
-`self._exporter._staged_payloads = None` (`staged_payloads` after W-R). Why split: the class
+`_counting`, never exports). `load_facts` and `close` call
+`self._exporter.forget_staged_payloads()` (new, one line: `self._staged_payloads = None`), so
+every write of the memo stays in its owner. Why split: the class
 is 444 code lines, `workspace.py` would be 547 plus imports with it whole, and the masked
 export is its own job with its own memo and its own data. The two test `Spy` subclasses
 (test_app, test_composition) call `super().__init__`, so they build the exporter too.
 
 **State.** `_staged_payloads` (the masked-payload memo, keyed by `redactor.rule_set_hash`)
 moves to `BundleExporter`: one per workspace instance, as now; it is cleared by `load_facts`
-and `close`, as now. test_workspace `test_reloading_facts_forgets_the_staged_payloads` pins
+and `close` through `forget_staged_payloads()`, as now. test_workspace `test_reloading_facts_forgets_the_staged_payloads` pins
 that scope. `_fact_reads`, `_folds`, `_folding`, `_per_value_retries`,
 `_fact_view_definitions` and `_connection` stay on the core.
 
@@ -234,7 +238,7 @@ same name).
 | Module | Job (one sentence) | Contents (physical lines) | Moved code |
 |---|---|---|---|
 | `errors.py` | Defines the errors the API raises. | the six error classes 221-266 | 6 |
-| `results.py` | Defines the values the API takes and returns. | `AnalyzeOptions` 270 to `DiffResult` 393 (9 classes) | 48 |
+| `results.py` | Defines the typed values each API call exchanges with its caller. | `AnalyzeOptions` 270 to `DiffResult` 393 (9 classes) | 48 |
 | `module_identity.py` | Reads the identities a module's results are stamped with. | `_git` 588, `_commit_of`, `_remote_of`, `_module_commit_of`, `_catalog_hash` 616 | 27 |
 | `layout.py` | Finds a module's analysis results on disk. | `_modules_json_path` 462, `_workspace_dir_of` 644, `_MODULE_RESULT_FILES`, `_MODULE_RESULT_FOLDERS`, `_MODULE_RENDERED`, `_remove_other_layout`, `_remove_module_results`, `_results_of`, `_modules_sharing`, `_refuse_if_shared`, `_refuse_if_shared_folder`, `_stale_stamps`, `_refuse_if_unanalyzed` 797, `_results_name_of` 857 | 113 |
 | `module_settings.py` | Reads the settings a module's `.sextant.yml` declares. | `_redactor_for` 842, `_enrich_defaults_for` 882 | 10 |
@@ -265,9 +269,9 @@ same object, beside its readers. No memo or cache in the file.
 
 **`__init__.py` after A7** (house form of `values/__init__.py`: imports plus `__all__`;
 R-ratchet2/3). It keeps the module docstring and re-exports 31 names: the 6 errors; the 9
-result classes; `FirstAccepting`, `analyze`, `analyze_with_options`; `render`,
-`render_with_options`; `enrich`, `enrich_async`, `enrich_with_options`; `export`,
-`export_with_options`; `system_analyze`, `DEFAULT_ENVIRONMENT`; `QUESTIONS`, `query`; `diff`;
+result classes; `FirstAccepting`, `analyze`, `analyze_with_progress`; `render`,
+`render_from_workspace`; `enrich`, `enrich_async`, `enrich_outcome_of`; `export`,
+`export_from_workspace`; `system_analyze`, `DEFAULT_ENVIRONMENT`; `QUESTIONS`, `query`; `diff`;
 `observability`. `SystemResult` is in the list though no module imports it (it is public
 today). The foreign names that tests read through `api` today (`ObservabilityMap`,
 `DuckDbWorkspace`, `DuckDbOutOfMemory`) are not re-exported: those reads go to the defining
@@ -275,11 +279,32 @@ modules.
 
 **The four names `cli/app.py` uses.** `cli/app.py` calls `api._analyze`, `api._render`,
 `api._export`, `api._enrich` (lines 100, 182, 239, 278). Each bare name is a public function
-of `__init__` (`analyze`, `render`, `export`, `enrich`), so ruling 4C gives
-`analyze_with_options`, `render_with_options`, `export_with_options`,
-`enrich_with_options`. Between commits, `__init__` imports the private name from its new
-module so that `api._x` resolves for `cli/app.py` (T2-reexports; no test patch sits on one).
-A-R renames them and changes the four `cli/app.py` calls.
+of `__init__` (`analyze`, `render`, `export`, `enrich`), so ruling 4C asks for a name that
+says what each differs by from its public twin (read from the signatures at `a958e097`; none
+of the four names occurs in `src`, `tests` or `scripts`):
+- `_analyze` -> `analyze_with_progress`. The public `analyze` already takes every option
+  (`AnalyzeOptions`: `allow_resolve`, `shadow`, `workspace_dir`, `memory_limit_mb`); `_analyze`
+  differs by the progress hooks (`progress_factory`, `on_module`) and by returning
+  `(result, multi_module)`, the flag the CLI prints by.
+- `_render` -> `render_from_workspace`. It differs only by `workspace_dir`: `render(path)`
+  always reads `<path>/.sextant`, `_render` reads the folder the caller names (`--workspace`).
+- `_export` -> `export_from_workspace`. It differs by `workspace_dir` (as `_render`) and by
+  `out_dir`, an optional folder for the bundle; the workspace is the main difference, shared
+  with render.
+- `_enrich` -> `enrich_outcome_of`. It returns `_EnrichOutcome`, the superset the CLI prints
+  (both dry-run paths, the other two documents), not `EnrichResult`; it also takes the raw
+  CLI flags (`model_flag` among them, which the public `enrich` does not have), `on_report`
+  and `workspace_dir`. A `<noun>_of` name for the value it returns.
+Between commits, `__init__` imports the private name from its new module so that `api._x`
+resolves for `cli/app.py` (T2-reexports; no test patch sits on one). A-R renames them and
+changes the four `cli/app.py` calls.
+
+**How `__init__` keeps its interim imports (A2-A6, ruff F401, mypy no implicit re-export).**
+From A2 on, `__init__` has `__all__`, listing every public name the file holds at that commit
+(the 31 of A7 minus the four renamed in A-R); a name a moved module defines and only `__init__`
+re-exports (`DiffOptions`, `RenderResult`, `query`, ...) is then used. The four private names
+`cli/app.py` reads are imported in the redundant-alias form (`from sextant.api.rendering import
+_render as _render`), which ruff and mypy read as an explicit re-export; A-R drops that form.
 
 **Monkeypatch retargets** (F1: the patched name is defined in, or loaded by the own code of,
 the module that reads it on the path the test runs).
@@ -311,8 +336,11 @@ _with_conditions` -> `system`. `scripts/field_check.py` 588 uses `api.SextantErr
 **Other effects of the package.** `tests/architecture/test_source_rules.py`
 `test_jvm_names_stay_in_the_jvm_extractor` allows `"api.py"`; it becomes `"api/__init__.py"`
 in A1 and `"api/analysis.py"` in A7 (only `_scanners`, `_JvmDescriptorInterpreter`, `_analyzed`
-and their imports carry JVM words). `scripts/guard_check.py` `_API` constant: set to the
-package `__init__` in A1, deleted in A7 when its last anchor has moved. README, M09, D06,
+and their imports carry JVM words). `scripts/guard_check.py` `_API` constant: its one reader is the
+`path=_API` of the `found != running` anchor in `_stale_stamps`; `repoint_guards.py` rewrites
+a moved anchor's `path=` as a string literal, so in A1 that anchor gets the literal
+`sextant/api/__init__.py` and `_API` has no reader left: A1 deletes it. The 11 anchors with a
+literal `sextant/api.py` path are re-pointed by the same run in A1. README, M09, D06,
 REQUIREMENTS and COVERAGE name public api names only. No code reads `api.__file__`.
 
 ---------------------------------------------------------------------------------------------------
@@ -323,7 +351,8 @@ guard anchors (`scripts/repoint_guards.py`, then `test_guard_pins.py`) and the c
 that name a moved name with its old module, in the same commit. Lowest layer first: storage,
 then ingress, then egress, then api; renames after all moves. Per commit: `compare_moves.py
 <parent> <step>` (0 missing; differing exactly the "compare:" list), lint,
-`tests/architecture`, the suite of the package, and `facts_diff.py` on the fixtures (FD3).
+`tests/architecture`, the suite of the package, `facts_diff.py` on the fixtures (FD3), and
+`data_moves.py` on the step's old files (below).
 **[facts]** marks a step where facts_diff is the check that proves it (the moved code runs in
 `module analyze`). **[render]** marks a step where the render byte check (below) proves it.
 Ratchet: each step writes the measured count of the file it shrinks into `test_file_size.py`
@@ -340,18 +369,48 @@ differs; a module-level import change does not. A1 deletes `src/sextant/api.py`,
 **Render byte check.** `field_check.py` does not compare documents: it checks endpoint counts,
 terminal kinds, narrowed sites, candidate presence, contracts (through `_contract_nodes`),
 `diff_against`, the route sets of the Inbound and Outbound tables, the `<pre>` rule of
-`architecture.html` and the first diagram. `facts_diff.py` runs `analyze` only. So the byte
-check is this procedure, run per [render] step on the fixtures and at the group gate on the
-pins: make frozen copies OLD (`<parent>`) and NEW (`<step>`) with `git archive <rev> src`, each
-with its own `sextant/extractor-jvm/sextant-extractor.jar` (F3); for each directory `fixtures/`
-tracks, copy it twice, run `sextant module analyze` then `sextant module render` with
-`PYTHONPATH=OLD` on one copy and `NEW` on the other; `cmp` the two
-`.sextant/render/architecture.md` and `architecture.html`. Each side analyzes before it
-renders (the workspace is stamped with `code_identity`, and render refuses a stale one). The
-render output holds no time and no code digest (checked: no `datetime`, `now()` or
-`code_identity` in `egress/render/`). For the pins, the group gate runs `field_check.py` from
-the main checkout with the frozen OLD copy, then with NEW, and keeps each pin's
-`.sextant/render/` from each run for the same `cmp`.
+`architecture.html` and the first diagram. `facts_diff.py` runs `analyze` only. And
+`field_check.py` cannot be run twice, OLD then NEW, from one checkout: `_contracts` imports
+`_contract_nodes` in-process from the checkout's own `src`, which D5 moves and D-R renames, and
+`git archive <rev> src` holds no `scripts/`. So the byte check is its own procedure, the same
+for fixtures and pins. It is a script outside `scripts/` (no plan item needs it there):
+`.superpowers/sdd/2026-12-09-structure-refactor/render_diff.py` (beside the ledger; tried: a
+planted one-character change in the markdown is reported for a single module and a
+multi-module fixture, and the same tree on both sides reports `same`). For each module it runs
+`module analyze` then `module render` with `PYTHONPATH=OLD`, then with `NEW`, and compares every
+`render/architecture.md` and `architecture.html` byte for byte. A single module is analysed with
+`--workspace <scratch>` (nothing is written into it); a multi-module root is analysed in one
+copy reused by both sides (so a printed path is the same), each analysed row of its
+`modules.json` rendered. Each side analyzes before it renders (the workspace is stamped with
+`code_identity`; render refuses a stale one). The render output holds no time and no code
+digest (checked: no `datetime`, `now()` or `code_identity` in `egress/render/`).
+
+Commands (run from the worktree; `F=.superpowers/sdd/2026-12-09-structure-refactor`):
+
+    for rev in <parent> <step>; do
+      mkdir -p $F/frozen/$rev && git archive $rev src | tar -x -C $F/frozen/$rev
+      mkdir -p $F/frozen/$rev/src/sextant/extractor-jvm
+      cp src/sextant/extractor-jvm/sextant-extractor.jar $F/frozen/$rev/src/sextant/extractor-jvm/
+    done
+    # fixtures, per [render] step:
+    .venv/bin/python $F/render_diff.py $F/frozen/<parent>/src $F/frozen/<step>/src
+    # pins, at the group gate, after field_check.py has checked out and built each pin
+    # (OLD = the part base, NEW = the branch head; E = the main checkout's examples/):
+    E=/Users/yining/programming/ai/sextant/examples
+    .venv/bin/python $F/render_diff.py $F/frozen/<base>/src $F/frozen/<head>/src --no-fixtures \
+      $(.venv/bin/python -c "import json,glob; print(' '.join('--repo $E/' + d['repo'] + '/' + (d.get('module') or '') for d in map(lambda p: json.load(open(p)), sorted(glob.glob('scripts/field-expectations/*.json')))))")
+
+That is the 19 pin modules (13 Python, 6 JVM), each at its pinned commit.
+
+**Data check.** `compare_moves.py` compares functions only, and `facts_diff.py` does not run
+`export`. So every step also runs `.superpowers/sdd/2026-12-09-structure-refactor/data_moves.py
+<parent> <step> <old file>`: each module-level assignment of the old file (key tables, SQL
+text, `_EXPORT_QUERIES`, `_GAPS`, ...) must be found by name in the file's folder (or package)
+at the step with an equal `ast.dump` (leading `_` ignored in targets and inside values, so the
+rename commits pass too). Tried: equal on `a958e097` against itself for the four files, and a
+planted change to `_LADDER_KEYS` is reported. W1 passes `--except _NAMED_QUERIES --except
+_FACT_ONLY` (its own data check covers them). Class bodies move whole and are read in the diff
+(`git diff --color-moved`).
 
 ### Storage
 
@@ -360,12 +419,13 @@ the main checkout with the frozen OLD copy, then with NEW, and keeps each pin's
   `test_the_cache_rule_holds_for_every_named_query_and_every_derivation`
   (`workspace_module._NAMED_QUERIES` -> `named_sql`, `_FACT_ONLY` -> `fact_queries`, `_SQL_DIR`
   -> `derived_queries`); boundary/test_source
-  `test_the_queries_filter_on_the_text_the_vocabulary_states` (`named_sql`). Data check (data
-  is not compared): with the parent's frozen copy on one side, the merged `_NAMED_QUERIES`
-  equals the old dict key for key, and `set(FACT_QUERIES) == _FACT_ONLY`. Guards: the 3
+  `test_the_queries_filter_on_the_text_the_vocabulary_states` (`named_sql`). W1's own data
+  check: with the parent's frozen copy on one side, the merged `_NAMED_QUERIES` equals the old
+  dict key for key, and `set(FACT_QUERIES)` equals the parent's `_FACT_ONLY` literal (that is
+  what proves `_FACT_ONLY = frozenset(FACT_QUERIES)` keeps the cache rule). Guards: the 3
   `_NAMED_QUERIES` anchors -> `fact_queries.py` `FACT_QUERIES`. Comment:
   `config_join/channels.py` 279 (`workspace._DECODED_COLUMNS` -> `named_sql`). Moved about
-  780.
+  720.
 - **W2** `export_queries.py`. compare: test_workspace
   `test_the_edge_query_adds_no_database_object_and_moves_no_row`. Importer: test_workspace 33
   (`_EXPORTED_TABLES`). Guards: `_EXPORT_QUERIES` x4. Moved 226.
@@ -373,10 +433,11 @@ the main checkout with the frozen OLD copy, then with NEW, and keeps each pin's
   test_one_reason_list 30, test_facade 40, boundary/test_diff 28, boundary/test_source 45.
   Moved 144.
 - **W4** [facts] `bundle_export.py` (`BundleExporter`). compare: `DuckDbWorkspace.__init__`
-  (builds the exporter); e2e/test_vertical_slice
+  (builds the exporter), `DuckDbWorkspace.load_facts`, `DuckDbWorkspace.close` (the memo
+  write becomes `self._exporter.forget_staged_payloads()`); e2e/test_vertical_slice
   `test_the_export_prefilter_admits_every_fact_payload_the_walk_would_change`
   (`workspace._stage_fact_redactions` -> `workspace._exporter._stage_fact_redactions`). New:
-  `BundleExporter.__init__`. Guard: `_stage_redactions` -> `bundle_export.py`. Function key ->
+  `BundleExporter.__init__`, `BundleExporter.forget_staged_payloads`. Guard: `_stage_redactions` -> `bundle_export.py`. Function key ->
   `bundle_export.py::BundleExporter._stage_redactions`. File entry for workspace.py removed.
   Doc: performance.md 310 (`DuckDbWorkspace._stage_fact_redactions` ->
   `BundleExporter._stage_fact_redactions`). Moved about 200.
@@ -394,7 +455,8 @@ the main checkout with the frozen OLD copy, then with NEW, and keeps each pin's
   `_with_client_model` x2. Moved 288.
 - **Y6** `detect_fields.py`, `server_entries.py`. compare: none. Moved 165.
 - **Y7** `dispatch_blocks.py`. compare: none. Guards `_dispatch_receives`, `_dispatch` x4,
-  `_check_mechanisms`. File entry for yaml_source.py removed. Moved 350.
+  `_check_mechanisms`. Measure `yaml_source.py` (about 470 estimated): if it is over 500,
+  stop and report before the commit; else remove its file entry. Moved 350.
 
 ### Egress (every step [render])
 
@@ -428,8 +490,10 @@ the main checkout with the frozen OLD copy, then with NEW, and keeps each pin's
 
 - **A1** `git mv src/sextant/api.py src/sextant/api/__init__.py`, nothing else moves. compare:
   `test_jvm_names_stay_in_the_jvm_extractor` (`"api.py"` -> `"api/__init__.py"`). Ratchet keys
-  (file, `_enrich`, `system_analyze`) and guard `_API` re-pointed to the package `__init__`.
-- **A2** `errors.py`, `results.py`. compare: none. `__init__` imports them back. Moved 54.
+  (file, `_enrich`, `system_analyze`) and the 12 api guard anchors re-pointed to the package
+  `__init__`; `_API` deleted (see section 4).
+- **A2** `errors.py`, `results.py`. compare: none. `__init__` imports them back and gains
+  `__all__` (section 4). Moved 54.
 - **A3** `module_identity.py`, `module_settings.py`, `layout.py`. compare: test_composition
   `test_the_catalog_hash_changes_when_any_model_beside_the_catalogs_changes`; test_facade
   `test_a_redact_rule_only_side_b_declares_refuses_on_the_redaction_set_hash`,
@@ -455,7 +519,9 @@ the main checkout with the frozen OLD copy, then with NEW, and keeps each pin's
   `test_a_code_file_changed_rereads_every_file_and_resolves_again`; test_collection_thresholds
   `test_a_failed_analysis_gives_the_thresholds_back`,
   `test_an_analysis_raises_the_thresholds_and_gives_them_back`; test_composition
-  `test_a_duckdb_out_of_memory_under_the_cap_names_the_flag`,
+  `test_a_duckdb_out_of_memory_under_the_cap_names_the_flag` and its nested
+  `test_a_duckdb_out_of_memory_under_the_cap_names_the_flag.exhausted` (reads
+  `api.DuckDbOutOfMemory`),
   `test_a_project_with_no_source_and_no_classes_is_skipped_with_its_reason`,
   `test_memory_limit_on_a_python_module_caps_the_live_duckdb`, `test_memory_shares_split`,
   `test_no_module_kind_causes_a_skip`,
@@ -473,9 +539,9 @@ the main checkout with the frozen OLD copy, then with NEW, and keeps each pin's
   `test_a_single_module_with_nothing_to_read_is_refused_by_name_not_a_traceback`,
   `test_memory_limit_reaches_the_extractor_and_duckdb`,
   `test_two_modules_of_the_root_folder_are_both_analyzed_and_read`. Guards `_skip_reason` x3,
-  `_analyze_reactor` x2; `_API` deleted. Comments: `stamp_media.sql` 32
+  `_analyze_reactor` x2. Comments: `stamp_media.sql` 32
   (`api.py::_analyze_reactor` -> `api/analysis.py`), `stages/analyze.py` 183, 188, 287 and
-  test_analyze_ignore 193, 249 (`api.py` -> `api/analysis.py`). File entry for the package
+  test_analyze_ignore 193, 249 and test_config_join 1728 (`api.py` -> `api/analysis.py`). File entry for the package
   `__init__` removed. Moved 292.
 
 ### Renames (one commit per original file; ruling 4C-names)
@@ -484,12 +550,13 @@ the main checkout with the frozen OLD copy, then with NEW, and keeps each pin's
   names, guard anchors and comments change in the same commit. A-R also changes the four
   `cli/app.py` calls and drops the interim private imports from `__init__`. compare: every
   renamed definition is identical (the leading `_` is ignored); differing: only the
-  definitions whose bodies call a name renamed to an `_of`, verb or `*_with_options` form, and
+  definitions whose bodies call a name renamed to a form that is not bare (`_of`, a verb
+  phrase, the four cli names), and
   the test and script functions whose bodies name one.
 
 ### Parts
 
-- **9B** = W1-W4, Y1-Y2 (6 steps, about 1,500 moved code lines). End: facts_diff on the
+- **9B** = W1-W4, Y1-Y2 (6 steps, about 1,450 moved code lines). End: facts_diff on the
   fixtures.
 - **9C** = Y3-Y7 (5 steps, about 1,380). End: facts_diff on the fixtures.
 - **9D** = D1-D5 (5 steps, about 1,030). End: the render byte check on the fixtures.
@@ -507,9 +574,10 @@ Bare name unless marked `*` (ruling 4C: the bare name meets a parameter, local, 
 definition or builtin in the defining or an importing module). Names only tests reach keep
 their `_`.
 
-- **workspace (16 and one attribute):** `SQL_DIR`, `NAMED_QUERIES`, `FACT_ONLY`, the 8
-  `REDACTED_*`, `EXPORT_QUERIES`, `EXPORTED_TABLES`, `bound`, `run_named`, `sql_string`;
-  attribute `BundleExporter.staged_payloads` (the core writes it). No collision.
+- **workspace (16):** `SQL_DIR`, `NAMED_QUERIES`, `FACT_ONLY`, the 8 `REDACTED_*`,
+  `EXPORT_QUERIES`, `EXPORTED_TABLES`, `bound`, `run_named`, `sql_string`. No collision.
+  `BundleExporter._staged_payloads` does not cross (only its owner writes it) and keeps its
+  `_`.
   `FACT_QUERIES`, `DERIVED_QUERIES` are public from W1 (new names).
 - **yaml_source (39):** `declared_method`, `matching_keys`, `hoisted`, `check_made_by`,
   `shape_model_of`, `with_step_model`, `with_client_model`, `bean_model_of`,
@@ -539,8 +607,9 @@ their `_`.
   `group_throws_by_root`*, `_fields_by_shape` -> `group_fields_by_shape`* (each a local and a
   parameter). `ClaimRedactionError`, `markdown_document`, `AssembledDocument` are public now.
   `_shape_display_name`, `_returned_value` are reached by tests only and keep their `_`.
-- **api (22):** `_analyze` -> `analyze_with_options`*, `_render` -> `render_with_options`*,
-  `_export` -> `export_with_options`*, `_enrich` -> `enrich_with_options`* (the public verbs);
+- **api (22):** `_analyze` -> `analyze_with_progress`*, `_render` -> `render_from_workspace`*,
+  `_export` -> `export_from_workspace`*, `_enrich` -> `enrich_outcome_of`* (the bare names are
+  the public verbs; the reason for each name is in section 4);
   `modules_json_path`, `commit_of`, `remote_of`, `module_commit_of`, `catalog_hash`,
   `workspace_dir_of`, `remove_other_layout`, `remove_module_results`, `results_of`,
   `refuse_if_shared_folder`, `stale_stamps`, `refuse_if_unanalyzed`, `redactor_for`,
@@ -608,14 +677,15 @@ citations, CHANGELOG.md, scripts/probes/):
 ## Not a pure move
 
 - `DuckDbWorkspace.__init__` builds `BundleExporter`; `export_tables`, `export_facts` become
-  one-line delegations; `load_facts`, `close` write the memo through `self._exporter` (W4).
-  New code: `BundleExporter.__init__` (2 lines).
+  one-line delegations; `load_facts`, `close` call `self._exporter.forget_staged_payloads()`
+  (W4). New code: `BundleExporter.__init__` (2 lines), `forget_staged_payloads` (1 line).
 - `_NAMED_QUERIES` becomes the merge of two new dicts (W1): new names `FACT_QUERIES`,
   `DERIVED_QUERIES`, one new line in `named_sql.py`; key order changes (no reader depends on
-  it). `_FACT_ONLY` keeps its own literal; `frozenset(FACT_QUERIES)` would remove the
-  duplication: a later cleanup, not a move.
-- `api/__init__.py`: imports plus `__all__` (A7); the interim private imports for `cli/app.py`
-  (A4, A5, A7; dropped in A-R).
+  it). The `_FACT_ONLY` literal (56 names) becomes `frozenset(FACT_QUERIES)`: the split would
+  otherwise create a second list of the same 56 names; its 9 per-name comments move onto the
+  entries.
+- `api/__init__.py`: imports plus `__all__` (from A2); the interim redundant-alias imports for
+  `cli/app.py` (A4, A5, A7; dropped in A-R).
 - Test and script function bodies of the "compare:" lists: retargets only.
 - Later, not in this refactor: SEXTANT-603 (coupling).
 
@@ -645,10 +715,12 @@ citations, CHANGELOG.md, scripts/probes/):
    draft's `FactStore` and federation splits are not needed and are dropped.
 6. api package: module names never equal a public name (`bundles`, `questions`,
    `boundary_diff`, `observability_map`); `__init__` re-exports 31 names with `__all__`; the
-   four cli names become `*_with_options`; 8 patch sites retargeted by F1; no entry point
+   four cli names are named by what each differs by from its public twin; every patch site
+   of section 4 retargeted by F1; no entry point
    names `sextant.api`; the layers contract holds with a package.
-7. Render: `field_check.py` does not compare documents byte for byte; the render byte check
-   procedure is written into the Order.
+7. Render: `field_check.py` does not compare documents byte for byte, and cannot run OLD and
+   NEW from one checkout; the render byte check (`render_diff.py`, fixtures and pins) and a
+   data check of module-level assignments (`data_moves.py`) are written into the Order.
 8. Crossing-name renames listed per file (ruling 4C), with 15 names that are not bare.
 9. Order: storage, ingress, egress, api, then renames (the draft's api order put leaves after
    `__init__` work and renames inside the steps); a "compare:" list per step; [facts] and
