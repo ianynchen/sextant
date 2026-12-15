@@ -41,7 +41,7 @@ from sextant.domain.facts import (
     TypeRef,
 )
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
-from sextant.storage.duckdb import workspace as workspace_module
+from sextant.storage.duckdb import named_sql
 from sextant.storage.duckdb.workspace import DuckDbWorkspace, open_read_only
 
 CATALOGS = Path(__file__).parents[3] / "src" / "sextant" / "catalogs"
@@ -297,7 +297,7 @@ def test_the_queries_filter_on_the_text_the_vocabulary_states():
         ("dependency", "boundary_dependency"),
     ):
         where = KINDS[name].where
-        assert where is not None and where in workspace_module._NAMED_QUERIES[query]
+        assert where is not None and where in named_sql._NAMED_QUERIES[query]
 
 
 # --- rows that disagree, and the documents behind schedule, error-handler and contract ----

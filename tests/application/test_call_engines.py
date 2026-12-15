@@ -812,7 +812,7 @@ def test_an_instance_of_a_type_with_no_supertype_fact_honestly_resolves_no_paylo
 def test_a_carrier_subtype_declared_in_a_different_document_still_resolves(
     tmp_path: Path,
 ):
-    """The `supertypes` named query (`storage/duckdb/workspace.py`) reads
+    """The `supertypes` named query (`storage/duckdb/fact_queries.py`) reads
     `raw_facts` across the whole workspace, never scoped to one document —
     proved by moving the anonymous PTR subclass's own symbol fact (which
     `_batch_facts`' `exchange` call references by symbol alone) into a

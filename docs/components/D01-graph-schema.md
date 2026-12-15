@@ -1480,7 +1480,7 @@ it is, and only a code change is a `conditions` change.
 A catalog that declares no `direction` — the `config_join` catalogs `spring-integration` and
 `spring-kafka-media`, whose rows are either direction, known only per row — feeds both
 `endpoint` and `dependency`. Each kind's rows come from ONE named
-query in `storage/duckdb/workspace.py`'s registry (`boundary_endpoint`, `boundary_dependency`,
+query in `storage/duckdb/named_sql.py`'s registry (`boundary_endpoint`, `boundary_dependency`,
 `boundary_contract`, `boundary_property`, `boundary_schedule`, `boundary_error_handler`;
 `module` is read off `metadata.json`), written as plain `SELECT`s over the exported tables'
 columns so the same query serves a workspace and a bundle's Parquet. `boundary_vocabulary_version`
@@ -1507,7 +1507,7 @@ literals are already extracted for endpoint paths; storing all of them is nearly
 > **PARTLY BUILT — six of the ten below have a reader, five of them new and under shorter
 > names; four do not.** `callers_of`, `callees_of`, `implementations_of`, `uses_of` and `impact_of` ship as
 > `question_callers`, `question_callees`, `question_implementations`, `question_uses` and
-> `question_impact_step` in `storage/duckdb/workspace.py`'s `_NAMED_QUERIES`, answered at MODULE
+> `question_impact_step` in `storage/duckdb/named_sql.py`'s `_NAMED_QUERIES`, answered at MODULE
 > scope by `application/query/questions.py` and reached through `api.query` (spec
 > [2026-10-22](../superpowers/specs/2026-10-22-boundary-vocabulary-and-diff-design.md) §5,
 > FR-24). A sixth question that was never in the list, `source` (the file and line range

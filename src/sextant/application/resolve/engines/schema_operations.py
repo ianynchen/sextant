@@ -203,7 +203,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                 continue
             seen.add((None, path))
             # `payload -> 'operation'` (the JSON, not text, extractor —
-            # `workspace.py`'s own choice, kept so `json.loads` below can read
+            # `fact_queries.py`'s own choice, kept so `json.loads` below can read
             # a nested object): a JSON `null` value comes back as the STRING
             # `"null"`, not SQL NULL, because pydantic always writes the key
             # (`OperationRecord | None = None` still dumps `"operation":

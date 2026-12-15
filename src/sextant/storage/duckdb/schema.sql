@@ -752,7 +752,7 @@ CREATE TABLE IF NOT EXISTS endpoint_metadata (
     -- from then on: a pass that moves the row (the path prefix, a protocol reclassification)
     -- moves the entry by this id, not by the address it had. NULL where no row matched when
     -- it was written; where several did, one entry per row. It names nothing outside the run,
-    -- so the export leaves it out (`workspace.py`'s named query lists the other columns).
+    -- so the export leaves it out (`derived_queries.py`'s named query lists the other columns).
     row_id     BIGINT,
     -- The endpoint this belongs to, by the columns that identify one (D01 §3). Carried
     -- beside `row_id` rather than replaced by it: the id lives one resolve and the bundle

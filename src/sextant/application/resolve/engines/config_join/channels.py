@@ -276,7 +276,7 @@ def _injected_channels(
 def _parameter_lists(workspace: Workspace) -> list[tuple[str, list[dict[str, Any]]]]:
     """Every declared method's and constructor's own parameter list, keyed by its
     module-prefixed symbol. `method_declarations` hands its signature over decoded and
-    `constructor_declarations` as JSON text (`workspace._DECODED_COLUMNS`), so both
+    `constructor_declarations` as JSON text (`named_sql._DECODED_COLUMNS`), so both
     shapes are read."""
     lists: list[tuple[str, list[dict[str, Any]]]] = []
     for name in ("method_declarations", "constructor_declarations"):

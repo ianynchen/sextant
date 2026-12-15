@@ -1674,7 +1674,7 @@ def assemble_module_document(
     # for a module that exposes nothing and schedules nothing, which renders
     # `None found.` the way the two non-wire sections above it do.
     traces: Sequence[Trace] = (),
-    # `G-74`'s own join, carried in the same way: `storage/duckdb/workspace.py`'s
+    # `G-74`'s own join, carried in the same way: `storage/duckdb/derived_queries.py`'s
     # `reachable_throws` query joins `reachability` to `call_sites` at the composition
     # root, and this renders the answer rather than re-deriving it — one row per (root,
     # caller, ordinal), `target` the thrown type or NULL for an unread rethrow (`G-52`).

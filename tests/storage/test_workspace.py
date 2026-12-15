@@ -29,6 +29,7 @@ from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.export.index import write_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
+from sextant.storage.duckdb import derived_queries, fact_queries, named_sql
 from sextant.storage.duckdb import workspace as workspace_module
 from sextant.storage.duckdb.workspace import (
     _EXPORTED_TABLES,
@@ -2942,8 +2943,8 @@ def test_a_query_over_a_derived_table_is_never_served_from_the_cache(tmp_path: P
     workspace.derive("endpoints_reset")
     assert workspace.query("endpoints") == []
     assert [sql for sql in connection.executed if sql.lstrip().startswith("SELECT")] == [
-        workspace_module._NAMED_QUERIES["endpoints"],
-        workspace_module._NAMED_QUERIES["endpoints"],
+        named_sql._NAMED_QUERIES["endpoints"],
+        named_sql._NAMED_QUERIES["endpoints"],
     ]
     workspace.close()
 
@@ -3038,15 +3039,15 @@ def test_the_cache_rule_holds_for_every_named_query_and_every_derivation():
     name that could be cached and is not is a defect too, since the set is what makes
     a resolve read each fact table once); and no derivation writes a fact table, which
     is what leaves `load_facts` as the one event that clears the cache."""
-    for name, sql in workspace_module._NAMED_QUERIES.items():
+    for name, sql in named_sql._NAMED_QUERIES.items():
         read = _tables_read(sql)
         assert read, f"{name}: reads no table at all?"
-        if name in workspace_module._FACT_ONLY:
+        if name in fact_queries._FACT_ONLY:
             assert read <= _FACT_TABLES, f"{name} is cached but reads {read - _FACT_TABLES}"
         else:
             assert not read <= _FACT_TABLES, f"{name} reads only fact tables and is not cached"
     for name, file in workspace_module._NAMED_DERIVATIONS.items():
-        sql = (workspace_module._SQL_DIR / file).read_text(encoding="utf-8")
+        sql = (derived_queries._SQL_DIR / file).read_text(encoding="utf-8")
         written = _tables_written(sql)
         assert written, f"{name}: writes no table?"
         assert not (written & _FACT_TABLES), f"{name} writes a fact table: {written}"

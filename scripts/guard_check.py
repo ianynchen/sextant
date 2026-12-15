@@ -1614,7 +1614,7 @@ GUARDS: dict[str, Guard] = {
         "real one looks identical to the real one — 9 headers either way",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/fact_queries.py",
                 find="               (SELECT coalesce(max(type_headers_unlocated), 0) FROM documents\n"
                 "                WHERE header_only)                                    AS type_headers_unlocated\n",
                 replace="               0 AS type_headers_unlocated\n",
@@ -3897,7 +3897,7 @@ GUARDS: dict[str, Guard] = {
         "nothing from it — the COVERAGE row `@ControllerAdvice` carried as ◐ for a month",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/fact_queries.py",
                 find="        WHERE kind = 'type_header' AND (payload ->> 'superclass') IS NOT NULL",
                 replace="        WHERE false  -- guard disabled by scripts/guard_check.py",
             ),
@@ -3926,7 +3926,7 @@ GUARDS: dict[str, Guard] = {
         "field pin asserting that count would move for a file nobody read",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/fact_queries.py",
                 find="        SELECT count(*) FILTER (WHERE NOT header_only)                AS documents,",
                 replace="        SELECT count(*)                                              AS documents,",
             ),
