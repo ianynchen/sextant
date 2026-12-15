@@ -8446,7 +8446,7 @@ GUARDS: dict[str, Guard] = {
         "observer would be silently keyed",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/bean_model_check.py",
                 find="            not isinstance(markers, list)\n",
                 replace="            False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8459,7 +8459,7 @@ GUARDS: dict[str, Guard] = {
         "would match container-filled parameters to recipes by a rule nobody wrote",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/bean_model_check.py",
                 find="    if injection not in _INJECTIONS:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8471,7 +8471,7 @@ GUARDS: dict[str, Guard] = {
         "instead, far from the file that is wrong",
         edits=(
             Edit(
-                path="sextant/ingress/catalogs/yaml_source.py",
+                path="sextant/ingress/catalogs/bean_model_check.py",
                 find='    if injection == "candidates":\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),

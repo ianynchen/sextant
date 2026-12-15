@@ -125,7 +125,7 @@ class RecipeCalls:
 
 def recipe_calls(models: Mapping[str, Mapping[str, Any]] | None) -> RecipeCalls:
     """Every `names_recipe` model's `recipe_calls` and `empty_recipe` (D02 §1c), read once per
-    index. The loader has checked their form (`yaml_source._check_injection`)."""
+    index. The loader has checked their form (`bean_model_check._check_injection`)."""
     calls: dict[tuple[str, str], Any] = {}
     empty: str | None = None
     for model_id in sorted(models or {}):

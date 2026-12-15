@@ -425,7 +425,7 @@ symbol.
 N12, N13), which `fastapi.yml` names. Its naming is read off the CALL that made a field's
 class-body value rather than off an annotation (§2f's call-read keys), and its `known_types`
 carry pydantic's JSON mode and mirror the Python projection's collections (§2g). The loader
-checks every shape model's keys (`yaml_source._check_shape_model`): an unknown key, or a key of
+checks every shape model's keys (`shape_model_check._check_shape_model`): an unknown key, or a key of
 §2f/§2g in another form, is refused naming the file.
 
 **A shape model may also declare `wrappers`** (§2a): a serialiser's envelope (pydantic's
@@ -493,7 +493,7 @@ jar (`by:`):
 | `injecting_annotations` | the annotations marking a constructor whose parameters the container fills (`javax.inject.Inject`, `jakarta.inject.Inject`). In `catalogs/bean-models/dagger.yml` | JSR-330 (stated) |
 | `interface_registrations` | a list of `{supertypes, annotation, excluded_by, by}`: an interface assignable to a listed supertype, or carrying `annotation` (itself, a meta-annotation, or an interface it extends), and not carrying `excluded_by` itself, is a bean the framework implements at run time (Spring Data repositories) | CP-46 |
 
-The loader (`yaml_source._check_bean_model`) refuses a malformed block, naming the file
+The loader (`bean_model_check._check_bean_model`) refuses a malformed block, naming the file
 (`loading model <file>: …`); the pass does not validate. **Every Spring catalog names
 `bean_model: spring`**: the vocabulary is the container's, so a catalog whose
 `detect.coordinates` names an `org.springframework` artifact, whatever it reads, carries the
