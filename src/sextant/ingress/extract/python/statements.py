@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument
 from sextant.ingress.extract.python.frames import RECEIVER, UNKNOWN, Scope
-from sextant.ingress.extract.python.imports import live_arm
 from sextant.ingress.extract.python.merging import join
 from sextant.ingress.extract.python.narrowing import kept, narrowed
 from sextant.ingress.extract.python.scope_nodes import captures
+from sextant.ingress.extract.python.version_tests import live_arm
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

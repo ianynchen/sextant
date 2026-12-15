@@ -12,7 +12,6 @@ from sextant.ingress.extract.python.imports import (
     bind_names,
     calls_through,
     holds_decorated_value,
-    live_statements,
 )
 from sextant.ingress.extract.python.module_names import module_level, names, rebound_names
 from sextant.ingress.extract.python.typing_rules import (
@@ -22,6 +21,7 @@ from sextant.ingress.extract.python.typing_rules import (
     own_return_type,
     type_symbol,
 )
+from sextant.ingress.extract.python.version_tests import live_statements
 
 SETTER_SUFFIX = "="
 
@@ -109,7 +109,7 @@ def declared_types(
     Beside them, the type each class body declares for an attribute (`client:
     HttpClient`, PEP 526), by field symbol, read the same way. In a library file, a
     statement of the live arm of a version test is read as one of the body it is in, and
-    the other arm is not read (`imports.live_statements`)."""
+    the other arm is not read (`version_tests.live_statements`)."""
     found: dict[str, TypeRef | None] = {}
     fields: dict[str, TypeRef | None] = {}
     pending: list[tuple[str | None, list[ast.stmt], TypeScope]] = [(None, body, types)]

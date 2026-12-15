@@ -1879,9 +1879,9 @@ def _slice_outside(raw: dict[str, object], path: Path) -> tuple[dict[str, object
 
 
 # A Python module's coordinate (D00 §5's `dependency_coordinates`): the distribution name as
-# PEP 503 normalizes it, which is how the Python detector records it (`detect/python.py`'s
-# `normalize_name`) — lower case, each run of `-`, `_` and `.` one `-`. Any other spelling
-# matches nothing the detector writes.
+# PEP 503 normalizes it, which is how the Python detector records it
+# (`detect/python_build_files.py`'s `normalize_name`) — lower case, each run of `-`, `_` and
+# `.` one `-`. Any other spelling matches nothing the detector writes.
 _DISTRIBUTION_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 

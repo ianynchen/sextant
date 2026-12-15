@@ -20,17 +20,17 @@ from sextant.domain.facts import Document, Fact, SymbolFact
 from sextant.domain.ignorefile import IgnoreRules
 from sextant.domain.symbols import NOT_APPLICABLE, PYTHON_SCHEME, bare_descriptor
 from sextant.domain.version import FACT_SCHEMA_VERSION, SEXTANT_VERSION
-from sextant.ingress.detect.python import is_skipped_folder, names_no_import_root
+from sextant.ingress.detect.python import is_skipped_folder
+from sextant.ingress.detect.python_build_files import names_no_import_root
 from sextant.ingress.extract.python.calls import FileContext
 from sextant.ingress.extract.python.headers import header_types
-from sextant.ingress.extract.python.imports import ModuleIndex, import_prefix, module_path
-from sextant.ingress.extract.python.libraries import (
-    Libraries,
-    called_types,
-    record_files,
-    referenced_types,
-)
-from sextant.ingress.extract.python.project import ProjectHeaders, header_digest
+from sextant.ingress.extract.python.import_roots import import_prefix, module_path
+from sextant.ingress.extract.python.imports import ModuleIndex
+from sextant.ingress.extract.python.libraries import Libraries
+from sextant.ingress.extract.python.library_files import record_files
+from sextant.ingress.extract.python.library_headers import called_types, referenced_types
+from sextant.ingress.extract.python.module_header import header_digest
+from sextant.ingress.extract.python.project import ProjectHeaders
 from sextant.ingress.extract.python.pytest_collection import PytestCollection, imported_tests
 from sextant.ingress.extract.python.structure import file_facts
 from sextant.resources import code_identity, typeshed_dir

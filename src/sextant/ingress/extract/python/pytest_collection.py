@@ -41,7 +41,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sextant.domain.resource_files import TEST_TOOL_SETTINGS
-from sextant.ingress.extract.python.imports import imported_modules, module_path
+from sextant.ingress.extract.python.import_roots import module_path
+from sextant.ingress.extract.python.imports import imported_modules
 
 _DEFAULT_FILES = ("test_*.py", "*_test.py")
 _CONFTEST = "conftest.py"

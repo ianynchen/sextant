@@ -1,12 +1,7 @@
-"""The headers of the module's own files (OI-324 part 2, round 1; user choice A, 2026-11-07).
+"""`ProjectHeaders` follows a name across the module's file headers, each read once (OI-324
+part 2, round 1; user choice A, 2026-11-07).
 
-A file is still read one at a time (M03), but what it imports from another file of the same
-module is read the way a library is (`libraries.py`): that file's HEADER and nothing else of
-its bodies — its module-level names (imports, re-exports and aliases, as `imports.py` binds
-them), its classes' written bases and type parameters, the return each `def` declares, the
-attribute each class body declares (`client: HttpClient`) and the type each module-level
-type alias is (`DbSession = Annotated[Session, Depends(get_db)]` is `Session`). A file's header is parsed
-once per scan, whichever files import it.
+A file's header is parsed once per scan, whichever files import it.
 
 - **Defining symbols, as for a library:** a name another file re-exports (`from .order import
   Order` in `polar/models/__init__.py`) or aliases (`Logger = structlog.stdlib.BoundLogger`)
@@ -21,161 +16,30 @@ once per scan, whichever files import it.
 
 import ast
 import hashlib
-from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import (
-    PY_SIGNATURE,
     is_type_descriptor,
-    method_descriptor,
-    names_a_type,
-    owner_of,
     without_type_marker,
 )
-from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.generic_classes import ClassShape
 from sextant.ingress.extract.python.imports import (
-    Binding,
     ModuleIndex,
     Target,
-    bind_names,
-    every_statement,
-    star_bases,
-    star_exports,
-    tested_star_bases,
 )
+from sextant.ingress.extract.python.module_header import (
+    HeaderTypes,
+    ModuleHeader,
+    read_header,
+)
+from sextant.ingress.extract.python.project_types import ProjectTypes
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
 
 # The question a file asks the module index for another file's header (`ModuleIndex.asked`).
 HEADER = "header"
-# A bound on how many aliases of other files one type is followed through, so an alias that
-# names itself ends.
-_ALIAS_DEPTH = 32
-# What a header says (`headers.header_types`): class shapes, declared returns, declared
-# attributes, type aliases, and the function each module-level name is written from.
-HeaderTypes = tuple[
-    dict[str, ClassShape],
-    dict[str, TypeRef],
-    dict[str, TypeRef],
-    dict[str, TypeRef],
-    dict[str, tuple[Target, ...]],
-]
-
-
-@dataclass(frozen=True)
-class ModuleHeader:
-    """What a file's header says, its symbols as the file writes them (by import path)."""
-
-    names: dict[str, Binding]
-    classes: dict[str, ClassShape]
-    returns: dict[str, TypeRef]
-    fields: dict[str, TypeRef]
-    digest: str
-    # The type each module-level type alias is (`DbSession = Annotated[Session, ...]`,
-    # `X: TypeAlias = ...`, `type X = ...`), by name, read in the file's own scope.
-    aliases: dict[str, TypeRef]
-    # The function each module-level name is written from, where every write to it in the
-    # file is a call of a named function (ruling R17), by name, as the file binds it.
-    factories: dict[str, tuple[Target, ...]]
-    # The modules its top-level `from m import *` statements read, in written order, and the
-    # names its `__all__` lists (None where it writes none): what a star import takes from it.
-    stars: tuple[str, ...] = ()
-    exports: tuple[str, ...] | None = None
-    # A `from m import *` the header does not read: one inside an `if` or a `try`
-    # (`star_bases`' shortcut). What it binds is not known. Also set where the module body
-    # runs a text as its own code (`_runs_a_text`): that binds names nothing here reads.
-    stars_unread: bool = False
-    # The names the module body binds with an assignment after its last top-level
-    # `from m import *` (ruled 2026-11-26): what runs last binds the name, so no star the
-    # header reads replaces them (`from .base import *`, then `DEBUG = False`).
-    settled: frozenset[str] = frozenset()
-    # The modules the `from m import *` statements in each arm of a top-level `if` read
-    # (`tested_star_bases`): what such a star gives is a write under the arm's test.
-    tested_stars: tuple[tuple[str, ...], ...] = ()
-
-
-def header_digest(tree: ast.Module) -> str:
-    """The digest of a file's header: its syntax tree with every function body and every
-    statement that binds no name removed, so an edit inside a body leaves it unchanged. The
-    tree is changed in place: a caller hands over a tree it no longer reads."""
-    _strip(tree.body)
-    text = ast.dump(tree, include_attributes=False)
-    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
-
-
-def _runs_a_text(node: ast.AST) -> bool:
-    """Whether a statement is the built-in `exec` (`exec(code)`, `exec(code, globals())`): in
-    a module body it runs that text in the module's own names, so it may bind any of them, as
-    a star import of a file that is not read may (the approved note of R3, 2026-11-25). The
-    names a second argument holds are not read, so every form is the door."""
-    return (
-        isinstance(node, ast.Expr)
-        and isinstance(node.value, ast.Call)
-        and isinstance(node.value.func, ast.Name)
-        and node.value.func.id == "exec"
-    )
-
-
-def _settled(body: list[ast.stmt]) -> frozenset[str]:
-    """The names a module body assigns, in a statement of its own top level, after its last
-    top-level `from m import *` (`ModuleHeader.settled`)."""
-    last = max(
-        (
-            at
-            for at, node in enumerate(body)
-            if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names)
-        ),
-        default=-1,
-    )
-    found: set[str] = set()
-    for node in body[last + 1 :]:
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            targets = [node.target]
-        else:
-            continue
-        found.update(target.id for target in targets if isinstance(target, ast.Name))
-    return frozenset(found)
-
-
-def _module_statements(body: list[ast.stmt]) -> Iterator[ast.AST]:
-    """Every statement the module body itself runs: `every_statement`, not into a function
-    or a class."""
-    for node in body:
-        yield node
-        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            for field in ("body", "orelse", "finalbody", "handlers"):
-                yield from _module_statements(getattr(node, field, None) or [])
-
-
-def _strip(body: list[ast.stmt]) -> None:
-    kept: list[ast.stmt] = []
-    for node in body:
-        # A text run as the module's code stays: the header says so (`stars_unread`).
-        if isinstance(
-            node, ast.Expr | ast.Pass | ast.Raise | ast.Return | ast.Delete
-        ) and not _runs_a_text(node):
-            continue
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            node.body = [ast.Pass()]
-        elif isinstance(node, ast.ClassDef):
-            _strip(node.body)
-        elif isinstance(node, ast.If | ast.For | ast.AsyncFor | ast.While):
-            _strip(node.body)
-            _strip(node.orelse)
-        elif isinstance(node, ast.With | ast.AsyncWith):
-            _strip(node.body)
-        elif isinstance(node, ast.Try | ast.TryStar):
-            _strip(node.body)
-            _strip(node.orelse)
-            _strip(node.finalbody)
-            for handler in node.handlers:
-                _strip(handler.body)
-        kept.append(node)
-    body[:] = kept
 
 
 class ProjectHeaders:
@@ -210,6 +74,8 @@ class ProjectHeaders:
         self._starred_names: dict[str, tuple[tuple[str, ...], frozenset[str]]] = {}
         # The questions of the file being read (`ModuleIndex.asked`), set by the scan.
         self.asked: set[tuple[str, str]] | None = None
+        # The type each header writes for a name, return or field (`project_types.py`).
+        self._types = ProjectTypes(self.header, self.member, self.canonical, files, plain)
 
     # -- what a reading of another file consults ------------------------------------------
 
@@ -220,7 +86,9 @@ class ProjectHeaders:
         if self.asked is not None:
             self.asked.add((HEADER, module))
         if module not in self._headers:
-            self._headers[module] = self._build(module)
+            self._headers[module] = read_header(
+                module, *self._files[module], self._plain, self._read
+            )
         return self._headers[module]
 
     def member(
@@ -565,135 +433,28 @@ class ProjectHeaders:
         return found
 
     def shape_of(self, symbol: str) -> ClassShape | None:
-        """A class of another module file: its type parameters, written bases (each by its
-        defining symbol) and members. None for anything else."""
-        named = self.canonical(symbol)
-        header = self.header(self._module_of(named))
-        shape = None if header is None else header.classes.get(named)
-        if shape is None or shape.bases is None:
-            return shape
-        return replace(shape, bases=tuple(self._typed(base) for base in shape.bases))
+        return self._types.shape_of(symbol)
 
     def returns(self, descriptor: str) -> TypeRef | None:
-        """The return the `def` `descriptor` (a module function or a method, bare) of another
-        module file declares, its types by their defining symbols."""
-        return self._declared(descriptor, lambda header: header.returns)
+        return self._types.returns(descriptor)
 
     def field(self, field: str) -> TypeRef | None:
-        """The type a class body of another module file declares for an attribute."""
-        return self._declared(field, lambda header: header.fields)
+        return self._types.field(field)
 
     def names_an_alias(self, module: str, name: str) -> bool:
-        """Whether `module` binds `name`, on its one binding, to a module-level type alias of its
-        own, whether or not the type the alias is can be named."""
-        header = self.header(module)
-        binding = None if header is None else header.names.get(name)
-        return (
-            binding is not None
-            and len(binding.targets) == 1
-            and binding.targets[0].kind == "type_alias"
-            and binding.targets[0].module == module
-        )
+        return self._types.names_an_alias(module, name)
 
     def alias(self, module: str, name: str) -> TypeRef | None:
-        """The type `module.name` is where that file binds it to a module-level type alias,
-        its types by their defining symbols. None for any other name."""
-        header = self.header(module)
-        written = None if header is None else header.aliases.get(name)
-        if written is None:
-            return None
-        # `written` is the alias already read through once in its own file.
-        return self._typed(written, reading=frozenset({f"{module}/{name}#"}))
+        return self._types.alias(module, name)
 
     def binds_class(self, module: str, name: str) -> bool:
-        """Whether `module` binds `name` to its own class `name` alone, its one binding the
-        class statement: `Session = Client` after `class Session` binds the name to `Client`,
-        and `Session = make()` makes it a variable, as `effective_calls._class_calls` reads
-        both."""
-        header = self.header(module)
-        binding = None if header is None else header.names.get(name)
-        return binding is not None and binding.targets == (Target(module, name, "class"),)
+        return self._types.binds_class(module, name)
 
     def class_object(self, module: str, name: str) -> str | None:
-        """The class `X` that `module.name` holds, where every write to it in that file is a
-        call of a `def` of the module whose written return is `type[X]` (ruling R17; polar's
-        `APIRouter = get_api_router_class(APIRoute)`), by its defining symbol. None for any
-        other name, and where the writes give two classes: the closed list is never one."""
-        header = self.header(module)
-        called = None if header is None else header.factories.get(name)
-        if not called:
-            return None
-        held = {self._factory_class(target) for target in called}
-        if len(held) != 1:
-            return None
-        return held.pop()
+        return self._types.class_object(module, name)
 
     def variable_class(self, module: str, name: str) -> str | None:
-        """The class whose instance `module.name` holds, where every write to it in that file
-        constructs one and the same class (`settings = Settings()`, ruling R23), by its
-        defining symbol: a class of the module or of a library. Likewise where the one write calls
-        a scanned `def` that declares `-> X` (OI-444). None for any other name: two classes, a
-        call of an unannotated function, any other value."""
-        header = self.header(module)
-        called = None if header is None else header.factories.get(name)
-        if not called or len(called) != 1:
-            return None
-        (target,) = called
-        if target.member is None:
-            return None
-        defined = self.member(target.module, target.member) or (target,)
-        if len(defined) != 1 or defined[0].member is None:
-            return None
-        symbol = type_symbol(defined[0])
-        if self._has_shape(symbol):
-            return symbol
-        returned = self._returned_class(defined[0])
-        return returned if returned is not None and self._has_shape(returned) else None
-
-    def _has_shape(self, symbol: str) -> bool:
-        """Whether `symbol` is a class of the module or of a library with a known shape."""
-        libraries = self._plain.libraries
-        return self.shape_of(symbol) is not None or (
-            libraries is not None and libraries.shape_of(symbol) is not None
-        )
-
-    def _returned_class(self, function: Target) -> str | None:
-        """The class `X` a call of the function `function` gives, where the `def` of the module
-        that defines it declares `-> X` (`settings = get_settings()`, OI-444); None for any
-        other function, and for `type[X]`, which is the class, not an instance."""
-        if function.module not in self._files:
-            return None
-        returned = self.returns(
-            method_descriptor(
-                type_symbol(Target(function.module)), str(function.member), PY_SIGNATURE
-            )
-        )
-        if returned is None or returned.symbol == TYPE_OF or not names_a_type(returned.symbol):
-            return None
-        return returned.symbol
-
-    def _factory_class(self, target: Target) -> str | None:
-        """The class `X` a call of the function `target` gives, where the `def` of the module
-        that defines it declares `type[X]`; None for any other function."""
-        if target.member is None:
-            return None
-        defined = self.member(target.module, target.member) or (target,)
-        if len(defined) != 1 or defined[0].member is None or defined[0].module not in self._files:
-            return None
-        (function,) = defined
-        returned = self.returns(
-            method_descriptor(
-                type_symbol(Target(function.module)), str(function.member), PY_SIGNATURE
-            )
-        )
-        if (
-            returned is None
-            or returned.symbol != TYPE_OF
-            or len(returned.arguments) != 1
-            or not names_a_type(returned.arguments[0].symbol)
-        ):
-            return None
-        return returned.arguments[0].symbol
+        return self._types.variable_class(module, name)
 
     def digest(self, module: str) -> str | None:
         """The digest of `module`'s header, for the reuse key: the previous scan's where the
@@ -713,97 +474,8 @@ class ProjectHeaders:
         if previous is not None and previous[0] == self._hashes[module]:
             return previous[1]
         if module not in self._headers:
-            self._headers[module] = self._build(module)
+            self._headers[module] = read_header(
+                module, *self._files[module], self._plain, self._read
+            )
         built = self._headers[module]
         return None if built is None else built.digest
-
-    # -- reading ------------------------------------------------------------------------------
-
-    def _declared(
-        self, symbol: str, table: Callable[[ModuleHeader], dict[str, TypeRef]]
-    ) -> TypeRef | None:
-        owner = owner_of(symbol)
-        if owner is None:
-            return None
-        named = self.canonical(owner)
-        header = self.header(self._module_of(named))
-        if header is None:
-            return None
-        written = table(header).get(named + symbol[len(owner) :])
-        return None if written is None else self._typed(written)
-
-    def _module_of(self, symbol: str) -> str:
-        """The module file a type symbol is in: `a/b` for the module type `a/b#` and for the
-        class `a/b/C#` (a nested class `a/b/Outer$Inner#` too)."""
-        path = without_type_marker(symbol)
-        return path if path in self._files else path.rpartition("/")[0]
-
-    def _typed(
-        self, written: TypeRef, depth: int = _ALIAS_DEPTH, reading: frozenset[str] = frozenset()
-    ) -> TypeRef:
-        """`written` with each type it names by its defining symbol. A name another module
-        file binds to a type alias (read in that file's scope, which reads no other header,
-        as a path) is the type the alias is: the path names no class. An alias that names
-        itself on the path (`Tree = list[Tree]`) stays its name, as the code writes it."""
-        symbol = self.canonical(written.symbol) if names_a_type(written.symbol) else written.symbol
-        aliased = (
-            None if written.arguments or depth == 0 or symbol in reading else self._aliased(symbol)
-        )
-        if aliased is not None:
-            found = self._typed(aliased, depth - 1, reading | {symbol})
-            if written.nullable and not found.nullable:
-                found = found.model_copy(
-                    update={"nullable": True, "nullable_resolution": written.nullable_resolution}
-                )
-            return found
-        arguments = [self._typed(argument, depth, reading) for argument in written.arguments]
-        if symbol == written.symbol and all(
-            new == old for new, old in zip(arguments, written.arguments, strict=True)
-        ):
-            return written
-        return written.model_copy(update={"symbol": symbol, "arguments": arguments})
-
-    def _aliased(self, symbol: str) -> TypeRef | None:
-        """The type a top-level type symbol of a module file is, where that file binds its
-        name to a type alias; None for a class and anything else."""
-        path = without_type_marker(symbol)
-        module, _, member = path.rpartition("/")
-        if not is_type_descriptor(symbol) or "$" in member or module not in self._files:
-            return None
-        header = self.header(module)
-        return None if header is None else header.aliases.get(member)
-
-    def _build(self, module: str) -> ModuleHeader | None:
-        path, is_package = self._files[module]
-        try:
-            tree = ast.parse(path.read_bytes(), filename=str(path))
-        except (OSError, SyntaxError, ValueError, RecursionError):
-            return None
-        names = bind_names(tree.body, module, is_package=is_package, index=self._plain)
-        types = TypeScope(names=names, here=module, index=self._plain)
-        classes, returns, fields, aliases, factories = self._read(tree, module, types, is_package)
-        # Read before the digest: it strips the tree.
-        bases = star_bases(tree.body, module, is_package=is_package)
-        settled = _settled(tree.body)
-        tested = tested_star_bases(tree.body, module, is_package=is_package)
-        exports = star_exports(tree.body)
-        written = sum(
-            alias.name == "*"
-            for node in every_statement(tree.body)
-            if isinstance(node, ast.ImportFrom)
-            for alias in node.names
-        )
-        return ModuleHeader(
-            names,
-            classes,
-            returns,
-            fields,
-            header_digest(tree),
-            aliases,
-            factories,
-            bases,
-            exports,
-            written != len(bases) or any(map(_runs_a_text, _module_statements(tree.body))),
-            settled,
-            tested,
-        )

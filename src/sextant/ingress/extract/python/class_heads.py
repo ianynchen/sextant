@@ -5,7 +5,7 @@ import ast
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import ParentsUnread, TypeParameter
 from sextant.ingress.extract.python.generic_classes import ClassShape, class_shape
-from sextant.ingress.extract.python.imports import Binding, Target, is_typing, live_statements
+from sextant.ingress.extract.python.imports import Binding, Target, is_typing
 from sextant.ingress.extract.python.typing_rules import (
     BUILTINS,
     TypeScope,
@@ -14,6 +14,7 @@ from sextant.ingress.extract.python.typing_rules import (
     wire_projected,
     written_type,
 )
+from sextant.ingress.extract.python.version_tests import live_statements
 
 # Two words of the general reason list (`application/resolve/values/terms.py` `REASONS`).
 # An ingress module cannot import that layer, so they are spelled here; a test holds
@@ -30,7 +31,7 @@ def class_shapes(
     """The type parameters, written bases and members of each class the module body and
     its class bodies define, read before any body so a use above the class sees it. A name
     bound more than once (a class defined on two branches) is not one class: none. A
-    library file's version tests are decided (`imports.live_statements`)."""
+    library file's version tests are decided (`version_tests.live_statements`)."""
     found: dict[str, ClassShape] = {}
     seen: set[str] = set()
     pending: list[tuple[str | None, ast.ClassDef]] = [

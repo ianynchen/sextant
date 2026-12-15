@@ -719,7 +719,7 @@ def test_a_version_test_compares_the_full_version_or_reads_both_arms(
     arms are read (None), never a guessed one."""
     import ast
 
-    from sextant.ingress.extract.python.imports import VersionTests, version_test
+    from sextant.ingress.extract.python.version_tests import VersionTests, version_test
 
     written = ast.parse(test, mode="eval").body
     names = frozenset({"sys"})
@@ -973,14 +973,14 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
     document record, and every line the scan reports. A header's class body (`fields`,
     `methods`, fact schema 12, task 9c) is read from the class statement alone: a whole-module
     read leaves it unread (None), so the two are compared without it."""
-    from sextant.ingress.extract.python import libraries
+    from sextant.ingress.extract.python import library_headers
 
     names = f"{_SINGLE}, {_AMBIGUOUS}"
     statements = _header_output(tmp_path / "statements", names)
     monkeypatch.setattr(
-        libraries.Libraries,
+        library_headers.LibraryHeaders,
         "_class_declaration",
-        lambda self, table, target, symbol: libraries.WHOLE_MODULE,
+        lambda self, table, target, symbol: library_headers.WHOLE_MODULE,
     )
     whole = _header_output(tmp_path / "whole", names)
 
@@ -1152,17 +1152,17 @@ def test_a_type_header_runs_no_whole_module_read_for_a_class_named_once(
     level, is read from that statement: no library module is read whole for it. A name
     two statements hold is read whole, as before, since which one the facts keep is the
     whole file's question."""
-    from sextant.ingress.extract.python import libraries
+    from sextant.ingress.extract.python import library_headers
 
     read: list[str] = []
-    real = libraries.Libraries._module_symbols
+    real = library_headers.LibraryHeaders._module_symbols
 
     def counted(self, table):
         if table.source.module not in self._symbols:
             read.append(table.source.module)
         return real(self, table)
 
-    monkeypatch.setattr(libraries.Libraries, "_module_symbols", counted)
+    monkeypatch.setattr(library_headers.LibraryHeaders, "_module_symbols", counted)
 
     _header_output(tmp_path / "single", _SINGLE)
     assert [module for module in read if module.startswith("kinds")] == []
@@ -1188,7 +1188,8 @@ def test_a_library_function_written_per_version_returns_the_live_arms_type(tmp_p
 
 
 def _library_index(here: str):
-    from sextant.ingress.extract.python.imports import ModuleIndex, version_tests
+    from sextant.ingress.extract.python.imports import ModuleIndex
+    from sextant.ingress.extract.python.version_tests import version_tests
 
     def index_for(tree):
         tests = version_tests(tree, (3, 12))
@@ -1805,7 +1806,7 @@ def test_the_table_cache_evicts_past_the_cap():
     libraries = Libraries((), typeshed_dir(), table_cap=2)
 
     for module in ("subprocess", "os", "json"):
-        libraries._table(module)
+        libraries.table(module)
 
     assert len(libraries._tables) == 2
     assert "subprocess" not in libraries._tables
@@ -1816,7 +1817,7 @@ def test_eviction_then_reparse_answers_identically():
     command = CallArgument(kind="array", elements=[_argument("string", "ls")])
 
     first = _returns(libraries.call_returns("subprocess#", "run", [command]))
-    libraries._table("os")
+    libraries.table("os")
     assert "subprocess" not in libraries._tables
     again = _returns(libraries.call_returns("subprocess#", "run", [command]))
 
@@ -1827,17 +1828,17 @@ def test_eviction_then_reparse_answers_identically():
 def test_a_failed_parse_stays_failed_after_eviction(tmp_path: Path):
     libraries = _bad_library(tmp_path, table_cap=1)
 
-    assert libraries._table("broken") is None
-    libraries._table("os")
+    assert libraries.table("broken") is None
+    libraries.table("os")
     assert "broken" not in libraries._tables
-    assert libraries._table("broken") is None
+    assert libraries.table("broken") is None
 
 
 def test_no_cap_means_no_eviction():
     libraries = Libraries((), typeshed_dir())
 
     for module in ("subprocess", "os", "json"):
-        libraries._table(module)
+        libraries.table(module)
 
     assert len(libraries._tables) == 3
 
@@ -1845,9 +1846,9 @@ def test_no_cap_means_no_eviction():
 def test_the_version_tests_of_an_evicted_module_are_read_again():
     capped = Libraries((), typeshed_dir(), table_cap=1)
     plain = Libraries((), typeshed_dir())
-    capped._table("subprocess")
-    plain._table("subprocess")
-    capped._table("os")
+    capped.table("subprocess")
+    plain.table("subprocess")
+    capped.table("os")
     assert "subprocess" not in capped._tables
 
     assert capped._version_tests("subprocess") == plain._version_tests("subprocess")

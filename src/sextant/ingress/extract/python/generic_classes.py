@@ -49,7 +49,8 @@ class ClassShape:
     properties: frozenset[str] = frozenset()
 
 
-# The decorator names of a property (by the name written, as `libraries._written_attribute`).
+# The decorator names of a property (by the name written, as
+# `library_attributes._written_attribute`).
 PROPERTIES = frozenset({"property", "cached_property"})
 
 

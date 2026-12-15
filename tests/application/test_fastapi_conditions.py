@@ -109,7 +109,7 @@ def test_a_route_under_a_decided_test_keeps_its_answer(tmp_path: Path, libraries
 
 def test_a_version_test_in_the_modules_own_code_is_not_evaluated(tmp_path: Path, libraries):
     """`sys.version_info` is decided only where a LIBRARY is read for a known Python
-    (`imports.live_arm`); the module's own code runs on whichever Python the deployment starts,
+    (`version_tests.live_arm`); the module's own code runs on whichever Python the deployment starts,
     so both arms are read and each route is "not evaluated" under the test."""
     workspace = _resolved(
         tmp_path,
