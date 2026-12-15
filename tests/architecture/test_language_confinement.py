@@ -38,10 +38,10 @@ def _confined_sources() -> list[Path]:
 # language name in that file, and a line number drifts on the next edit. One
 # entry has to be added deliberately, per line, which is the point.
 #
-# `ingress/detect/maven.py` reads the property key `java.version` because that
+# `ingress/detect/maven_model.py` reads the property key `java.version` because that
 # is what MAVEN calls the setting, and Spring Boot's parent pom sets that one
 # and nothing else (W3b). It is a wire key, not a language branch — the
-# detector's behaviour does not vary by language, and the file says so itself.
+# detector's behaviour does not vary by language, and `maven.py` says so itself.
 # Dropping the key was measured and rejected: the commonest Boot module in the
 # estate would then report no declared release, and multi-release selection
 # would fall back to the class-file major, a worse answer than the pom states.
@@ -50,7 +50,7 @@ def _confined_sources() -> list[Path]:
 # `application/resolve/dispatch.py` names the platform's root type, where every method
 # lookup ends (JVMS 5.4.3.3). It is a wire name like `java.version`, not a language branch.
 _RECORDED = {
-    ("ingress/detect/maven.py", '"java.version",'),
+    ("ingress/detect/maven_model.py", '"java.version",'),
     ("application/resolve/dispatch.py", '_OBJECT = "java/lang/Object#"'),
 }
 
