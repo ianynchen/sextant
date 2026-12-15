@@ -1,6 +1,6 @@
 """`redact_config_entry_line` (2K Task 7 fix round 2, CRITICAL): the one
 place "a `config_entry` fact's value, masked by its own key" is expressed,
-shared by the bundle export path (`storage/duckdb/workspace.py`) and the
+shared by the bundle export path (`storage/duckdb/bundle_export.py`) and the
 enrichment jail's fact-serving path (`application/enrich/tools.py`) —
 neither carries its own copy of this shape. Both call sites get their own
 integration-level coverage (`tests/storage/test_workspace.py`,

@@ -307,7 +307,7 @@ of the slowest tests.
 
 **Status: shipped `c36b360` + `abb98fb`, 2026-09-12 — `mall-admin` export 3.3s → 1.2s.**
 
-**Measured.** `DuckDbWorkspace._stage_fact_redactions` selected every non-`config_entry`
+**Measured.** `BundleExporter._stage_fact_redactions` selected every non-`config_entry`
 payload (75,296 on `mall-admin`), parsed and walked each in Python through
 `Redactor.redact_json` (3.26M `_masked` calls, 1.49M regex passes), and ran twice per export —
 4.0s of a 5.4s export under the profiler.

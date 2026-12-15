@@ -1061,7 +1061,7 @@ def _mask_config_lines(text: str, redactor: Redactor) -> str:
     every `key: value` / `key = value` assignment line passed through
     `redactor.redact_value` — the same key-then-value shape
     `resolved_config`'s own masking already expects (`storage/duckdb/
-    workspace.py`), reached here one line at a time because `read_file`
+    bundle_export.py`), reached here one line at a time because `read_file`
     hands out raw text rather than a parsed document. A line that is not
     an assignment (a comment, a bare mapping header, a list item) is
     returned unchanged."""

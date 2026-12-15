@@ -1695,7 +1695,7 @@ def assemble_module_document(
     redactor (`redact_condition_evidence`). Otherwise the module document names
     the expression a row carries and the KEYS pass 2 could not resolve, never
     the values behind them, so the resolved-config exposure this redactor
-    closes is the export exit's (`storage/duckdb/workspace.py`)."""
+    closes is the export exit's (`storage/duckdb/bundle_export.py`)."""
     fields_by_shape = _fields_by_shape(shape_fields)
     origin_by_symbol = {str(row["symbol"]): str(row["origin"]) for row in library_symbols}
     throws_by_root = _throws_by_root(reachable_throws)

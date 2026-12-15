@@ -23,7 +23,6 @@ HARD: dict[str, int] = {
 }
 
 TARGET: dict[str, tuple[int, str]] = {
-    "src/sextant/storage/duckdb/workspace.py": (571, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
 }
 

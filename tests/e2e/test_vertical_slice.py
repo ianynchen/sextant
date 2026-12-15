@@ -2003,7 +2003,7 @@ def test_the_export_prefilter_admits_every_fact_payload_the_walk_would_change(
                 walked[text] = masked
         assert walked, "the fixture plants credentials, so the walk masks something"
 
-        workspace._stage_fact_redactions(redactor)
+        workspace._exporter._stage_fact_redactions(redactor)
         staged = dict(
             connection.execute("SELECT original, masked FROM redacted_payloads").fetchall()
         )

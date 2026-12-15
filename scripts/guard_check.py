@@ -6695,7 +6695,7 @@ GUARDS: dict[str, Guard] = {
         "that hides it",
         edits=(
             Edit(
-                path=_WORKSPACE,
+                path="sextant/storage/duckdb/bundle_export.py",
                 find='            "UNION SELECT DISTINCT expression FROM scheduled_work WHERE expression IS NOT NULL "\n'
                 '            "UNION SELECT DISTINCT expression FROM resolved_schedules "\n'
                 '            "WHERE expression IS NOT NULL "\n',
