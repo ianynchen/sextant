@@ -9,9 +9,7 @@ final class SymbolNames {
     private static final String NOT_APPLICABLE = ".";
 
     private final String packageManager;
-
     private final String coordinates;
-
     private final String version;
 
     /** Coordinates of {@code .} mean the module is unpublished (a Gradle project with no

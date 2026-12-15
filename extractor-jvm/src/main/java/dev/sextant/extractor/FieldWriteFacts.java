@@ -183,7 +183,7 @@ final class FieldWriteFacts {
                             && (!onThis || writesThis(frames, method.instructions, put))) {
                         lines.add(fieldWriteJson(documentId, methodSymbol, put, -1,
                             ArgumentJson.producerJson(built, Type.getType(put.desc), method.instructions,
-                                         parameterSlots, null, -1)));
+                                                      parameterSlots, null, -1)));
                         continue;
                     }
                 }
@@ -198,7 +198,7 @@ final class FieldWriteFacts {
                 }
                 lines.add(fieldWriteJson(documentId, methodSymbol, put, -1,
                     ArgumentJson.producerJson(call, Type.getType(put.desc), method.instructions,
-                                 parameterSlots, null, -1)));
+                                              parameterSlots, null, -1)));
             }
         }
         return lines;

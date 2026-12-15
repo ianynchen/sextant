@@ -9,9 +9,9 @@ final class ValueSources {
     private ValueSources() {}
 
     /** The local slot each declared parameter starts at, counting from {@code
-     *  firstSlot} — 1 where slot 0 holds {@code this} (a constructor is never
-     *  static), 0 for a static method, which is the only difference between
-     *  the two callers. {@code long}/{@code double} occupy two slots, so a
+     *  firstSlot} — 1 where slot 0 holds {@code this} (an instance method), 0 for a
+     *  static method, which is the only difference between the callers.
+     *  {@code long}/{@code double} occupy two slots, so a
      *  parameter's own index and its starting slot agree only up to the first
      *  wide one — the mapping the two-slot fixture case pins. */
     static int[] parameterSlotsOf(String descriptor, int firstSlot) {
@@ -27,7 +27,7 @@ final class ValueSources {
 
     /** The parameter index whose slot this is, or -1 when the loaded slot is
      *  not a parameter's own starting slot at all — {@code this} itself, a
-     *  local declared inside the constructor body, or the second slot of a
+     *  local declared inside the method body, or the second slot of a
      *  wide parameter loaded on its own (which no real bytecode does, since a
      *  {@code long}/{@code double} load always names the first slot). */
     static int indexOfSlot(int[] parameterSlots, int slot) {

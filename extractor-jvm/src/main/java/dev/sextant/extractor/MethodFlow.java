@@ -22,16 +22,17 @@ import org.objectweb.asm.tree.analysis.SourceValue;
 final class MethodFlow {
     private MethodFlow() {}
 
-    /** The per-method dataflow pass both fact kinds read, or **null** where the
+    /** The per-method dataflow pass the three fact kinds read, or **null** where the
      *  analyser could not walk the body. Shared rather than duplicated, so
-     *  {@link CallSiteFacts#callSites} and {@link MethodReturnFacts#methodReturns} can never disagree about
+     *  {@link CallSiteFacts#callSites}, {@link MethodReturnFacts#methodReturns} and
+     *  {@link FieldWriteFacts#fieldWrites} can never disagree about
      *  which value a given instruction popped. */
     static Frame<SourceValue>[] analyze(String callerSymbol, MethodNode method) {
         return analyze(callerSymbol, method, new Analyzer<>(new CopyTransparentSourceInterpreter()));
     }
 
     static Frame<SourceValue>[] analyze(String callerSymbol, MethodNode method,
-                                                Analyzer<SourceValue> analyzer) {
+                                        Analyzer<SourceValue> analyzer) {
         try {
             return analyzer.analyze(ownerOf(callerSymbol), method);
         } catch (AnalyzerException unanalysable) {

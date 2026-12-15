@@ -56,7 +56,7 @@ final class MethodReturnFacts {
      *  an unreachable invoke does in {@link CallSiteFacts#callSites}: the position is a
      *  property of the instruction list, not of what the analyser reached. */
     static List<String> methodReturns(String documentId, String methodSymbol,
-                                             MethodNode method) {
+                                      MethodNode method) {
         Frame<SourceValue>[] frames = MethodFlow.analyze(methodSymbol, method);
         if (frames == null) return List.of();
         Type returnType = Type.getReturnType(method.desc);
@@ -76,7 +76,7 @@ final class MethodReturnFacts {
             String value = insns[i].getOpcode() == Opcodes.RETURN
                 ? null
                 : ArgumentJson.argumentJson(frame.getStack(frame.getStackSize() - 1), returnType, instructions,
-                               parameterSlots, frames, i);
+                                            parameterSlots, frames, i);
             lines.add(methodReturnJson(documentId, methodSymbol, ordinal++, value));
         }
         return lines;

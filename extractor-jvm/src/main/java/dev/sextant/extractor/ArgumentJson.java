@@ -45,8 +45,8 @@ final class ArgumentJson {
      *  element's producer is the very array being expanded — rather than
      *  needing a cycle check for a shape nothing useful is spelled in. */
     static String argumentJson(SourceValue value, Type declaredType, InsnList instructions,
-                                       int[] parameterSlots, Frame<SourceValue>[] frames,
-                                       int invokeIndex) {
+                               int[] parameterSlots, Frame<SourceValue>[] frames,
+                               int invokeIndex) {
         if (value == null || value.insns.isEmpty()) return argument("unresolved", null, null, null);
         if (value.insns.size() == 1) {
             return producerJson(value.insns.iterator().next(), declaredType, instructions,
@@ -80,8 +80,8 @@ final class ArgumentJson {
     /** One PRODUCER rendered in the argument grammar — the body `argumentJson` applies to a
      *  single-producer value and, since 9.19, to each candidate of a merged one. */
     static String producerJson(AbstractInsnNode producer, Type declaredType,
-                                       InsnList instructions, int[] parameterSlots,
-                                       Frame<SourceValue>[] frames, int invokeIndex) {
+                               InsnList instructions, int[] parameterSlots,
+                               Frame<SourceValue>[] frames, int invokeIndex) {
         // The only VarInsnNode that can ever be a producer is the parameter
         // marker MethodFlow.CopyTransparentSourceInterpreter.newParameterValue mints: a
         // real load moves a value without producing it. The slot it names is a

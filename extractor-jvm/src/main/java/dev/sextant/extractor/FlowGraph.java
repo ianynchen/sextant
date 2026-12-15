@@ -152,7 +152,7 @@ final class FlowGraph extends Analyzer<SourceValue> {
      *
      *  <p>One node per instruction, not two: a handler edge leaves an instruction while it
      *  runs, and a cycle through it is still a cycle the instruction is on. */
-    int[] loopGroups(AbstractInsnNode[] insns, Frame<SourceValue>[] frames) {
+    private int[] loopGroups(AbstractInsnNode[] insns, Frame<SourceValue>[] frames) {
         int n = insns.length;
         List<List<Integer>> out = new ArrayList<>(n);
         for (int i = 0; i < n; i++) out.add(new ArrayList<>(2));
@@ -377,8 +377,8 @@ final class FlowGraph extends Analyzer<SourceValue> {
         private final boolean[] fails;
         private final int[] loopGroups;
 
-        Dominance(AbstractInsnNode[] insns, int[] nearest, boolean[] onEveryExit,
-                  int[] nearestAfter, boolean[] fails, int[] loopGroups) {
+        private Dominance(AbstractInsnNode[] insns, int[] nearest, boolean[] onEveryExit,
+                          int[] nearestAfter, boolean[] fails, int[] loopGroups) {
             // Every invoke and throw takes an ordinal, reached or not (`CallSiteFacts.callSites`).
             this.ordinals = new int[insns.length];
             int ordinal = 0;

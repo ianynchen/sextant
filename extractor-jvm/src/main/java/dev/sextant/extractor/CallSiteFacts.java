@@ -18,7 +18,7 @@ import org.objectweb.asm.tree.analysis.Frame;
 import org.objectweb.asm.tree.analysis.SourceValue;
 
 /** Emits the {@code call_site} facts of one method body: which instruction produced
- *  each value an invoke consumes, as D00 §5's {@code call_site} facts.
+ *  each value an invoke consumes.
  *
  *  <p>Value ids are instruction indices: deterministic by construction (NFR-1),
  *  and meaningless across methods on purpose. D00 §5 makes that a property, not
@@ -109,7 +109,7 @@ final class CallSiteFacts {
             List<String> arguments = new ArrayList<>();
             for (int a = 0; a < argumentTypes.length; a++) {
                 arguments.add(ArgumentJson.argumentJson(frame.getStack(base + a), argumentTypes[a], instructions,
-                                           parameterSlots, frames, i));
+                                                        parameterSlots, frames, i));
             }
             Integer receiver = target.hasReceiver()
                 ? sourceId(frame.getStack(base - 1), instructions)
