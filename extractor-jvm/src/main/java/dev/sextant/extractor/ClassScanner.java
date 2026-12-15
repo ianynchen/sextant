@@ -85,47 +85,8 @@ public final class ClassScanner {
         private final String documentId;
         private final Consumer<String> onKotlinMetadataUnsupported;
         private final Consumer<String> onSourceFile;
-        private String typeSymbol;
-        // ASM's internal name for the class's own direct supertype, kept from
-        // `visit` because a method visitor sees no class-level context: it is
-        // what tells a generated Avro record apart from any other class whose
-        // <clinit> parses a schema (DescriptorHarvest).
-        private String superName;
-        // Held from `visit` until `visitEnd`, so the class symbol can carry the
-        // enclosing relationship the InnerClasses/EnclosingMethod attributes
-        // state (W4). Before this, every nested class reported `enclosing: null`
-        // — measured on the fixture: OrderResult$Detail and 4 others.
-        private String internalName;
-        private int classAccess;
-        private String classSignature;
-        private String nestHost;
-        private final List<String> nestMembers = new ArrayList<>();
-        private final java.util.TreeSet<String> unreadAttributes = new java.util.TreeSet<>();
-        private final List<String> permittedSubclasses = new ArrayList<>();
-        private String[] classInterfaces;
-        private String enclosingSymbol;
-        // `kotlin-defaultimpls`: the interface this class is the `$DefaultImpls` holder
-        // of, by name and `InnerClasses` entry (`KotlinDefaultImpls.holderOf`), or null.
-        // Whether its members have the holder's shape is settled per method as they are
-        // visited — `defaultImplsMethods` counts them and `defaultImplsShape` is cleared
-        // by the first that does not — so the class's own fact, emitted last, can state
-        // the whole conjunction.
-        private String defaultImplsOf;
-        private int defaultImplsMethods;
-        private boolean defaultImplsShape = true;
-        // R2 (spec §3b): a lambda kotlinc compiled as a class, recognised from its
-        // superclass in `visit`. Which of its methods is the BODY is settled per method
-        // as they are visited — the typed `invoke` and `invokeSuspend`, each as the
-        // bare symbol a `lambda` argument spells — so the class's own fact, emitted
-        // last, can name it (`lambda_body`).
-        private boolean kotlinLambdaClass;
-        private String lambdaTypedInvoke;
-        private String lambdaInvokeSuspend;
-        // Populated from @Metadata before any field is visited (ASM visits class-level
-        // annotations before fields — see visitAnnotation below); empty for every
-        // non-Kotlin class, which leaves Java's rule as the only source.
-        private KotlinNullability.Decoded kotlinNullability = KotlinNullability.NONE;
         private final AnnotationFacts annotations;
+        private final ClassFacts state = new ClassFacts();
 
         Visitor(List<String> lines, String documentId, Consumer<String> onKotlinMetadataUnsupported,
                  Consumer<String> onSourceFile) {
@@ -147,7 +108,7 @@ public final class ClassScanner {
          *  stating it. */
         @Override
         public void visitNestHost(String host) {
-            nestHost = names.symbolOf(host + "#");
+            state.nestHost = names.symbolOf(host + "#");
         }
 
         /** JVMS 4.7.29 `NestMembers`, the same relationship read from the host's side:
@@ -155,7 +116,7 @@ public final class ClassScanner {
          *  between them. Only a nest HOST carries it. */
         @Override
         public void visitNestMember(String member) {
-            nestMembers.add(JsonOut.string(names.symbolOf(member + "#")));
+            state.nestMembers.add(JsonOut.string(names.symbolOf(member + "#")));
         }
 
         /** Any attribute this reader does not understand — a vendor's, or one from a
@@ -168,7 +129,7 @@ public final class ClassScanner {
         @Override
         public void visitAttribute(org.objectweb.asm.Attribute attribute) {
             if (attribute != null && attribute.type != null) {
-                unreadAttributes.add(JsonOut.string(attribute.type));
+                state.unreadAttributes.add(JsonOut.string(attribute.type));
             }
         }
 
@@ -178,7 +139,7 @@ public final class ClassScanner {
          *  approximated by whatever the scan happened to see. */
         @Override
         public void visitPermittedSubclass(String permitted) {
-            permittedSubclasses.add(JsonOut.string(names.symbolOf(permitted + "#")));
+            state.permittedSubclasses.add(JsonOut.string(names.symbolOf(permitted + "#")));
         }
 
         /** JVMS 4.7.10 `SourceFile`: the NAME of the file this class was compiled from.
@@ -195,18 +156,13 @@ public final class ClassScanner {
         @Override
         public void visitSource(String source, String debug) {
             if (source != null) onSourceFile.accept(source);
-            ownLines = SourceMap.outputLinesOf(source, debug);
+            state.ownLines = SourceMap.outputLinesOf(source, debug);
         }
-
-        /** The output lines that belong to this class's OWN source file, or null when
-         *  every line does. Set from `SourceDebugExtension` before any method is
-         *  visited — ASM delivers `visitSource` ahead of `visitMethod`. */
-        private int[][] ownLines;
 
         @Override
         public void visit(int v, int access, String name, String sig, String superName, String[] ifaces) {
-            typeSymbol = names.symbolOf(name + "#");
-            this.superName = superName;
+            state.typeSymbol = names.symbolOf(name + "#");
+            state.superName = superName;
             // R2 (spec §3b): a lambda kotlinc compiled as a class — the four base classes the
             // compiler uses (kotlin-stdlib 2.2.0): `Lambda` for a plain lambda,
             // `SuspendLambda` for a suspend one, and `FunctionReferenceImpl` or
@@ -215,7 +171,7 @@ public final class ClassScanner {
             // settled per method below, and the type's own fact states it (`lambda_body`),
             // exactly as a `$default` bridge states `bridge_of`: the extractor knows its own
             // compiler; the resolve layer joins on the key and names no language.
-            kotlinLambdaClass = "kotlin/jvm/internal/Lambda".equals(superName)
+            state.kotlinLambdaClass = "kotlin/jvm/internal/Lambda".equals(superName)
                 || "kotlin/coroutines/jvm/internal/SuspendLambda".equals(superName)
                 || "kotlin/jvm/internal/FunctionReferenceImpl".equals(superName)
                 || "kotlin/jvm/internal/AdaptedFunctionReference".equals(superName);
@@ -230,10 +186,10 @@ public final class ClassScanner {
             // `visitInnerClass` only afterwards, and those two carry the
             // enclosing relationship: emitting here would mean emitting before
             // the attribute that answers the question.
-            this.internalName = name;
-            this.classAccess = access;
-            this.classSignature = sig;
-            this.classInterfaces = ifaces;
+            state.internalName = name;
+            state.classAccess = access;
+            state.classSignature = sig;
+            state.classInterfaces = ifaces;
         }
 
         /** JVMS 4.7.7 `EnclosingMethod`, for a LOCAL or ANONYMOUS class: the
@@ -242,7 +198,7 @@ public final class ClassScanner {
          *  TYPE at best and never the method. */
         @Override
         public void visitOuterClass(String owner, String name, String descriptor) {
-            enclosingSymbol = name == null
+            state.enclosingSymbol = name == null
                 ? names.symbolOf(owner + "#")
                 : names.symbolOf(owner + "#" + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").");
         }
@@ -256,9 +212,9 @@ public final class ClassScanner {
          *  which is strictly more than the type, and a local class has both. */
         @Override
         public void visitInnerClass(String name, String outerName, String innerName, int access) {
-            if (!name.equals(internalName) || outerName == null) return;
-            if (enclosingSymbol == null) enclosingSymbol = names.symbolOf(outerName + "#");
-            defaultImplsOf = KotlinDefaultImpls.holderOf(internalName, outerName);
+            if (!name.equals(state.internalName) || outerName == null) return;
+            if (state.enclosingSymbol == null) state.enclosingSymbol = names.symbolOf(outerName + "#");
+            state.defaultImplsOf = KotlinDefaultImpls.holderOf(state.internalName, outerName);
             // This table's `access` word is NOT read. It carries the source's own
             // nesting modifier — a `private` nested class reports package-private
             // in the class file's own word, and ACC_PRIVATE only here — but nothing
@@ -371,7 +327,7 @@ public final class ClassScanner {
             // `enum_types` query returns. kotlinc does not set the bit on its
             // equivalent at all, so the two compilers already disagree and reading
             // the flag alone follows one of them.
-            if ((access & Opcodes.ACC_ENUM) != 0 && "java/lang/Enum".equals(superName)) {
+            if ((access & Opcodes.ACC_ENUM) != 0 && "java/lang/Enum".equals(state.superName)) {
                 return "enum";
             }
             // W7. JVMS 4.7.30's `Record` attribute is what says a type is a record,
@@ -416,7 +372,7 @@ public final class ClassScanner {
             // with — the same question `error_advice` answers from the handler side —
             // and nothing could read it from the declaring side at all.
             String throwsJson = throwsJson(ex);
-            String owner = typeSymbol.substring(typeSymbol.lastIndexOf(' ') + 1);
+            String owner = state.typeSymbol.substring(state.typeSymbol.lastIndexOf(' ') + 1);
             String methodSymbol = names.symbolOf(owner + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").");
             String constructKind = "<init>".equals(name) ? "constructor" : "method";
             int parameterCount = Type.getArgumentTypes(descriptor).length;
@@ -446,7 +402,7 @@ public final class ClassScanner {
             // `OI-81`: a Kotlin `$default` bridge, recognised from its shape and joined to
             // the function it stands for. Null for every other method.
             KotlinDefaultBridge defaultBridge =
-                KotlinDefaultBridge.recognise(access, name, descriptor, kotlinNullability);
+                KotlinDefaultBridge.recognise(access, name, descriptor, state.kotlinNullability);
             // `kotlin-defaultimpls`: inside a `$DefaultImpls` holder, a static method with
             // the interface at slot 0 is the body of the interface method of its own name
             // — or, for the `$default` bridge kotlinc puts beside a defaulted one, of the
@@ -454,12 +410,12 @@ public final class ClassScanner {
             // interface method it stands for, through the same `bridge_of` an ordinary
             // bridge carries. Null for every method of every other class.
             String standsFor = null;
-            if (defaultImplsOf != null) {
-                defaultImplsMethods++;
-                if (KotlinDefaultImpls.isBody(access, descriptor, defaultImplsOf)) {
+            if (state.defaultImplsOf != null) {
+                state.defaultImplsMethods++;
+                if (KotlinDefaultImpls.isBody(access, descriptor, state.defaultImplsOf)) {
                     standsFor = defaultBridge == null ? name : defaultBridge.function();
                 } else {
-                    defaultImplsShape = false;
+                    state.defaultImplsShape = false;
                 }
             }
             String bridgeOf = standsFor != null ? standsFor
@@ -468,13 +424,13 @@ public final class ClassScanner {
             // body. Spelled as `IndyArguments.lambdaSymbol` spells a `lambda` argument — the
             // bare descriptor path, no coordinates — so the key joins to
             // `call_sites.arguments[].symbol` and to the body's own symbol fact.
-            if (kotlinLambdaClass) {
-                String bare = internalName + "#" + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").";
+            if (state.kotlinLambdaClass) {
+                String bare = state.internalName + "#" + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").";
                 if ("invokeSuspend".equals(name) && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(descriptor)) {
-                    lambdaInvokeSuspend = bare;
+                    state.lambdaInvokeSuspend = bare;
                 } else if ("invoke".equals(name) && (access & Opcodes.ACC_SYNTHETIC) == 0
-                        && lambdaTypedInvoke == null) {
-                    lambdaTypedInvoke = bare;
+                        && state.lambdaTypedInvoke == null) {
+                    state.lambdaTypedInvoke = bare;
                 }
             }
 
@@ -613,7 +569,7 @@ public final class ClassScanner {
                     // or to a file the compiler invented. Measured on kotlinc 2.4.10: a
                     // 13-line `Std.kt` reported `useForEach` as 9-17, where 16 and 17
                     // are `_Collections.kt` 2068-2069.
-                    if (!SourceMap.contains(ownLines, line)) return;
+                    if (!SourceMap.contains(state.ownLines, line)) return;
                     if (lineStart == 0 || line < lineStart) lineStart = line;
                     if (line > lineEnd) lineEnd = line;
                 }
@@ -774,8 +730,8 @@ public final class ClassScanner {
                 public void visitEnd() {
                     super.visitEnd();
                     fillParameterNamesFromLocals();
-                    emit(methodSymbol, constructKind, typeSymbol,
-                         MethodSignatures.signatureJson(kotlinNullability, name, descriptor, sig, parameterNames, parameterFlags,
+                    emit(methodSymbol, constructKind, state.typeSymbol,
+                         MethodSignatures.signatureJson(state.kotlinNullability, name, descriptor, sig, parameterNames, parameterFlags,
                                                         throwsJson,
                                                         parameterAnnotations,
                                                         parameterTypeAnnotations, returnTypeAnnotations,
@@ -811,7 +767,7 @@ public final class ClassScanner {
                     // class's own symbol — which ASM visits before any method
                     // body exists to read.
                     lines.addAll(
-                        DescriptorHarvest.embeddedDescriptors(documentId, owner, superName, this));
+                        DescriptorHarvest.embeddedDescriptors(documentId, owner, state.superName, this));
                 }
             };
         }
@@ -825,12 +781,12 @@ public final class ClassScanner {
             // wire"; this is a member no source file contains, and a symbol graph
             // carrying it answers questions about code that does not exist.
             if ((access & Opcodes.ACC_SYNTHETIC) != 0) return null;
-            String owner = typeSymbol.substring(typeSymbol.lastIndexOf(' ') + 1);
+            String owner = state.typeSymbol.substring(state.typeSymbol.lastIndexOf(' ') + 1);
             String fieldSymbol = names.symbolOf(owner + name + ".");
             Type type = Type.getType(descriptor);
             // null when this field is not a Kotlin property (every Java field, and any
             // Kotlin field @Metadata did not name) — Java's rule still applies to those.
-            Boolean kotlinNullable = kotlinNullability.properties().get(name);
+            Boolean kotlinNullable = state.kotlinNullability.properties().get(name);
 
             return new FieldVisitor(Opcodes.ASM9) {
                 @Override
@@ -846,7 +802,7 @@ public final class ClassScanner {
 
                 @Override
                 public void visitEnd() {
-                    emit(fieldSymbol, "field", typeSymbol, fieldSignatureJson(type, sig, kotlinNullable), access,
+                    emit(fieldSymbol, "field", state.typeSymbol, fieldSignatureJson(type, sig, kotlinNullable), access,
                          kotlinNullable == null ? null : kotlinExt(kotlinNullable), modifiersJson(access));
                     // D00 §5's `constant`, which had no producer until now. JVMS
                     // 4.7.2's `ConstantValue` is what ASM hands over as the
@@ -883,9 +839,9 @@ public final class ClassScanner {
             // of letting its protobuf blob out through the normal annotation stream.
             if (KotlinNullability.DESCRIPTOR.equals(descriptor)) {
                 return KotlinNullability.collector(
-                    decoded -> kotlinNullability = decoded, onKotlinMetadataUnsupported);
+                    decoded -> state.kotlinNullability = decoded, onKotlinMetadataUnsupported);
             }
-            return annotations.annotationVisitor(typeSymbol, descriptor, visible);
+            return annotations.annotationVisitor(state.typeSymbol, descriptor, visible);
         }
 
         /** A `ConstantValue` as JSON, in its own native type.
@@ -1090,9 +1046,9 @@ public final class ClassScanner {
             // it is the dangerous one: `shapes/nullability.py` strips `package-info#`
             // to recover the package a scope claims, and in the default package that
             // leaves the module prefix, a prefix of EVERY symbol in the module.
-            boolean isPackageFileClass = typeSymbol != null
-                && (typeSymbol.endsWith("/package-info#") || typeSymbol.endsWith(" package-info#"))
-                && (classAccess & (Opcodes.ACC_INTERFACE | Opcodes.ACC_SYNTHETIC))
+            boolean isPackageFileClass = state.typeSymbol != null
+                && (state.typeSymbol.endsWith("/package-info#") || state.typeSymbol.endsWith(" package-info#"))
+                && (state.classAccess & (Opcodes.ACC_INTERFACE | Opcodes.ACC_SYNTHETIC))
                     == (Opcodes.ACC_INTERFACE | Opcodes.ACC_SYNTHETIC);
             if (isPackageFileClass) return;
             // A module descriptor states `ACC_MODULE`, and states it in the bytes
@@ -1102,8 +1058,8 @@ public final class ClassScanner {
             // and an EMPTY `uncovered`, which is the silent-success hole `Main`'s own
             // comment says was closed. Suppressed here rather than skipped there, so
             // the document is still written and counted.
-            if ((classAccess & Opcodes.ACC_MODULE) != 0) return;
-            int access = classAccess;
+            if ((state.classAccess & Opcodes.ACC_MODULE) != 0) return;
+            int access = state.classAccess;
             // The construct kind is read from the class file's OWN access word, not
             // from `nestedAccess`. Measured over javac 21 output for a nested
             // interface, enum, @interface, record and plain class: the two words
@@ -1115,13 +1071,13 @@ public final class ClassScanner {
             // as `class`: 1,262 of the 1,739 records in the local dependency cache,
             // 73%. `nestedAccess` answers nesting and visibility, which is what
             // JVMS 4.7.6 knows; it does not answer what the type IS.
-            emit(typeSymbol, constructKindOf(access), enclosingSymbol, null, access, null,
+            emit(state.typeSymbol, constructKindOf(access), state.enclosingSymbol, null, access, null,
                  typeModifiersJson(access),
-                 TypeRefs.genericSuperclassFromSignature(classSignature),
-                 interfaceSymbolsJson(classInterfaces),
-                 genericInterfacesJson(classSignature), erasedSuperclassJson(superName), null,
-                 typeParametersJson(classSignature), 0, 0,
-                 permittedSubclasses.isEmpty() ? null : JsonOut.array(permittedSubclasses));
+                 TypeRefs.genericSuperclassFromSignature(state.classSignature),
+                 interfaceSymbolsJson(state.classInterfaces),
+                 genericInterfacesJson(state.classSignature), erasedSuperclassJson(state.superName), null,
+                 typeParametersJson(state.classSignature), 0, 0,
+                 state.permittedSubclasses.isEmpty() ? null : JsonOut.array(state.permittedSubclasses));
             // `emit` appends, and this one belongs FIRST — a class's own symbol
             // precedes its members in every fact file, and `symbols.seq` is that
             // order. Moving the appended line is simpler than redirecting where
@@ -1230,15 +1186,15 @@ public final class ClassScanner {
             // construct being a type rather than on `class` specifically: a nested
             // interface, record, enum or annotation has a nest host just the same.
             if (isType(constructKind)) {
-                if (nestHost != null) fact.put("nest_host", JsonOut.string(nestHost));
+                if (state.nestHost != null) fact.put("nest_host", JsonOut.string(state.nestHost));
                 // `kotlin-defaultimpls`: the interface whose default bodies this class
                 // holds — all three conjuncts `KotlinDefaultImpls` states, the last of
                 // them (every method static with the interface at slot 0, and at least
                 // one) settled while the methods were visited. Spelled as `enclosing` and
                 // `interfaces` spell a type, and for the holder it names the same type
                 // `enclosing` does; the KEY is the statement.
-                if (defaultImplsOf != null && defaultImplsMethods > 0 && defaultImplsShape) {
-                    fact.put("implements_default_of", JsonOut.string(names.symbolOf(defaultImplsOf + "#")));
+                if (state.defaultImplsOf != null && state.defaultImplsMethods > 0 && state.defaultImplsShape) {
+                    fact.put("implements_default_of", JsonOut.string(names.symbolOf(state.defaultImplsOf + "#")));
                 }
                 // R2: the body method of a Kotlin lambda class — `invokeSuspend` where the
                 // class declares one (a suspend lambda's `invoke` only builds the
@@ -1249,13 +1205,13 @@ public final class ClassScanner {
                 // follow — the fact states the object the framework invokes, not the method
                 // it delegates to. Absent on every other type and on a lambda class with
                 // neither — an unreadable one is left alone.
-                if (kotlinLambdaClass) {
-                    String body = lambdaInvokeSuspend != null ? lambdaInvokeSuspend : lambdaTypedInvoke;
+                if (state.kotlinLambdaClass) {
+                    String body = state.lambdaInvokeSuspend != null ? state.lambdaInvokeSuspend : state.lambdaTypedInvoke;
                     if (body != null) fact.put("lambda_body", JsonOut.string(body));
                 }
-                if (!nestMembers.isEmpty()) fact.put("nest_members", JsonOut.array(nestMembers));
-                if (!unreadAttributes.isEmpty()) {
-                    fact.put("unread_attributes", JsonOut.array(List.copyOf(unreadAttributes)));
+                if (!state.nestMembers.isEmpty()) fact.put("nest_members", JsonOut.array(state.nestMembers));
+                if (!state.unreadAttributes.isEmpty()) {
+                    fact.put("unread_attributes", JsonOut.array(List.copyOf(state.unreadAttributes)));
                 }
             }
             lines.add(JsonOut.object(fact));
