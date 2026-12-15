@@ -15,9 +15,7 @@ _NOT_YET = "not yet split (structure refactor)"
 
 HARD: dict[str, int] = {}
 
-TARGET: dict[str, tuple[int, str]] = {
-    "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
-}
+TARGET: dict[str, tuple[int, str]] = {}
 
 
 def _sizes() -> dict[str, int]:

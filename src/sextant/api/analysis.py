@@ -94,7 +94,7 @@ def _skip_reason(module: ModuleModel) -> str | None:
     not a judgement about the module's purpose: Maven's own declaration that
     the module produces no jar means there is provably nothing to scan. The
     former `kind == "library"` skip is gone with the publishing inference that
-    fed it (see `GradleDetector._classify`) — no detector returns `library`
+    fed it (see `gradle_model._classify`) — no detector returns `library`
     any more. Everything with code is analyzed, `undetermined` included: a
     module nothing references simply yields facts nobody links to, which
     costs a little time and risks nothing, while skipping one that IS

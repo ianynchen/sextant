@@ -360,7 +360,7 @@ def test_jvm_names_stay_in_the_jvm_extractor():
     move the coupling. `domain/facts.py` calls a field `classpath`, which is
     a JVM name for a language-neutral idea: the ordered set of places symbols
     were read from, with a tier each. Renaming it is a D00 schema change, so it
-    is recorded here rather than waved through. And `ingress/detect/gradle.py`
+    is recorded here rather than waved through. And `ingress/detect/gradle_model.py`
     reads the SAME word off Gradle's own init-script JSON (2M design §1's
     pinned schema: `"classpath": [{"path","group?","name?","version?"}]`) —
     the wire key is Gradle's own name for the identical language-neutral idea,
@@ -412,6 +412,7 @@ def test_jvm_names_stay_in_the_jvm_extractor():
         # spec (2026-11-06 §3b), so it is a wire value and not a language branch.
         "domain/facts.py": {"classpath", "jvm"},
         "ingress/detect/gradle.py": {"classpath"},
+        "ingress/detect/gradle_model.py": {"classpath"},
         "ingress/detect/maven.py": {"classpath"},
         "ingress/detect/maven_classpath.py": {"classpath"},
         "ingress/detect/maven_model.py": {"java"},

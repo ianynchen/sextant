@@ -1197,10 +1197,10 @@ GUARDS: dict[str, Guard] = {
         "identity for an artifact Gradle does publish",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find="        if group:\n            return _Identity(",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            return _Identity(",
+                path="sextant/ingress/detect/gradle_model.py",
+                find="    if group:\n        return _Identity(",
+                replace="    if False:  # guard disabled by scripts/guard_check.py\n"
+                "        return _Identity(",
             ),
         ),
     ),
@@ -1212,9 +1212,9 @@ GUARDS: dict[str, Guard] = {
         "it belongs to (OI-273)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find='        if path_in_build == ":":\n',
-                replace="        if True:  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/ingress/detect/gradle_model.py",
+                find='    if path_in_build == ":":\n',
+                replace="    if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1226,9 +1226,9 @@ GUARDS: dict[str, Guard] = {
         "analysed at all (OI-273 round 2)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find="                found.update(languages)\n",
-                replace="                found.add(Path(directory).name)  # guard disabled by "
+                path="sextant/ingress/detect/gradle_model.py",
+                find="            found.update(languages)\n",
+                replace="            found.add(Path(directory).name)  # guard disabled by "
                 "scripts/guard_check.py\n",
             ),
         ),
@@ -1258,11 +1258,11 @@ GUARDS: dict[str, Guard] = {
         "(OI-273 round 2)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find="            coordinate = identity.module_id\n",
-                replace="            if not identity.published:  # guard disabled by "
-                "scripts/guard_check.py\n                continue\n"
-                "            coordinate = identity.module_id\n",
+                path="sextant/ingress/detect/gradle_model.py",
+                find="        coordinate = identity.module_id\n",
+                replace="        if not identity.published:  # guard disabled by "
+                "scripts/guard_check.py\n            continue\n"
+                "        coordinate = identity.module_id\n",
             ),
         ),
     ),
@@ -1373,9 +1373,9 @@ GUARDS: dict[str, Guard] = {
         "other's (Android design M2, Android outbound Task 4)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find="        if len(by_path.get(str(path_in_build), ())) > 1:\n",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/ingress/detect/gradle_model.py",
+                find="    if len(by_path.get(str(path_in_build), ())) > 1:\n",
+                replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1387,9 +1387,9 @@ GUARDS: dict[str, Guard] = {
         "design M1, Android outbound Task 4)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find="            if len(candidates) > 1:\n",
-                replace="            if False:  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/ingress/detect/gradle_model.py",
+                find="        if len(candidates) > 1:\n",
+                replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1400,11 +1400,11 @@ GUARDS: dict[str, Guard] = {
         "part uses, which Gradle never said (Android design M1, Android outbound Task 4)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find='                    and candidate.get("platform") == entry.get("platform")\n'
-                "                ]\n",
-                replace='                    and candidate.get("platform") == entry.get("platform")\n'
-                "                ] or candidates[:1]  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/ingress/detect/gradle_model.py",
+                find='                and candidate.get("platform") == entry.get("platform")\n'
+                "            ]\n",
+                replace='                and candidate.get("platform") == entry.get("platform")\n'
+                "            ] or candidates[:1]  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1415,9 +1415,9 @@ GUARDS: dict[str, Guard] = {
         "2e.5, Android outbound Task 5)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find="            notes.extend(GradleDetector._project_jars_notes(selected, by_path))\n",
-                replace="            pass  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/ingress/detect/gradle_model.py",
+                find="        notes.extend(_project_jars_notes(selected, by_path))\n",
+                replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1428,9 +1428,9 @@ GUARDS: dict[str, Guard] = {
         "why it holds nothing to read (Android outbound Task 7)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find='            skip_reason=project.get("skipReason"),\n',
-                replace="            skip_reason=None,  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/ingress/detect/gradle_model.py",
+                find='        skip_reason=project.get("skipReason"),\n',
+                replace="        skip_reason=None,  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
                 path="sextant/api/analysis.py",
@@ -1473,9 +1473,9 @@ GUARDS: dict[str, Guard] = {
         "classes and no language, and the refusal stopped the whole reactor (review N1)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find="            if directory in roots or (\n",
-                replace="            if directory in roots or False and (  # guard disabled by "
+                path="sextant/ingress/detect/gradle_model.py",
+                find="        if directory in roots or (\n",
+                replace="        if directory in roots or False and (  # guard disabled by "
                 "scripts/guard_check.py\n",
             ),
         ),
@@ -1558,9 +1558,9 @@ GUARDS: dict[str, Guard] = {
         "nothing said (Android design M1, M3, final review I1)",
         edits=(
             Edit(
-                path="sextant/ingress/detect/gradle.py",
-                find="            multi_module = bool(subprojects) or len(selected) > 1\n",
-                replace="            multi_module = bool(subprojects)"
+                path="sextant/ingress/detect/gradle_model.py",
+                find="        multi_module = bool(subprojects) or len(selected) > 1\n",
+                replace="        multi_module = bool(subprojects)"
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
