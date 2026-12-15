@@ -851,7 +851,7 @@ class ToolExecutor:
         """`text` with every occurrence of the user's home directory
         rewritten to `~` (2K Task 7 fix round 3, IMPORTANT remainder): a
         LIBRARY fact document's `origin_entry` names the extracted jar's own
-        absolute path (`ingress/detect/maven.py`'s local-repository
+        absolute path (`ingress/detect/maven_repository.py`'s local-repository
         resolution, ordinarily under `~/.m2/repository`) — legitimate local
         provenance for `analyze`, written verbatim by design, and never
         under the ANCHOR the way a module's own resource root is, so
