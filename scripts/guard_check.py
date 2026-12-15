@@ -3554,7 +3554,7 @@ GUARDS: dict[str, Guard] = {
                 replace="            conditions = []  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='        entries = _condition_entries(row["handler"], beans)\n',
                 replace="        entries = []  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -6710,12 +6710,12 @@ GUARDS: dict[str, Guard] = {
         "hands a reader the literal the bundle withheld",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='                row["expression"],\n                lambda value: redactor.redact_text(str(value)),\n',
                 replace='                row["expression"],\n                str,  # guard disabled\n',
             ),
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='        header += _code(redactor.redact_text(str(row["expression"])))\n',
                 replace='        header += _code(str(row["expression"]))  # guard disabled\n',
             ),
@@ -6734,7 +6734,7 @@ GUARDS: dict[str, Guard] = {
                 replace="        SELECT w.handler, w.trigger, w.name AS name,  -- guard disabled\n",
             ),
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='                row["name"],\n                lambda value: redactor.redact_text(str(value)),\n',
                 replace='                row["name"],\n                str,  # guard disabled\n',
             ),
@@ -6752,12 +6752,12 @@ GUARDS: dict[str, Guard] = {
         "the code states but no path ties to the row (ruled 2026-10-29)",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find="    return isinstance(untied, (list, tuple)) and part in untied\n",
                 replace="    return False  # guard disabled\n",
             ),
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='    if value == "":\n        return _text(_DOES_NOT_APPLY)\n',
                 replace="    # guard disabled\n",
             ),
@@ -11931,12 +11931,12 @@ GUARDS: dict[str, Guard] = {
         why="the document lists a job the framework refuses as a schedule that runs",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='        if row.get("refused") is not None:\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/egress/render/document.py",
+                path="sextant/egress/render/schedule_sections.py",
                 find='                + (_REFUSED_RESOLUTION if row.get("refused") is not None else "")\n',
                 replace="                # guard disabled by scripts/guard_check.py\n",
             ),
