@@ -16,10 +16,10 @@ _NOT_YET = "not yet split (structure refactor)"
 HARD: dict[str, int] = {
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
     "src/sextant/ingress/detect/maven.py": 836,
-    "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
 }
 
 TARGET: dict[str, tuple[int, str]] = {
+    "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": (787, _NOT_YET),
     "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
 }
 

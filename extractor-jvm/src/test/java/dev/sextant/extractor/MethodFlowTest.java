@@ -34,8 +34,8 @@ class MethodFlowTest {
     }
 
     private static String symbolOf(MethodNode method) {
-        return new ClassScanner("com.acme/orders", "1.0.0")
-            .symbolOf(OWNER + "#" + method.name + "(" + ClassScanner.disambiguatorOf(method.desc) + ").");
+        return new SymbolNames("com.acme/orders", "1.0.0")
+            .symbolOf(OWNER + "#" + method.name + "(" + SymbolNames.disambiguatorOf(method.desc) + ").");
     }
 
     private static List<String> callSites(String methodName) throws Exception {

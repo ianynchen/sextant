@@ -259,7 +259,7 @@ def test_the_table_is_replaced_whole_rather_than_appended_to(
 # module — which is what the six-green-tests-zero-rows shape defeated.
 #
 # What these CANNOT prove, and the real-scan half above does: that
-# `method_descriptor`'s arithmetic agrees with `ClassScanner.disambiguatorOf`.
+# `method_descriptor`'s arithmetic agrees with `SymbolNames.disambiguatorOf`.
 # The descriptors here are composed with the same function under test, so they
 # would agree with themselves whatever it computed.
 

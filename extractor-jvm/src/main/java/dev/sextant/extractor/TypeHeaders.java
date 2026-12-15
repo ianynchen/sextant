@@ -191,7 +191,7 @@ final class TypeHeaders {
         return header;
     }
 
-    /** The symbol grammar {@link ClassScanner#symbolOf} uses, with the LIBRARY's own
+    /** The symbol grammar {@link SymbolNames#symbolOf} uses, with the LIBRARY's own
      *  coordinate and version — a dependency class is not this module's, and its symbol
      *  must not say it is. Matching downstream is on the bare descriptor either way. */
     private static String symbol(Entry entry, String internalName) {

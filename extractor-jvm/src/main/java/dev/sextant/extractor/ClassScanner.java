@@ -1,7 +1,5 @@
 package dev.sextant.extractor;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
@@ -16,20 +14,10 @@ import org.objectweb.asm.Type;
 
 /** Reads one class file and emits symbol facts as JSONL lines. */
 public final class ClassScanner {
-    /** D00 §1's "where a field has no meaning, write `.`". */
-    private static final String NOT_APPLICABLE = ".";
+    private final SymbolNames names;
 
-    private final String packageManager;
-    private final String coordinates;
-    private final String version;
-
-    /** Coordinates of {@code .} mean the module is unpublished (a Gradle project with no
-     *  group, OI-273): no package manager publishes it, so its symbols write {@code .}
-     *  for the manager too, never {@code maven}. */
     public ClassScanner(String coordinates, String version) {
-        this.packageManager = NOT_APPLICABLE.equals(coordinates) ? NOT_APPLICABLE : "maven";
-        this.coordinates = coordinates;
-        this.version = version;
+        this.names = new SymbolNames(coordinates, version);
     }
 
     public List<String> scan(byte[] classBytes, String documentId) {
@@ -93,33 +81,6 @@ public final class ClassScanner {
         return lines;
     }
 
-    /** D00 §1: overloads are disambiguated by **descriptor hash**, never by an
-     *  ordinal, because "an ordinal changes when a sibling is added" and a
-     *  symbol that moves is a symbol nothing downstream can join on — NFR-3,
-     *  and every curation, link and blast radius that depends on it.
-     *
-     *  <p>Spent on every method, not only on names that are currently shared.
-     *  Making its *presence* conditional reintroduces the very instability the
-     *  rule forbids one level up: `save().` becomes `save(sig_…).` the day
-     *  somebody adds an overload beside it, and the identity of a method
-     *  nobody touched has moved. §1's bare `save().` is the common case
-     *  written for readability; its stated reasoning is the binding part.
-     *
-     *  <p>The whole descriptor is hashed, return type included: two methods
-     *  differing only in return type are legal bytecode, and a colliding
-     *  symbol is the defect this exists to prevent. Prefixed rather than bare
-     *  hexadecimal, for the reason the same section gives. */
-    static String disambiguatorOf(String descriptor) {
-        try {
-            StringBuilder hex = new StringBuilder();
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(descriptor.getBytes("UTF-8"));
-            for (int i = 0; i < 4; i++) hex.append(String.format("%02x", digest[i]));
-            return "sig_" + hex;
-        } catch (NoSuchAlgorithmException | java.io.UnsupportedEncodingException impossible) {
-            throw new IllegalStateException("SHA-256 or UTF-8 missing from this JVM", impossible);
-        }
-    }
-
     /** The annotation-use grammar, for a SECOND producer: {@link TypeHeaders} reads the
      *  class-level annotations of a dependency type's header and must write them in exactly
      *  the shape every `annotation` fact carries, or the engines' `use.annotation` /
@@ -128,11 +89,6 @@ public final class ClassScanner {
     static org.objectweb.asm.AnnotationVisitor collectAnnotationUse(
             String descriptor, java.util.function.Consumer<String> onUse) {
         return Visitor.useCollectingVisitor(descriptor, onUse);
-    }
-
-    String symbolOf(String descriptorPath) {
-        return "sextant-jvm " + packageManager + " " + coordinates + " " + version + " "
-            + descriptorPath;
     }
 
     private final class Visitor extends ClassVisitor {
@@ -200,7 +156,7 @@ public final class ClassScanner {
          *  stating it. */
         @Override
         public void visitNestHost(String host) {
-            nestHost = symbolOf(host + "#");
+            nestHost = names.symbolOf(host + "#");
         }
 
         /** JVMS 4.7.29 `NestMembers`, the same relationship read from the host's side:
@@ -208,7 +164,7 @@ public final class ClassScanner {
          *  between them. Only a nest HOST carries it. */
         @Override
         public void visitNestMember(String member) {
-            nestMembers.add(JsonOut.string(symbolOf(member + "#")));
+            nestMembers.add(JsonOut.string(names.symbolOf(member + "#")));
         }
 
         /** Any attribute this reader does not understand — a vendor's, or one from a
@@ -231,7 +187,7 @@ public final class ClassScanner {
          *  approximated by whatever the scan happened to see. */
         @Override
         public void visitPermittedSubclass(String permitted) {
-            permittedSubclasses.add(JsonOut.string(symbolOf(permitted + "#")));
+            permittedSubclasses.add(JsonOut.string(names.symbolOf(permitted + "#")));
         }
 
         /** JVMS 4.7.10 `SourceFile`: the NAME of the file this class was compiled from.
@@ -258,7 +214,7 @@ public final class ClassScanner {
 
         @Override
         public void visit(int v, int access, String name, String sig, String superName, String[] ifaces) {
-            typeSymbol = symbolOf(name + "#");
+            typeSymbol = names.symbolOf(name + "#");
             this.superName = superName;
             // R2 (spec §3b): a lambda kotlinc compiled as a class — the four base classes the
             // compiler uses (kotlin-stdlib 2.2.0): `Lambda` for a plain lambda,
@@ -296,8 +252,8 @@ public final class ClassScanner {
         @Override
         public void visitOuterClass(String owner, String name, String descriptor) {
             enclosingSymbol = name == null
-                ? symbolOf(owner + "#")
-                : symbolOf(owner + "#" + name + "(" + disambiguatorOf(descriptor) + ").");
+                ? names.symbolOf(owner + "#")
+                : names.symbolOf(owner + "#" + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").");
         }
 
         /** JVMS 4.7.6 `InnerClasses`. The table lists every nested class this
@@ -310,7 +266,7 @@ public final class ClassScanner {
         @Override
         public void visitInnerClass(String name, String outerName, String innerName, int access) {
             if (!name.equals(internalName) || outerName == null) return;
-            if (enclosingSymbol == null) enclosingSymbol = symbolOf(outerName + "#");
+            if (enclosingSymbol == null) enclosingSymbol = names.symbolOf(outerName + "#");
             defaultImplsOf = KotlinDefaultImpls.holderOf(internalName, outerName);
             // This table's `access` word is NOT read. It carries the source's own
             // nesting modifier — a `private` nested class reports package-private
@@ -348,18 +304,18 @@ public final class ClassScanner {
          *  carries no information either way. */
         private String erasedSuperclassJson(String superName) {
             if (superName == null || "java/lang/Object".equals(superName)) return null;
-            return JsonOut.string(symbolOf(superName + "#"));
+            return JsonOut.string(names.symbolOf(superName + "#"));
         }
 
         /** `implemented_interfaces`: the interface array ASM hands {@code visit},
          *  converted to the same symbol grammar every class-level reference uses
-         *  ({@link #symbolOf}), in declaration order. Null — never an empty array —
+         *  ({@link SymbolNames#symbolOf}), in declaration order. Null — never an empty array —
          *  for a class implementing none, so an absent key means "none" rather than
          *  an empty array a consumer has to special-case identically. */
         private String interfaceSymbolsJson(String[] ifaces) {
             if (ifaces == null || ifaces.length == 0) return null;
             List<String> symbols = new ArrayList<>();
-            for (String iface : ifaces) symbols.add(JsonOut.string(symbolOf(iface + "#")));
+            for (String iface : ifaces) symbols.add(JsonOut.string(names.symbolOf(iface + "#")));
             return JsonOut.array(symbols);
         }
 
@@ -470,7 +426,7 @@ public final class ClassScanner {
             // and nothing could read it from the declaring side at all.
             String throwsJson = throwsJson(ex);
             String owner = typeSymbol.substring(typeSymbol.lastIndexOf(' ') + 1);
-            String methodSymbol = symbolOf(owner + name + "(" + disambiguatorOf(descriptor) + ").");
+            String methodSymbol = names.symbolOf(owner + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").");
             String constructKind = "<init>".equals(name) ? "constructor" : "method";
             int parameterCount = Type.getArgumentTypes(descriptor).length;
             String[] parameterNames = new String[parameterCount];
@@ -522,7 +478,7 @@ public final class ClassScanner {
             // bare descriptor path, no coordinates — so the key joins to
             // `call_sites.arguments[].symbol` and to the body's own symbol fact.
             if (kotlinLambdaClass) {
-                String bare = internalName + "#" + name + "(" + disambiguatorOf(descriptor) + ").";
+                String bare = internalName + "#" + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").";
                 if ("invokeSuspend".equals(name) && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(descriptor)) {
                     lambdaInvokeSuspend = bare;
                 } else if ("invoke".equals(name) && (access & Opcodes.ACC_SYNTHETIC) == 0
@@ -879,7 +835,7 @@ public final class ClassScanner {
             // carrying it answers questions about code that does not exist.
             if ((access & Opcodes.ACC_SYNTHETIC) != 0) return null;
             String owner = typeSymbol.substring(typeSymbol.lastIndexOf(' ') + 1);
-            String fieldSymbol = symbolOf(owner + name + ".");
+            String fieldSymbol = names.symbolOf(owner + name + ".");
             Type type = Type.getType(descriptor);
             // null when this field is not a Kotlin property (every Java field, and any
             // Kotlin field @Metadata did not name) — Java's rule still applies to those.
@@ -1243,7 +1199,7 @@ public final class ClassScanner {
         private String throwsJson(String[] exceptions) {
             if (exceptions == null || exceptions.length == 0) return null;
             List<String> declared = new ArrayList<>();
-            for (String thrown : exceptions) declared.add(JsonOut.string(symbolOf(thrown + "#")));
+            for (String thrown : exceptions) declared.add(JsonOut.string(names.symbolOf(thrown + "#")));
             return JsonOut.array(declared);
         }
 
@@ -1277,7 +1233,7 @@ public final class ClassScanner {
             // is dropped and the return is the type the author declared. Nothing
             // downstream has to know coroutines exist, which is the whole point — the
             // synthetic is symmetric, appearing identically here and at every call site,
-            // and the SYMBOL's identity hashes the raw descriptor (`disambiguatorOf`),
+            // and the SYMBOL's identity hashes the raw descriptor (`SymbolNames.disambiguatorOf`),
             // so dropping it here cannot move an identity or break descriptor matching.
             // Null for every Java method and for any Kotlin one `@Metadata` did not name —
             // Java's rule still applies to those, and it is right for them.
@@ -1840,7 +1796,7 @@ public final class ClassScanner {
                 // `interfaces` spell a type, and for the holder it names the same type
                 // `enclosing` does; the KEY is the statement.
                 if (defaultImplsOf != null && defaultImplsMethods > 0 && defaultImplsShape) {
-                    fact.put("implements_default_of", JsonOut.string(symbolOf(defaultImplsOf + "#")));
+                    fact.put("implements_default_of", JsonOut.string(names.symbolOf(defaultImplsOf + "#")));
                 }
                 // R2: the body method of a Kotlin lambda class — `invokeSuspend` where the
                 // class declares one (a suspend lambda's `invoke` only builds the

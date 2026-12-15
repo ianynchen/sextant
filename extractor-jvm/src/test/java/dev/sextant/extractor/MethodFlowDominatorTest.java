@@ -39,8 +39,8 @@ class MethodFlowDominatorTest {
             .filter(candidate -> candidate.name.equals(methodName))
             .findFirst()
             .orElseThrow(() -> new AssertionError("no method named " + methodName));
-        String symbol = new ClassScanner("com.acme/orders", "1.0.0")
-            .symbolOf(OWNER + "#" + method.name + "(" + ClassScanner.disambiguatorOf(method.desc) + ").");
+        String symbol = new SymbolNames("com.acme/orders", "1.0.0")
+            .symbolOf(OWNER + "#" + method.name + "(" + SymbolNames.disambiguatorOf(method.desc) + ").");
         return MethodFlow.callSites("doc-branch-sample", symbol, method);
     }
 
@@ -446,8 +446,8 @@ class MethodFlowDominatorTest {
         method.instructions.add(new InsnNode(Opcodes.RETURN));
         method.maxLocals = 1;
         method.maxStack = 1;
-        String symbol = new ClassScanner("com.acme/orders", "1.0.0")
-            .symbolOf(OWNER + "#dead(" + ClassScanner.disambiguatorOf("()V") + ").");
+        String symbol = new SymbolNames("com.acme/orders", "1.0.0")
+            .symbolOf(OWNER + "#dead(" + SymbolNames.disambiguatorOf("()V") + ").");
         List<String> lines = MethodFlow.callSites("doc-branch-sample", symbol, method);
         assertEquals(1, lines.size(), lines.toString());
         assertNull(loopGroup(site(lines, "a")));

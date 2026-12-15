@@ -865,7 +865,7 @@ gate_ancestry AS (
 --
 -- THE KEY IS THE LANGUAGE'S OWN (GUIDELINES §8.1): a method is its name AND
 -- its parameter types in order, never its arity and never its descriptor hash
--- — that hash covers the RETURN type too (`ClassScanner.disambiguatorOf`), so
+-- — that hash covers the RETURN type too (`SymbolNames.disambiguatorOf`), so
 -- keying on it would leave a covariant-return override undeduplicated, which
 -- is the fabrication again. `supertype_dispatch._members` builds the same key
 -- in Python, down to reading each parameter's symbol bare.

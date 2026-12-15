@@ -1685,7 +1685,7 @@ public final class MethodFlow {
      *  these symbols already keys on. */
     private static String lambdaSymbol(Handle implementation) {
         return JsonOut.string(implementation.getOwner() + "#" + implementation.getName()
-            + "(" + ClassScanner.disambiguatorOf(implementation.getDesc()) + ").");
+            + "(" + SymbolNames.disambiguatorOf(implementation.getDesc()) + ").");
     }
 
     private static boolean isInstanceHandle(Handle handle) {
