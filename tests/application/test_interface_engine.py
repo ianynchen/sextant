@@ -817,7 +817,7 @@ def test_the_real_fixture_registrations_probe_both_receiver_shapes(tmp_path: Pat
 # makes that ordering a tiebreak rather than a choice") while the lookup ran
 # against the implementing CLASS. Nothing stops a class declaring a private
 # helper, a convenience form or a javac bridge beside its real override, and
-# `ClassScanner.visitMethod` deliberately keeps all three.
+# `MethodFacts.visitMethod` deliberately keeps all three.
 
 _OVERLOAD_HANDLER = RECEIVER_TYPE + "receiveMessage(sig_0b978848)."
 

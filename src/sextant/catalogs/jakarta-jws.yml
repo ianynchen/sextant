@@ -159,7 +159,7 @@ matches:
     # `derive_endpoints.sql`'s member rule excludes both:
     # `coalesce(s.modifiers ->> 'final', 'false') <> 'true'` sits right beside
     # the `static` conjunct it mirrors. `modifiers.final` is written for every
-    # method by `ClassScanner.methodModifiersJson` (W7), so nothing here waits
+    # method by `MethodFacts.methodModifiersJson` (W7), so nothing here waits
     # on the extractor.
     #
     # **AND THE DECLARING CLASS MUST CARRY `@WebService` ITSELF, measured

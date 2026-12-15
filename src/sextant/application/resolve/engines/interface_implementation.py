@@ -337,7 +337,7 @@ def _sole_handler(
     implementing CLASS (`A-M1`). The interface declaring exactly one
     `receiveMessage` says nothing about how many the implementer declares:
     nothing stops a private helper, a convenience form or a javac bridge
-    sitting beside it, and `ClassScanner.visitMethod` deliberately keeps all
+    sitting beside it, and `MethodFacts.visitMethod` deliberately keeps all
     three. So the "tiebreak" was a hash-order coin flip between two methods,
     one of which is wrong — published at `resolved`/`compiler`, where nothing
     downstream can tell it from an observation, and part of this engine's own

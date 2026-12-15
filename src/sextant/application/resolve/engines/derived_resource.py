@@ -618,7 +618,7 @@ def _queries(
     `RepositoryInformation.getQueryMethods()`, so the framework serves no
     `/search/` route for one — but nothing in the facts can tell a `default`
     method from an abstract one: `methodModifiersJson` (`extractor-jvm`'s own
-    `ClassScanner`, line 541) records `static` and `synthetic` and not
+    `MethodFacts`) records `static` and `synthetic` and not
     `ACC_ABSTRACT`, and an interface
     method carries no body in the facts either. So this over-reports by one row
     per `default` method on an already-exposed repository, bounded to modules
