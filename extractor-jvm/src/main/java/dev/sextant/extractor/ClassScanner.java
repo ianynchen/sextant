@@ -799,7 +799,7 @@ public final class ClassScanner {
                     // fact per return instruction. After the call sites, not
                     // before, because a returned value's `source` names one of
                     // them and a fact file reads top-down.
-                    lines.addAll(MethodFlow.methodReturns(documentId, methodSymbol, this));
+                    lines.addAll(MethodReturnFacts.methodReturns(documentId, methodSymbol, this));
                     // D00 §5's field_write: every method that assigns a parameter,
                     // a constant or a call's result straight to a field, and the
                     // symbol of the method that did it. Constructors only until

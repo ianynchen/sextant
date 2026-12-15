@@ -62,7 +62,7 @@ final class CallSiteFacts {
             // an exception and throwing it are different acts, and code that builds one
             // to hand somewhere else read identically.
             //
-            // It is still not a `method_return` — `methodReturns` refuses it for the
+            // It is still not a `method_return` — `MethodReturnFacts.methodReturns` refuses it for the
             // reason stated there, that an exception in the position a caller reads as a
             // returned value is a lie. D00 §5 reserves the other half and this produces
             // it: "the invoke-kind set includes `throw`: a throw site is a call-site-
@@ -311,7 +311,7 @@ final class CallSiteFacts {
         // byte-compared across runs.
         //
         // And the rule `ValueSources` and `MethodReturnFacts` apply. `singleSource` refuses a value
-        // merged from two producers, and `methodReturns` refuses to pick between two
+        // merged from two producers, and `MethodReturnFacts.methodReturns` refuses to pick between two
         // `return` statements — "two possible answers and no single one; picking either
         // would be a fact about code that may never run". A `throw` merged from two
         // branches is the same shape and gets the same answer.

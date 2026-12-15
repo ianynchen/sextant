@@ -45,7 +45,7 @@ class MethodFlowTest {
 
     private static List<String> methodReturns(String methodName) throws Exception {
         MethodNode method = methodNode(methodName);
-        return MethodFlow.methodReturns("doc-call-sample", symbolOf(method), method);
+        return MethodReturnFacts.methodReturns("doc-call-sample", symbolOf(method), method);
     }
 
     private static String last(List<String> lines) {
@@ -915,7 +915,7 @@ class MethodFlowTest {
             "missing", "()V", null, null);
         assertEquals(List.of(), CallSiteFacts.callSites("doc", "sextant-jvm maven c v o/P#missing().",
             abstractMethod));
-        assertEquals(List.of(), MethodFlow.methodReturns("doc",
+        assertEquals(List.of(), MethodReturnFacts.methodReturns("doc",
             "sextant-jvm maven c v o/P#missing().", abstractMethod));
     }
 
