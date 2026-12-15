@@ -1518,7 +1518,7 @@ GUARDS: dict[str, Guard] = {
         "(Android design M6, Android outbound Task 3)",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/layout.py",
                 find='    if results_name is not None:\n        return path / ".sextant" / results_name\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        pass\n",
             ),
@@ -9504,7 +9504,7 @@ GUARDS: dict[str, Guard] = {
         "that are wrong rather than missing",
         edits=(
             Edit(
-                path="sextant/api/__init__.py",
+                path="sextant/api/layout.py",
                 find="        if found != running\n",
                 replace="        if found != running and False  # guard disabled\n",
             ),

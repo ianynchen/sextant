@@ -1656,7 +1656,7 @@ contain one vintage.
 
 ### Where the comparison happens
 
-**`api._stale_stamps`, at the read gate `render`, `enrich` and `export` all share**
+**`api.layout._stale_stamps`, at the read gate `render`, `enrich` and `export` all share**
 (`_refuse_if_unanalyzed`). Three stamps are compared against the build now running —
 `schema_version` (the graph stamp, written at `metadata.json`'s top level),
 `provenance.sextant_version` and `provenance.fact_schema_version` — and any disagreement is

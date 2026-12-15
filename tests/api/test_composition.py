@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from sextant import api
+from sextant.api import module_identity
 from sextant.application.ports.detector import ModuleModel
 from sextant.domain.redaction import Redactor
 
@@ -172,7 +173,7 @@ def test_the_catalog_hash_changes_when_any_model_beside_the_catalogs_changes(tmp
     edit to any of the five directories must move it, or two runs would claim one knowledge while
     reading different tables."""
     (tmp_path / "invented.yml").write_text("id: invented\n", encoding="utf-8")
-    baseline = api._catalog_hash(tmp_path)
+    baseline = module_identity._catalog_hash(tmp_path)
     hashes = [baseline]
     for subdirectory in (
         "shape-models",
@@ -190,7 +191,7 @@ def test_the_catalog_hash_changes_when_any_model_beside_the_catalogs_changes(tmp
         (tmp_path / subdirectory / "model.yml").write_text(
             f"id: {subdirectory}\n", encoding="utf-8"
         )
-        hashes.append(api._catalog_hash(tmp_path))
+        hashes.append(module_identity._catalog_hash(tmp_path))
 
     assert len(set(hashes)) == len(hashes), "an edit to one of the model directories went unseen"
 

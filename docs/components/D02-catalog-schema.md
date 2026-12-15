@@ -408,7 +408,7 @@ known_types: [ … ]
 and no boundary; no engine runs it, and it derives no rows. It lives in a subdirectory for
 that reason — thirteen places glob `catalogs/*.yml` expecting every hit to be a catalog,
 and none of them has to learn an exception. The two places that DO read the subdirectory
-say so where they read it: `api._catalog_hash`, so an edit to the model changes the
+say so where they read it: `api.module_identity._catalog_hash`, so an edit to the model changes the
 analysis identity exactly as an edit to a catalog does, and
 `tests/architecture/test_known_types_mirror_the_projection.py`, so the wire-type table is
 still checked against the extractor's own projection.
@@ -553,7 +553,7 @@ no recipe for it.
 
 **A bean model is not a catalog**, for §1b's reasons and with §1b's mechanics: it declares
 no `style`, no `matches` and no boundary; a catalog naming an id no file carries is refused
-by file; `api._catalog_hash` walks the directory so an edit changes the analysis identity.
+by file; `api.module_identity._catalog_hash` walks the directory so an edit changes the analysis identity.
 The `fluent` engine's `bean_via` (§2) is its one consumer by name; a catalog spelling
 `bean_via` with no `bean_model` is refused at load. The field ladder's missing bean rung —
 the field-held `Publisher`/`WebClient`/`KafkaTemplate` boundaries in COVERAGE — is the named

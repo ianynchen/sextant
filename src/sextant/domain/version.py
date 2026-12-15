@@ -11,7 +11,7 @@ Python constant at all — is HANDED the value as a required command-line option
 They are constants of the CODE, not of a workspace. `metadata.json` records
 them, so it can never be their source: a build that read its own schema version
 back from a file a previous run wrote would let a stale workspace define what
-the current build claims, which is the disagreement `api._stale_stamps` exists
+the current build claims, which is the disagreement `api.layout._stale_stamps` exists
 to catch.
 """
 
@@ -24,7 +24,7 @@ SEXTANT_VERSION = version("sextant")
 
 # Both schema stamps are single monotonically increasing INTEGERS, not semver
 # (Step 0, ruled by the user 2026-09-07). Neither is ever parsed, ordered or
-# compared for compatibility anywhere — `api._stale_stamps` compares each for
+# compared for compatibility anywhere — `api.layout._stale_stamps` compares each for
 # EQUALITY and that is all either has ever done — so three dotted numbers were
 # carrying one bit of meaning apiece, in a type that let copies of one stamp
 # hold different values without anything noticing.

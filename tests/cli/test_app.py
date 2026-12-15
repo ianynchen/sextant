@@ -9,6 +9,7 @@ from click.testing import CliRunner
 
 from fixture_build import compile_fixture
 from sextant import api
+from sextant.api import layout
 from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.ports.scanner import ScannerProvenance, ScanReport, ScanRequest
@@ -1293,9 +1294,9 @@ def _reactor_one_module(root: Path) -> ModuleModel:
 def test_a_modules_json_row_without_results_means_dir_sextant(tmp_path: Path):
     """A `modules.json` written before `results` existed still reads: a row
     without it means `<dir>/.sextant`, and a row with it means what it says."""
-    assert api._results_of(tmp_path, {"dir": "core"}) == tmp_path / "core" / ".sextant"
+    assert layout._results_of(tmp_path, {"dir": "core"}) == tmp_path / "core" / ".sextant"
     assert (
-        api._results_of(tmp_path, {"dir": "core", "results": "core/.sextant/jvm"})
+        layout._results_of(tmp_path, {"dir": "core", "results": "core/.sextant/jvm"})
         == tmp_path / "core" / ".sextant" / "jvm"
     )
 

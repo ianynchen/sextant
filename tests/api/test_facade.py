@@ -29,6 +29,7 @@ from click.testing import CliRunner
 from fixture_build import compile_fixture
 from sextant import api
 from sextant.agents import AGENT_REGISTRY
+from sextant.api import module_identity, module_settings
 from sextant.application.boundary.source import BoundarySource
 from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.enrich.tools import ToolExecutor
@@ -212,10 +213,10 @@ def test_git_queries_fall_back_to_unknown_when_git_is_missing(
     def missing(*args: object, **kwargs: object) -> object:
         raise FileNotFoundError("git")
 
-    monkeypatch.setattr(api.subprocess, "run", missing)
-    assert api._commit_of(tmp_path) == "unknown"
-    assert api._remote_of(tmp_path) == "unknown"
-    assert api._module_commit_of(tmp_path) == "unknown"
+    monkeypatch.setattr(module_identity.subprocess, "run", missing)
+    assert module_identity._commit_of(tmp_path) == "unknown"
+    assert module_identity._remote_of(tmp_path) == "unknown"
+    assert module_identity._module_commit_of(tmp_path) == "unknown"
 
 
 def test_a_reanalyze_that_dies_midway_is_refused_as_unanalyzed(
@@ -695,8 +696,8 @@ def test_a_redact_rule_only_side_b_declares_refuses_on_the_redaction_set_hash(
 
     message = str(refused.value)
     assert "redaction_set_hash" in message
-    assert api._redactor_for(a).rule_set_hash in message
-    assert api._redactor_for(b).rule_set_hash in message
+    assert module_settings._redactor_for(a).rule_set_hash in message
+    assert module_settings._redactor_for(b).rule_set_hash in message
 
 
 def test_allowed_a_rule_either_side_declares_masks_both_and_the_diff_is_labelled(

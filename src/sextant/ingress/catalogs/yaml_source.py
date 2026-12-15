@@ -107,7 +107,7 @@ class YamlCatalogSource:
         no boundary, and thirteen places in this repository glob
         `catalogs/*.yml` expecting every hit to be one. Keeping it out of that
         glob means none of them has to learn an exception, and the two that DO
-        need it — `api._catalog_hash`, so an edit here changes the analysis
+        need it — `api.module_identity._catalog_hash`, so an edit here changes the analysis
         identity, and the projection ratchet, so the wire-type table is still
         checked against the extractor — say so where they read it.
 
