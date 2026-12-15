@@ -13,7 +13,7 @@ from sextant.domain.enrichment import (
     VerdictClaim,
 )
 from sextant.egress.render.document_model import (
-    _HEADING_MARKERS,
+    HEADING_MARKERS,
     AssembledDocument,
     EnrichmentSection,
     MachineDetail,
@@ -30,10 +30,10 @@ from sextant.egress.render.document_model import (
 
 
 def _runs_to_markdown(runs: Sequence[Run]) -> str:
-    """The exact inverse of `_runs` over the two kinds `_runs` can ever
+    """The exact inverse of `runs_of` over the two kinds `runs_of` can ever
     produce: a code run is rewrapped in backticks, a text run passes through
     unchanged, and the two concatenate back into the original markdown. A
-    `shaperef` run — never one `_runs` itself produces, only `_shape_ref` —
+    `shaperef` run — never one `runs_of` itself produces, only `_shape_ref` —
     renders as its bare name: markdown has no in-page link to give it, so
     NAMING the shape is the whole of what this serializer owes a reader
     (2M design §5c; `html.py`'s own emitter is what turns the same run into
@@ -69,7 +69,7 @@ def markdown_document(sections: AssembledDocument) -> str:
 
     **One deliberate exception: two adjacent `MachineList` sections stay
     tight, no blank forced between them.** `## Open questions` builds ONE
-    single-item `MachineList` per question (`_Anchors`'s own docstring: a
+    single-item `MachineList` per question (`Anchors`'s own docstring: a
     `beside-open-question` claim has to land right after THIS question and
     no other, which is only possible if each question owns its own section
     index) — several of those, with no claim landing between any two of
@@ -123,7 +123,7 @@ def _machine_lines(section: Section, is_first: bool = False) -> tuple[str, ...] 
     by a blank line EXCEPT the module title, which opens the document."""
     if isinstance(section, MachineHeading):
         lines = () if is_first else ("",)
-        return (*lines, f"{_HEADING_MARKERS[section.level]}{section.text}", "")
+        return (*lines, f"{HEADING_MARKERS[section.level]}{section.text}", "")
     if isinstance(section, MachineParagraph):
         return (_runs_to_markdown(section.runs),)
     if isinstance(section, MachineList):

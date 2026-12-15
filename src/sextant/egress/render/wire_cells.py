@@ -6,7 +6,7 @@ from sextant.application.resolve.shapes.call_urls import UNREADABLE_HOST
 from sextant.domain.closed_sets import ANY_METHOD, PATH_KIND_PATTERN, Protocol
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
-from sextant.egress.render.document_model import Run, _code, _text
+from sextant.egress.render.document_model import Run, code_run, text_run
 from sextant.egress.render.viewmodel import simple_name
 
 # The protocols whose verb is not an HTTP method, so the protocol name is
@@ -61,17 +61,17 @@ _VERBLESS_PROTOCOLS = frozenset(p.value for p in Protocol) - _VERBED_PROTOCOLS
 _VERB_OPTIONAL_PROTOCOLS = frozenset({"graphql"})
 
 
-def _wire_identity(endpoint: dict[str, object], redactor: Redactor) -> str:
-    """One `endpoints`-shaped row's wire identity, through `_wire_address`.
+def wire_identity(endpoint: dict[str, object], redactor: Redactor) -> str:
+    """One `endpoints`-shaped row's wire identity, through `wire_address`.
 
     Kept as the row-shaped entry point every caller in this file has always
     used, so the three columns are named once here rather than at each call
     site; `## Traces` reads the same three off a `RootIdentity` instead and
-    calls `_wire_address` directly (2Q close, defect 1). Both spellings of one
+    calls `wire_address` directly (2Q close, defect 1). Both spellings of one
     address therefore come out of one function — two would be two answers to
     "what is this endpoint called" in one document.
     """
-    return _wire_address(
+    return wire_address(
         endpoint["protocol"],
         endpoint["method"],
         endpoint["path"],
@@ -85,21 +85,21 @@ def _wire_identity(endpoint: dict[str, object], redactor: Redactor) -> str:
 # analysis could not read. A `routing_conflict` between two verbless
 # `@RequestMapping`s is refused at EVERY verb, and `routing_conflicts._verbs_of`
 # files it once with no verb rather than eight times — so NULL there is how one
-# row says "all of them", and `_wire_address`'s `(unresolved)` would report a
+# row says "all of them", and `wire_address`'s `(unresolved)` would report a
 # verb as unread that was read perfectly well. The same distinction
 # `_VERB_OPTIONAL_PROTOCOLS` draws for a GraphQL resolver, drawn on the question
 # instead of the protocol because an `http` row is verbed for every other one.
 _ANY_VERB_QUESTIONS = frozenset({"routing_conflict"})
 
 
-def _question_identity(row: dict[str, object], redactor: Redactor) -> str:
-    """One `open_questions` row's wire identity — `_wire_identity`'s reading,
+def question_identity(row: dict[str, object], redactor: Redactor) -> str:
+    """One `open_questions` row's wire identity — `wire_identity`'s reading,
     markers included, except for the questions above, whose absent verb renders
     as `any`."""
     any_method = row.get("method_kind") == ANY_METHOD or (
         row["method"] is None and str(row["question"]) in _ANY_VERB_QUESTIONS
     )
-    return _wire_address(
+    return wire_address(
         row["protocol"],
         row["method"],
         row["path"],
@@ -109,7 +109,7 @@ def _question_identity(row: dict[str, object], redactor: Redactor) -> str:
     )
 
 
-def _wire_address(
+def wire_address(
     protocol_value: object,
     method_value: object,
     path_value: object,
@@ -135,7 +135,7 @@ def _wire_address(
     `any_method` and `pattern` are the row's own `method_kind` and `path_kind` (Vert.x spec
     §3a), which an `endpoints` row carries and `roots` and `open_questions` carry from it: a
     row serving every verb renders `any`, the
-    word `_question_identity` already uses, never the `(unresolved)` its NULL method would
+    word `question_identity` already uses, never the `(unresolved)` its NULL method would
     otherwise print; a path the framework matches as a regular expression is followed by
     `(pattern)`, so it never reads as a URL someone could call."""
     protocol = "" if protocol_value is None else str(protocol_value)
@@ -168,7 +168,7 @@ def _wire_address(
     return f"{prefix}{rendered_method} {rendered_path}"
 
 
-def _peer_cell(endpoint: dict[str, object], redactor: Redactor) -> str:
+def peer_cell(endpoint: dict[str, object], redactor: Redactor) -> str:
     """The Peer column, and the distinction it did not draw.
 
     **Nothing ever tries and fails to read a peer.** A peer appears only when the
@@ -179,7 +179,7 @@ def _peer_cell(endpoint: dict[str, object], redactor: Redactor) -> str:
     that never happened, on every messaging row in the estate (`OI-140`).
 
     The discriminator is the row's own two columns, the same shape
-    `_handler_fallback` uses: a NULL peer beside a READ path is an address with no
+    `handler_fallback` uses: a NULL peer beside a READ path is an address with no
     peer in it, while a NULL peer beside a NULL path is an address nobody could read
     at all — and only there is the peer genuinely unknown.
 
@@ -223,7 +223,7 @@ def _server_address_not_read(endpoint: dict[str, object]) -> bool:
     return declared and not urlsplit(path).scheme and not path.startswith("//")
 
 
-def _short_handler(descriptor: str) -> str:
+def short_handler(descriptor: str) -> str:
     """`descriptor` (a BARE descriptor, `bare_descriptor`'s own output) as the
     human spelling a reader recognizes at a glance: the owning type's simple
     name and the method name, joined by `#` — `UserResource#deleteUser` for
@@ -236,7 +236,7 @@ def _short_handler(descriptor: str) -> str:
     Deliberately lossy: two overloads sharing a name now spell identically
     here (the ruled consequence spec §5c states outright), which is exactly
     why the FULL descriptor — `sig_` hash included — moves to the endpoint's
-    detail block instead of being deleted (`_handler_identity`, below)."""
+    detail block instead of being deleted (`handler_identity`, below)."""
     owner = owner_of(descriptor)
     method = method_name(descriptor)
     if owner is None:
@@ -247,13 +247,13 @@ def _short_handler(descriptor: str) -> str:
 def _handler_symbol(endpoint: dict[str, object]) -> str | None:
     """The Handler column's underlying symbol — the owner's BARE descriptor,
     package and `sig_` hash included — or `None` where there is no code to
-    report at all. `_handler_fallback` is the two different things a `None`
+    report at all. `handler_fallback` is the two different things a `None`
     here can mean; this function only ever answers "is there a symbol."""
     handler = endpoint.get("handler")
     return None if handler is None else bare_descriptor(str(handler))
 
 
-def _handler_fallback(endpoint: dict[str, object]) -> str:
+def handler_fallback(endpoint: dict[str, object]) -> str:
     """One of the two different things a NULL `handler` can mean, for a row
     `_handler_symbol` answered `None` for.
 
@@ -263,7 +263,7 @@ def _handler_fallback(endpoint: dict[str, object]) -> str:
     outright — `resolution` is `resolved`, the identity is complete — and
     names no code at all, because a schema never does and the wiring that
     would is explicitly not read (COVERAGE). Printing `unresolved` there would
-    report a gap that does not exist, the same mistake `_wire_identity`
+    report a gap that does not exist, the same mistake `wire_identity`
     already refuses to make for a GraphQL resolver's NULL verb.
 
     `none recorded` rather than `none`: the claim is about what this evidence
@@ -278,28 +278,28 @@ def _handler_fallback(endpoint: dict[str, object]) -> str:
     return "unresolved"
 
 
-def _handler_cell(endpoint: dict[str, object]) -> tuple[Run, ...]:
+def handler_cell(endpoint: dict[str, object]) -> tuple[Run, ...]:
     """The Handler column itself: the HUMAN spelling of the symbol, as a code
     run, or the fallback text where there is none — never the machine
     identity `io/github/.../UserResource#deleteUser(sig_4a71b976).` used to
     print verbatim (2M design §5c). The full identity is not lost, only
-    moved: `_handler_identity` renders it in the endpoint's own detail block,
+    moved: `handler_identity` renders it in the endpoint's own detail block,
     which every endpoint now gets."""
     symbol = _handler_symbol(endpoint)
     if symbol is not None:
-        return _code(_short_handler(symbol))
-    return _text(_handler_fallback(endpoint))
+        return code_run(short_handler(symbol))
+    return text_run(handler_fallback(endpoint))
 
 
-def _handler_identity(endpoint: dict[str, object]) -> tuple[Run, ...]:
+def handler_identity(endpoint: dict[str, object]) -> tuple[Run, ...]:
     """The full identity that used to be the Handler column's whole content —
     package path, `sig_` hash and all — now the SYMBOL half of the endpoint's
-    own detail header (`_detail_header`, fix round 1 MEDIUM 1): moved, not
+    own detail header (`detail_header`, fix round 1 MEDIUM 1): moved, not
     deleted, and still the one place two same-named overloads read as the
     two different methods they are. Where there is no symbol, the same
     fallback text the column itself would have shown stands in — there is
     nothing to move for a row that had no symbol to begin with."""
     symbol = _handler_symbol(endpoint)
     if symbol is not None:
-        return _code(symbol)
-    return _text(_handler_fallback(endpoint))
+        return code_run(symbol)
+    return text_run(handler_fallback(endpoint))

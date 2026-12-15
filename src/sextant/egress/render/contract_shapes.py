@@ -5,7 +5,7 @@ import re
 from collections.abc import Sequence
 
 from sextant.domain.symbols import without_type_marker
-from sextant.egress.render.document_model import DetailEntry, MachineTable, Run, _text
+from sextant.egress.render.document_model import DetailEntry, MachineTable, Run, text_run
 from sextant.egress.render.viewmodel import ClassEdge, ClassNode, simple_name
 
 
@@ -19,7 +19,7 @@ def _shape_ref(name: str) -> tuple[Run, ...]:
     return (("shaperef", name),)
 
 
-def _fields_by_shape(
+def group_fields_by_shape(
     shape_fields: Sequence[dict[str, object]],
 ) -> dict[str, list[dict[str, object]]]:
     """`shape_fields` grouped by owning shape, in the ordinal order the
@@ -30,7 +30,7 @@ def _fields_by_shape(
     return grouped
 
 
-def _contract_nodes(
+def contract_nodes(
     shapes: list[dict[str, object]],
     shape_fields: Sequence[dict[str, object]],
     hierarchy: Sequence[dict[str, object]] = (),
@@ -75,7 +75,7 @@ def _contract_nodes(
     arrow would point at an empty box. JSON has no inheritance; the flattening is what the
     wire really carries, and this diagram draws the wire.
     """
-    grouped = _fields_by_shape(shape_fields)
+    grouped = group_fields_by_shape(shape_fields)
     described = {str(shape["shape_id"]) for shape in shapes}
     ancestors = _ancestors_by_child(hierarchy)
     nodes: list[ClassNode] = []
@@ -181,9 +181,9 @@ _SHAPE_FIELD_HEADERS = ("Field", "Type", "Required", "Nullable")
 _SHAPE_NONE_RECORDED = "none recorded"
 
 
-def _shape_fields_table(rows: Sequence[dict[str, object]]) -> MachineTable:
+def shape_fields_table(rows: Sequence[dict[str, object]]) -> MachineTable:
     """A shape's OWN field table — `_SHAPE_FIELD_HEADERS` beside one row per
-    `shape_fields` entry — factored out of `_descriptor_entry` so it can be
+    `shape_fields` entry — factored out of `descriptor_entry` so it can be
     built exactly once per shape (`_named_shape_reference`) rather than once
     per endpoint that happens to reference the same shape (2M design §5c,
     "each shape's table emitted exactly once")."""
@@ -204,17 +204,19 @@ def _shape_fields_table(rows: Sequence[dict[str, object]]) -> MachineTable:
         # NULL where the code does not let it be read (a default made by a call not read).
         required = "not read" if row["required"] is None else ("yes" if row["required"] else "no")
         nullable = "yes" if row["nullable"] else "no"
-        table_rows.append((_text(wire_name), _text(field_type), _text(required), _text(nullable)))
+        table_rows.append(
+            (text_run(wire_name), text_run(field_type), text_run(required), text_run(nullable))
+        )
     return MachineTable(_SHAPE_FIELD_HEADERS, tuple(table_rows))
 
 
 _ANCHOR_UNSAFE = re.compile(r"[^A-Za-z0-9_-]+")
 
 
-def _shape_anchor_id(display_name: str) -> str:
+def shape_anchor_id(display_name: str) -> str:
     """The in-page HTML `id` a `### Shapes` entry's header carries, and a
     `shaperef` run's `<a href="#...">` targets — both built from the SAME
-    already-FINAL display name (`_disambiguated_shape_names`), never
+    already-FINAL display name (`disambiguated_shape_names`), never
     re-derived independently at each end, so the two can never name two
     different anchors for one shape (2M design §5c). Every character an
     HTML id cannot safely carry — a QName's `{`/`}`, a disambiguated
@@ -223,7 +225,7 @@ def _shape_anchor_id(display_name: str) -> str:
     disambiguation can fall back to something closer to the raw id.
 
     This sanitizing is lossy — a `.` and a `-` both collapse to the same
-    `-` — so it is `_disambiguated_shape_names`' job, not this function's,
+    `-` — so it is `disambiguated_shape_names`' job, not this function's,
     to guarantee the mirror mistake (fix round 1, MEDIUM 2) never happens:
     that two DIFFERENT final names handed to this function never produce
     the same anchor, ACROSS EVERY shape in one document, not only within
@@ -257,10 +259,10 @@ def _shape_display_name(shape_id: str) -> str:
     return simple_name(shape_id)
 
 
-def _disambiguated_shape_names(cited_shapes: dict[str, list[dict[str, object]]]) -> dict[str, str]:
+def disambiguated_shape_names(cited_shapes: dict[str, list[dict[str, object]]]) -> dict[str, str]:
     """Every cited shape id's FINAL display name: `_shape_display_name`
     ordinarily, or — within a group of shape ids whose OWN display names
-    would sanitize to the SAME `_shape_anchor_id` — the shape id itself
+    would sanitize to the SAME `shape_anchor_id` — the shape id itself
     (trailing `#` stripped, otherwise verbatim) for every member of that
     group (fix round 1, MEDIUM 2). Two shapes reading as the same name is
     not a cosmetic near-miss: their `### Shapes` entries become
@@ -271,14 +273,14 @@ def _disambiguated_shape_names(cited_shapes: dict[str, list[dict[str, object]]])
     is built on, rather than a half-measure that only postpones the next
     collision.
 
-    Grouped on the SANITIZED anchor id (`_shape_anchor_id` of the display
+    Grouped on the SANITIZED anchor id (`shape_anchor_id` of the display
     name), not the display name's own bytes (2M Task 7 ride-along): two
     display names that read as different TEXT — `order.request` and
     `order-request` — still sanitize to the identical `order-request` once
-    `_shape_anchor_id` collapses a `.` to the same `-` a literal `-` already
+    `shape_anchor_id` collapses a `.` to the same `-` a literal `-` already
     is, so comparing the pre-sanitized strings let exactly this pair through
     uncaught. Comparing the anchor each would actually produce is the only
-    check that matches what `_shape_anchor_id` itself promises never
+    check that matches what `shape_anchor_id` itself promises never
     collides.
 
     Built in `cited_shapes`' own order (its first-seen citation order, the
@@ -300,7 +302,7 @@ def _disambiguated_shape_names(cited_shapes: dict[str, list[dict[str, object]]])
     display_names = {shape_id: _shape_display_name(shape_id) for shape_id in cited_shapes}
     by_anchor: dict[str, list[str]] = {}
     for shape_id, display in display_names.items():
-        by_anchor.setdefault(_shape_anchor_id(display), []).append(shape_id)
+        by_anchor.setdefault(shape_anchor_id(display), []).append(shape_id)
     per_group: dict[str, str] = {}
     for colliding in by_anchor.values():
         if len(colliding) == 1:
@@ -315,13 +317,13 @@ def _disambiguated_shape_names(cited_shapes: dict[str, list[dict[str, object]]])
 
 def _globally_unique_anchors(names: dict[str, str]) -> dict[str, str]:
     """`names`, walked in order, with a positional ordinal (` (2)`, ` (3)`,
-    ...) appended to any name whose `_shape_anchor_id` a PRIOR entry in this
+    ...) appended to any name whose `shape_anchor_id` a PRIOR entry in this
     same walk already claimed (fix round 1, High — see
-    `_disambiguated_shape_names`' own docstring for the counterexample this
+    `disambiguated_shape_names`' own docstring for the counterexample this
     closes). The first shape to reach a given anchor keeps its name bare;
     every later one competing for the same anchor gets the next free
     ordinal — deterministic (NFR-1) because `names` itself is already
-    ordered, and because a digit is a character `_shape_anchor_id` never
+    ordered, and because a digit is a character `shape_anchor_id` never
     touches, so appending one is guaranteed to change the anchor it
     produces.
 
@@ -334,18 +336,18 @@ def _globally_unique_anchors(names: dict[str, str]) -> dict[str, str]:
     final: dict[str, str] = {}
     for shape_id, name in names.items():
         candidate = name
-        anchor = _shape_anchor_id(candidate)
+        anchor = shape_anchor_id(candidate)
         ordinal = 2
         while anchor in claimed:
             candidate = f"{name} ({ordinal})"
-            anchor = _shape_anchor_id(candidate)
+            anchor = shape_anchor_id(candidate)
             ordinal += 1
         claimed.add(anchor)
         final[shape_id] = candidate
     return final
 
 
-def _cited_named_shapes(
+def cited_named_shapes(
     endpoints: Sequence[dict[str, object]],
     fields_by_shape: dict[str, list[dict[str, object]]],
 ) -> dict[str, list[dict[str, object]]]:
@@ -382,7 +384,7 @@ def _cited_named_shapes(
     return cited
 
 
-def _descriptor_entry(
+def descriptor_entry(
     label: str,
     descriptor_json: object,
     fields_by_shape: dict[str, list[dict[str, object]]],
@@ -396,22 +398,22 @@ def _descriptor_entry(
     scalar or a collection of one (anonymous — nothing to tabulate, so
     nothing to name or move). `None` (no descriptor) contributes nothing.
     `shape_names` is READ ONLY here — pass two of the two `### Shapes` needs,
-    over the registry `_cited_named_shapes`/`_disambiguated_shape_names`
+    over the registry `cited_named_shapes`/`disambiguated_shape_names`
     already finished building from every inbound endpoint at once."""
     if descriptor_json is None:
         return None
     descriptor = json.loads(str(descriptor_json))
     if isinstance(descriptor.get("fields"), list):
         return DetailEntry(
-            _text(label), None, _assembled_fields_table(descriptor["fields"], shape_names)
+            text_run(label), None, _assembled_fields_table(descriptor["fields"], shape_names)
         )
     shape_id = descriptor.get("shape_id")
     if not shape_id:
-        return DetailEntry(_text(label), _text(_inline_descriptor(descriptor)), None)
+        return DetailEntry(text_run(label), text_run(_inline_descriptor(descriptor)), None)
     shape_id = str(shape_id)
     if not fields_by_shape.get(shape_id):
-        return DetailEntry(_text(label), _text(_SHAPE_NONE_RECORDED), None)
-    return DetailEntry(_text(label), _shape_ref(shape_names[shape_id]), None)
+        return DetailEntry(text_run(label), text_run(_SHAPE_NONE_RECORDED), None)
+    return DetailEntry(text_run(label), _shape_ref(shape_names[shape_id]), None)
 
 
 def _assembled_fields_table(
@@ -424,30 +426,30 @@ def _assembled_fields_table(
     for field in fields:
         described = field.get("type")
         if not isinstance(described, dict):
-            field_type: tuple[Run, ...] = _text("not read")
+            field_type: tuple[Run, ...] = text_run("not read")
         else:
             shape_id = described.get("shape_id")
             if shape_id and str(shape_id) in shape_names:
                 field_type = (
-                    *_text(f"{described.get('wire_type')} "),
+                    *text_run(f"{described.get('wire_type')} "),
                     *_shape_ref(shape_names[str(shape_id)]),
                 )
             else:
-                field_type = _text(_inline_descriptor(described))
+                field_type = text_run(_inline_descriptor(described))
         nullable = isinstance(described, dict) and bool(described.get("nullable"))
         required = field.get("required")
         rows.append(
             (
-                _text(str(field["name"]) if field.get("name") is not None else "not read"),
+                text_run(str(field["name"]) if field.get("name") is not None else "not read"),
                 field_type,
-                _text("yes" if required == "required" else "no" if required else "not read"),
-                _text("yes" if nullable else "no"),
+                text_run("yes" if required == "required" else "no" if required else "not read"),
+                text_run("yes" if nullable else "no"),
             )
         )
     return MachineTable(_SHAPE_FIELD_HEADERS, tuple(rows))
 
 
-def _streaming_entry(descriptor_json: object) -> DetailEntry | None:
+def streaming_entry(descriptor_json: object) -> DetailEntry | None:
     """gRPC's `unary | server-streaming | client-streaming | bidi` (2O design
     §1a), when the descriptor carries one — a typed 2M Detail line, not a new
     `endpoints` column, `schema_operations.py`'s own ruling for exactly this
@@ -460,4 +462,4 @@ def _streaming_entry(descriptor_json: object) -> DetailEntry | None:
     streaming = json.loads(str(descriptor_json)).get("streaming")
     if streaming is None:
         return None
-    return DetailEntry(_text("Streaming"), _text(str(streaming)), None)
+    return DetailEntry(text_run("Streaming"), text_run(str(streaming)), None)

@@ -243,7 +243,7 @@ def test_the_document_names_every_fixture_endpoint_and_its_gaps(full_run: Path):
     assert (
         # `none recorded`, not `unresolved`, since 2026-10-17: a WebSocket destination
         # names no peer and never could, so reporting a failed read there was wrong
-        # (`OI-140`; the discriminator is `_peer_cell` — a NULL peer beside a path that
+        # (`OI-140`; the discriminator is `peer_cell` — a NULL peer beside a path that
         # WAS read is an address with no peer in it).
         "`websocket /topic/order-placed` | none recorded | `com/example/orders/ws/OrderStompController#place(sig_961974f8).` | json (assumed) | resolved |"
         in document

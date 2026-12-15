@@ -6,10 +6,10 @@ from collections.abc import Sequence
 from sextant.application.ports.detector import ModuleModel
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
-from sextant.egress.render.document_model import Run, _runs
+from sextant.egress.render.document_model import Run, runs_of
 
 
-def _type_header_items(coverage: dict[str, object], module: ModuleModel) -> list[tuple[Run, ...]]:
+def type_header_items(coverage: dict[str, object], module: ModuleModel) -> list[tuple[Run, ...]]:
     """Spec 2026-10-21 §3e: the dependency types the header read REACHED — the ones this
     module's classes name, plus every supertype the walk discovered from a header it did
     read — split into those whose header was read and those found in no dependency archive,
@@ -35,14 +35,14 @@ def _type_header_items(coverage: dict[str, object], module: ModuleModel) -> list
         else f"resolved by {module.dependency_source.capitalize()}"
     )
     return [
-        _runs(
+        runs_of(
             f"Dependency types the header read reached: {read + unlocated} — header read "
             f"for {read}, found in no dependency archive {unlocated} (dependencies: {source})."
         )
     ]
 
 
-def _understanding_items(coverage: dict[str, object]) -> list[tuple[Run, ...]]:
+def understanding_items(coverage: dict[str, object]) -> list[tuple[Run, ...]]:
     """FR-17 clause 3 (F8 §9.5, W38): how much of the call graph was UNDERSTOOD, beside how
     many files were opened.
 
@@ -64,7 +64,7 @@ def _understanding_items(coverage: dict[str, object]) -> list[tuple[Run, ...]]:
     if total == 0:
         return []
     items = [
-        _runs(
+        runs_of(
             f"Calls whose callee body this workspace read: {read} of {total} "
             f"({round(100 * read / total)}%). The rest end at a boundary — a library, the "
             "platform, a sibling module — which is what was measured, not what exists."
@@ -77,11 +77,11 @@ def _understanding_items(coverage: dict[str, object]) -> list[tuple[Run, ...]]:
         distribution = coverage.get(key)
         if isinstance(distribution, dict) and distribution:
             counted = ", ".join(f"{name} {count}" for name, count in sorted(distribution.items()))
-            items.append(_runs(f"{lead}, by outcome ({unit}): {counted}."))
+            items.append(runs_of(f"{lead}, by outcome ({unit}): {counted}."))
     return items
 
 
-def _config_coverage_items(
+def config_coverage_items(
     resolved_config: Sequence[dict[str, object]],
     redactor: Redactor,
     config_existence: Sequence[dict[str, object]] = (),
@@ -95,15 +95,15 @@ def _config_coverage_items(
     environments = list(dict.fromkeys(str(row["environment"]) for row in resolved_config))
     if environments:
         rendered = ", ".join(f"`{e}`" for e in environments)
-        items = [_runs(f"Environments resolved: {rendered}.")]
+        items = [runs_of(f"Environments resolved: {rendered}.")]
     else:
-        items = [_runs("Environments resolved: none.")]
+        items = [runs_of("Environments resolved: none.")]
     # A value with a part not read, and a key written only under a test the analysis does
     # not decide (ruled 2026-11-27): named, as an unresolved key is.
     for row in resolved_config:
         if row.get("value") is not None and row.get("unresolved_reason") is not None:
             items.append(
-                _runs(
+                runs_of(
                     f"Configuration key partial: {row['key']} — "
                     f"{row['unresolved_reason']}: "
                     f"{redactor.redact_text(str(row['unresolved_detail']))} "
@@ -120,18 +120,18 @@ def _config_coverage_items(
     for (environment, key), routes in tests.items():
         when = " or ".join(" and ".join(said) for said in routes.values())
         items.append(
-            _runs(
+            runs_of(
                 f"Configuration key set only under a test: {key} — when {when}, "
                 f"not evaluated (in {environment})."
             )
         )
     unresolved = [row for row in resolved_config if row.get("value") is None]
     if not unresolved:
-        items.append(_runs("Configuration keys unresolved: none."))
+        items.append(runs_of("Configuration keys unresolved: none."))
         return items
     for row in unresolved:
         items.append(
-            _runs(
+            runs_of(
                 f"Configuration key unresolved: {row['key']} — "
                 f"{row['unresolved_reason']}: {redactor.redact_text(str(row['unresolved_detail']))} "
                 f"(in {row['environment']})."
@@ -140,7 +140,7 @@ def _config_coverage_items(
     return items
 
 
-def _unresolved_derivation_items(endpoints: Sequence[dict[str, object]]) -> list[tuple[Run, ...]]:
+def unresolved_derivation_items(endpoints: Sequence[dict[str, object]]) -> list[tuple[Run, ...]]:
     """Every endpoint row a catalog derived but could not address (`path`
     NULL, `resolution: unresolved`) — named by the catalog that derived it
     and the site it read, since neither is visible from the wire-identity
@@ -158,13 +158,13 @@ def _unresolved_derivation_items(endpoints: Sequence[dict[str, object]]) -> list
     line below says so on the page itself, not only in this docstring."""
     rows = [e for e in endpoints if e.get("path") is None and e.get("resolution") == "unresolved"]
     items = [
-        _runs(
+        runs_of(
             "Unresolved endpoint derivations — across every engine, whatever "
             "their evidence, not configuration alone:"
         )
     ]
     if not rows:
-        items.append(_runs("None."))
+        items.append(runs_of("None."))
         return items
     for row in rows:
         catalog_id = row.get("catalog_id")
@@ -177,5 +177,5 @@ def _unresolved_derivation_items(endpoints: Sequence[dict[str, object]]) -> list
             site = f"caller `{bare_descriptor(str(caller))}`"
         else:
             site = "a composed selection expression"
-        items.append(_runs(f"Unresolved endpoint derivation: `{catalog}` — {site}."))
+        items.append(runs_of(f"Unresolved endpoint derivation: `{catalog}` — {site}."))
     return items

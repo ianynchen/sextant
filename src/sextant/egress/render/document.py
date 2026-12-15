@@ -34,42 +34,42 @@ from sextant.application.resolve.pipeline import ResolveReport
 from sextant.domain.enrichment import EnrichmentOverlay, open_question_identity
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
-from sextant.egress.render.claim_interleave import _Anchors, _interleave
+from sextant.egress.render.claim_interleave import Anchors, interleave
 from sextant.egress.render.condition_words import (
-    _bean_conditions,
-    _condition_entries,
-    _existence_entries,
-    _shared_root_condition,
+    bean_conditions,
+    condition_entries,
+    existence_entries,
+    shared_root_condition,
 )
 from sextant.egress.render.contract_shapes import (
-    _cited_named_shapes,
-    _contract_nodes,
-    _descriptor_entry,
-    _disambiguated_shape_names,
-    _fields_by_shape,
-    _shape_anchor_id,
-    _shape_fields_table,
-    _streaming_entry,
+    cited_named_shapes,
+    contract_nodes,
+    descriptor_entry,
+    disambiguated_shape_names,
+    group_fields_by_shape,
+    shape_anchor_id,
+    shape_fields_table,
+    streaming_entry,
 )
 from sextant.egress.render.coverage_items import (
-    _config_coverage_items,
-    _type_header_items,
-    _understanding_items,
-    _unresolved_derivation_items,
+    config_coverage_items,
+    type_header_items,
+    understanding_items,
+    unresolved_derivation_items,
 )
 from sextant.egress.render.detail_items import (
-    _MEDIA_LEGEND,
-    _candidate_line,
-    _detail_header,
-    _fails_with_entry,
-    _format,
-    _library_gap_item,
-    _media,
-    _throws_by_root,
-    _via_entry,
+    MEDIA_LEGEND,
+    candidate_line,
+    detail_header,
+    fails_with_entry,
+    format_of,
+    group_throws_by_root,
+    library_gap_item,
+    media_of,
+    via_entry,
 )
 from sextant.egress.render.diagrams import class_diagram
-from sextant.egress.render.document_gaps import _GAPS
+from sextant.egress.render.document_gaps import GAPS
 from sextant.egress.render.document_model import (
     AssembledDocument,
     DetailEntry,
@@ -80,23 +80,23 @@ from sextant.egress.render.document_model import (
     MachineParagraph,
     MachineTable,
     Section,
-    _code,
-    _runs,
-    _text,
+    code_run,
+    runs_of,
+    text_run,
 )
-from sextant.egress.render.error_sections import _error_handler_sections
+from sextant.egress.render.error_sections import error_handler_sections
 from sextant.egress.render.markdown_lines import markdown_document
 from sextant.egress.render.metadata import KNOWN_GAPS, known_gaps_of
-from sextant.egress.render.schedule_sections import _scheduled_work_sections
-from sextant.egress.render.trace_candidates import _candidate_sites
-from sextant.egress.render.trace_tables import _trace_sections
+from sextant.egress.render.schedule_sections import scheduled_work_sections
+from sextant.egress.render.trace_candidates import candidate_sites
+from sextant.egress.render.trace_tables import trace_sections
 from sextant.egress.render.wire_cells import (
-    _handler_cell,
-    _handler_fallback,
-    _handler_identity,
-    _peer_cell,
-    _question_identity,
-    _wire_identity,
+    handler_cell,
+    handler_fallback,
+    handler_identity,
+    peer_cell,
+    question_identity,
+    wire_identity,
 )
 
 # Redaction is DEFAULT-ON at this exit (2K design §1): a caller that names no
@@ -198,19 +198,19 @@ def assemble_module_document(
     whatever the graph query already fixed.
 
     The two columns that can carry an address — `path`, through
-    `_wire_identity`, and `peer` — pass `redactor` on their way into a line.
+    `wire_identity`, and `peer` — pass `redactor` on their way into a line.
     One thing here renders a configuration VALUE: a property condition's
     evidence quotes the value each environment's configuration sets (spec
     2026-10-23-deployment-set-conditions §3b), stated on a bean's conditions
     line and a trace's candidate lines — so both read their evidence through
-    `_masked_evidence`, which masks each quoted value by its key under this
+    `masked_evidence`, which masks each quoted value by its key under this
     redactor (`redact_condition_evidence`). Otherwise the module document names
     the expression a row carries and the KEYS pass 2 could not resolve, never
     the values behind them, so the resolved-config exposure this redactor
     closes is the export exit's (`storage/duckdb/bundle_export.py`)."""
-    fields_by_shape = _fields_by_shape(shape_fields)
+    fields_by_shape = group_fields_by_shape(shape_fields)
     origin_by_symbol = {str(row["symbol"]): str(row["origin"]) for row in library_symbols}
-    throws_by_root = _throws_by_root(reachable_throws)
+    throws_by_root = group_throws_by_root(reachable_throws)
     # Wire identities already carrying a library attribution, so the outbound
     # section does not repeat one the inbound section stated (a `both` row is
     # listed in both).
@@ -222,25 +222,25 @@ def assemble_module_document(
     # appended directly where the fence used to be spliced in.
     sections: list[Section] = [
         MachineHeading(1, module.module_id),
-        MachineParagraph(_runs(f"Generated from commit `{commit}`.")),
+        MachineParagraph(runs_of(f"Generated from commit `{commit}`.")),
         MachineHeading(2, "Coverage"),
     ]
     coverage_items = [
-        _runs(f"Documents analysed: {report.coverage.get('documents', 0)}"),
-        _runs(f"Partial documents: {report.coverage.get('partial_documents', 0)}"),
-        _runs(f"Facts loaded: {report.facts_loaded}"),
+        runs_of(f"Documents analysed: {report.coverage.get('documents', 0)}"),
+        runs_of(f"Partial documents: {report.coverage.get('partial_documents', 0)}"),
+        runs_of(f"Facts loaded: {report.facts_loaded}"),
     ]
-    coverage_items += _type_header_items(report.coverage, module)
-    coverage_items += _understanding_items(report.coverage)
-    coverage_items += _config_coverage_items(resolved_config, redactor, report.config_existence)
-    coverage_items += _unresolved_derivation_items(report.endpoints)
+    coverage_items += type_header_items(report.coverage, module)
+    coverage_items += understanding_items(report.coverage)
+    coverage_items += config_coverage_items(resolved_config, redactor, report.config_existence)
+    coverage_items += unresolved_derivation_items(report.endpoints)
     # Per-environment peer AUTHORITIES — one substituted address per
     # environment for a resolved outbound row — are the system-scope
     # document's material (M06 stitcher, M07 system scope): this module
     # document names the expression a row carries (`path`/`peer`), never the
     # per-environment values `resolved_peers` joins them against.
     coverage_items.append(
-        _runs(
+        runs_of(
             "Per-environment peer resolution is the system architecture "
             "document's material, not repeated per module here."
         )
@@ -256,11 +256,11 @@ def assemble_module_document(
 
     sections.append(MachineHeading(2, "Structure"))
     if report.shapes:
-        nodes, edges = _contract_nodes(report.shapes, shape_fields, type_hierarchy)
+        nodes, edges = contract_nodes(report.shapes, shape_fields, type_hierarchy)
         mermaid = class_diagram(nodes, edges).rstrip("\n")
         sections.append(MachineDiagram(mermaid))
     else:
-        sections.append(MachineParagraph(_runs("None derived.")))
+        sections.append(MachineParagraph(runs_of("None derived.")))
     # `after-component-overview` (2K design §6). `## Structure` IS this
     # document's component overview: the contract class diagram is the only
     # place it draws the module's own types as a whole. An anchor is a
@@ -269,7 +269,7 @@ def assemble_module_document(
     structure_end = len(sections)
 
     # Read once, by every section below that states where a derived row exists.
-    beans = _bean_conditions(report, redactor)
+    beans = bean_conditions(report, redactor)
     # Where each registered row exists, by the row (OI-368), read once.
     existence: dict[object, list[Mapping[str, object]]] = {}
     for row in report.endpoint_existence:
@@ -282,27 +282,27 @@ def assemble_module_document(
         # name can only be told apart once every shape this section will
         # cite is already known — a citation built inline, endpoint by
         # endpoint, could not yet know a same-named collision two endpoints
-        # later was coming. `_cited_named_shapes` is pass one, over ALL of
+        # later was coming. `cited_named_shapes` is pass one, over ALL of
         # `inbound`; `shape_names` is the disambiguated registry both the
         # per-endpoint citations and `### Shapes` itself read from pass two.
-        cited_shapes = _cited_named_shapes(inbound, fields_by_shape)
-        shape_names = _disambiguated_shape_names(cited_shapes)
+        cited_shapes = cited_named_shapes(inbound, fields_by_shape)
+        shape_names = disambiguated_shape_names(cited_shapes)
 
         headers = ("Endpoint", "Handler", "Media", "Format", "Resolution")
         rows = []
         for endpoint in inbound:
-            media = f"{_media(endpoint.get('consumes'))} → {_media(endpoint.get('produces'))}"
+            media = f"{media_of(endpoint.get('consumes'))} → {media_of(endpoint.get('produces'))}"
             rows.append(
                 (
-                    _code(_wire_identity(endpoint, redactor)),
-                    _handler_cell(endpoint),
-                    _text(media),
-                    _text(_format(endpoint)),
-                    _text(str(endpoint["resolution"])),
+                    code_run(wire_identity(endpoint, redactor)),
+                    handler_cell(endpoint),
+                    text_run(media),
+                    text_run(format_of(endpoint)),
+                    text_run(str(endpoint["resolution"])),
                 )
             )
         sections.append(MachineTable(headers, tuple(rows)))
-        sections.append(MachineParagraph(_runs(_MEDIA_LEGEND)))
+        sections.append(MachineParagraph(runs_of(MEDIA_LEGEND)))
         # Every inbound endpoint now gets a detail block, not only the ones
         # with a `Via`/`Request`/`Response` line to hang under it (2M design
         # §5c, adversarial review C3): the full symbol the Handler column no
@@ -310,7 +310,7 @@ def assemble_module_document(
         # table order, correlating a block back to its row needs no shared
         # identity between them.
         # One block comes before them where rows share a condition (ruled 2026-11-25, Q3).
-        shared, besides = _shared_root_condition(inbound, existence)
+        shared, besides = shared_root_condition(inbound, existence)
         if shared is not None:
             said = (
                 f"{len(besides)} endpoints have one condition in common: each endpoint below, "
@@ -327,43 +327,43 @@ def assemble_module_document(
             sections.append(
                 MachineDetail(
                     (
-                        DetailEntry(_text(said), None, None),
-                        *_existence_entries(common, redactor),
+                        DetailEntry(text_run(said), None, None),
+                        *existence_entries(common, redactor),
                     )
                 )
             )
         for endpoint in inbound:
-            request = _descriptor_entry(
+            request = descriptor_entry(
                 "Request", endpoint.get("request_shape"), fields_by_shape, shape_names
             )
-            response = _descriptor_entry(
+            response = descriptor_entry(
                 "Response", endpoint.get("response_shape"), fields_by_shape, shape_names
             )
-            streaming = _streaming_entry(endpoint.get("response_shape"))
-            via = _via_entry(endpoint, origin_by_symbol)
-            fails_with = _fails_with_entry(endpoint, throws_by_root)
-            conditions = _condition_entries(
+            streaming = streaming_entry(endpoint.get("response_shape"))
+            via = via_entry(endpoint, origin_by_symbol)
+            fails_with = fails_with_entry(endpoint, throws_by_root)
+            conditions = condition_entries(
                 endpoint.get("handler"), beans, endpoint.get("served_by")
             )
             row_id = endpoint.get("row_id")
             if row_id in besides:
-                conditions += _existence_entries(besides[row_id], redactor, existence[row_id])
+                conditions += existence_entries(besides[row_id], redactor, existence[row_id])
             elif shared is not None:
                 # The row's own block says all of its conditions, the shared one where it
                 # has it on some of the ways it is registered.
                 own = existence.get(row_id, [])
                 said = "does not apply; its own conditions follow" if own else "does not apply"
-                conditions.append(DetailEntry(_text("Common condition"), _runs(said), None))
-                conditions += _existence_entries(own, redactor)
+                conditions.append(DetailEntry(text_run("Common condition"), runs_of(said), None))
+                conditions += existence_entries(own, redactor)
             else:
-                conditions += _existence_entries(existence.get(row_id, []), redactor)
+                conditions += existence_entries(existence.get(row_id, []), redactor)
             entries = [
                 entry
                 for entry in (via, request, response, streaming, fails_with, *conditions)
                 if entry is not None
             ]
-            identity = _wire_identity(endpoint, redactor)
-            header = _detail_header(identity, _handler_identity(endpoint))
+            identity = wire_identity(endpoint, redactor)
+            header = detail_header(identity, handler_identity(endpoint))
             sections.append(MachineDetail((header, *entries)))
             if via is not None:
                 attributed.add(identity)
@@ -371,13 +371,13 @@ def assemble_module_document(
             sections.append(MachineHeading(3, "Shapes"))
             for shape_id, shape_rows in cited_shapes.items():
                 name = shape_names[shape_id]
-                shape_header = DetailEntry(_code(name), None, None)
-                fields_entry = DetailEntry(_text("Fields"), None, _shape_fields_table(shape_rows))
+                shape_header = DetailEntry(code_run(name), None, None)
+                fields_entry = DetailEntry(text_run("Fields"), None, shape_fields_table(shape_rows))
                 sections.append(
-                    MachineDetail((shape_header, fields_entry), anchor=_shape_anchor_id(name))
+                    MachineDetail((shape_header, fields_entry), anchor=shape_anchor_id(name))
                 )
     else:
-        sections.append(MachineParagraph(_runs("None found.")))
+        sections.append(MachineParagraph(runs_of("None found.")))
 
     # An empty section is now a real statement rather than a stand-in for
     # "not implemented" — outbound derivation exists (NFR-7).
@@ -387,7 +387,7 @@ def assemble_module_document(
         headers = ("Endpoint", "Peer", "Caller", "Format", "Resolution")
         rows = []
         for endpoint in outbound:
-            # `_handler_fallback`'s discriminator, applied to the column that did not
+            # `handler_fallback`'s discriminator, applied to the column that did not
             # have it: a NULL on a RESOLVED row is evidence with no symbol to give, not
             # a symbol the analysis failed to read. A route declared in CONFIGURATION
             # names no code at all — nothing was lost, there was never a symbol — and
@@ -397,17 +397,17 @@ def assemble_module_document(
             # the outbound Caller column simply never used it.
             caller_value = endpoint.get("caller")
             caller_cell = (
-                _code(bare_descriptor(str(caller_value)))
+                code_run(bare_descriptor(str(caller_value)))
                 if caller_value is not None
-                else _text(_handler_fallback(endpoint))
+                else text_run(handler_fallback(endpoint))
             )
             rows.append(
                 (
-                    _code(_wire_identity(endpoint, redactor)),
-                    _text(_peer_cell(endpoint, redactor)),
+                    code_run(wire_identity(endpoint, redactor)),
+                    text_run(peer_cell(endpoint, redactor)),
                     caller_cell,
-                    _text(_format(endpoint)),
-                    _text(str(endpoint["resolution"])),
+                    text_run(format_of(endpoint)),
+                    text_run(str(endpoint["resolution"])),
                 )
             )
         sections.append(MachineTable(headers, tuple(rows)))
@@ -420,25 +420,23 @@ def assemble_module_document(
         # attribution already stated above must not be stated again here. The
         # same attribution twice reads as two findings.
         for endpoint in outbound:
-            identity = _wire_identity(endpoint, redactor)
-            via = None if identity in attributed else _via_entry(endpoint, origin_by_symbol)
-            conditions = _condition_entries(
-                endpoint.get("caller"), beans, endpoint.get("served_by")
-            )
+            identity = wire_identity(endpoint, redactor)
+            via = None if identity in attributed else via_entry(endpoint, origin_by_symbol)
+            conditions = condition_entries(endpoint.get("caller"), beans, endpoint.get("served_by"))
             if via is not None or conditions:
                 # One convention with inbound (fix round 1, MEDIUM 1): the
                 # identity, then the caller's own full symbol — the same
                 # unshortened form the Caller column already carries (2M
                 # §5c never touches that column, only the inbound Handler
                 # one), not a second spelling invented for this line alone.
-                caller_symbol = _code(bare_descriptor(str(endpoint["caller"])))
-                header = _detail_header(identity, caller_symbol)
+                caller_symbol = code_run(bare_descriptor(str(endpoint["caller"])))
+                header = detail_header(identity, caller_symbol)
                 entries = [entry for entry in (via, *conditions) if entry is not None]
                 sections.append(MachineDetail((header, *entries)))
                 if via is not None:
                     attributed.add(identity)
     else:
-        sections.append(MachineParagraph(_runs("None found.")))
+        sections.append(MachineParagraph(runs_of("None found.")))
     # `after-endpoint-table`: after BOTH tables and their detail blocks. The
     # document's endpoint listing is one thing to a reader — a claim about "the
     # endpoints" that landed between the inbound and outbound halves would read
@@ -460,10 +458,10 @@ def assemble_module_document(
     # side of that trade.
     sections.append(MachineHeading(2, "Scheduled work"))
     sections.extend(
-        _scheduled_work_sections(report.scheduled_work, report.resolved_schedules, beans, redactor)
+        scheduled_work_sections(report.scheduled_work, report.resolved_schedules, beans, redactor)
     )
     sections.append(MachineHeading(2, "Error handling"))
-    sections.extend(_error_handler_sections(report.error_handlers, beans))
+    sections.extend(error_handler_sections(report.error_handlers, beans))
 
     # BELOW both non-wire sections, and for the reason they sit where they do:
     # a trace starts from a ROOT, and a root is an inbound endpoint OR a
@@ -477,7 +475,7 @@ def assemble_module_document(
     # module starts any work" is a finding; a section that disappears leaves a
     # reader unable to tell it from a Sextant that never walked (FR-17).
     sections.append(MachineHeading(2, "Traces"))
-    sections.extend(_trace_sections(traces, redactor, _candidate_sites(report, redactor)))
+    sections.extend(trace_sections(traces, redactor, candidate_sites(report, redactor)))
 
     # Rendered only when the ledger holds rows (2G design §8): a run with
     # nothing to ask leaves the section absent, the `## Catalogs skipped`
@@ -489,8 +487,8 @@ def assemble_module_document(
         for row in open_questions:
             question = str(row["question"])
             candidates = redactor.redact_candidates(json.loads(str(row["candidates"])))
-            rendered = "; ".join(_candidate_line(question, c) for c in candidates)
-            item = _runs(f"`{_question_identity(row, redactor)}` — {question}: {rendered}")
+            rendered = "; ".join(candidate_line(question, c) for c in candidates)
+            item = runs_of(f"`{question_identity(row, redactor)}` — {question}: {rendered}")
             # One question, one single-item `MachineList`: a `beside-open-
             # question` verdict has to land right after THIS question and no
             # other, so the question needs its own section index to anchor
@@ -518,12 +516,12 @@ def assemble_module_document(
     # The sentences of the gaps that are true of this module, by the key each one pairs
     # with in `KNOWN_GAPS` (Android outbound Task 7).
     stated = set(known_gaps_of(module))
-    gap_items = [_runs(gap) for key, gap in zip(KNOWN_GAPS, _GAPS, strict=True) if key in stated]
+    gap_items = [runs_of(gap) for key, gap in zip(KNOWN_GAPS, GAPS, strict=True) if key in stated]
     # Named one by one, because a compiled source nothing read is the one gap
     # a reader can act on: it says which part of the module this document is
     # silent about (FR-17, M03).
     gap_items += [
-        _runs(f"Not read, so nothing above accounts for it: `{source}`.") for source in uncovered
+        runs_of(f"Not read, so nothing above accounts for it: `{source}`.") for source in uncovered
     ]
     # Named one by one for the same reason: a payload type nothing could open
     # is the gap between "this shape is the contract" and "this shape is as
@@ -537,7 +535,7 @@ def assemble_module_document(
     # names it. Neither is something this analysis can do on the reader's behalf, which
     # is exactly why naming them is the whole value of the line (§8.1 rule 3).
     gap_items += [
-        _runs(
+        runs_of(
             f"Not expanded, so the shapes referring to it are open: `{symbol}`. "
             "Its fields arrive when the module that compiles it is built alongside this "
             "one, or — for a type from a dependency outside the build — when "
@@ -551,22 +549,22 @@ def assemble_module_document(
     # `<coordinate>: <reason>`, and the reason is the point — it says what to
     # go and do, which a bare coordinate never could.
     gap_items += [
-        _library_gap_item("Not resolved", entry) for entry in module.libraries_not_resolved
+        library_gap_item("Not resolved", entry) for entry in module.libraries_not_resolved
     ]
-    gap_items += [_library_gap_item("Not scanned", entry) for entry in libraries_not_scanned]
+    gap_items += [library_gap_item("Not scanned", entry) for entry in libraries_not_scanned]
     sections.append(MachineList(tuple(gap_items)))
 
     if report.skipped_catalogs:
         sections.append(MachineHeading(2, "Catalogs skipped"))
         skipped_items = [
-            _runs(f"`{skipped.catalog_id}` requires {', '.join(skipped.missing_capabilities)}")
+            runs_of(f"`{skipped.catalog_id}` requires {', '.join(skipped.missing_capabilities)}")
             for skipped in report.skipped_catalogs
         ]
         sections.append(MachineList(tuple(skipped_items)))
 
-    return _interleave(
+    return interleave(
         tuple(sections),
-        _Anchors(
+        Anchors(
             structure_end,
             endpoints_end,
             tuple(beside_question),

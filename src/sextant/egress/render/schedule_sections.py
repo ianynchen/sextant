@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from sextant.application.resolve.resolved_schedules import redact_schedule_value
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
-from sextant.egress.render.condition_words import _BeanConditions, _condition_entries
+from sextant.egress.render.condition_words import BeanConditions, condition_entries
 from sextant.egress.render.document_model import (
     DetailEntry,
     MachineDetail,
@@ -14,9 +14,9 @@ from sextant.egress.render.document_model import (
     MachineTable,
     Run,
     Section,
-    _code,
-    _runs,
-    _text,
+    code_run,
+    runs_of,
+    text_run,
 )
 
 _SCHEDULED_HEADERS = ("Handler", "Trigger", "Name", "Expression", "Resolution")
@@ -38,10 +38,10 @@ _NOT_TIED_DOWN = "not tied down"
 _DOES_NOT_APPLY = "—"
 
 
-def _scheduled_work_sections(
+def scheduled_work_sections(
     rows: Sequence[dict[str, object]],
     configured: Sequence[dict[str, object]],
-    beans: _BeanConditions,
+    beans: BeanConditions,
     redactor: Redactor,
 ) -> list[Section]:
     """The `scheduled_work` table as one machine table, or the "None found."
@@ -57,7 +57,7 @@ def _scheduled_work_sections(
     that would read `${orders.cron}` as the schedule itself.
 
     A job whose bean is conditional gets a detail block under the table stating where it
-    exists (`_condition_entries`); an unconditional job gets none.
+    exists (`condition_entries`); an unconditional job gets none.
 
     A job whose expression holds a placeholder gets, in the same block, what THIS
     REPOSITORY configures for it per environment (`resolved_schedules`, spec
@@ -67,7 +67,7 @@ def _scheduled_work_sections(
     method is several jobs, and a handler alone would put two jobs' values under one name.
     """
     if not rows:
-        return [MachineParagraph(_runs("None found."))]
+        return [MachineParagraph(runs_of("None found."))]
     table = tuple(
         (
             _scheduled_cell(
@@ -89,7 +89,7 @@ def _scheduled_work_sections(
                 True,
                 _untied(row, "expression"),
             ),
-            _text(
+            text_run(
                 str(row["resolution"])
                 + (_REFUSED_RESOLUTION if row.get("refused") is not None else "")
             ),
@@ -102,7 +102,7 @@ def _scheduled_work_sections(
         by_job.setdefault(_job_key(value), []).append(value)
     for row in rows:
         values = by_job.get(_job_key(row))
-        entries = _condition_entries(row["handler"], beans)
+        entries = condition_entries(row["handler"], beans)
         if (
             row["resolution"] == "partial"
             and row["expression"] is None
@@ -117,21 +117,23 @@ def _scheduled_work_sections(
             )
             entries = [
                 DetailEntry(
-                    _text(stopped) + _code(bare_descriptor(str(row["expression_source"]))),
+                    text_run(stopped) + code_run(bare_descriptor(str(row["expression_source"]))),
                     None,
                     None,
                 )
             ] + entries
         if values:
-            body = _runs(_configured_values(values, redactor))
-            entries = [DetailEntry(_text("as configured in this repository"), body, None)] + entries
+            body = runs_of(_configured_values(values, redactor))
+            entries = [
+                DetailEntry(text_run("as configured in this repository"), body, None)
+            ] + entries
         if row.get("refused") is not None:
             # Spec 2026-11-02 rule 7, the `refused` column ruled by the user 2026-11-02: the
             # framework throws on the call that schedules this job, so it never runs on this
             # schedule. First, because it outweighs every other line about the job.
             entries = [
                 DetailEntry(
-                    _text(
+                    text_run(
                         "refused by the framework, so this job never runs on this schedule: "
                         + redactor.redact_text(str(row["refused"]))
                     ),
@@ -166,11 +168,11 @@ def _job_header(row: dict[str, object], redactor: Redactor) -> tuple[Run, ...]:
     if row["name"]:
         words.append(redactor.redact_text(str(row["name"])))
     if words:
-        header += _text(" — " + " ".join(words) + (" " if row["expression"] is not None else ""))
+        header += text_run(" — " + " ".join(words) + (" " if row["expression"] is not None else ""))
     elif row["expression"] is not None:
-        header += _text(" — ")
+        header += text_run(" — ")
     if row["expression"] is not None:
-        header += _code(redactor.redact_text(str(row["expression"])))
+        header += code_run(redactor.redact_text(str(row["expression"])))
     return header
 
 
@@ -181,10 +183,10 @@ def _scheduled_cell(
     `not tied down` where the row's `untied` names the part and `not in the code` otherwise;
     `—` for an empty value, a part the framework does not have."""
     if value is None:
-        return _text(_NOT_TIED_DOWN if untied else _NOT_IN_THE_CODE)
+        return text_run(_NOT_TIED_DOWN if untied else _NOT_IN_THE_CODE)
     if value == "":
-        return _text(_DOES_NOT_APPLY)
-    return _code(show(value)) if code else _text(show(value))
+        return text_run(_DOES_NOT_APPLY)
+    return code_run(show(value)) if code else text_run(show(value))
 
 
 def _untied(row: Mapping[str, object], part: str) -> bool:

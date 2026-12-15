@@ -377,7 +377,7 @@ def _contracts(module: Path) -> dict[str, int]:
     """
     import duckdb
 
-    from sextant.egress.render.contract_shapes import _contract_nodes
+    from sextant.egress.render.contract_shapes import contract_nodes
 
     connection = duckdb.connect(str(module / ".sextant" / "workspace.duckdb"), read_only=True)
     try:
@@ -396,7 +396,7 @@ def _contracts(module: Path) -> dict[str, int]:
         ]
     finally:
         connection.close()
-    _nodes, edges = _contract_nodes(shapes, (), hierarchy)
+    _nodes, edges = contract_nodes(shapes, (), hierarchy)
     return {
         "shape_fields": int(str(fields[0])) if fields else 0,
         "open_shapes": int(str(opened[0])) if opened else 0,

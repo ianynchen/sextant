@@ -15,7 +15,7 @@ from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
 from sextant.egress.render.diagrams import sequence_diagram
 from sextant.egress.render.document_model import (
-    _NONE_RECORDED,
+    NONE_RECORDED,
     DetailEntry,
     MachineDetail,
     MachineDiagram,
@@ -24,13 +24,13 @@ from sextant.egress.render.document_model import (
     MachineTable,
     Run,
     Section,
-    _code,
-    _runs,
-    _text,
+    code_run,
+    runs_of,
+    text_run,
 )
-from sextant.egress.render.trace_candidates import _candidate_entries
-from sextant.egress.render.trace_sequence import _sequence_view, _trace_elision
-from sextant.egress.render.wire_cells import _short_handler, _wire_address
+from sextant.egress.render.trace_candidates import candidate_entries
+from sextant.egress.render.trace_sequence import sequence_view, trace_elision
+from sextant.egress.render.wire_cells import short_handler, wire_address
 
 # --------------------------------------------------------------------------
 # `## Traces` (2Q `G4`/`I3`, FR-6/FR-7) — the walk, rendered.
@@ -175,7 +175,7 @@ def _traces_drawn_sentence(traces: Sequence[Trace]) -> str:
     )
 
 
-def _trace_sections(
+def trace_sections(
     traces: Sequence[Trace],
     redactor: Redactor,
     candidates: Mapping[tuple[str, int], Sequence[Mapping[str, object]]] | None = None,
@@ -198,29 +198,29 @@ def _trace_sections(
     a judgement this renderer can make.
     """
     if not traces:
-        return [MachineParagraph(_runs("None found."))]
-    sections: list[Section] = [MachineList(tuple(_runs(line) for line in _TRACE_PREAMBLE))]
+        return [MachineParagraph(runs_of("None found."))]
+    sections: list[Section] = [MachineList(tuple(runs_of(line) for line in _TRACE_PREAMBLE))]
     summary = tuple(
         (
             _root_addresses(trace.root, redactor),
-            _code(bare_descriptor(trace.root.handler)),
-            _text(str(trace.root.kind)),
-            _text(str(trace.depth)),
-            _text(str(len(trace.steps))),
-            _text(str(len(trace.terminals))),
-            _text("below"),
+            code_run(bare_descriptor(trace.root.handler)),
+            text_run(str(trace.root.kind)),
+            text_run(str(trace.depth)),
+            text_run(str(len(trace.steps))),
+            text_run(str(len(trace.terminals))),
+            text_run("below"),
         )
         for trace in traces
     )
     sections.append(MachineTable(_TRACE_HEADERS, summary))
-    sections.append(MachineParagraph(_runs(_traces_drawn_sentence(traces))))
+    sections.append(MachineParagraph(runs_of(_traces_drawn_sentence(traces))))
     for trace in traces:
         sections.append(_trace_detail(trace, redactor, candidates or {}))
-        participants, messages = _sequence_view(trace, redactor)
+        participants, messages = sequence_view(trace, redactor)
         sections.append(
             MachineDiagram(
                 sequence_diagram(participants, messages).rstrip("\n"),
-                elides=_trace_elision(trace),
+                elides=trace_elision(trace),
             )
         )
     return sections
@@ -245,10 +245,10 @@ def _root_addresses(root: Root, redactor: Redactor) -> tuple[Run, ...]:
     and a scheduled job's missing address is not a value that went unread.
     """
     if not root.identities:
-        return _text(_NO_WIRE_ADDRESS)
-    return _code(
+        return text_run(_NO_WIRE_ADDRESS)
+    return code_run(
         "; ".join(
-            _wire_address(
+            wire_address(
                 identity.protocol,
                 identity.method,
                 identity.path,
@@ -277,23 +277,25 @@ def _trace_detail(
     block listing three addresses, never three copies of one answer.
     """
     header = DetailEntry(
-        _code(bare_descriptor(trace.root.handler))
-        + _text(f" — {trace.root.kind}, reached by ")
+        code_run(bare_descriptor(trace.root.handler))
+        + text_run(f" — {trace.root.kind}, reached by ")
         + _root_addresses(trace.root, redactor),
         None,
         None,
     )
     entries = [header]
     if trace.steps:
-        entries.append(DetailEntry(_text("Steps"), None, _trace_step_table(trace, redactor)))
+        entries.append(DetailEntry(text_run("Steps"), None, _trace_step_table(trace, redactor)))
     else:
         # A root whose body calls nothing is an answer, not an omission —
         # `/admin/refreshToken` on `mall-admin` is pure string work — so it
         # says so rather than showing an empty table.
-        entries.append(DetailEntry(_text("Steps"), _text("None — this root calls nothing."), None))
-    entries.extend(_candidate_entries(trace, candidates))
+        entries.append(
+            DetailEntry(text_run("Steps"), text_run("None — this root calls nothing."), None)
+        )
+    entries.extend(candidate_entries(trace, candidates))
     entries.append(
-        DetailEntry(_text("Response"), _text(_returns_cell(trace.response, redactor)), None)
+        DetailEntry(text_run("Response"), text_run(_returns_cell(trace.response, redactor)), None)
     )
     return MachineDetail(tuple(entries))
 
@@ -313,12 +315,12 @@ def _reaches_cell(step: Step, redactor: Redactor) -> str:
     A step with `via` reads `via <protocol> <path>` (spec 2026-10-25 §3d): what that call
     reaches is the wire path to this module's own handler, not the client-call library its
     `terminal_kind` classifies. The path is the inbound path the endpoint table masks in
-    `_wire_address`, so it passes the redactor here too (2K design §1).
+    `wire_address`, so it passes the redactor here too (2K design §1).
     """
     if step.via is not None:
         return f"via {redactor.redact_text(step.via)}"
     if step.terminal_kind is None:
-        return _NONE_RECORDED
+        return NONE_RECORDED
     if step.target_kind is None:
         return step.terminal_kind
     return f"{step.terminal_kind} ({step.target_kind})"
@@ -330,15 +332,15 @@ def _trace_step_table(trace: Trace, redactor: Redactor) -> MachineTable:
     the document denies, which is the under-report FR-17 exists to prevent."""
     rows = tuple(
         (
-            _text(str(step.depth)),
-            _code(_short_handler(bare_descriptor(step.caller))),
+            text_run(str(step.depth)),
+            code_run(short_handler(bare_descriptor(step.caller))),
             _call_cell(step),
-            _text(step.invoke_kind),
-            _text(str(step.resolution)),
-            _text(_NONE_RECORDED if step.result is None else str(step.result)),
-            _text(_returns_cell(step.returns, redactor)),
-            _text(_NONE_RECORDED if step.stop is None else str(step.stop)),
-            _text(_reaches_cell(step, redactor)),
+            text_run(step.invoke_kind),
+            text_run(str(step.resolution)),
+            text_run(NONE_RECORDED if step.result is None else str(step.result)),
+            text_run(_returns_cell(step.returns, redactor)),
+            text_run(NONE_RECORDED if step.stop is None else str(step.stop)),
+            text_run(_reaches_cell(step, redactor)),
         )
         for step in trace.steps
     )
@@ -356,7 +358,7 @@ def _call_cell(step: Step) -> tuple[Run, ...]:
     the shape). Where the two are the same descriptor, or where the callee is
     NULL because no body was read, the target alone IS the whole answer.
 
-    Full descriptors, not `_short_handler`'s spelling: this column is where a
+    Full descriptors, not `short_handler`'s spelling: this column is where a
     reader tells `com/macro/mall/dao/OmsOrderDao#getList` from a runtime
     library's own unboxing call, and a sibling build module's
     `com/macro/mall/common/api/CommonResult#success` from either. The package
@@ -366,16 +368,16 @@ def _call_cell(step: Step) -> tuple[Run, ...]:
     module, already named elsewhere in the document."""
     # `G-52`: a throw whose type the extractor could not read has NO target — there is
     # no method, and the thrown type lives in a try-catch table nothing reads yet. Said
-    # in words rather than rendered as a symbol: `_code(None)` would put the string
+    # in words rather than rendered as a symbol: `code_run(None)` would put the string
     # `None` into the document, a method nobody wrote and a name that matches nothing.
     if step.target is None:
-        return _text("throws (type unread)")
+        return text_run("throws (type unread)")
     if step.callee is None:
-        return _code(step.target)
+        return code_run(step.target)
     callee = bare_descriptor(step.callee)
     if callee == step.target:
-        return _code(step.target)
-    return _code(step.target) + _text(" → ") + _code(callee)
+        return code_run(step.target)
+    return code_run(step.target) + text_run(" → ") + code_run(callee)
 
 
 def _returns_cell(returns: Sequence[tuple[int, str]], redactor: Redactor) -> str:
@@ -387,10 +389,10 @@ def _returns_cell(returns: Sequence[tuple[int, str]], redactor: Redactor) -> str
     walk deliberately does not tell apart: the callee returns nothing, its body
     was not read, or the site is a `dynamic` one whose `result` is the lambda
     instance rather than anything a body returned. All three are "nothing was
-    recorded", which is what `_NONE_RECORDED` says everywhere else in this
+    recorded", which is what `NONE_RECORDED` says everywhere else in this
     document."""
     if not returns:
-        return _NONE_RECORDED
+        return NONE_RECORDED
     return "; ".join(_returned_value(json.loads(value), redactor) for _ordinal, value in returns)
 
 
@@ -411,7 +413,7 @@ def _returned_value(value: object, redactor: Redactor) -> str:
 
     A string literal passes the redactor. Nothing else in this document
     renders a value rather than a name, and a hard-coded credential returned
-    from a method is exactly the exposure `_wire_identity` already masks in a
+    from a method is exactly the exposure `wire_identity` already masks in a
     path."""
     if value is None:
         return "void"

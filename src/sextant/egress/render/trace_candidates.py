@@ -7,22 +7,22 @@ from sextant.application.query.trace import Step, Trace
 from sextant.application.resolve.pipeline import ResolveReport
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, owner_of
-from sextant.egress.render.condition_words import _masked_evidence, _reason_words
-from sextant.egress.render.document_model import DetailEntry, _runs
-from sextant.egress.render.trace_sequence import _sequence_labels
+from sextant.egress.render.condition_words import masked_evidence, reason_words
+from sextant.egress.render.document_model import DetailEntry, runs_of
+from sextant.egress.render.trace_sequence import sequence_labels
 from sextant.egress.render.viewmodel import simple_name
-from sextant.egress.render.wire_cells import _short_handler
+from sextant.egress.render.wire_cells import short_handler
 
 
-def _candidate_sites(
+def candidate_sites(
     report: ResolveReport, redactor: Redactor
 ) -> dict[tuple[str, int], list[Mapping[str, object]]]:
     """`candidate_presence` grouped by call site, `(caller, ordinal)` — read once, each row's
-    evidence masked by `redactor` as it is read (`_masked_evidence`)."""
+    evidence masked by `redactor` as it is read (`masked_evidence`)."""
     sites: dict[tuple[str, int], list[Mapping[str, object]]] = {}
     for row in report.candidate_presence:
         sites.setdefault((str(row["caller"]), cast(int, row["ordinal"])), []).append(
-            _masked_evidence(row, redactor)
+            masked_evidence(row, redactor)
         )
     return sites
 
@@ -35,7 +35,7 @@ _PROXY_KEY = "proxy:"
 _PARTIAL_CANDIDATE = " (decided from this module's beans only)"
 
 
-def _candidate_entries(
+def candidate_entries(
     trace: Trace, candidates: Mapping[tuple[str, int], Sequence[Mapping[str, object]]]
 ) -> list[DetailEntry]:
     """Which candidates of each call site in this trace exist in each environment (spec
@@ -68,7 +68,7 @@ def _site_entries(step: Step, rows: Sequence[Mapping[str, object]]) -> list[Deta
         if row["callee"] is not None
     }
     # The diagram's own naming rule: a simple name, or the full type where two collide.
-    labels = _sequence_labels({owner: owner for owner in owners.values()})
+    labels = sequence_labels({owner: owner for owner in owners.values()})
     named = {callee: f"`{labels[owner]}`" for callee, owner in owners.items()}
     for row in rows:
         if row["callee"] is None:
@@ -90,18 +90,18 @@ def _site_entries(step: Step, rows: Sequence[Mapping[str, object]]) -> list[Deta
             hedge = _PARTIAL_CANDIDATE if str(row["resolution"]) == "partial" else ""
             present[environment].append(f"{label}{hedge}")
         elif str(row["holds"]) == "unresolved":
-            reason = _reason_words(row.get("evidence")) or ""
+            reason = reason_words(row.get("evidence")) or ""
             unread.setdefault(environment, []).append((label, reason))
         elif str(row["resolution"]) == "partial":
             ruled_out_partially.add(environment)
     target = step.target or ""
     entries = [
         DetailEntry(
-            _runs(
-                f"`{_short_handler(bare_descriptor(step.caller))}` calls "
-                f"`{_short_handler(target)}`, answered by one of"
+            runs_of(
+                f"`{short_handler(bare_descriptor(step.caller))}` calls "
+                f"`{short_handler(target)}`, answered by one of"
             ),
-            _runs(", ".join(sorted(set(named.values())))),
+            runs_of(", ".join(sorted(set(named.values())))),
             None,
         )
     ]
@@ -125,11 +125,13 @@ def _site_entries(step: Step, rows: Sequence[Mapping[str, object]]) -> list[Deta
     # Environment order, by each line's first environment: the same order an unhedged-only
     # site always had.
     for environments, body in sorted(lines, key=lambda line: line[0][0]):
-        entries.append(DetailEntry(_runs(f"in {_spelled(environments)}"), _runs(body), None))
+        entries.append(DetailEntry(runs_of(f"in {_spelled(environments)}"), runs_of(body), None))
     for environments, opened in _shared_lines(unread):
         entries.append(
             DetailEntry(
-                _runs(f"not evaluated in {_spelled(environments)}"), _runs(_open_body(opened)), None
+                runs_of(f"not evaluated in {_spelled(environments)}"),
+                runs_of(_open_body(opened)),
+                None,
             )
         )
     return entries

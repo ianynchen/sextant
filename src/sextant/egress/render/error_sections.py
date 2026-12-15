@@ -3,25 +3,25 @@
 from collections.abc import Callable, Sequence
 
 from sextant.domain.symbols import bare_descriptor, member_name
-from sextant.egress.render.condition_words import _BeanConditions, _condition_entries
+from sextant.egress.render.condition_words import BeanConditions, condition_entries
 from sextant.egress.render.document_model import (
-    _NONE_RECORDED,
+    NONE_RECORDED,
     DetailEntry,
     MachineDetail,
     MachineParagraph,
     MachineTable,
     Section,
-    _code,
-    _runs,
-    _text,
+    code_run,
+    runs_of,
+    text_run,
 )
 from sextant.egress.render.viewmodel import simple_name
 
 _ERROR_HEADERS = ("Exception", "Status", "Handler", "Declared by", "Scope", "Response")
 
 
-def _error_handler_sections(
-    rows: Sequence[dict[str, object]], beans: _BeanConditions
+def error_handler_sections(
+    rows: Sequence[dict[str, object]], beans: BeanConditions
 ) -> list[Section]:
     """The `error_handlers` table, exception first.
 
@@ -35,27 +35,29 @@ def _error_handler_sections(
     handler and an application-wide advice the wrong way round.
 
     A handler whose bean is conditional gets a detail block under the table stating where it
-    exists (`_condition_entries`); an unconditional handler gets none.
+    exists (`condition_entries`); an unconditional handler gets none.
     """
     if not rows:
-        return [MachineParagraph(_runs("None found."))]
+        return [MachineParagraph(runs_of("None found."))]
     table = tuple(
         (
-            _code(simple_name(str(row["exception"]))),
-            _text(_cell(row["status"], member_name)),
-            _code(bare_descriptor(str(row["handler"]))),
-            _text(_cell(row["declared_by"], simple_name)),
-            _text(_cell(row["scope"], str)),
-            _text(_cell(row["response_shape"], simple_name)),
+            code_run(simple_name(str(row["exception"]))),
+            text_run(_cell(row["status"], member_name)),
+            code_run(bare_descriptor(str(row["handler"]))),
+            text_run(_cell(row["declared_by"], simple_name)),
+            text_run(_cell(row["scope"], str)),
+            text_run(_cell(row["response_shape"], simple_name)),
         )
         for row in rows
     )
     sections: list[Section] = [MachineTable(_ERROR_HEADERS, table)]
     for row in rows:
-        conditions = _condition_entries(row["handler"], beans)
+        conditions = condition_entries(row["handler"], beans)
         if conditions:
-            identity = _code(simple_name(str(row["exception"]))) + _text(" — ")
-            header = DetailEntry(identity + _code(bare_descriptor(str(row["handler"]))), None, None)
+            identity = code_run(simple_name(str(row["exception"]))) + text_run(" — ")
+            header = DetailEntry(
+                identity + code_run(bare_descriptor(str(row["handler"]))), None, None
+            )
             sections.append(MachineDetail((header, *conditions)))
     return sections
 
@@ -64,4 +66,4 @@ def _cell(value: object, render: Callable[[str], str]) -> str:
     """One optional column, rendered or marked as not recorded. NULL keeps
     exactly one meaning in both tables — nothing evidenced it — and never
     becomes a guess at what the framework would have done."""
-    return _NONE_RECORDED if value is None else render(str(value))
+    return NONE_RECORDED if value is None else render(str(value))

@@ -29,7 +29,7 @@ class ClaimRedactionError(ValueError):
 
 
 @dataclass(frozen=True)
-class _Anchors:
+class Anchors:
     """The indices into the assembled `sections` list that the four anchors of
     `domain/enrichment.Anchor` name (2K design §6; keyed on SECTION INDEX
     rather than line offset since 2M design §5b's typed-section refactor —
@@ -78,9 +78,9 @@ class _Anchors:
         return self.questions_end
 
 
-def _interleave(
+def interleave(
     machine_sections: tuple[Section, ...],
-    anchors: _Anchors,
+    anchors: Anchors,
     overlay: EnrichmentOverlay | None,
     stale: frozenset[int],
     redactor: Redactor,
@@ -114,7 +114,7 @@ def _interleave(
     # refuses everywhere else (NFR-7's visible stale-claim notice, below): a
     # section index outside the document's own range would otherwise sit in
     # `placed` unvisited by either loop below and vanish with no trace. Every
-    # `_Anchors.index_of` result is built from `len(sections)` at some point
+    # `Anchors.index_of` result is built from `len(sections)` at some point
     # during assembly, so this never fires in practice — it is here for the
     # day a future anchor kind computes one wrong, so that bug is a loud
     # failure here rather than a claim quietly missing from the page.

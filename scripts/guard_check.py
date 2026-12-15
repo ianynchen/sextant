@@ -1575,7 +1575,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/document.py",
-                find="    coverage_items += _type_header_items(report.coverage, module)\n",
+                find="    coverage_items += type_header_items(report.coverage, module)\n",
                 replace="",
             ),
         ),
@@ -3547,14 +3547,13 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/document.py",
-                find="            conditions = _condition_entries(\n"
-                '                endpoint.get("caller"), beans, endpoint.get("served_by")\n'
-                "            )\n",
+                find="            conditions = condition_entries("
+                'endpoint.get("caller"), beans, endpoint.get("served_by"))\n',
                 replace="            conditions = []  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
                 path="sextant/egress/render/schedule_sections.py",
-                find='        entries = _condition_entries(row["handler"], beans)\n',
+                find='        entries = condition_entries(row["handler"], beans)\n',
                 replace="        entries = []  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -3568,7 +3567,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/trace_tables.py",
-                find="    entries.extend(_candidate_entries(trace, candidates))\n",
+                find="    entries.extend(candidate_entries(trace, candidates))\n",
                 replace="    entries.extend([])  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -6666,9 +6665,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/document.py",
-                find="_scheduled_work_sections(report.scheduled_work, report.resolved_schedules, "
+                find="scheduled_work_sections(report.scheduled_work, report.resolved_schedules, "
                 "beans, redactor)",
-                replace="_scheduled_work_sections(report.scheduled_work, [], beans, redactor)",
+                replace="scheduled_work_sections(report.scheduled_work, [], beans, redactor)",
             ),
         ),
     ),
@@ -6715,8 +6714,8 @@ GUARDS: dict[str, Guard] = {
             ),
             Edit(
                 path="sextant/egress/render/schedule_sections.py",
-                find='        header += _code(redactor.redact_text(str(row["expression"])))\n',
-                replace='        header += _code(str(row["expression"]))  # guard disabled\n',
+                find='        header += code_run(redactor.redact_text(str(row["expression"])))\n',
+                replace='        header += code_run(str(row["expression"]))  # guard disabled\n',
             ),
         ),
     ),
@@ -6757,7 +6756,7 @@ GUARDS: dict[str, Guard] = {
             ),
             Edit(
                 path="sextant/egress/render/schedule_sections.py",
-                find='    if value == "":\n        return _text(_DOES_NOT_APPLY)\n',
+                find='    if value == "":\n        return text_run(_DOES_NOT_APPLY)\n',
                 replace="    # guard disabled\n",
             ),
         ),
@@ -9538,15 +9537,15 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/trace_tables.py",
-                find="    if not root.identities:\n        return _text(_NO_WIRE_ADDRESS)\n",
-                replace="    if True:  # guard disabled\n        return _text(_NO_WIRE_ADDRESS)\n",
+                find="    if not root.identities:\n        return text_run(_NO_WIRE_ADDRESS)\n",
+                replace="    if True:  # guard disabled\n        return text_run(_NO_WIRE_ADDRESS)\n",
             ),
         ),
     ),
     "render_trace.two-types-one-simple-name-are-two-lifelines": Guard(
         what="two distinct owning types whose SIMPLE names collide both fall back to their "
         "full descriptors as lifeline labels",
-        why="`_disambiguated_shape_names`' rule, and not a cosmetic one: two lifelines both "
+        why="`disambiguated_shape_names`' rule, and not a cosmetic one: two lifelines both "
         "labelled `Order` are read as one type, and the diagram then asserts a call between "
         "things that never touched. A package name is the only thing separating "
         "`a/one/Order` from `a/two/Order`, and dropping it publishes a relationship nobody "
@@ -9652,7 +9651,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/trace_tables.py",
-                find="                elides=_trace_elision(trace),",
+                find="                elides=trace_elision(trace),",
                 replace="                elides=None,  # guard disabled",
             ),
         ),

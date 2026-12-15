@@ -1801,8 +1801,8 @@ can be stated.*
 > yesterday.
 >
 > **Closed earlier the same day: the format and the two symbol columns.** `Format.ANY` now carries "no format
-> constraint exists" as a resolved answer (user ruling), and `_peer_cell` /
-> `_handler_fallback` carry "this evidence held no such symbol" instead of printing
+> constraint exists" as a resolved answer (user ruling), and `peer_cell` /
+> `handler_fallback` carry "this evidence held no such symbol" instead of printing
 > `unresolved` or the literal `None`. **Still open: the VERB.** It renders
 > `(unresolved)` and the choice between fanning the route out over `all_methods` and
 > rendering one row's absent verb as `any` is unmade — see the bottom of this entry.

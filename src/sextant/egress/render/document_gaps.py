@@ -1,6 +1,6 @@
 """Holds the text of each known gap the document names."""
 
-_GAPS = [
+GAPS = [
     "An @HttpExchange interface implemented server-side is still reported outbound.",
     (
         "Base addresses built by computation — concatenation, setter injection, "

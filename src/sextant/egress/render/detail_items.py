@@ -4,11 +4,11 @@ import json
 from collections.abc import Sequence
 from typing import cast
 
-from sextant.egress.render.document_model import DetailEntry, Run, _code, _runs, _text
+from sextant.egress.render.document_model import DetailEntry, Run, code_run, runs_of, text_run
 from sextant.egress.render.viewmodel import simple_name
 
 
-def _detail_header(identity: str, symbol_or_fallback: tuple[Run, ...]) -> DetailEntry:
+def detail_header(identity: str, symbol_or_fallback: tuple[Run, ...]) -> DetailEntry:
     """A detail block's own header line: the wire identity, then the full
     symbol (or its fallback text) that used to be a table column's whole
     content, joined by ` — ` — ONE convention regardless of direction (fix
@@ -19,7 +19,7 @@ def _detail_header(identity: str, symbol_or_fallback: tuple[Run, ...]) -> Detail
     endpoint the block documents; the symbol is what moved out of the table.
     `entries[0]` stays a bare title — no body or table — matching every
     other detail header."""
-    return DetailEntry(_code(identity) + _text(" — ") + symbol_or_fallback, None, None)
+    return DetailEntry(code_run(identity) + text_run(" — ") + symbol_or_fallback, None, None)
 
 
 _MEDIA_NONE_RECORDED = "—"  # em dash — never a bare blank cell.
@@ -27,22 +27,22 @@ _MEDIA_NONE_RECORDED = "—"  # em dash — never a bare blank cell.
 # The legend printed once, directly under an inbound table that carries a
 # Media column: the glyph is self-explanatory only once, not on every row it
 # appears in (2M design §5c).
-_MEDIA_LEGEND = f"Media reads `consumes → produces`; `{_MEDIA_NONE_RECORDED}` means none recorded."
+MEDIA_LEGEND = f"Media reads `consumes → produces`; `{_MEDIA_NONE_RECORDED}` means none recorded."
 
 
-def _media(value: object) -> str:
+def media_of(value: object) -> str:
     """One side of the Media column: the JSON list's comma-joined members, or
     the em dash `—` when the side is NULL — never a bare blank cell, so
     a row with both sides NULL still says so rather than reading as an
     omission. `—` rather than a bare hyphen (2M design §5c, the JHipster
-    field run): one glyph, one meaning, spelled out once in `_MEDIA_LEGEND`
+    field run): one glyph, one meaning, spelled out once in `MEDIA_LEGEND`
     rather than read as a stray dash a table cell just happens to contain."""
     if value is None:
         return _MEDIA_NONE_RECORDED
     return ", ".join(json.loads(str(value)))
 
 
-def _format(endpoint: dict[str, object]) -> str:
+def format_of(endpoint: dict[str, object]) -> str:
     """The Format column beside Media: `protobuf` at `resolved`, `protobuf
     (assumed)` at anything else, `unresolved` where the ladder left `format`
     NULL — the same NULL-renders-`unresolved` rule `rendered_handler` already
@@ -68,7 +68,7 @@ def _format(endpoint: dict[str, object]) -> str:
     return str(value)
 
 
-def _via_entry(endpoint: dict[str, object], origin_by_symbol: dict[str, str]) -> DetailEntry | None:
+def via_entry(endpoint: dict[str, object], origin_by_symbol: dict[str, str]) -> DetailEntry | None:
     """The `Via:` detail entry for a row an extracted LIBRARY contributed, or
     `None` at all for the ordinary case.
 
@@ -89,7 +89,7 @@ def _via_entry(endpoint: dict[str, object], origin_by_symbol: dict[str, str]) ->
     """
     deriving = endpoint.get("handler") or endpoint.get("caller")
     origin = None if deriving is None else origin_by_symbol.get(str(deriving))
-    return None if origin is None else DetailEntry(_text("Via"), _code(origin), None)
+    return None if origin is None else DetailEntry(text_run("Via"), code_run(origin), None)
 
 
 def _declared_throws(endpoint: dict[str, object]) -> list[str]:
@@ -104,9 +104,9 @@ def _declared_throws(endpoint: dict[str, object]) -> list[str]:
     return [str(symbol) for symbol in json.loads(str(raw)).get("throws", [])]
 
 
-def _throws_by_root(rows: Sequence[dict[str, object]]) -> dict[str, tuple[str | None, ...]]:
+def group_throws_by_root(rows: Sequence[dict[str, object]]) -> dict[str, tuple[str | None, ...]]:
     """`reachable_throws` (`G-74`), grouped by the root it was walked from — the shape
-    `_fields_by_shape`/`origin_by_symbol` already group their own rows into before a
+    `group_fields_by_shape`/`origin_by_symbol` already group their own rows into before a
     per-endpoint loop reads them. A NULL `target` is kept, once per row: it is a real
     reachable throw whose type this pass could not read (`G-52`'s rethrow case), not an
     absence to drop."""
@@ -116,7 +116,7 @@ def _throws_by_root(rows: Sequence[dict[str, object]]) -> dict[str, tuple[str | 
     return {root: tuple(targets) for root, targets in by_root.items()}
 
 
-def _fails_with_entry(
+def fails_with_entry(
     endpoint: dict[str, object], throws_by_root: dict[str, tuple[str | None, ...]]
 ) -> DetailEntry | None:
     """The `Fails with:` detail line (`G-74`): what the handler DECLARES (`Signature.
@@ -126,7 +126,7 @@ def _fails_with_entry(
     questions and merging them would read as one claim rather than two.
 
     `None` where both halves are empty: "declares nothing and none of its reachable calls
-    throw" is not a claim this renderer makes, the same restraint `_via_entry` already
+    throw" is not a claim this renderer makes, the same restraint `via_entry` already
     keeps for a row with no library to name.
 
     An unread throw target (a rethrow whose type lives in the try-catch table this pass
@@ -145,10 +145,10 @@ def _fails_with_entry(
     parts += [f"`{name}` (thrown)" for name in named]
     if unread:
         parts.append("(type unread) (thrown)")
-    return DetailEntry(_text("Fails with"), _runs(", ".join(parts)), None)
+    return DetailEntry(text_run("Fails with"), runs_of(", ".join(parts)), None)
 
 
-def _library_gap_item(what: str, entry: str) -> tuple[Run, ...]:
+def library_gap_item(what: str, entry: str) -> tuple[Run, ...]:
     """One unreachable library, as the runs of `<what>, so nothing above
     accounts for it: library `<coordinate>` — <reason>.` (minus the bullet's
     own leading `- `, which `MachineList` supplies).
@@ -161,11 +161,11 @@ def _library_gap_item(what: str, entry: str) -> tuple[Run, ...]:
     """
     coordinate, _, reason = entry.partition(": ")
     tail = f" — {reason}" if reason else ""
-    return _runs(f"{what}, so nothing above accounts for it: library `{coordinate}`{tail}.")
+    return runs_of(f"{what}, so nothing above accounts for it: library `{coordinate}`{tail}.")
 
 
 # Why the framework refuses a registration (`refused_registration`), one phrase per
-# `inbound_routes` reason word, read by `_candidate_line`.
+# `inbound_routes` reason word, read by `candidate_line`.
 _REFUSAL_PHRASES = {
     "unrooted_path": "refuses a path that is empty or lacks a leading `/`",
     "exact_mount_path": "refuses to mount a router on a path with no trailing wildcard",
@@ -197,7 +197,7 @@ _REFUSAL_CONSEQUENCES = {
 _SERVES_NOTHING = "so it serves nothing for it"
 
 
-def _candidate_line(question: str, candidate: dict[str, object]) -> str:
+def candidate_line(question: str, candidate: dict[str, object]) -> str:
     """One open question's candidate, in the same prose the writing pass
     already puts in its own `evidence` trail (`resolve/format.py`,
     `resolve/shapes/parse_binding.py`, `resolve/service_identity.py`'s three

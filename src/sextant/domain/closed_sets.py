@@ -274,7 +274,7 @@ class Anchor(StrEnum):
     convention again.
 
     Adding a value here is half a change: the other half is a placement rule
-    in `egress/render/claim_interleave.py`'s `_Anchors`, without which render has an
+    in `egress/render/claim_interleave.py`'s `Anchors`, without which render has an
     anchor it cannot put anywhere.
     """
 

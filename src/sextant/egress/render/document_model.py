@@ -21,7 +21,7 @@ since naming the shape is all a reader needs where linking is not
 possible."""
 
 
-def _runs(markdown: str) -> tuple[Run, ...]:
+def runs_of(markdown: str) -> tuple[Run, ...]:
     """`markdown` split into alternating text/code runs on backtick-delimited
     spans — the inverse of how every machine string below is already built.
 
@@ -34,7 +34,7 @@ def _runs(markdown: str) -> tuple[Run, ...]:
     backtick that used to separate them put back in literally, undoes
     exactly that one bad cut. Everything before it still alternates
     text/code normally, so this is a single, local repair rather than a
-    second parse — `_runs_to_markdown(_runs("a`b")) == "a`b"` now, not the
+    second parse — `_runs_to_markdown(runs_of("a`b")) == "a`b"` now, not the
     `` a`b` `` a spurious reconstructed closing backtick used to produce.
 
     Kept EVEN for an empty code span (`` `` ``, two adjacent backticks): `if
@@ -52,7 +52,7 @@ def _runs(markdown: str) -> tuple[Run, ...]:
     )
 
 
-def _text(content: str) -> tuple[Run, ...]:
+def text_run(content: str) -> tuple[Run, ...]:
     """A single run of plain text — for a value this renderer never wraps in
     backticks (a resolution enum, a media type, a peer address), so splitting
     it for embedded backticks would be answering a question that was never
@@ -60,7 +60,7 @@ def _text(content: str) -> tuple[Run, ...]:
     return (("text", content),)
 
 
-def _code(content: str) -> tuple[Run, ...]:
+def code_run(content: str) -> tuple[Run, ...]:
     """A single run of code — for a value that is ALWAYS a whole code span on
     its own (a wire identity, a bare descriptor), never text mixed with one."""
     return (("code", content),)
@@ -84,7 +84,7 @@ class MachineHeading:
 # Markdown's heading marker is a different grammar entirely; the table
 # sidesteps the false match rather than asking that check to tell the two
 # apart.
-_HEADING_MARKERS = {1: "# ", 2: "## ", 3: "### "}
+HEADING_MARKERS = {1: "# ", 2: "## ", 3: "### "}
 
 
 # The only levels a `MachineHeading` may carry — this dict's own keys, so
@@ -94,7 +94,7 @@ _HEADING_MARKERS = {1: "# ", 2: "## ", 3: "### "}
 # a level outside it fails identically in both serializers rather than one
 # `KeyError`-ing here and the other silently emitting a tag markdown has no
 # heading for.
-HEADING_LEVELS = tuple(_HEADING_MARKERS)
+HEADING_LEVELS = tuple(HEADING_MARKERS)
 
 
 @dataclass(frozen=True)
@@ -109,7 +109,7 @@ class MachineList:
     """A run of `-` bullets with no blank line between them — one list, one
     section. An item that must sit beside its OWN placement anchor (an open
     question a verdict answers) is instead its own single-item `MachineList`,
-    which is what lets `_Anchors` key on it directly."""
+    which is what lets `Anchors` key on it directly."""
 
     items: tuple[tuple[Run, ...], ...]
 
@@ -126,7 +126,7 @@ class MachineTable:
 @dataclass(frozen=True)
 class DetailEntry:
     """One line of a `MachineDetail` — a title, and EITHER an inline body OR
-    a nested table, never both (the shape `_descriptor_entry`/`_via_entry`
+    a nested table, never both (the shape `descriptor_entry`/`via_entry`
     already builds one of). `table is None and body is None` is the bare
     title of the block's own header line (`- `{identity}``), which has
     neither."""
@@ -164,7 +164,7 @@ class MachineDetail:
 
     `anchor` names the HTML `id` this block's header is addressed by — set
     only for a `### Shapes` entry, which a `shaperef` run elsewhere in the
-    document links to (`_shape_anchor_id`, 2M design §5c); `None` for every
+    document links to (`shape_anchor_id`, 2M design §5c); `None` for every
     ordinary endpoint block, which nothing points at. Markdown ignores it —
     an in-page id is an HTML-only concept — so this is the one field the two
     serializers do not both read from every block."""
@@ -266,4 +266,4 @@ type AssembledDocument = tuple[Section, ...]
 # Never a bare blank cell, the `_MEDIA_NONE_RECORDED` precedent: an empty cell
 # reads as a formatting slip, while an em dash reads as "nothing recorded",
 # which is what a NULL in either table means.
-_NONE_RECORDED = "—"
+NONE_RECORDED = "—"

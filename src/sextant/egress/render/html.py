@@ -68,7 +68,7 @@ from sextant.domain.enrichment import (
     SectionClaim,
     VerdictClaim,
 )
-from sextant.egress.render.contract_shapes import _shape_anchor_id
+from sextant.egress.render.contract_shapes import shape_anchor_id
 from sextant.egress.render.document_model import (
     HEADING_LEVELS,
     AssembledDocument,
@@ -245,7 +245,7 @@ def _runs_html(runs: tuple[Run, ...]) -> str:
     escaped text — which is the whole reason machine text carries runs now
     (2M design §5b): this never has to parse a backtick, or guess at a shape
     name sitting in plain prose, to know where a `<code>` tag or a link
-    belongs. The href is `_shape_anchor_id` over the run's own content —
+    belongs. The href is `shape_anchor_id` over the run's own content —
     the SAME function the `### Shapes` entry's own header id is built with
     (`_detail_html`), so the two can never name two different anchors for
     one shape."""
@@ -254,7 +254,7 @@ def _runs_html(runs: tuple[Run, ...]) -> str:
         if kind == "code":
             parts.append(f"<code>{html.escape(content)}</code>")
         elif kind == "shaperef":
-            href = _shape_anchor_id(content)
+            href = shape_anchor_id(content)
             parts.append(f'<a href="#{html.escape(href)}">{html.escape(content)}</a>')
         else:
             parts.append(html.escape(content))
@@ -264,7 +264,7 @@ def _runs_html(runs: tuple[Run, ...]) -> str:
 def _heading_html(section: MachineHeading) -> str:
     level = section.level
     if level not in HEADING_LEVELS:
-        # Bounded against the SAME table markdown's `_HEADING_MARKERS` reads
+        # Bounded against the SAME table markdown's `HEADING_MARKERS` reads
         # (`document_model.HEADING_LEVELS`), so a level neither serializer knows
         # fails identically in both — `<h{level}>` would otherwise happily
         # emit a tag for a level markdown has no marker for at all.

@@ -434,7 +434,7 @@ def test_the_open_questions_section_lists_wire_identity_question_and_candidates(
 
 
 def test_a_service_identity_question_renders_the_flagged_class_and_reason():
-    """Regression for the live bug: `_candidate_line` had no arm for
+    """Regression for the live bug: `candidate_line` had no arm for
     `service_identity` even though three resolve engines
     (`supertype_derived`, `injected_client`, `annotation_driven.gaps`) file
     it, so any module with such a question raised `ValueError` at render.
@@ -474,7 +474,7 @@ def test_a_channel_destination_question_renders_the_channel_and_handler():
     pipe and which broker it reaches is the question, so the catalog declares
     no protocol and the ledger row carries none.
 
-    The identity is then the channel name alone. Without `_wire_identity`'s
+    The identity is then the channel name alone. Without `wire_identity`'s
     no-protocol arm this line reads `(unresolved) orders.inbound` — a verb
     reported as unread on a row that was never going to have one."""
     report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
@@ -1242,13 +1242,13 @@ def test_a_prefix_not_measured_question_names_the_key_and_both_versions():
 
 def test_a_routing_conflict_question_renders_both_handlers():
     """W28's arm, for the reason `test_a_service_identity_question_renders_the_flagged_
-    class_and_reason` exists: a missing `_candidate_line` arm was a live render-time
+    class_and_reason` exists: a missing `candidate_line` arm was a live render-time
     `ValueError`, and W28 added an arm with no test because the fixture files zero
     conflicts. An arm reached by nothing is an arm nobody has run.
 
     The verb is NULL here, which is the shape a conflict between two VERBLESS mappings
     files — the case `_verbs_of` reports once rather than eight times — so this also pins
-    that `_wire_identity` renders such a row without inventing a verb for it.
+    that `wire_identity` renders such a row without inventing a verb for it.
     """
     report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [

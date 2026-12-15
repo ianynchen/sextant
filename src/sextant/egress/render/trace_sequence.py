@@ -15,7 +15,7 @@ from sextant.egress.render.viewmodel import (
 )
 
 
-def _sequence_view(
+def sequence_view(
     trace: Trace, redactor: Redactor
 ) -> tuple[list[SequenceParticipant], list[SequenceMessage | SequenceAlternatives]]:
     """One trace as participants and messages — the projection, where every
@@ -64,7 +64,7 @@ def _sequence_view(
         )
 
     messages = _grouped(list(trace.steps), _message)
-    labels = _sequence_labels(participants)
+    labels = sequence_labels(participants)
     messages = _named(messages, labels)
     drawn = [
         SequenceParticipant(identifier, labels[identifier]) for identifier in participants.values()
@@ -77,7 +77,7 @@ def _named(
 ) -> list["SequenceMessage | SequenceAlternatives"]:
     """Every alternatives branch's participant ID replaced by that lifeline's display
     label — a second pass because the labels are not known until every participant has
-    been seen (`_sequence_labels` disambiguates a colliding simple name against the whole
+    been seen (`sequence_labels` disambiguates a colliding simple name against the whole
     set)."""
     return [
         message
@@ -137,7 +137,7 @@ def _grouped(
             branches.append(
                 SequenceBranch(
                     # The participant ID this branch's own first arrow points at, resolved
-                    # to a display name by `_named` once `_sequence_labels` has decided
+                    # to a display name by `_named` once `sequence_labels` has decided
                     # what every lifeline is called. Taken from the message rather than
                     # spelled again here: the branch names exactly the thing its arrow
                     # lands on, and two rules for one name would let a colliding simple
@@ -190,12 +190,12 @@ def _candidate_span(steps: list[Step], index: int) -> list[tuple[int, int]] | No
     return spans if len(spans) > 1 else None
 
 
-def _sequence_labels(participants: dict[str, str]) -> dict[str, str]:
+def sequence_labels(participants: dict[str, str]) -> dict[str, str]:
     """Each participant id's display label: the owning type's simple name, or
     — for every member of a group whose simple names COLLIDE — the full
     descriptor with its type marker stripped.
 
-    `_disambiguated_shape_names`' rule, applied per diagram (§13.5). Two
+    `disambiguated_shape_names`' rule, applied per diagram (§13.5). Two
     distinct types reading as one lifeline label is not cosmetic: a diagram
     showing `Order` twice, or worse showing `com/a/Order` and `com/b/Order`
     under one name a reader assumes is one type, asserts a call between things
@@ -296,7 +296,7 @@ def _alternative_sites(trace: Trace) -> int:
     return len(sites)
 
 
-def _trace_elision(trace: Trace) -> str:
+def trace_elision(trace: Trace) -> str:
     """What this trace's diagram leaves out, counted from the trace itself.
 
     Every step IS drawn — there is no cap and no filter, so the count is not

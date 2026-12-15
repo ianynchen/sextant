@@ -10,7 +10,7 @@ from sextant.application.ports.scanner import ScannerProvenance
 from sextant.application.resolve.pipeline import ResolveReport
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.render.document import render_module_document
-from sextant.egress.render.document_gaps import _GAPS
+from sextant.egress.render.document_gaps import GAPS
 from sextant.egress.render.metadata import KNOWN_GAPS, write_metadata
 
 # The facilities a fixture workspace's documents claim (D02 §3: capabilities and
@@ -144,7 +144,7 @@ def test_every_machine_readable_gap_has_a_sentence_a_person_can_read():
     the two are kept in correspondence by a comment alone. A key with no
     sentence is a gap the machine reports and the reader never sees — which is
     a document that reads as complete when it is not (M07)."""
-    assert len(KNOWN_GAPS) == len(_GAPS)
+    assert len(KNOWN_GAPS) == len(GAPS)
 
 
 def test_metadata_buckets_outbound_and_both_endpoints_into_both_sums(tmp_path: Path):
@@ -690,7 +690,7 @@ def test_a_schema_declared_row_with_no_handler_says_so_rather_than_unresolved():
     would is deliberately not read.
 
     `unresolved` beside `resolved` would report a gap that does not exist, the
-    same mistake `_wire_identity` already refuses to make for a GraphQL
+    same mistake `wire_identity` already refuses to make for a GraphQL
     resolver's NULL verb. `none recorded` rather than `none`: the claim is
     about what this evidence carries, never that the service implements
     nothing. The row above keeps `unresolved` because its address really was
@@ -737,21 +737,21 @@ def test_messaging_gap_retires_and_both_lists_rotate_together():
     # still true of a trace is five separate things a reader can act on.
     assert "sequence_diagrams_pending_call_graph" not in KNOWN_GAPS
     assert "call_graph_not_implemented" not in KNOWN_GAPS
-    assert not any("await the call graph" in gap for gap in _GAPS if "Reactive" not in gap)
+    assert not any("await the call graph" in gap for gap in GAPS if "Reactive" not in gap)
     # Seventeen became sixteen with W27 (F5 §6.1), a retirement with nothing taking its
     # place: `merged_endpoints_keep_only_the_handlers_contract` said a path the module
     # both exposes and calls keeps only the handler's declared contract. There is no
     # merge to discard the client's any more — the two rows stand and each keeps its
     # own — so the gap is gone rather than narrowed.
     assert "merged_endpoints_keep_only_the_handlers_contract" not in KNOWN_GAPS
-    assert not any("keeps only the handler" in gap for gap in _GAPS)
+    assert not any("keeps only the handler" in gap for gap in GAPS)
     # Sixteen became fifteen with W31 (F7 §8.1), and this is a RETIREMENT with nothing
     # taking its place: `trace_depth_is_bounded` said a trace stops at 64 edges, which
     # FR-6 says it should not. The walk is an explicit stack now and stops where the
     # evidence does — measured before removing it, the deepest trace across three real
     # repositories is 9 edges and none was ever truncated.
     assert "trace_depth_is_bounded" not in KNOWN_GAPS
-    assert not any("bounded at 64" in gap for gap in _GAPS)
+    assert not any("bounded at 64" in gap for gap in GAPS)
     # And one NARROWED rather than retiring: W30 classified terminals and left the key
     # alone, so the rename lands here in W31. Terminals are classified now, so
     # "trace terminals are unclassified" stopped being true while the sibling-module half
@@ -761,8 +761,8 @@ def test_messaging_gap_retires_and_both_lists_rotate_together():
     )
     assert "cross_module_stops_look_third_party" in KNOWN_GAPS
     assert len(KNOWN_GAPS) == 15
-    assert len(_GAPS) == 15
-    assert not any("Messaging endpoints" in gap for gap in _GAPS)
+    assert len(GAPS) == 15
+    assert not any("Messaging endpoints" in gap for gap in GAPS)
 
 
 def test_the_base_address_gap_retires_into_the_two_boundaries_that_remain():
@@ -779,9 +779,9 @@ def test_the_base_address_gap_retires_into_the_two_boundaries_that_remain():
         "computed_base_addresses_not_traced",
         "config_in_code_read_only_where_a_catalog_states_it",
     ]
-    assert _GAPS[1].startswith("Base addresses built by computation")
-    assert _GAPS[2].startswith("Configuration constructed in code")
-    assert not any("configured in builder code" in gap for gap in _GAPS)
+    assert GAPS[1].startswith("Base addresses built by computation")
+    assert GAPS[2].startswith("Configuration constructed in code")
+    assert not any("configured in builder code" in gap for gap in GAPS)
 
 
 def test_inbound_media_column_joins_declared_lists():
@@ -1176,7 +1176,7 @@ def test_the_document_strips_url_userinfo_from_both_address_columns():
     """The render exit (2K design §1). A rendered document is shared — pasted
     into a ticket, committed beside the code — so the two columns that can
     carry a whole address carry it without its credential. `path` reaches the
-    Endpoint column through `_wire_identity`; `peer` is its own cell, and both
+    Endpoint column through `wire_identity`; `peer` is its own cell, and both
     are the same 2I unsplit-expression shape."""
     report = replace(
         REPORT,
@@ -1498,7 +1498,7 @@ def test_a_throw_site_whose_target_was_unread_says_so_in_words():
 
 def test_no_fails_with_line_where_neither_half_has_anything():
     """Nothing declared and nothing reachable renders no line at all — the same
-    restraint `_via_entry` keeps for a row with no library to name."""
+    restraint `via_entry` keeps for a row with no library to name."""
     text = render_module_document(MODULE, REPORT, "a3f91c")
     assert "Fails with" not in text
 

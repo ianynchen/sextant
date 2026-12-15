@@ -12,13 +12,19 @@ from sextant.application.resolve.pipeline import ResolveReport
 from sextant.application.resolve.presence_verdicts import COMPETITORS
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor
-from sextant.egress.render.document_model import DetailEntry, MachineTable, _code, _runs, _text
+from sextant.egress.render.document_model import (
+    DetailEntry,
+    MachineTable,
+    code_run,
+    runs_of,
+    text_run,
+)
 from sextant.egress.render.viewmodel import simple_name
-from sextant.egress.render.wire_cells import _short_handler
+from sextant.egress.render.wire_cells import short_handler
 
 
 @dataclass(frozen=True)
-class _BeanConditions:
+class BeanConditions:
     """The ONE index every section reads its conditions from (spec 2026-10-22-conditional-
     beans §3): `bean_conditions` grouped by bean and registration route (`via`, None for the
     scanned class), `bean_presence` grouped by bean, and the bean each code symbol belongs to.
@@ -35,20 +41,20 @@ class _BeanConditions:
     beans: dict[str, str]
 
 
-def _bean_conditions(report: ResolveReport, redactor: Redactor) -> _BeanConditions:
+def bean_conditions(report: ResolveReport, redactor: Redactor) -> BeanConditions:
     """The index, each presence verdict's evidence masked by `redactor` as it is read
-    (`_masked_evidence`)."""
+    (`masked_evidence`)."""
     routes: dict[str, dict[str | None, list[Mapping[str, object]]]] = {}
     for row in report.bean_conditions:
         routes.setdefault(str(row["bean"]), {}).setdefault(_opt(row.get("via")), []).append(row)
     presence: dict[str, list[Mapping[str, object]]] = {}
     for row in report.bean_presence:
-        presence.setdefault(str(row["bean"]), []).append(_masked_evidence(row, redactor))
+        presence.setdefault(str(row["bean"]), []).append(masked_evidence(row, redactor))
     beans = {str(row["symbol"]): str(row["bean"]) for row in report.symbol_beans}
-    return _BeanConditions(routes, presence, beans)
+    return BeanConditions(routes, presence, beans)
 
 
-def _bean_of(symbol: str, index: _BeanConditions, served_by: str | None) -> str | None:
+def _bean_of(symbol: str, index: BeanConditions, served_by: str | None) -> str | None:
     """`endpoint_conditions`' rule, read off the same index: the symbol's own bean where the
     symbol is one, else the serving class where the row names one (a bean only if it has
     conditions rows, as the view joins it), else the owner class `symbol_beans` gives."""
@@ -62,7 +68,7 @@ def _opt(value: object) -> str | None:
     return None if value is None else str(value)
 
 
-def _masked_evidence(row: Mapping[str, object], redactor: Redactor) -> Mapping[str, object]:
+def masked_evidence(row: Mapping[str, object], redactor: Redactor) -> Mapping[str, object]:
     """A `bean_presence` or `candidate_presence` row, whose evidence the document states as a
     reason, with that evidence masked by this exit's redactor — the module's own rules —
     through the one owner of the evidence's format: a value a property condition quotes is
@@ -73,8 +79,8 @@ def _masked_evidence(row: Mapping[str, object], redactor: Redactor) -> Mapping[s
     return {**row, "evidence": redact_condition_evidence(redactor, str(evidence))}
 
 
-def _condition_entries(
-    symbol: object, index: _BeanConditions, served_by: object = None
+def condition_entries(
+    symbol: object, index: BeanConditions, served_by: object = None
 ) -> list[DetailEntry]:
     """The VERBOSE rendering of a bean's conditions (spec 2026-10-21-conditional-controllers
     §2, ruling 1 of 2026-10-22; spec 2026-10-22-conditional-beans §3): the stored form is the
@@ -100,21 +106,21 @@ def _condition_entries(
         return []
     if len(routes) == 1:
         [rows] = routes.values()
-        first = DetailEntry(_text("Exists only when"), _runs(_route_words(rows)), None)
+        first = DetailEntry(text_run("Exists only when"), runs_of(_route_words(rows)), None)
     else:
         table = MachineTable(
             ("Registered by", "Registers it when"),
             tuple(
-                (_code(_route_label(via, bean)), _runs(_route_words(rows)))
+                (code_run(_route_label(via, bean)), runs_of(_route_words(rows)))
                 for via, rows in routes.items()
             ),
         )
-        first = DetailEntry(_text("Exists when any of these registers it"), None, table)
+        first = DetailEntry(text_run("Exists when any of these registers it"), None, table)
     verdict = _presence_verdict(index.presence.get(bean, []))
-    return [first, DetailEntry(_text("Of this module's environments"), _runs(verdict), None)]
+    return [first, DetailEntry(text_run("Of this module's environments"), runs_of(verdict), None)]
 
 
-def _existence_entries(
+def existence_entries(
     rows: Sequence[Mapping[str, object]],
     redactor: Redactor,
     decided_by: Sequence[Mapping[str, object]] | None = None,
@@ -126,7 +132,7 @@ def _existence_entries(
     "or". Empty for a row registered under no test, which is almost every row.
 
     `decided_by` is every condition of the row where `rows` leaves one out that the document
-    states elsewhere (`_shared_root_condition`): the words are of `rows`, the verdict of all,
+    states elsewhere (`shared_root_condition`): the words are of `rows`, the verdict of all,
     so a row whose root does not hold in an environment never reads as existing there."""
     if not rows:
         return []
@@ -178,15 +184,15 @@ def _existence_entries(
     open_somewhere = "unresolved" in holds.values()
     return [
         DetailEntry(
-            _text("Exists only when"),
-            _runs(f"{words}, not evaluated" if open_somewhere else words),
+            text_run("Exists only when"),
+            runs_of(f"{words}, not evaluated" if open_somewhere else words),
             None,
         ),
-        DetailEntry(_text("Of this module's environments"), _runs(verdict), None),
+        DetailEntry(text_run("Of this module's environments"), runs_of(verdict), None),
     ]
 
 
-def _shared_root_condition(
+def shared_root_condition(
     inbound: Sequence[Mapping[str, object]], existence: Mapping[object, list[Mapping[str, object]]]
 ) -> tuple[str | None, dict[object, list[Mapping[str, object]]]]:
     """The condition on the value of one key that the most rows have in every alternative
@@ -231,7 +237,7 @@ def _route_label(via: str | None, bean: str) -> str:
         return simple_name(bare_descriptor(bean))
     if is_type_descriptor(bare_descriptor(via)):
         return simple_name(bare_descriptor(via))
-    return _short_handler(bare_descriptor(via))
+    return short_handler(bare_descriptor(via))
 
 
 def _route_words(rows: Sequence[Mapping[str, object]]) -> str:
@@ -257,7 +263,7 @@ def _route_words(rows: Sequence[Mapping[str, object]]) -> str:
 
 def _presence_verdict(rows: Sequence[Mapping[str, object]]) -> str:
     """Where a bean exists among the module's environments, from its `bean_presence` rows —
-    an environment left open saying why, in words (`_reason_words`)."""
+    an environment left open saying why, in words (`reason_words`)."""
     holds = sorted(str(r["environment"]) for r in rows if str(r["holds"]) == "true")
     fails = sorted(str(r["environment"]) for r in rows if str(r["holds"]) == "false")
     unread = sorted(str(r["environment"]) for r in rows if str(r["holds"]) == "unresolved")
@@ -265,7 +271,7 @@ def _presence_verdict(rows: Sequence[Mapping[str, object]]) -> str:
     why: dict[str, list[str]] = {}
     for row in sorted(rows, key=lambda r: str(r["environment"])):
         if str(row["holds"]) == "unresolved":
-            why.setdefault(_reason_words(row.get("evidence")) or "", []).append(
+            why.setdefault(reason_words(row.get("evidence")) or "", []).append(
                 str(row["environment"])
             )
     total = len(rows)
@@ -287,7 +293,7 @@ def _presence_verdict(rows: Sequence[Mapping[str, object]]) -> str:
     return verdict
 
 
-def _reason_words(evidence: object) -> str | None:
+def reason_words(evidence: object) -> str | None:
     """What left a verdict open, in words, from the evidence a `bean_presence` (or
     `candidate_presence`) row carries — None where it names nothing (`compiler`). The JSON a
     reason quotes is spelled as the document spells it elsewhere: an annotation by its name, a
