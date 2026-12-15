@@ -555,7 +555,7 @@ def test_a_sibling_inside_a_NESTED_aggregator_is_read(tmp_path: Path):
     there: 85 open shapes in one module, 45 in another, and the response of all 323 of
     their endpoints undescribed.
 
-    `_sibling_roots` was never the problem — it walks declared dependencies transitively
+    `sibling_roots` was never the problem — it walks declared dependencies transitively
     and reads their compiled output, with no `.sextant.yml` opt-in, which is why
     `macrozheng/mall-swarm` (a FLAT reactor) resolves the same envelope correctly. The
     gap was `_reactor_modules`, which resolved the parent's `<modules>` entries and
@@ -607,7 +607,7 @@ def test_a_sibling_inside_a_NESTED_aggregator_is_read(tmp_path: Path):
     )
     classes = root / "framework" / "common" / "target" / "classes"
     classes.mkdir(parents=True)
-    # A sibling root is taken only where compiled output EXISTS (`_sibling_roots`), so the
+    # A sibling root is taken only where compiled output EXISTS (`sibling_roots`), so the
     # file has to be there; its contents are the scanner's business, not the detector's.
     (classes / "Envelope.class").write_bytes(b"\xca\xfe\xba\xbe")
 
@@ -629,7 +629,7 @@ def test_an_ancestor_that_does_not_contain_this_module_does_not_replace_the_reac
 
     `macrozheng/mall`'s root pom declares
     `<parent>org.springframework.boot:spring-boot-starter-parent</parent>` with an empty
-    `<relativePath/>`, so `_parent_pom` resolves it out of the local repository. An
+    `<relativePath/>`, so `parent_pom_of` resolves it out of the local repository. An
     unconditional climb replaced the real root with a pom inside `~/.m2` and found no
     siblings at all — `mall-admin` fell from **629 shape fields to 73**, and its field pin
     is what caught it.
@@ -703,7 +703,7 @@ def test_a_nested_module_reaches_a_sibling_in_ANOTHER_subtree(tmp_path: Path):
     entirely. Descending from `yudao-module-mall` reaches neither: the dependency is up
     and across, and a reactor is the whole tree from its root by Maven's own definition.
 
-    Climbing is per-step validated by `_parent_pom`, which accepts a `<relativePath>` pom
+    Climbing is per-step validated by `parent_pom_of`, which accepts a `<relativePath>` pom
     only when it declares the coordinates the `<parent>` names — so this follows genuine
     Maven inheritance and cannot wander into an unrelated aggregator that happens to sit
     one directory up.
@@ -765,7 +765,7 @@ def test_a_nested_aggregators_sibling_this_module_does_not_depend_on_is_still_re
     """The widening above must not become "every module in the reactor", which was tried
     and was wrong on its face: `mall-portal`'s `@Scheduled` cron task rendered inside
     `mall-admin`'s document because its classes entered a workspace that never compiles
-    against them (`_sibling_roots`' own docstring). Descending into an aggregator adds
+    against them (`sibling_roots`' own docstring). Descending into an aggregator adds
     CANDIDATES; the dependency list still decides.
     """
     root = tmp_path / "build"
@@ -972,7 +972,7 @@ def test_packaging_is_read_from_the_pom_when_declared(tmp_path: Path):
 
 
 def test_a_missing_coordinate_refusal_names_the_pom_it_came_from(tmp_path: Path):
-    """2M final review wave, MINOR 3: `_text`'s refusal used to read
+    """2M final review wave, MINOR 3: `required_text`'s refusal used to read
     "pom.xml has no <groupId>" — unactionable the moment more than one pom
     exists, as every reactor child does. It now names the exact pom.xml this
     reading failed against."""
@@ -1588,14 +1588,14 @@ def _no_process(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 _DEPENDS = "<dependencies><dependency><groupId>org.example</groupId><artifactId>lib</artifactId><version>1.2</version></dependency></dependencies>"
-# A module that DECLARES a dependency: the other precondition `_ask_maven` checks — a POM
+# A module that DECLARES a dependency: the other precondition `ask_maven` checks — a POM
 # compiling against nothing but the platform has no classpath worth asking for.
 _DEPENDENT_POM = _BARE_POM.replace("</project>", f"{_DEPENDS}</project>")
 
 
 def _built(module_dir: Path, pom: str = _DEPENDENT_POM) -> Path:
     """A module with something BUILT: the POM, and a class under `target/classes` — the
-    precondition `_ask_maven` checks before it starts a process."""
+    precondition `ask_maven` checks before it starts a process."""
     module_dir.mkdir(parents=True, exist_ok=True)
     _module(module_dir, pom)
     classes = module_dir / "target" / "classes"

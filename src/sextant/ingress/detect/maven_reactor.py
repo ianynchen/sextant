@@ -5,15 +5,15 @@ from xml.etree import ElementTree
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.ingress.detect.maven_pom import (
-    _POM_NS,
-    _coordinate_of,
-    _parent_pom,
-    _parsed_pom,
-    _text,
+    POM_NS,
+    coordinate_of,
+    parent_pom_of,
+    parsed_pom,
+    required_text,
 )
 
 
-def _sibling_roots(
+def sibling_roots(
     path: Path,
     pom: ElementTree.Element,
     coordinates: tuple[str, ...],
@@ -61,7 +61,7 @@ def _sibling_roots(
             # `mall-common`, through `mall-security` — appears in neither this
             # module's `<dependencies>` nor its version map, and "unversioned"
             # would then travel into every symbol that sibling declares.
-            declared_version = versions.get(coordinate) or _text(
+            declared_version = versions.get(coordinate) or required_text(
                 sibling_pom, "version", sibling_dir, inherited=True
             )
             found[coordinate] = LibraryRoot(
@@ -71,22 +71,22 @@ def _sibling_roots(
             )
         # Its own declared dependencies, so a sibling reached through a sibling is
         # reached at all.
-        for dependency in sibling_pom.findall("m:dependencies/m:dependency", _POM_NS):
-            nested = _coordinate_of(dependency)
+        for dependency in sibling_pom.findall("m:dependencies/m:dependency", POM_NS):
+            nested = coordinate_of(dependency)
             if nested is not None and nested in by_coordinate:
                 frontier.append(nested)
     return tuple(found[key] for key in sorted(found))
 
 
-def _reactor_root(path: Path, pom: ElementTree.Element) -> tuple[Path, ElementTree.Element] | None:
+def reactor_root(path: Path, pom: ElementTree.Element) -> tuple[Path, ElementTree.Element] | None:
     """The POM at the TOP of this module's reactor, with its path — or None where this
     module has no aggregating parent on disk. Pulled out of `_reactor_modules` so the
     Maven invocation (spec 2026-10-21 §3a) starts from the same root the sibling walk
     does, under the same containment rule."""
-    parent = pom.find("m:parent", _POM_NS)
+    parent = pom.find("m:parent", POM_NS)
     if parent is None:
         return None
-    parent_path, parent_pom, _reason = _parent_pom(parent, path)
+    parent_path, parent_pom, _reason = parent_pom_of(parent, path)
     if parent_path is None or parent_pom is None:
         return None
     # **AND THE WALK STARTS AT THE TOP OF THE REACTOR, not at this module's parent**
@@ -101,7 +101,7 @@ def _reactor_root(path: Path, pom: ElementTree.Element) -> tuple[Path, ElementTr
     # `<modules>`, and its directory contains the module being analysed. Both halves
     # are load-bearing, and the second was learned by breaking a pinned corpus:
     # `macrozheng/mall`'s root pom inherits from `spring-boot-starter-parent`, which
-    # `_parent_pom` resolves out of the local repository, so an unconditional climb
+    # `parent_pom_of` resolves out of the local repository, so an unconditional climb
     # left `parent_path` inside `~/.m2` and DISCARDED the real reactor root.
     # `mall-admin` went from 629 shape fields to 73 — the field pin caught it.
     #
@@ -111,11 +111,11 @@ def _reactor_root(path: Path, pom: ElementTree.Element) -> tuple[Path, ElementTr
     # the project boundary without having to reason about where a pom was read from.
     climbed: set[Path] = {parent_path.resolve()}
     module_dir = path.resolve()
-    while (grandparent := parent_pom.find("m:parent", _POM_NS)) is not None:
-        up_path, up_pom, _reason = _parent_pom(grandparent, parent_path.parent)
+    while (grandparent := parent_pom.find("m:parent", POM_NS)) is not None:
+        up_path, up_pom, _reason = parent_pom_of(grandparent, parent_path.parent)
         if up_path is None or up_pom is None or up_path.resolve() in climbed:
             break
-        if up_pom.find("m:modules", _POM_NS) is None or not module_dir.is_relative_to(
+        if up_pom.find("m:modules", POM_NS) is None or not module_dir.is_relative_to(
             up_path.parent.resolve()
         ):
             break
@@ -133,12 +133,12 @@ def _reactor_modules(
 
     Reached through `<parent>` because `analyze` runs against ONE module's path: the
     detector's own `<modules>` walk descends from an aggregator and so never sees
-    the siblings of the module being analysed. `_parent_pom` applies Maven's own
+    the siblings of the module being analysed. `parent_pom_of` applies Maven's own
     check that the POM at `<relativePath>` really declares the coordinates the
     `<parent>` names, so an unrelated aggregator sitting at that path is refused
     rather than read.
     """
-    top = _reactor_root(path, pom)
+    top = reactor_root(path, pom)
     if top is None:
         return {}
     parent_path, parent_pom = top
@@ -153,7 +153,7 @@ def _reactor_modules(
     # is the response contract of all 323 of their endpoints. `macrozheng/mall-swarm`
     # resolves the same envelope correctly for one reason only — its reactor is FLAT.
     #
-    # **This widens the CANDIDATES and not the result.** `_sibling_roots` still walks
+    # **This widens the CANDIDATES and not the result.** `sibling_roots` still walks
     # this module's declared dependencies, transitively, and reads nothing else; a
     # module in the reactor that nothing here compiles against stays out, which is the
     # refusal that docstring was written for after `mall-portal`'s cron task rendered
@@ -166,14 +166,14 @@ def _reactor_modules(
     # Keyed on the DIRECTORY, because that is what a `<module>` names and what a cycle
     # would repeat. A reactor is a DAG by Maven's own rule, so this bounds a walk that
     # a hand-written build file could otherwise make unbounded — the same guard, and
-    # the same reason, as `_sibling_roots`' own visited set.
+    # the same reason, as `sibling_roots`' own visited set.
     seen: set[Path] = {parent_path.parent.resolve()}
     while frontier:
         base, aggregator = frontier.pop(0)
-        modules = aggregator.find("m:modules", _POM_NS)
+        modules = aggregator.find("m:modules", POM_NS)
         if modules is None:
             continue
-        for module in modules.findall("m:module", _POM_NS):
+        for module in modules.findall("m:module", POM_NS):
             name = (module.text or "").strip()
             if not name:
                 continue
@@ -181,7 +181,7 @@ def _reactor_modules(
             if sibling == path.resolve() or sibling in seen:
                 continue
             seen.add(sibling)
-            sibling_pom = _parsed_pom(sibling / "pom.xml")
+            sibling_pom = parsed_pom(sibling / "pom.xml")
             if sibling_pom is None:
                 continue
             # Descend whatever it turns out to be. An aggregator is not asked for by
@@ -192,8 +192,8 @@ def _reactor_modules(
             frontier.append((sibling, sibling_pom))
             # The sibling's OWN coordinates, inherited from its parent the way Maven
             # inherits them — never the directory name.
-            group = _text(sibling_pom, "groupId", sibling, inherited=True)
-            artifact = _text(sibling_pom, "artifactId", sibling)
+            group = required_text(sibling_pom, "groupId", sibling, inherited=True)
+            artifact = required_text(sibling_pom, "artifactId", sibling)
             if group is None or artifact is None:
                 continue
             found[f"{group}:{artifact}"] = (sibling, sibling_pom)

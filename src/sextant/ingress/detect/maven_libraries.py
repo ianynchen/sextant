@@ -4,8 +4,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from sextant.application.ports.detector import LibraryRoot
-from sextant.ingress.detect.maven_pom import _POM_NS
-from sextant.ingress.detect.maven_repository import _local_repository_archive, _repository_layout
+from sextant.ingress.detect.maven_pom import POM_NS
+from sextant.ingress.detect.maven_repository import local_repository_archive, repository_layout
 from sextant.ingress.detect.sextant_config import read_extract_libraries
 
 
@@ -26,7 +26,7 @@ def _no_version_reason(declared_as_a_dependency: bool) -> str:
     )
 
 
-def _library_roots(
+def library_roots_of(
     path: Path, pom: ElementTree.Element
 ) -> tuple[tuple[LibraryRoot, ...], tuple[str, ...]]:
     """The libraries `.sextant.yml` names, resolved to the archives Maven
@@ -68,7 +68,7 @@ def _library_roots(
         if version is None:
             unresolved.append(f"{coordinate}: {_no_version_reason(coordinate in versions)}")
             continue
-        archive = _local_repository_archive(coordinate, version)
+        archive = local_repository_archive(coordinate, version)
         if not archive.is_file():
             # The RELATIVE layout path, never the absolute one. This string
             # travels — metadata.json, the rendered gaps list, a published
@@ -79,7 +79,7 @@ def _library_roots(
             # the reader has.
             unresolved.append(
                 f"{coordinate}: no {version} archive in the local repository "
-                f"(expected at {_repository_layout(coordinate, version)})"
+                f"(expected at {repository_layout(coordinate, version)})"
             )
             continue
         roots.append(LibraryRoot(coordinate=coordinate, version=version, archive=archive))
@@ -104,7 +104,7 @@ def _dependency_versions(pom: ElementTree.Element) -> dict[str, str | None]:
       `<artifact>-<version>.jar` at all, and composing that name anyway
       would name a file that either does not exist or is the wrong one.
 
-    **The first two are reached by `_resolved_dependencies` and NOT by this
+    **The first two are reached by `resolved_dependencies` and NOT by this
     function, and the split is deliberate rather than an oversight (F1).**
     This one answers a different question: which ARCHIVE to open for a
     `.sextant.yml` library opt-in, where a classifier or a non-jar type
@@ -116,17 +116,17 @@ def _dependency_versions(pom: ElementTree.Element) -> dict[str, str | None]:
     rather than closed by a change nobody sized.
     """
     versions: dict[str, str | None] = {}
-    for dependency in pom.findall("m:dependencies/m:dependency", _POM_NS):
-        group = dependency.find("m:groupId", _POM_NS)
-        artifact = dependency.find("m:artifactId", _POM_NS)
+    for dependency in pom.findall("m:dependencies/m:dependency", POM_NS):
+        group = dependency.find("m:groupId", POM_NS)
+        artifact = dependency.find("m:artifactId", POM_NS)
         if group is None or artifact is None or group.text is None or artifact.text is None:
             continue
         coordinate = f"{group.text.strip()}:{artifact.text.strip()}"
-        version = dependency.find("m:version", _POM_NS)
+        version = dependency.find("m:version", POM_NS)
         declared = None if version is None or version.text is None else version.text.strip()
         if declared is not None and (
             "${" in declared
-            or dependency.find("m:classifier", _POM_NS) is not None
+            or dependency.find("m:classifier", POM_NS) is not None
             or _non_default_type(dependency)
         ):
             declared = None
@@ -138,5 +138,5 @@ def _non_default_type(dependency: ElementTree.Element) -> bool:
     """A `<type>` other than Maven's own default. `jar` spelled out is the
     default written down, not a different artifact, so it must not read as
     one."""
-    declared = dependency.find("m:type", _POM_NS)
+    declared = dependency.find("m:type", POM_NS)
     return declared is not None and (declared.text or "").strip() not in ("", "jar")

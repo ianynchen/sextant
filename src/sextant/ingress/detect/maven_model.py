@@ -5,13 +5,13 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from sextant.ingress.detect.maven_pom import (
-    _POM_NS,
-    _coordinate_of,
-    _parent_pom,
-    _parsed_pom,
-    _text_of,
+    POM_NS,
+    coordinate_of,
+    parent_pom_of,
+    parsed_pom,
+    text_of,
 )
-from sextant.ingress.detect.maven_repository import _local_repository_pom, _repository_layout
+from sextant.ingress.detect.maven_repository import local_repository_pom, repository_layout
 
 # How far the inheritance walk goes before it refuses (F1). A real chain is
 # three or four deep — module, company parent, `spring-boot-starter-parent`,
@@ -96,7 +96,7 @@ def _interpolated(raw: str, properties: dict[str, str]) -> str | None:
 # list and not a silence.
 
 
-def _resolved_dependencies(
+def resolved_dependencies(
     path: Path, pom: ElementTree.Element, group: str, artifact: str, version: str
 ) -> tuple[tuple[str, ...], dict[str, str], tuple[str, ...], int | None]:
     """`(coordinates, versions, not_resolved, declared_release)` for one module.
@@ -113,7 +113,7 @@ def _resolved_dependencies(
     plus every ancestor or BOM that could not be opened: an under-report
     this analysis can SEE is one it must state (FR-17).
     """
-    properties, managed, declared, unreadable = _inherited_model(pom, path, 0, frozenset())
+    properties, managed, declared, unreadable = inherited_model(pom, path, 0, frozenset())
     # Maven's own `project.*` are model values, not properties, and no
     # `<properties>` block can shadow them — so they are applied LAST.
     properties.update(
@@ -156,7 +156,7 @@ def _resolved_dependencies(
     )
 
 
-def _inherited_model(
+def inherited_model(
     pom: ElementTree.Element, pom_dir: Path, depth: int, seen: frozenset[Path]
 ) -> tuple[dict[str, str], dict[str, str], dict[str, str | None], list[str]]:
     """One POM merged with every ancestor this detector could open:
@@ -175,9 +175,9 @@ def _inherited_model(
     properties: dict[str, str] = {}
     managed: dict[str, str] = {}
     declared: dict[str, str | None] = {}
-    parent = pom.find("m:parent", _POM_NS)
+    parent = pom.find("m:parent", POM_NS)
     if parent is not None:
-        located, ancestor, reason = _parent_pom(parent, pom_dir)
+        located, ancestor, reason = parent_pom_of(parent, pom_dir)
         if located is None or ancestor is None:
             unreadable.append(reason)
         elif depth >= _MAX_INHERITANCE_DEPTH or located in seen:
@@ -186,7 +186,7 @@ def _inherited_model(
                 f"is a cycle or a generated pom, and neither is read further"
             )
         else:
-            properties, managed, declared, unreadable = _inherited_model(
+            properties, managed, declared, unreadable = inherited_model(
                 ancestor, located.parent, depth + 1, seen | {located}
             )
     properties.update(_properties(pom))
@@ -215,13 +215,13 @@ def _managed_versions(
     unreadable: list[str] = []
     own: dict[str, str] = {}
     imported: dict[str, str] = {}
-    for dependency in pom.findall("m:dependencyManagement/m:dependencies/m:dependency", _POM_NS):
-        coordinate = _coordinate_of(dependency)
-        raw = _text_of(dependency, "version")
+    for dependency in pom.findall("m:dependencyManagement/m:dependencies/m:dependency", POM_NS):
+        coordinate = coordinate_of(dependency)
+        raw = text_of(dependency, "version")
         if coordinate is None or raw is None:
             continue
-        scope = _text_of(dependency, "scope")
-        kind = _text_of(dependency, "type")
+        scope = text_of(dependency, "scope")
+        kind = text_of(dependency, "type")
         if scope != _IMPORT_SCOPE or kind != "pom":
             own[coordinate] = raw
             continue
@@ -232,15 +232,15 @@ def _managed_versions(
                 f"analysis could read defines"
             )
             continue
-        located = _local_repository_pom(coordinate, version)
-        bom = _parsed_pom(located)
+        located = local_repository_pom(coordinate, version)
+        bom = parsed_pom(located)
         if bom is None or depth >= _MAX_INHERITANCE_DEPTH or located in seen:
             unreadable.append(
                 f"{coordinate}:{version}: imported BOM not in the local repository "
-                f"(expected at {_repository_layout(coordinate, version)[: -len('.jar')]}.pom)"
+                f"(expected at {repository_layout(coordinate, version)[: -len('.jar')]}.pom)"
             )
             continue
-        bom_properties, bom_managed, _, up = _inherited_model(
+        bom_properties, bom_managed, _, up = inherited_model(
             bom, located.parent, depth + 1, seen | {located}
         )
         unreadable.extend(up)
@@ -297,11 +297,11 @@ def _declared_release(pom: ElementTree.Element, properties: dict[str, str]) -> i
     # §8.2 possibility — active in some invocations, not others — so
     # reading one as though it were the declared release states a value
     # this analysis cannot know applies.
-    for element in pom.iterfind("m:build/m:plugins/m:plugin", _POM_NS):
-        artifact = element.find("m:artifactId", _POM_NS)
+    for element in pom.iterfind("m:build/m:plugins/m:plugin", POM_NS):
+        artifact = element.find("m:artifactId", POM_NS)
         if artifact is None or (artifact.text or "").strip() != "maven-compiler-plugin":
             continue
-        release = element.find("m:configuration/m:release", _POM_NS)
+        release = element.find("m:configuration/m:release", POM_NS)
         if release is not None:
             parsed = _release_number(_interpolated((release.text or "").strip(), properties))
             if parsed is not None:
@@ -350,7 +350,7 @@ def _project_properties(pom: ElementTree.Element) -> dict[str, str]:
     (`scripts/probes/cp35_bom_chain.md`). Before this existed those entries were
     dropped, so a gateway's whole route table derived nothing (`OI-139`).
 
-    **Scoped to this pom, which is the whole point.** `_inherited_model` calls this
+    **Scoped to this pom, which is the whole point.** `inherited_model` calls this
     once per pom it opens, so an imported BOM's entries are settled against the BOM's
     own version rather than the importing module's. Answering them from the module
     would write a coordinate that does not exist into the version map — a silent wrong
@@ -361,13 +361,13 @@ def _project_properties(pom: ElementTree.Element) -> dict[str, str]:
     `project.name` and the rest are not version material and are left out rather than
     half-supported.
     """
-    parent = pom.find("m:parent", _POM_NS)
-    group = _text_of(pom, "groupId")
-    version = _text_of(pom, "version")
+    parent = pom.find("m:parent", POM_NS)
+    group = text_of(pom, "groupId")
+    version = text_of(pom, "version")
     if parent is not None:
-        group = group or _text_of(parent, "groupId")
-        version = version or _text_of(parent, "version")
-    artifact = _text_of(pom, "artifactId")
+        group = group or text_of(parent, "groupId")
+        version = version or text_of(parent, "version")
+    artifact = text_of(pom, "artifactId")
     return {
         f"project.{name}": value
         for name, value in (
@@ -381,11 +381,11 @@ def _project_properties(pom: ElementTree.Element) -> dict[str, str]:
 
 def _properties(pom: ElementTree.Element) -> dict[str, str]:
     """This POM's own `<properties>`, by their bare names."""
-    block = pom.find("m:properties", _POM_NS)
+    block = pom.find("m:properties", POM_NS)
     if block is None:
         return {}
     return {
-        child.tag.removeprefix(f"{{{_POM_NS['m']}}}"): (child.text or "").strip()
+        child.tag.removeprefix(f"{{{POM_NS['m']}}}"): (child.text or "").strip()
         for child in block
         if isinstance(child.tag, str)
     }
@@ -403,7 +403,7 @@ def _declared_versions(pom: ElementTree.Element) -> dict[str, str | None]:
     with its own evidence, not a detail to slip into a widening.
     """
     return {
-        coordinate: _text_of(dependency, "version")
-        for dependency in pom.findall("m:dependencies/m:dependency", _POM_NS)
-        if (coordinate := _coordinate_of(dependency)) is not None
+        coordinate: text_of(dependency, "version")
+        for dependency in pom.findall("m:dependencies/m:dependency", POM_NS)
+        if (coordinate := coordinate_of(dependency)) is not None
     }

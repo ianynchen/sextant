@@ -8,15 +8,15 @@ from sextant.ingress.detect.conventions import (
     RESOURCE_SCHEMA_SUFFIXES,
     SOURCE_SCHEMA_NAMES,
 )
-from sextant.ingress.detect.maven_classpath import _from_maven
-from sextant.ingress.detect.maven_libraries import _library_roots
-from sextant.ingress.detect.maven_model import _resolved_dependencies
-from sextant.ingress.detect.maven_pom import _POM_NS, _text
-from sextant.ingress.detect.maven_reactor import _sibling_roots
-from sextant.ingress.detect.maven_repository import _local_repository_archive
-from sextant.ingress.detect.maven_run import _ask_maven
+from sextant.ingress.detect.maven_classpath import from_maven
+from sextant.ingress.detect.maven_libraries import library_roots_of
+from sextant.ingress.detect.maven_model import resolved_dependencies
+from sextant.ingress.detect.maven_pom import POM_NS, required_text
+from sextant.ingress.detect.maven_reactor import sibling_roots
+from sextant.ingress.detect.maven_repository import local_repository_archive
+from sextant.ingress.detect.maven_run import ask_maven
 
-_MAIN_CLASS = f"{{{_POM_NS['m']}}}mainClass"
+_MAIN_CLASS = f"{{{POM_NS['m']}}}mainClass"
 
 # Maven's own non-code build directories. Named here because they are build
 # layout, not languages: everything else under src/main is a source root, and
@@ -84,11 +84,11 @@ class MavenDetector:
         # into ITS OWN workspace, not the aggregator's), and `fixtures/
         # pom.xml` today names exactly one (`orders-soap-client`).
         top_pom = self._parse_pom(path)
-        is_reactor = top_pom.find("m:modules", _POM_NS) is not None
+        is_reactor = top_pom.find("m:modules", POM_NS) is not None
         # Asked ONCE per analysis, from the reactor root, before any module is read
         # (spec 2026-10-21 §3a): every module then finds its own file beside its classes,
         # or inherits the one reason none of them can.
-        classpath_reason = _ask_maven(path, top_pom, is_reactor, allow_resolve)
+        classpath_reason = ask_maven(path, top_pom, is_reactor, allow_resolve)
         modules = self._walk(path, visited=(), seen=set(), classpath_reason=classpath_reason)
         return RepositoryModel(
             root=path, modules=modules, notes=self._notes(path), multi_module=is_reactor
@@ -122,13 +122,13 @@ class MavenDetector:
             chain = " -> ".join(str(step) for step in (*visited, resolved))
             raise ValueError(f"pom.xml <modules> cycle: {chain}")
         pom = self._parse_pom(path)
-        modules_element = pom.find("m:modules", _POM_NS)
+        modules_element = pom.find("m:modules", POM_NS)
         if modules_element is None:
             if resolved in seen:
                 return ()
             seen.add(resolved)
             return (self._module_of(path, pom, classpath_reason),)
-        module_elements = modules_element.findall("m:module", _POM_NS)
+        module_elements = modules_element.findall("m:module", POM_NS)
         if not module_elements:
             # An aggregator that names no child analyzes nothing and used to
             # succeed silently — a `render`/`enrich`/`export` pointed at it
@@ -182,13 +182,13 @@ class MavenDetector:
         # omit its own elements entirely (Maven's inheritance rule) —
         # artifactId alone is never inherited. Reading the parent's value is
         # Maven convention data, not a guess.
-        group = _text(pom, "groupId", path, inherited=True)
-        artifact = _text(pom, "artifactId", path)
-        version = _text(pom, "version", path, inherited=True)
+        group = required_text(pom, "groupId", path, inherited=True)
+        artifact = required_text(pom, "artifactId", path)
+        version = required_text(pom, "version", path, inherited=True)
         source_roots = MavenDetector._source_roots(path, pom)
         resources = path / "src" / "main" / "resources"
-        library_roots, libraries_not_resolved = _library_roots(path, pom)
-        coordinates, versions, not_resolved, declared_release = _resolved_dependencies(
+        library_roots, libraries_not_resolved = library_roots_of(path, pom)
+        coordinates, versions, not_resolved, declared_release = resolved_dependencies(
             path, pom, group, artifact, version
         )
         # **Maven's own answer, where it gave one** (spec 2026-10-21 §3b). The file
@@ -198,7 +198,7 @@ class MavenDetector:
         # archives the header read walks become every jar on it, and the reactor siblings
         # become the directories it lists rather than the result of walking sibling POMs.
         # Where it gave none — the user's ruling (b) — the declared set stands, labelled.
-        resolved, dependency_source_reason = _from_maven(path, classpath_reason)
+        resolved, dependency_source_reason = from_maven(path, classpath_reason)
         if resolved is not None:
             coordinates = tuple(sorted(resolved.versions))
             versions = dict(sorted(resolved.versions.items()))
@@ -214,7 +214,7 @@ class MavenDetector:
             # dependency in every sense that matters here: it is on the classpath, its
             # types appear in this module's signatures, and the only difference from a
             # resolved jar is that it was built from source next door rather than fetched.
-            siblings = _sibling_roots(path, pom, coordinates, versions)
+            siblings = sibling_roots(path, pom, coordinates, versions)
         library_roots = library_roots + siblings
         return ModuleModel(
             module_id=f"{group}:{artifact}",
@@ -245,7 +245,7 @@ class MavenDetector:
             ),
             # What this module DECLARES or INHERITS, sorted (NFR-1), with the
             # version each one resolved to beside it (F1 — see
-            # `maven_model._resolved_dependencies` for what that reads and what it refuses
+            # `maven_model.resolved_dependencies` for what that reads and what it refuses
             # to). TRANSITIVES are still absent: a coordinate this list omits
             # was not declared or inherited HERE, which is a weaker statement
             # than "absent from the classpath", and `ModuleModel`'s own field
@@ -274,7 +274,7 @@ class MavenDetector:
                 LibraryRoot(coordinate=coordinate, version=version, archive=archive)
                 for coordinate, version in sorted(versions.items())
                 if version is not None
-                and (archive := _local_repository_archive(coordinate, version)).is_file()
+                and (archive := local_repository_archive(coordinate, version)).is_file()
             ),
             dependency_source="declared" if resolved is None else "maven",
             dependency_source_reason=dependency_source_reason,
@@ -308,7 +308,7 @@ class MavenDetector:
         can read is worse than an absence, because everything downstream
         treats it as a place it already looked.
         """
-        declared = pom.find("m:build/m:sourceDirectory", _POM_NS)
+        declared = pom.find("m:build/m:sourceDirectory", POM_NS)
         if declared is not None and declared.text:
             root = path / declared.text.strip()
             return (root,) if root.is_dir() else ()
@@ -360,5 +360,5 @@ class MavenDetector:
         detector invents (2M design §2, ruled amendment). Read for a LEAF
         module only: an aggregation-only POM's own `<packaging>pom</packaging>`
         never reaches here, since it never becomes a `ModuleModel`."""
-        node = pom.find("m:packaging", _POM_NS)
+        node = pom.find("m:packaging", POM_NS)
         return node.text.strip() if node is not None and node.text else "jar"

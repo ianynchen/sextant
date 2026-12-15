@@ -6,17 +6,17 @@ from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.ingress.detect.maven_pom import (
-    _POM_NS,
-    _coordinates_of,
-    _parent_pom,
-    _parsed_pom,
-    _text,
+    POM_NS,
+    coordinates_of,
+    parent_pom_of,
+    parsed_pom,
+    required_text,
 )
 
 # Where `dependency:build-classpath` writes. RELATIVE, so Maven resolves it against each
 # module's own basedir and a reactor run leaves one file per module under the build output
 # directory every checkout already ignores.
-_CLASSPATH_FILE = Path("target") / "sextant-classpath.txt"
+CLASSPATH_FILE = Path("target") / "sextant-classpath.txt"
 
 
 @dataclass(frozen=True)
@@ -32,11 +32,11 @@ class _ResolvedClasspath:
     unresolvable: tuple[str, ...]
 
 
-def _classpath_is_current(module_dir: Path) -> bool:
+def classpath_is_current(module_dir: Path) -> bool:
     """Spec §3d: the file is re-used while it is newer than every POM this module's
     model is read from — its own, and each ancestor on disk up the `<parent>` chain. A
     published parent in the local repository never changes, so it is not consulted."""
-    file = module_dir / _CLASSPATH_FILE
+    file = module_dir / CLASSPATH_FILE
     if not file.is_file():
         return False
     written = file.stat().st_mtime
@@ -45,14 +45,14 @@ def _classpath_is_current(module_dir: Path) -> bool:
 
 def _poms_read(module_dir: Path) -> list[Path]:
     poms = [module_dir / "pom.xml"]
-    pom = _parsed_pom(poms[0])
+    pom = parsed_pom(poms[0])
     here = module_dir
     repository = (Path.home() / ".m2" / "repository").resolve()
     while pom is not None and len(poms) < 32:
-        parent = pom.find("m:parent", _POM_NS)
+        parent = pom.find("m:parent", POM_NS)
         if parent is None:
             break
-        located, pom, _reason = _parent_pom(parent, here)
+        located, pom, _reason = parent_pom_of(parent, here)
         if located is None or located.resolve().is_relative_to(repository):
             break
         poms.append(located)
@@ -60,7 +60,7 @@ def _poms_read(module_dir: Path) -> list[Path]:
     return poms
 
 
-def _from_maven(
+def from_maven(
     path: Path, classpath_reason: str | None
 ) -> "tuple[_ResolvedClasspath | None, str | None]":
     """This module's resolved classpath, or the reason it has none: the analysis-wide
@@ -73,18 +73,18 @@ def _from_maven(
             f"nothing is built under {path / 'target' / 'classes'}, so there is no "
             "classpath to read for"
         )
-    if not _classpath_is_current(path):
+    if not classpath_is_current(path):
         return None, (
-            f"Maven wrote no current {_CLASSPATH_FILE.as_posix()} for this module, so the "
+            f"Maven wrote no current {CLASSPATH_FILE.as_posix()} for this module, so the "
             "dependency set is what the POM declares"
         )
-    return _classpath_entries(path / _CLASSPATH_FILE), None
+    return _classpath_entries(path / CLASSPATH_FILE), None
 
 
 def _classpath_entries(file: Path) -> _ResolvedClasspath:
     """The file `dependency:build-classpath` wrote, read — never interpreted. A jar under
     the local repository names its coordinate and version by the layout
-    `_repository_layout` spells (`<group dirs>/<artifact>/<version>/<file>`); a directory
+    `repository_layout` spells (`<group dirs>/<artifact>/<version>/<file>`); a directory
     is a reactor sibling's output, named by ITS OWN POM; anything else is reported by
     its path with the reason, the way Gradle's path-only entries are."""
     repository = (Path.home() / ".m2" / "repository").resolve()
@@ -131,17 +131,17 @@ def _classpath_entries(file: Path) -> _ResolvedClasspath:
 
 
 def _sibling_root_of(classes: Path) -> LibraryRoot | None:
-    """A `<module>/target/classes` directory as the library root `_sibling_roots` would
+    """A `<module>/target/classes` directory as the library root `sibling_roots` would
     have made of it: coordinate and version from the module's own POM, never from the
     directory name. None where the directory is not that shape or holds no class."""
     if classes.name != "classes" or classes.parent.name != "target":
         return None
     module_dir = classes.parent.parent
-    pom = _parsed_pom(module_dir / "pom.xml")
+    pom = parsed_pom(module_dir / "pom.xml")
     if pom is None or not any(classes.rglob("*.class")):
         return None
-    coordinate = _coordinates_of(pom)
+    coordinate = coordinates_of(pom)
     if coordinate is None:
         return None
-    version = _text(pom, "version", module_dir, inherited=True)
+    version = required_text(pom, "version", module_dir, inherited=True)
     return LibraryRoot(coordinate=coordinate, version=version or "unversioned", archive=classes)

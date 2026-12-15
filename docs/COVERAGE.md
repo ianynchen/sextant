@@ -3116,8 +3116,8 @@ than about correctness:
   publish every framework's own annotated types as this module's endpoints.
 - **A version managed by a parent POM or a BOM does not resolve from the two-part
   coordinate**, even though F1 resolves exactly that for the module's own recorded
-  dependency set: `_library_roots` still reads `_dependency_versions`, the one-pom
-  reader, because it answers a different question — which ARCHIVE to open, where a
+  dependency set: `maven_libraries.library_roots_of` still reads `_dependency_versions`,
+  the one-pom reader, because it answers a different question — which ARCHIVE to open, where a
   `<classifier>` or a non-jar `<type>` makes the file name wrong however well the
   version resolves. Routing it through the fuller resolution would widen library
   extraction on the change that widened the dependency gate, with neither measured;

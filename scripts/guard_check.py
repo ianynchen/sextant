@@ -1144,7 +1144,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/ingress/detect/maven_classpath.py",
-                find="    return _classpath_entries(path / _CLASSPATH_FILE), None",
+                find="    return _classpath_entries(path / CLASSPATH_FILE), None",
                 replace='    return None, "guard disabled by scripts/guard_check.py"',
             ),
         ),
@@ -4199,7 +4199,7 @@ GUARDS: dict[str, Guard] = {
         "`<modules>` AND its directory contains the module being analysed",
         why="a reactor root commonly inherits from a pom that is not its aggregator — "
         "`macrozheng/mall`'s root declares `spring-boot-starter-parent` with an empty "
-        "`<relativePath/>`, which `_parent_pom` resolves out of the local repository. "
+        "`<relativePath/>`, which `parent_pom_of` resolves out of the local repository. "
         "Without the containment half the climb replaced the real root with a directory "
         "inside `~/.m2`, found no siblings at all, and `mall-admin` fell from 629 shape "
         "fields to 73 — EVERY wire contract that module publishes, gone, with no error "
@@ -4208,7 +4208,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_MAVEN_REACTOR,
-                find='        if up_pom.find("m:modules", _POM_NS) is None or not module_dir.is_relative_to(\n'
+                find='        if up_pom.find("m:modules", POM_NS) is None or not module_dir.is_relative_to(\n'
                 "            up_path.parent.resolve()\n"
                 "        ):\n"
                 "            break",

@@ -6,13 +6,10 @@ import subprocess
 from pathlib import Path
 from xml.etree import ElementTree
 
-from sextant.ingress.detect.maven_classpath import (
-    _CLASSPATH_FILE,
-    _classpath_is_current,
-)
-from sextant.ingress.detect.maven_model import _inherited_model
-from sextant.ingress.detect.maven_pom import _POM_NS, _parsed_pom
-from sextant.ingress.detect.maven_reactor import _reactor_root
+from sextant.ingress.detect.maven_classpath import CLASSPATH_FILE, classpath_is_current
+from sextant.ingress.detect.maven_model import inherited_model
+from sextant.ingress.detect.maven_pom import POM_NS, parsed_pom
+from sextant.ingress.detect.maven_reactor import reactor_root
 
 # What Maven prints when a dependency it needs is not in the local repository and `-o`
 # forbids fetching it — the ONE failure `allow_resolve` licenses a second, online attempt
@@ -26,7 +23,7 @@ _OFFLINE_REFUSAL_SUBSTRING = "in offline mode"
 _MAVEN_TIMEOUT_SECONDS = 900
 
 
-def _ask_maven(
+def ask_maven(
     path: Path, pom: ElementTree.Element, is_reactor: bool, allow_resolve: bool
 ) -> str | None:
     """Asks Maven for the compile classpath of every module this analysis will read,
@@ -50,7 +47,7 @@ def _ask_maven(
     # there to let Maven see its siblings, not to produce them — so the question is
     # asked for the modules that ARE built and for no other: a reactor is told
     # `-pl <built modules>`, and a module with nothing under `target/classes` carries
-    # that as its own reason (`maven_classpath._from_maven`). Its siblings' answers do not depend on
+    # that as its own reason (`maven_classpath.from_maven`). Its siblings' answers do not depend on
     # it — MEASURED in CI, where a reactor adopting a built fixture beside an unbuilt
     # one read the built fixture differently through the reactor than alone.
     built = [leaf for leaf in leaves if (leaf / "target" / "classes").is_dir()]
@@ -67,7 +64,7 @@ def _ask_maven(
             "no module declares or inherits a dependency, so the compile classpath is "
             "empty and Maven was not asked"
         )
-    if all(_classpath_is_current(leaf) for leaf in built):
+    if all(classpath_is_current(leaf) for leaf in built):
         return None  # §3d: every built module's file is newer than every POM it reads
     root = _invocation_root(path, pom, is_reactor)
     in_reactor = root.resolve() != path.resolve() or is_reactor
@@ -86,7 +83,7 @@ def _ask_maven(
         # no phase and pays none.
         *(["compile"] if in_reactor else []),
         "dependency:build-classpath",
-        f"-Dmdep.outputFile={_CLASSPATH_FILE.as_posix()}",
+        f"-Dmdep.outputFile={CLASSPATH_FILE.as_posix()}",
         "-Dmdep.includeScope=compile",
         # **The file is rewritten even when its content is unchanged.** The plugin's
         # default (`regenerateFile=false`) leaves an unchanged file with its OLD mtime, so
@@ -115,11 +112,11 @@ def _ask_maven(
 
 def _declares_dependencies(module_dir: Path) -> bool:
     """Whether this module's POM, or any ancestor it can open, declares a dependency —
-    the same merge `_resolved_dependencies` reads, asked only for its emptiness."""
-    pom = _parsed_pom(module_dir / "pom.xml")
+    the same merge `resolved_dependencies` reads, asked only for its emptiness."""
+    pom = parsed_pom(module_dir / "pom.xml")
     if pom is None:
         return False
-    _properties, _managed, declared, _unreadable = _inherited_model(pom, module_dir, 0, frozenset())
+    _properties, _managed, declared, _unreadable = inherited_model(pom, module_dir, 0, frozenset())
     return bool(declared)
 
 
@@ -175,7 +172,7 @@ def _invocation_root(path: Path, pom: ElementTree.Element, is_reactor: bool) -> 
     itself."""
     if is_reactor:
         return path
-    top = _reactor_root(path, pom)
+    top = reactor_root(path, pom)
     if top is None:
         return path
     # `normpath`, as `_walk` spells a `<module>` path: the parent chain is built from
@@ -188,7 +185,7 @@ def _invocation_root(path: Path, pom: ElementTree.Element, is_reactor: bool) -> 
     # repository — `jhipster-sample-app` on `spring-boot-starter-parent` — arrives here
     # with `root` under `~/.m2`. MEASURED: the field pin failed on exactly that, with a
     # `relative_to` error where a single-module run was the answer.
-    if top[1].find("m:modules", _POM_NS) is None or not path.resolve().is_relative_to(
+    if top[1].find("m:modules", POM_NS) is None or not path.resolve().is_relative_to(
         root.resolve()
     ):
         return path
@@ -212,14 +209,14 @@ def _leaf_dirs(
     resolved = path.resolve()
     if resolved in seen:
         return []
-    modules_element = pom.find("m:modules", _POM_NS)
+    modules_element = pom.find("m:modules", POM_NS)
     if modules_element is None:
         return [path]
     leaves: list[Path] = []
-    for module_element in modules_element.findall("m:module", _POM_NS):
+    for module_element in modules_element.findall("m:module", POM_NS):
         text = (module_element.text or "").strip()
         child = Path(os.path.normpath(path / text)) if text else None
-        child_pom = None if child is None else _parsed_pom(child / "pom.xml")
+        child_pom = None if child is None else parsed_pom(child / "pom.xml")
         if child is not None and child_pom is not None:
             leaves.extend(_leaf_dirs(child, child_pom, seen | {resolved}))
     return leaves
