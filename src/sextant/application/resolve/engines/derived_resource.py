@@ -55,15 +55,10 @@ Boot 4.0.1 / spring-data-rest 5.0.1):
 **Where the entity type comes from, and the one shape it refuses.** The
 collection path is the pluralized, first-character-uncapitalized simple name of
 the ENTITY, which lives only in capability 9.14's `generic_interfaces` —
-`interfaces` erases `CrudRepository<Order, Long>` to a bare symbol. The walk is
-TOP-DOWN, from the hop that lands on the Spring Data contract back down to the
-repository's own, taking the first type argument that is a real class: that
-answers `CrudRepository<Order, Long>` directly, answers `BaseRepository<Note,
-Long>` through a `@NoRepositoryBean` base whose own hop passes type VARIABLES
-through, and answers a base that FIXES the entity with the entity the base
-fixed. A base that PERMUTES its type parameters would defeat it, and no hop's
-type-parameter list is in the facts to check against — a stated boundary
-(COVERAGE), not a case this silently gets wrong in the common shapes.
+`interfaces` erases `CrudRepository<Order, Long>` to a bare symbol. A shared
+base passes type VARIABLES through (`BaseRepository<T, P, ID> extends
+CrudRepository<T, ID>`), so `_reach` puts each interface's written arguments in
+place of the type parameters of the interface it extends, by name.
 
 **Chains through other jars are the other stated boundary** (2O design §2a):
 the closure walk crosses interfaces DECLARED IN THIS MODULE only, because a
@@ -72,7 +67,9 @@ base repository shipped in a dependency has no facts here to walk.
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
@@ -116,9 +113,9 @@ _STRATEGY_FLAGS = frozenset({"public_only", "annotated_only", "honors_exported"}
 # the flags themselves stay catalog data.
 _DEFAULT_STRATEGY = "default"
 
-# A CRUD method as the catalog writes it: its name and its parameter types. `T` and `ID` are
-# the contracts' own type variables, the entity and its identifier.
-_CRUD_METHOD = re.compile(r"(\w+)\(([\w.$, ]*)\)")
+# A CRUD method as the catalog writes it: its name and the type of its one parameter, if any.
+# `T` and `ID` are the contracts' own type variables, the entity and its identifier.
+_CRUD_METHOD = re.compile(r"(\w+)\((T|ID|\w+(?:\.[\w$]+)+)?\)")
 _TYPE_VARIABLES = ("T", "ID")
 
 
@@ -356,6 +353,7 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
         for descriptor in declarations
         if not any(name in annotations.get(descriptor, {}) for name in no_repository_beans)
     )
+    inherited = partial(_inherited_methods, declarations, contracts, methods)
 
     repositories: list[_Repository] = []
     for descriptor, declaration in sorted(declarations.items()):
@@ -373,21 +371,20 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
             and declared.get(exported_attribute) is False
         ):
             continue
-        licensed, hops = _reach(descriptor, declarations, contracts)
-        if not hops:
+        licensed, arguments = _reach(descriptor, declarations, contracts)
+        if not arguments:
             continue
-        collection = _collection(declared, path_attribute, hops)
+        types = {
+            variable: argument
+            for variable, argument in zip(_TYPE_VARIABLES, arguments, strict=False)
+            if owner_of(argument)
+        }
+        collection = _collection(declared, path_attribute, types.get("T"))
         if collection is None:
             # No readable entity type and no `path=` — nothing names the
             # resource, and composing a path from the REPOSITORY's own name
             # would be a spelling the framework never serves.
             continue
-        inherited = _inherited_methods(descriptor, declarations, contracts, methods)
-        types = {
-            variable: argument
-            for position, variable in enumerate(_TYPE_VARIABLES)
-            if (argument := _type_argument(hops, position)) is not None
-        }
         repositories.append(
             _Repository(
                 symbol=declaration.symbol,
@@ -398,13 +395,14 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
                     if _serves(
                         [str(method) for method in route["needs"]],
                         licensed,
+                        descriptor,
                         inherited,
                         types,
                         exported_attribute,
                     )
                 ],
                 queries=_queries(
-                    _inherited_methods(descriptor, declarations, contracts, methods, fragments),
+                    inherited(descriptor, fragments),
                     crud_methods,
                     path_attribute,
                     exported_attribute,
@@ -415,7 +413,7 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
 
 
 def _collection(
-    declared: dict[str, Any] | None, path_attribute: str, hops: list[dict[str, Any]]
+    declared: dict[str, Any] | None, path_attribute: str, entity: str | None
 ) -> str | None:
     """`path=` when the annotation gave one, else the entity's own name as the
     framework derives it: uncapitalize the first character of the simple name,
@@ -425,7 +423,6 @@ def _collection(
         overridden = declared.get(path_attribute)
         if isinstance(overridden, str) and overridden:
             return overridden
-    entity = _type_argument(hops, 0)
     if entity is None:
         return None
     name = simple_name(entity)
@@ -451,44 +448,20 @@ def _collection(
     return pluralize(name[:1].lower() + name[1:])
 
 
-def _type_argument(hops: list[dict[str, Any]], position: int) -> str | None:
-    """The entity type (`position` 0) or its identifier's (1), taken TOP-DOWN: the
-    first hop whose type argument there is a real class rather than a type
-    variable (module docstring).
-
-    None when no hop names one — a base repository whose every hop passes type
-    variables through IS such a case, and it is correct that it derives
-    nothing: an interface with an unbound entity type is not a repository bean.
-    """
-    for hop in hops:
-        arguments = list(hop.get("arguments", []))
-        if len(arguments) <= position:
-            continue
-        symbol = str(arguments[position].get("symbol", ""))
-        # A type reference's symbol is a type DESCRIPTOR (D00 §5a) and a type
-        # VARIABLE is recorded by its own bare name (`T`), so asking the symbol
-        # seam who OWNS this reference separates them: a descriptor owns
-        # itself, a variable owns nothing.
-        if owner_of(symbol) is not None:
-            return symbol
-    return None
-
-
 def _reach(
     descriptor: str,
     declarations: "dict[str, _Declaration]",
     contracts: dict[str, frozenset[str]],
     seen: frozenset[str] = frozenset(),
-) -> tuple[frozenset[str], list[dict[str, Any]]]:
-    """The CRUD methods of the contracts `descriptor` reaches, and the generic hops
-    from the contract it reached back down to its own — ordered top-down, which
-    is the order `_type_argument` reads them in.
+) -> tuple[frozenset[str], tuple[str, ...]]:
+    """The CRUD methods of the contracts `descriptor` reaches, and the type
+    arguments it gives the contract: the entity and its identifier. An argument
+    nothing binds is no type's symbol: a type variable's bare name, or empty.
 
     A repository may extend more than one contract (`CrudRepository` AND
     `PagingAndSortingRepository` is the ordinary shape), so methods are
-    UNIONED across every path; the hops kept are the first path in declaration
-    order that yields any, which is deterministic and is the same path for two
-    runs over the same facts (NFR-1).
+    UNIONED across every path; the arguments kept are the first path's in
+    declaration order that has any, which is deterministic (NFR-1).
 
     `seen` guards the walk rather than trusting the source language: no
     language this reads facts from permits a cyclic interface hierarchy, but
@@ -497,40 +470,40 @@ def _reach(
     """
     declaration = declarations.get(descriptor)
     if declaration is None or descriptor in seen:
-        return frozenset(), []
+        return frozenset(), ()
     licensed: frozenset[str] = frozenset()
-    hops: list[dict[str, Any]] = []
+    arguments: tuple[str, ...] = ()
     for parent in declaration.interfaces:
-        hop = declaration.generic.get(parent)
+        written = declaration.generic.get(parent, ())
         if parent in contracts:
             licensed |= contracts[parent]
-            if not hops:
-                hops = [hop] if hop is not None else []
-            continue
-        reached, above = _reach(parent, declarations, contracts, seen | {descriptor})
-        if not above and not reached:
-            continue
-        licensed |= reached
-        if not hops:
-            hops = [*above, *([hop] if hop is not None else [])]
-    return licensed, hops
+            passed = written
+        else:
+            reached, above = _reach(parent, declarations, contracts, seen | {descriptor})
+            if not above and not reached:
+                continue
+            licensed |= reached
+            bound = dict(zip(declarations[parent].parameters, written, strict=False))
+            passed = tuple(one if owner_of(one) else bound.get(one, "") for one in above)
+        arguments = arguments or passed
+    return licensed, arguments
 
 
 def _selector(method: str, types: dict[str, str]) -> Selector:
-    """A CRUD method of the catalog with `types` in place of its type variables. A variable
+    """A CRUD method of the catalog with `types` in place of its type variable. A variable
     `types` does not name is what it is in the contract's own descriptor."""
-    name, _, written = method.rstrip(")").partition("(")
-    parameters = [one.strip() for one in written.split(",") if one.strip()]
-    return name, tuple(
-        types.get(one, OBJECT) if one in _TYPE_VARIABLES else type_descriptor(one)
-        for one in parameters
-    )
+    name, _, parameter = method.rstrip(")").partition("(")
+    if not parameter:
+        return name, ()
+    erased = OBJECT if parameter in _TYPE_VARIABLES else type_descriptor(parameter)
+    return name, (types.get(parameter, erased),)
 
 
 def _serves(
     needs: list[str],
     licensed: frozenset[str],
-    methods: "list[_Method]",
+    descriptor: str,
+    inherited: "Callable[[str], list[_Method]]",
     types: dict[str, str],
     exported_attribute: str,
 ) -> bool:
@@ -545,32 +518,33 @@ def _serves(
     repository also writes `delete(Order)`, which is picked before it.
 
     The annotation is the picked method's own, else the nearest one of a method it overrides
-    (`AnnotationUtils.findAnnotation`): `methods` has each interface before those above it.
-    The detection strategy has no say in it: it chooses repositories, not methods."""
+    (`AnnotationUtils.findAnnotation`), never one of an interface beside it. A contract's own
+    methods have none. The detection strategy has no say in it: it chooses repositories, not methods."""
     if licensed.isdisjoint(needs):
         return False
-    written = {method.selector for method in methods}
-    candidates = [
-        (_selector(need, known), _selector(need, {}), need in licensed)
+    written: dict[Selector, str] = {}
+    for method in inherited(descriptor):
+        written.setdefault(method.selector, method.owner)
+    # In the contract a method exists with its variables erased, in this module as written.
+    picked, erased = next(
+        (selector, erased)
         for known in (types, {})
         for need in needs
-    ]
-    picked = next(
-        {selector, erased}
-        for selector, erased, inherited in candidates
-        if selector in written or (inherited and selector == erased)
+        for selector, erased in [(_selector(need, known), _selector(need, {}))]
+        if selector in written or (need in licensed and selector == erased)
     )
-    for method in methods:
-        if method.selector in picked and method.declared is not None:
+    line = inherited(written[picked]) if picked in written else []
+    for method in line:
+        if method.selector in (picked, erased) and method.declared is not None:
             return method.declared.get(exported_attribute) is not False
     return True
 
 
 def _inherited_methods(
-    descriptor: str,
     declarations: "dict[str, _Declaration]",
     contracts: dict[str, frozenset[str]],
     methods: "dict[str, list[_Method]]",
+    descriptor: str,
     fragments: frozenset[str] = frozenset(),
 ) -> "list[_Method]":
     """Every method of a repository interface: its own, then those it inherits
@@ -650,10 +624,10 @@ def _inherited_methods(
                 # and the framework serves no `/search/` route for any of them.
                 continue
             visit(parent)
-        bases_first.append(declaration.symbol)
+        bases_first.append(interface)
 
     visit(descriptor)
-    return [method for symbol in reversed(bases_first) for method in methods.get(symbol, [])]
+    return [method for one in reversed(bases_first) for method in methods.get(one, [])]
 
 
 def _queries(
@@ -771,10 +745,12 @@ class _Declaration:
     visibility: str
     # Superinterfaces as BARE descriptors, in declaration order.
     interfaces: tuple[str, ...]
-    # `{bare superinterface descriptor: its generic reference}` — capability
-    # 9.14 records only the parameterized ones, so a non-generic
-    # superinterface is simply absent here.
-    generic: dict[str, dict[str, Any]]
+    # `{bare superinterface descriptor: the symbols of its type arguments}` —
+    # capability 9.14 records only the parameterized ones, so a non-generic
+    # superinterface is simply absent here. A type variable's symbol is its name.
+    generic: dict[str, tuple[str, ...]]
+    # The names of its own type parameters, in order.
+    parameters: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -782,6 +758,8 @@ class _Method:
     """One method an interface of this module writes."""
 
     symbol: str
+    # The interface, bare.
+    owner: str
     # Its name and its erased parameter types.
     selector: Selector
     abstract: bool
@@ -817,7 +795,9 @@ def _interface_declarations(workspace: Workspace) -> dict[str, _Declaration]:
             bare_descriptor(str(entry)) for entry in json.loads(str(row["interfaces"] or "[]"))
         ]
         generic = {
-            str(reference["symbol"]): reference
+            str(reference["symbol"]): tuple(
+                str(argument.get("symbol", "")) for argument in reference.get("arguments") or []
+            )
             for reference in json.loads(str(row["generic_interfaces"] or "[]"))
         }
         declarations[bare_descriptor(symbol)] = _Declaration(
@@ -825,6 +805,10 @@ def _interface_declarations(workspace: Workspace) -> dict[str, _Declaration]:
             visibility=str(row["visibility"]),
             interfaces=tuple(interfaces),
             generic=generic,
+            parameters=tuple(
+                str(parameter["name"])
+                for parameter in json.loads(str(row["type_parameters"] or "[]"))
+            ),
         )
     return declarations
 
@@ -849,7 +833,7 @@ def _methods(
     annotations: dict[str, dict[str, dict[str, Any]]],
     member_annotations: tuple[str, ...],
 ) -> dict[str, list[_Method]]:
-    """`{enclosing type symbol: its methods}`, in symbol order (NFR-1): which
+    """`{bare enclosing type: its methods}`, in symbol order (NFR-1): which
     methods does this interface itself declare.
 
     A `static` method is dropped here rather than in `_queries`, because it is
@@ -869,9 +853,11 @@ def _methods(
             continue
         symbol = str(row["symbol"])
         descriptor = bare_descriptor(symbol)
-        methods.setdefault(str(enclosing), []).append(
+        owner = bare_descriptor(str(enclosing))
+        methods.setdefault(owner, []).append(
             _Method(
                 symbol=symbol,
+                owner=owner,
                 selector=selector_of(method_name(descriptor), row["signature"]),
                 # No modifiers reported is not a claim that the method has a body.
                 abstract=bool(modifiers.get("abstract", True)),
@@ -919,10 +905,10 @@ def _validate_matches(catalog: Catalog) -> None:
         # rather than caught by a test, because a test has to be remembered and this
         # cannot be: the unconditional route is exactly the one a catalog author writes
         # without noticing they have made a universal claim.
-        if not route.get("needs"):
+        if not isinstance(route.get("needs"), list):
             raise CatalogError(
                 f"loading catalog {catalog.source}: the `routes` entry {route!r} names no "
-                f"`needs:`, which asserts every enumerated contract serves it — state the "
+                f"`needs:` list, which asserts every enumerated contract serves it — state the "
                 f"CRUD methods it requires one of, and give the contracts that lack them an "
                 f"empty list (W53, `G-46`)"
             )

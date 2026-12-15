@@ -40,6 +40,7 @@ from sextant.domain.facts import (
     Parameter,
     Signature,
     SymbolFact,
+    TypeParameter,
     TypeRef,
 )
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
@@ -192,6 +193,29 @@ def _repository(
         for name in statics
     )
     return facts
+
+
+def _interface(
+    descriptor: str,
+    extends: str | None = None,
+    arguments: tuple[str, ...] = (),
+    *,
+    parameters: tuple[str, ...] = (),
+) -> SymbolFact:
+    """`interface <descriptor><parameters> extends <extends><arguments>`."""
+    return SymbolFact(
+        document_id="doc_1",
+        symbol=_MODULE + descriptor,
+        construct_kind=ConstructKind.INTERFACE,
+        visibility="public",
+        interfaces=[_MODULE + extends] if extends else [],
+        generic_interfaces=[
+            TypeRef(symbol=extends, arguments=[TypeRef(symbol=one) for one in arguments])
+        ]
+        if extends
+        else [],
+        type_parameters=[TypeParameter(name=one) for one in parameters],
+    )
 
 
 def _annotation(target: str, annotation: str, **args: object) -> AnnotationFact:
@@ -506,15 +530,7 @@ def test_a_repository_reached_through_a_module_local_base_derives_the_full_set(t
     entity. The base itself exposes nothing (next test)."""
     base = "com/acme/orders/data/BaseRepository#"
     facts = [
-        SymbolFact(
-            document_id="doc_1",
-            symbol=_MODULE + base,
-            construct_kind=ConstructKind.INTERFACE,
-            interfaces=[_MODULE + CRUD],
-            generic_interfaces=[
-                TypeRef(symbol=CRUD, arguments=[TypeRef(symbol="T"), TypeRef(symbol="ID")])
-            ],
-        ),
+        *_base(base),
         _annotation(base, NO_REPOSITORY_BEAN),
         *_repository(extends=base),
     ]
@@ -532,17 +548,7 @@ def test_a_base_repository_whose_entity_is_a_type_variable_derives_nothing(tmp_p
     the first place. No `@NoRepositoryBean` here, deliberately: the entity rule
     alone must decline it."""
     base = "com/acme/orders/data/BaseRepository#"
-    facts = [
-        SymbolFact(
-            document_id="doc_1",
-            symbol=_MODULE + base,
-            construct_kind=ConstructKind.INTERFACE,
-            interfaces=[_MODULE + CRUD],
-            generic_interfaces=[
-                TypeRef(symbol=CRUD, arguments=[TypeRef(symbol="T"), TypeRef(symbol="ID")])
-            ],
-        )
-    ]
+    facts = _base(base)
     workspace, _ = _resolve(tmp_path, facts)
     routes = _routes(workspace)
     workspace.close()
@@ -921,6 +927,78 @@ def test_a_crud_method_that_is_not_exported_gives_no_route(
     assert routes == FULL_ROUTES - gone
 
 
+@pytest.mark.parametrize(
+    ("parameters", "passed", "given", "gone"),
+    [
+        # A type parameter before the identifier, as Querydsl bases have: `Base<T, P, ID>`.
+        (("T", "P", "ID"), ("T", "ID"), (ORDER, "com/acme/QOrder#", LONG), {DELETE}),
+        # The identifier first: `Base<ID, T>`.
+        (("ID", "T"), ("T", "ID"), (LONG, ORDER), {DELETE}),
+        # The base fixes the entity: `Base<K> extends CrudRepository<Order, K>`.
+        (("K",), (ORDER, "K"), (LONG,), {DELETE}),
+    ],
+)
+def test_a_base_passes_its_type_parameters_by_name(
+    tmp_path: Path,
+    parameters: tuple[str, ...],
+    passed: tuple[str, str],
+    given: tuple[str, ...],
+    gone: set[tuple[str, str]],
+):
+    """The entity and the identifier are what the base's own type parameters stand for in
+    the repository, not the arguments at their places in it. `deleteById(Long)` off in the
+    repository removes the DELETE, and the collection has the entity's name."""
+    facts = [
+        _interface(BASE, CRUD, passed, parameters=parameters),
+        _annotation(BASE, NO_REPOSITORY_BEAN),
+        _interface(ORDER_REPOSITORY, BASE, given),
+        *_crud(ORDER_REPOSITORY, "deleteById", LONG, rest=OFF),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES - gone
+
+
+def test_an_identifier_fixed_by_a_second_base_is_the_one_spring_looks_up(tmp_path: Path):
+    """`Order extends LongKeyed<Order>`, `LongKeyed<E> extends Base<E, Long>`."""
+    keyed = "com/acme/orders/data/LongKeyed#"
+    facts = [
+        *_base(BASE),
+        _annotation(BASE, NO_REPOSITORY_BEAN),
+        _interface(keyed, BASE, ("E", LONG), parameters=("E",)),
+        _annotation(keyed, NO_REPOSITORY_BEAN),
+        _interface(ORDER_REPOSITORY, keyed, (ORDER,)),
+        *_crud(ORDER_REPOSITORY, "deleteById", LONG, rest=OFF),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES - {DELETE}
+
+
+def test_an_annotation_of_an_interface_beside_the_picked_method_does_not_count(tmp_path: Path):
+    """`extends Base<Order, Long>, Custom`: the base switches `delete(T)` off and `Custom`
+    writes `delete(Order)`. Spring picks `Custom`'s, which overrides nothing of the base."""
+    custom = "com/acme/orders/data/OrderRepositoryCustom#"
+    [repository] = _repository(extends=BASE)
+    facts = [
+        *_base(BASE),
+        _annotation(BASE, NO_REPOSITORY_BEAN),
+        *_crud(BASE, "delete", OBJECT, rest=OFF),
+        _interface(custom),
+        *_crud(custom, "delete", ORDER),
+        repository.model_copy(update={"interfaces": [_MODULE + BASE, _MODULE + custom]}),
+    ]
+    workspace, _ = _resolve(tmp_path, facts)
+    routes = _routes(workspace)
+    workspace.close()
+
+    assert routes == FULL_ROUTES
+
+
 def test_a_base_without_no_repository_bean_switches_a_crud_method_off_too(tmp_path: Path):
     """Spring looks a CRUD method up on the whole interface, so an unmarked base counts here,
     though none of its methods is a query method."""
@@ -977,6 +1055,9 @@ def test_a_default_method_hides_the_root_base_method_in_either_order_of_two_base
             visibility="public",
             interfaces=[_MODULE + parent for parent in parents],
             generic_interfaces=[TypeRef(symbol=p, arguments=arguments) for p in parents],
+            type_parameters=[
+                TypeParameter(name=str(one.symbol)) for one in arguments if entity == "T"
+            ],
         )
 
     facts = [
@@ -1420,9 +1501,10 @@ def test_no_shipped_route_claims_every_contract_serves_it(tmp_path: Path):
     [
         (["collection_read"], "collection_read"),
         (["removeById(ID)"], "removeById"),
+        ("delete(T)", "names no `needs:` list"),
     ],
 )
-def test_a_needs_entry_no_contract_has_is_refused_at_load(needs: list[str], refused: str):
+def test_a_needs_entry_no_contract_has_is_refused_at_load(needs: object, refused: str):
     """A misspelled method names a route no repository serves, or a switched-off method the
     engine never finds. Both read as an answer, so the catalog does not load."""
     matches = dict(_catalog().matches)
@@ -1431,6 +1513,15 @@ def test_a_needs_entry_no_contract_has_is_refused_at_load(needs: list[str], refu
         {"method": "DELETE", "item": True, "needs": needs},
     ]
     with pytest.raises(CatalogError, match=refused):
+        derived_resource._validate_matches(_catalog(matches=matches))
+
+
+def test_a_misspelled_type_variable_is_refused_at_load():
+    """`Id` is no type variable of the contracts and no full class name."""
+    matches = dict(_catalog().matches)
+    matches["repositories"] = {"com.acme.Contract": ["deleteById(Id)"]}
+    matches["routes"] = [{"method": "DELETE", "item": True, "needs": ["deleteById(Id)"]}]
+    with pytest.raises(CatalogError, match="deleteById.Id"):
         derived_resource._validate_matches(_catalog(matches=matches))
 
 
@@ -1448,17 +1539,7 @@ def test_a_route_without_needs_is_refused_at_load():
 
 def _base(base: str) -> list[SymbolFact]:
     """`interface BaseRepository<T, ID> extends CrudRepository<T, ID>`."""
-    return [
-        SymbolFact(
-            document_id="doc_1",
-            symbol=_MODULE + base,
-            construct_kind=ConstructKind.INTERFACE,
-            interfaces=[_MODULE + CRUD],
-            generic_interfaces=[
-                TypeRef(symbol=CRUD, arguments=[TypeRef(symbol="T"), TypeRef(symbol="ID")])
-            ],
-        )
-    ]
+    return [_interface(base, CRUD, ("T", "ID"), parameters=("T", "ID"))]
 
 
 def _base_with_query(base: str, query: str) -> list[SymbolFact]:

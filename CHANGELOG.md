@@ -166,6 +166,8 @@ here would restate those documents rather than add anything.
   kept its route under `all` and `visibility`. Catalog format: `repositories` and `needs` of
   `derived_resource` name CRUD methods (`deleteById(ID)`) in place of `collection_read`,
   `item_read`, `save` and `delete`.
+- **The entity of a Spring Data REST repository is read through a shared base's type parameters
+  by name.** `Base<ID, T> extends CrudRepository<T, ID>` gave the identifier's name as the path.
 - **A `default` method of a Spring Data REST repository gives no `/search/` route** (OI-612).
   The framework serves none for it. A `default` method that overrides a shared base's query
   method removes that route too, and an abstract overload of the same name keeps its own.

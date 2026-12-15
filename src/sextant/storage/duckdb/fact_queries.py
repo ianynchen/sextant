@@ -579,7 +579,8 @@ FACT_QUERIES = {
         SELECT payload ->> 'symbol'            AS symbol,
                payload ->> 'visibility'        AS visibility,
                payload -> 'interfaces'         AS interfaces,
-               payload -> 'generic_interfaces' AS generic_interfaces
+               payload -> 'generic_interfaces' AS generic_interfaces,
+               payload -> 'type_parameters'    AS type_parameters
         FROM raw_facts
         WHERE kind = 'symbol' AND (payload ->> 'construct_kind') = 'interface'
           AND document_id IN (SELECT document_id FROM selected_documents)
