@@ -159,6 +159,12 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A `default` method of a Spring Data REST repository gives no `/search/` route** (OI-612).
+  The framework serves none for it. A `default` method that overrides a shared base's query
+  method removes that route too, and an abstract overload of the same name keeps its own.
+- **A query method that overrides one of a shared base with the same descriptor gives one
+  `/search/` route, not two.**
+  Its `@RestResource` (`exported = false`, `path`) decides, or the base method's where it has none.
 - **The value walk finds a producer call by the call match's rule** (every language). A
   `channel_via`, `url_via` or `identified_by` producer is matched on a subclass that inherits the
   method and on the owner the receiver binding gives (a client held in a field, a call on the

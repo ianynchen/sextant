@@ -80,6 +80,7 @@ from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.pluralize import pluralize
 from sextant.domain.symbols import (
     bare_descriptor,
+    member_name,
     method_name,
     owner_of,
     simple_name,
@@ -503,15 +504,15 @@ def _exposed_methods(
     descriptor: str,
     declarations: "dict[str, _Declaration]",
     contracts: dict[str, frozenset[str]],
-    methods: dict[str, list[tuple[str, str]]],
+    methods: dict[str, list[tuple[str, str, bool]]],
     annotations: dict[str, dict[str, dict[str, Any]]],
     no_repository_beans: tuple[str, ...],
-    seen: frozenset[str] = frozenset(),
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, str, bool]]:
     """Every method a repository interface EXPOSES as a QUERY-method candidate
     — its own, then those it inherits from a module-local superinterface that
-    is a REPOSITORY BASE rather than a custom fragment — own-first, so an
-    override shadows the declaration it overrides in `_queries`' `setdefault`.
+    is a REPOSITORY BASE rather than a custom fragment. Each interface comes
+    before every interface above it, so an override comes before the declaration
+    it overrides, also where two bases share a base of their own.
 
     **This used to be `methods.get(symbol, [])`: the ones it DECLARES**
     (`A-M13`). JLS 9.2/9.4.1 says an interface inherits its superinterfaces'
@@ -565,35 +566,30 @@ def _exposed_methods(
     `seen` guards the walk for `_reach`'s own reason: these are FACTS, and a
     fact stream that disagreed with its language about cycles must not hang.
     """
-    if descriptor in seen:
-        return []
-    declaration = declarations.get(descriptor)
-    if declaration is None:
-        return []
-    exposed = list(methods.get(declaration.symbol, []))
-    for parent in declaration.interfaces:
-        if parent in contracts:
-            continue
-        if not any(name in annotations.get(parent, {}) for name in no_repository_beans):
-            # A FRAGMENT, not a base (CP-13 Q7). Its methods are custom methods
-            # and the framework serves no `/search/` route for any of them.
-            continue
-        exposed.extend(
-            _exposed_methods(
-                parent,
-                declarations,
-                contracts,
-                methods,
-                annotations,
-                no_repository_beans,
-                seen | {descriptor},
-            )
-        )
-    return exposed
+    seen: set[str] = set()
+    bases_first: list[str] = []
+
+    def visit(interface: str) -> None:
+        declaration = declarations.get(interface)
+        if declaration is None or interface in seen:
+            return
+        seen.add(interface)
+        for parent in reversed(declaration.interfaces):
+            if parent in contracts:
+                continue
+            if not any(name in annotations.get(parent, {}) for name in no_repository_beans):
+                # A FRAGMENT, not a base (CP-13 Q7). Its methods are custom methods
+                # and the framework serves no `/search/` route for any of them.
+                continue
+            visit(parent)
+        bases_first.append(declaration.symbol)
+
+    visit(descriptor)
+    return [method for symbol in reversed(bases_first) for method in methods.get(symbol, [])]
 
 
 def _queries(
-    exposed_methods: list[tuple[str, str]],
+    exposed_methods: list[tuple[str, str, bool]],
     annotations: dict[str, dict[str, dict[str, Any]]],
     crud_methods: set[str],
     member_annotations: tuple[str, ...],
@@ -612,28 +608,36 @@ def _queries(
     `_methods` has already dropped the `static` ones, which are not query
     methods at all.
 
-    **A `default` method IS still derived, and that is a stated boundary
-    (COVERAGE), not a case this gets right.** Spring Data treats a `default`
-    method as a CUSTOM IMPLEMENTATION and excludes it from
-    `RepositoryInformation.getQueryMethods()`, so the framework serves no
-    `/search/` route for one — but nothing in the facts can tell a `default`
-    method from an abstract one: `methodModifiersJson` (`extractor-jvm`'s own
-    `ClassScanner`, line 541) records `static` and `synthetic` and not
-    `ACC_ABSTRACT`, and an interface
-    method carries no body in the facts either. So this over-reports by one row
-    per `default` method on an already-exposed repository, bounded to modules
-    that legitimately have a Data REST API past the gate. Recording the
-    abstract bit is what would close it, and the day it is recorded this filter
-    gains one clause; until then the boundary is written down rather than left
-    for a reader to discover in a manifest.
+    **An override and the base method it overrides are one method**, which is
+    what `getMethods()` gives: the override, with its own member annotation or,
+    where it has none, the base method's (`AnnotationUtils.findAnnotation`,
+    `javap -p -c`, spring-data-rest-core 4.2.5 and 5.0.1). The two are compared
+    by name and whole descriptor (D00 §5a's `sig_`): an overload is another
+    method, and an override with another descriptor has a bridge beside it with
+    the base method's own. Such an override does not take the base method's
+    annotation here, and one of a sibling base can be taken for it (OI-614).
+
+    **A method with a body is not a query method** (OI-612): Spring Data's
+    `isQueryMethodCandidate` refuses a method where `isDefault()` or
+    `isBridge()` is true (`javap -p -c`, spring-data-commons 2.7.18, 3.2.5 and
+    4.1.0), and `getMethods()` gives no private one.
     """
+    declared_of: dict[str, dict[str, Any]] = {}
+    for _, method_symbol, _ in exposed_methods:
+        descriptor = bare_descriptor(method_symbol)
+        declared = _first_declared(annotations.get(descriptor, {}), member_annotations)
+        if declared is not None:
+            declared_of.setdefault(member_name(descriptor), declared)
     exposed: dict[str, str] = {}
-    for name, method_symbol in exposed_methods:
-        if name in crud_methods:
+    seen: set[str] = set()
+    for name, method_symbol, abstract in exposed_methods:
+        member = member_name(bare_descriptor(method_symbol))
+        if member in seen:
             continue
-        declared = _first_declared(
-            annotations.get(bare_descriptor(method_symbol), {}), member_annotations
-        )
+        seen.add(member)
+        if not abstract or name in crud_methods:
+            continue
+        declared = declared_of.get(member)
         if declared is not None:
             if "honors_exported" in flags and declared.get(exported_attribute) is False:
                 continue
@@ -763,8 +767,8 @@ def _annotations(workspace: Workspace) -> dict[str, dict[str, dict[str, Any]]]:
     return annotations
 
 
-def _methods(workspace: Workspace) -> dict[str, list[tuple[str, str]]]:
-    """`{enclosing type symbol: [(method name, method symbol)]}`, in symbol
+def _methods(workspace: Workspace) -> dict[str, list[tuple[str, str, bool]]]:
+    """`{enclosing type symbol: [(method name, method symbol, abstract)]}`, in symbol
     order (NFR-1) — the same `method_visibility` projection Task 5's style
     reads, for the one question this one asks of it: which methods does this
     interface itself declare.
@@ -778,7 +782,7 @@ def _methods(workspace: Workspace) -> dict[str, list[tuple[str, str]]]:
     means by it in the facts this reads; a language whose `static` members were
     dispatched on an instance would need the flag interpreted, not just read.
     """
-    methods: dict[str, list[tuple[str, str]]] = {}
+    methods: dict[str, list[tuple[str, str, bool]]] = {}
     for row in workspace.query("method_visibility"):
         enclosing = row["enclosing"]
         if enclosing is None:
@@ -787,7 +791,7 @@ def _methods(workspace: Workspace) -> dict[str, list[tuple[str, str]]]:
             continue
         symbol = str(row["symbol"])
         methods.setdefault(str(enclosing), []).append(
-            (method_name(bare_descriptor(symbol)), symbol)
+            (method_name(bare_descriptor(symbol)), symbol, bool(row["abstract"]))
         )
     return methods
 

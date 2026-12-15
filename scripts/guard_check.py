@@ -6349,6 +6349,21 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
+    "derived_resource.a-method-with-a-body-is-no-query-method": Guard(
+        what="a repository method that has a body (a `default` method, a compiler bridge) is no "
+        "query method, and hides the base's query method it overrides",
+        why="Spring Data's `isQueryMethodCandidate` refuses a method where `isDefault()` or "
+        "`isBridge()` is true (spring-data-commons 2.7.18, 3.2.5, 4.1.0). Without it "
+        "`default List<Order> recent()` publishes `GET /orders/search/recent`, a route that "
+        "Spring Data REST does not serve (OI-612)",
+        edits=(
+            Edit(
+                path="sextant/application/resolve/engines/derived_resource.py",
+                find="        if not abstract or name in crud_methods:",
+                replace="        if name in crud_methods:  # guard disabled by scripts/guard_check.py",
+            ),
+        ),
+    ),
     "derived_resource.a-route-needs-an-operation-the-contract-licenses": Guard(
         what="a route derives for a repository only where the repository reaches the CRUD "
         "operation that route requires — and since W53 every route requires one",
