@@ -18,6 +18,7 @@ from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.shapes.inbound_routes import fallback_word
+from sextant.application.resolve.shapes.mount_holds import RouterHolds
 from sextant.application.resolve.shapes.mount_places import Mount, MountPath
 from sextant.application.resolve.shapes.mount_rules import CHAIN_RESULT, MountRule, MountRules
 from sextant.application.resolve.shapes.mounts import MountReader
@@ -255,6 +256,5 @@ def router_reader(
         refuses_unrooted,
         configuring,
         programs,
-        dispatch if rules.holds else None,
-        owners,
+        RouterHolds(index, rules, dispatch if rules.holds else None, owners),
     )
