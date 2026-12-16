@@ -9,8 +9,8 @@ from sextant.application.resolve.base.beans import erased_type_of, meta_annotate
 from sextant.application.resolve.rules.effective_uses import (
     effective_annotation_uses,
 )
-from sextant.application.resolve.shapes.request_body import _body_parameter
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.request_body import body_parameter
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
 
 # The one name fallback a REGISTRATION reads (spec 2026-11-05 §2): where the annotation
@@ -63,10 +63,10 @@ def registrations(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]
             f"declaring `dispatch` (spec 2026-11-05 §2)"
         )
     match = catalog.dispatch["match"]
-    fqns = {_catalog_symbol(entry["fqn"]) for entry in mapping["annotations"]}
+    fqns = {catalog_symbol(entry["fqn"]) for entry in mapping["annotations"]}
     by_parameter = _annotation_names(mapping, "selected_by_parameter", catalog)
     qualifier_marks = frozenset(
-        _catalog_symbol(str(name))
+        catalog_symbol(str(name))
         for name in catalog.bean_model.get("qualifier_meta_annotations") or []
     )
     path_from = list(mapping.get("path_from") or [])
@@ -144,7 +144,7 @@ def _annotation_names(mapping: dict[str, Any], word: str, catalog: Catalog) -> f
             f"loading catalog {catalog.source}: `mapping.{word}` must be a list "
             f"of annotation names, got {declared!r} (spec 2026-11-05 §2)"
         )
-    return frozenset(_catalog_symbol(name) for name in declared)
+    return frozenset(catalog_symbol(name) for name in declared)
 
 
 def generic_parameter(parameter: Mapping[str, Any]) -> bool:
@@ -198,7 +198,7 @@ def _payload_type(declaration: dict[str, Any], catalog: Catalog) -> str | None:
     descriptor's answer (the class a value is dispatched by), or None where it picks none or
     the type is generic (`generic_parameter`)."""
     signature = declaration["signature"] or {}
-    found = _body_parameter(
+    found = body_parameter(
         signature,
         catalog,
         owner=owner_of(bare_descriptor(str(declaration["symbol"]))) or "",

@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.arguments import all_string_channels, arg_at
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import argument_reference
 from sextant.application.resolve.values.parameter_markers import Marker
 
@@ -125,7 +125,7 @@ def request_param_calls(catalog: Catalog) -> dict[tuple[str, str], dict[str, Any
                 f"got {when!r}"
             )
         check_marker_keys(entry, where)
-        call = (_catalog_symbol(str(entry["owner"])), str(entry["method"]))
+        call = (catalog_symbol(str(entry["owner"])), str(entry["method"]))
         if call in entries:
             raise CatalogError(f"{where} names `{entry['owner']}.{entry['method']}` twice")
         entries[call] = dict(entry)
@@ -217,7 +217,7 @@ def _is_field(argument: Mapping[str, Any], dotted: str) -> bool:
     §5's `field` kind: `builtins.Ellipsis` is `...`)."""
     owner, _, name = dotted.rpartition(".")
     return argument.get("kind") == "field" and argument.get("symbol") == (
-        f"{_catalog_symbol(owner)}{name}."
+        f"{catalog_symbol(owner)}{name}."
     )
 
 

@@ -38,7 +38,7 @@ from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import OBJECT, Dispatch
 from sextant.application.resolve.base.value_index import ValueIndex
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import (
     ESCAPES,
     EXTERNAL,
@@ -144,7 +144,7 @@ def pass_through_of(matches: Mapping[str, Any], source: object) -> PassThroughRu
             raise CatalogError(
                 f"{where} a `passes_on` entry is {{owner, method}}, each a name; got {entry!r}"
             )
-        calls.add((_catalog_symbol(entry["owner"]), entry["method"]))
+        calls.add((catalog_symbol(entry["owner"]), entry["method"]))
     framework = matches.get("framework_handlers", [])
     methods = matches.get("handler_methods", [])
     for word, value in (("framework_handlers", framework), ("handler_methods", methods)):

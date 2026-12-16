@@ -31,7 +31,7 @@ from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import bare_descriptor, outer_type_of, owner_of
 
 
@@ -46,7 +46,7 @@ def split_call(declared: dict[str, Any]) -> tuple[str, str]:
     `call_sites.owner` carries and the bare method name `call_sites.name`
     carries — parsed once, here, so every reader of this notation reads it
     the same way."""
-    return _catalog_symbol(declared["owner"]), str(declared["method"])
+    return catalog_symbol(declared["owner"]), str(declared["method"])
 
 
 def caller_outer_class(caller: str) -> str | None:

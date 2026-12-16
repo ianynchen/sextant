@@ -88,7 +88,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.passes.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
-from sextant.application.resolve.rules.effective_annotations import _synthesis_target
+from sextant.application.resolve.rules.effective_annotations import synthesis_target
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, handler_of
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
 from sextant.application.resolve.shapes.chains import chain_ends, method_symbols_of
@@ -256,7 +256,7 @@ def _implementation_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dic
     for a generic implementation (`ApplicationListener<OrderPlaced>`) what the join finds is
     the compiler's synthetic bridge, which keys `ApplicationEvent` and names a method nobody
     wrote. It is carried to the method it forwards to by the rule the inheritance walk
-    applies to a mapping found through a bridge (`effective_annotations._synthesis_target`,
+    applies to a mapping found through a bridge (`effective_annotations.synthesis_target`,
     OI-47: the same class's one same-name, same-arity method not synthetic); where that is
     not exactly one method, or the method has no parameter at `value_arg`, the row is kept
     with no key (it matches nothing, never every value), as an unread annotated method is; so
@@ -278,7 +278,7 @@ def _implementation_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dic
             siblings = declared.by_type.get(implementer, [])
             if joined not in declared.symbols:
                 continue
-            target = _synthesis_target(joined, siblings, declared.signatures, declared.modifiers)
+            target = synthesis_target(joined, siblings, declared.signatures, declared.modifiers)
             parameters = (
                 [] if target is None else (declared.signatures.get(target) or {}).get("parameters")
             ) or []
@@ -364,7 +364,7 @@ def _function_handler(
     constant of its own type), and the library calls `handler_method` `handler_descriptor` on
     it. That method is joined on the class by name and the declared, erased descriptor, and
     where the join finds the compiler's synthetic bridge (a generic implementation's) it is
-    carried to the method it forwards to (`effective_annotations._synthesis_target`, as
+    carried to the method it forwards to (`effective_annotations.synthesis_target`, as
     `_implementation_rows` does). None where the argument is any other kind (a parameter, a
     library object) or its class does not itself declare the method: the handler is not
     read, never guessed."""
@@ -387,7 +387,7 @@ def _function_handler(
     )
     if joined not in declared.symbols:
         return None
-    target = _synthesis_target(
+    target = synthesis_target(
         joined, declared.by_type.get(str(named), []), declared.signatures, declared.modifiers
     )
     return declared.symbols[joined if target is None else target]

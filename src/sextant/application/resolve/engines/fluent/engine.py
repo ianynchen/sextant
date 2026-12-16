@@ -73,7 +73,7 @@ from sextant.application.resolve.shapes.mount_questions import unread_prefix_row
 from sextant.application.resolve.shapes.mount_rules import mount_rules_of, with_heirs
 from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.pass_through import pass_through_of, unread_rows
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.application.resolve.values import Tests, cached_value_index
@@ -129,9 +129,9 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     carrier_rules = CarrierRules(
         rules=rules_of(catalog),
         enums=enum_symbols(workspace),
-        type_carriers=tuple(_catalog_symbol(t) for t in matches.get("type_carriers", [])),
+        type_carriers=tuple(catalog_symbol(t) for t in matches.get("type_carriers", [])),
         call_wrappers={
-            _catalog_symbol(wrapper["type"]): wrapper["payload_ctor_arg"]
+            catalog_symbol(wrapper["type"]): wrapper["payload_ctor_arg"]
             for wrapper in matches.get("call_wrappers", [])
         },
     )

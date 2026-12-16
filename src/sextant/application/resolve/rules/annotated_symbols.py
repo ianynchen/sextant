@@ -1,7 +1,7 @@
 """Lists the symbols that declare one annotation."""
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 
 
 def annotated_symbols(workspace: Workspace, annotation: str | None) -> set[str] | None:
@@ -10,7 +10,7 @@ def annotated_symbols(workspace: Workspace, annotation: str | None) -> set[str] 
     framework reads (CP-53 row 9). `None` when the catalog names none."""
     if annotation is None:
         return None
-    wanted = _catalog_symbol(annotation)
+    wanted = catalog_symbol(annotation)
     return {
         str(row["target"])
         for row in workspace.query("annotations")

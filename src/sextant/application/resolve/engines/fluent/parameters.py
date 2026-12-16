@@ -19,12 +19,12 @@ from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.mount_places import ROOT, Prefix, weaker
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor
 from sextant.application.resolve.shapes.request_body import (
-    _body_type,
-    _path_variables,
     body_calls_of,
+    body_type,
     is_scalar,
+    path_variables,
 )
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import Path, recipe_bodies
 from sextant.application.resolve.values.parameter_markers import (
     parameter_markers,
@@ -49,7 +49,7 @@ def row_parameters(
     (None where it does not), the request body's descriptor, and one `endpoint_metadata` entry
     per request parameter (`parameter_rules.read_parameters`), `caller` the handler as on
     every inbound entry. The body is the parameter the catalog's `request_body` rule picks with
-    each parameter's marker call and kind beside its signature (`request_body._body_parameter`).
+    each parameter's marker call and kind beside its signature (`request_body.body_parameter`).
     A handler whose parameters were not read demands nothing that can be said.
 
     **The recipes the framework runs first** (N5, N6), last: each a handler parameter's marker
@@ -76,7 +76,7 @@ def row_parameters(
             lambda symbol: symbol in dispatch.scanned or symbol in dispatch.headers,
         )
 
-    variables = _path_variables(frozenset() if path is None else frozenset({path}))
+    variables = path_variables(frozenset() if path is None else frozenset({path}))
     models = None if context.model_fields is None else context.model_fields.of
     reading = read_parameters(
         rules,
@@ -114,7 +114,7 @@ def row_parameters(
         rows.extend(row for row in dependant.rows if row not in reading.rows)
         recipes = dependant.recipes
     every: list[tuple[int, dict[str, Any]]] = []
-    body = _body_type(
+    body = body_type(
         {"parameters": list(parameters)},
         context.catalog,
         owner=handler,
@@ -217,7 +217,7 @@ def _embeds_one(
     if context.workspace is None:
         return False
     ancestors = context.workspace.once(dispatch_of).ancestors
-    models = frozenset(_catalog_symbol(name) for name in markers["unless_subtype_of"])
+    models = frozenset(catalog_symbol(name) for name in markers["unless_subtype_of"])
     return not subtype_of(str(parameter["type"].get("symbol")), models, ancestors)
 
 

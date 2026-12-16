@@ -8,7 +8,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.rules.effective_annotations import composed_mapping_rows
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import ConstructKind, Direction
 from sextant.domain.paths import serves_urls
 from sextant.domain.symbols import bare_descriptor, member_name
@@ -276,7 +276,7 @@ def _served_owners(
     (NFR-1) — a shape the framework itself refuses to start on, since two beans
     would register one mapping.
     """
-    condition = {_catalog_symbol(fqn) for fqn in declared}
+    condition = {catalog_symbol(fqn) for fqn in declared}
     annotation_rows = [
         {
             "target": row["target"],

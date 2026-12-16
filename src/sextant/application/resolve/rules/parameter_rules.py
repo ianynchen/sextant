@@ -98,7 +98,7 @@ def _check_body_embedding(catalog: Catalog) -> None:
 class ParameterReading:
     """What one handler's parameters demand of a request on one row (`read_parameters`): the
     rows `(kind, name, requirement, resolution)`, each parameter's marker call by declared
-    index as the body rule reads it (`request_body._body_parameter`'s `calls`), the marker itself
+    index as the body rule reads it (`request_body.body_parameter`'s `calls`), the marker itself
     where one reading names it (`marked`: an embedded body field reads its arguments), and the
     reason the framework refuses the registration, or None."""
 

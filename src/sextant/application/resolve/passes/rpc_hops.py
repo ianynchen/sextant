@@ -59,7 +59,7 @@ from sextant.application.resolve.shapes.identity_calls import (
     parsed_call_sites,
     split_call,
 )
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import owner_of
 
 
@@ -73,7 +73,7 @@ def record_rpc_hops(workspace: Workspace, catalogs: list[Catalog]) -> None:
     served = served_handlers(workspace, catalog.protocol)
     if not served:
         return
-    stubs = _stub_classes(workspace, _catalog_symbol(catalog.matches["client_stub_supertype"]))
+    stubs = _stub_classes(workspace, catalog_symbol(catalog.matches["client_stub_supertype"]))
     if not stubs:
         return
     marker = catalog.matches["supertype_marker"]
@@ -86,7 +86,7 @@ def record_rpc_hops(workspace: Workspace, catalogs: list[Catalog]) -> None:
     sites_by_caller: dict[str, list[dict[str, Any]]] = {}
     for site in call_sites:
         sites_by_caller.setdefault(str(site["caller"]), []).append(site)
-    client_call_owner = _catalog_symbol(catalog.matches["client_call_owner"])
+    client_call_owner = catalog_symbol(catalog.matches["client_call_owner"])
 
     callers = [
         str(row["caller"])

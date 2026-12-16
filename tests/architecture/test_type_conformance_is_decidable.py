@@ -229,7 +229,7 @@ def test_the_engines_conformance_rule_and_this_tests_agree():
     from sextant.application.resolve.engines.single_call.arguments import (
         _conforms as engine_conforms,
     )
-    from sextant.application.resolve.shapes.rooting import _catalog_symbol
+    from sextant.application.resolve.shapes.rooting import catalog_symbol
 
     table = YamlCatalogSource(CATALOGS).type_model()
     for _, want, owner, method in _pairs():
@@ -237,5 +237,5 @@ def test_the_engines_conformance_rule_and_this_tests_agree():
         if got is None:
             continue
         mine = _conforms(got, want, table)
-        theirs = engine_conforms(_catalog_symbol(got), _catalog_symbol(want), table)
+        theirs = engine_conforms(catalog_symbol(got), catalog_symbol(want), table)
         assert mine == theirs, f"{got} -> {want}: this test says {mine}, the engine says {theirs}"

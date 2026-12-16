@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 
 
 def name_of(parameter: dict[str, Any], args: dict[str, Any], entry: dict[str, Any]) -> str | None:
@@ -228,15 +228,15 @@ def request_params(catalog: Catalog) -> dict[str, dict[str, Any]]:
                 f"got {entry['fallback_spelling']!r}"
             )
         # The two type lists, converted once to the descriptor form the facts spell
-        # (`_catalog_symbol`), and always present so the readers above index them.
+        # (`catalog_symbol`), and always present so the readers above index them.
         read = dict(entry)
         read["skip_path_variables"] = skip_variables
         for key in ("optional_types", "skip_types"):
             declared_types = entry.get(key, [])
             if not isinstance(declared_types, list):
                 raise CatalogError(f"{where} `{key}` must be a list of type names: {entry!r}")
-            read[key] = frozenset(_catalog_symbol(str(name)) for name in declared_types)
-        entries[_catalog_symbol(str(entry["annotation"]))] = read
+            read[key] = frozenset(catalog_symbol(str(name)) for name in declared_types)
+        entries[catalog_symbol(str(entry["annotation"]))] = read
     return entries
 
 

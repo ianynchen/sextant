@@ -18,7 +18,7 @@ from sextant.application.resolve.engines.config_join.words import (
     parallel,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
@@ -86,11 +86,11 @@ def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
 
     rules = rules_of(catalog)
     enums = enum_symbols(workspace)
-    # `_payload_descriptor` requires an accumulator and this one is
+    # `payload_descriptor_under` requires an accumulator and this one is
     # DISCARDED, the `annotation_driven.engine._derive_replies` precedent: what
     # carries these payloads into shape expansion is the `request_shape`
     # column itself, which `shapes/contracts.py` reads back through
-    # `_shape_roots_of` for every row whose `handler_signature` is NULL.
+    # `shape_roots_of` for every row whose `handler_signature` is NULL.
     referenced: list[str] = []
 
     rows: list[dict[str, Any]] = []
@@ -452,7 +452,9 @@ def _request_shape(
     arguments = returns.get("arguments") or []
     if payload_arg >= len(arguments):
         return None
-    return _payload_descriptor(arguments[payload_arg], rules, enums, referenced, rules.wrappers)
+    return payload_descriptor_under(
+        arguments[payload_arg], rules, enums, referenced, rules.wrappers
+    )
 
 
 def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:

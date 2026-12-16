@@ -6254,7 +6254,7 @@ def _annotated_facts(
 
     Annotations are keyed by the SCIP symbol form the facts carry (D00 §5a) —
     the same form `_seam_facts` writes — so a test states the fqn once and the
-    catalog's own `_catalog_symbol` conversion is what has to agree with it.
+    catalog's own `catalog_symbol` conversion is what has to agree with it.
     """
     document = Document(
         document_id="doc_1",
@@ -9612,7 +9612,7 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
         "return_type_annotations": [],
     }
     catalogs = {c.id: c for c in YamlCatalogSource(CATALOGS).load()}
-    quarkus = request_body._body_parameter(
+    quarkus = request_body.body_parameter(
         signature,
         catalogs["quarkus-rest"],
         owner="o",
@@ -9620,7 +9620,7 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
         index={},
         members={},
     )
-    jakarta = request_body._body_parameter(
+    jakarta = request_body.body_parameter(
         signature,
         catalogs["jakarta-jaxrs"],
         owner="o",

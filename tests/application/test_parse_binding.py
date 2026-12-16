@@ -95,7 +95,7 @@ def _document() -> Document:
 
 def _method(owner: str, name: str, parameters: int = 1) -> SymbolFact:
     """A declared method taking `parameters` bytes-shaped parameters — what
-    `callee_of` resolves a call's target against, and what `_body_parameter`
+    `callee_of` resolves a call's target against, and what `body_parameter`
     reads the payload position off."""
     return SymbolFact(
         document_id="doc_1",

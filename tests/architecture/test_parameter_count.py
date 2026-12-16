@@ -47,7 +47,7 @@ WIDE: dict[str, int] = {
     "src/sextant/application/resolve/rules/effective_annotations.py::_resolve_method": 9,
     "src/sextant/application/resolve/engines/fluent/class_views.py::_owner_rows": 9,
     "src/sextant/application/resolve/engines/fluent/served_paths.py::accepted_path": 9,
-    "src/sextant/application/resolve/shapes/request_body.py::_body_parameter": 9,
+    "src/sextant/application/resolve/shapes/request_body.py::body_parameter": 9,
 }
 
 

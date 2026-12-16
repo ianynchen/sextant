@@ -58,7 +58,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.rules.effective_annotations import composed_mapping_rows
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols, root_type
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols, root_type
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
 
 _HANDLER_ANNOTATION = "handler_annotation"
@@ -197,8 +197,8 @@ class _Rules:
             if _STATUS_ANNOTATION in matches
             else ()
         )
-        advice = {_catalog_symbol(fqn) for fqn in matches[_ADVICE_ANNOTATIONS]}
-        controllers = {_catalog_symbol(fqn) for fqn in matches[_CONTROLLER_ANNOTATIONS]}
+        advice = {catalog_symbol(fqn) for fqn in matches[_ADVICE_ANNOTATIONS]}
+        controllers = {catalog_symbol(fqn) for fqn in matches[_CONTROLLER_ANNOTATIONS]}
         scope_keys = [str(key) for key in matches[_SCOPE_FROM]]
         status_keys = [str(key) for key in matches.get(_STATUS_FROM, ())]
 
@@ -300,7 +300,7 @@ class _Rules:
         """The symbol of the type this handler returns, unwrapped through the
         catalog's own declared envelopes — NULL where it returns nothing.
 
-        `shapes/payload_descriptors.py`'s `_payload_descriptor` rule, followed rather than
+        `shapes/payload_descriptors.py`'s `payload_descriptor_under` rule, followed rather than
         re-invented: rooting that stops ON a declared envelope is no payload (a
         raw envelope, and every envelope reached through an erased descriptor),
         and a reference carrying no wire type is the `void` return. Unwrapping
@@ -363,7 +363,7 @@ def _annotation_universe(workspace: Workspace, catalog: Catalog) -> list[dict[st
     ]
     scanned = {str(row["symbol"]) for row in workspace.query("interface_symbols")}
     seeds = {
-        _catalog_symbol(fqn)
+        catalog_symbol(fqn)
         for key in (_ADVICE_ANNOTATIONS, _CONTROLLER_ANNOTATIONS)
         for fqn in matches[key]
     }
@@ -387,7 +387,7 @@ def _exception_types(workspace: Workspace, roots: object) -> set[str]:
     facts — `extends` a class from an unscanned jar — simply stops, and the
     class is not proven. That is the under-report COVERAGE names.
     """
-    proven = {_catalog_symbol(root) for root in roots} if isinstance(roots, list) else set()
+    proven = {catalog_symbol(root) for root in roots} if isinstance(roots, list) else set()
     edges = {
         bare_descriptor(str(row["symbol"])): bare_descriptor(str(row["superclass"]))
         for row in workspace.query("superclasses")

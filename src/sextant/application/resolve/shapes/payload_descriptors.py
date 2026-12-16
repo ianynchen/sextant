@@ -3,7 +3,7 @@
 import json
 from typing import Any
 
-from sextant.application.resolve.shapes.rooting import _matching_wrapper, root_type
+from sextant.application.resolve.shapes.rooting import matching_wrapper, root_type
 from sextant.application.resolve.shapes.shape_rows import wire_descriptor_of
 from sextant.application.resolve.shapes.shape_rules import Rules
 
@@ -15,12 +15,12 @@ def payload_descriptor(
     referenced: list[str],
     wrappers: list[dict[str, Any]],
 ) -> str | None:
-    """`_payload_descriptor`, for an engine outside this module: the wire descriptor a
+    """`payload_descriptor_under`, for an engine outside this module: the wire descriptor a
     signature-level type reference roots at, or None for no payload."""
-    return _payload_descriptor(reference, rules, enums, referenced, wrappers)
+    return payload_descriptor_under(reference, rules, enums, referenced, wrappers)
 
 
-def _payload_descriptor(
+def payload_descriptor_under(
     reference: dict[str, Any] | None,
     rules: "Rules",
     enums: set[str],
@@ -47,7 +47,7 @@ def _payload_descriptor(
     if reference is None:
         return None
     rooted = root_type(reference, wrappers)
-    if _matching_wrapper(rooted.symbol, wrappers) is not None:
+    if matching_wrapper(rooted.symbol, wrappers) is not None:
         return None
     if rooted.reference.get("wire_type") in (None, ""):
         return None

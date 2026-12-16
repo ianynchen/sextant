@@ -12,7 +12,7 @@ declares."""
 # rest of the fact stream is keyed on. Neither side should change to suit the
 # other — the catalog stays readable in its source notation, the facts stay
 # one grammar — so the conversion happens once, at the point of comparison.
-# A plain assignment, not `import ... as _catalog_symbol`: mypy's strict
+# A plain assignment, not `import ... as catalog_symbol`: mypy's strict
 # implicit-reexport rule only recognises the same-name `import X as X` form,
 # and this module's own importers (unchanged by this task) reach the name
 # through `rooting`, not through `domain.symbols`.
@@ -23,7 +23,7 @@ from typing import Any
 from sextant.application.ports.catalogs import CatalogError
 from sextant.domain.symbols import type_descriptor
 
-_catalog_symbol = type_descriptor
+catalog_symbol = type_descriptor
 
 
 def router_object_of(matches: Mapping[str, Any], source: object) -> tuple[str, str, str] | None:
@@ -87,11 +87,11 @@ def catalog_symbols(declared: object, where: str = "a catalog site") -> tuple[st
     their own already-built tuples would be the second way in.
     """
     if isinstance(declared, str):
-        return (_catalog_symbol(declared),)
+        return (catalog_symbol(declared),)
     if isinstance(declared, list):
         if not declared:
             raise CatalogError(f"{where} names an EMPTY list; name at least one type")
-        return tuple(_catalog_symbol(name) for name in declared)
+        return tuple(catalog_symbol(name) for name in declared)
     raise CatalogError(
         f"{where} must name a type or a list of them, not {type(declared).__name__} ({declared!r})"
     )
@@ -141,7 +141,7 @@ def root_type(type_ref: dict[str, Any], wrappers: list[dict[str, Any]]) -> Roote
     chain: list[str] = []
     current = type_ref
     while True:
-        wrapper = _matching_wrapper(current["symbol"], wrappers)
+        wrapper = matching_wrapper(current["symbol"], wrappers)
         if wrapper is None:
             # A leaf with no type arguments (e.g. `OrderView`) is a payload,
             # not an unmatched wrapper — nothing about it looked like an
@@ -167,7 +167,7 @@ def root_type(type_ref: dict[str, Any], wrappers: list[dict[str, Any]]) -> Roote
         current = arguments[wrapper["payload_arg"]]
 
 
-def _matching_wrapper(symbol: str, wrappers: list[dict[str, Any]]) -> dict[str, Any] | None:
+def matching_wrapper(symbol: str, wrappers: list[dict[str, Any]]) -> dict[str, Any] | None:
     return next(
-        (wrapper for wrapper in wrappers if _catalog_symbol(wrapper["type"]) == symbol), None
+        (wrapper for wrapper in wrappers if catalog_symbol(wrapper["type"]) == symbol), None
     )

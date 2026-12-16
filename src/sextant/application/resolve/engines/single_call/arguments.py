@@ -13,7 +13,7 @@ from sextant.application.resolve.engines.single_call.catalog_words import (
 )
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import CallFacts, linked_constructor
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_parameter_types,
@@ -193,7 +193,7 @@ def _conforms(got: str, want: str, conformance: list[dict[str, Any]]) -> bool:
     # SCIP symbols. Converted at the edge, once per call, so the comparison never
     # straddles two spellings (§0a).
     links = [
-        (_catalog_symbol(entry["subtype"]), _catalog_symbol(entry["supertype"]))
+        (catalog_symbol(entry["subtype"]), catalog_symbol(entry["supertype"]))
         for entry in conformance
     ]
     reach = {got}
@@ -267,7 +267,7 @@ def producer_conforms(
     returned = returned_type(str(producer[DESCRIPTOR]))
     if returned is None:
         return True
-    return _conforms(returned, _catalog_symbol(declared[slot]), catalog.type_model)
+    return _conforms(returned, catalog_symbol(declared[slot]), catalog.type_model)
 
 
 def record_arguments(

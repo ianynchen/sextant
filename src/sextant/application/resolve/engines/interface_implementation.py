@@ -398,7 +398,7 @@ class _Declarations:
     `parameters` is keyed by the FULL symbol, because that is what
     `method_symbols` hands back as a candidate. `by_type` is keyed by the BARE
     enclosing type, because the interface a catalog names arrives through
-    `_catalog_symbol` with no module coordinates — the same coordinate space
+    `catalog_symbol` with no module coordinates — the same coordinate space
     `_implemented_interfaces` already normalises both its sides into.
 
     A method with no `signature` fact contributes an empty tuple rather than

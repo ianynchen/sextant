@@ -25,7 +25,7 @@ from sextant.application.resolve.shapes.chain_words import (
 )
 from sextant.application.resolve.shapes.inbound_routes import CONCATENATE
 from sextant.application.resolve.shapes.member_values import member_table, names_members
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.application.resolve.values import argument_reference
 from sextant.domain.closed_sets import Direction
 
@@ -59,7 +59,7 @@ def response_fallback_of(
             f"`fluent` style)"
         )
     return ResponseFallback(
-        none_types=frozenset(_catalog_symbol(each) for each in none_types),
+        none_types=frozenset(catalog_symbol(each) for each in none_types),
         ancestors=workspace.once(dispatch_of).ancestors,
         returns=workspace.once(declared_returns),
     )

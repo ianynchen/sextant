@@ -11,7 +11,7 @@ types the serialiser turns into a scalar). They were duplicated across
 
 That duplication is not cosmetic, because `derive_shapes` is a GLOBAL,
 insert-if-absent pass keyed on the type symbol alone
-(`resolve/shapes/expansion.py`), entirely outside `_owns`'s catalog scoping. A
+(`resolve/shapes/expansion.py`), entirely outside `owns`'s catalog scoping. A
 payload type an HTTP endpoint and a Kafka listener both reach is described
 ONCE, by whichever catalog reached it first — and catalogs are read in filename
 order. So two copies that disagree do not produce two answers; they produce one

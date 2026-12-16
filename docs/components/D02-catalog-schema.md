@@ -252,7 +252,7 @@ say what it is FOR, or the key describes a bypass of a gate that is not there.
 capability or an unmet dependency already uses** (`resolve/passes/endpoints.py`, the third gate,
 after `unmet_dependency`) — `SkippedCatalog(catalog.id, ("superseded by <coordinate>",))` —
 never a silent zero. The coordinate read is the SAME one `unmet_dependency` uses
-(`_declared_coordinates`, `resolve/base/dependencies.py`) rather than a second query, but **the
+(`declared_coordinates`, `resolve/base/dependencies.py`) rather than a second query, but **the
 "could not tell" case resolves to the OPPOSITE consequence from the positive gate** — this is
 a negative condition, not `detect.coordinates` restated with the sense flipped. A module
 recording no module fact at all makes `unmet_dependency` SKIP the catalog it gates (a
@@ -7545,7 +7545,7 @@ matches:
   at `value_arg`, a group of its own at position 0. For a generic implementation the join finds
   the compiler's synthetic bridge (`modifiers.synthetic`, D00 §5a; javac writes no
   `bridge_of`), which is carried to the method it forwards to by the rule the annotation
-  inheritance walk applies (`effective_annotations._synthesis_target`: the same class's one
+  inheritance walk applies (`effective_annotations.synthesis_target`: the same class's one
   same-name, same-arity method not synthetic); where that is not exactly one method, or the
   method has no parameter at `value_arg`, the row is kept with no key (it matches nothing).
   So is a method whose parameter is GENERIC — a type variable (`Base<E> implements
@@ -7583,7 +7583,7 @@ matches:
   `lambda` argument kind) as its body, as every handler argument is read; otherwise it takes the argument's class — a new
   instance's, or, for a closure capturing nothing, the class of the shared instance the compiler
   reads as a constant of its own type — joins the method on it, and carries the compiler's bridge
-  to the method it forwards to (`effective_annotations._synthesis_target`, as for
+  to the method it forwards to (`effective_annotations.synthesis_target`, as for
   `dispatch_implementations`). Any other argument (a parameter, a library object), or a class not
   declaring the method itself, gives the row a NULL handler: not read, never the enclosing
   method, which is not the code handling the value. A `lambda_arg` receive read without

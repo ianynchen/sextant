@@ -13,10 +13,10 @@ from sextant.application.resolve.shapes.call_facts import (
     parameter_index,
     parameters_of,
 )
-from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.application.resolve.values import RECEIVER, Path, producer_paths
-from sextant.application.resolve.values.parameter_markers import _site
+from sextant.application.resolve.values.parameter_markers import call_ended_at
 from sextant.domain.symbols import names_a_type
 
 
@@ -56,7 +56,7 @@ def argument_descriptor(
       `single_call` rule), only the descriptor is absent.
     """
     reference = _reference_of(argument, workspace_types, catalog_rules)
-    return _payload_descriptor(
+    return payload_descriptor_under(
         reference,
         catalog_rules.rules,
         catalog_rules.enums,
@@ -73,7 +73,7 @@ def _reference_of(
     """The D00 §5a type reference one call argument names, before wrapper
     unwrapping — `argument_descriptor`'s own rules, split out so
     `argument_descriptor` itself stays a one-line call into the shared
-    `_payload_descriptor` projection."""
+    `payload_descriptor_under` projection."""
     if argument is None:
         return None
     kind = argument.get("kind")
@@ -261,7 +261,7 @@ def _type_ends(
     for producer, path in producer_paths(index, site, slot, frozenset()):
         if within is not None and path.joined(within) is None:
             continue
-        ends.append((_site(index, producer), producer.ended_at))
+        ends.append((call_ended_at(index, producer), producer.ended_at))
     return ends
 
 

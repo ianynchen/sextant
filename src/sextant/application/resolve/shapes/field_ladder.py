@@ -10,7 +10,7 @@ from sextant.application.resolve.shapes.call_facts import (
     parameter_index,
     sites_of,
 )
-from sextant.domain.config_keys import _PLACEHOLDER, normalize_key
+from sextant.domain.config_keys import PLACEHOLDER, normalize_key
 from sextant.domain.symbols import bare_descriptor, member_name, method_name, owner_of
 
 
@@ -211,7 +211,7 @@ def _bound_property(accessor: str, owner: str, facts: FieldFacts) -> str:
     (fix round 1, recorded rather than left implicit): that setting lives on
     the framework family's `config_model`, declared on the FAMILY's base
     catalog, and this ladder is only ever handed a CLIENT catalog, which
-    cannot see it — the same constraint that makes `_PLACEHOLDER` above a
+    cannot see it — the same constraint that makes `PLACEHOLDER` above a
     written constant. The cost is bounded and one-directional: relaxing only
     ever finds a declared field an exact comparison would have missed, and
     where nothing matches the answer is the de-prefixed name either way, so
@@ -241,5 +241,5 @@ def _placeholder(prefix: str, name: str) -> str:
     """The D01 placeholder expression one configuration key reads as — rung
     3's synthesised answer, so that EVERY rung yields an expression and
     everything downstream stays uniform (plan Task 8 Step 1's ruling)."""
-    open_, close = _PLACEHOLDER
+    open_, close = PLACEHOLDER
     return f"{open_}{prefix}.{name}{close}"

@@ -4,118 +4,11 @@ belongs to the module that defines it.
 Every module under `src/sextant/` is read from source. A break is a private name one module
 takes from another: `from sextant.x import _name`, under `TYPE_CHECKING` and inside a function
 too, or `x._name` read through a module the file imported. A dunder (`__version__`) is public.
-
-A ratchet: today's breaks are in `PRIVATE_CROSSINGS`, a new one fails, and one that is gone
-must leave the list. SEXTANT-603 empties the list.
 """
 
 import ast
 
 from ratchet import REPO
-
-# The private name (`module._name`) to the modules that take it, until SEXTANT-603 renames it.
-PRIVATE_CROSSINGS: dict[str, set[str]] = {
-    "sextant.application.boundary.source._agreed": {
-        "sextant.application.boundary.diff",
-    },
-    "sextant.application.resolve.rules.config._DEFAULT_PLACEHOLDERS": {
-        "sextant.application.resolve.engines.config_join.channels",
-        "sextant.application.resolve.engines.config_join.engine",
-    },
-    "sextant.application.resolve.base.dependencies._declared_coordinates": {
-        "sextant.application.resolve.engines.config_join.wiring",
-        "sextant.application.resolve.passes.endpoints",
-        "sextant.application.resolve.rules.config",
-    },
-    "sextant.application.resolve.rules.effective_annotations._synthesis_target": {
-        "sextant.application.resolve.passes.dispatch_registrations",
-    },
-    "sextant.application.resolve.values.parameter_markers._ANNOTATED": {
-        "sextant.application.resolve.shapes.model_fields",
-    },
-    "sextant.application.resolve.values.parameter_markers._site": {
-        "sextant.application.resolve.shapes.model_config",
-        "sextant.application.resolve.shapes.model_fields",
-        "sextant.application.resolve.shapes.model_output",
-        "sextant.application.resolve.shapes.payload_rooting",
-    },
-    "sextant.application.resolve.passes.routing_conflicts._discriminators": {
-        "sextant.application.resolve.passes.request_requirements",
-    },
-    "sextant.application.resolve.shapes.request_body._body_parameter": {
-        "sextant.application.resolve.engines.annotation_driven.registrations",
-        "sextant.application.resolve.shapes.parse_binding",
-    },
-    "sextant.application.resolve.shapes.request_body._body_type": {
-        "sextant.application.resolve.engines.fluent.parameters",
-        "sextant.application.resolve.shapes.contracts",
-    },
-    "sextant.application.resolve.shapes.request_body._path_variables": {
-        "sextant.application.resolve.engines.fluent.parameters",
-    },
-    "sextant.application.resolve.shapes.request_body._paths_by_owner": {
-        "sextant.application.resolve.shapes.contracts",
-        "sextant.application.resolve.shapes.parse_binding",
-    },
-    "sextant.application.resolve.shapes.payload_descriptors._payload_descriptor": {
-        "sextant.application.resolve.engines.annotation_driven.engine",
-        "sextant.application.resolve.engines.config_join.bindings",
-        "sextant.application.resolve.engines.single_call.engine",
-        "sextant.application.resolve.shapes.contracts",
-        "sextant.application.resolve.shapes.parse_binding",
-        "sextant.application.resolve.shapes.payload_rooting",
-    },
-    "sextant.application.resolve.shapes.contracts._shape_roots_of": {
-        "sextant.application.resolve.passes.format",
-    },
-    "sextant.application.resolve.shapes.nullability._nullability_of": {
-        "sextant.application.resolve.shapes.shape_rows",
-    },
-    "sextant.application.resolve.shapes.nullability._scope_prefixes": {
-        "sextant.application.resolve.shapes.expansion",
-    },
-    "sextant.application.resolve.shapes.rooting._catalog_symbol": {
-        "sextant.application.resolve.engines.annotation_driven.catalog_words",
-        "sextant.application.resolve.engines.annotation_driven.corroboration",
-        "sextant.application.resolve.engines.annotation_driven.direction",
-        "sextant.application.resolve.engines.annotation_driven.registrations",
-        "sextant.application.resolve.engines.combinator.catalog_words",
-        "sextant.application.resolve.engines.combinator.context",
-        "sextant.application.resolve.engines.error_advice",
-        "sextant.application.resolve.engines.fluent.catalog_words",
-        "sextant.application.resolve.engines.fluent.engine",
-        "sextant.application.resolve.engines.fluent.parameters",
-        "sextant.application.resolve.engines.injected_client",
-        "sextant.application.resolve.engines.single_call.arguments",
-        "sextant.application.resolve.engines.single_call.catalog_words",
-        "sextant.application.resolve.engines.single_call.tables",
-        "sextant.application.resolve.engines.supertype_derived.matching",
-        "sextant.application.resolve.passes.request_requirements",
-        "sextant.application.resolve.passes.rpc_hops",
-        "sextant.application.resolve.rules.annotated_symbols",
-        "sextant.application.resolve.rules.effective_uses",
-        "sextant.application.resolve.rules.parameter_annotations",
-        "sextant.application.resolve.rules.request_param_calls",
-        "sextant.application.resolve.rules.request_reads",
-        "sextant.application.resolve.shapes.call_facts",
-        "sextant.application.resolve.shapes.chain_capture_rules",
-        "sextant.application.resolve.shapes.contracts",
-        "sextant.application.resolve.shapes.identity_calls",
-        "sextant.application.resolve.shapes.model_naming",
-        "sextant.application.resolve.shapes.pass_through",
-        "sextant.application.resolve.shapes.request_body",
-        "sextant.application.resolve.shapes.shape_rules",
-    },
-    "sextant.application.resolve.shapes.rooting._matching_wrapper": {
-        "sextant.application.resolve.shapes.payload_descriptors",
-    },
-    "sextant.domain.config_keys._PLACEHOLDER": {
-        "sextant.application.resolve.shapes.field_ladder",
-    },
-    "sextant.application.resolve.shapes.request_body._owns": {
-        "sextant.application.resolve.shapes.contracts",
-    },
-}
 
 
 def _private(name: str) -> bool:
@@ -162,23 +55,7 @@ def _crossings(sources: dict[str, str]) -> dict[str, set[str]]:
     return found
 
 
-def _off_the_list(found: dict[str, set[str]], listed: dict[str, set[str]]) -> list[str]:
-    """What breaks the ratchet: a crossing that is not listed, a listed one that is gone."""
-    return sorted(
-        [
-            f"{importer} takes {name}: make the name public"
-            for name, importers in found.items()
-            for importer in importers - listed.get(name, set())
-        ]
-        + [
-            f"{importer} no longer takes {name}: remove it from the list"
-            for name, importers in listed.items()
-            for importer in importers - found.get(name, set())
-        ]
-    )
-
-
-def test_no_new_private_name_crosses_modules():
+def test_no_private_name_crosses_modules():
     src = REPO / "src"
     sources = {
         ".".join(path.relative_to(src).with_suffix("").parts).removesuffix(".__init__"): (
@@ -187,7 +64,7 @@ def test_no_new_private_name_crosses_modules():
         for path in (src / "sextant").rglob("*.py")
     }
 
-    assert _off_the_list(_crossings(sources), PRIVATE_CROSSINGS) == []
+    assert _crossings(sources) == {}, "make each name public, without its leading `_`"
 
 
 _OWNER = {"sextant.pkg": "__version__ = '1'\n", "sextant.pkg.owner": "_hidden = shown = 1\n"}
@@ -222,15 +99,3 @@ def test_a_public_name_a_dunder_and_a_module_s_own_name_are_no_break():
     assert _planted("from elsewhere import _hidden\nimport os\nos._exit(0)\n") == {}
     assert _planted("from sextant.pkg.owner import shown\nshown._hidden\n") == {}
     assert _crossings({"sextant.own": "import sextant.own\nsextant.own._mine\n"}) == {}
-
-
-def test_a_new_crossing_fails_and_a_stale_entry_must_leave_the_list():
-    name = "sextant.pkg.owner._hidden"
-
-    assert _off_the_list({name: {"sextant.a"}}, {name: {"sextant.a"}}) == []
-    assert _off_the_list({name: {"sextant.a", "sextant.b"}}, {name: {"sextant.a"}}) == [
-        f"sextant.b takes {name}: make the name public"
-    ]
-    assert _off_the_list({}, {name: {"sextant.a"}}) == [
-        f"sextant.a no longer takes {name}: remove it from the list"
-    ]

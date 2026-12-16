@@ -176,7 +176,7 @@ def dependency_gate(workspace: Workspace, catalog: Catalog) -> tuple[str, str] |
             f"without them every module would derive them (2O design §2a, ruling R9)"
         )
     wanted = ", ".join(catalog.detect_coordinates)
-    declared = _declared_coordinates(workspace)
+    declared = declared_coordinates(workspace)
     if declared is not None and not declared.isdisjoint(catalog.detect_coordinates):
         return None
     # The build did not answer. An annotation only this framework defines does
@@ -215,7 +215,7 @@ def _carries_satisfying_annotation(workspace: Workspace, catalog: Catalog) -> bo
     return any(str(row["annotation"]) in wanted for row in workspace.query("annotations"))
 
 
-def _declared_coordinates(workspace: Workspace) -> set[str] | None:
+def declared_coordinates(workspace: Workspace) -> set[str] | None:
     """Every coordinate the module fact recorded, or `None` when there is no
     module fact to read at all.
 

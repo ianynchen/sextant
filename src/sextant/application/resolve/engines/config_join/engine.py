@@ -35,7 +35,7 @@ from sextant.application.resolve.engines.config_join.words import (
     WIRING,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.rules.config import _DEFAULT_PLACEHOLDERS
+from sextant.application.resolve.rules.config import DEFAULT_PLACEHOLDERS
 
 # The two REASONS a channel's destination went unanswered, kept apart because
 # they are different facts and the trail is what a reader acts on: nobody was
@@ -206,7 +206,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
         return indexed + wired_questions(workspace, catalog)
     template = address.get("key")
     config = config_values(workspace)
-    placeholders = catalog.config_model.get("placeholders", _DEFAULT_PLACEHOLDERS)
+    placeholders = catalog.config_model.get("placeholders", DEFAULT_PLACEHOLDERS)
     # A channel some engine FED (spec 2026-09-21 §3b) has its destination answered — the
     # join pass minted the row, or the feeder's own chain derived it — so the question
     # would ask a human for what the document states. Any direction and any protocol:

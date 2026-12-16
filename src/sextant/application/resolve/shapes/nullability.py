@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 _PACKAGE_FILE_CLASS = "package-info#"
 
 
-def _scope_prefixes(workspace: Workspace, rules: "Rules") -> list[tuple[str, bool]]:
+def scope_prefixes_of(workspace: Workspace, rules: "Rules") -> list[tuple[str, bool]]:
     """Where each declared scope (D02 §2e) reaches, as the symbol prefix it
     claims and the `nullable` value it implies. Read once per pass, not once
     per field: a scope's target is a class or a package, never the field
@@ -90,7 +90,7 @@ def _explicit_nullable(rules: "Rules", annotations: list[dict[str, object]]) -> 
     return result
 
 
-def _nullability_of(
+def nullability_of(
     rules: "Rules",
     reference: dict[str, Any],
     described_nullable: bool,

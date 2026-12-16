@@ -31,7 +31,7 @@ def normalize_key(key: str) -> str:
 # client catalog — the only thing this ladder is handed — cannot see them.
 # The join reads the config model's own delimiters, so a non-`${}` ecosystem has
 # to thread the pair onto `field_sources` to make the two agree.
-_PLACEHOLDER = ("${", "}")
+PLACEHOLDER = ("${", "}")
 
 
 def carries_expression(text: str) -> bool:
@@ -46,6 +46,6 @@ def carries_expression(text: str) -> bool:
     a peer no environment ever named, and one the per-environment join reads
     only from `path`/`peer` as WHOLE expressions. So the check runs BEFORE the
     split, never after."""
-    open_, close = _PLACEHOLDER
+    open_, close = PLACEHOLDER
     start = text.find(open_)
     return start != -1 and close in text[start + len(open_) :]

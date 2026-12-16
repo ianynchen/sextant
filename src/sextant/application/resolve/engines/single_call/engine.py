@@ -34,7 +34,7 @@ from sextant.application.resolve.shapes.call_facts import CallFacts
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND, query_entries
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.shapes.mount_places import weaker
-from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.payload_rooting import argument_descriptor, bare_reference
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls
@@ -280,7 +280,7 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
     # a capture that failed (I1), and it would fail on exactly the rows
     # whose payload this pass DID read.
     if request_shape is None and addressed.identity_type is not None:
-        request_shape = _payload_descriptor(
+        request_shape = payload_descriptor_under(
             bare_reference(addressed.identity_type),
             per_run.carrier_rules.rules,
             per_run.carrier_rules.enums,

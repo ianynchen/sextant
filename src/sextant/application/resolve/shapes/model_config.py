@@ -14,7 +14,7 @@ from sextant.application.resolve.shapes.model_class_facts import (
 )
 from sextant.application.resolve.shapes.model_naming import Naming
 from sextant.application.resolve.values import held_at_end, producer_paths
-from sextant.application.resolve.values.parameter_markers import _site
+from sextant.application.resolve.values.parameter_markers import call_ended_at
 
 # The reader's key in the index's shared upward paths (`producer_paths(..., shared=)`): one per
 # stop set, since a path's end depends on it.
@@ -118,7 +118,7 @@ class ModelConfig:
                 self.naming.config_calls,
                 shared=_CONFIG_READER,
             ):
-                site = _site(self.index, producer)
+                site = call_ended_at(self.index, producer)
                 if call_of(site) not in self.naming.config_calls or site is None:
                     readings.append(_Config(NOT_READ, None, UNREAD))
                     continue

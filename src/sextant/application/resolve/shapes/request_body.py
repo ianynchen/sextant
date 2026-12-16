@@ -5,11 +5,11 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import ANY_TYPE, LITERAL_TYPES, UNION_TYPE, names_a_type
 
 
-def _owns(catalog: Catalog, endpoint: dict[str, object]) -> bool:
+def owns(catalog: Catalog, endpoint: dict[str, object]) -> bool:
     """Whether `catalog`'s rules are the ones that produced `endpoint` — read
     straight off the row's own `catalog_id` (2E-prep design §1a), the
     producing catalog's identity stamped at derivation time, rather than
@@ -19,7 +19,7 @@ def _owns(catalog: Catalog, endpoint: dict[str, object]) -> bool:
     return endpoint.get("catalog_id") == catalog.id
 
 
-def _paths_by_owner(
+def paths_by_owner(
     endpoints: list[dict[str, object]], catalog: Catalog
 ) -> dict[str, frozenset[str]]:
     """owner → every composed path the rows this catalog owns give it — what
@@ -29,15 +29,13 @@ def _paths_by_owner(
     them; a row with no path contributes none."""
     found: dict[str, set[str]] = {}
     for endpoint in endpoints:
-        if _owns(catalog, endpoint) and endpoint.get("path") is not None:
+        if owns(catalog, endpoint) and endpoint.get("path") is not None:
             owner = str(endpoint["handler"] or endpoint["caller"] or "")
             found.setdefault(owner, set()).add(str(endpoint["path"]))
     return {owner: frozenset(paths) for owner, paths in found.items()}
 
 
-def _body_type(
-    signature: dict[str, Any], catalog: Catalog, **context: Any
-) -> dict[str, Any] | None:
+def body_type(signature: dict[str, Any], catalog: Catalog, **context: Any) -> dict[str, Any] | None:
     """The type of the parameter the catalog's body rule marks (D02 §2 as
     amended).
 
@@ -60,14 +58,14 @@ def _body_type(
     (NFR-2). Before W5 a parameter's `type` WAS the erasure, so this rooted at the
     bound — a root that expands to nothing wherever the bound is the universal one.
     """
-    found = _body_parameter(signature, catalog, **context)
+    found = body_parameter(signature, catalog, **context)
     if found is None:
         return None
     reference = dict(found[1]["type"])
     return None if not names_a_type(str(reference.get("symbol", ""))) else reference
 
 
-def _body_parameter(
+def body_parameter(
     signature: dict[str, Any],
     catalog: Catalog,
     *,
@@ -128,7 +126,7 @@ def _body_parameter(
     marker = declared.get("annotation")
     parameters = signature.get("parameters", [])
     if marker is not None:
-        body_annotation = _catalog_symbol(marker)
+        body_annotation = catalog_symbol(marker)
         for i, parameter in enumerate(parameters):
             if any(
                 use["annotation"] == body_annotation for use in parameter.get("annotations", [])
@@ -138,7 +136,7 @@ def _body_parameter(
     # Compared against CATALOG-declared type names, so the descriptor's answer:
     # a type variable's name matches nothing a catalog can write, and an
     # excluded parameter would slip back in and be picked as the body.
-    excluded = {_catalog_symbol(t) for t in declared.get("excludes", [])}
+    excluded = {catalog_symbol(t) for t in declared.get("excludes", [])}
     if fallback == "sole_unannotated":
         if "bound_by" in declared or "implicit_bindings" in declared:
             raise CatalogError(
@@ -167,8 +165,8 @@ def _body_parameter(
                 f"loading catalog {catalog.source}: `request_body.implicit_bindings` must be "
                 f"a subset of {sorted(_IMPLICIT_BINDINGS)}, got {implicit!r}"
             )
-        binders = {_catalog_symbol(a) for a in bound_by}
-        variables = _path_variables(paths) if "path_variable" in implicit else frozenset()
+        binders = {catalog_symbol(a) for a in bound_by}
+        variables = path_variables(paths) if "path_variable" in implicit else frozenset()
         marker_calls = body_calls(catalog, "marker_calls")
         marked = calls or {}
         unbound = [
@@ -206,7 +204,7 @@ def body_calls(catalog: Catalog, key: str) -> frozenset[tuple[str, str]]:
 def body_calls_of(declared: list[str]) -> frozenset[tuple[str, str]]:
     """Dotted `<owner>.<method>` names, checked by the caller, as `(owner, method)` pairs."""
     return frozenset(
-        (_catalog_symbol(owner), method)
+        (catalog_symbol(owner), method)
         for owner, _, method in (name.rpartition(".") for name in declared)
     )
 
@@ -302,7 +300,7 @@ _SCALAR_WIRES = frozenset({"string", "integer", "number", "boolean"})
 _COMPOUND_WIRES = frozenset({"object", "array", "map"})
 
 
-def _path_variables(paths: frozenset[str]) -> frozenset[str]:
+def path_variables(paths: frozenset[str]) -> frozenset[str]:
     return frozenset(name for path in paths for name in _PATH_VARIABLE.findall(path))
 
 

@@ -87,7 +87,7 @@ from sextant.application.resolve.shapes.identity_calls import (
     parsed_call_sites,
     split_call,
 )
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor
 
 _REQUIRED_MATCHES = ("field_annotation", "identity_marker")
@@ -229,7 +229,7 @@ def _interface_clients(workspace: Workspace, rule: dict[str, Any] | None) -> dic
     state."""
     if rule is None:
         return {}
-    implements = _catalog_symbol(rule["implements"])
+    implements = catalog_symbol(rule["implements"])
     known = {str(row["symbol"]) for row in workspace.query("declared_symbols")}
     clients: dict[str, set[str]] = {}
     for row in workspace.query("implementations"):

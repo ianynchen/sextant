@@ -31,7 +31,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.passes.routing_conflicts import _discriminators
+from sextant.application.resolve.passes.routing_conflicts import discriminators_of
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
 from sextant.application.resolve.rules.parameter_annotations import (
     KINDS,
@@ -40,7 +40,7 @@ from sextant.application.resolve.rules.parameter_annotations import (
     requirement_of,
 )
 from sextant.application.resolve.rules.request_reads import METHOD_READ, Read, request_reads, scan
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.redaction import REDACTED, Redactor
 from sextant.domain.symbols import bare_descriptor
 
@@ -183,7 +183,7 @@ def _nullable_spellings(catalogs: list[Catalog]) -> frozenset[str]:
     model listed it (ruled 2026-09-20). Read off the same `Catalog.nullability` field
     `shapes/shape_rules.py` reads, never off the YAML a second way."""
     return frozenset(
-        _catalog_symbol(name)
+        catalog_symbol(name)
         for catalog in catalogs
         for name in catalog.nullability.get("nullable", [])
     )
@@ -275,7 +275,7 @@ def _from_mapping_attributes(
     (`mapping.request_requirement_attrs`, attribute → kind): every expression written on
     the handler's mapping annotation OR its type's is one row — `ParamsRequestCondition.
     combine` UNIONS the two sets, and so does this. The expressions are read exactly where
-    `routing_conflicts` reads them for the conflict check — `_discriminators` over the
+    `routing_conflicts` reads them for the conflict check — `discriminators_of` over the
     EFFECTIVE annotation set, so a composed or inherited mapping's attributes count here
     as they count there — with the catalog's attribute names in the place of its
     `discriminators`. Each expression is parsed as the framework's own constructor parses
@@ -301,7 +301,7 @@ def _from_mapping_attributes(
     for endpoint in mine:
         handler = bare_descriptor(str(endpoint["handler"]))
         if handler not in expressions_of:
-            expressions_of[handler] = _discriminators(mapping, annotations, handler)
+            expressions_of[handler] = discriminators_of(mapping, annotations, handler)
         for attribute, expressions in expressions_of[handler]:
             kind = attrs[attribute]
             for expression in expressions:

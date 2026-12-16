@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dependencies import _declared_coordinates, unmet_dependency
+from sextant.application.resolve.base.dependencies import declared_coordinates, unmet_dependency
 from sextant.application.resolve.engines.config_join.channels import Channel, channels
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row
 from sextant.application.resolve.engines.config_join.words import (
@@ -170,7 +170,7 @@ def _wired(workspace: Workspace, catalog: Catalog) -> list[_Wired]:
     set (GUIDELINES §8.7) — `run` and `gaps` each call it once."""
     wiring = catalog.matches[ADDRESS][WIRING]
     config = config_values(workspace)
-    declared = _declared_coordinates(workspace) or set()
+    declared = declared_coordinates(workspace) or set()
     # EVERY connector in the dependency set counts, a protocol-less entry included: the
     # framework counts every `@Connector` bean (CP-50 rows 6, 16), so Kafka beside MQTT is
     # two connectors, and attaching Kafka there would publish a wire nobody attaches.

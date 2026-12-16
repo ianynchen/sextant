@@ -756,7 +756,7 @@ def test_an_instance_of_a_type_with_no_supertype_fact_honestly_resolves_no_paylo
     `bare_reference`, which `root_type` then finds *is* one of the
     catalog's own declared `wrappers` (`ResponseEntity`) with nothing
     visible at its payload position — the same "declared envelope, nothing
-    inside it" answer `_payload_descriptor` already gives an erased
+    inside it" answer `payload_descriptor_under` already gives an erased
     `ResponseEntity` return type (D02 §2a). `None`, not a crash and not a
     shape describing `ResponseEntity` itself.
 

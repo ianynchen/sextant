@@ -18,7 +18,7 @@ from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of, type_descriptor
 
-# `type_descriptor`, not `shapes/rooting.py`'s `_catalog_symbol` re-export of the
+# `type_descriptor`, not `shapes/rooting.py`'s `catalog_symbol` re-export of the
 # same function: that name is `rooting`'s own private seam for `rooting`'s own
 # callers, and this module already reaches `domain.symbols` directly for
 # `is_type_descriptor`/`owner_of` above — a second entry point for the same

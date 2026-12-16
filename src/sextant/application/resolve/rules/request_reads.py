@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.rules.parameter_annotations import KINDS
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 
 # A `request_reads` entry may also read a field of a form body, where the API names the form
 # as one (`request.POST`; approved 2026-11-30).
@@ -174,7 +174,7 @@ def _request_read(entry: object, where: str) -> dict[str, Any]:
                 f"got {entry!r}"
             )
         return {
-            "owner": _catalog_symbol(entry["owner"]),
+            "owner": catalog_symbol(entry["owner"]),
             "method": entry["method"],
             "arity": 0,
             "kind": METHOD_READ,
@@ -227,11 +227,11 @@ def _request_read(entry: object, where: str) -> dict[str, Any]:
         "kind": str(entry["kind"]),
         "requirement": requirement,
         "then": then,
-        "required_when_thrown": None if thrown is None else _catalog_symbol(thrown),
+        "required_when_thrown": None if thrown is None else catalog_symbol(thrown),
         "skip_path_variables": skip_variables,
     }
     if "owner" in entry:
-        read["owner"] = _catalog_symbol(str(entry["owner"]))
+        read["owner"] = catalog_symbol(str(entry["owner"]))
     else:
         via = entry["via"]
         if (
@@ -240,7 +240,7 @@ def _request_read(entry: object, where: str) -> dict[str, Any]:
             or not all(isinstance(part, str) and part for part in via.values())
         ):
             raise CatalogError(f"{where} `via` is `{{ owner, method }}`, got {via!r}")
-        read["via"] = (_catalog_symbol(via["owner"]), via["method"])
+        read["via"] = (catalog_symbol(via["owner"]), via["method"])
     return read
 
 

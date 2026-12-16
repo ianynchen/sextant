@@ -51,7 +51,7 @@ from sextant.storage.duckdb.workspace import DuckDbWorkspace
 CAPABILITIES = {"call_site", "string_constants", "superclass", "annotation_args"}
 # The one annotation `grpc-spring.yml`'s own corroboration block names, in the
 # SCIP form the fact stream carries (the catalog spells it dotted, and
-# `_catalog_symbol` converts) — invented here alongside every other identity
+# `catalog_symbol` converts) — invented here alongside every other identity
 # in this file rather than pinned to a shipped catalog's live value.
 SERVICE_ANNOTATION = "com/acme/starter/GrpcService#"
 # The module-coordinates prefix a real symbol fact's own `symbol` carries

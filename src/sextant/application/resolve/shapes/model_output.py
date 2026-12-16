@@ -22,7 +22,7 @@ from sextant.application.resolve.shapes.model_naming import (
     Naming,
 )
 from sextant.application.resolve.values import RECEIVER, held_at_end, producer_paths
-from sextant.application.resolve.values.parameter_markers import _site
+from sextant.application.resolve.values.parameter_markers import call_ended_at
 
 # The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per
 # stop set, since a path's end depends on it.
@@ -147,7 +147,7 @@ class OutputNames:
         for producer, _ in producer_paths(
             self.index, held_at_end(writer, value), 0, stops, shared=reader
         ):
-            site = _site(self.index, producer)
+            site = call_ended_at(self.index, producer)
             if site is not None and call_of(site) in stops:
                 return site
         source = value.get("source")
@@ -160,7 +160,7 @@ class OutputNames:
         ):
             return None
         for producer, _ in producer_paths(self.index, applied, RECEIVER, stops, shared=reader):
-            made = _site(self.index, producer)
+            made = call_ended_at(self.index, producer)
             if made is not None and call_of(made) in stops:
                 return made
         return None

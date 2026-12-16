@@ -110,7 +110,7 @@ def record_routing_conflicts(workspace: Workspace, catalogs: list[Catalog]) -> N
             str(row["path"]),
             None if row["consumes"] is None else str(row["consumes"]),
             None if row["produces"] is None else str(row["produces"]),
-            _discriminators(mapping, annotations[catalog.id], handler),
+            discriminators_of(mapping, annotations[catalog.id], handler),
             handler,
             catalog.id,
         )
@@ -180,7 +180,7 @@ def _verbs_of(verbs: set[str | None]) -> tuple[str, ...]:
     return tuple(sorted(verb for verb in verbs if verb is not None))
 
 
-def _discriminators(
+def discriminators_of(
     mapping: dict[str, Any], annotations: dict[str, list[dict[str, Any]]], handler: str
 ) -> tuple[tuple[str, tuple[str, ...]], ...]:
     """The declared discriminator attributes for one handler, class and method values

@@ -57,7 +57,7 @@ from sextant.application.resolve.shapes.model_naming import (
 )
 from sextant.application.resolve.shapes.model_output import OutputNames
 from sextant.application.resolve.values import EXTERNAL, held_at_end, producer_paths
-from sextant.application.resolve.values.parameter_markers import _ANNOTATED, _site
+from sextant.application.resolve.values.parameter_markers import ANNOTATED_FORMS, call_ended_at
 
 # The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per
 # stop set, since a path's end depends on it.
@@ -262,10 +262,10 @@ class ModelNames:
             return [[]]
         found: list[list[Mapping[str, Any]]] = []
         for producer, _ in producer_paths(
-            self.index, held_at_end(body, annotation), 0, _ANNOTATED, shared=_FORM_READER
+            self.index, held_at_end(body, annotation), 0, ANNOTATED_FORMS, shared=_FORM_READER
         ):
-            form = _site(self.index, producer)
-            found.extend(self._metadata(form) if call_of(form) in _ANNOTATED else [[]])
+            form = call_ended_at(self.index, producer)
+            found.extend(self._metadata(form) if call_of(form) in ANNOTATED_FORMS else [[]])
         return found or [[]]
 
     def _metadata(self, form: Mapping[str, Any] | None) -> list[list[Mapping[str, Any]]]:
@@ -275,17 +275,19 @@ class ModelNames:
         arguments = form.get("arguments") or []
         combined: list[list[Mapping[str, Any]]] = [
             nested
-            for producer, _ in producer_paths(self.index, form, 0, _ANNOTATED, shared=_FORM_READER)
+            for producer, _ in producer_paths(
+                self.index, form, 0, ANNOTATED_FORMS, shared=_FORM_READER
+            )
             for nested in (
-                self._metadata(_site(self.index, producer))
-                if call_of(_site(self.index, producer)) in _ANNOTATED
+                self._metadata(call_ended_at(self.index, producer))
+                if call_of(call_ended_at(self.index, producer)) in ANNOTATED_FORMS
                 else [[]]
             )
         ] or [[]]
         stops = self.naming.calls
         for slot in range(1, len(arguments)):
             made = [
-                _site(self.index, producer)
+                call_ended_at(self.index, producer)
                 for producer, _ in producer_paths(
                     self.index, form, slot, stops, shared=_VALUE_READER
                 )
@@ -312,7 +314,7 @@ class ModelNames:
                 for producer, _ in producer_paths(
                     self.index, held_at_end(writer, value), 0, stops, shared=_VALUE_READER
                 ):
-                    site = _site(self.index, producer)
+                    site = call_ended_at(self.index, producer)
                     if call_of(site) in stops:
                         ends.append(site)
                     elif site is not None or producer.reason == EXTERNAL:

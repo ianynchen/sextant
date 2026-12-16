@@ -12,7 +12,7 @@ from sextant.application.resolve.rules.effective_annotations import (
     inherited_rows_over,
     type_hierarchy,
 )
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor
 
 # The `mapping.annotations` entry key naming the container annotation whose
@@ -174,11 +174,11 @@ def _inherited_sibling_fqns(catalog: Catalog) -> frozenset[str]:
     if mapping.get("inherit_siblings") is None:
         return frozenset()
     return frozenset(
-        _catalog_symbol(str(source["annotation"]))
+        catalog_symbol(str(source["annotation"]))
         for key in ("path_from_siblings", "produces_from_siblings", "consumes_from_siblings")
         for source in (mapping.get(key) or [])
     ) | frozenset(
-        _catalog_symbol(name) for name in (catalog.protocol_hint.get("hint_annotations") or [])
+        catalog_symbol(name) for name in (catalog.protocol_hint.get("hint_annotations") or [])
     )
 
 
@@ -193,7 +193,7 @@ def _containers(catalog: Catalog) -> dict[str, str]:
     downstream compares a catalog spelling against a fact spelling.
     """
     return {
-        _catalog_symbol(entry[CONTAINER]): _catalog_symbol(entry["fqn"])
+        catalog_symbol(entry[CONTAINER]): catalog_symbol(entry["fqn"])
         for entry in catalog.matches["mapping"]["annotations"]
         if entry.get(CONTAINER) is not None
     }
@@ -311,7 +311,7 @@ def effective_annotation_uses(
         synthetic = synthetic_annotations(
             workspace,
             catalog,
-            {_catalog_symbol(m["fqn"]) for m in mapping["annotations"]},
+            {catalog_symbol(m["fqn"]) for m in mapping["annotations"]},
             None
             if mapping["prefix_annotation"] is None
             else list(

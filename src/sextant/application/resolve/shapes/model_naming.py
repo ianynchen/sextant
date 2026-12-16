@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import Resolution
 
 RESOLVED = str(Resolution.RESOLVED)
@@ -108,13 +108,13 @@ class Naming:
 
 def _call(dotted: str) -> tuple[str, str]:
     owner, _, method = dotted.rpartition(".")
-    return (_catalog_symbol(owner), method)
+    return (catalog_symbol(owner), method)
 
 
 def _function(dotted: str) -> str:
     """A module-level function's field symbol (D00 §5's `field` kind)."""
     owner, _, name = dotted.rpartition(".")
-    return f"{_catalog_symbol(owner)}{name}."
+    return f"{catalog_symbol(owner)}{name}."
 
 
 def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
@@ -179,7 +179,7 @@ def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
             (
                 str(entry["method"]),
                 bool(entry.get("also_input", False)),
-                _catalog_symbol(entry["except_declared_by"])
+                catalog_symbol(entry["except_declared_by"])
                 if "except_declared_by" in entry
                 else None,
             )

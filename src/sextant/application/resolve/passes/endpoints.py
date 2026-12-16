@@ -16,7 +16,7 @@ from sextant.application.boundary.vocabulary import kinds_fed_by
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.capabilities import missing_capabilities
-from sextant.application.resolve.base.dependencies import _declared_coordinates, dependency_gate
+from sextant.application.resolve.base.dependencies import declared_coordinates, dependency_gate
 from sextant.application.resolve.engines import (
     annotation_driven,
     combinator,
@@ -299,14 +299,14 @@ def _superseded_by(workspace: Workspace, catalog: Catalog) -> str | None:
     none of them.
 
     Reads the module fact the SAME way `unmet_dependency` does
-    (`_declared_coordinates`, `resolve/base/dependencies.py`), rather than a second
+    (`declared_coordinates`, `resolve/base/dependencies.py`), rather than a second
     query: a workspace recording no module fact at all answers "could not
     tell" there, and the honest answer here is the same — a catalog is never
     refused by a question nothing answered.
     """
     if not catalog.detect_superseded_by:
         return None
-    declared = _declared_coordinates(workspace)
+    declared = declared_coordinates(workspace)
     if declared is None:
         return None
     for coordinate in catalog.detect_superseded_by:

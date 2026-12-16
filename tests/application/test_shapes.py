@@ -35,8 +35,8 @@ from sextant.application.resolve.shapes.contracts import (
     _wrappers_for,
 )
 from sextant.application.resolve.shapes.nullability import _scope_nullable
-from sextant.application.resolve.shapes.request_body import _body_type, _owns
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.request_body import body_type, owns
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.facts import DeclaredFieldFact, DeclaredShapeFact, Document
@@ -46,7 +46,7 @@ from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 
 def _body_catalog() -> Catalog:
-    """The smallest catalog `_body_type` reads: one `request_body` marker."""
+    """The smallest catalog `body_type` reads: one `request_body` marker."""
     return Catalog(
         id="generic-body",
         style="annotation_driven",
@@ -85,7 +85,7 @@ def test_a_body_parameter_that_is_a_type_variable_roots_no_shape():
         ]
     }
 
-    assert _body_type(signature, catalog, **_NO_CONTEXT) is None
+    assert body_type(signature, catalog, **_NO_CONTEXT) is None
 
 
 def test_a_body_parameter_that_names_a_real_type_still_roots_its_shape():
@@ -107,7 +107,7 @@ def test_a_body_parameter_that_names_a_real_type_still_roots_its_shape():
         ]
     }
 
-    rooted = _body_type(signature, catalog, **_NO_CONTEXT)
+    rooted = body_type(signature, catalog, **_NO_CONTEXT)
 
     assert rooted is not None
     assert rooted["symbol"] == "java/util/List#"
@@ -1565,7 +1565,7 @@ def test_an_outbound_row_with_no_handler_still_receives_contracts(tmp_path):
     workspace.close()
 
 
-# Task 7 review, Finding 1: direction ownership. `_owns` restricts a catalog
+# Task 7 review, Finding 1: direction ownership. `owns` restricts a catalog
 # to the rows its own direction produced, because ordering alone cannot: an
 # outbound catalog's own wrapper vocabulary (Retrofit's `Call`, say) is no
 # more able to describe an inbound `ResponseEntity` row than an inbound
@@ -1697,7 +1697,7 @@ def test_an_outbound_catalog_cannot_claim_an_inbound_row_even_processed_first(tm
     `_contracts_of` so no sort order is in play at all. `derive_endpoint_shapes`
     always tries inbound catalogs first (readability, not correctness now);
     this test proves the guarantee holds even when an outbound catalog goes
-    first, which is what `_owns` — not order — is responsible for."""
+    first, which is what `owns` — not order — is responsible for."""
     root = tmp_path / "facts"
     _contract_facts(root)
     _handler_facts(
@@ -1734,29 +1734,29 @@ def test_an_outbound_catalog_cannot_claim_an_inbound_row_even_processed_first(tm
 
 
 def test_owns_never_crosses_a_protocol_it_was_not_declared_for():
-    """2E-prep collapse: `_owns` now reads a single fact off the row — the
+    """2E-prep collapse: `owns` now reads a single fact off the row — the
     `catalog_id` Task 1 stamps on every endpoint — rather than reasoning
     about direction and protocol at all. A row naming one catalog's id must
     never read as owned by a different catalog, same-protocol or not: this
-    is what used to require `_owns`'s direction/protocol scoping (Task 10's
+    is what used to require `owns`'s direction/protocol scoping (Task 10's
     `spring-jms`-crosses-into-`spring-mvc` bug), and is now just the id
     comparison. Mutation-tested against `return True`: every assertion below
     that reads `is False` fails."""
     inbound_http = Catalog(**{**vars(_CATALOG), "id": "catalog-a", "protocol": "http"})
     inbound_kafka = Catalog(**{**vars(_CATALOG), "id": "catalog-b", "protocol": "kafka"})
 
-    assert _owns(inbound_http, {"catalog_id": "catalog-a"}) is True
-    assert _owns(inbound_kafka, {"catalog_id": "catalog-a"}) is False
-    assert _owns(inbound_http, {"catalog_id": "catalog-b"}) is False
+    assert owns(inbound_http, {"catalog_id": "catalog-a"}) is True
+    assert owns(inbound_kafka, {"catalog_id": "catalog-a"}) is False
+    assert owns(inbound_http, {"catalog_id": "catalog-b"}) is False
     # A row naming no catalog at all (impossible after Task 1) is owned by
     # nobody.
-    assert _owns(inbound_http, {}) is False
+    assert owns(inbound_http, {}) is False
 
 
 def test_owns_is_the_id_comparison_even_for_a_row_level_direction_override():
     """Task 11 review round 1, finding 2, restated post-collapse: a
     `single_call` row's own `direction` override (D02 §2/§3, Task 6 —
-    `spring-pubsub.yml`'s `subscribeAndConvert` row) used to need `_owns` to
+    `spring-pubsub.yml`'s `subscribeAndConvert` row) used to need `owns` to
     reason about `catalog.matches["methods"]`, or a catalog whose
     catalog-level `direction` is `outbound` never owned the inbound/`both`
     rows its OWN override-carrying row produces. With ownership read off
@@ -1770,18 +1770,18 @@ def test_owns_is_the_id_comparison_even_for_a_row_level_direction_override():
 
     # The plain row and the row-level override both carry the producing
     # catalog's own id — both owned, direction plays no part in the answer.
-    assert _owns(pubsub, {"catalog_id": "spring-pubsub", "direction": "outbound"}) is True
-    assert _owns(pubsub, {"catalog_id": "spring-pubsub", "direction": "inbound"}) is True
-    assert _owns(pubsub, {"catalog_id": "spring-pubsub", "direction": "both"}) is True
+    assert owns(pubsub, {"catalog_id": "spring-pubsub", "direction": "outbound"}) is True
+    assert owns(pubsub, {"catalog_id": "spring-pubsub", "direction": "inbound"}) is True
+    assert owns(pubsub, {"catalog_id": "spring-pubsub", "direction": "both"}) is True
 
     # A different catalog's id is never owned, override or not.
     other = Catalog(**{**vars(_CATALOG), "id": "other-catalog"})
-    assert _owns(other, {"catalog_id": "spring-pubsub", "direction": "inbound"}) is False
+    assert owns(other, {"catalog_id": "spring-pubsub", "direction": "inbound"}) is False
 
 
 # --- Task 12 fix round 1 (coordinator review): wrapper vocabulary must be
 # shared across *every* outbound catalog, not just serialization/known_types.
-# Historical: before 2E-prep's `catalog_id` collapse, `_owns` scoped by
+# Historical: before 2E-prep's `catalog_id` collapse, `owns` scoped by
 # direction and protocol alone (protocol added in Task 10 fix round 1), so
 # within one same-protocol group whichever catalog sorted first described
 # every outbound row's shapes under its own `wrappers` list — even a row a
@@ -1791,7 +1791,7 @@ def test_owns_is_the_id_comparison_even_for_a_row_level_direction_override():
 # settled (first) as the raw `Call` envelope rather than unwrapping to
 # `OrderView`. The harvested `wrappers` union this section pins for
 # (`okhttp.yml` carrying `retrofit2.Call` among them) was that fix's answer,
-# and stays shipped — harmless now that `_owns` reads `catalog_id`, since
+# and stays shipped — harmless now that `owns` reads `catalog_id`, since
 # ownership can no longer cross catalogs at all regardless of sort order or
 # wrapper vocabulary. ------
 
@@ -1842,7 +1842,7 @@ def test_an_unrelated_outbound_catalogs_wrapper_list_still_unwraps_another_catal
 ):
     """The real `okhttp` and `retrofit` catalogs, resolved together: `okhttp`
     sorts first (asserted below) and never itself produces this row (no
-    OkHttp call site exists in these facts). Post-collapse, `_owns` reading
+    OkHttp call site exists in these facts). Post-collapse, `owns` reading
     `catalog_id` means `okhttp` cannot touch this row at all, sort order or
     not — it is `retrofit`'s own `wrappers` list (which independently
     declares `retrofit2.Call`) that resolves it. The response still
@@ -2033,7 +2033,7 @@ def test_a_conditional_wrapper_never_reaches_expansion():
     """Expansion is keyed on the type symbol and insert-if-absent (spring-kafka.yml's stated
     hazard); a conditional envelope must not make `java.util.List` an envelope module-wide."""
     catalog = _catalog_with_wrappers([_BATCH_LIST_WRAPPER])
-    assert "java/util/List#" not in {_catalog_symbol(w["type"]) for w in rules_of(catalog).wrappers}
+    assert "java/util/List#" not in {catalog_symbol(w["type"]) for w in rules_of(catalog).wrappers}
 
 
 def test_when_on_a_type_another_catalog_names_unconditionally_is_refused():
@@ -2233,7 +2233,7 @@ def test_two_non_excluded_bare_parameters_still_yield_no_body(tmp_path):
 # request contract. The framework's own rule (JAX-RS §3.3.2.1) is "the one
 # parameter carrying none of the framework's OWN binding annotations", and
 # that list is what the new word is measured against. Called directly against
-# `_body_parameter`, which the test file's own `_body_parameter` helper (a
+# `body_parameter`, which the test file's own `_body_parameter` helper (a
 # parameter builder) shadows — hence the module-qualified name.
 # ---------------------------------------------------------------------------
 
@@ -2251,7 +2251,7 @@ _QUARKUS_BODY = {**_JAXRS_BODY, "implicit_bindings": ["path_variable", "containe
 
 def _catalog_with(body: dict) -> Catalog:
     """A minimal `annotation_driven` catalog whose whole `matches` is the body
-    rule under test — the only key `_body_parameter` reads."""
+    rule under test — the only key `body_parameter` reads."""
     return Catalog(**{**vars(_ENDPOINT_CATALOG), "matches": {"request_body": body}})
 
 
@@ -2277,7 +2277,7 @@ def test_a_validation_annotation_does_not_unbind_the_body():
     sig = _handler_signature(
         [_param("order", "com/acme/Order#", annotations=("jakarta/validation/Valid#",))]
     )
-    found = request_body._body_parameter(
+    found = request_body.body_parameter(
         sig,
         _catalog_with(_JAXRS_BODY),
         owner="com/acme/R#create(sig_1).",
@@ -2296,7 +2296,7 @@ def test_a_kotlin_notnull_does_not_unbind_the_body():
         [_param("order", "com/acme/Order#", annotations=("org/jetbrains/annotations/NotNull#",))]
     )
     assert (
-        request_body._body_parameter(
+        request_body.body_parameter(
             sig,
             _catalog_with(_JAXRS_BODY),
             owner="com/acme/R#create(sig_1).",
@@ -2317,7 +2317,7 @@ def test_a_bound_by_annotation_unbinds():
             _param("order", "com/acme/Order#"),
         ]
     )
-    found = request_body._body_parameter(
+    found = request_body.body_parameter(
         sig, _catalog_with(_JAXRS_BODY), owner="o", paths=frozenset(), index={}, members={}
     )
     assert found is not None and found[0] == 1
@@ -2330,7 +2330,7 @@ def test_path_variable_binding_is_quarkus_only():
     implicit binding; Quarkus REST reads the name against the path template
     (`EndpointIndexer.java:1393-1399`), and only a catalog saying so does."""
     sig = _handler_signature([_param("id", "java/lang/String#")])
-    plain = request_body._body_parameter(
+    plain = request_body.body_parameter(
         sig,
         _catalog_with(_JAXRS_BODY),
         owner="o",
@@ -2338,7 +2338,7 @@ def test_path_variable_binding_is_quarkus_only():
         index={},
         members={},
     )
-    quarkus = request_body._body_parameter(
+    quarkus = request_body.body_parameter(
         sig,
         _catalog_with(_QUARKUS_BODY),
         owner="o",
@@ -2354,7 +2354,7 @@ def test_path_variable_binding_reads_the_name_before_a_regex():
     sig = _handler_signature(
         [_param("id", "java/lang/String#"), _param("order", "com/acme/Order#")]
     )
-    found = request_body._body_parameter(
+    found = request_body.body_parameter(
         sig,
         _catalog_with(_QUARKUS_BODY),
         owner="o",
@@ -2376,7 +2376,7 @@ def test_container_binding_reads_the_parameters_class_members():
         "bound_by": [*_QUARKUS_BODY["bound_by"], "org.jboss.resteasy.reactive.RestForm"],
     }
     assert (
-        request_body._body_parameter(
+        request_body.body_parameter(
             sig, _catalog_with(body), owner="o", paths=frozenset(), index={}, members=members
         )
         is None
@@ -2387,7 +2387,7 @@ def test_sole_unbound_without_bound_by_is_refused():
     """The word means 'unbound by THESE'; without the list it would be the old
     word under a new name, and the catalog is refused rather than read."""
     with pytest.raises(CatalogError, match="bound_by"):
-        request_body._body_parameter(
+        request_body.body_parameter(
             _handler_signature([]),
             _catalog_with({"fallback": "sole_unbound"}),
             owner="o",
@@ -2401,7 +2401,7 @@ def test_an_unknown_implicit_binding_is_refused():
     """`implicit_bindings` is a closed vocabulary of two words; a third is a
     catalog error naming the set, not a binding silently ignored."""
     with pytest.raises(CatalogError, match="implicit_bindings"):
-        request_body._body_parameter(
+        request_body.body_parameter(
             _handler_signature([]),
             _catalog_with({**_JAXRS_BODY, "implicit_bindings": ["by_type"]}),
             owner="o",
@@ -2416,7 +2416,7 @@ def test_an_unknown_request_body_key_is_refused():
     misspelt `excludes` read as absent would make a context type the body,
     silently, so the block is refused by the key's own name."""
     with pytest.raises(CatalogError, match="request_body"):
-        request_body._body_parameter(
+        request_body.body_parameter(
             _handler_signature([]),
             _catalog_with({**_JAXRS_BODY, "exclude": ["jakarta.ws.rs.core.UriInfo"]}),
             owner="o",

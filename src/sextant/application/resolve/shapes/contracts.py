@@ -14,14 +14,14 @@ from sextant.application.resolve.base.conditions import (
 )
 from sextant.application.resolve.shapes.expansion import ExpandedShapes, derive_shapes
 from sextant.application.resolve.shapes.parse_binding import parse_request_roots
-from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.request_body import (
-    _body_type,
-    _owns,
-    _paths_by_owner,
+    body_type,
     declares_container,
+    owns,
+    paths_by_owner,
 )
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import Rules, rules_of
 
@@ -49,7 +49,7 @@ def derive_endpoint_shapes(
     endpoints = workspace.query("endpoints")
     settled: dict[str, dict[str, str]] = {}
     unexpanded: list[str] = []
-    # Correctness comes from `_owns` below, not from this order: a catalog
+    # Correctness comes from `owns` below, not from this order: a catalog
     # only ever describes the rows its own direction produced (a `both` row
     # reads as inbound, since the signature surviving on it is the handler's
     # — there is no merge here, `merge_endpoints.sql` already ran, over in
@@ -127,12 +127,12 @@ def _check_conditional_wrappers(catalogs: list[Catalog]) -> None:
     for catalog in catalogs:
         for wrapper in catalog.wrappers:
             if "when" not in wrapper:
-                unconditional_types.setdefault(_catalog_symbol(wrapper["type"]), catalog)
+                unconditional_types.setdefault(catalog_symbol(wrapper["type"]), catalog)
     for catalog in catalogs:
         for wrapper in catalog.wrappers:
             if "when" not in wrapper:
                 continue
-            other = unconditional_types.get(_catalog_symbol(wrapper["type"]))
+            other = unconditional_types.get(catalog_symbol(wrapper["type"]))
             if other is not None and other is not catalog:
                 raise CatalogError(
                     f"{catalog.source}: wrappers[type={wrapper['type']}] declares `when`, but "
@@ -177,7 +177,7 @@ def _contracts_of(
 ) -> dict[str, dict[str, str]]:
     """The descriptors one catalog can name for each endpoint's owner, leaving
     out every column an earlier catalog already answered — restricted, first,
-    to the rows this catalog actually owns (`_owns`), so a catalog is never
+    to the rows this catalog actually owns (`owns`), so a catalog is never
     asked to interpret a signature its own rules never governed.
 
     Keyed on the owner rather than on the endpoint's wire identity because the
@@ -200,7 +200,7 @@ def _contracts_of(
     # reads it (`container`); every other catalog is handed an empty map and
     # never pays for a fold over `located_symbols` it would not consult.
     members = member_annotations_by_type(workspace) if declares_container(catalog) else {}
-    paths = _paths_by_owner(endpoints, catalog)
+    paths = paths_by_owner(endpoints, catalog)
     found: dict[str, dict[str, str]] = {}
     for endpoint in endpoints:
         # `catalog_id` ownership (2E-prep design §1a): a catalog's
@@ -209,7 +209,7 @@ def _contracts_of(
         # (`merge_endpoints.sql` keeps the handler's own `handler_signature`
         # on it too), so it is inbound-owned without any direction reasoning
         # here.
-        if not _owns(catalog, endpoint):
+        if not owns(catalog, endpoint):
             continue
         owner = str(endpoint["handler"] or endpoint["caller"] or "")
         # A handler with no recorded signature declares no payload. `signature`
@@ -236,14 +236,14 @@ def _contracts_of(
             # one handler's one shared signature, two call sites sharing a
             # single caller can each carry a genuinely different payload.
             for column in (_REQUEST, _RESPONSE):
-                referenced.extend(_shape_roots_of(endpoint.get(column)))
+                referenced.extend(shape_roots_of(endpoint.get(column)))
                 if directions is not None:
                     _directed(directions, endpoint, column, endpoint.get(column))
             continue
         if not owner or owner in found:
             continue
         already = settled.get(owner, {})
-        body = _body_type(
+        body = body_type(
             signature,
             catalog,
             owner=owner,
@@ -256,8 +256,8 @@ def _contracts_of(
         # `holds` is asked once here rather than once per column.
         wrappers = _wrappers_for(rules, owner, index)
         columns = {
-            _REQUEST: _payload_descriptor(body, rules, enums, referenced, wrappers),
-            _RESPONSE: _payload_descriptor(
+            _REQUEST: payload_descriptor_under(body, rules, enums, referenced, wrappers),
+            _RESPONSE: payload_descriptor_under(
                 signature.get("returns"), rules, enums, referenced, wrappers
             ),
         }
@@ -283,7 +283,7 @@ def _directed(
     """Adds one column's roots to the shapes read on input (`directions[0]`) or written on
     output (`directions[1]`): an inbound row reads its request and writes its response, an
     outbound one the reverse, a `both` row each column both ways."""
-    roots = _shape_roots_of(descriptor)
+    roots = shape_roots_of(descriptor)
     direction = endpoint.get("direction")
     if direction == "both":
         directions[0].update(roots)
@@ -304,7 +304,7 @@ def _parse_request_roots(workspace: Workspace, catalogs: list[Catalog]) -> set[s
     return parse_request_roots(workspace, catalogs)
 
 
-def _shape_roots_of(descriptor_json: object) -> list[str]:
+def shape_roots_of(descriptor_json: object) -> list[str]:
     """The shape ids one already-computed `request_shape`/`response_shape`
     column names, walking an `item` chain the same way `wire_descriptor_of` builds
     one — recovered from the finished JSON rather than re-derived, for a row
@@ -320,7 +320,7 @@ def _shape_roots_of(descriptor_json: object) -> list[str]:
 
 
 def _roots_in(node: object) -> list[str]:
-    """`_shape_roots_of` over a parsed descriptor: its `shape_id`, its `item` chain, and each
+    """`shape_roots_of` over a parsed descriptor: its `shape_id`, its `item` chain, and each
     field type of a body assembled from several parameters (`fields`, D01 §3; task 9
     re-review R2-1), in written order."""
     roots: list[str] = []

@@ -5,7 +5,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.engines.annotation_driven.direction import direction_rule
 from sextant.application.resolve.rules.effective_uses import CONTAINER
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import Direction
 
 # The sources a declared name may fall back to when the annotation carries
@@ -144,7 +144,7 @@ def mapping_annotation(mapping: dict[str, Any], entry: dict[str, Any]) -> dict[s
     """
     fallback = _entry_fallback(mapping, entry)
     return {
-        "fqn": _catalog_symbol(entry["fqn"]),
+        "fqn": catalog_symbol(entry["fqn"]),
         "methods": entry.get("method"),
         # 2H design §1: this annotation names a member of a scope, so a
         # declaration under it has no address at all until the scope is
@@ -235,7 +235,7 @@ def sibling_sources(
     return [
         {
             "ordinal": ordinal,
-            "annotation": _catalog_symbol(source["annotation"]),
+            "annotation": catalog_symbol(source["annotation"]),
             "arg": str(source["arg"]),
         }
         for ordinal, source in enumerate(declared, start=1)
@@ -724,7 +724,7 @@ def _metadata_entry(entry: object, where: str) -> dict[str, Any]:
             f"the text the value reads back as rather than a boolean: {entry!r}"
         )
     return {
-        "annotation": _catalog_symbol(str(entry["annotation"])),
+        "annotation": catalog_symbol(str(entry["annotation"])),
         "attribute": str(entry["attribute"]),
         "kind": str(entry["kind"]),
         "absent_value": None if absent is None else str(absent),

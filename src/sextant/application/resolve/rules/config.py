@@ -66,7 +66,7 @@ from typing import Any, NamedTuple
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dependencies import _declared_coordinates
+from sextant.application.resolve.base.dependencies import declared_coordinates
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.values import CYCLE, EXTERNAL
@@ -106,7 +106,7 @@ NAMED_FILE_LANGUAGE = "dotenv"
 # no source matches it; `resolve/passes/settings_modules.py` reads which settings module it names.
 TEST_TOOL_LANGUAGE = "pytest"
 
-_DEFAULT_PLACEHOLDERS = {"open": "${", "close": "}", "default_separator": ":"}
+DEFAULT_PLACEHOLDERS = {"open": "${", "close": "}", "default_separator": ":"}
 
 
 def config_model_of(catalogs: Sequence[Catalog]) -> Mapping[str, Any]:
@@ -124,7 +124,7 @@ def scope_config_models(workspace: Workspace, catalogs: list[Catalog]) -> list[C
     the same kind of coordinate (a `group:artifact` against a bare distribution name) and
     selects none, as a Quarkus module has always read the Spring model. `config_model_of` then
     takes the first model of what is left, and cannot pick one family's for a module of the other. Where the module recorded no dependencies nothing is left out."""
-    declared = _declared_coordinates(workspace)
+    declared = declared_coordinates(workspace)
     if not declared:
         return catalogs
     grouped = any(":" in one for one in declared)
@@ -169,7 +169,7 @@ def placeholder_rule(model: Mapping[str, Any]) -> tuple[dict[str, str], str]:
     `substitute` reads a partial block anyway — `nest` defaulting to the answer's own
     `open`, not to a fixed string, since the opener counted for depth belongs to the
     delimiters it nests (CP-48 row 2)."""
-    placeholders = {**_DEFAULT_PLACEHOLDERS, **model.get("placeholders", {})}
+    placeholders = {**DEFAULT_PLACEHOLDERS, **model.get("placeholders", {})}
     placeholders.setdefault("nest", placeholders["open"])
     return placeholders, str(model.get("key_matching", "exact"))
 

@@ -8,7 +8,7 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.shapes.model_fields import ModelNames
 from sextant.application.resolve.shapes.model_naming import FieldName, weaker
-from sextant.application.resolve.shapes.nullability import _nullability_of
+from sextant.application.resolve.shapes.nullability import nullability_of
 from sextant.application.resolve.shapes.rooting import root_type
 from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
@@ -81,7 +81,7 @@ def rows_of(
         # the envelope holds, not by the envelope (D02 §2a).
         rooted = root_type(field["returns"], rules.wrappers)
         described = wire_descriptor_of(rules, rooted.reference, enums, referenced)
-        nullable, resolution = _nullability_of(
+        nullable, resolution = nullability_of(
             rules,
             rooted.reference,
             described["nullable"],
@@ -143,7 +143,7 @@ def _output_row(
     else:
         rooted = root_type(reference, rules.wrappers)
         described = wire_descriptor_of(rules, rooted.reference, enums, referenced)
-        nullable, resolution = _nullability_of(
+        nullable, resolution = nullability_of(
             rules,
             rooted.reference,
             described["nullable"],
@@ -175,7 +175,7 @@ def declared_rows_of(shape: dict[str, Any], referenced: list[str]) -> list[dict[
     `rows_of` also produces — never re-answers a question the schema already
     settled. `resolution` is `"resolved"` throughout: a schema's own
     presence/nullability rule is as settled an answer as a known type's own
-    override (`_nullability_of`'s same-named branch). `evidence` is the
+    override (`nullability_of`'s same-named branch). `evidence` is the
     shape's own — `compiler` for a schema compiled into the artifact,
     `declared` for one read off a repository file (D00 §3) — one shape, one
     evidence tier, for every field it declares.
@@ -225,7 +225,7 @@ def _declared_item_of(field: dict[str, Any]) -> str | None:
 
 def _declared_referenced(item: dict[str, Any]) -> list[str]:
     """Every shape a collection's `item` chain reaches, walking `item.item`
-    the way `_shape_roots_of` (contracts.py) walks a finished descriptor
+    the way `shape_roots_of` (contracts.py) walks a finished descriptor
     column — needed here because a declared collection can nest (Avro's
     array-of-array), and each level's own `shape_id` must still reach the
     expansion queue."""

@@ -359,7 +359,7 @@ def inherited_rows(
     So the bridge is the only thing that CAN resolve, and it is the wrong
     target: it names a method nobody wrote. It is treated as evidence
     instead, and the mapping is carried across to the method it forwards to
-    (`_synthesis_target`). Which method that is comes from the fact, not
+    (`synthesis_target`). Which method that is comes from the fact, not
     from a guess: D00 §5a's `modifiers.synthetic` folds in `ACC_BRIDGE`.
 
     *This was a structural guess until OI-47 — same class, same name, same
@@ -454,7 +454,7 @@ def inherited_rows_over(
     for type_symbol in hierarchy.classes:
         methods = methods_by_type.get(type_symbol, {})
         # Keyed by the method the mapping BELONGS to, which is not always the
-        # candidate that resolved it — see `_synthesis_target`. Insertion order
+        # candidate that resolved it — see `synthesis_target`. Insertion order
         # follows `methods`, which follows the query's `ORDER BY symbol` (NFR-1).
         #
         # Each resolution is the ancestor method's WHOLE inherited set: the
@@ -480,7 +480,7 @@ def inherited_rows_over(
             if found is None:
                 continue
             source, annotation, args = found
-            target = _synthesis_target(
+            target = synthesis_target(
                 candidate, methods.values(), signature_by_symbol, modifiers_by_symbol
             )
             if target is None:
@@ -859,7 +859,7 @@ def _is_synthetic(
     return _is_bridge(symbol, siblings, signature_by_symbol)
 
 
-def _synthesis_target(
+def synthesis_target(
     candidate: str,
     siblings: Any,
     signature_by_symbol: dict[str, dict[str, Any] | None],

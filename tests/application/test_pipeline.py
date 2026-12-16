@@ -2543,7 +2543,7 @@ def test_a_bare_unannotated_http_parameter_is_never_claimed_by_a_messaging_catal
 ):
     """`LegacyOrderController#amend(long id)`: a bare, unannotated HTTP
     parameter that predates this task — `spring-mvc.yml` declares
-    `fallback: none`, so it never claimed a body here. Task 10 fix (`_owns`,
+    `fallback: none`, so it never claimed a body here. Task 10 fix (`owns`,
     shapes/contracts.py): before scoping ownership by `protocol` as well as
     `direction`, whichever inbound messaging catalog sorted first
     (`spring-jms.yml`, alphabetically before `spring-mvc.yml`) matched this
@@ -2914,7 +2914,7 @@ def test_pubsubs_publish_and_subscribe_share_one_file_and_merge_into_both(
 def test_a_catalogs_row_level_direction_override_is_still_owned_with_no_other_catalog_present(
     tmp_path: Path,
 ):
-    """Review round 1, finding 2 (historical): `_owns` (shapes/request_body.py)
+    """Review round 1, finding 2 (historical): `owns` (shapes/request_body.py)
     used to check only `catalog.direction`, never a `single_call` row's own
     `direction` override — so `spring-pubsub.yml` (catalog-level `outbound`)
     never owned its OWN `order-notifications` `both` row, and harvested zero
@@ -2928,7 +2928,7 @@ def test_a_catalogs_row_level_direction_override_is_still_owned_with_no_other_ca
     up as a dangling `request_shape` reference (Task 9 review, Finding C1)
     rather than staying hidden.
 
-    Kept as a pin after 2E-prep's `catalog_id` collapse (`_owns` now reads
+    Kept as a pin after 2E-prep's `catalog_id` collapse (`owns` now reads
     `endpoint["catalog_id"] == catalog.id`, no direction reasoning at all,
     `_owned_directions` deleted): with only `spring-pubsub.yml` loaded, the row is this
     same catalog's, so ownership stays trivially true and `OrderEvent` keeps a real

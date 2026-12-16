@@ -115,7 +115,7 @@ class Catalog:
     # gate refuses to run it rather than let it win a race it should not be
     # in.
     #
-    # Read the same way `detect_coordinates` is (`_declared_coordinates`,
+    # Read the same way `detect_coordinates` is (`declared_coordinates`,
     # `resolve/base/dependencies.py`) — module-fact coordinates only, no
     # transitives on Maven — and gated the same visible way a missing
     # capability or an unmet dependency already is: a superseded catalog is

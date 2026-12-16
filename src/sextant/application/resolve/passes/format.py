@@ -60,7 +60,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.shapes.contracts import _shape_roots_of
+from sextant.application.resolve.shapes.contracts import shape_roots_of
 from sextant.domain.closed_sets import RESERVED_FORMATS, Direction, Evidence, Format, Resolution
 from sextant.domain.symbols import bare_descriptor, package_path
 
@@ -335,7 +335,7 @@ def _payload_candidates(
     return [
         {"format": described[root]["schema_format"], "seen_in": column, "why": root}
         for column in _PAYLOAD_COLUMNS
-        for root in _shape_roots_of(endpoint.get(column))
+        for root in shape_roots_of(endpoint.get(column))
         if root in described and described[root]["schema_format"] in _WIRE_FORMATS
     ]
 
@@ -358,7 +358,7 @@ def _default_candidates(
     where content negotiation decides something this pass cannot see."""
     if default_marker is None:
         return []
-    roots = [root for column in _PAYLOAD_COLUMNS for root in _shape_roots_of(endpoint.get(column))]
+    roots = [root for column in _PAYLOAD_COLUMNS for root in shape_roots_of(endpoint.get(column))]
     # A schema-described payload never reaches here — rung 4 answered it —
     # unless it reached this rung past a rung-4 conflict, which cannot
     # happen: a conflict stops the ladder. The filter is what keeps this

@@ -6205,7 +6205,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_REQUEST_BODY,
-                find='        variables = _path_variables(paths) if "path_variable" in implicit else frozenset()',
+                find='        variables = path_variables(paths) if "path_variable" in implicit else frozenset()',
                 replace="        variables = frozenset()  # guard disabled",
             ),
         ),
@@ -7405,7 +7405,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/supertype_derived/matching.py",
-                find="        if not _reaches(supertype, _catalog_symbol(self.service_supertype), "
+                find="        if not _reaches(supertype, catalog_symbol(self.service_supertype), "
                 "self.parents):\n            return None\n",
                 replace="",
             ),
@@ -8785,7 +8785,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_DISPATCH_REGISTRATIONS,
-                find="            target = _synthesis_target(joined, siblings, declared.signatures, "
+                find="            target = synthesis_target(joined, siblings, declared.signatures, "
                 "declared.modifiers)\n",
                 replace="            target = joined  # guard disabled by scripts/guard_check.py\n",
             ),

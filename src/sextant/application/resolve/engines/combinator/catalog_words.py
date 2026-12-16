@@ -7,7 +7,7 @@ from sextant.application.resolve.engines.combinator.context import declares_a_ro
 from sextant.application.resolve.engines.combinator.model import FOLLOW_ALL, NO_VERB
 from sextant.application.resolve.shapes.inbound_routes import MEDIA_FIELDS, validated_path_join
 from sextant.application.resolve.shapes.member_values import names_members
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import Protocol
 
 # `MEDIA_FIELDS`, the two roles a `media` rule may fill, is validated at load rather than
@@ -201,10 +201,10 @@ def validate_matches(catalog: Catalog) -> None:
     named: dict[tuple[str, str], str] = {}
     for role in ("verbs", "prefixes", "media", "request_requirement"):
         for rule in vocabulary.get(role, []):
-            named.setdefault((_catalog_symbol(rule["owner"]), rule["method"]), role)
+            named.setdefault((catalog_symbol(rule["owner"]), rule["method"]), role)
     for declared in vocabulary.get("composers", {}).values():
         for rule in declared:
-            named.setdefault((_catalog_symbol(rule["owner"]), rule["method"]), "composers")
+            named.setdefault((catalog_symbol(rule["owner"]), rule["method"]), "composers")
     for role, rules in (
         *(
             ("chain_composers", declared)
@@ -213,7 +213,7 @@ def validate_matches(catalog: Catalog) -> None:
         ("negators", vocabulary.get("negators", [])),
     ):
         for rule in rules:
-            key = (_catalog_symbol(rule["owner"]), rule["method"])
+            key = (catalog_symbol(rule["owner"]), rule["method"])
             if key in named:
                 raise CatalogError(
                     f"loading catalog {catalog.source}: `{rule['method']}` on "
@@ -222,7 +222,7 @@ def validate_matches(catalog: Catalog) -> None:
                 )
             named[key] = role
     media_names = {
-        (_catalog_symbol(rule["owner"]), rule["method"]) for rule in vocabulary.get("media", [])
+        (catalog_symbol(rule["owner"]), rule["method"]) for rule in vocabulary.get("media", [])
     }
     for rule in vocabulary.get("verbs", []):
         # Spec 2026-09-21 §7a: a verb rule on a name a `media` rule also reads is one
@@ -231,7 +231,7 @@ def validate_matches(catalog: Catalog) -> None:
         # (`falls_to_media`). A verb rule with no `arity` accepts every call of the name,
         # so the media rule would never be reached — every route under that guard reading
         # its media column NULL, silently. Refused so the split is stated.
-        if (_catalog_symbol(rule["owner"]), rule["method"]) in media_names and rule.get(
+        if (catalog_symbol(rule["owner"]), rule["method"]) in media_names and rule.get(
             "arity"
         ) is None:
             raise CatalogError(
@@ -267,7 +267,7 @@ def validate_matches(catalog: Catalog) -> None:
                 f"both (D02 §2's `combinator` style)"
             )
         if rule.get("terminal") and named.get(
-            (_catalog_symbol(rule["owner"]), rule["method"])
+            (catalog_symbol(rule["owner"]), rule["method"])
         ) not in (None, "verbs"):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{rule.get('method')}` on "
@@ -437,8 +437,8 @@ def _validate_overloads(catalog: Catalog) -> None:
             for right in rules[index + 1 :]:
                 # Compared in the symbol form `matching_rule` compares — two spellings
                 # of one owner are one owner to the matcher, so they are one here.
-                if (_catalog_symbol(left["owner"]), left["method"]) != (
-                    _catalog_symbol(right["owner"]),
+                if (catalog_symbol(left["owner"]), left["method"]) != (
+                    catalog_symbol(right["owner"]),
                     right["method"],
                 ):
                     continue
@@ -489,7 +489,7 @@ def _validate_continuations(catalog: Catalog) -> None:
         vocabulary.get("negators", []),
     ):
         for rule in role:
-            composer_owners.setdefault(rule["method"], []).append(_catalog_symbol(rule["owner"]))
+            composer_owners.setdefault(rule["method"], []).append(catalog_symbol(rule["owner"]))
     by_name: dict[str, list[str | None]] = {}
     name: str
     owner: str | None
@@ -499,7 +499,7 @@ def _validate_continuations(catalog: Catalog) -> None:
             name, owner, positions = entry, None, ()
         elif isinstance(entry, dict) and isinstance(entry.get("name"), str):
             name = entry["name"]
-            owner = _catalog_symbol(entry["owner"]) if "owner" in entry else None
+            owner = catalog_symbol(entry["owner"]) if "owner" in entry else None
             positions = tuple(key for key in ("path_arg", "subtree_arg") if key in entry)
         else:
             raise CatalogError(

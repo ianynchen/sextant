@@ -37,7 +37,7 @@ def declared_entries(
     that class. Without it, as `configuring_calls` reads the steps alone, the owners are the
     catalog's."""
     matches = catalog.matches
-    # Validated on the RAW (pre-`_catalog_symbol`) entries, before
+    # Validated on the RAW (pre-`catalog_symbol`) entries, before
     # `_channel_via_forms` ever dereferences an `owner` — the same two-phase
     # discipline `single_call.catalog_words.validate_methods` keeps for its own
     # `channel_via` (shape first, symbol conversion only once shape is

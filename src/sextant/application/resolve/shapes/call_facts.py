@@ -13,7 +13,7 @@ from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.base.value_index import object_of
 from sextant.application.resolve.base.written_types import implementations
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, parameter_types
 
@@ -341,8 +341,8 @@ def _field_sources(declared: Any, catalog: Catalog) -> FieldSources:
             f"getter_prefixes?}}` with dotted type names and string keys, got {declared!r}"
         )
     return FieldSources(
-        value_annotation=_catalog_symbol(declared["value_annotation"]),
-        properties_annotation=_catalog_symbol(declared["properties_annotation"]),
+        value_annotation=catalog_symbol(declared["value_annotation"]),
+        properties_annotation=catalog_symbol(declared["properties_annotation"]),
         prefix_from=str(declared["prefix_from"]),
         getter_prefixes=tuple(declared.get("getter_prefixes", [])),
     )

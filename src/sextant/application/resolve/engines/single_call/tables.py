@@ -37,7 +37,7 @@ from sextant.application.resolve.shapes.call_facts import (
     supertypes_of,
 )
 from sextant.application.resolve.shapes.client_base_key import client_base_of
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 
@@ -81,7 +81,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     carrier_rules = CarrierRules(
         rules=rules_of(catalog),
         enums=enum_symbols(workspace),
-        type_carriers=tuple(_catalog_symbol(t) for t in matches.get("type_carriers", [])),
+        type_carriers=tuple(catalog_symbol(t) for t in matches.get("type_carriers", [])),
         call_wrappers=call_wrappers,
     )
     supertypes = supertypes_of(workspace)

@@ -15,7 +15,7 @@ from sextant.application.resolve.engines.config_join.words import (
     INJECTED,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.rules.config import _DEFAULT_PLACEHOLDERS
+from sextant.application.resolve.rules.config import DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.rules.effective_annotations import folded_rows
 from sextant.application.resolve.rules.field_types import field_types_by_symbol
 from sextant.application.resolve.shapes.rooting import catalog_symbols
@@ -91,7 +91,7 @@ def derive_channels(workspace: Workspace, catalog: Catalog) -> None:
     address = catalog.matches[ADDRESS]
     template = address.get("key")
     config = config_values(workspace)
-    placeholders = catalog.config_model.get("placeholders", _DEFAULT_PLACEHOLDERS)
+    placeholders = catalog.config_model.get("placeholders", DEFAULT_PLACEHOLDERS)
     rows: list[dict[str, Any]] = []
     readers: list[dict[str, Any]] = []
     # Every row here has a known identity — a channel with no answered

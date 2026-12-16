@@ -115,7 +115,7 @@ def test_catalogs_use_one_fqn_notation():
     """2E-prep design §1c: every annotation fqn in every catalog is dotted
     (`org.springframework.web.bind.annotation.RequestBody`), never the SCIP
     symbol form the fact stream uses (`org/springframework/.../RequestBody#`).
-    `_catalog_symbol` (`shapes/rooting.py`) is the one seam that converts
+    `catalog_symbol` (`shapes/rooting.py`) is the one seam that converts
     between the two notations; a `#` surviving into a catalog value is that
     seam skipped, not applied. Values are read through `yaml.safe_load`,
     never a raw-text scan, because a YAML comment legitimately starts with

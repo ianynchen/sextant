@@ -39,7 +39,7 @@ from sextant.application.resolve.base.value_index import ParameterValues, ValueI
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, held_at_end, producer_paths
 
 # The type form whose subscript carries metadata (D00 §5a, ruling R8: both spellings).
-_ANNOTATED = frozenset(
+ANNOTATED_FORMS = frozenset(
     {
         ("typing/Annotated#", "__class_getitem__"),
         ("typing_extensions/Annotated#", "__class_getitem__"),
@@ -106,11 +106,11 @@ def _read(
     if values.default is not None:
         ends = _ends(index, body, values.default, stops, _DEFAULT_READER, deps)
         for path, producer in enumerate(ends):
-            site = _site(index, producer)
+            site = call_ended_at(index, producer)
             if site is not None:
                 markers.append(Marker(site=site, where="default", order=0, path=path))
     if values.annotation is not None:
-        forms = _ends(index, body, values.annotation, _ANNOTATED, _FORM_READER, deps)
+        forms = _ends(index, body, values.annotation, ANNOTATED_FORMS, _FORM_READER, deps)
         for path, elements in enumerate(
             one for form in forms for one in _metadata(index, form, stops, deps)
         ):
@@ -157,7 +157,7 @@ def recipe_sites(
 def producing_calls(
     index: ValueIndex, site: Mapping[str, Any], slot: int, within: Path | None = None
 ) -> tuple[Mapping[str, Any], ...]:
-    """The call each path of `site`'s argument at `slot` ends at (`_site`), the walk stopping
+    """The call each path of `site`'s argument at `slot` ends at (`call_ended_at`), the walk stopping
     at every construction and every recipe call (`ValueIndex.recipes`): each element of a list
     written there is a path of its own, so `dependencies=[Depends(a), Depends(b)]` gives both
     calls. `within`, a path the reader already took, keeps only the paths agreeing with it.
@@ -167,7 +167,7 @@ def producing_calls(
     for producer, path in producer_paths(index, site, slot, stops, shared=_LIST_READER):
         if within is not None and path.joined(within) is None:
             continue
-        made = _site(index, producer)
+        made = call_ended_at(index, producer)
         if made is not None:
             found[(str(made["caller"]), int(str(made["ordinal"])))] = made
     return tuple(found.values())
@@ -205,7 +205,7 @@ def _metadata(
     written element, in written order, the element's producing call or None where that path
     ends at no call. One list per combination of the elements' paths, so two paths are two
     lists, never one merged list. A path that ends at no form gives none."""
-    if form.caller is None or form.ordinal is None or form.identity not in _ANNOTATED:
+    if form.caller is None or form.ordinal is None or form.identity not in ANNOTATED_FORMS:
         return []
     site = index.sites.get((form.caller, form.ordinal))
     if site is None:
@@ -216,13 +216,13 @@ def _metadata(
     combined: list[list[Mapping[str, Any] | None]] = [
         nested
         for producer, _ in producer_paths(
-            index, site, 0, _ANNOTATED, shared=_FORM_READER, deps=deps
+            index, site, 0, ANNOTATED_FORMS, shared=_FORM_READER, deps=deps
         )
         for nested in (_metadata(index, producer, stops, deps) or [[]])
     ]
     for slot in range(1, len(arguments)):
         made = [
-            _site(index, producer)
+            call_ended_at(index, producer)
             for producer, _ in producer_paths(
                 index, site, slot, stops, shared=_DEFAULT_READER, deps=deps
             )
@@ -242,7 +242,7 @@ def _constructions(index: ValueIndex) -> frozenset[tuple[str, str]]:
 _INIT = "<init>"
 
 
-def _site(index: ValueIndex, producer: Producer) -> Mapping[str, Any] | None:
+def call_ended_at(index: ValueIndex, producer: Producer) -> Mapping[str, Any] | None:
     """The call a path ended at: a declared stop, or a library call whose body was not read
     (`Producer.made_by`). None for every other end."""
     if producer.caller is not None and producer.ordinal is not None:

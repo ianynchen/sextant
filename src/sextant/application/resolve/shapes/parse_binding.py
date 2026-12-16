@@ -50,12 +50,12 @@ from sextant.application.resolve.base.effective_calls import effective_call_site
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.shapes.call_facts import parameter_index
 from sextant.application.resolve.shapes.expansion import derive_shapes
-from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.payload_rooting import bare_reference
 from sextant.application.resolve.shapes.request_body import (
-    _body_parameter,
-    _paths_by_owner,
+    body_parameter,
     declares_container,
+    paths_by_owner,
 )
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
@@ -190,7 +190,7 @@ def _reached(
         if catalog is None:
             continue
         if catalog.id not in paths_of:
-            paths_of[catalog.id] = _paths_by_owner(endpoints, catalog)
+            paths_of[catalog.id] = paths_by_owner(endpoints, catalog)
         parameter = _bytes_parameter(
             endpoint, catalog, vocabulary, paths=paths_of[catalog.id], index=index, members=members
         )
@@ -418,7 +418,7 @@ def _bytes_parameter(
     if not isinstance(signature, dict):
         return None
     owner = str(handler)
-    found = _body_parameter(
+    found = body_parameter(
         signature,
         catalog,
         owner=owner,
@@ -443,11 +443,11 @@ def _descriptor_of(
     like any other root (Task 9 review, Finding C1: a `shape_id` with no
     `shapes` row behind it is a broken contract, not a degraded one).
 
-    Read through the same `bare_reference`/`_payload_descriptor` pair a
+    Read through the same `bare_reference`/`payload_descriptor_under` pair a
     captured call argument goes through, because that is exactly what this
     is: a type named by a call site rather than by a signature.
     """
-    return _payload_descriptor(
+    return payload_descriptor_under(
         bare_reference(payload_type), rules, enums, referenced, rules.wrappers
     )
 
