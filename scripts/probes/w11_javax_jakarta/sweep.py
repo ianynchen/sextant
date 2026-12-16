@@ -410,9 +410,7 @@ def excluded_body(family: str) -> str:
             {"name": "message", "type": {"symbol": f"{family}/jms/Message#"}, "annotations": []}
         ]
     }
-    picked = body_parameter(
-        signature, catalog("spring-jms"), owner="", paths=frozenset(), index={}, members={}
-    )
+    picked = body_parameter(signature, catalog("spring-jms"), paths=frozenset(), members={})
     return "nothing (excluded)" if picked is None else picked[1]["type"]["symbol"]
 
 

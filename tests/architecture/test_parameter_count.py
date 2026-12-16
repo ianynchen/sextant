@@ -43,7 +43,6 @@ WIDE: dict[str, int] = {
     "src/sextant/api/enrichment.py::enrich_outcome_of": 9,
     "src/sextant/application/resolve/engines/fluent/class_views.py::_owner_rows": 9,
     "src/sextant/application/resolve/engines/fluent/served_paths.py::accepted_path": 9,
-    "src/sextant/application/resolve/shapes/request_body.py::body_parameter": 9,
 }
 
 

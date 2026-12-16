@@ -52,8 +52,8 @@ def _body_catalog() -> Catalog:
 
 
 # What the body rule reads beside the signature, empty: a marker-only catalog
-# needs no path, no annotation fold and no member index.
-_NO_CONTEXT: dict = {"owner": "", "paths": frozenset(), "index": {}, "members": {}}
+# needs no path and no member index.
+_NO_CONTEXT: dict = {"paths": frozenset(), "members": {}}
 
 
 def test_a_body_parameter_that_is_a_type_variable_roots_no_shape():
@@ -2273,9 +2273,7 @@ def test_a_validation_annotation_does_not_unbind_the_body():
     found = request_body.body_parameter(
         sig,
         _catalog_with(_JAXRS_BODY),
-        owner="com/acme/R#create(sig_1).",
         paths=frozenset({"/orders"}),
-        index={},
         members={},
     )
     assert found is not None and found[0] == 0
@@ -2292,9 +2290,7 @@ def test_a_kotlin_notnull_does_not_unbind_the_body():
         request_body.body_parameter(
             sig,
             _catalog_with(_JAXRS_BODY),
-            owner="com/acme/R#create(sig_1).",
             paths=frozenset({"/orders"}),
-            index={},
             members={},
         )
         is not None
@@ -2311,7 +2307,7 @@ def test_a_bound_by_annotation_unbinds():
         ]
     )
     found = request_body.body_parameter(
-        sig, _catalog_with(_JAXRS_BODY), owner="o", paths=frozenset(), index={}, members={}
+        sig, _catalog_with(_JAXRS_BODY), paths=frozenset(), members={}
     )
     assert found is not None and found[0] == 1
 
@@ -2326,17 +2322,13 @@ def test_path_variable_binding_is_quarkus_only():
     plain = request_body.body_parameter(
         sig,
         _catalog_with(_JAXRS_BODY),
-        owner="o",
         paths=frozenset({"/orders/{id}"}),
-        index={},
         members={},
     )
     quarkus = request_body.body_parameter(
         sig,
         _catalog_with(_QUARKUS_BODY),
-        owner="o",
         paths=frozenset({"/orders/{id}"}),
-        index={},
         members={},
     )
     assert plain is not None and quarkus is None
@@ -2350,9 +2342,7 @@ def test_path_variable_binding_reads_the_name_before_a_regex():
     found = request_body.body_parameter(
         sig,
         _catalog_with(_QUARKUS_BODY),
-        owner="o",
         paths=frozenset({"/orders/{id: \\d+}"}),
-        index={},
         members={},
     )
     assert found is not None and found[0] == 1
@@ -2369,9 +2359,7 @@ def test_container_binding_reads_the_parameters_class_members():
         "bound_by": [*_QUARKUS_BODY["bound_by"], "org.jboss.resteasy.reactive.RestForm"],
     }
     assert (
-        request_body.body_parameter(
-            sig, _catalog_with(body), owner="o", paths=frozenset(), index={}, members=members
-        )
+        request_body.body_parameter(sig, _catalog_with(body), paths=frozenset(), members=members)
         is None
     )
 
@@ -2383,9 +2371,7 @@ def test_sole_unbound_without_bound_by_is_refused():
         request_body.body_parameter(
             _handler_signature([]),
             _catalog_with({"fallback": "sole_unbound"}),
-            owner="o",
             paths=frozenset(),
-            index={},
             members={},
         )
 
@@ -2397,9 +2383,7 @@ def test_an_unknown_implicit_binding_is_refused():
         request_body.body_parameter(
             _handler_signature([]),
             _catalog_with({**_JAXRS_BODY, "implicit_bindings": ["by_type"]}),
-            owner="o",
             paths=frozenset(),
-            index={},
             members={},
         )
 
@@ -2412,9 +2396,7 @@ def test_an_unknown_request_body_key_is_refused():
         request_body.body_parameter(
             _handler_signature([]),
             _catalog_with({**_JAXRS_BODY, "exclude": ["jakarta.ws.rs.core.UriInfo"]}),
-            owner="o",
             paths=frozenset(),
-            index={},
             members={},
         )
 

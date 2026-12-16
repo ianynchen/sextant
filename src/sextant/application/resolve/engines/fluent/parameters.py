@@ -117,9 +117,7 @@ def row_parameters(
     body = body_type(
         {"parameters": list(parameters)},
         context.catalog,
-        owner=handler,
         paths=frozenset() if path is None else frozenset({path}),
-        index={},
         members={},
         calls=reading.calls,
         scalars={

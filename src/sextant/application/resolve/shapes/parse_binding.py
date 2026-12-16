@@ -45,7 +45,7 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.conditions import annotation_index, member_annotations_by_type
+from sextant.application.resolve.base.conditions import member_annotations_by_type
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import After, Outcome, Pass, Resolve
@@ -180,7 +180,6 @@ def _reached(
     # catalog that owns a row (GUIDELINES §8.7) — so the parameter this pass
     # rebinds is the one the shape pass picked, never a second reading.
     endpoints = workspace.query("endpoints")
-    index = annotation_index(workspace)
     members = (
         member_annotations_by_type(workspace)
         if any(declares_container(catalog) for catalog in catalogs)
@@ -194,7 +193,7 @@ def _reached(
         if catalog.id not in paths_of:
             paths_of[catalog.id] = paths_by_owner(endpoints, catalog)
         parameter = _bytes_parameter(
-            endpoint, catalog, vocabulary, paths=paths_of[catalog.id], index=index, members=members
+            endpoint, catalog, vocabulary, paths=paths_of[catalog.id], members=members
         )
         if parameter is None:
             continue
@@ -400,7 +399,6 @@ def _bytes_parameter(
     vocabulary: "_Vocabulary",
     *,
     paths: dict[str, frozenset[str]],
-    index: dict[str, list[tuple[str, dict[str, Any]]]],
     members: dict[str, set[str]],
 ) -> int | None:
     """The declared index of this endpoint's payload parameter, if that
@@ -423,9 +421,7 @@ def _bytes_parameter(
     found = body_parameter(
         signature,
         catalog,
-        owner=owner,
         paths=paths.get(owner, frozenset()),
-        index=index,
         members=members,
     )
     if found is None:

@@ -9615,17 +9615,13 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
     quarkus = request_body.body_parameter(
         signature,
         catalogs["quarkus-rest"],
-        owner="o",
         paths=frozenset({"/{id}"}),
-        index={},
         members={},
     )
     jakarta = request_body.body_parameter(
         signature,
         catalogs["jakarta-jaxrs"],
-        owner="o",
         paths=frozenset({"/{id}"}),
-        index={},
         members={},
     )
     assert quarkus is None, "quarkus-rest.yml should decline id as the body (path variable)"

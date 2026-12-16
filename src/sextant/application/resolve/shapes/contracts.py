@@ -246,9 +246,7 @@ def _contracts_of(
         body = body_type(
             signature,
             catalog,
-            owner=owner,
             paths=paths.get(owner, frozenset()),
-            index=index,
             members=members,
         )
         # Once per owner, for both columns (spec §5a): the request and the
