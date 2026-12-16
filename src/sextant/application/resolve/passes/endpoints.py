@@ -4,7 +4,6 @@ Which engines there are, and what is true of each, is `resolve/engines`'; this n
 `_engine_for` refuses a catalog of a style no engine has."""
 
 from collections import Counter
-from dataclasses import dataclass
 
 from sextant.application.boundary.observability import (
     SKIP_MISSING_CAPABILITY,
@@ -16,24 +15,10 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve import engines
 from sextant.application.resolve.base.capabilities import missing_capabilities
 from sextant.application.resolve.base.dependencies import declared_coordinates, dependency_gate
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.run import After, Outcome, Pass, Resolve, SkippedCatalog
 from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.passes.channel_bindings import mint_channel_rows
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-
-
-@dataclass(frozen=True)
-class SkippedCatalog:
-    catalog_id: str
-    missing_capabilities: tuple[str, ...]
-    # The boundary kinds this catalog would have fed had it run (spec 2026-10-22 §4b),
-    # recorded here because the catalog is in hand and a bundle's reader will not have it.
-    feeds: tuple[str, ...] = ()
-    # WHICH gate skipped it, one of `observability`'s `SKIP_` constants (ruled 2026-10-22):
-    # the map reads it to tell a framework simply not used from a gap, so it is data, never parsed
-    # from `missing_capabilities`' prose. `None` only where nothing recorded one — a
-    # skip read back from a `metadata.json` written before the field existed.
-    cause: str | None = None
 
 
 def _feeds(catalog: Catalog) -> tuple[str, ...]:
@@ -49,7 +34,7 @@ def _feeds(catalog: Catalog) -> tuple[str, ...]:
     )
 
 
-def derive_endpoints(resolve: Resolve) -> tuple[list[SkippedCatalog], dict[str, int]]:
+def derive_endpoints(resolve: Resolve) -> Outcome:
     """Runs each catalog of the run whose required capabilities are met, and reports the
     rest, with how many catalogs that RAN feed each kind. A skipped catalog is never silent
     (M04, FR-17), and the run count is the other half of what the observability map needs
@@ -168,7 +153,7 @@ def derive_endpoints(resolve: Resolve) -> tuple[list[SkippedCatalog], dict[str, 
     # happens to run.
     workspace.derive("endpoint_rows_follow")
     ran = Counter(kind for catalog, _ in running for kind in _feeds(catalog))
-    return skipped, dict(ran)
+    return Outcome(skipped=tuple(skipped), catalogs_run=dict(ran))
 
 
 def _superseded_by(workspace: Workspace, catalog: Catalog) -> str | None:
@@ -371,3 +356,28 @@ def _engine_for(catalog: Catalog) -> Engine:
             f"— one of {styles} (D02 §2)"
         )
     return engine
+
+
+PASS = Pass(
+    "derive_endpoints",
+    derive_endpoints,
+    # What the engines write beside `endpoints`, each from more than one catalog.
+    empties=(
+        "scheduled_work",
+        "error_handlers",
+        # A `root_kind: entry_point` catalog writes its rows here, and `record_roots` keeps them
+        # beside the two kinds it derives (design 2026-11-06-reading-decorators §5).
+        "roots",
+        "endpoint_metadata",
+        "endpoint_existence",
+        # Every question of the resolve (2G design §6): two engines file some as they derive
+        # (spec 2026-09-19 §4a), and every other writer runs below.
+        "open_questions",
+    ),
+    after=(
+        After(
+            "record_module_config",
+            "the engines read the environments and their values from `resolved_config`",
+        ),
+    ),
+)

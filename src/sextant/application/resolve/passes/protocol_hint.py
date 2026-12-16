@@ -102,6 +102,7 @@ catalog data (2H design §6). No such name appears below.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -114,6 +115,7 @@ from sextant.application.resolve.base.conditions import (
     holds,
     parse_condition,
 )
+from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.passes.media_types import mime_list
 from sextant.domain.closed_sets import Protocol
 from sextant.domain.symbols import type_descriptor
@@ -172,11 +174,10 @@ _MEDIA_COLUMNS = ("produces",)
 _MATCH_COLUMNS = ("row_id",)
 
 
-def apply_protocol_hints(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def apply_protocol_hints(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     """Reclassifies every row whose evidence names another protocol.
 
-    Runs after the engines' merge and before the format ladder
-    (`resolve/passes/pipeline.py`). Reads catalog vocabulary, the row's own columns
+    Runs after the engines and before the format ladder. Reads catalog vocabulary, the row's own columns
     and — for `hint_annotations`/`hint_when` — the owner's and its type's
     annotation facts; writes exactly one column, on rows that already
     existed, and the entries and questions about those rows follow them.
@@ -351,7 +352,7 @@ class _Hint:
     media_annotations: frozenset[str]
 
 
-def _vocabulary(catalogs: list[Catalog]) -> dict[str, _Hint]:
+def _vocabulary(catalogs: Sequence[Catalog]) -> dict[str, _Hint]:
     """Every catalog's `protocol_hint` block, keyed by the SOURCE protocol —
     which is the declaring catalog's own `protocol`, never a name in the block.
     That is what scopes the pass: an HTTP catalog reclassifies HTTP rows and
@@ -478,3 +479,15 @@ def _checked(
 
 def _string_list(declared: Any) -> bool:
     return isinstance(declared, list) and all(isinstance(entry, str) for entry in declared)
+
+
+PASS = Pass(
+    "apply_protocol_hints",
+    lambda run: apply_protocol_hints(run.workspace, run.catalogs),
+    after=(
+        After(
+            "derive_endpoints",
+            "it reclassifies rows the engines wrote, so all of them must exist (2H design §6)",
+        ),
+    ),
+)

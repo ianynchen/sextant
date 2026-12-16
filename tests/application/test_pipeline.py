@@ -12,8 +12,8 @@ from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.ports.artifacts import ReadRequest, group_files_by_reader
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
+from sextant.application.resolve.base.run import SkippedCatalog
 from sextant.application.resolve.engines import fluent, single_call
-from sextant.application.resolve.passes.endpoints import SkippedCatalog
 from sextant.application.resolve.passes.pipeline import ResolveReport, resolve
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.application.resolve.rules import effective_uses

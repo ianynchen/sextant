@@ -173,12 +173,9 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     channels earn — one per `(channel, handler)` whose destination
     configuration did not give.
 
-    **Why this is a `gaps` function and not a write inside `run`.** The ledger
-    is emptied ONCE per resolve, from the pipeline, and that reset runs AFTER
-    the engine loop (`resolve/passes/pipeline.py`, `resolve/base/open_questions.py`'s own
-    module docstring): a row written during `run` would be erased before
-    anything read it, silently. Every shipped writer sits after the reset, and
-    this one rides the same seam (`resolve/passes/service_identity.py`).
+    **Why this is a `gaps` function and not a write inside `run`.** What feeds
+    a channel (`channel_bindings`) is known when every engine has run, so it
+    rides the seam that runs then (`resolve/passes/service_identity.py`).
 
     Inert for a `media_from_config`-only catalog by construction: it has no
     address block.

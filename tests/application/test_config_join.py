@@ -27,7 +27,6 @@ import pytest
 from resolving import derive_endpoints, run_engine
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import config_join
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
@@ -2327,12 +2326,10 @@ def test_a_media_only_catalog_files_no_question_at_all(tmp_path: Path):
     assert questions == []
 
 
-def test_the_questions_ride_the_gaps_seam_and_survive_the_ledger_reset(tmp_path: Path):
-    """The step this task's own plan calls out (Task 9 step 2), and the reason
-    `gaps` exists rather than a write inside `run`: `open_questions` is
-    emptied ONCE per resolve, from the pipeline, AFTER the engine loop. A row
-    written during `run` would be erased before anything read it — silently,
-    because a shorter ledger reads exactly like a run with fewer questions.
+def test_the_questions_ride_the_gaps_seam_and_reach_the_ledger(tmp_path: Path):
+    """A `gaps` function is asked by its own pass, when every engine has run. A question
+    it returned and nobody filed would be lost silently, because a shorter ledger reads
+    exactly like a run with fewer questions.
 
     Run through the whole pipeline rather than the seam function alone, so
     what is proved is the ORDER and not just that a list was returned."""
@@ -2347,8 +2344,8 @@ def test_the_questions_ride_the_gaps_seam_and_survive_the_ledger_reset(tmp_path:
     # `derive_endpoints` refuses the pair on a catalog that mints none.
     catalog = _channel_catalog(address, direction="", protocol="")
     derive_endpoints(workspace, [catalog], capabilities=CAPABILITIES)
-    reset_open_questions(workspace)
-    record_service_identity_gaps(Resolve(workspace), [catalog])
+    workspace.derive("open_questions_reset")
+    record_service_identity_gaps(Resolve(workspace, [catalog]))
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -2703,13 +2700,12 @@ def test_the_shipped_media_catalog_declares_no_wire_identity():
 def _stream_questions(workspace: DuckDbWorkspace) -> list[dict]:
     """The questions the pipeline's own seam files, not `derive_endpoints`.
 
-    The ledger is emptied once per resolve and every `gaps` writer runs AFTER
-    that reset, from `service_identity` — so a test that called only
+    Every `gaps` function is asked from `service_identity` — so a test that called only
     `derive_endpoints` would read zero questions for every shape, including the
     one whose entire subject is a question.
     """
-    reset_open_questions(workspace)
-    record_service_identity_gaps(Resolve(workspace), [_stream_catalog()])
+    workspace.derive("open_questions_reset")
+    record_service_identity_gaps(Resolve(workspace, [_stream_catalog()]))
     return workspace.query("open_questions")
 
 
@@ -3044,8 +3040,8 @@ def _edge_stash(workspace: DuckDbWorkspace) -> list[tuple]:
 
 
 def _edge_questions(workspace: DuckDbWorkspace, catalog: Catalog) -> list[dict]:
-    reset_open_questions(workspace)
-    record_service_identity_gaps(Resolve(workspace), [catalog])
+    workspace.derive("open_questions_reset")
+    record_service_identity_gaps(Resolve(workspace, [catalog]))
     return workspace.query("open_questions")
 
 
@@ -3775,8 +3771,8 @@ def _messaging(
     resolve_config(workspace, [_shipped("spring-web"), smallrye])
     skipped = derive_endpoints(workspace, [smallrye], capabilities=_MESSAGING_CAPABILITIES)
     assert [entry.catalog_id for entry in skipped] == ([_SMALLRYE_ID] if gated else [])
-    reset_open_questions(workspace)
-    record_service_identity_gaps(Resolve(workspace), [smallrye])
+    workspace.derive("open_questions_reset")
+    record_service_identity_gaps(Resolve(workspace, [smallrye]))
     return workspace
 
 

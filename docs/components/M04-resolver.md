@@ -41,7 +41,15 @@ pipeline that computed it so an agent never finds it absent or describing a prev
 
 ## Behaviour
 
-Six passes, in order. Each reads what the previous produced.
+Six parts, in order. Each reads what the previous produced.
+
+In the code they are the passes of `PASSES` (`resolve/passes/pipeline.py`), in the order they
+run. A pass is a `Pass` (`resolve/base/run.py`) that the module of the pass states in a constant:
+its name in the log, the function it runs on the `Resolve`, the tables more than one writer
+fills that must be empty before it, and the passes it must follow, each with the reason. The
+runner asks nothing else. `tests/application/test_pass_contract.py` holds it: every pass is
+listed, each one stands below those it follows, and a second resolve of one workspace leaves no
+row of the first.
 
 ### 1. Load
 
@@ -172,7 +180,7 @@ answer per function of the name. Every other reader keeps a function value as a 
 (ruled 2026-09-22), and an f-string (`concat`) is never one (R19b). The bodies reach
 `call_edges` from the binder in memory and are stored in no other table (ruling R31): nothing
 redraws `call_edges` after binding, which `tests/architecture/test_call_edges_drawn_last.py`
-holds (two callers, the pipeline's first draw and the binder's, the binder's last).
+holds (two callers, the pass that draws them first and the binder, the binder's last).
 
 **A library call a value model states hands back an argument** (`returns_argument`, D02 §1f,
 design 2026-11-06-reading-decorators §3d/§3e, task 9b). The walk reads it where a value's

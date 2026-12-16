@@ -273,6 +273,6 @@ def test_a_receive_handing_its_value_to_a_function_is_refused(analyzed: Path, tm
     workspace = DuckDbWorkspace(copy)
     try:
         with pytest.raises(CatalogError, match="`handler: lambda_arg`"):
-            record_dispatch_registrations(Resolve(workspace), [lambda_arg])
+            record_dispatch_registrations(Resolve(workspace, [lambda_arg]))
     finally:
         workspace.close()

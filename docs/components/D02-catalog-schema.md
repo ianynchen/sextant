@@ -4318,8 +4318,8 @@ never in a built-in.
 destination configuration did not give, carrying `candidates: [{channel, handler}]` and a
 trail naming the reason — no key template was declared, or a key was built and
 `resolved_config` holds no value every environment agrees on. It is a `gaps` function rather
-than a write inside `run` because the ledger is emptied once per resolve, from the pipeline,
-AFTER the engine loop ([M04](M04-resolver.md)); it rides the same seam
+than a write inside `run` because what feeds a channel (`channel_bindings`) is known when every
+engine has run ([M04](M04-resolver.md)); it rides the same seam
 `supertype_derived`/`injected_client`/`annotation_driven` use. Inert for a `bean_name`
 catalog — whose unresolved bindings already answer for themselves with a row — and for a
 `media_from_config`-only one.

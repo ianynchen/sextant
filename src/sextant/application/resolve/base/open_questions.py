@@ -9,11 +9,12 @@ that read its own unanswered questions would be answering them.
 
 The table lives here rather than inside any one pass because **more than one
 pass writes it**: the format ladder records `format_conflict`, the
-parse-binding pass records `payload_binding`. That is also why the reset is
-its own function, called once from the pipeline ahead of every writer — a
-reset owned by either pass would erase the other's rows depending on which
-ran first, and the failure would be invisible (a ledger that is merely
-shorter than it should be reads exactly like a run with fewer questions).
+parse-binding pass records `payload_binding`. That is also why no writer
+empties it: the first pass that writes it states it (`Pass.empties`,
+`resolve/passes/endpoints.py`), and the runner empties it once. A reset owned
+by either writer would erase the other's rows depending on which ran first,
+and the failure would be invisible (a ledger that is merely shorter than it
+should be reads exactly like a run with fewer questions).
 """
 
 from typing import Any
@@ -185,18 +186,6 @@ QUESTIONS = (
     # reason, and a NULL method or path names nothing to open.
     "not_read",
 )
-
-
-def reset_open_questions(workspace: Workspace) -> None:
-    """Empties the ledger for one resolve. Called once, from the pipeline,
-    before any pass writes — never from a writing pass, for the reason the
-    module docstring gives.
-
-    Unconditional: a resolve in which every pass answered everything still
-    leaves an empty table rather than the previous run's rows, the same
-    degrade-visibly discipline `reset_endpoints.sql` /
-    `reset_resolved_config.sql` keep."""
-    workspace.derive("open_questions_reset")
 
 
 def record_open_questions(workspace: Workspace, rows: list[dict[str, Any]]) -> None:

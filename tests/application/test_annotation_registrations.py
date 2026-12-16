@@ -132,7 +132,7 @@ def _rows(tmp_path: Path, facts: list, catalog_id: str = "spring-events") -> lis
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         workspace.load_facts(tmp_path / "facts")
-        record_dispatch_registrations(Resolve(workspace), [_catalog(catalog_id)])
+        record_dispatch_registrations(Resolve(workspace, [_catalog(catalog_id)]))
         rows = workspace.query("dispatch_registrations")
     finally:
         workspace.close()
@@ -498,7 +498,7 @@ def test_a_registration_fallback_other_than_payload_type_is_refused(tmp_path: Pa
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         with pytest.raises(CatalogError, match="payload_type"):
-            record_dispatch_registrations(Resolve(workspace), [catalog])
+            record_dispatch_registrations(Resolve(workspace, [catalog]))
     finally:
         workspace.close()
 
@@ -523,7 +523,7 @@ def test_a_parameter_selector_that_is_not_a_list_of_names_is_refused(tmp_path: P
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         with pytest.raises(CatalogError, match="selected_by_parameter"):
-            record_dispatch_registrations(Resolve(workspace), [catalog])
+            record_dispatch_registrations(Resolve(workspace, [catalog]))
     finally:
         workspace.close()
 

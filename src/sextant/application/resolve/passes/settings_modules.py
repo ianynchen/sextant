@@ -27,7 +27,7 @@ from collections.abc import Mapping, Sequence
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
@@ -65,11 +65,12 @@ from sextant.application.resolve.values import (
 from sextant.domain.symbols import bare_descriptor, dotted_type, member_name, owner_of
 
 
-def record_module_config(resolve: Resolve, catalogs: Sequence[Catalog]) -> None:
+def record_module_config(resolve: Resolve) -> None:
     """Adds the `resolved_config` rows of every settings module (the module docstring).
     Runs after `resolve_config`, which empties the table, and after the call edges are
     drawn, which the walk reads."""
     workspace = resolve.workspace
+    catalogs = resolve.catalogs
     settings = _settings_named(catalogs)
     if not settings:
         return
@@ -396,3 +397,16 @@ def _row(
         "unresolved_reason": reason,
         "unresolved_detail": detail,
     }
+
+
+PASS = Pass(
+    "record_module_config",
+    record_module_config,
+    after=(
+        After(
+            "resolve_config",
+            "its rows join the ones the files gave in `resolved_config`, which that pass empties",
+        ),
+        After("bind_receivers", "the value walk reads a setting over the final edges"),
+    ),
+)

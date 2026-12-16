@@ -8278,14 +8278,14 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_PIPELINE,
-                find="        record_self_calls(workspace)\n",
-                replace="        pass  # guard disabled by scripts/guard_check.py\n",
+                find="    self_calls.PASS,\n",
+                replace="",
             ),
             Edit(
                 path=_PIPELINE,
-                find="        record_key_handlers(run, declared)\n",
-                replace="        record_key_handlers(run, declared)\n"
-                "        record_self_calls(workspace)  # guard disabled by scripts/guard_check.py\n",
+                find="    dispatch_hops.KEY_HANDLERS,\n",
+                replace="    dispatch_hops.KEY_HANDLERS,\n"
+                "    self_calls.PASS,  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -8997,9 +8997,9 @@ GUARDS: dict[str, Guard] = {
         "analysis doubles every hop, and the trace walks each one twice",
         edits=(
             Edit(
-                path="sextant/application/resolve/passes/pipeline.py",
-                find='    workspace.derive("hops_reset")\n',
-                replace="    pass  # guard disabled by scripts/guard_check.py\n",
+                path="sextant/application/resolve/passes/rpc_hops.py",
+                find='    empties=("hops",),\n',
+                replace="    empties=(),  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -9360,24 +9360,17 @@ GUARDS: dict[str, Guard] = {
         "moves its SSE routes out of `http`, so `roots` says `http /events/emitter` while "
         "`endpoints` says `sse /events/emitter` — one address spelled two ways in one "
         "workspace, with the document's own trace section quoting the stale half",
-        # Each pass runs inside its own `with _timed(...)` block (b2bdbb9), so the anchor
-        # is the whole block: removing the call alone left an empty block behind and
-        # re-inserting it at the method's own indentation put it outside the other one —
-        # `--guards` then failed to import the copied tree before it reached any guard.
         edits=(
             Edit(
                 path=_PIPELINE,
-                find='    with _timed("record_roots"):\n        record_roots(workspace)\n',
+                find="    roots.PASS,\n",
                 replace="",
             ),
             Edit(
                 path=_PIPELINE,
-                find='    with _timed("apply_protocol_hints"):\n'
-                "        apply_protocol_hints(workspace, declared)\n",
-                replace='    with _timed("record_roots"):\n'
-                "        record_roots(workspace)  # guard disabled\n"
-                '    with _timed("apply_protocol_hints"):\n'
-                "        apply_protocol_hints(workspace, declared)\n",
+                find="    protocol_hint.PASS,\n",
+                replace="    roots.PASS,  # guard disabled by scripts/guard_check.py\n"
+                "    protocol_hint.PASS,\n",
             ),
         ),
     ),

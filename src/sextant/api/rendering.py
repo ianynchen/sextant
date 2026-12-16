@@ -14,7 +14,7 @@ from sextant.api.results import RenderResult
 from sextant.application.enrich.validate import stale_claims
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.query.trace import traces_of
-from sextant.application.resolve.passes.endpoints import SkippedCatalog
+from sextant.application.resolve.base.run import SkippedCatalog
 from sextant.application.resolve.passes.pipeline import ResolveReport, coverage_of
 from sextant.domain.enrichment import EnrichmentOverlay, enrichment_file, load_overlay
 from sextant.domain.redaction import Redactor

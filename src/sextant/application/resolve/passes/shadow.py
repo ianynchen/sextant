@@ -168,7 +168,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.run import After, Outcome, Pass, Resolve
 from sextant.application.resolve.base.value_index import UNRESOLVED
 from sextant.application.resolve.shapes.rooting import catalog_symbols, names_a_type
 from sextant.application.resolve.values import SHADOW_LEAVES_OUT, resolve_site, value_index
@@ -489,7 +489,7 @@ def _every_identity(catalogs: Sequence[Catalog]) -> list[dict[str, Any]]:
     return found
 
 
-def record_value_resolutions(resolve: Resolve, catalogs: Sequence[Catalog], *, shadow: bool) -> int:
+def record_value_resolutions(resolve: Resolve) -> int:
     """Spec §7a. Writes what the walk WOULD resolve at every position a catalog asks
     about, and publishes nothing. Returns how many rows it wrote, so a `--shadow` run can
     SAY so: a flag that silently did not arrive leaves an empty table, and a reviewer
@@ -507,9 +507,9 @@ def record_value_resolutions(resolve: Resolve, catalogs: Sequence[Catalog], *, s
     """
     workspace = resolve.workspace
     workspace.derive("value_resolutions_reset")
-    if not shadow:
+    if not resolve.shadow:
         return 0
-    asks = [ask for catalog in catalogs for ask in asks_of(catalog)]
+    asks = [ask for catalog in resolve.catalogs for ask in asks_of(catalog)]
     asked = positions_asked(effective_call_sites(workspace), asks)
     if not asked:
         return 0
@@ -526,7 +526,7 @@ def record_value_resolutions(resolve: Resolve, catalogs: Sequence[Catalog], *, s
     # table is one list object shared by all of that source's catalogs, so the union is at
     # most as long as the sources' tables put together, and it is deduplicated on what an
     # entry matches on, exactly as the loader deduplicates within one source.
-    identities = _every_identity(catalogs)
+    identities = _every_identity(resolve.catalogs)
     # Grouped by SITE, because `resolve_site` is the entry point every migrated engine
     # calls (§1b: one entry point, not two) and it resolves a site's slots TOGETHER — a
     # binding is the site's slots as one path reaches them, and resolving two asked slots
@@ -569,7 +569,19 @@ def record_value_resolutions(resolve: Resolve, catalogs: Sequence[Catalog], *, s
     return len(rows)
 
 
+PASS = Pass(
+    "record_value_resolutions",
+    lambda run: Outcome(value_resolutions=record_value_resolutions(run)),
+    after=(
+        After(
+            "record_reachability",
+            "it is last, so that no pass can read what it writes (spec 2026-09-22 §7a)",
+        ),
+    ),
+)
+
 __all__ = [
+    "PASS",
     "UNRESOLVED_OUTCOME",
     "WOULD_RESOLVE",
     "Ask",

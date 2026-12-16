@@ -28,7 +28,6 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
@@ -279,8 +278,8 @@ def derived(beans: tuple[str, ...], entries: dict[str, str]) -> tuple[list[dict]
         # inside `derive_endpoints`. Calling both here is what makes the
         # `questions` column measure anything at all; without the seam it read
         # zero for every row, including the one whose whole point is a question.
-        reset_open_questions(workspace)
-        record_service_identity_gaps(Resolve(workspace), [catalog("spring-cloud-stream")])
+        workspace.derive("open_questions_reset")
+        record_service_identity_gaps(Resolve(workspace, [catalog("spring-cloud-stream")]))
         rows = workspace.query("endpoints")
         questions = workspace.query("open_questions")
         workspace.close()

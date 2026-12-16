@@ -768,7 +768,7 @@ def test_the_recorder_resolves_through_EVERY_sources_identities(tmp_path: Path):
         knowing = _sourced(
             [{"owner": "com/acme/Name#", "method": "of", "arg": 0, "by": "p.md"}], "theirs"
         )
-        assert record_value_resolutions(Resolve(workspace), [asking, knowing], shadow=True) == 1
+        assert record_value_resolutions(Resolve(workspace, [asking, knowing], shadow=True)) == 1
         [row] = workspace.query("value_resolutions")
     finally:
         workspace.close()

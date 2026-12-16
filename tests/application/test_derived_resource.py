@@ -27,7 +27,6 @@ import pytest
 from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import derived_resource
 from sextant.application.resolve.engines.derived_resource.catalog_words import validate_matches
@@ -1270,8 +1269,8 @@ def test_the_divergent_base_path_files_an_environment_divergence_question(tmp_pa
         ("spring.data.rest.base-path", "staging", "/v2"),
     ]
     workspace = _workspace(tmp_path, _repository(), config=config)  # type: ignore[arg-type]
-    reset_open_questions(workspace)
-    record_environment_divergence(Resolve(workspace), [_catalog()], CAPABILITIES)
+    workspace.derive("open_questions_reset")
+    record_environment_divergence(Resolve(workspace, [_catalog()], CAPABILITIES))
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -1291,8 +1290,8 @@ def test_an_agreed_base_path_files_no_question(tmp_path: Path):
             ("spring.data.rest.base-path", "staging", "/api"),
         ],
     )
-    reset_open_questions(workspace)
-    record_environment_divergence(Resolve(workspace), [_catalog()], CAPABILITIES)
+    workspace.derive("open_questions_reset")
+    record_environment_divergence(Resolve(workspace, [_catalog()], CAPABILITIES))
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -1313,8 +1312,8 @@ def test_a_capability_skipped_catalog_files_no_question_either(tmp_path: Path):
     workspace = _workspace(tmp_path, _repository(), config=config)  # type: ignore[arg-type]
     without = CAPABILITIES - {"generic_interfaces"}
     skipped = derive_endpoints(workspace, [_catalog()], capabilities=without)
-    reset_open_questions(workspace)
-    record_environment_divergence(Resolve(workspace), [_catalog()], without)
+    workspace.derive("open_questions_reset")
+    record_environment_divergence(Resolve(workspace, [_catalog()], without))
     questions = workspace.query("open_questions")
     routes = _routes(workspace)
     workspace.close()
@@ -1338,8 +1337,8 @@ def test_a_gated_out_module_files_no_question_either(tmp_path: Path):
         coordinates=("org.springframework.boot:spring-boot-starter-data-jpa",),
         config=config,
     )
-    reset_open_questions(workspace)
-    record_environment_divergence(Resolve(workspace), [_catalog()], CAPABILITIES)
+    workspace.derive("open_questions_reset")
+    record_environment_divergence(Resolve(workspace, [_catalog()], CAPABILITIES))
     questions = workspace.query("open_questions")
     workspace.close()
 

@@ -161,7 +161,7 @@ def _rows(
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         workspace.load_facts(tmp_path / "facts")
-        record_dispatch_registrations(Resolve(workspace), [_handlers_catalog(catalog_id)])
+        record_dispatch_registrations(Resolve(workspace, [_handlers_catalog(catalog_id)]))
         return workspace.query("dispatch_registrations")
     finally:
         workspace.close()

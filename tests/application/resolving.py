@@ -11,10 +11,9 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve import values
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.run import Resolve, SkippedCatalog
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.passes import endpoints
-from sextant.application.resolve.passes.endpoints import SkippedCatalog
 from sextant.application.resolve.shapes import chains, contracts, expansion, parse_binding
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 
@@ -23,7 +22,7 @@ def derive_endpoints(
     workspace: Workspace, catalogs: Sequence[Catalog], capabilities: Collection[str]
 ) -> list[SkippedCatalog]:
     """The catalogs a run over `catalogs` skipped; its rows are in the workspace."""
-    return endpoints.derive_endpoints(Resolve(workspace, catalogs, capabilities))[0]
+    return list(endpoints.derive_endpoints(Resolve(workspace, catalogs, capabilities)).skipped)
 
 
 def run_engine[T](
@@ -52,12 +51,11 @@ def derive_shapes(
 def derive_endpoint_shapes(
     workspace: Workspace, catalogs: list[Catalog], capabilities: set[str]
 ) -> expansion.ExpandedShapes:
-    run = Resolve(workspace, catalogs, capabilities)
-    return contracts.derive_endpoint_shapes(run, catalogs, capabilities)
+    return contracts.derive_endpoint_shapes(Resolve(workspace, catalogs, capabilities))
 
 
 def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> parse_binding.ParseBindings:
-    return parse_binding.bind_parse_calls(Resolve(workspace, catalogs), catalogs)
+    return parse_binding.bind_parse_calls(Resolve(workspace, catalogs))
 
 
 def stating(**stated: Any) -> Catalog:

@@ -81,9 +81,8 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     question.
 
     Filed from a separate pass rather than from `run`, for the reason
-    `resolve/passes/service_identity.py` states for its own three engines: the ledger
-    is reset once, in the pipeline, AFTER `derive_endpoints` has run, so a
-    write from inside an engine would be erased by that reset.
+    `resolve/passes/service_identity.py` states: a question is asked when every
+    engine has run.
     """
     validate_matches(catalog)
     base = _base_path(resolve.workspace, catalog)

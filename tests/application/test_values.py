@@ -3477,7 +3477,7 @@ _PUBLISHED = ("endpoints", "endpoint_metadata", "shapes")
 
 
 def _shadow_rows(workspace: DuckDbWorkspace) -> list[dict[str, Any]]:
-    record_value_resolutions(Resolve(workspace), [_ASKING], shadow=True)
+    record_value_resolutions(Resolve(workspace, [_ASKING], shadow=True))
     return [dict(row) for row in workspace.query("value_resolutions")]
 
 
@@ -3559,7 +3559,7 @@ def test_shadow_rows_do_not_survive_an_ordinary_analysis(walked):
     `reachability` shipped without its reset and doubled every row on a second analyze;
     this is the same defect, caught before it shipped."""
     assert _shadow_rows(walked)
-    record_value_resolutions(Resolve(walked), [_ASKING], shadow=False)
+    record_value_resolutions(Resolve(walked, [_ASKING], shadow=False))
     assert walked.query("value_resolutions") == []
 
 
@@ -3568,23 +3568,16 @@ def test_shadow_mode_asks_about_a_position_no_catalog_names_and_records_nothing(
     calls writes no row at all. An empty table is the honest answer, not a defect — the
     same shape §3b names as its precedent (eight catalogs declared `metadata_from` on
     `orders-quarkus` and zero annotation walks ran)."""
-    record_value_resolutions(
-        Resolve(walked),
-        [
-            Catalog(
-                id="asks-nothing",
-                style="single_call",
-                protocol="jms",
-                direction="outbound",
-                requires=(),
-                matches={
-                    "methods": [{"owner": "com.acme.nowhere.Absent", "method": "gone", "arg": 0}]
-                },
-                source=Path("asks-nothing.yml"),
-            )
-        ],
-        shadow=True,
+    asks_nothing = Catalog(
+        id="asks-nothing",
+        style="single_call",
+        protocol="jms",
+        direction="outbound",
+        requires=(),
+        matches={"methods": [{"owner": "com.acme.nowhere.Absent", "method": "gone", "arg": 0}]},
+        source=Path("asks-nothing.yml"),
     )
+    record_value_resolutions(Resolve(walked, [asks_nothing], shadow=True))
     assert walked.query("value_resolutions") == []
 
 

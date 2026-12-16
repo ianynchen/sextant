@@ -12,12 +12,9 @@ and every test that pins the pipeline's order, and the docstrings say what
 they carry.
 
 **A separate pass, not written from inside `derive_endpoints`**
-(`resolve/passes/endpoints.py`): `open_questions` is reset once, in the pipeline,
-AFTER `derive_endpoints` runs (`resolve/passes/pipeline.py`) — the same
-ledger-ownership discipline `bind_parse_calls`/`resolve_format` already
-follow (`resolve/base/open_questions.py`'s own module docstring: more than one
-pass writes this table, so the reset is owned by neither). A write from
-inside an engine's own `run` would be erased by that later reset.
+(`resolve/passes/endpoints.py`): a question is asked of what no engine answered,
+and that is known when every engine has run and `record_self_calls` has dropped
+the calls that are hops.
 
 This module re-walks the SAME two engines' own matching logic
 (`supertype_derived.gaps`/`injected_client.gaps`) rather than reading it back
@@ -30,13 +27,12 @@ and the reason") — only the matching walk itself still has that."""
 import json
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.open_questions import record_open_questions
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.engines import engine_of
 
 
-def record_service_identity_gaps(resolve: Resolve, catalogs: list[Catalog]) -> None:
+def record_service_identity_gaps(resolve: Resolve) -> None:
     """Files one question row per unresolved match, across every catalog of an engine whose
     questions are not gated (`engines.engine.Gaps`), one `derive_endpoints` skipped included:
     nothing here re-checks `catalog.requires`.
@@ -50,7 +46,7 @@ def record_service_identity_gaps(resolve: Resolve, catalogs: list[Catalog]) -> N
     so a scan without it skips that catalog and still files this question."""
     rows = [
         row
-        for catalog in catalogs
+        for catalog in resolve.catalogs
         if (engine := engine_of(catalog.style)) is not None
         and engine.gaps is not None
         and not engine.gaps.gated
@@ -91,3 +87,12 @@ def _merged(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if row["evidence"] not in first["evidence"]:
             first["evidence"] = f"{first['evidence']}; and {row['evidence']}"
     return list(merged.values())
+
+
+PASS = Pass(
+    "record_service_identity_gaps",
+    record_service_identity_gaps,
+    after=(
+        After("record_self_calls", "no question is asked about a call that turned out to be a hop"),
+    ),
+)

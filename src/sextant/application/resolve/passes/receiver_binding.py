@@ -50,7 +50,7 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import VIRTUAL
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.base.value_index import Kept, ValueIndex, suffixes_kept
 from sextant.application.resolve.passes.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.passes.handed_on_values import (
@@ -347,3 +347,20 @@ def _write(
     if rows:
         resolve.workspace.derive("bound_receivers_insert", rows=rows)
     resolve.bindings_changed()
+
+
+def _bind(resolve: Resolve) -> None:
+    bind_until_settled(resolve)
+
+
+PASS = Pass(
+    "bind_receivers",
+    _bind,
+    after=(
+        After(
+            "record_call_edges",
+            "a receiver is read through its callers, and an owner bound here can be the caller "
+            "another receiver needs: the edges are drawn first, and again after the binding",
+        ),
+    ),
+)

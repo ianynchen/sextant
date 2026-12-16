@@ -32,6 +32,7 @@ from collections.abc import Callable, Sequence
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.rules.config import (
     Unresolved,
     config_model_of,
@@ -42,7 +43,7 @@ from sextant.application.resolve.rules.config import (
 from sextant.domain.redaction import REDACTED, Redactor
 
 
-def record_resolved_schedules(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_resolved_schedules(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     """Replaces `resolved_schedules` whole. Reads `scheduled_work` once and
     `resolved_config` once, joined in memory (spec §5): rows written are
     jobs-with-placeholders × environments.
@@ -114,3 +115,13 @@ def _recording(
         return lookup(ref_key)
 
     return recorded
+
+
+PASS = Pass(
+    "record_resolved_schedules",
+    lambda run: record_resolved_schedules(run.workspace, run.catalogs),
+    after=(
+        After("record_module_config", "a schedule takes the value each environment gives its key"),
+        After("derive_endpoints", "the jobs are rows of the scheduled-work engine"),
+    ),
+)

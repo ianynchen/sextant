@@ -379,7 +379,7 @@ def test_a_header_written_at_mint_time_follows_its_row_through_the_prefix(tmp_pa
         dispatcher="spring",
         server_model=YamlCatalogSource(catalogs_dir()).server_model(),
     )
-    apply_path_prefixes(Resolve(workspace), [catalog])
+    apply_path_prefixes(Resolve(workspace, [catalog]))
     (endpoint_id,) = workspace._connection.execute(
         "SELECT row_id FROM endpoints WHERE path = '/shop/x'"
     ).fetchone()
@@ -427,7 +427,7 @@ def test_a_question_filed_before_the_prefix_follows_its_row(tmp_path):
         dispatcher="spring",
         server_model=YamlCatalogSource(catalogs_dir()).server_model(),
     )
-    apply_path_prefixes(Resolve(workspace), [catalog])
+    apply_path_prefixes(Resolve(workspace, [catalog]))
     questions = workspace._connection.execute(
         "SELECT path FROM open_questions WHERE question = 'handler_pass_through'"
     ).fetchall()
@@ -506,7 +506,7 @@ def test_a_pattern_row_is_prefixed_but_never_canonicalised(tmp_path):
         dispatcher="spring",
         server_model=YamlCatalogSource(catalogs_dir()).server_model(),
     )
-    apply_path_prefixes(Resolve(workspace), [catalog])
+    apply_path_prefixes(Resolve(workspace, [catalog]))
     paths = dict(workspace._connection.execute("SELECT row_id, path FROM endpoints").fetchall())
     workspace.close()
 
@@ -586,7 +586,7 @@ def _served(
         dispatcher=dispatcher,
         server_model=YamlCatalogSource(catalogs_dir()).server_model(),
     )
-    apply_path_prefixes(Resolve(workspace), [catalog])
+    apply_path_prefixes(Resolve(workspace, [catalog]))
     (path,) = workspace._connection.execute("SELECT path FROM endpoints").fetchone()
     if not keep_open:
         workspace.close()

@@ -18,7 +18,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import suffixes_kept
-from sextant.application.resolve.passes import pipeline
+from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
@@ -106,7 +106,7 @@ def _resolved(
     resolve(workspace, facts, source, set())
     whole = DuckDbWorkspace(tmp_path / "whole.duckdb")
     with patch.object(
-        pipeline, "bind_until_settled", partial(bind_until_settled, incremental=False)
+        receiver_binding, "bind_until_settled", partial(bind_until_settled, incremental=False)
     ):
         resolve(whole, facts, source, set())
     assert _table(workspace) == _table(whole)

@@ -38,7 +38,7 @@ Three jobs, two of them here:
 `gaps` is not a fourth job and derives nothing: it is the `channel_destination`
 hand-off an `annotation_value` catalog files for a name configuration never
 answered, and it rides the `service_identity` seam rather than `run` because
-the ledger is reset AFTER the engine loop (`resolve/passes/pipeline.py`).
+what feeds a channel is known when every engine has run.
 
 The channel edge is data since spec 2026-09-21 §3b: `run` also writes one
 `read_by` row per indexed channel to `channel_bindings` (`derive_channels`),

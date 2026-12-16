@@ -91,7 +91,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.passes.dispatch_cases import (
     certain_cases,
     reached_by,
@@ -139,20 +139,20 @@ _OBJECT_KEY = "object"
 _Value = tuple[str | None, str | None, int | None, str | None, bool]
 
 
-def record_dispatch_hops(resolve: Resolve, catalogs: list[Catalog]) -> None:
+def record_dispatch_hops(resolve: Resolve) -> None:
     """Inserts the hops of every declared send, and of every delivering handler, into
     `hops`. Inserts only: the pipeline resets the table once before both of its writers
     (spec 2026-11-04 §3d item 7)."""
     workspace = resolve.workspace
-    sending = [catalog for catalog in catalogs if catalog.dispatch_sends]
+    sending = [catalog for catalog in resolve.catalogs if catalog.dispatch_sends]
     delivering = [
         catalog
-        for catalog in catalogs
+        for catalog in resolve.catalogs
         if any(registration["returns_value"] for registration in catalog.dispatch_registrations)
     ]
     if not sending and not delivering:
         return
-    reading = _Reading(workspace, catalogs[0].type_model)
+    reading = _Reading(workspace, resolve.catalogs[0].type_model)
     rows: dict[tuple[Any, ...], dict[str, Any]] = {}
     for catalog in sending:
         if (catalog.dispatch or {}).get("key") == _OBJECT_KEY:
@@ -189,7 +189,7 @@ def record_dispatch_hops(resolve: Resolve, catalogs: list[Catalog]) -> None:
         workspace.derive("hops_insert", rows=list(rows.values()))
 
 
-def record_key_handlers(resolve: Resolve, catalogs: list[Catalog]) -> None:
+def record_key_handlers(resolve: Resolve) -> None:
     """Names each inbound key row's handlers (spec 2026-11-04 §3a, §3d item 6): a row its
     catalog reads a key class for (a `channel_via` entry's `class_arg`) becomes one row per
     handler that class reaches, as a route with two handlers is two rows; one row with `handler` NULL
@@ -200,7 +200,7 @@ def record_key_handlers(resolve: Resolve, catalogs: list[Catalog]) -> None:
     while every one of them still has its registering method as `handler`: a key no handler
     serves is still served here, and a call naming it stays a hop."""
     workspace = resolve.workspace
-    keyed = [catalog for catalog in catalogs if _keyed_methods(catalog)]
+    keyed = [catalog for catalog in resolve.catalogs if _keyed_methods(catalog)]
     if not keyed:
         return
     reading = _Reading(workspace, keyed[0].type_model)
@@ -700,3 +700,30 @@ class _Reading:
             for handler in handlers or ([] if undecided else [None])
         ]
         return rows + [unread_row] if undecided else rows
+
+
+DISPATCH_HOPS = Pass(
+    "record_dispatch_hops",
+    record_dispatch_hops,
+    after=(
+        After(
+            "record_dispatch_registrations",
+            "a send reaches the handlers registered for its key",
+        ),
+        After("record_rpc_hops", "that pass empties `hops`, which both write"),
+    ),
+)
+
+
+KEY_HANDLERS = Pass(
+    "record_key_handlers",
+    record_key_handlers,
+    after=(
+        After(
+            "record_self_calls",
+            "it reads a key as served while its row still names the method that registers it: a key "
+            "with no handler here is still served (spec 2026-11-04 §3d item 6)",
+        ),
+        After("record_dispatch_registrations", "it names the handlers the registrations give"),
+    ),
+)

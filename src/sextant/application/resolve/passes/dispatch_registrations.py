@@ -86,7 +86,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.passes.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.rules.effective_annotations import synthesis_target
@@ -120,14 +120,14 @@ _CONSTANT = "enum"
 _LAMBDA = "lambda"
 
 
-def record_dispatch_registrations(resolve: Resolve, catalogs: list[Catalog]) -> None:
+def record_dispatch_registrations(resolve: Resolve) -> None:
     """Replaces `dispatch_registrations` whole, from every catalog declaring
     `dispatch_registrations`."""
     workspace = resolve.workspace
     workspace.derive("dispatch_registrations_reset")
     declaring = [
         catalog
-        for catalog in catalogs
+        for catalog in resolve.catalogs
         if catalog.dispatch_registrations
         or catalog.dispatch_implementations
         or catalog.dispatch_receives
@@ -541,3 +541,10 @@ def _check_steps(catalog: Catalog) -> None:
                 f"entries say how to read it on its {len(owners)} owner(s); each owner needs "
                 f"exactly one (spec 2026-11-04 §3b)"
             )
+
+
+PASS = Pass(
+    "record_dispatch_registrations",
+    record_dispatch_registrations,
+    after=(After("bind_receivers", "a registration is a call matched by its owner"),),
+)
