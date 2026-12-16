@@ -865,7 +865,7 @@ gate_ancestry AS (
 --
 -- THE KEY IS THE LANGUAGE'S OWN (GUIDELINES §8.1): a method is its name AND
 -- its parameter types in order, never its arity and never its descriptor hash
--- — that hash covers the RETURN type too (`ClassScanner.disambiguatorOf`), so
+-- — that hash covers the RETURN type too (`SymbolNames.disambiguatorOf`), so
 -- keying on it would leave a covariant-return override undeduplicated, which
 -- is the fabrication again. `supertype_dispatch._members` builds the same key
 -- in Python, down to reading each parameter's symbol bare.
@@ -873,7 +873,7 @@ gate_ancestry AS (
 -- A member whose fact carries NO signature at all keys as if it took no
 -- parameters, so two same-named overloads in one ancestry would collapse to
 -- one — an under-report. That holds only while every scanner writes one:
--- `ClassScanner.visitEnd` emits `signatureJson` for every method
+-- `MethodFacts.visitMethod` emits `signatureJson` for every method
 -- unconditionally, and this comment stops being true the day a scanner that
 -- does not reaches these facts.
 --
@@ -1062,7 +1062,7 @@ member_declarations AS (
       -- A `final` member is not exposed either: JAX-WS's `isWebMethodBySpec` (CP-13 Q4)
       -- excludes it beside `static`, and the one catalog that declares
       -- `members: public_methods`, `jakarta-jws.yml`, is JAX-WS.
-      -- `modifiers.final` is written for every method (`ClassScanner.methodModifiersJson`).
+      -- `modifiers.final` is written for every method (`MethodFacts.methodModifiersJson`).
       AND coalesce(s.modifiers ->> 'final', 'false') <> 'true'
       -- THE DECLARING CLASS MUST ITSELF BE GATED (w63, `jaxws-inherited-unannotated`).
       -- A member with no annotation of its own is an operation only if the class

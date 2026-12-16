@@ -2133,7 +2133,7 @@ def _member_base_facts(
 def _member_override_facts(root: Path, withdrawn: bool = False) -> None:
     """The gated class OVERRIDES the base's `refund` — same name, same
     parameter types, and therefore the same descriptor hash the extractor
-    writes for both (`ClassScanner.disambiguatorOf` hashes the descriptor, so
+    writes for both (`SymbolNames.disambiguatorOf` hashes the descriptor, so
     an override and the method it overrides share it by construction).
 
     `withdrawn=True` puts the member-level rule's own withdrawing attribute on

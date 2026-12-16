@@ -34,18 +34,18 @@ class MethodFlowTest {
     }
 
     private static String symbolOf(MethodNode method) {
-        return new ClassScanner("com.acme/orders", "1.0.0")
-            .symbolOf(OWNER + "#" + method.name + "(" + ClassScanner.disambiguatorOf(method.desc) + ").");
+        return new SymbolNames("com.acme/orders", "1.0.0")
+            .symbolOf(OWNER + "#" + method.name + "(" + SymbolNames.disambiguatorOf(method.desc) + ").");
     }
 
     private static List<String> callSites(String methodName) throws Exception {
         MethodNode method = methodNode(methodName);
-        return MethodFlow.callSites("doc-call-sample", symbolOf(method), method);
+        return CallSiteFacts.callSites("doc-call-sample", symbolOf(method), method);
     }
 
     private static List<String> methodReturns(String methodName) throws Exception {
         MethodNode method = methodNode(methodName);
-        return MethodFlow.methodReturns("doc-call-sample", symbolOf(method), method);
+        return MethodReturnFacts.methodReturns("doc-call-sample", symbolOf(method), method);
     }
 
     private static String last(List<String> lines) {
@@ -744,7 +744,7 @@ class MethodFlowTest {
         method.visitEnd();
 
         List<String> lines =
-            MethodFlow.callSites("doc", "sextant-jvm maven c v o/P#loads().", method);
+            CallSiteFacts.callSites("doc", "sextant-jvm maven c v o/P#loads().", method);
         assertEquals(1, lines.size());
         assertTrue(lines.get(0).contains("\"arguments\":[{\"kind\":\"unresolved\"}]"), lines.get(0));
     }
@@ -913,9 +913,9 @@ class MethodFlowTest {
         MethodNode abstractMethod = new MethodNode(
             org.objectweb.asm.Opcodes.ASM9, org.objectweb.asm.Opcodes.ACC_ABSTRACT,
             "missing", "()V", null, null);
-        assertEquals(List.of(), MethodFlow.callSites("doc", "sextant-jvm maven c v o/P#missing().",
+        assertEquals(List.of(), CallSiteFacts.callSites("doc", "sextant-jvm maven c v o/P#missing().",
             abstractMethod));
-        assertEquals(List.of(), MethodFlow.methodReturns("doc",
+        assertEquals(List.of(), MethodReturnFacts.methodReturns("doc",
             "sextant-jvm maven c v o/P#missing().", abstractMethod));
     }
 

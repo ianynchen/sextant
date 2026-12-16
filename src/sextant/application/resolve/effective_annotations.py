@@ -992,7 +992,7 @@ def _return_type(signature: dict[str, Any] | None) -> Any:
 
 def _superclass_of(superclass_rows: list[dict[str, Any]]) -> dict[str, str]:
     """Each class's own direct superclass, module-prefixed on both sides
-    (capability 9.13, `ClassScanner.erasedSuperclassJson` writing through
+    (capability 9.13, `TypeFacts.erasedSuperclassJson` writing through
     `symbolOf`).
 
     A plain comprehension because there is nothing to resolve: the fact

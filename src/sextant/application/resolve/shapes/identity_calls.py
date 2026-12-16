@@ -15,10 +15,11 @@ supplies the read.
 
 **Why this exists at all, and not a field-value read** — R11, superseding the
 brief's original `identity_marker: {constant: SERVICE_NAME}` shape: D00 §5's
-`constant` fact kind has no producer anywhere in this codebase (no
-`ConstantFact` class, and `ClassScanner.visitField`'s own `Object value`
-parameter is accepted and never read — `scripts/probes/cp3_cp8_grpc_facts.md`
-CP-8(b)). A compile-time constant is nonetheless recoverable from bytecode
+`constant` fact kind had no producer when this was written
+(`scripts/probes/cp3_cp8_grpc_facts.md` CP-8(b): `FieldFacts.visitField`'s own
+`Object value` parameter was accepted and never read). Today `FieldFacts`
+emits a `constant` fact from that value, for a static final field of a
+primitive or String type. A compile-time constant is nonetheless recoverable from bytecode
 alone, because javac INLINES it at every use site rather than emitting a
 field read — the literal reaches a `call_site` fact's own `arguments` today,
 with no new extractor capability. The marker is therefore a call-site

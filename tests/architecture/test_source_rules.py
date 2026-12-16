@@ -360,26 +360,32 @@ def test_jvm_names_stay_in_the_jvm_extractor():
     move the coupling. `domain/facts.py` calls a field `classpath`, which is
     a JVM name for a language-neutral idea: the ordered set of places symbols
     were read from, with a tier each. Renaming it is a D00 schema change, so it
-    is recorded here rather than waved through. And `ingress/detect/gradle.py`
+    is recorded here rather than waved through. And `ingress/detect/gradle_model.py`
     reads the SAME word off Gradle's own init-script JSON (2M design §1's
     pinned schema: `"classpath": [{"path","group?","name?","version?"}]`) —
     the wire key is Gradle's own name for the identical language-neutral idea,
     not a JVM implementation detail leaking out of the extractor, so it is
     recorded here for the same reason rather than smuggled past the check.
 
-    `ingress/detect/maven.py` joins them on the same standard (W3b): it reads
+    `ingress/detect/maven_model.py` joins them on the same standard (W3b): it reads
     the property key `java.version` because that is what MAVEN calls the
     setting, and Spring Boot's parent pom sets that one and nothing else. It is
     a wire key, not a language branch — the detector's behaviour does not vary
-    by language, and the file goes out of its way to say so ("this detector is
+    by language, and `maven.py` goes out of its way to say so ("this detector is
     keyed by build system, so it has no business naming one"). Dropping the key
     instead was measured and rejected: the commonest Boot module in the estate
     would then report no declared release at all, and multi-release selection
     would fall back to the class-file major — a worse answer than the pom
-    actually states. Since 2026-10-21 it also carries `classpath`, for the
-    reason Gradle's entry does: `dependency:build-classpath` is the name of
-    MAVEN's goal, and the file it writes is the same language-neutral idea —
-    the places symbols were read from — under the build tool's own word.
+    actually states.
+
+    Since 2026-10-21 the Maven detector carries `classpath`, in three files, for the
+    reason Gradle's entry does: it is the build tool's own word for the same language-neutral
+    idea, the places symbols were read from. `maven_run.py` starts
+    `dependency:build-classpath`, the name of MAVEN's goal; `maven_classpath.py`
+    reads the file that goal writes; and `maven.py` calls the two and passes on
+    the reason there is no such file (`classpath_reason`). `gradle_parts.py`
+    writes the key `gradle_model.py` reads: a project Gradle gave no record for
+    gets an empty `"classpath"`.
 
     `api/analysis.py` is the composition-root exception (2N Task 5, §5b): the
     reactor-walk/scan composition that used to live inline in `cli/app.py`'s
@@ -411,8 +417,12 @@ def test_jvm_names_stay_in_the_jvm_extractor():
         # lookup rule the JVM uses. The user approved the value in the Python reader
         # spec (2026-11-06 §3b), so it is a wire value and not a language branch.
         "domain/facts.py": {"classpath", "jvm"},
-        "ingress/detect/gradle.py": {"classpath"},
-        "ingress/detect/maven.py": {"java", "classpath"},
+        "ingress/detect/gradle_model.py": {"classpath"},
+        "ingress/detect/gradle_parts.py": {"classpath"},
+        "ingress/detect/maven.py": {"classpath"},
+        "ingress/detect/maven_classpath.py": {"classpath"},
+        "ingress/detect/maven_model.py": {"java"},
+        "ingress/detect/maven_run.py": {"classpath"},
         # The platform's root type, where every method lookup ends (JVMS 5.4.3.3). Its name
         # is a wire name, like `java.version`; it is not a language branch. `jvm` is the
         # name of one of the two lookup rules (`ModuleFact.lookup`, spec 2026-11-06 §3b):

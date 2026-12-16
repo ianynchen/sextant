@@ -6,7 +6,7 @@ import pytest
 
 from fixture_build import compile_fixture
 from sextant.application.ports.detector import LibraryRoot
-from sextant.ingress.detect import maven as maven_module
+from sextant.ingress.detect import maven_run
 from sextant.ingress.detect.maven import MavenDetector
 from sextant.ingress.detect.sextant_config import SextantConfigError
 
@@ -555,7 +555,7 @@ def test_a_sibling_inside_a_NESTED_aggregator_is_read(tmp_path: Path):
     there: 85 open shapes in one module, 45 in another, and the response of all 323 of
     their endpoints undescribed.
 
-    `_sibling_roots` was never the problem — it walks declared dependencies transitively
+    `sibling_roots` was never the problem — it walks declared dependencies transitively
     and reads their compiled output, with no `.sextant.yml` opt-in, which is why
     `macrozheng/mall-swarm` (a FLAT reactor) resolves the same envelope correctly. The
     gap was `_reactor_modules`, which resolved the parent's `<modules>` entries and
@@ -607,7 +607,7 @@ def test_a_sibling_inside_a_NESTED_aggregator_is_read(tmp_path: Path):
     )
     classes = root / "framework" / "common" / "target" / "classes"
     classes.mkdir(parents=True)
-    # A sibling root is taken only where compiled output EXISTS (`_sibling_roots`), so the
+    # A sibling root is taken only where compiled output EXISTS (`sibling_roots`), so the
     # file has to be there; its contents are the scanner's business, not the detector's.
     (classes / "Envelope.class").write_bytes(b"\xca\xfe\xba\xbe")
 
@@ -629,7 +629,7 @@ def test_an_ancestor_that_does_not_contain_this_module_does_not_replace_the_reac
 
     `macrozheng/mall`'s root pom declares
     `<parent>org.springframework.boot:spring-boot-starter-parent</parent>` with an empty
-    `<relativePath/>`, so `_parent_pom` resolves it out of the local repository. An
+    `<relativePath/>`, so `parent_pom_of` resolves it out of the local repository. An
     unconditional climb replaced the real root with a pom inside `~/.m2` and found no
     siblings at all — `mall-admin` fell from **629 shape fields to 73**, and its field pin
     is what caught it.
@@ -703,7 +703,7 @@ def test_a_nested_module_reaches_a_sibling_in_ANOTHER_subtree(tmp_path: Path):
     entirely. Descending from `yudao-module-mall` reaches neither: the dependency is up
     and across, and a reactor is the whole tree from its root by Maven's own definition.
 
-    Climbing is per-step validated by `_parent_pom`, which accepts a `<relativePath>` pom
+    Climbing is per-step validated by `parent_pom_of`, which accepts a `<relativePath>` pom
     only when it declares the coordinates the `<parent>` names — so this follows genuine
     Maven inheritance and cannot wander into an unrelated aggregator that happens to sit
     one directory up.
@@ -765,7 +765,7 @@ def test_a_nested_aggregators_sibling_this_module_does_not_depend_on_is_still_re
     """The widening above must not become "every module in the reactor", which was tried
     and was wrong on its face: `mall-portal`'s `@Scheduled` cron task rendered inside
     `mall-admin`'s document because its classes entered a workspace that never compiles
-    against them (`_sibling_roots`' own docstring). Descending into an aggregator adds
+    against them (`sibling_roots`' own docstring). Descending into an aggregator adds
     CANDIDATES; the dependency list still decides.
     """
     root = tmp_path / "build"
@@ -972,7 +972,7 @@ def test_packaging_is_read_from_the_pom_when_declared(tmp_path: Path):
 
 
 def test_a_missing_coordinate_refusal_names_the_pom_it_came_from(tmp_path: Path):
-    """2M final review wave, MINOR 3: `_text`'s refusal used to read
+    """2M final review wave, MINOR 3: `required_text`'s refusal used to read
     "pom.xml has no <groupId>" — unactionable the moment more than one pom
     exists, as every reactor child does. It now names the exact pom.xml this
     reading failed against."""
@@ -1584,18 +1584,18 @@ def _no_process(monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(argv, **_kwargs):
         raise AssertionError(f"mvn was started: {argv}")
 
-    monkeypatch.setattr(maven_module.subprocess, "run", refuse)
+    monkeypatch.setattr(maven_run.subprocess, "run", refuse)
 
 
 _DEPENDS = "<dependencies><dependency><groupId>org.example</groupId><artifactId>lib</artifactId><version>1.2</version></dependency></dependencies>"
-# A module that DECLARES a dependency: the other precondition `_ask_maven` checks — a POM
+# A module that DECLARES a dependency: the other precondition `ask_maven` checks — a POM
 # compiling against nothing but the platform has no classpath worth asking for.
 _DEPENDENT_POM = _BARE_POM.replace("</project>", f"{_DEPENDS}</project>")
 
 
 def _built(module_dir: Path, pom: str = _DEPENDENT_POM) -> Path:
     """A module with something BUILT: the POM, and a class under `target/classes` — the
-    precondition `_ask_maven` checks before it starts a process."""
+    precondition `ask_maven` checks before it starts a process."""
     module_dir.mkdir(parents=True, exist_ok=True)
     _module(module_dir, pom)
     classes = module_dir / "target" / "classes"
@@ -1619,7 +1619,7 @@ def test_a_temporary_pom_detect_starts_no_process_and_says_why(
     detector must refuse the question before any process starts. The declared set is the
     answer, LABELLED (ruling b), with the precondition as the reason."""
     _no_process(monkeypatch)
-    monkeypatch.setattr(maven_module.shutil, "which", lambda _name: "/usr/bin/mvn")
+    monkeypatch.setattr(maven_run.shutil, "which", lambda _name: "/usr/bin/mvn")
     module = MavenDetector().detect(_module(tmp_path)).modules[0]
     assert module.dependency_source == "declared"
     assert module.dependency_source_reason is not None
@@ -1628,7 +1628,7 @@ def test_a_temporary_pom_detect_starts_no_process_and_says_why(
 
 def test_no_mvn_on_path_is_the_reason_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _no_process(monkeypatch)
-    monkeypatch.setattr(maven_module.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(maven_run.shutil, "which", lambda _name: None)
     module = MavenDetector().detect(_built(tmp_path)).modules[0]
     assert module.dependency_source == "declared"
     assert "`mvn` is not on PATH" in (module.dependency_source_reason or "")
@@ -1644,7 +1644,7 @@ def test_mavens_file_feeds_archives_coordinates_and_siblings(
     OWN POM; an entry that is neither is reported by its path with its reason. The file
     is newer than the POM, so the re-use rule (§3d) holds and no process starts."""
     _no_process(monkeypatch)
-    monkeypatch.setattr(maven_module.shutil, "which", lambda _name: "/usr/bin/mvn")
+    monkeypatch.setattr(maven_run.shutil, "which", lambda _name: "/usr/bin/mvn")
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     jar = home / ".m2" / "repository" / "org" / "example" / "lib" / "1.2" / "lib-1.2.jar"
@@ -1687,7 +1687,7 @@ def test_a_stale_file_asks_maven_offline_and_online_only_under_the_flag(
     in Maven's own words, never an exception. A single module gets no `compile` phase and
     no `-pl` (spec §2, fact 2). The file is OLDER than the POM here, so §3d's re-use rule
     does not hold and Maven is asked."""
-    monkeypatch.setattr(maven_module.shutil, "which", lambda _name: "/usr/bin/mvn")
+    monkeypatch.setattr(maven_run.shutil, "which", lambda _name: "/usr/bin/mvn")
     module = _built(tmp_path)
     file = _classpath_file(module, [])
     stale = (module / "pom.xml").stat().st_mtime - 60
@@ -1700,7 +1700,7 @@ def test_a_stale_file_asks_maven_offline_and_online_only_under_the_flag(
             argv, 1, stdout="", stderr="[ERROR] Cannot access central in offline mode\n"
         )
 
-    monkeypatch.setattr(maven_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(maven_run.subprocess, "run", fake_run)
 
     detected = MavenDetector().detect(module).modules[0]
     assert [argv[:4] for argv, _ in calls] == [["mvn", "-o", "-q", "-B"]]
@@ -1724,7 +1724,7 @@ def test_a_reactor_child_is_asked_from_the_root_with_pl_and_compile(
     import-POMs — so Maven is started from the ROOT, told `-pl <this module> -am`, with
     `compile` attached. Maven here returns success and writes nothing, and the module
     says so rather than reading a file that is not there."""
-    monkeypatch.setattr(maven_module.shutil, "which", lambda _name: "/usr/bin/mvn")
+    monkeypatch.setattr(maven_run.shutil, "which", lambda _name: "/usr/bin/mvn")
     root = tmp_path / "reactor"
     root.mkdir()
     _module(
@@ -1748,7 +1748,7 @@ def test_a_reactor_child_is_asked_from_the_root_with_pl_and_compile(
         calls.append((list(argv), Path(cwd)))
         return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
 
-    monkeypatch.setattr(maven_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(maven_run.subprocess, "run", fake_run)
     detected = MavenDetector().detect(child).modules[0]
 
     [(argv, cwd)] = calls
@@ -1772,7 +1772,7 @@ def test_mavens_reason_is_its_first_informative_error_line():
         "[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/X\n"
         "[ERROR]   mvn <args> -rf :m\n"
     )
-    assert MavenDetector._maven_reason(output, 1) == (
+    assert maven_run._maven_reason(output, 1) == (
         "Failed to execute goal on project m: Could not resolve dependencies"
     )
     # A doubled prefix (`[ERROR] [ERROR] Some problems were encountered…`) is skipped to the
@@ -1781,8 +1781,8 @@ def test_mavens_reason_is_its_first_informative_error_line():
         "[ERROR] [ERROR] Some problems were encountered while processing the POMs:\n"
         "[ERROR] Non-resolvable import POM: x:y:pom:1\n"
     )
-    assert MavenDetector._maven_reason(doubled, 1) == "Non-resolvable import POM: x:y:pom:1"
-    assert MavenDetector._maven_reason("", 7) == "mvn exited 7 and printed nothing"
+    assert maven_run._maven_reason(doubled, 1) == "Non-resolvable import POM: x:y:pom:1"
+    assert maven_run._maven_reason("", 7) == "mvn exited 7 and printed nothing"
 
 
 @pytest.mark.pins("detect.mavens-OWN-classpath-answers-for-the-dependency-set")
@@ -1810,7 +1810,7 @@ def test_a_module_whose_parent_is_a_published_pom_is_asked_from_its_own_director
     does not contain the module — so Maven is started from the module's own directory,
     whole, with no `-pl`. Before this check the detector handed `relative_to` a directory
     under `~/.m2` and the whole analysis failed on a path error."""
-    monkeypatch.setattr(maven_module.shutil, "which", lambda _name: "/usr/bin/mvn")
+    monkeypatch.setattr(maven_run.shutil, "which", lambda _name: "/usr/bin/mvn")
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     published = home / ".m2" / "repository" / "com" / "acme" / "acme-parent" / "2.3.0"
@@ -1833,7 +1833,7 @@ def test_a_module_whose_parent_is_a_published_pom_is_asked_from_its_own_director
         calls.append((list(argv), Path(cwd)))
         return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
 
-    monkeypatch.setattr(maven_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(maven_run.subprocess, "run", fake_run)
     detected = MavenDetector().detect(module).modules[0]
 
     [(argv, cwd)] = calls
@@ -1850,7 +1850,7 @@ def test_a_reactor_with_an_unbuilt_module_is_asked_for_the_built_ones_only(
     had been refused for its one unbuilt module. A module's answer must not depend on a
     sibling nobody built: Maven is told `-pl <built modules> -am` from the root, the unbuilt
     module carries "nothing is built" as its OWN reason, and nothing compiles it."""
-    monkeypatch.setattr(maven_module.shutil, "which", lambda _name: "/usr/bin/mvn")
+    monkeypatch.setattr(maven_run.shutil, "which", lambda _name: "/usr/bin/mvn")
     root = tmp_path / "reactor"
     root.mkdir()
     _module(
@@ -1879,7 +1879,7 @@ def test_a_reactor_with_an_unbuilt_module_is_asked_for_the_built_ones_only(
         calls.append(list(argv))
         return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
 
-    monkeypatch.setattr(maven_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(maven_run.subprocess, "run", fake_run)
     modules = {m.module_id: m for m in MavenDetector().detect(root).modules}
 
     [argv] = calls
@@ -1896,7 +1896,7 @@ def test_an_aggregator_above_a_module_it_does_not_name_is_not_its_reactor_root(
     cannot find the project and the module falls back to the declared set — measured on
     `orders-advice` the day its classpath file went stale. Containment is not aggregation:
     Maven is started from the module's own directory, whole."""
-    monkeypatch.setattr(maven_module.shutil, "which", lambda _name: "/usr/bin/mvn")
+    monkeypatch.setattr(maven_run.shutil, "which", lambda _name: "/usr/bin/mvn")
     root = tmp_path / "fixtures"
     root.mkdir()
     _module(
@@ -1927,7 +1927,7 @@ def test_an_aggregator_above_a_module_it_does_not_name_is_not_its_reactor_root(
         calls.append((list(argv), Path(cwd)))
         return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
 
-    monkeypatch.setattr(maven_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(maven_run.subprocess, "run", fake_run)
     MavenDetector().detect(module)
     [(argv, cwd)] = calls
     assert cwd == module

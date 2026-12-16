@@ -179,7 +179,7 @@ final class TypeHeaders {
                 header.interfaces = interfaces == null ? new String[0] : interfaces;
             }
             @Override public AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
-                return ClassScanner.collectAnnotationUse(descriptor, header.annotations::add);
+                return AnnotationFacts.useCollectingVisitor(descriptor, header.annotations::add);
             }
             @Override public FieldVisitor visitField(int a, String n, String d, String s, Object v) {
                 return null;
@@ -191,7 +191,7 @@ final class TypeHeaders {
         return header;
     }
 
-    /** The symbol grammar {@link ClassScanner#symbolOf} uses, with the LIBRARY's own
+    /** The symbol grammar {@link SymbolNames#symbolOf} uses, with the LIBRARY's own
      *  coordinate and version — a dependency class is not this module's, and its symbol
      *  must not say it is. Matching downstream is on the bare descriptor either way. */
     private static String symbol(Entry entry, String internalName) {

@@ -15,7 +15,7 @@ import org.objectweb.asm.signature.SignatureVisitor;
 public final class TypeRefs {
     private TypeRefs() {}
 
-    // Package-private: ClassScanner's field type references share this exact
+    // Package-private: FieldFacts' field type references share this exact
     // symbol grammar rather than keeping their own copy of it.
     static String descriptorName(Type type) {
         return switch (type.getSort()) {
@@ -153,7 +153,7 @@ public final class TypeRefs {
      *  and not the other. Aligning the two positionally would put {@code List<String>} on
      *  the outer instance and leave the real parameter erased.
      *
-     *  <p>{@link ClassScanner} does the alignment, and it does NOT do it by counting.
+     *  <p>{@link MethodSignatures} does the alignment, and it does NOT do it by counting.
      *  What a signature omits is not always omitted from the front — a local class that
      *  captures gets its captures appended at the END (measured) — so the difference in
      *  length says nothing about which entries are missing. `MethodParameters`

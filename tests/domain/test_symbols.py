@@ -95,7 +95,7 @@ def test_without_type_marker_is_the_whole_string_when_there_is_no_marker():
 
 
 def test_disambiguator_is_sig_plus_the_first_four_bytes_of_the_descriptors_sha256():
-    """`ClassScanner.disambiguatorOf`'s arithmetic, restated on the reading
+    """`SymbolNames.disambiguatorOf`'s arithmetic, restated on the reading
     side. Spelled out from `hashlib` rather than copied as a literal, because a
     literal would still match a Python function that had drifted from the Java
     one — this asserts the RULE, and the same rule against a real scan is

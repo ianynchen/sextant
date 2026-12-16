@@ -106,7 +106,7 @@ class AttributeLedgerTest {
         assertFalse(readerExists("MethodFlow#constructKindOf"),
             "a method resolved against the wrong file");
         assertTrue(readerExists("visitLineNumber"), "a real override did not resolve");
-        assertTrue(readerExists("ClassScanner#constructKindOf"),
+        assertTrue(readerExists("TypeFacts#constructKindOf"),
             "a real method did not resolve");
     }
 
@@ -145,7 +145,7 @@ class AttributeLedgerTest {
      *  claim actually means. */
     private static Set<String> visitorCallbacks() {
         Set<String> names = new java.util.HashSet<>();
-        for (String file : List.of("ClassScanner.java", "MethodFlow.java", "TypeRefs.java")) {
+        for (String file : List.of("ClassScanner.java", "FieldFacts.java", "MethodFacts.java", "MethodFlow.java", "TypeRefs.java")) {
             java.util.regex.Matcher found =
                 // A DECLARATION, not any `visit(`-shaped text. The first version had no
                 // anchor and no return type, so it matched call sites and comments too:

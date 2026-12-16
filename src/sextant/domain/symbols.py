@@ -192,7 +192,7 @@ _ARGUMENTS_CLOSE = ")."
 # on every descriptor in the tree — 177 test errors from one character.
 _DESCRIPTOR_ARGUMENTS_CLOSE = ")"
 # The `sig_` prefix and the four bytes of digest behind it, exactly as
-# `ClassScanner.disambiguatorOf` writes them. Four bytes is eight hex
+# `SymbolNames.disambiguatorOf` writes them. Four bytes is eight hex
 # characters; both halves are pinned against a real scan
 # (`tests/domain/test_symbols.py`, `tests/application/test_return_flow.py`)
 # rather than trusted, because a disagreement here is a join that matches
@@ -209,7 +209,7 @@ def method_descriptor(owner: str, name: str, descriptor: str) -> str:
     A `call_site` carries its callee in the JVM's spelling (owner, name, and a
     JVM type descriptor); a method's own symbol fact carries it in SCIP's
     (`com/x/Y#m(sig_1a2b3c4d).`). The bridge between them is
-    `ClassScanner.disambiguatorOf` — the first four bytes of the SHA-256 of the
+    `SymbolNames.disambiguatorOf` — the first four bytes of the SHA-256 of the
     JVM descriptor — so **caller to callee is arithmetic, not a lookup**: no
     index of every scanned method is needed to ask what one call site calls,
     and a callee outside the workspace produces a descriptor that simply
@@ -227,7 +227,7 @@ def method_descriptor(owner: str, name: str, descriptor: str) -> str:
 
 def disambiguator_of(descriptor: str) -> str:
     """The overload disambiguator D00 §5a's method descriptors carry, as
-    `ClassScanner.disambiguatorOf` computes it: `sig_` and the first four
+    `SymbolNames.disambiguatorOf` computes it: `sig_` and the first four
     bytes of the SHA-256 of the JVM descriptor, lower-case hex.
 
     It exists because a name alone does not identify a method — two overloads

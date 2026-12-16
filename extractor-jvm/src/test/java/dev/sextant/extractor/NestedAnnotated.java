@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
 
 /** Mirrors the shapes capability 9.16 exists for: an annotation whose argument is
  *  ANOTHER annotation. ASM reports those through {@code visitAnnotation}, which
- *  {@code ClassScanner.useCollectingVisitor} did not override, so the whole nested
+ *  {@code useCollectingVisitor} (now in {@code AnnotationFacts}) did not override, so the whole nested
  *  value vanished with no key at all — measured in
  *  {@code scripts/probes/spring-integration-destinations.md} against
  *  {@code @InboundChannelAdapter(poller = @Poller(…))}.
@@ -83,7 +83,7 @@ import java.lang.annotation.Target;
 }
 
 // The depth chain. Seven types, one per level, so the outermost sits at depth 0 and
-// `Depth6` sits one level past ClassScanner.MAX_NESTED_ANNOTATION_DEPTH. Default
+// `Depth6` sits one level past AnnotationFacts.MAX_NESTED_ANNOTATION_DEPTH. Default
 // (CLASS) retention on the inner six is deliberate and harmless: a nested value is
 // stored inside its enclosing annotation's attribute, so only the OUTERMOST type's
 // retention decides which table it lands in.

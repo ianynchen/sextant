@@ -25,12 +25,12 @@ import org.objectweb.asm.tree.MethodNode;
 class FieldWriteScanTest {
 
     private static final String OWNER = "dev/sextant/extractor/ConstructorSample";
-    /** Stands in for the symbol `ClassScanner` mints per method; the fact carries it
+    /** Stands in for the symbol `MethodFacts` mints per method; the fact carries it
      *  verbatim, so the test asserts the string it was handed rather than a shape. */
     private static final String SYMBOL = "doc com/acme/Sample#<init>(sig_abc).";
 
     private static List<String> fieldWrites(String descriptor) throws Exception {
-        return MethodFlow.fieldWrites("doc-constructor-sample", SYMBOL, method("<init>", descriptor));
+        return FieldWriteFacts.fieldWrites("doc-constructor-sample", SYMBOL, method("<init>", descriptor));
     }
 
     /** One method of the compiled {@code ConstructorSample}, as javac emitted it. */
@@ -55,7 +55,7 @@ class FieldWriteScanTest {
     /** The writes {@code fieldWrites} reports into one named field of a fixture method. */
     private static List<String> writesInto(
             String className, String name, String descriptor, String field) throws Exception {
-        return MethodFlow.fieldWrites("doc", SYMBOL, method(className, name, descriptor)).stream()
+        return FieldWriteFacts.fieldWrites("doc", SYMBOL, method(className, name, descriptor)).stream()
             .filter(line -> line.contains("#" + field + ".\""))
             .toList();
     }
@@ -116,7 +116,7 @@ class FieldWriteScanTest {
         setter.visitEnd();
 
         String written = "doc com/acme/Sample#setUrl(sig_def).";
-        List<String> lines = MethodFlow.fieldWrites("doc", written, setter);
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", written, setter);
         assertEquals(1, lines.size());
         assertTrue(lines.get(0).contains("\"field\":\"" + OWNER + "#url.\""), lines.get(0));
         assertTrue(lines.get(0).contains("\"from_parameter\":0"), lines.get(0));
@@ -143,7 +143,7 @@ class FieldWriteScanTest {
         constructor.visitEnd();
 
         String written = "doc com/acme/Sample#<init>(sig_abc).";
-        List<String> lines = MethodFlow.fieldWrites("doc", written, constructor);
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", written, constructor);
         assertEquals(1, lines.size());
         assertTrue(lines.get(0).contains("\"field\":\"" + OWNER + "#url.\""), lines.get(0));
         assertTrue(
@@ -171,7 +171,7 @@ class FieldWriteScanTest {
 
         assertEquals(
             List.of(),
-            MethodFlow.fieldWrites("doc", "doc com/acme/Sample#<init>(sig_abc).", constructor));
+            FieldWriteFacts.fieldWrites("doc", "doc com/acme/Sample#<init>(sig_abc).", constructor));
     }
 
     /** **A static method's PUTFIELD still emits nothing, and that IS a soundness rule.** Slot
@@ -196,7 +196,7 @@ class FieldWriteScanTest {
         staticWriter.visitMaxs(2, 2);
         staticWriter.visitEnd();
 
-        assertEquals(List.of(), MethodFlow.fieldWrites("doc", "doc com/acme/Sample#wire(sig_ghi).", staticWriter));
+        assertEquals(List.of(), FieldWriteFacts.fieldWrites("doc", "doc com/acme/Sample#wire(sig_ghi).", staticWriter));
     }
 
     /** **A write from a CALL'S RESULT names that call** (CP-33 row 7). {@code this.url =
@@ -208,14 +208,14 @@ class FieldWriteScanTest {
     @Test
     void captures_a_write_from_a_calls_result_and_names_that_call() throws Exception {
         MethodNode constructor = method("<init>", "(Z)V");
-        List<String> lines = MethodFlow.fieldWrites("doc", SYMBOL, constructor);
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", SYMBOL, constructor);
         assertEquals(1, lines.size(), String.join("\n", lines));
         assertTrue(lines.get(0).contains("\"field\":\"" + OWNER + "#url.\""), lines.get(0));
         assertTrue(lines.get(0).contains("\"value\":{\"kind\":\"unresolved\",\"source\":"),
             lines.get(0));
         assertTrue(!lines.get(0).contains("from_parameter"), lines.get(0));
         int source = sourceOf(lines.get(0));
-        assertTrue(MethodFlow.callSites("doc", SYMBOL, constructor).stream()
+        assertTrue(CallSiteFacts.callSites("doc", SYMBOL, constructor).stream()
             .anyMatch(site -> site.contains("\"name\":\"make\"")
                 && site.contains("\"result\":" + source + ",")),
             "no call site whose result is " + source);
@@ -226,10 +226,10 @@ class FieldWriteScanTest {
     @Test
     void captures_a_calls_result_through_a_cast() throws Exception {
         MethodNode constructor = method("<init>", "(Ljava/util/List;)V");
-        List<String> lines = MethodFlow.fieldWrites("doc", SYMBOL, constructor);
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", SYMBOL, constructor);
         assertEquals(1, lines.size(), String.join("\n", lines));
         int source = sourceOf(lines.get(0));
-        assertTrue(MethodFlow.callSites("doc", SYMBOL, constructor).stream()
+        assertTrue(CallSiteFacts.callSites("doc", SYMBOL, constructor).stream()
             .anyMatch(site -> site.contains("\"name\":\"get\"")
                 && site.contains("\"result\":" + source + ",")),
             "no call site whose result is " + source);
@@ -243,12 +243,12 @@ class FieldWriteScanTest {
             throws Exception {
         MethodNode initialiser = method("<clinit>", "()V");
         String written = "doc com/acme/Sample#<clinit>(sig_cl).";
-        List<String> lines = MethodFlow.fieldWrites("doc", written, initialiser);
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", written, initialiser);
         assertEquals(1, lines.size(), String.join("\n", lines));
         assertTrue(lines.get(0).contains("\"field\":\"" + OWNER + "#NAMES.\""), lines.get(0));
         assertTrue(lines.get(0).contains("\"written_by\":\"" + written + "\""), lines.get(0));
         int source = sourceOf(lines.get(0));
-        assertTrue(MethodFlow.callSites("doc", written, initialiser).stream()
+        assertTrue(CallSiteFacts.callSites("doc", written, initialiser).stream()
             .anyMatch(site -> site.contains("\"name\":\"of\"")
                 && site.contains("\"result\":" + source + ",")),
             "no call site whose result is " + source);
@@ -276,7 +276,7 @@ class FieldWriteScanTest {
         initialiser.visitMaxs(1, 0);
         initialiser.visitEnd();
 
-        List<String> lines = MethodFlow.fieldWrites("doc", "doc probe/ProbeKt#<clinit>(sig_cl).",
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", "doc probe/ProbeKt#<clinit>(sig_cl).",
             initialiser);
         assertEquals(1, lines.size(), String.join("\n", lines));
         assertTrue(lines.get(0).contains("\"field\":\"probe/ProbeKt#client.\""), lines.get(0));
@@ -300,7 +300,7 @@ class FieldWriteScanTest {
         initialiser.visitMaxs(1, 0);
         initialiser.visitEnd();
 
-        List<String> lines = MethodFlow.fieldWrites("doc", "doc com/acme/Sample#<clinit>(sig_cl).",
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", "doc com/acme/Sample#<clinit>(sig_cl).",
             initialiser);
         assertEquals(1, lines.size(), String.join("\n", lines));
         assertTrue(lines.get(0).contains("\"field\":\"" + OWNER + "#host.\""), lines.get(0));
@@ -324,7 +324,7 @@ class FieldWriteScanTest {
         setter.visitMaxs(1, 3);
         setter.visitEnd();
 
-        List<String> lines = MethodFlow.fieldWrites("doc", "doc com/acme/Sample#configure(sig_c).",
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", "doc com/acme/Sample#configure(sig_c).",
             setter);
         assertEquals(1, lines.size(), String.join("\n", lines));
         assertTrue(lines.get(0).contains("\"field\":\"" + OWNER + "#host.\""), lines.get(0));
@@ -350,7 +350,7 @@ class FieldWriteScanTest {
         initialiser.visitInsn(org.objectweb.asm.Opcodes.RETURN);
         initialiser.visitMaxs(1, 0);
         initialiser.visitEnd();
-        List<String> statics = MethodFlow.fieldWrites("doc", "doc com/acme/Sample#<clinit>(sig_cl).",
+        List<String> statics = FieldWriteFacts.fieldWrites("doc", "doc com/acme/Sample#<clinit>(sig_cl).",
             initialiser);
         assertEquals(1, statics.size(), String.join("\n", statics));
         assertTrue(statics.get(0).contains("\"source\":2"), statics.get(0));
@@ -370,7 +370,7 @@ class FieldWriteScanTest {
         constructor.visitInsn(org.objectweb.asm.Opcodes.RETURN);
         constructor.visitMaxs(2, 1);
         constructor.visitEnd();
-        List<String> fields = MethodFlow.fieldWrites("doc", SYMBOL, constructor);
+        List<String> fields = FieldWriteFacts.fieldWrites("doc", SYMBOL, constructor);
         assertEquals(1, fields.size(), String.join("\n", fields));
         assertTrue(fields.get(0).contains("\"source\":4"), fields.get(0));
     }
@@ -392,7 +392,7 @@ class FieldWriteScanTest {
         wire.visitMaxs(2, 2);
         wire.visitEnd();
 
-        assertEquals(List.of(), MethodFlow.fieldWrites("doc", "doc com/acme/Sample#wire(sig_w).", wire));
+        assertEquals(List.of(), FieldWriteFacts.fieldWrites("doc", "doc com/acme/Sample#wire(sig_w).", wire));
     }
 
     /** {@code this.url = new String(built)} — the call right below the write is the
@@ -402,7 +402,7 @@ class FieldWriteScanTest {
     @Test
     void emits_the_constructed_instance_for_a_value_built_with_new() throws Exception {
         MethodNode method = method("<init>", "(Ljava/lang/StringBuilder;)V");
-        List<String> lines = MethodFlow.fieldWrites("doc", SYMBOL, method);
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", SYMBOL, method);
         assertEquals(1, lines.size());
         assertTrue(lines.get(0).contains("\"kind\":\"instance\""), lines.get(0));
         int created = -1;
@@ -430,7 +430,7 @@ class FieldWriteScanTest {
         clinit.visitMaxs(3, 0);
         clinit.visitEnd();
 
-        List<String> lines = MethodFlow.fieldWrites("doc", SYMBOL, clinit);
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", SYMBOL, clinit);
         assertEquals(1, lines.size());
         assertTrue(lines.get(0).contains("\"kind\":\"instance\""), lines.get(0));
         assertTrue(lines.get(0).contains("com/acme/Api"), lines.get(0));
@@ -468,7 +468,7 @@ class FieldWriteScanTest {
         initialiser.visitEnd();
 
         assertEquals(List.of(),
-            MethodFlow.fieldWrites("doc", "doc com/acme/Sample#<clinit>(sig_cl).", initialiser));
+            FieldWriteFacts.fieldWrites("doc", "doc com/acme/Sample#<clinit>(sig_cl).", initialiser));
     }
 
     /** **A value two branches merge AT the write emits nothing** (CP-33 row 9). javac's
@@ -534,10 +534,10 @@ class FieldWriteScanTest {
     @Test
     void a_branch_in_the_calls_argument_leaves_the_write_reported() throws Exception {
         MethodNode writer = method("MergedWriteSample", "branchBelowTheCall", "(Z)V");
-        List<String> lines = MethodFlow.fieldWrites("doc", SYMBOL, writer);
+        List<String> lines = FieldWriteFacts.fieldWrites("doc", SYMBOL, writer);
         assertEquals(1, lines.size(), String.join("\n", lines));
         int source = sourceOf(lines.get(0));
-        assertTrue(MethodFlow.callSites("doc", SYMBOL, writer).stream()
+        assertTrue(CallSiteFacts.callSites("doc", SYMBOL, writer).stream()
             .anyMatch(site -> site.contains("\"name\":\"make\"")
                 && site.contains("\"result\":" + source + ",")),
             "no call site whose result is " + source);

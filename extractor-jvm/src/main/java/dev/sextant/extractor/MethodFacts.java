@@ -1,0 +1,484 @@
+package dev.sextant.extractor;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+
+/** Emits the facts of one method. */
+final class MethodFacts {
+    private final String documentId;
+    private final List<String> lines;
+    private final SymbolNames names;
+    private final ClassFacts state;
+    private final SymbolFacts symbols;
+    private final AnnotationFacts annotations;
+
+    MethodFacts(String documentId, List<String> lines, SymbolNames names, ClassFacts state,
+                SymbolFacts symbols, AnnotationFacts annotations) {
+        this.documentId = documentId;
+        this.lines = lines;
+        this.names = names;
+        this.state = state;
+        this.symbols = symbols;
+        this.annotations = annotations;
+    }
+
+    MethodVisitor visitMethod(int access, String name, String descriptor, String sig, String[] ex) {
+        // `ex` is JVMS 4.7.5 `Exceptions`, and it was accepted and discarded. A
+        // declared `throws` is the method's own statement about what it can fail
+        // with — the same question `error_advice` answers from the handler side —
+        // and nothing could read it from the declaring side at all.
+        String throwsJson = throwsJson(ex);
+        String owner = state.typeSymbol.substring(state.typeSymbol.lastIndexOf(' ') + 1);
+        String methodSymbol = names.symbolOf(owner + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").");
+        String constructKind = "<init>".equals(name) ? "constructor" : "method";
+        int parameterCount = Type.getArgumentTypes(descriptor).length;
+        String[] parameterNames = new String[parameterCount];
+        // JVMS 4.7.24 `MethodParameters`' access flags, one slot per DESCRIPTOR
+        // parameter. `ACC_MANDATED` marks a parameter the language declares
+        // implicitly (an inner class's enclosing instance); `ACC_SYNTHETIC` marks
+        // one the compiler invented (a captured local, an enum's name/ordinal).
+        // Together they are exactly the set a `Signature` attribute may omit, and
+        // they are the only thing in the class file that says WHICH descriptor
+        // slots those are. -1, never 0, for a method with no such attribute: 0 is
+        // a real flag value meaning "declared in source".
+        int[] parameterFlags = new int[parameterCount];
+        java.util.Arrays.fill(parameterFlags, -1);
+        List<List<String>> parameterAnnotations = new ArrayList<>();
+        List<List<String>> parameterTypeAnnotations = new ArrayList<>();
+        for (int i = 0; i < parameterCount; i++) {
+            parameterAnnotations.add(new ArrayList<>());
+            parameterTypeAnnotations.add(new ArrayList<>());
+        }
+        List<String> returnTypeAnnotations = new ArrayList<>();
+        // Read back through a local rather than through the visitor below, whose
+        // own `access` field (a MethodNode's) shadows this parameter with the
+        // same value. Same answer either way; naming which one is meant keeps it
+        // that way if either ever stops being true.
+        int methodAccess = access;
+        // `OI-81`: a Kotlin `$default` bridge, recognised from its shape and joined to
+        // the function it stands for. Null for every other method.
+        KotlinDefaultBridge defaultBridge =
+            KotlinDefaultBridge.recognise(access, name, descriptor, state.kotlinNullability);
+        // `kotlin-defaultimpls`: inside a `$DefaultImpls` holder, a static method with
+        // the interface at slot 0 is the body of the interface method of its own name
+        // — or, for the `$default` bridge kotlinc puts beside a defaulted one, of the
+        // function that bridge already names. Either way the fact says which
+        // interface method it stands for, through the same `bridge_of` an ordinary
+        // bridge carries. Null for every method of every other class.
+        String standsFor = null;
+        if (state.defaultImplsOf != null) {
+            state.defaultImplsMethods++;
+            if (KotlinDefaultImpls.isBody(access, descriptor, state.defaultImplsOf)) {
+                standsFor = defaultBridge == null ? name : defaultBridge.function();
+            } else {
+                state.defaultImplsShape = false;
+            }
+        }
+        String bridgeOf = standsFor != null ? standsFor
+            : defaultBridge == null ? null : defaultBridge.function();
+        // R2: inside a Kotlin lambda class, remember the two methods that can be its
+        // body. Spelled as `IndyArguments.lambdaSymbol` spells a `lambda` argument — the
+        // bare descriptor path, no coordinates — so the key joins to
+        // `call_sites.arguments[].symbol` and to the body's own symbol fact.
+        if (state.kotlinLambdaClass) {
+            String bare = state.internalName + "#" + name + "(" + SymbolNames.disambiguatorOf(descriptor) + ").";
+            if ("invokeSuspend".equals(name) && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(descriptor)) {
+                state.lambdaInvokeSuspend = bare;
+            } else if ("invoke".equals(name) && (access & Opcodes.ACC_SYNTHETIC) == 0
+                    && state.lambdaTypedInvoke == null) {
+                state.lambdaTypedInvoke = bare;
+            }
+        }
+
+        // Parameter names (visitParameter) and parameter annotations
+        // (visitParameterAnnotation) arrive as callbacks during the visit, so the
+        // symbol fact — whose signature embeds both — is only emitted at visitEnd,
+        // once every callback for this method has fired.
+        //
+        // A MethodNode rather than a bare MethodVisitor, because the call-site
+        // pass needs the whole instruction list and ASM's Analyzer reads it from
+        // exactly this type. MethodNode *is* a MethodVisitor, so the annotation
+        // and signature collection below is unchanged; the instruction stream it
+        // does not override is what the node records. Deliberately no super call
+        // in the annotation overrides: each returns a visitor of its own, and
+        // delegating as well would have MethodNode build annotation nodes nobody
+        // reads from values it never receives.
+        return new org.objectweb.asm.tree.MethodNode(
+                Opcodes.ASM9, access, name, descriptor, sig, ex) {
+            private int parameterIndex = 0;
+            // 0 is "no line stated", never line 0: JVMS numbers source lines
+            // from 1, and a method with no `Code` attribute — abstract, native,
+            // or on an interface — has no table to read.
+            private int lineStart = 0;
+            private int lineEnd = 0;
+            private String annotationDefault;
+            // JVMS 4.7.18's `num_parameters`, held PER ATTRIBUTE. The visible
+            // and invisible parameter annotations are two separate attributes
+            // and the format permits different counts.
+            //
+            // Honest scope, measured: javac writes the SAME count in both, so
+            // collapsing these into one field changes no output javac
+            // produces — a mutation test confirmed the whole suite still
+            // passes. They stay separate because the FORMAT allows the
+            // counts to differ and reading one attribute's count against the
+            // other's entries would be wrong for any producer that does; not
+            // because a javac-built class file can tell the difference.
+            // -1 means the attribute was absent, which is not 0.
+            private int annotableVisible = -1;
+            private int annotableInvisible = -1;
+
+            @Override
+            public void visitAnnotableParameterCount(int count, boolean visible) {
+                if (visible) annotableVisible = count; else annotableInvisible = count;
+            }
+
+            /** The descriptor index the attribute's entry {@code parameter}
+             *  belongs to, or {@code -1} when nothing in the class file says.
+             *
+             *  <p>JVMS 4.7.18 lets the table be SHORTER than the descriptor's
+             *  parameter list, because a compiler omits parameters it did not
+             *  read from source. This used to shift by the difference between
+             *  the two counts, on the rule that what is omitted is omitted from
+             *  the FRONT — the outer instance on an inner class, {@code
+             *  $enum$name} / {@code $enum$ordinal} on an enum.
+             *
+             *  <p>**That rule is javac's, and it is not even all of javac's.**
+             *  Measured on javac 26: a LOCAL class that captures gets its
+             *  captured values appended at the END, so
+             *  {@code GenericSignatureSample$1Local}'s constructor is
+             *  {@code (Outer, List, StringBuilder, int)} with one table entry —
+             *  and shifting from the end put {@code @Labelled}, written on the
+             *  {@code List}, onto the captured {@code int}. Both parameters
+             *  exist, the fact is well formed, and nothing downstream can tell.
+             *  The enum case this shift was built for is the same failure in the
+             *  other direction, which is why it was built.
+             *
+             *  <p>{@link MethodSignatures#sourceDeclaredSlots} answers it from the class file
+             *  instead: the i-th table entry belongs to the i-th slot flagged
+             *  neither mandated nor synthetic.
+             *
+             *  <p>A FULL-LENGTH table needs none of that and is taken as it
+             *  stands — kotlinc writes one entry per descriptor parameter, empty
+             *  for the synthetic ones ({@code KotlinParameterAnnotated}), and so
+             *  does javac for a method that synthesised nothing.
+             *
+             *  <p>With NO flags to read, the index is taken as the slot — the
+             *  same fallback the type-annotation path takes, for the same
+             *  measured reason. Every shape that omits a slot from the FRONT
+             *  carries {@code MethodParameters} saying so (an enum's
+             *  constructor, an inner class's), and the one measured shape that
+             *  carries none — a local class declared in a STATIC method —
+             *  appends its synthetics, so counting from zero is already right
+             *  there. Stated as what was measured, not as a property of the
+             *  format: a producer that omits from the front and writes no flags
+             *  would defeat it, and no such producer is in evidence. */
+            private int alignedParameter(int parameter, boolean visible) {
+                int declared = parameterAnnotations.size();
+                int annotable = visible ? annotableVisible : annotableInvisible;
+                // An absent count attribute means ASM reports one entry per
+                // descriptor parameter, so the index is already the slot.
+                if (annotable < 0 || annotable == declared) return parameter;
+                int[] slots = MethodSignatures.sourceDeclaredSlots(parameterFlags);
+                if (slots == null) return parameter;
+                // The flags are there but do not account for the difference.
+                // Nothing invented on top of that.
+                if (slots.length != annotable) return -1;
+                return parameter < slots.length ? slots[parameter] : -1;
+            }
+
+            /** JVMS 4.7.12 `LineNumberTable`: which source line each bytecode
+             *  offset came from. Kept as the smallest and largest, which is the
+             *  method's own extent in the file.
+             *
+             *  <p>Every line number in the estate was 0 — measured on mall-admin,
+             *  1,428 symbols, `line_start: 0` and `line_end: 0` on all of them — so
+             *  Sextant could say WHAT exists and never WHERE. An index that cannot
+             *  produce `file:line` saves nobody a grep.
+             *
+             *  <p>It is the extent of the CODE, not of the declaration: the first
+             *  line is the body's first statement, so annotations and the signature
+             *  sit above it. The class file states no declaration line, and
+             *  inventing one by subtracting would be a guess about formatting.
+             *
+             *  <p>Not sorted, not assumed ordered: the table's entries are in
+             *  bytecode-offset order, and a compiler is free to emit a later source
+             *  line at an earlier offset — a loop condition compiled after the body
+             *  is the ordinary case. Min and max over all entries is the only read
+             *  that survives that. */
+            @Override
+            public void visitLineNumber(int line, org.objectweb.asm.Label start) {
+                // Delegated FIRST and unconditionally. This visitor is a
+                // MethodNode, and MethodNode.visitLineNumber appends a
+                // LineNumberNode to the very instruction list CallSiteFacts
+                // numbers positions in — a call-site argument's `source`, a
+                // `receiver` and a `result` are all `instructions.indexOf(…)`.
+                // Swallowing the callback silently renumbered every one of
+                // them: internally consistent, so no fact is false and no
+                // test noticed, but every id in the estate moved for a change
+                // whose scope is three read-only attributes.
+                super.visitLineNumber(line, start);
+                // A line in this table is not necessarily a line in THIS file.
+                // Kotlin inlines a function by remapping its body's lines into a
+                // synthetic range past the end of the file and recording the real
+                // mapping in `SourceDebugExtension` — so a method calling `let` or
+                // `forEach` carries lines belonging to the Kotlin standard library,
+                // or to a file the compiler invented. Measured on kotlinc 2.4.10: a
+                // 13-line `Std.kt` reported `useForEach` as 9-17, where 16 and 17
+                // are `_Collections.kt` 2068-2069.
+                if (!SourceMap.contains(state.ownLines, line)) return;
+                if (lineStart == 0 || line < lineStart) lineStart = line;
+                if (line > lineEnd) lineEnd = line;
+            }
+
+            @Override
+            public void visitParameter(String parameterName, int parameterAccess) {
+                if (parameterIndex < parameterNames.length) {
+                    parameterNames[parameterIndex] = parameterName;
+                    // `parameterAccess` was being discarded. It is JVMS 4.7.24's
+                    // flags, and it is the discriminator that
+                    // `MethodSignatures.alignedSignature` needs: counting alone cannot say whether a
+                    // missing signature entry was dropped from the front or the end.
+                    parameterFlags[parameterIndex] = parameterAccess;
+                }
+                parameterIndex++;
+            }
+
+            @Override
+            public org.objectweb.asm.AnnotationVisitor visitAnnotation(String d, boolean visible) {
+                return annotations.annotationVisitor(methodSymbol, d, visible);
+            }
+
+            /** JVMS 4.7.22 `AnnotationDefault` (W4): what an ANNOTATION
+             *  TYPE's element evaluates to when a use omits it.
+             *
+             *  <p>Until now the catalogs carried these as hardcoded
+             *  constants — a claim about what a framework does at a version
+             *  nobody measured, which is the prediction §8.1 forbids. The
+             *  jar states it; this reads it. */
+            @Override
+            public org.objectweb.asm.AnnotationVisitor visitAnnotationDefault() {
+                return annotations.defaultValueVisitor(value -> annotationDefault = value);
+            }
+
+            @Override
+            public org.objectweb.asm.AnnotationVisitor visitParameterAnnotation(
+                    int parameter, String d, boolean visible) {
+                int index = alignedParameter(parameter, visible);
+                if (index < 0 || index >= parameterAnnotations.size()) return null;
+                return annotations.parameterAnnotationVisitor(d, parameterAnnotations.get(index));
+            }
+
+            @Override
+            public org.objectweb.asm.AnnotationVisitor visitTypeAnnotation(
+                    int typeRef, org.objectweb.asm.TypePath typePath, String d, boolean visible) {
+                // A method has more than one type reference — the return type,
+                // and each parameter — so unlike a field's single reference,
+                // the annotation itself does not say which one it belongs to.
+                // TypeReference's sort does: attach to the matching slot in the
+                // signature (D00 §5a) rather than a flat fact a consumer would
+                // have to match back to "which parameter, or the return type".
+                org.objectweb.asm.TypeReference reference = new org.objectweb.asm.TypeReference(typeRef);
+                return switch (reference.getSort()) {
+                    case org.objectweb.asm.TypeReference.METHOD_RETURN ->
+                        annotations.typeAnnotationEntryVisitor(typePath, d, visible, returnTypeAnnotations);
+                    case org.objectweb.asm.TypeReference.METHOD_FORMAL_PARAMETER -> {
+                        // JVMS 4.7.20.1 indexes FORMAL PARAMETER DECLARATIONS,
+                        // not descriptor slots — the same distinction 4.7.18
+                        // makes for parameter annotations above, and answered
+                        // by the same flags rather than by a second piece of
+                        // arithmetic that could disagree with the first.
+                        //
+                        // It used to borrow the ANNOTATION table's count as a
+                        // stand-in for a count this attribute does not carry,
+                        // and shift by it. That is two guesses stacked: the
+                        // borrowed number, and the direction to shift it in.
+                        int[] slots = MethodSignatures.sourceDeclaredSlots(parameterFlags);
+                        int formal = reference.getFormalParameterIndex();
+                        // Two ways this attribute gives no usable evidence, and
+                        // both mean "the index IS the slot".
+                        //
+                        // NULL — no `MethodParameters` at all. Measured: a local
+                        // class in a STATIC method, which appends its synthetics,
+                        // so counting from zero is already right there.
+                        //
+                        // EMPTY — flags present, and every slot flagged. That is
+                        // self-contradictory as evidence: it says the method
+                        // declares no formal parameters while this attribute is
+                        // indexing into them. A record's COMPACT canonical
+                        // constructor is exactly that shape (measured: `mandated,
+                        // mandated` on a two-parameter descriptor with
+                        // `param_index=1`), because what is implicit there is the
+                        // CONSTRUCTOR, not any parameter. Without this arm the
+                        // annotation is silently dropped — a `@Nullable` on a
+                        // record component, gone.
+                        int index = (slots == null || slots.length == 0) ? formal
+                            : (formal < slots.length ? slots[formal] : -1);
+                        yield (index >= 0 && index < parameterTypeAnnotations.size())
+                            ? annotations.typeAnnotationEntryVisitor(
+                                typePath, d, visible, parameterTypeAnnotations.get(index))
+                            : null;
+                    }
+                    // Type-parameter bounds, the receiver type, and throws
+                    // clauses have no slot in today's signature (D00 §5a covers
+                    // parameters and the return type only) — out of scope here,
+                    // not silently misattributed to one of those two.
+                    default -> null;
+                };
+            }
+
+            /** JVMS 4.7.13 `LocalVariableTable`: the name a source file gave each
+             *  local, including the parameters, which occupy the first slots.
+             *
+             *  <p>Only fills a name nothing else stated. `MethodParameters` (4.7.24)
+             *  is the more specific attribute — it describes PARAMETERS, where this
+             *  one describes every local and happens to cover them — so where both
+             *  are present the first one wins and this changes nothing.
+             *
+             *  <p>A slot is not a parameter index: `this` takes slot 0 on an
+             *  instance method, and a `long` or `double` takes TWO slots (JVMS
+             *  2.6.1), so the fourth parameter of `(JDLjava/lang/String;)` sits at
+             *  slot 5. The slots are walked with the descriptor rather than counted.
+             *
+             *  <p>And a slot is REUSED: a local declared after a parameter goes out
+             *  of scope can take its number, so slot alone names two variables in
+             *  one method. The entry taken is the one whose scope begins at the
+             *  method's first instruction, which a parameter's always does and a
+             *  body local's never can. That is why this runs at `visitEnd` over the
+             *  parsed node rather than from a streaming callback: the labels only
+             *  become comparable once the whole method has been read. */
+            private void fillParameterNamesFromLocals() {
+                if (localVariables == null || localVariables.isEmpty()) return;
+                org.objectweb.asm.tree.LabelNode first = null;
+                for (org.objectweb.asm.tree.AbstractInsnNode node : instructions) {
+                    if (node instanceof org.objectweb.asm.tree.LabelNode label) {
+                        first = label;
+                        break;
+                    }
+                }
+                if (first == null) return;
+                java.util.Map<Integer, org.objectweb.asm.tree.LocalVariableNode> bySlot =
+                    new java.util.HashMap<>();
+                for (org.objectweb.asm.tree.LocalVariableNode local : localVariables) {
+                    if (local.start == first && local.name != null) {
+                        bySlot.putIfAbsent(local.index, local);
+                    }
+                }
+                Type[] argumentTypes = Type.getArgumentTypes(descriptor);
+                int slot = (methodAccess & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+                for (int i = 0; i < argumentTypes.length && i < parameterNames.length; i++) {
+                    org.objectweb.asm.tree.LocalVariableNode local = bySlot.get(slot);
+                    // The DESCRIPTOR has to agree too. "Scoped from the first
+                    // instruction, in this slot" is strong evidence and not proof: no
+                    // compiler measured here puts anything else there, but the format
+                    // permits it, and the failure mode without this check is a WRONG
+                    // name rather than a missing one — well formed, and undetectable.
+                    // Matching the erased type turns that back into no answer.
+                    if (parameterNames[i] == null
+                            && local != null
+                            && argumentTypes[i].getDescriptor().equals(local.desc)) {
+                        parameterNames[i] = local.name;
+                    }
+                    slot += argumentTypes[i].getSize();
+                }
+            }
+
+            @Override
+            public void visitEnd() {
+                super.visitEnd();
+                fillParameterNamesFromLocals();
+                symbols.emit(methodSymbol, constructKind, state.typeSymbol,
+                             MethodSignatures.signatureJson(state.kotlinNullability, name, descriptor, sig, parameterNames, parameterFlags,
+                                                            throwsJson,
+                                                            parameterAnnotations,
+                                                            parameterTypeAnnotations, returnTypeAnnotations,
+                                                            defaultBridge), methodAccess,
+                             null, methodModifiersJson(methodAccess), null, null, null, null,
+                             annotationDefault, symbols.typeParametersJson(sig), lineStart, lineEnd, null,
+                             bridgeOf == null ? null : JsonOut.string(bridgeOf));
+                // After the method's own symbol, never before: a call site
+                // names its caller, and a fact file reads top-down.
+                lines.addAll(CallSiteFacts.callSites(documentId, methodSymbol, this));
+                // D00 §5's method_return: what this method hands back, one
+                // fact per return instruction. After the call sites, not
+                // before, because a returned value's `source` names one of
+                // them and a fact file reads top-down.
+                lines.addAll(MethodReturnFacts.methodReturns(documentId, methodSymbol, this));
+                // D00 §5's field_write: every method that assigns a parameter,
+                // a constant or a call's result straight to a field, and the
+                // symbol of the method that did it. Constructors only until
+                // 2026-10-18 — the guard was hiding about two thirds of the
+                // writes on real code (spec 2026-10-18-the-sixth-edge-design.md
+                // §0) — and `PUTSTATIC` only since 2026-10-26. FieldWriteFacts keeps
+                // its own static-method rule (a static method writes no field
+                // of `this`), the same way it does its own per-instruction
+                // scan, so this call stays unconditional.
+                //
+                // `methodSymbol` is the one the call sites above carry, so a
+                // write and a call name their method identically.
+                lines.addAll(FieldWriteFacts.fieldWrites(documentId, methodSymbol, this));
+                // D00 §5's embedded_descriptor: static initializers only,
+                // gated inside DescriptorHarvest for the same reason. The
+                // fact names the class, not the method, so it is emitted
+                // where the constants are read rather than beside the
+                // class's own symbol — which ASM visits before any method
+                // body exists to read.
+                lines.addAll(
+                    DescriptorHarvest.embeddedDescriptors(documentId, owner, state.superName, this));
+            }
+        };
+    }
+
+    /** JVMS 4.7.5 `Exceptions` as symbols, or null when the method declares none —
+     *  which is most of them, and an empty list on every one would say nothing. */
+    private String throwsJson(String[] exceptions) {
+        if (exceptions == null || exceptions.length == 0) return null;
+        List<String> declared = new ArrayList<>();
+        for (String thrown : exceptions) declared.add(JsonOut.string(names.symbolOf(thrown + "#")));
+        return JsonOut.array(declared);
+    }
+
+    /** A METHOD's declaration modifiers — the same `modifiers` slot as
+     *  {@code FieldFacts.modifiersJson}, with its own set of keys, because the two
+     *  constructs do not share a vocabulary.
+     *  {@code transient} is deliberately absent: its bit ({@code 0x0080}) is
+     *  {@code ACC_VARARGS} on a method, so writing it here would report every
+     *  varargs method as not-serialized — a modifier nobody declared.
+     *
+     *  <p>Two of the keys answer the same question for a consumer enumerating a
+     *  class's exposed members: {@code static} is bound to the type rather than
+     *  to an instance, and {@code synthetic} is compiler machinery nobody wrote
+     *  — a covariant-return bridge, a lambda body, an accessor for a nested
+     *  class's private member. Unlike {@code visitField}, {@code visitMethod}
+     *  does NOT skip synthetic declarations (the inheritance walk's own bridge
+     *  rule depends on seeing them), so the flag is the only way a later pass
+     *  can tell one from a method a human declared. {@code ACC_BRIDGE} is folded
+     *  into it because a bridge is synthetic in every sense that matters here
+     *  and javac sets the two together on the same declaration. */
+    private String methodModifiersJson(int access) {
+        TreeMap<String, String> modifiers = new TreeMap<>();
+        modifiers.put("static", String.valueOf((access & Opcodes.ACC_STATIC) != 0));
+        modifiers.put("synthetic", String.valueOf(
+            (access & (Opcodes.ACC_SYNTHETIC | Opcodes.ACC_BRIDGE)) != 0));
+        // W7's six. `abstract` first, because without it an interface's `default`
+        // method and its abstract ones emitted IDENTICAL modifiers — a consumer
+        // asking "does this interface declare behaviour" had nothing to read.
+        modifiers.put("abstract", String.valueOf((access & Opcodes.ACC_ABSTRACT) != 0));
+        // `varargs` is the flag capability 9.15 needs: `f(String...)` and
+        // `f(String[])` compile to the same descriptor, so a call passing three
+        // strings and one passing `new String[]{…}` were indistinguishable.
+        modifiers.put("varargs", String.valueOf((access & Opcodes.ACC_VARARGS) != 0));
+        modifiers.put("final", String.valueOf((access & Opcodes.ACC_FINAL) != 0));
+        modifiers.put("native", String.valueOf((access & Opcodes.ACC_NATIVE) != 0));
+        modifiers.put("synchronized", String.valueOf((access & Opcodes.ACC_SYNCHRONIZED) != 0));
+        // JVMS 4.7.15 `Deprecated`, which ASM folds into the access flags. A
+        // declaration the language itself marks as on its way out — distinct from
+        // `@Deprecated`, the annotation, which a catalog reads separately: a class
+        // file can carry either, both, or neither.
+        modifiers.put("deprecated", String.valueOf((access & Opcodes.ACC_DEPRECATED) != 0));
+        return JsonOut.object(modifiers);
+    }
+}

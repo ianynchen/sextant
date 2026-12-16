@@ -6266,7 +6266,7 @@ def test_a_ktor3_verb_field_the_extractor_reads_as_an_enum_constant_is_read_thro
 ):
     """The same two scopes in the shape the extractor really emits. `HttpMethod.Get` is a
     static field typed as its own owner, and D00 §5 reads such a `getstatic` as an
-    `enum`-kind argument, not a `field`-kind one (`MethodFlow.java`, measured on the CP-54
+    `enum`-kind argument, not a `field`-kind one (`ArgumentJson.java`, measured on the CP-54
     probe module: `{"kind": "enum", "symbol": "io/ktor/http/HttpMethod#Get."}`). The enum
     branch alone reads the member's name, `Get`, which disagrees with the inner `get`'s
     `GET` and drops the route; the declared table says the field is `GET`."""

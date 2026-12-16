@@ -75,7 +75,7 @@ from sextant.domain.symbols import (
     owner_of,
 )
 
-# D00 §5's dispatch forms, as the extractor spells them (`MethodFlow.invokeKind`).
+# D00 §5's dispatch forms, as the extractor spells them (`CallTargets.invokeKind`).
 # The two that dispatch on the receiver's RUNTIME class are the two that admit
 # an override; the rest name what runs.
 VIRTUAL_DISPATCH = frozenset({"virtual", "interface"})

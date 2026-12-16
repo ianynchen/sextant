@@ -21,7 +21,7 @@ for the named receiver, and `lambda` (symbol the synthetic body method,
 receiver — confirming both real registrations named in the task brief.
 CHECKPOINT FACT, also pinned by the probe: a class symbol fact's own
 `interfaces` entries are module-prefixed exactly like the class's own
-`symbol` (`ClassScanner`'s `interfaceSymbolsJson` runs every entry through
+`symbol` (`TypeFacts`'s `interfaceSymbolsJson` runs every entry through
 the same `symbolOf`), not the bare form a hand-built `SymbolFact` unit test
 elsewhere in this repo happens to use — both the outer key and each interface
 entry need the same module-prefix strip."""
@@ -817,7 +817,7 @@ def test_the_real_fixture_registrations_probe_both_receiver_shapes(tmp_path: Pat
 # makes that ordering a tiebreak rather than a choice") while the lookup ran
 # against the implementing CLASS. Nothing stops a class declaring a private
 # helper, a convenience form or a javac bridge beside its real override, and
-# `ClassScanner.visitMethod` deliberately keeps all three.
+# `MethodFacts.visitMethod` deliberately keeps all three.
 
 _OVERLOAD_HANDLER = RECEIVER_TYPE + "receiveMessage(sig_0b978848)."
 

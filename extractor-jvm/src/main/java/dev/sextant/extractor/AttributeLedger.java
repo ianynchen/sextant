@@ -79,7 +79,7 @@ public final class AttributeLedger {
         // and `lambdaSymbol` is what reads the bootstrap arguments to recover the
         // lambda body a call site really targets. The entry said `visitMethod`,
         // which reads no bootstrap anything.
-        read("BootstrapMethods", "4.7.23", "MethodFlow#lambdaSymbol"),
+        read("BootstrapMethods", "4.7.23", "IndyArguments#lambdaSymbol"),
         read("MethodParameters", "4.7.24", "visitParameter"),
         skipped("Module", "4.7.25",
             "A module descriptor is not a type, and `module-info.class` yields no symbol "
@@ -106,7 +106,7 @@ public final class AttributeLedger {
         // place that turns it into a fact is what the ledger has to name, because
         // `visit` alone also names the `AnnotationVisitor.visit` overrides and so
         // could not be falsified by deleting the reader.
-        read("Record", "4.7.30", "ClassScanner#constructKindOf"),
+        read("Record", "4.7.30", "TypeFacts#constructKindOf"),
         read("PermittedSubclasses", "4.7.31", "visitPermittedSubclass"));
 
     /** Every access flag, on any of the three tables that carry them. `evidence` names

@@ -153,7 +153,7 @@ def _repository(
     own symbols are bare.
 
     `statics` declares methods carrying the `static` modifier the extractor
-    really emits for them (`ClassScanner.methodModifiersJson`) — a helper bound
+    really emits for them (`MethodFacts.methodModifiersJson`) — a helper bound
     to the interface rather than a member of the repository's instance
     contract."""
     facts: list[SymbolFact] = [

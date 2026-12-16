@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from sextant.ingress.detect import gradle as gradle_module
+from sextant.ingress.detect import gradle_model, gradle_parts
 from sextant.ingress.detect.gradle import (
     GradleDetector,
     _compose_argv,
@@ -35,7 +36,7 @@ CAPTURE = _load_capture()
 
 
 def _repository_model(data: dict, wrapper_note: str | None = None):
-    return GradleDetector._repository_model(FIXTURE, data, wrapper_note)
+    return gradle_model.repository_model(FIXTURE, data, wrapper_note)
 
 
 def _minimal_project(
@@ -49,7 +50,7 @@ def _minimal_project(
     classes_dirs: list[str] | None = None,
 ) -> dict:
     """A bare, filesystem-independent project record — for tests that only
-    exercise `_repository_model`'s own translation (notes, module selection)
+    exercise `repository_model`'s own translation (notes, module selection)
     and never reach `_module_of`'s `is_dir()` checks (M1) because the
     project in question is never turned into a `ModuleModel` (the root
     aggregator) or the test does not care about source/resource roots."""
@@ -163,7 +164,7 @@ def test_assemble_reads_one_file_per_project(tmp_path: Path):
     (tmp_path / "projects" / "_service-app.json").write_text(json.dumps([app]), encoding="utf-8")
     (tmp_path / "projects" / "_pricing-lib.json").write_text(json.dumps([lib]), encoding="utf-8")
 
-    assembled = gradle_module._assemble(tmp_path)
+    assembled = gradle_parts.assemble(tmp_path)
 
     assert assembled["projects"] == [lib, app]
     assert assembled["includedBuilds"] == ["tools"]
@@ -181,7 +182,7 @@ def test_assemble_gives_a_project_with_no_file_one_record_with_empty_lists(tmp_p
         json.dumps({"projects": [identity], "includedBuilds": []}), encoding="utf-8"
     )
 
-    [record] = gradle_module._assemble(tmp_path)["projects"]
+    [record] = gradle_parts.assemble(tmp_path)["projects"]
 
     assert record["path"] == ":docs"
     assert record["classesDirs"] == [] and record["sourceRoots"] == []
@@ -342,7 +343,7 @@ def test_a_gradle_sibling_is_named_by_its_group_and_artifact_never_by_its_projec
 def test_a_container_file_beside_the_project_makes_it_a_service(tmp_path: Path):
     project = _project(tmp_path, publishing=False)
     (tmp_path / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.kind == "service"
 
 
@@ -351,7 +352,7 @@ def test_a_project_without_the_java_plugin_reports_packaging_pom_and_no_source(t
     design §2): nothing here for the CLI's skip gate to scan, reported the
     same way so `_skip_reason` recognises it without a Gradle-specific case."""
     project = _project(tmp_path, publishing=False, classes_dirs=[], source_roots=[])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.packaging == "pom"
     assert module.source_roots == ()
     assert module.output_dirs == ()
@@ -367,14 +368,14 @@ def test_a_part_with_no_jvm_bytecode_target_carries_the_init_scripts_skip_reason
         **_project(tmp_path, publishing=False, classes_dirs=[], source_roots=[]),
         "skipReason": reason,
     }
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.skip_reason == reason
     assert module.build_failure is None
 
 
 def test_a_project_with_no_skip_reason_has_none(tmp_path: Path):
     project = _project(tmp_path, publishing=False, classes_dirs=[], source_roots=[])
-    assert GradleDetector._module_of(tmp_path, project).skip_reason is None
+    assert gradle_model._module_of(tmp_path, project).skip_reason is None
 
 
 def test_the_init_script_names_the_targets_of_a_part_with_no_jvm_target():
@@ -512,7 +513,7 @@ def test_a_root_project_with_no_group_is_named_by_its_root_project_name_alone(tm
     reports as `rootProject.name` (the folder name by default). Refusing it instead
     left `kotlin-ktor-exposed-starter` and 21 of 36 ktor-samples unanalysable."""
     project = _project(tmp_path, path=":", group="", name="kotlin-ktor-exposed-starter")
-    module = GradleDetector._module_of(tmp_path, project, gradle_module._records_by_path([project]))
+    module = gradle_model._module_of(tmp_path, project, gradle_model._records_by_path([project]))
     assert module.module_id == "kotlin-ktor-exposed-starter"
 
 
@@ -525,9 +526,9 @@ def test_a_nested_project_with_no_group_is_its_root_name_and_full_project_path(t
     root = _project(tmp_path, path=":", group="", name="Acme", classes_dirs=[])
     core = _project(tmp_path, path=":libs:core", group="", name="core")
     app = _project(tmp_path, path=":app", group="", name="app")
-    by_path = gradle_module._records_by_path([root, core, app])
-    assert GradleDetector._module_of(tmp_path, core, by_path).module_id == "Acme:libs:core"
-    assert GradleDetector._module_of(tmp_path, app, by_path).module_id == "Acme:app"
+    by_path = gradle_model._records_by_path([root, core, app])
+    assert gradle_model._module_of(tmp_path, core, by_path).module_id == "Acme:libs:core"
+    assert gradle_model._module_of(tmp_path, app, by_path).module_id == "Acme:app"
 
 
 def test_a_project_with_no_group_writes_dot_for_manager_package_and_version(tmp_path: Path):
@@ -537,7 +538,7 @@ def test_a_project_with_no_group_writes_dot_for_manager_package_and_version(tmp_
     whatever version it declares: a version names a release of a package, and
     there is no package."""
     project = _project(tmp_path, path=":", group="", name="app", version="1.4.0")
-    module = GradleDetector._module_of(tmp_path, project, gradle_module._records_by_path([project]))
+    module = gradle_model._module_of(tmp_path, project, gradle_model._records_by_path([project]))
     assert (module.coordinates, module.version) == (".", ".")
 
 
@@ -548,7 +549,7 @@ def test_a_project_with_a_group_and_no_version_is_published_as_unspecified(tmp_p
     9.8.2): the version is literally `unspecified`, so that is the version its symbols
     carry — not a refusal, and not an invented one."""
     project = _project(tmp_path, version="unspecified")
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.module_id == "com.acme:thing"
     assert (module.coordinates, module.version) == ("com.acme/thing", "unspecified")
 
@@ -564,7 +565,7 @@ def test_a_reported_source_root_that_does_not_exist_is_dropped(tmp_path: Path):
     keeps, applied here to a report this detector did not derive itself."""
     ghost = tmp_path / "src" / "main" / "java"
     project = _project(tmp_path, source_roots=[str(ghost)])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.source_roots == ()
     assert module.languages == frozenset()
 
@@ -572,7 +573,7 @@ def test_a_reported_source_root_that_does_not_exist_is_dropped(tmp_path: Path):
 def test_a_reported_resource_root_that_does_not_exist_is_dropped(tmp_path: Path):
     ghost = tmp_path / "src" / "main" / "resources"
     project = _project(tmp_path, resource_roots=[str(ghost)])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.resource_roots == ()
 
 
@@ -580,7 +581,7 @@ def test_a_reported_source_root_that_does_exist_is_kept(tmp_path: Path):
     real = tmp_path / "src" / "main" / "java"
     real.mkdir(parents=True)
     project = _project(tmp_path, source_roots=[str(real)])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.source_roots == (real,)
 
 
@@ -595,7 +596,7 @@ def test_a_source_roots_language_is_the_plugin_that_registered_it_not_its_name(
     src = tmp_path / "src"
     src.mkdir()
     project = _project(tmp_path, source_roots=[str(src)], source_languages={str(src): ["kotlin"]})
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.languages == {"kotlin"}
 
 
@@ -608,7 +609,7 @@ def test_a_root_two_plugins_registered_carries_both_languages(tmp_path: Path):
     project = _project(
         tmp_path, source_roots=[str(java)], source_languages={str(java): ["java", "kotlin"]}
     )
-    assert GradleDetector._module_of(tmp_path, project).languages == {"java", "kotlin"}
+    assert gradle_model._module_of(tmp_path, project).languages == {"java", "kotlin"}
 
 
 def test_a_root_that_does_not_exist_contributes_no_language(tmp_path: Path):
@@ -622,7 +623,7 @@ def test_a_root_that_does_not_exist_contributes_no_language(tmp_path: Path):
         source_roots=[str(ghost), str(kotlin)],
         source_languages={str(ghost): ["java", "kotlin"], str(kotlin): ["kotlin"]},
     )
-    assert GradleDetector._module_of(tmp_path, project).languages == {"kotlin"}
+    assert gradle_model._module_of(tmp_path, project).languages == {"kotlin"}
 
 
 @pytest.mark.pins("detect.a-GENERATED-source-directory-names-a-language")
@@ -637,7 +638,7 @@ def test_a_module_whose_only_source_is_generated_takes_its_language_from_it(tmp_
     (generated / "api").mkdir(parents=True)
     (generated / "api" / "PricingApi.java").write_text("package api; class PricingApi {}\n")
     project = _project(tmp_path, source_roots=[], source_languages={str(generated): ["java"]})
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.languages == {"java"}
     assert module.source_roots == ()
 
@@ -655,7 +656,7 @@ def test_an_empty_generated_directory_names_no_language(tmp_path: Path):
         source_roots=[str(kotlin)],
         source_languages={str(kotlin): ["kotlin"], str(processor): ["java"]},
     )
-    assert GradleDetector._module_of(tmp_path, project).languages == {"kotlin"}
+    assert gradle_model._module_of(tmp_path, project).languages == {"kotlin"}
 
 
 # --- schema roots: proto/avro stay sibling-to-source; the resource-nested
@@ -666,7 +667,7 @@ def test_proto_and_avro_schema_roots_stay_a_sibling_to_source_convention(tmp_pat
     proto = tmp_path / "src" / "main" / "proto"
     proto.mkdir(parents=True)
     project = _project(tmp_path)
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.schema_roots == (proto,)
 
 
@@ -682,13 +683,13 @@ def test_schema_roots_are_probed_under_a_non_conventional_reported_resource_root
     graphql = custom_resources / "graphql"
     graphql.mkdir(parents=True)
     project = _project(tmp_path, resource_roots=[str(custom_resources)])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.schema_roots == (graphql,)
 
 
 def test_no_schema_directories_means_no_schema_roots(tmp_path: Path):
     project = _project(tmp_path)
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.schema_roots == ()
 
 
@@ -710,7 +711,7 @@ _INTERNAL_PROJECT_ENTRY = {
 
 def test_a_module_with_no_config_names_no_library_roots(tmp_path: Path):
     project = _project(tmp_path, classpath=[_SPRING_WEB_ENTRY])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.library_roots == ()
     assert module.libraries_not_resolved == ()
 
@@ -720,7 +721,7 @@ def test_a_declared_coordinate_resolves_to_the_archive_gradle_already_reported(t
         "extract_libraries: [org.springframework:spring-web]\n", encoding="utf-8"
     )
     project = _project(tmp_path, classpath=[_SPRING_WEB_ENTRY])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.libraries_not_resolved == ()
     [library] = module.library_roots
     assert library.coordinate == "org.springframework:spring-web"
@@ -733,7 +734,7 @@ def test_a_pinned_version_is_matched_against_the_reported_component(tmp_path: Pa
         "extract_libraries: ['org.springframework:spring-web:6.1.6']\n", encoding="utf-8"
     )
     project = _project(tmp_path, classpath=[_SPRING_WEB_ENTRY])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     [library] = module.library_roots
     assert library.version == "6.1.6"
 
@@ -745,7 +746,7 @@ def test_a_declared_coordinate_absent_from_the_classpath_is_named_with_its_reaso
         "extract_libraries: [com.example:absent]\n", encoding="utf-8"
     )
     project = _project(tmp_path, classpath=[_SPRING_WEB_ENTRY])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.library_roots == ()
     [reason] = module.libraries_not_resolved
     assert reason.startswith("com.example:absent: ")
@@ -759,7 +760,7 @@ def test_a_path_only_classpath_entry_joins_libraries_not_resolved_unconditionall
     cannot gate what has nothing to be named BY, so it is reported
     regardless of `.sextant.yml` (2M design §1)."""
     project = _project(tmp_path, classpath=[_SPRING_WEB_ENTRY, _PATH_ONLY_ENTRY])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.library_roots == ()
     [reason] = module.libraries_not_resolved
     assert reason.startswith(f"{_PATH_ONLY_ENTRY['path']}: ")
@@ -772,7 +773,7 @@ def test_an_internal_project_dependency_is_excluded_from_the_gap_list(tmp_path: 
     fine, never a gap (2M Task 3 fix round 1, I3): it must not join
     `libraries_not_resolved` the way a genuine path-only entry does."""
     project = _project(tmp_path, classpath=[_SPRING_WEB_ENTRY, _INTERNAL_PROJECT_ENTRY])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.library_roots == ()
     assert module.libraries_not_resolved == ()
 
@@ -785,7 +786,7 @@ def test_an_internal_project_dependency_stays_excluded_even_when_declared(tmp_pa
         "extract_libraries: [com.acme:pricing-lib]\n", encoding="utf-8"
     )
     project = _project(tmp_path, classpath=[_INTERNAL_PROJECT_ENTRY])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
     assert module.library_roots == ()
     [reason] = module.libraries_not_resolved
     assert reason.startswith("com.acme:pricing-lib: ")
@@ -820,7 +821,7 @@ def test_no_wrapper_and_no_gradle_on_path_is_refused(
 
 
 def test_the_wrapper_fallback_note_reaches_repositorymodel_notes():
-    """The parameter `_repository_model` takes for exactly this must
+    """The parameter `repository_model` takes for exactly this must
     actually be exercised non-`None` somewhere (2M Task 3 fix round 1, M4) —
     the fallback note flows all the way to `RepositoryModel.notes`, not only
     to `_gradle_command`'s own return value."""
@@ -871,7 +872,7 @@ def test_an_ordinary_build_failure_carries_the_banner_and_is_not_distribution_ab
         "offline mode.\n"
     )
     assert gradle_module._is_distribution_absent(real_offline_failure) is False
-    assert gradle_module._OFFLINE_REFUSAL_SUBSTRING in real_offline_failure
+    assert gradle_parts._OFFLINE_REFUSAL_SUBSTRING in real_offline_failure
 
 
 def test_distribution_absent_message_names_the_wrapper_properties_file():
@@ -988,9 +989,9 @@ def test_several_offline_failures_after_a_download_retry_online_under_the_flag(
 
 def test_the_project_file_name_is_distinct_for_every_project_path():
     """`:a_b` and `:a:b` are two projects; `_` is escaped first, so their files differ."""
-    assert gradle_module._project_file_name(":") == "_.json"
-    assert gradle_module._project_file_name(":a:b") == "_a_b.json"
-    assert gradle_module._project_file_name(":a_b") == "_a__b.json"
+    assert gradle_parts._project_file_name(":") == "_.json"
+    assert gradle_parts._project_file_name(":a:b") == "_a_b.json"
+    assert gradle_parts._project_file_name(":a_b") == "_a__b.json"
 
 
 @pytest.mark.pins("detect.a-download-that-SUCCEEDED-is-not-a-missing-distribution")
@@ -1251,7 +1252,7 @@ def _write_build(out_dir: Path, records: list[dict], written: list[dict]) -> Non
     )
     (out_dir / "projects").mkdir(exist_ok=True)
     for record in written:
-        name = gradle_module._project_file_name(record["path"])
+        name = gradle_parts._project_file_name(record["path"])
         (out_dir / "projects" / name).write_text(json.dumps([record]), encoding="utf-8")
 
 
@@ -1271,14 +1272,14 @@ def test_failures_by_project_reads_each_failed_task():
         "                         ^\n"
         "1 error"
     )
-    assert gradle_module._failures_by_project(_REAL_TWO_PARTS_FAIL) == {
+    assert gradle_parts._failures_by_project(_REAL_TWO_PARTS_FAIL) == {
         ":": compile_error.format(file="src/main/java/r/R.java", name="R"),
         ":lib": compile_error.format(file="lib/src/main/java/l/L.java", name="L"),
     }
 
 
 def test_failures_by_project_keeps_every_cause_line_of_an_offline_refusal():
-    reasons = gradle_module._failures_by_project(_REAL_DOWNLOAD_THEN_TWO_OFFLINE_FAILURES)
+    reasons = gradle_parts._failures_by_project(_REAL_DOWNLOAD_THEN_TWO_OFFLINE_FAILURES)
     assert sorted(reasons) == [":a", ":b"]
     assert reasons[":a"].startswith(
         "Could not resolve all files for configuration ':a:compileClasspath'.\n"
@@ -1289,7 +1290,7 @@ def test_failures_by_project_keeps_every_cause_line_of_an_offline_refusal():
 
 
 def test_output_with_no_failed_task_names_no_project():
-    assert gradle_module._failures_by_project(_REAL_BAD_JAVA_HOME_FAILURE) == {}
+    assert gradle_parts._failures_by_project(_REAL_BAD_JAVA_HOME_FAILURE) == {}
 
 
 @pytest.mark.pins("detect.a-part-that-FAILED-to-build-is-skipped-not-the-repository")
@@ -1343,7 +1344,7 @@ def test_a_build_failure_written_inside_a_record_reaches_the_module(tmp_path: Pa
     reaches the module."""
     project = _project(tmp_path, path=":app", name="app")
     project["buildFailure"] = "Compilation failed; see the compiler output below."
-    module = GradleDetector._module_of(tmp_path, project, gradle_module._records_by_path([project]))
+    module = gradle_model._module_of(tmp_path, project, gradle_model._records_by_path([project]))
     assert module.build_failure == "Compilation failed; see the compiler output below."
 
 
@@ -1401,7 +1402,7 @@ def test_a_part_skipped_for_an_offline_refusal_names_allow_resolve_in_its_reason
 def test_a_compile_failure_does_not_name_allow_resolve(tmp_path: Path):
     root, lib = _root_record(), _project_record(":lib", "lib")
     _write_build(tmp_path, [root, lib], written=[root])
-    records = gradle_module._assemble(tmp_path, _REAL_ONE_PART_FAILS)["projects"]
+    records = gradle_parts.assemble(tmp_path, _REAL_ONE_PART_FAILS)["projects"]
     [reason] = [record["buildFailure"] for record in records if record["path"] == ":lib"]
     assert reason.startswith("Compilation failed")
     assert "--allow-resolve" not in reason
@@ -1559,19 +1560,19 @@ def test_the_online_retry_does_not_read_a_file_the_offline_attempt_left(
 def test_a_successful_exit_with_no_output_file_is_a_named_refusal(tmp_path: Path):
     missing = tmp_path / "does-not-exist.json"
     with pytest.raises(ValueError, match="wrote no model"):
-        gradle_module._read_json(missing)
+        gradle_parts._read_json(missing)
 
 
 def test_malformed_json_output_is_a_named_refusal(tmp_path: Path):
     bad = tmp_path / "bad.json"
     bad.write_text("{not valid json", encoding="utf-8")
     with pytest.raises(ValueError, match="invalid JSON"):
-        gradle_module._read_json(bad)
+        gradle_parts._read_json(bad)
 
 
 def test_a_json_document_missing_an_expected_key_is_a_named_refusal():
     with pytest.raises(ValueError, match="missing the"):
-        GradleDetector._repository_model(FIXTURE, {"projects": [{"path": ":"}]}, None)
+        gradle_model.repository_model(FIXTURE, {"projects": [{"path": ":"}]}, None)
 
 
 def test_a_non_executable_wrapper_is_a_named_refusal(
@@ -1629,7 +1630,7 @@ def test_dependency_versions_come_from_the_same_resolved_report(tmp_path: Path):
     stronger answer than the Maven side's, which reads versions off the poms
     that declare them and reaches no transitive at all."""
     project = _project(tmp_path, classpath=[_SPRING_WEB_ENTRY])
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
 
     assert module.dependency_versions == {"org.springframework:spring-web": "6.1.6"}
     # Nothing to report: Gradle carries a version for every component it
@@ -1644,7 +1645,7 @@ def test_an_entry_with_no_coordinate_contributes_no_version(tmp_path: Path):
     project = _project(
         tmp_path, classpath=[_SPRING_WEB_ENTRY, _PATH_ONLY_ENTRY, _INTERNAL_PROJECT_ENTRY]
     )
-    module = GradleDetector._module_of(tmp_path, project)
+    module = gradle_model._module_of(tmp_path, project)
 
     assert module.dependency_versions == {"org.springframework:spring-web": "6.1.6"}
 
@@ -1682,7 +1683,7 @@ def test_a_project_record_predating_the_release_field_reads_as_absence(tmp_path:
     stated."""
     project = _minimal_project(dir_=str(tmp_path))
     project.pop("declaredRelease", None)
-    assert GradleDetector._module_of(tmp_path, project).declared_release is None
+    assert gradle_model._module_of(tmp_path, project).declared_release is None
 
 
 @pytest.mark.pins("detect.a-NO-GROUP-sibling-is-read-as-an-unpublished-library-root")
@@ -1705,8 +1706,8 @@ def test_a_no_group_sibling_is_read_as_a_library_root_under_its_module_id(tmp_pa
         version="unspecified",
         classpath=[{"path": str(root_classes), "internal": True, "projectPath": ":"}],
     )
-    module = GradleDetector._module_of(
-        tmp_path / "app", app, gradle_module._records_by_path([root, app])
+    module = gradle_model._module_of(
+        tmp_path / "app", app, gradle_model._records_by_path([root, app])
     )
 
     assert module.module_id == "Acme:app"
@@ -1716,8 +1717,8 @@ def test_a_no_group_sibling_is_read_as_a_library_root_under_its_module_id(tmp_pa
     ]
     # The same string the root reports as its OWN id, which is what joins the two.
     assert module.sibling_coordinates == (
-        GradleDetector._module_of(
-            tmp_path, root, gradle_module._records_by_path([root, app])
+        gradle_model._module_of(
+            tmp_path, root, gradle_model._records_by_path([root, app])
         ).module_id,
     )
 
@@ -1761,9 +1762,9 @@ def test_a_two_version_part_gives_one_module_per_version_named_with_a_dash(
     each version. Each version keeps its results in a folder of its own name, because
     the two share the part's folder (M6)."""
     root, android, jvm = _two_version_part(tmp_path, group=group)
-    by_path = gradle_module._records_by_path([root, android, jvm])
-    jvm_module = GradleDetector._module_of(tmp_path / "shared", jvm, by_path)
-    android_module = GradleDetector._module_of(tmp_path / "shared", android, by_path)
+    by_path = gradle_model._records_by_path([root, android, jvm])
+    jvm_module = gradle_model._module_of(tmp_path / "shared", jvm, by_path)
+    android_module = gradle_model._module_of(tmp_path / "shared", android, by_path)
     assert (jvm_module.module_id, jvm_module.results_name) == (jvm_id, "jvm")
     assert (android_module.module_id, android_module.results_name) == (android_id, "android")
     if group:
@@ -1790,8 +1791,8 @@ def test_a_part_uses_the_version_gradle_labelled(tmp_path: Path):
             }
         ],
     )
-    module = GradleDetector._module_of(
-        tmp_path / "server", server, gradle_module._records_by_path([root, android, jvm, server])
+    module = gradle_model._module_of(
+        tmp_path / "server", server, gradle_model._records_by_path([root, android, jvm, server])
     )
     assert module.sibling_coordinates == ("com.acme:shared-jvm",)
     assert [r.archive for r in module.library_roots] == [jvm_classes]
@@ -1808,8 +1809,8 @@ def test_a_two_module_part_with_no_label_is_a_named_gap(tmp_path: Path, platform
     if platform is not None:
         entry["platform"] = platform
     server = _project(tmp_path / "server", path=":server", name="server", classpath=[entry])
-    module = GradleDetector._module_of(
-        tmp_path / "server", server, gradle_module._records_by_path([root, android, jvm, server])
+    module = gradle_model._module_of(
+        tmp_path / "server", server, gradle_model._records_by_path([root, android, jvm, server])
     )
     assert module.library_roots == ()
     assert module.sibling_coordinates == ()
@@ -1832,7 +1833,7 @@ def test_a_one_project_build_with_two_versions_gives_both_modules_to_the_reactor
         classes.mkdir(parents=True)
         record = _project(tmp_path, path=":", name="shared", classes_dirs=[str(classes)])
         records.append({**record, "target": target, "platform": platform})
-    model = GradleDetector._repository_model(
+    model = gradle_model.repository_model(
         tmp_path, {"projects": records, "includedBuilds": []}, None
     )
     assert model.multi_module is True
@@ -1859,8 +1860,8 @@ def test_a_sibling_that_was_not_built_is_named_with_its_reason(tmp_path: Path):
         name="app",
         classpath=[{"path": "/elsewhere/lib.jar", "internal": True, "projectPath": ":lib"}],
     )
-    module = GradleDetector._module_of(
-        tmp_path / "app", app, gradle_module._records_by_path([root, lib, app])
+    module = gradle_model._module_of(
+        tmp_path / "app", app, gradle_model._records_by_path([root, lib, app])
     )
     assert module.library_roots == ()
     assert module.libraries_not_resolved == (
@@ -1874,8 +1875,8 @@ def test_an_android_record_with_no_version_name_beside_others_is_named_android(t
     It is named `android`, never `None`."""
     root, android, jvm = _two_version_part(tmp_path, group="com.acme")
     android = {**android, "target": None}
-    by_path = gradle_module._records_by_path([root, android, jvm])
-    module = GradleDetector._module_of(tmp_path / "shared", android, by_path)
+    by_path = gradle_model._records_by_path([root, android, jvm])
+    module = gradle_model._module_of(tmp_path / "shared", android, by_path)
     assert (module.module_id, module.results_name) == ("com.acme:shared-android", "android")
 
 
@@ -1896,10 +1897,10 @@ def test_a_one_version_part_keeps_its_name(tmp_path: Path):
         name="server",
         classpath=[{"path": str(classes), "internal": True, "projectPath": ":shared"}],
     )
-    by_path = gradle_module._records_by_path([root, shared, server])
-    shared_module = GradleDetector._module_of(tmp_path / "shared", shared, by_path)
+    by_path = gradle_model._records_by_path([root, shared, server])
+    shared_module = gradle_model._module_of(tmp_path / "shared", shared, by_path)
     assert (shared_module.module_id, shared_module.results_name) == ("com.acme:shared", None)
-    server_module = GradleDetector._module_of(tmp_path / "server", server, by_path)
+    server_module = gradle_model._module_of(tmp_path / "server", server, by_path)
     assert server_module.sibling_coordinates == ("com.acme:shared",)
     assert [r.archive for r in server_module.library_roots] == [classes]
 
@@ -1924,7 +1925,7 @@ def test_the_android_capture_names_five_modules():
     five modules: one per release edition of the app (M3), one per version of the
     multiplatform part (M2), and `:server`. Each module that shares a folder keeps its
     results in a sub-folder named by its edition or version (M6)."""
-    model = GradleDetector._repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
+    model = gradle_model.repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
     assert [(module.module_id, module.results_name) for module in model.modules] == [
         ("com.acme:app-free", "free"),
         ("com.acme:app-paid", "paid"),
@@ -1938,7 +1939,7 @@ def test_the_android_capture_names_five_modules():
 def test_an_android_edition_reads_the_classes_agp_gives_its_release_build():
     """The class directories are the ones AGP hands on for the release build of that
     edition (Android design 2a, 2b): the Kotlin and the Java (`BuildConfig`) output."""
-    model = GradleDetector._repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
+    model = gradle_model.repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
     free = next(module for module in model.modules if module.module_id == "com.acme:app-free")
     assert [str(path.relative_to(ANDROID_FIXTURE)) for path in free.output_dirs] == [
         "app/build/intermediates/built_in_kotlinc/freeRelease/compileFreeReleaseKotlin/classes",
@@ -1950,7 +1951,7 @@ def test_an_android_edition_reads_the_classes_agp_gives_its_release_build():
 def test_the_class_jars_agp_lists_are_named_in_a_note():
     """Sextant reads class directories only. The jar AGP lists beside them (`R.jar`) is
     named in a note, so it is not left out silently (Android design 2e.5)."""
-    model = GradleDetector._repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
+    model = gradle_model.repository_model(ANDROID_FIXTURE, _load_android_capture(), None)
     assert model.notes == (
         "com.acme:app-free: AGP also lists class jars Sextant does not read: R.jar",
         "com.acme:app-paid: AGP also lists class jars Sextant does not read: R.jar",

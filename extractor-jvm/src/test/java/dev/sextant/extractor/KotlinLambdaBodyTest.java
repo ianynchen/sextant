@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * (class-level `ACC_SYNTHETIC`) with the same typed-`invoke`-plus-bridge pair and no
  * `invokeSuspend` — a suspend reference's typed `invoke(String, Continuation)` is the body
  * (CP-23 Q9). The value is the body's BARE symbol — the spelling a
- * `lambda` argument's `symbol` carries (`MethodFlow.lambdaSymbol`), no module coordinates —
+ * `lambda` argument's `symbol` carries (`IndyArguments.lambdaSymbol`), no module coordinates —
  * so it joins to the body's own symbol fact by descriptor suffix.
  */
 class KotlinLambdaBodyTest {
@@ -37,7 +37,7 @@ class KotlinLambdaBodyTest {
     @Test
     void a_plain_lambda_class_names_its_typed_invoke() throws Exception {
         String body = "dev/sextant/extractor/" + PLAIN + "#invoke("
-            + ClassScanner.disambiguatorOf("(Ljava/lang/String;)Ljava/lang/Integer;") + ").";
+            + SymbolNames.disambiguatorOf("(Ljava/lang/String;)Ljava/lang/Integer;") + ").";
         assertEquals(body, typeFact(PLAIN).get("lambda_body"));
         // The key joins: the body's own symbol fact is this string after the coordinates.
         assertTrue(bodyFact(PLAIN, body).toString().endsWith(" " + body), body);
@@ -46,7 +46,7 @@ class KotlinLambdaBodyTest {
     @Test
     void a_suspend_lambda_class_names_invokeSuspend() throws Exception {
         String body = "dev/sextant/extractor/" + SUSPENDED + "#invokeSuspend("
-            + ClassScanner.disambiguatorOf("(Ljava/lang/Object;)Ljava/lang/Object;") + ").";
+            + SymbolNames.disambiguatorOf("(Ljava/lang/Object;)Ljava/lang/Object;") + ").";
         assertEquals(body, typeFact(SUSPENDED).get("lambda_body"));
         assertTrue(bodyFact(SUSPENDED, body).toString().endsWith(" " + body), body);
     }
@@ -54,7 +54,7 @@ class KotlinLambdaBodyTest {
     @Test
     void a_function_reference_class_names_its_typed_invoke() throws Exception {
         String body = "dev/sextant/extractor/" + REFERENCE + "#invoke("
-            + ClassScanner.disambiguatorOf("(Ljava/lang/String;)Ljava/lang/Integer;") + ").";
+            + SymbolNames.disambiguatorOf("(Ljava/lang/String;)Ljava/lang/Integer;") + ").";
         assertEquals(body, typeFact(REFERENCE).get("lambda_body"));
         assertTrue(bodyFact(REFERENCE, body).toString().endsWith(" " + body), body);
     }
@@ -63,7 +63,7 @@ class KotlinLambdaBodyTest {
     void a_suspend_function_reference_class_names_its_typed_invoke() throws Exception {
         // No `invokeSuspend` on a reference class: the typed `invoke` takes the Continuation.
         String body = "dev/sextant/extractor/" + SREFERENCE + "#invoke("
-            + ClassScanner.disambiguatorOf("(Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
+            + SymbolNames.disambiguatorOf("(Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;")
             + ").";
         assertEquals(body, typeFact(SREFERENCE).get("lambda_body"));
         assertTrue(bodyFact(SREFERENCE, body).toString().endsWith(" " + body), body);

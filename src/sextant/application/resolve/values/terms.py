@@ -271,7 +271,7 @@ ALL_STRINGS = "all_strings"
 # index and the `all_strings` rule.
 FROM_RECEIVER = "from_receiver"
 
-# The marker `MethodFlow.concatTemplate` writes for a runtime operand it could not fold —
+# The marker `ArgumentJson.concatTemplate` writes for a runtime operand it could not fold —
 # one per `\u0001` in the bootstrap's recipe. Spelled once here because `joined` both
 # COUNTS them (to check the template against the operand list) and SPLITS on them.
 HOLE = "{}"

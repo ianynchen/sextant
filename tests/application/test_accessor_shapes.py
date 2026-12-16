@@ -89,7 +89,7 @@ def _method(
 
     **`returns` is always written, void included** — and the first version of this helper
     said the opposite, which made the void near-miss below assert its own fabricated
-    input (W26 review). `ClassScanner` writes the key unconditionally and `WireTypes.of`
+    input (W26 review). `MethodSignatures` writes the key unconditionally and `WireTypes.of`
     maps `Type.VOID` to an empty `wire_type`, so a void method arrives as a JSON OBJECT,
     not as SQL NULL. `_void()` is what the scanner really emits; `returns=None` is kept
     for the one thing it does test — a signature with the key genuinely missing, which

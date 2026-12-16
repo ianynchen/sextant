@@ -49,12 +49,12 @@ class KotlinDeclaresDefaultTest {
     // ---- reading the emitted facts -------------------------------------------------
 
     /** The symbol fact of ONE method: name and full descriptor, the descriptor hashed the
-     *  way `ClassScanner` names the symbol (`sig_…`), so an overload or a compiler-added
+     *  way `SymbolNames` names the symbol (`sig_…`), so an overload or a compiler-added
      *  sibling sharing the name cannot be picked by emission order. */
     private Map<String, Object> methodFact(String className, String member, String descriptor)
             throws Exception {
         String symbol =
-            className + "#" + member + "(" + ClassScanner.disambiguatorOf(descriptor) + ")";
+            className + "#" + member + "(" + SymbolNames.disambiguatorOf(descriptor) + ")";
         try (InputStream in =
                 getClass().getResourceAsStream("/dev/sextant/extractor/" + className + ".class")) {
             List<String> lines = new ClassScanner("com.acme/orders", "1.0.0")

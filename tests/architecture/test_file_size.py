@@ -11,17 +11,9 @@ the list, so the next split cannot let it grow back.
 
 from ratchet import REPO, code_lines, ratchet
 
-_NOT_YET = "not yet split (structure refactor)"
+HARD: dict[str, int] = {}
 
-HARD: dict[str, int] = {
-    "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFlow.java": 1013,
-    "src/sextant/ingress/detect/maven.py": 836,
-    "extractor-jvm/src/main/java/dev/sextant/extractor/ClassScanner.java": 808,
-}
-
-TARGET: dict[str, tuple[int, str]] = {
-    "src/sextant/ingress/detect/gradle.py": (523, _NOT_YET),
-}
+TARGET: dict[str, tuple[int, str]] = {}
 
 
 def _sizes() -> dict[str, int]:

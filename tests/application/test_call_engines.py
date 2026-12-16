@@ -5954,7 +5954,7 @@ def test_a_fluent_verb_capture_reads_a_static_field_the_extractor_reads_as_an_en
     tmp_path: Path,
 ):
     """The shape the extractor really emits for `setMethod(HttpMethod.Put)`: a static field
-    typed as its own owner is an `enum`-kind argument (D00 §5, `MethodFlow.java`; measured
+    typed as its own owner is an `enum`-kind argument (D00 §5, `ArgumentJson.java`; measured
     on the CP-54 probe module), not a `field`-kind one. The same table reads it."""
     assert _verb_rows(
         tmp_path, CallArgument(kind="enum", symbol="io/ktor/http/HttpMethod#Put.")

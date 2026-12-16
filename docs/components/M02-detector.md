@@ -427,8 +427,10 @@ publishes an artifact and does none of those.
 | Platform | Not read; recorded by name | `java.*`, `javax.*`, `jdk.*` |
 
 > **2M delivery status:** this three-tier split and the `module` facts below are Maven's
-> route, and — per the 2M design's own §1 — not even Maven's: `MavenDetector` never runs
-> Maven and produces no classpath facts of its own; the `module`-fact/`ClasspathEntry` route
+> route, and — per the 2M design's own §1 — not even Maven's: `MavenDetector` asks Maven for
+> the compile classpath since 2026-10-21 (`maven_run.py`, offline first; the POM reading is
+> the labelled fallback, as "The Maven mechanism" above says), but it makes `LibraryRoot`s
+> of it and no classpath facts; the `module`-fact/`ClasspathEntry` route
 > is documented dead already (2I spec). `GradleDetector` does not tier at all — it builds
 > `LibraryRoot`s directly from the init script's own classpath report (jar path from
 > Gradle, coordinates from the component id it names), through its own route, stated in 2M

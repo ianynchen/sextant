@@ -4,7 +4,7 @@
 Facts are hand-built in the exact shapes the extractor emits — an annotation
 fact whose `args` follow D00 §5a's literal model, and capability 9.16's nested
 `{"annotation": …, "args": {…}}` for the container javac folds a repeated
-annotation into (`ClassScanner.useCollectingVisitor`). Every identity string is
+annotation into (`AnnotationFacts.useCollectingVisitor`). Every identity string is
 invented, the `test_injected_client.py` discipline.
 
 What these tests are ABOUT, rather than what they touch: this engine is the
@@ -498,7 +498,7 @@ def test_the_shipped_catalogs_trigger_map_names_no_delay_attribute():
 def test_the_fact_shape_these_tests_build_is_the_one_the_extractor_writes():
     """A test suite built on an invented fact shape measures itself. The
     container's nested entry must serialize to capability 9.16's own
-    `{"annotation": …, "args": {…}}` — `ClassScanner.useCollectingVisitor`'s
+    `{"annotation": …, "args": {…}}` — `AnnotationFacts.useCollectingVisitor`'s
     `visitEnd` writes exactly those two keys — or every container test above
     passes against a shape no scanner produces."""
     payload = json.loads(_folded({"cron": "0 0 3 * * *"}).model_dump_json())
