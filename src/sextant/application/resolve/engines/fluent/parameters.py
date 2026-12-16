@@ -10,6 +10,8 @@ from sextant.application.resolve.engines.fluent.responses import subtype_of
 from sextant.application.resolve.rules.parameter_rules import (
     ParameterReading,
     ParameterRules,
+    RecipeReads,
+    RouteReads,
     read_dependant,
     read_parameters,
 )
@@ -77,15 +79,14 @@ def row_parameters(
         )
 
     variables = path_variables(frozenset() if path is None else frozenset({path}))
-    models = None if context.model_fields is None else context.model_fields.of
-    reading = read_parameters(
-        rules,
-        parameters,
-        lambda position: markers.get((handler, position), ()),
+    route = RouteReads(
         variables,
         kind_of,
         weaker(str(Resolution.RESOLVED), address),
-        models,
+        None if context.model_fields is None else context.model_fields.of,
+    )
+    reading = read_parameters(
+        rules, parameters, lambda position: markers.get((handler, position), ()), route
     )
     if reading.refused is not None:
         return reading.refused, None, [], ()
@@ -102,14 +103,13 @@ def row_parameters(
         dependant = read_dependant(
             rules,
             calls,
-            lambda call, parameter: recipe_bodies(index, call, parameter),
-            declared.get,
-            lambda method, position: markers.get((method, position), ()),
-            lambda found: recipe_sites(found, recipe_calls),
-            variables,
-            kind_of,
-            weaker(str(Resolution.RESOLVED), address),
-            models,
+            RecipeReads(
+                bodies=lambda call, parameter: recipe_bodies(index, call, parameter),
+                parameters=declared.get,
+                markers=lambda method, position: markers.get((method, position), ()),
+                recipe_calls=lambda found: recipe_sites(found, recipe_calls),
+            ),
+            route,
         )
         rows.extend(row for row in dependant.rows if row not in reading.rows)
         recipes = dependant.recipes
