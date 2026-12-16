@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from fixture_module import write_fixture_module_fact
+from resolving import value_index
 from test_call_engines import _resolve_fluent, _resolve_fluent_walked
 from test_values import (
     _MAKES_OBJECT,
@@ -46,7 +47,7 @@ from sextant.application.resolve.shapes.pass_through import (
     handler_outcomes,
     unread_rows,
 )
-from sextant.application.resolve.values import ESCAPES, EXTERNAL, NOT_READABLE, value_index
+from sextant.application.resolve.values import ESCAPES, EXTERNAL, NOT_READABLE
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

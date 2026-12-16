@@ -3,13 +3,13 @@
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from typing import Any
-from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.bean_injection import injected_parameters
 from sextant.application.resolve.base.beans import recipe_calls
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import settled_owners
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
@@ -58,89 +58,45 @@ from sextant.application.resolve.values.terms import (
 )
 from sextant.domain.symbols import bare_descriptor
 
-# The index, built once per RESOLVE instead of once per catalog that asks for it.
-#
-# **This is a correctness enabler as much as a saving.** `fluent.run` built its own index
-# only where the catalog declared a `channel_via`/`url_via`, because building it per
-# catalog was measured as real: removing that gate cost **+1.3s on `mall-admin`** (6.22s
-# -> 7.50s end to end, resolve 4.65s -> 6.05s). But the gate also kept the walk away from
-# catalogs that need it for an ASSEMBLED address, which is not a hop and declares no key.
-# Sharing one index makes the gate unnecessary rather than merely cheaper: `mall-admin`
-# built the same index FIVE times before this.
-#
-# **A WeakKeyDictionary, not `id(workspace)`** — and the difference is a defect this
-# cache shipped with for one gate run. Keyed on `id()`, the argument for safety was "the
-# pipeline clears it before anything can ask", which is true of a pipeline run and FALSE
-# of every test that calls an engine directly: a workspace was freed, a new one landed at
-# the same address, and the previous test's index answered for it. Two tests in other
-# files failed while passing in isolation, which is how it was found.
-#
-# A weak key cannot do that. The entry disappears with the workspace it belongs to, so a
-# new object at the same address is simply a different key, and no clearing discipline has
-# to be remembered by anybody.
-_INDEX_BY_WORKSPACE: "WeakKeyDictionary[Workspace, ValueIndex]" = WeakKeyDictionary()
+# What the receiver binding's index is built without: these two came for the readers of a
+# value, after the binding, and the binding was not given them. So in its walk every call that
+# takes a value is a hand-off, and no hand-off has a stated effect. OI-621 asks whether it
+# should be given them.
+BINDING_LEAVES_OUT = frozenset({"not_hand_offs", "hand_off_effects"})
+# What the shadow run's index is built without: `returns_arguments` came after the shadow
+# run, which was not given it. It records the walk's answers for a developer to compare, so no
+# row of a document is read from this index.
+SHADOW_LEAVES_OUT = frozenset({"returns_arguments"})
 
 
-def reset_value_index() -> None:
-    """Drops every cached index, so a resolve never answers from facts a previous one
-    loaded.
-
-    The weak keys above make this unnecessary for CORRECTNESS across objects — an entry
-    dies with its workspace — but a single workspace REUSED for two resolves, with facts
-    reloaded in between, is the same object and would keep the first resolve's index.
-    `pipeline.resolve` calls this before `load_facts` for that case.
-    """
-    _INDEX_BY_WORKSPACE.clear()
+def shared_index(resolve: Resolve) -> ValueIndex:
+    """The run's one `value_index`, which every reader of a value asks for: a fold of six
+    queries, 0.16s on `mall-admin`, where each catalog that read a value built its own until
+    it was shared. Built by the first that asks, and again by the first after the binding
+    changed the owners it holds (`Resolve.kept`)."""
+    return resolve.kept(value_index)
 
 
-def cached_value_index(
-    workspace: Workspace,
-    not_hand_offs: Sequence[str] = (),
-    hand_off_effects: Sequence[Mapping[str, Any]] = (),
-    bean_models: Mapping[str, Mapping[str, Any]] | None = None,
-    value_annotations: Sequence[str] = (),
-    returns_arguments: Sequence[Mapping[str, Any]] = (),
-) -> "ValueIndex":
-    """`value_index`, built at most once per workspace per resolve.
+def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> ValueIndex:
+    """An index over the run's facts and what its catalogs state, less the words `leaves_out`
+    names. A reader that wants all of them asks for `shared_index`.
 
-    Every engine that resolves values should ask for this rather than `value_index`
-    directly: the fold is the same, and three engines times N catalogs each paid for it
-    separately before.
-    """
-    index = _INDEX_BY_WORKSPACE.get(workspace)
-    if index is None:
-        index = value_index(
-            workspace,
-            not_hand_offs,
-            hand_off_effects,
-            bean_models,
-            value_annotations,
-            returns_arguments=returns_arguments,
-        )
-        _INDEX_BY_WORKSPACE[workspace] = index
-    return index
+    The words, each the same on every catalog of a run and so read off the first:
+    `not_hand_offs`, the owners whose calls take a value without handing it off (none stated,
+    every call that takes a value is a hand-off); `hand_off_effects` (spec 2026-11-02 rule 7),
+    the hand-offs whose effect a catalog states (`ValueIndex.stated`); `bean_models` and
+    `value_annotations`, what each container-filled parameter receives
+    (`ValueIndex.injected`); `returns_arguments`, the library calls that hand back one of
+    their arguments (`ValueIndex.stated_returns`)."""
 
+    def stated(word: str) -> Any:
+        left_out = word in leaves_out or not resolve.catalogs
+        return () if left_out else getattr(resolve.catalogs[0], word)
 
-def value_index(
-    workspace: Workspace,
-    not_hand_offs: Sequence[str] = (),
-    hand_off_effects: Sequence[Mapping[str, Any]] = (),
-    bean_models: Mapping[str, Mapping[str, Any]] | None = None,
-    value_annotations: Sequence[str] = (),
-    returns_arguments: Sequence[Mapping[str, Any]] = (),
-) -> ValueIndex:
-    """The index for one resolve. Built by `resolve_site` when it is not handed one.
-
-    `not_hand_offs` is the catalogs' `not_hand_offs` (every catalog carries the same tuple):
-    the owners whose calls take a value without handing it off. Empty, every call that takes
-    a value is a hand-off. `hand_off_effects` is the catalogs' `hand_off_effects` (spec
-    2026-11-02 rule 7): the hand-offs whose effect a catalog states (`ValueIndex.stated`).
-    `bean_models` and `value_annotations` are the catalogs' (`Catalog.bean_models`,
-    `Catalog.value_annotations`, the same on every catalog): what each container-filled
-    parameter receives (`ValueIndex.injected`). None, no parameter is container-filled.
-    `returns_arguments` is the catalogs' (`Catalog.returns_arguments`): the library calls
-    that hand back one of their arguments (`ValueIndex.stated_returns`)."""
-    shapes = Shapes(not_hand_offs=frozenset(not_hand_offs))
+    bean_models = stated("bean_models") or {}
+    returns_arguments = stated("returns_arguments")
+    workspace = resolve.workspace
+    shapes = Shapes(not_hand_offs=frozenset(stated("not_hand_offs")))
     call_sites = read_call_sites(workspace, shapes)
     sites, calls = call_sites.sites, call_sites.calls
     dispatch = workspace.once(dispatch_of)
@@ -202,10 +158,10 @@ def value_index(
             by_name,
         ),
         **_catalog_tables(
-            workspace,
-            hand_off_effects,
+            resolve,
+            stated("hand_off_effects"),
             bean_models,
-            value_annotations,
+            stated("value_annotations"),
             returns_arguments,
             shapes,
             dispatch,
@@ -311,9 +267,9 @@ def _fact_tables(
 
 
 def _catalog_tables(
-    workspace: Workspace,
+    resolve: Resolve,
     hand_off_effects: Sequence[Mapping[str, Any]],
-    bean_models: Mapping[str, Mapping[str, Any]] | None,
+    bean_models: Mapping[str, Mapping[str, Any]],
     value_annotations: Sequence[str],
     returns_arguments: Sequence[Mapping[str, Any]],
     shapes: Shapes,
@@ -325,6 +281,7 @@ def _catalog_tables(
     model: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     """The index's tables the catalogs state, and the module's config model."""
+    workspace = resolve.workspace
     call_parameters, instance_methods = declared.call_parameters, declared.instance_methods
     coroutines = declared.coroutines
     return {
@@ -334,14 +291,12 @@ def _catalog_tables(
         ),
         "stated_hands": stated_hands(workspace, hand_off_effects, shapes.lambda_types),
         "injected": (
-            {}
-            if bean_models is None
-            else injected_parameters(workspace, bean_models, value_annotations)
+            injected_parameters(workspace, bean_models, value_annotations) if bean_models else {}
         ),
         "dispatch": dispatch,
         "bound_owners": {
             (str(calls[position]["caller"]), int(str(calls[position]["ordinal"]))): owner
-            for position, owner in settled_owners(workspace).items()
+            for position, owner in settled_owners(resolve).items()
         },
         "heirs": lru_cache(maxsize=None)(dispatch.heirs),
         "by_name": by_name,

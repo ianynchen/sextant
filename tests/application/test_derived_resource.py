@@ -24,11 +24,12 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.open_questions import reset_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import derived_resource
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.environment_divergence import record_environment_divergence
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -1268,7 +1269,7 @@ def test_the_divergent_base_path_files_an_environment_divergence_question(tmp_pa
     ]
     workspace = _workspace(tmp_path, _repository(), config=config)  # type: ignore[arg-type]
     reset_open_questions(workspace)
-    record_environment_divergence(workspace, [_catalog()], CAPABILITIES)
+    record_environment_divergence(Resolve(workspace), [_catalog()], CAPABILITIES)
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -1289,7 +1290,7 @@ def test_an_agreed_base_path_files_no_question(tmp_path: Path):
         ],
     )
     reset_open_questions(workspace)
-    record_environment_divergence(workspace, [_catalog()], CAPABILITIES)
+    record_environment_divergence(Resolve(workspace), [_catalog()], CAPABILITIES)
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -1311,7 +1312,7 @@ def test_a_capability_skipped_catalog_files_no_question_either(tmp_path: Path):
     without = CAPABILITIES - {"generic_interfaces"}
     skipped = derive_endpoints(workspace, [_catalog()], capabilities=without)
     reset_open_questions(workspace)
-    record_environment_divergence(workspace, [_catalog()], without)
+    record_environment_divergence(Resolve(workspace), [_catalog()], without)
     questions = workspace.query("open_questions")
     routes = _routes(workspace)
     workspace.close()
@@ -1336,7 +1337,7 @@ def test_a_gated_out_module_files_no_question_either(tmp_path: Path):
         config=config,
     )
     reset_open_questions(workspace)
-    record_environment_divergence(workspace, [_catalog()], CAPABILITIES)
+    record_environment_divergence(Resolve(workspace), [_catalog()], CAPABILITIES)
     questions = workspace.query("open_questions")
     workspace.close()
 

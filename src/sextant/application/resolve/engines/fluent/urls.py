@@ -322,7 +322,7 @@ def _stated_texts(
         if at is None or context.values is None
         else context.values.sites.get((str(at[0]), int(str(at[1]))))
     )
-    if site is None or at is None or context.workspace is None:
+    if site is None or at is None or context.values is None:
         return None
     return list(
         dict.fromkeys(
@@ -332,7 +332,7 @@ def _stated_texts(
                 else answers["url"]
             )
             for read, answers in resolve_positions_on_paths(
-                context.workspace, {"url": (site, at[2])}, context.values, within=context.path
+                context.values, {"url": (site, at[2])}, within=context.path
             )
         )
     )
@@ -351,11 +351,11 @@ def url_writes_of(
         if at is None or context.values is None
         else context.values.sites.get((str(at[0]), int(str(at[1]))))
     )
-    if site is None or at is None or context.workspace is None:
+    if site is None or at is None or context.values is None:
         return {}
     under: dict[str, list[tuple[tuple[str, str], ...]]] = {}
     for read, answers in resolve_positions_on_paths(
-        context.workspace, {"url": (site, at[2])}, context.values, within=context.path
+        context.values, {"url": (site, at[2])}, within=context.path
     ):
         text = _assembled_text(answers["url"])[1]
         if text is not None:
@@ -401,10 +401,10 @@ def class_paths(
     at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
     site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
-    if site is None or index is None or context.workspace is None:
+    if site is None or index is None:
         return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     assert isinstance(argument, dict) and at is not None
-    dispatch = context.workspace.once(dispatch_of)
+    dispatch = context.resolve.workspace.once(dispatch_of)
     rules = class_label_rules(context.catalog.matches, context.catalog.source)
     owners = [owner for rule in rules for owner in rule.get("owners", ())]
     below = {
@@ -486,9 +486,9 @@ def _class_field_values(
     `__init__`, a value per object) is not read here: one value not read. No value where every class was read and none writes the field, or the value is
     absent (`extra_urls = []`); one not read where a class not read may write it; every value
     no surer than `partial` where the order meets a type not read first."""
-    assert context.workspace is not None and context.values is not None
+    assert context.values is not None
     index = context.values
-    order, unread = context.workspace.once(dispatch_of).order_through_headers(type_)
+    order, unread = context.resolve.workspace.once(dispatch_of).order_through_headers(type_)
     for owner in order:
         symbol = f"{owner}{field}."
         # A value in the fact, or a call's result resolved in the frame that wrote it.
@@ -503,9 +503,7 @@ def _class_field_values(
         found: dict[str | None, bool] = {}
         for writer, entry in written:
             read = {"caller": str(writer), "ordinal": -1, "arguments": [dict(entry)]}
-            for _, answers in resolve_positions_on_paths(
-                context.workspace, {"value": (read, 0)}, index
-            ):
+            for _, answers in resolve_positions_on_paths(index, {"value": (read, 0)}):
                 answer = answers["value"]
                 if answer.kind == ABSENT or answer.null:
                     # No value (`extra_urls = []`, `url = None`): no path from this field.

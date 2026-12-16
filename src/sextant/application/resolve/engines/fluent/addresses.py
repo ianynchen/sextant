@@ -101,7 +101,7 @@ def composed_address(
     One answer, except where a client's defaults fill the address (`fill_authority`): one per
     path the defaults are read on (spec 2026-11-02 rule 4, `_with_client_defaults`)."""
     if "base" not in captures:
-        if context.workspace is None or context.values is None:
+        if context.values is None:
             read = url_of(url_argument)
         else:
             # **The PEER is its own question** (`OI-138` cause 3): the join above is handed no
@@ -113,7 +113,6 @@ def composed_address(
                 url_of(url_argument),
                 address_read(captures.get("url"), context),
                 str(captured[0]) if captured else None,
-                context.workspace,
                 context.values,
                 context.catalog.value_model or (),
                 bool(url_argument and url_argument.get("inexact")),
@@ -286,7 +285,7 @@ def _with_client_defaults(
     one peer by `_with_stated_authority`, as a request's own parts are. `exact` is False where
     rule 9 makes the path inexact."""
     peer, path, _ = address
-    if peer is not None or context.workspace is None:
+    if peer is not None:
         return [(captures, True)]
     # An unread path may have been absolute, unless the request names its own host: the
     # `x(host, uri)` form is never absolute, so its port is still the default.
@@ -301,7 +300,7 @@ def _with_client_defaults(
         return [(None, True)]
     readings: list[tuple[dict[str, Any] | None, bool]] = []
     for defaults in client_defaults(
-        context.workspace, context.values, client, context.client_base or {}, context.path
+        context.resolve, context.values, client, context.client_base or {}, context.path
     ):
         texts = [defaults.parts.get(part) for part in missing]
         if any(text is None for text in texts):
@@ -333,11 +332,11 @@ def with_request_options(
     the row says who is called went unread. A read uri makes the chain a row (`serves`), where
     the root alone named no address, and so does a uri set and not read or not known: the row
     then carries the address reader's word for it."""
-    if context.workspace is None or context.client_base is None:
+    if context.client_base is None:
         return [(captures, True)]
     readings: list[tuple[dict[str, Any], bool]] = []
     for each in options_parts(
-        context.workspace, context.values, captures[OPTIONS], context.client_base, context.path
+        context.resolve, context.values, captures[OPTIONS], context.client_base, context.path
     ):
         filled = dict(captures)
         for part, field in _OPTION_CAPTURES.items():
@@ -403,7 +402,7 @@ def _against_client_base(
     # (`composed_address`: `base + path`, the two concatenated as written, peer NULL; the
     # `${billing.url}/invoices` pins) — and `partial`, never joined.
     joined, resolution = against_client_base(
-        context.workspace, context.values, client, context.client_base, path
+        context.resolve, context.values, client, context.client_base, path
     )
     if resolution != str(Resolution.RESOLVED):
         return None, joined, resolution

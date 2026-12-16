@@ -91,6 +91,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.dispatch_cases import (
     certain_cases,
     reached_by,
@@ -100,7 +101,7 @@ from sextant.application.resolve.passes.dispatch_object_keys import ObjectKeys
 from sextant.application.resolve.passes.dispatch_registrations import dispatch_mechanism
 from sextant.application.resolve.shapes.arguments import arg_at, channel_of_answer
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
-from sextant.application.resolve.values import cached_value_index, resolve_site
+from sextant.application.resolve.values import resolve_site, shared_index
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -138,10 +139,11 @@ _OBJECT_KEY = "object"
 _Value = tuple[str | None, str | None, int | None, str | None, bool]
 
 
-def record_dispatch_hops(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_dispatch_hops(resolve: Resolve, catalogs: list[Catalog]) -> None:
     """Inserts the hops of every declared send, and of every delivering handler, into
     `hops`. Inserts only: the pipeline resets the table once before both of its writers
     (spec 2026-11-04 §3d item 7)."""
+    workspace = resolve.workspace
     sending = [catalog for catalog in catalogs if catalog.dispatch_sends]
     delivering = [
         catalog
@@ -154,7 +156,7 @@ def record_dispatch_hops(workspace: Workspace, catalogs: list[Catalog]) -> None:
     rows: dict[tuple[Any, ...], dict[str, Any]] = {}
     for catalog in sending:
         if (catalog.dispatch or {}).get("key") == _OBJECT_KEY:
-            objects = ObjectKeys(workspace, catalog)
+            objects = ObjectKeys(resolve, catalog)
             for site, _ in declared_call_sites(workspace, catalog.dispatch_sends):
                 for row in reading.object_hops(
                     site, objects.of(site), catalog.protocol, dispatch_mechanism(catalog)
@@ -187,7 +189,7 @@ def record_dispatch_hops(workspace: Workspace, catalogs: list[Catalog]) -> None:
         workspace.derive("hops_insert", rows=list(rows.values()))
 
 
-def record_key_handlers(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_key_handlers(resolve: Resolve, catalogs: list[Catalog]) -> None:
     """Names each inbound key row's handlers (spec 2026-11-04 §3a, §3d item 6): a row its
     catalog reads a key class for (a `channel_via` entry's `class_arg`) becomes one row per
     handler that class reaches, as a route with two handlers is two rows; one row with `handler` NULL
@@ -197,6 +199,7 @@ def record_key_handlers(workspace: Workspace, catalogs: list[Catalog]) -> None:
     Replaces rows, so it runs after `record_self_calls`, which reads "served" off these rows
     while every one of them still has its registering method as `handler`: a key no handler
     serves is still served here, and a call naming it stays a hop."""
+    workspace = resolve.workspace
     keyed = [catalog for catalog in catalogs if _keyed_methods(catalog)]
     if not keyed:
         return
@@ -204,7 +207,7 @@ def record_key_handlers(workspace: Workspace, catalogs: list[Catalog]) -> None:
     dropped: list[dict[str, Any]] = []
     rows: dict[tuple[Any, ...], dict[str, Any]] = {}
     for catalog in keyed:
-        classes = _key_classes(workspace, catalog)
+        classes = _key_classes(resolve, catalog)
         for row in workspace.query("endpoints"):
             if (
                 row["catalog_id"] != catalog.id
@@ -298,7 +301,7 @@ def _reads_class(method: Mapping[str, Any]) -> bool:
 
 
 def _key_classes(
-    workspace: Workspace, catalog: Catalog
+    resolve: Resolve, catalog: Catalog
 ) -> dict[tuple[str | None, str | None], set[str | None]]:
     """Each inbound key a declared call registers, `(registering method, key)`, mapped to the
     classes read for it (None: not read).
@@ -309,24 +312,17 @@ def _key_classes(
     class that same call names, on the same path (`value_index.Answer.carried_class`). So a key
     and its class are one answer, and two keys built in one helper stay apart without any
     pairing afterwards."""
-    values = cached_value_index(
-        workspace,
-        catalog.not_hand_offs,
-        catalog.hand_off_effects,
-        catalog.bean_models,
-        catalog.value_annotations,
-        returns_arguments=catalog.returns_arguments,
-    )
+    values = shared_index(resolve)
     owner = type_descriptor(str(catalog.matches["owner"]))
     classes: dict[tuple[str | None, str | None], set[str | None]] = {}
     for method in _keyed_methods(catalog):
         slot = int(method["channel_arg"])
         entry = {"owner": owner, "method": method["name"], "descriptor": method["descriptor"]}
-        for site, _ in declared_call_sites(workspace, [entry]):
+        for site, _ in declared_call_sites(resolve.workspace, [entry]):
             # No path at all is one key, None: the one row `single_call` writes for such a site.
             answers = [
                 binding.slots.get(slot)
-                for binding in resolve_site(workspace, site, values, catalog.value_model)
+                for binding in resolve_site(values, site, catalog.value_model)
             ] or [None]
             for answer in answers:
                 name = channel_of_answer(answer)[1]

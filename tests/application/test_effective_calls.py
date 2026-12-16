@@ -31,6 +31,7 @@ from sextant.application.resolve.base.effective_calls import (
     effective_call_sites,
     open_positions,
 )
+from sextant.application.resolve.base.run import Resolve
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -1048,6 +1049,6 @@ def test_a_site_is_listed_under_each_known_owner_and_open_where_a_path_names_non
         ],
     )
 
-    assert bound_positions(workspace) == {"x/A#": [0, 1, 2], "x/B#": [0, 2]}
-    assert open_positions(workspace) == frozenset({1})
-    assert branched_positions(workspace) == frozenset({2})
+    assert bound_positions(Resolve(workspace)) == {"x/A#": [0, 1, 2], "x/B#": [0, 2]}
+    assert open_positions(Resolve(workspace)) == frozenset({1})
+    assert branched_positions(Resolve(workspace)) == frozenset({2})

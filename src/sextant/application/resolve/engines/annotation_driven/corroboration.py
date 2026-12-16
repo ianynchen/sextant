@@ -6,6 +6,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dependencies import unmet_dependency
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor, owner_of
 
@@ -37,7 +38,7 @@ _UNCORROBORATED = (
 )
 
 
-def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     """The `service_identity` open questions a CORROBORATION catalog earns
     (2O design §1b, fix round 2's I-2) — one per annotated class that no
     endpoint of this catalog's protocol names as a handler.
@@ -59,6 +60,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     engine's own walk. `resolve/passes/service_identity.py` runs this after
     `derive_endpoints`, so the table is complete when it is read.
     """
+    workspace = resolve.workspace
     unresolvable = _unresolvable_framework_questions(workspace, catalog)
     declared = corroboration(catalog)
     if declared is None:

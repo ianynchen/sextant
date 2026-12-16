@@ -5,7 +5,6 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
@@ -19,9 +18,6 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.values.core import Walk
 from sextant.application.resolve.values.guards import (
     truth_of,
-)
-from sextant.application.resolve.values.index_build import (
-    value_index,
 )
 from sextant.application.resolve.values.paths import (
     Path,
@@ -58,9 +54,8 @@ from sextant.domain.symbols import (
 
 
 def resolve_site(
-    workspace: Workspace,
+    index: ValueIndex,
     site: Mapping[str, Any],
-    index: ValueIndex | None = None,
     identities: "Identities" = (),
     branches: bool = True,
 ) -> list[Binding]:
@@ -73,10 +68,8 @@ def resolve_site(
     that hands a raw `call_sites` row for a compiler-emitted bridge call is answered with
     the bridge's receiver, its mask and its marker as though they were the callee's
     arguments. A rule every future caller has to remember is a cause left in place; this
-    removes it. A row for a site the workspace does not hold — a caller's own synthesis —
+    removes it. A row for a site the index does not hold — a caller's own synthesis —
     is resolved as handed in, since there is nothing to project it against.
-
-    `index` is the fold above, which a caller resolving many sites builds once.
 
     `identities` is §2's `identified_by` table — the MEANING half the walk cannot hold
     (`Identities` below says what it is and what the walk does with it). Empty is the
@@ -91,8 +84,7 @@ def resolve_site(
     M-1 ruling taken to its end — the combination a per-position walk would have invented
     is not a row here.
     """
-    fold = index if index is not None else value_index(workspace)
-    site = fold.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
+    site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
 
     def read(walk: Walk) -> list[tuple[Trail, dict[int | str, Answer]]]:
         combined: list[tuple[Trail, dict[int | str, Answer]]] = [((), {})]
@@ -106,7 +98,7 @@ def resolve_site(
             ]
         return combined
 
-    combined = _read_together(fold, read, identities, branches)
+    combined = _read_together(index, read, identities, branches)
     return [Binding(path=path(trail), slots=slots) for trail, slots in combined]
 
 
@@ -125,9 +117,8 @@ def _read_together[T](
 
 
 def resolve_positions(
-    workspace: Workspace,
+    index: ValueIndex,
     positions: Mapping[str, tuple[Mapping[str, Any], int | str]],
-    index: ValueIndex | None = None,
     identities: "Identities" = (),
     within: "Path | None" = None,
     branches: bool = True,
@@ -170,16 +161,13 @@ def resolve_positions(
     """
     return [
         answers
-        for _, answers in resolve_positions_on_paths(
-            workspace, positions, index, identities, within, branches
-        )
+        for _, answers in resolve_positions_on_paths(index, positions, identities, within, branches)
     ]
 
 
 def resolve_positions_on_paths(
-    workspace: Workspace,
+    index: ValueIndex,
     positions: Mapping[str, tuple[Mapping[str, Any], int | str]],
-    index: ValueIndex | None = None,
     identities: "Identities" = (),
     within: "Path | None" = None,
     branches: bool = True,
@@ -193,7 +181,6 @@ def resolve_positions_on_paths(
     (`Path.entered_twice`), so a read that crosses out of it would be answered with the first
     call's value for both entries. It answers `not_readable`, for every reader (OI-558 is the
     exact answer, each entry with its own call)."""
-    fold = index if index is not None else value_index(workspace)
     twice = within.entered_twice() if within is not None else frozenset()
 
     def read(walk: Walk) -> list[tuple[Trail, dict[str, Answer]]]:
@@ -204,7 +191,7 @@ def resolve_positions_on_paths(
             # Projected for the reason `resolve_site` states: a caller that hands in a raw
             # `call_sites` row for a bridge call is otherwise answered with the bridge's own
             # arguments.
-            site = fold.sites.get((str(named["caller"]), int(str(named["ordinal"]))), named)
+            site = index.sites.get((str(named["caller"]), int(str(named["ordinal"]))), named)
             reached = walk.at(site, slot)
             if twice:
                 reached = tuple(
@@ -219,7 +206,7 @@ def resolve_positions_on_paths(
             ]
         return combined
 
-    combined = _read_together(fold, read, identities, branches)
+    combined = _read_together(index, read, identities, branches)
     entered = within.entered if within is not None else frozenset()
     return [(Path(trail, entered), answers) for trail, answers in combined]
 

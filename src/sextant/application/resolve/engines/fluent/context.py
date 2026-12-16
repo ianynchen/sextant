@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.rules.parameter_rules import ParameterRules
 from sextant.application.resolve.rules.registration_conditions import Conditions, Existence
@@ -67,6 +67,7 @@ class DeriveContext:
     """Everything deriving one caller's chain ends shares — the endpoint half of what the
     walk's own context held before the walk moved to `shapes/chains.py`."""
 
+    resolve: Resolve
     caller: str
     catalog: Catalog
     facts: CallFacts
@@ -124,9 +125,8 @@ class DeriveContext:
     # 2026-11-22 Task 5), for a root whose handler is a class below the catalog's `supertype`
     # (`HANDLER_THROUGH`). None for every catalog declaring none.
     class_dispatch: "ClassDispatch | None" = None
-    # The workspace and the walk's index, for the hop ladders (Task 9), shared with the
-    # walk (`index_build.cached_value_index`).
-    workspace: "Workspace | None" = None
+    # The walk's index, for the hop ladders (Task 9), shared with the walk
+    # (`index_build.shared_index`).
     values: "ValueIndex | None" = None
     # The path the end being derived was walked back across methods by (`ChainEnd.path`,
     # ruling 5, spec 2026-10-30): its captures are read on that path alone, so each caller

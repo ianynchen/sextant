@@ -106,13 +106,13 @@ import json
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.domain.closed_sets import Resolution
 
 _OPERATIONS = "schema_operations"
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """Derives this catalog's root operations, then stamps their declared
     response shapes.
 
@@ -121,6 +121,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     are the same four columns, so building them apart would be two things to
     keep in step.
     """
+    workspace = resolve.workspace
     _validate_matches(catalog)
     declared = catalog.matches[_OPERATIONS]
     schema_format = str(declared["schema_format"])

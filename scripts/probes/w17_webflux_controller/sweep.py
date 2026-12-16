@@ -46,6 +46,7 @@ sys.path.insert(0, str(REPO / "src"))
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve.base.dependencies import DEPENDENCY_GATED
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -310,7 +311,9 @@ def derived(
             else catalog(catalog_id)
             for catalog_id in HTTP_CATALOGS
         ]
-        skipped = derive_endpoints(workspace, loaded, capabilities=set(scanner.capabilities()))
+        skipped = derive_endpoints(
+            Resolve(workspace, loaded, capabilities=set(scanner.capabilities()))
+        )[0]
         rows = workspace.query("endpoints")
         workspace.close()
     return rows, skipped

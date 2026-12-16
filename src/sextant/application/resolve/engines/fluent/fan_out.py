@@ -98,7 +98,6 @@ def _callers_of_url(captures: Mapping[str, Any], context: "DeriveContext") -> li
         or not isinstance(handler, dict)
         or handler.get(CAPTURED_AT) is None
         or context.values is None
-        or context.workspace is None
         or captures.get(DIRECTION, context.catalog.direction) != "inbound"
     ):
         return []
@@ -107,7 +106,7 @@ def _callers_of_url(captures: Mapping[str, Any], context: "DeriveContext") -> li
         return []
     found: dict[tuple[Any, ...], Path] = {}
     for read, _ in resolve_positions_on_paths(
-        context.workspace, {"url": (site, at[2])}, context.values, within=context.path
+        context.values, {"url": (site, at[2])}, within=context.path
     ):
         chosen = tuple(sorted(read.calls_into().items()))
         path: Path | None = context.path or Path()

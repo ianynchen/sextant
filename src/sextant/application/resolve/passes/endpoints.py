@@ -6,7 +6,6 @@ refuses any catalog naming a style that is not in it."""
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 
 from sextant.application.boundary.observability import (
     SKIP_MISSING_CAPABILITY,
@@ -17,6 +16,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.capabilities import missing_capabilities
 from sextant.application.resolve.base.dependencies import declared_coordinates, dependency_gate
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import (
     annotation_driven,
     combinator,
@@ -126,30 +126,19 @@ def _feeds(catalog: Catalog) -> tuple[str, ...]:
     )
 
 
-def derive_endpoints(
-    workspace: Workspace, catalogs: list[Catalog], capabilities: set[str]
-) -> list[SkippedCatalog]:
-    """Runs each catalog whose required capabilities are met, and reports the
-    rest. A skipped catalog is never silent (M04, FR-17)."""
-    return derive_endpoints_with_runs(workspace, catalogs, capabilities)[0]
-
-
-def derive_endpoints_with_runs(
-    workspace: Workspace, catalogs: list[Catalog], capabilities: set[str]
-) -> tuple[list[SkippedCatalog], dict[str, int]]:
-    """`derive_endpoints`, and also how many catalogs that RAN feed each kind — the other
-    half of what the observability map needs (spec 2026-10-22 §4b): `not-observable` is
-    "nothing that feeds this kind ran", which only the run count can say. Only kinds with
-    a count appear."""
+def derive_endpoints(resolve: Resolve) -> tuple[list[SkippedCatalog], dict[str, int]]:
+    """Runs each catalog of the run whose required capabilities are met, and reports the
+    rest, with how many catalogs that RAN feed each kind. A skipped catalog is never silent
+    (M04, FR-17), and the run count is the other half of what the observability map needs
+    (spec 2026-10-22 §4b): `not-observable` is "nothing that feeds this kind ran", which only
+    the count can say. Only kinds with a count appear."""
+    workspace = resolve.workspace
     # Every style is resolved before anything is written. A catalog naming an
     # engine that does not exist is a broken file, and a broken file must not
     # leave a half-emptied endpoints table behind it.
     engines = [
-        (
-            catalog,
-            _bound(_engine_for(_wire_identity_checked(_shape_checked(catalog))), catalog, catalogs),
-        )
-        for catalog in catalogs
+        (catalog, _engine_for(_wire_identity_checked(_shape_checked(catalog))))
+        for catalog in resolve.catalogs
         # A declaration-only catalog (no `style`, D02 §1) declares a model: no engine runs it.
         if catalog.style and not _reads_by_a_later_pass(catalog)
     ]
@@ -206,7 +195,7 @@ def derive_endpoints_with_runs(
     skipped = []
     running = []
     for catalog, engine in ordered:
-        missing = missing_capabilities(catalog, capabilities)
+        missing = missing_capabilities(catalog, resolve.capabilities)
         if missing:
             skipped.append(
                 SkippedCatalog(catalog.id, missing, _feeds(catalog), SKIP_MISSING_CAPABILITY)
@@ -258,17 +247,17 @@ def derive_endpoints_with_runs(
     # at that turn. A skipped catalog is not in the batch and contributes no
     # row; a batch with nothing in it stages nothing.
     annotation_driven.stage(
-        workspace, [catalog for catalog, _ in running if catalog.style == _STAGED]
+        resolve, [catalog for catalog, _ in running if catalog.style == _STAGED]
     )
     for catalog, engine in running:
-        engine(workspace, catalog)
+        engine(resolve, catalog)
     # After every engine, because both ends of a channel edge must have been written
     # before the join can find a pair (spec 2026-09-21 §3b); before the drop below, so a
     # sibling module's channel rows are dropped like any other; and inside this call
     # rather than a pipeline step of its own, so the row set every later pass reads —
     # `apply_protocol_hints` first among them — is complete when `derive_endpoints`
     # returns, as it always was.
-    mint_channel_rows(workspace, catalogs)
+    mint_channel_rows(workspace, resolve.catalogs)
     # Once per resolve, after every catalog. F4 §5.2 (W24): a sibling module's own
     # rows are this module's to drop, never to publish.
     #
@@ -542,26 +531,7 @@ def _wire_identity_checked(catalog: Catalog) -> Catalog:
     return catalog
 
 
-# The engines that read the RESOLVE's config model rather than their own catalog's, by
-# style: both `scheduled_work` engines decide what a placeholder is (`config_model_of`).
-_READS_THE_CONFIG_MODEL: dict[str, Callable[..., None]] = {
-    "scheduled_work": scheduled_work.run,
-    "scheduled_chain": scheduled_chain.run,
-}
-
-
-def _bound(
-    engine: "Callable[[Workspace, Catalog], None]", catalog: Catalog, catalogs: list[Catalog]
-) -> "Callable[[Workspace, Catalog], None]":
-    """`engine`, handed every catalog of the resolve when its style reads the config model:
-    which placeholder opener to read is the RESOLVE's config model, chosen across catalogs
-    (`config_model_of`), and the engine's own catalog declares none."""
-    if catalog.style in _READS_THE_CONFIG_MODEL:
-        return partial(_READS_THE_CONFIG_MODEL[catalog.style], catalogs=catalogs)
-    return engine
-
-
-def _engine_for(catalog: Catalog) -> "Callable[[Workspace, Catalog], None]":
+def _engine_for(catalog: Catalog) -> "Callable[[Resolve, Catalog], None]":
     """Resolves the engine for a catalog's declared style, or refuses it.
 
     A style with no engine is a broken catalog, not a degraded run. Capability
@@ -579,7 +549,7 @@ def _engine_for(catalog: Catalog) -> "Callable[[Workspace, Catalog], None]":
 
 
 # One entry per engine style D02 §2 declares and this codebase implements.
-_ENGINES: dict[str, Callable[[Workspace, Catalog], None]] = {
+_ENGINES: dict[str, Callable[[Resolve, Catalog], None]] = {
     # The per-catalog HALF of the staged style (`_STAGED`): `derive_endpoints`
     # stages every annotation-driven catalog's rows in one statement before
     # the turns begin, and this moves one catalog's rows into `endpoints` at

@@ -7,6 +7,7 @@ import duckdb
 import pytest
 
 from sextant.application.boundary.source import NotABoundarySource
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -130,7 +131,9 @@ def _workspace_with_an_endpoint(tmp_path: Path) -> DuckDbWorkspace:
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     workspace.load_facts(tmp_path / "facts")
     spring = next(c for c in YamlCatalogSource(catalogs_dir()).load() if c.id == "spring-web")
-    derive_endpoints(workspace, [spring], capabilities={"annotation_args", "type_annotations"})
+    derive_endpoints(
+        Resolve(workspace, [spring], capabilities={"annotation_args", "type_annotations"})
+    )
     return workspace
 
 

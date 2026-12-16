@@ -373,11 +373,11 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_ROWS,
-                find="        resolve_positions(context.workspace, positions, context.index, "
-                "within=anchor)\n",
-                replace="        [dict(zip(positions, combo)) for combo in __import__('itertools')"
-                ".product(*([answers[label] for answers in resolve_positions(context.workspace, "
-                "{label: at}, context.index)] for label, at in positions.items()))]"
+                find="    paths = resolve_positions(context.index, positions, within=anchor) "
+                "if positions else [{}]\n",
+                replace="    paths = [dict(zip(positions, combo)) for combo in __import__('itertools')"
+                ".product(*([answers[label] for answers in resolve_positions(context.index, "
+                "{label: at})] for label, at in positions.items()))]"
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -391,9 +391,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_SCHEDULED_CHAIN_ROWS,
-                find="        resolve_positions(context.workspace, positions, context.index, "
-                "within=anchor)\n",
-                replace="        resolve_positions(context.workspace, positions, context.index)"
+                find="    paths = resolve_positions(context.index, positions, within=anchor) "
+                "if positions else [{}]\n",
+                replace="    paths = resolve_positions(context.index, positions) if positions else [{}]"
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -814,7 +814,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/call_urls.py",
-                find="    named = authority_of(argument, caller, workspace, index, identities)",
+                find="    named = authority_of(argument, caller, index, identities)",
                 replace="    named = None  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -1944,10 +1944,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/mount_prefixes.py",
-                find='                self._workspace, {"prefix": at.prefix}, self._index, '
-                "within=path\n",
-                replace='                self._workspace, {"prefix": at.prefix}, self._index, '
-                "within=None\n",
+                find='            read = resolve_positions_on_paths(self._index, {"prefix": at.prefix}, '
+                "within=path)\n",
+                replace='            read = resolve_positions_on_paths(self._index, {"prefix": at.prefix}, '
+                "within=None)\n",
             ),
         ),
     ),
@@ -4269,7 +4269,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/passes/prefix_installers.py",
                 find="    for answers in resolve_positions(\n"
-                "        workspace, {_PREFIX: (entry_site, 0), _PATTERN: (matcher_site, 0)}, index\n"
+                "        index, {_PREFIX: (entry_site, 0), _PATTERN: (matcher_site, 0)}\n"
                 "    ):\n"
                 "        prefix, pattern = _text(answers.get(_PREFIX)), _text(answers.get(_PATTERN))\n"
                 "        if prefix and pattern and is_path_shaped(prefix):\n"
@@ -4277,11 +4277,11 @@ GUARDS: dict[str, Guard] = {
                 replace="    # guard disabled by scripts/guard_check.py: paired by SITE\n"
                 "    prefixes = [\n"
                 "        _text(answers.get(_PREFIX))\n"
-                "        for answers in resolve_positions(workspace, {_PREFIX: (entry_site, 0)}, index)\n"
+                "        for answers in resolve_positions(index, {_PREFIX: (entry_site, 0)})\n"
                 "    ]\n"
                 "    patterns = [\n"
                 "        _text(answers.get(_PATTERN))\n"
-                "        for answers in resolve_positions(workspace, {_PATTERN: (matcher_site, 0)}, index)\n"
+                "        for answers in resolve_positions(index, {_PATTERN: (matcher_site, 0)})\n"
                 "    ]\n"
                 "    for prefix in prefixes:\n"
                 "        for pattern in patterns:\n"
@@ -5837,17 +5837,17 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path=_ENDPOINTS_DRIVER,
                 find="    annotation_driven.stage(\n"
-                "        workspace, [catalog for catalog, _ in running if catalog.style == _STAGED]\n"
+                "        resolve, [catalog for catalog, _ in running if catalog.style == _STAGED]\n"
                 "    )\n"
                 "    for catalog, engine in running:\n"
-                "        engine(workspace, catalog)\n",
+                "        engine(resolve, catalog)\n",
                 replace="    staged = [catalog for catalog, _ in running if catalog.style == _STAGED]\n"
-                "    annotation_driven.stage(workspace, staged)\n"
+                "    annotation_driven.stage(resolve, staged)\n"
                 "    for catalog in staged:  # guard disabled by scripts/guard_check.py\n"
-                "        annotation_driven.insert(workspace, catalog)\n"
+                "        annotation_driven.insert(resolve, catalog)\n"
                 "    for catalog, engine in running:\n"
                 "        if catalog.style != _STAGED:\n"
-                "            engine(workspace, catalog)\n",
+                "            engine(resolve, catalog)\n",
             ),
         ),
     ),
@@ -7775,7 +7775,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_DISPATCH_REGISTRATIONS,
-                find="            *_receive_rows(workspace, catalog),\n",
+                find="            *_receive_rows(resolve, catalog),\n",
                 replace="            # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -7876,7 +7876,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_DISPATCH_REGISTRATIONS,
-                find="            handler = _function_handler(workspace, site, receive)\n",
+                find="            handler = _function_handler(resolve.workspace, site, receive)\n",
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -8289,8 +8289,8 @@ GUARDS: dict[str, Guard] = {
             ),
             Edit(
                 path=_PIPELINE,
-                find="        record_key_handlers(workspace, declared)\n",
-                replace="        record_key_handlers(workspace, declared)\n"
+                find="        record_key_handlers(run, declared)\n",
+                replace="        record_key_handlers(run, declared)\n"
                 "        record_self_calls(workspace)  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -10094,8 +10094,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/addresses.py",
-                find="    if peer is not None or context.workspace is None:\n        return [(captures, True)]\n",
-                replace="    if context.workspace is None:  # guard disabled by scripts/guard_check.py\n"
+                find="    if peer is not None:\n        return [(captures, True)]\n",
+                replace="    if False:  # guard disabled by scripts/guard_check.py\n"
                 "        return [(captures, True)]\n",
             ),
         ),
@@ -10569,13 +10569,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
-                find="    address, resolution = against_client_base(\n"
-                "        workspace, values, client, declared, path, method.get(_REQUEST_URL), "
-                "path_only\n",
-                replace="    address, resolution = against_client_base(  # guard disabled by "
-                "scripts/guard_check.py\n"
-                "        workspace, values, None, declared, path, method.get(_REQUEST_URL), "
-                "path_only\n",
+                find="        shared_index(resolve),\n        client,\n        declared,\n",
+                replace="        shared_index(resolve),\n        None,  # guard disabled by "
+                "scripts/guard_check.py\n        declared,\n",
             ),
         ),
     ),

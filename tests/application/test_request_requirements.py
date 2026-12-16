@@ -36,6 +36,7 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.path_prefix import apply_path_prefixes
 from sextant.application.resolve.passes.request_requirements import (
     _expression,
@@ -273,7 +274,7 @@ def test_a_prefixed_route_keeps_its_header_requirement(tmp_path: Path):
         dispatcher="spring",
         server_model=YamlCatalogSource(catalogs_dir()).server_model(),
     )
-    apply_path_prefixes(workspace, [prefixed])
+    apply_path_prefixes(Resolve(workspace), [prefixed])
     record_request_requirements(workspace, [prefixed])
     entries = _entries(workspace)
     paths = {(str(row["direction"]), str(row["path"])) for row in workspace.query("endpoints")}

@@ -234,9 +234,8 @@ def unread_triggers(context: Context) -> list[TriggerEntry]:
                 anchors = [both for one in escaped if (both := one.joined(path)) is not None]
                 for anchor in anchors or [path]:
                     read = resolve_positions(
-                        context.workspace,
-                        {CLASS: (job.root, context.rules.class_arg)},
                         context.index,
+                        {CLASS: (job.root, context.rules.class_arg)},
                         within=anchor,
                     )
                     for answers in read or [{}]:
@@ -299,11 +298,7 @@ def _on_paths(
     within `anchor`: on each, the values that binding gives and no other's. Where no
     binding reaches every position at once, the parts are read apart (`_apart`)."""
     positions, root = _positions(end, schedule, job, context)
-    paths = (
-        resolve_positions(context.workspace, positions, context.index, within=anchor)
-        if positions
-        else [{}]
-    )
+    paths = resolve_positions(context.index, positions, within=anchor) if positions else [{}]
     if not paths:
         return _apart(end, schedule, job, context)
     slot = int(context.literal["arg"])
@@ -346,9 +341,8 @@ def _apart(
     if root is not None:
         read = (
             resolve_positions(
-                context.workspace,
-                {VALUE: positions[VALUE]},
                 context.index,
+                {VALUE: positions[VALUE]},
                 within=schedule.path,
             )
             if VALUE in positions
@@ -363,11 +357,7 @@ def _apart(
             if len(expressions) == 1
             else (None, PARTIAL, _varies_at(root, slot, context))
         )
-    read = (
-        resolve_positions(context.workspace, {CLASS: positions[CLASS]}, context.index)
-        if CLASS in positions
-        else []
-    )
+    read = resolve_positions(context.index, {CLASS: positions[CLASS]}) if CLASS in positions else []
     classes = {job_class_of(answers.get(CLASS)) for answers in read or [{}]}
     job_class, narrowed = classes.pop() if len(classes) == 1 else (None, False)
     names = captured_keys(end.captures.get(NAME), end.captures.get(GROUP), context, end.path)

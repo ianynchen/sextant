@@ -12,9 +12,9 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog, CatalogSource
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file

@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.config_join.bindings import (
     bean_name_questions,
     derive_bindings,
@@ -126,7 +127,7 @@ def derives_rows(catalog: Catalog) -> bool:
     return isinstance(address, dict) and ("key" in address or WIRING in address)
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """Runs whichever of D02 §2d's two vocabularies this catalog declares.
 
     Both blocks are optional and independent — a catalog may derive
@@ -135,6 +136,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     and produce nothing at all, which reads as "this framework configures
     nothing").
     """
+    workspace = resolve.workspace
     validate_matches(catalog)
     if ADDRESS in catalog.matches:
         if _binding_source(catalog) == ANNOTATION_VALUE and WIRING in catalog.matches[ADDRESS]:
@@ -158,7 +160,7 @@ def _binding_source(catalog: Catalog) -> str:
     return str(catalog.matches[ADDRESS]["binding"]["from"])
 
 
-def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     """The `channel_destination` open questions this catalog's unanswered
     channels earn — one per `(channel, handler)` whose destination
     configuration did not give.
@@ -193,6 +195,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     `run` did, so a module that declares none of the catalog's annotations
     finds nothing here either.
     """
+    workspace = resolve.workspace
     validate_matches(catalog)
     # The third form's questions ride beside whichever address arm follows (spec
     # 2026-09-21 §7b): one per item some environment answers differently.

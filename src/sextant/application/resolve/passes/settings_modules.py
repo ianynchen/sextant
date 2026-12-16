@@ -27,6 +27,7 @@ from collections.abc import Mapping, Sequence
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
@@ -58,16 +59,17 @@ from sextant.application.resolve.values import (
     NOT_READABLE,
     Path,
     Tests,
-    cached_value_index,
     resolve_positions_on_paths,
+    shared_index,
 )
 from sextant.domain.symbols import bare_descriptor, dotted_type, member_name, owner_of
 
 
-def record_module_config(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
+def record_module_config(resolve: Resolve, catalogs: Sequence[Catalog]) -> None:
     """Adds the `resolved_config` rows of every settings module (the module docstring).
     Runs after `resolve_config`, which empties the table, and after the call edges are
     drawn, which the walk reads."""
+    workspace = resolve.workspace
     settings = _settings_named(catalogs)
     if not settings:
         return
@@ -94,15 +96,7 @@ def record_module_config(workspace: Workspace, catalogs: Sequence[Catalog]) -> N
     modules = sorted(module for module, names in held.items() if settings & names.keys())
     if not modules:
         return
-    one = catalogs[0]
-    index = cached_value_index(
-        workspace,
-        one.not_hand_offs,
-        one.hand_off_effects,
-        one.bean_models,
-        one.value_annotations,
-        returns_arguments=one.returns_arguments,
-    )
+    index = shared_index(resolve)
     modules = _environments(workspace, catalogs, index, modules, held)
     paths = {
         str(row["document_id"]): str(row["relative_path"]) for row in workspace.query("documents")
@@ -134,7 +128,7 @@ def record_module_config(workspace: Workspace, catalogs: Sequence[Catalog]) -> N
             }
             reached = [
                 (path, answers[key])
-                for path, answers in resolve_positions_on_paths(workspace, {key: (site, 0)}, index)
+                for path, answers in resolve_positions_on_paths(index, {key: (site, 0)})
             ]
             # Every write of the list unpacks the name itself (`K = K + [...]` on a list a
             # star import gives): the walk reads the added members alone, at no known place.
@@ -149,7 +143,7 @@ def record_module_config(workspace: Workspace, catalogs: Sequence[Catalog]) -> N
             )
             stated = _keys(key, reached, spread)
             if list(stated) == [key] and stated[key][1] is None:
-                stated[key] = _with_default(key, stated[key], reached, workspace, index)
+                stated[key] = _with_default(key, stated[key], reached, index)
             for name, (value, reason, detail) in stated.items():
                 rows.append(_row(name, environment, value, paths.get(document), reason, detail))
             # Every key of the name, read or not: its writes run under the same tests.
@@ -345,7 +339,6 @@ def _with_default(
     key: str,
     stated: _Stated,
     reached: Sequence[tuple[Path, Answer]],
-    workspace: Workspace,
     index: ValueIndex,
 ) -> _Stated:
     """`stated`, the one value of `key`, with the default of the environment read it is where
@@ -370,8 +363,7 @@ def _with_default(
     elif site is not None:
         answers = list(
             dict.fromkeys(
-                found[key]
-                for _, found in resolve_positions_on_paths(workspace, {key: (site, at[2])}, index)
+                found[key] for _, found in resolve_positions_on_paths(index, {key: (site, at[2])})
             )
         )
         if len(answers) == 1:

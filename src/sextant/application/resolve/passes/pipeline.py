@@ -10,6 +10,7 @@ from pathlib import Path
 from sextant.application.ports.catalogs import CatalogSource
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import reset_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.bean_conditions import record_bean_conditions
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.dispatch_hops import (
@@ -18,7 +19,7 @@ from sextant.application.resolve.passes.dispatch_hops import (
 )
 from sextant.application.resolve.passes.dispatch_registrations import record_dispatch_registrations
 from sextant.application.resolve.passes.endpoint_attributes import record_endpoint_attributes
-from sextant.application.resolve.passes.endpoints import SkippedCatalog, derive_endpoints_with_runs
+from sextant.application.resolve.passes.endpoints import SkippedCatalog, derive_endpoints
 from sextant.application.resolve.passes.environment_divergence import record_environment_divergence
 from sextant.application.resolve.passes.format import resolve_format
 from sextant.application.resolve.passes.path_prefix import apply_path_prefixes
@@ -43,7 +44,6 @@ from sextant.application.resolve.rules.config import (
 )
 from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.application.resolve.shapes.parse_binding import bind_parse_calls
-from sextant.application.resolve.values import reset_value_index
 
 _log = logging.getLogger(__name__)
 
@@ -172,11 +172,6 @@ def resolve(
 ) -> ResolveReport:
     """Facts in, graph out. Language-blind: it branches on capabilities, never
     on names (M04)."""
-    # Before anything can ask for it: the walk's index is cached per workspace for the
-    # duration of ONE resolve, and clearing it here is what bounds that lifetime (see
-    # `index_build.cached_value_index`). A resolve that reused a previous one's index would
-    # answer from facts this run has not loaded yet.
-    reset_value_index()
     with _timed("load_facts"):
         loaded = workspace.load_facts(fact_root)
     declared = with_config_model(scope_config_models(workspace, catalogs.load()))
@@ -196,6 +191,7 @@ def resolve(
     # skipped, visibly, the same as any unmet scanner capability, until this
     # line has run in THIS resolve.
     capabilities = capabilities | {"resolved_config"}
+    run = Resolve(workspace, declared, capabilities, shadow=shadow)
     # The two NON-WIRE tables (2O design §4) are emptied once, here, ahead of
     # the engines that write them rather than inside either engine — the
     # `reset_open_questions` discipline, and for the same reason it exists:
@@ -239,12 +235,12 @@ def resolve(
     with _timed("record_call_edges"):
         record_call_edges(workspace, declared)
     with _timed("bind_receivers"):
-        bind_until_settled(workspace, declared)
+        bind_until_settled(run)
     # Ruling R3 of 2026-11-25: the settings modules' rows of `resolved_config`, read by the
     # value walk, which needs the edges above; before every engine, which reads the
     # environments from that table.
     with _timed("record_module_config"):
-        record_module_config(workspace, declared)
+        record_module_config(run, declared)
     # F5 §6.2 (W29): emptied once, here, ahead of every engine that writes it — the
     # `open_questions`/`resolved_config` discipline. More than one catalog contributes
     # entries, so a reset owned by an engine would erase whichever ran first, and a
@@ -273,7 +269,7 @@ def resolve(
     # other writer runs below `derive_endpoints` either way, so nothing else moves.
     reset_open_questions(workspace)
     with _timed("derive_endpoints"):
-        skipped, catalogs_run = derive_endpoints_with_runs(workspace, declared, capabilities)
+        skipped, catalogs_run = derive_endpoints(run)
     # Spec 2026-10-25 §3c: a client of a gRPC service this module serves is a hop, not an
     # outbound row. Directly after the engines, which minted every row it reads, and before
     # `apply_path_prefixes` and the passes that key on a row (shapes, service-identity gaps).
@@ -292,18 +288,18 @@ def resolve(
     # catalogs declare. Before the dispatch hops, which read these rows; it reads no endpoint
     # row and resets its own table, being its only writer.
     with _timed("record_dispatch_registrations"):
-        record_dispatch_registrations(workspace, declared)
+        record_dispatch_registrations(run, declared)
     # Spec 2026-11-05 §1: each dispatch send's hops into `hops`, the table's second writer,
     # from the registrations just read. Before `apply_path_prefixes`, with the other hop pass.
     with _timed("record_dispatch_hops"):
-        record_dispatch_hops(workspace, declared)
+        record_dispatch_hops(run, declared)
     # Spec 2026-11-04 §3d item 6: each inbound key row named by the handlers its key class
     # reaches, from the same registrations. After `record_self_calls`, which reads a key as
     # served off its row while every row still names its registering method: a key no
     # handler serves becomes a row with no handler here, and is still served. Before
     # `apply_path_prefixes` and the passes that key on a row.
     with _timed("record_key_handlers"):
-        record_key_handlers(workspace, declared)
+        record_key_handlers(run, declared)
     # **The module's own server prefix, and it runs HERE for a reason** (spec 2026-10-18 §3,
     # `OI-148`): every row exists by now, and nothing has copied an address yet.
     # `record_roots`, `record_routing_conflicts` and `record_self_exchange` all key on the
@@ -313,12 +309,12 @@ def resolve(
     # Before `derive_endpoint_shapes` too, which is merely the earliest safe point rather
     # than a requirement: shapes come off the handler's signature and never off the path.
     with _timed("apply_path_prefixes"):
-        apply_path_prefixes(workspace, declared)
+        apply_path_prefixes(run, declared)
     # After the endpoints, never beside them: an endpoint's payload types come
     # off its handler's signature, which is a column on the row derive_endpoints
     # just wrote.
     with _timed("derive_endpoint_shapes"):
-        expanded = derive_endpoint_shapes(workspace, declared, capabilities)
+        expanded = derive_endpoint_shapes(run, declared, capabilities)
     # Above the ladder and below the reset, which is exactly where the
     # comment on that line asks a payload-binding pass to go (2G design §6):
     # it WRITES `open_questions` rows, so it must run after the reset, and
@@ -326,7 +322,7 @@ def resolve(
     # schema-described parse is what lifts a NULL format to that schema's own
     # format at `narrowed`.
     with _timed("bind_parse_calls"):
-        bound = bind_parse_calls(workspace, declared)
+        bound = bind_parse_calls(run, declared)
     # 2O design §1b/§1c: `supertype_derived`/`injected_client`'s own
     # `service_identity` gaps, filed here for the same reason
     # `bind_parse_calls` sits here rather than inside `derive_endpoints` —
@@ -335,12 +331,12 @@ def resolve(
     # disjoint question kinds); it sits below it only because it was added
     # after it.
     with _timed("record_service_identity_gaps"):
-        record_service_identity_gaps(workspace, declared)
+        record_service_identity_gaps(run, declared)
     # 2O design §2b, and it sits here for the same reason the two passes above
     # do: it WRITES `open_questions`, so it must run after the reset. Its order
     # against them does not matter — disjoint question kinds, disjoint tables.
     with _timed("record_environment_divergence"):
-        record_environment_divergence(workspace, declared, capabilities)
+        record_environment_divergence(run, declared, capabilities)
     # Between the binding and the ladder, and both sides of that are the
     # pass's own contract (2H design §6). AFTER every engine: this pass
     # reclassifies rows others minted, so they must all exist. BEFORE
@@ -443,7 +439,7 @@ def resolve(
     # inside it must run on an ordinary analysis too, or a workspace analysed once
     # with `--shadow` keeps that run's review list for ever (the pass says why).
     with _timed("record_value_resolutions"):
-        recorded = record_value_resolutions(workspace, declared, shadow=shadow)
+        recorded = record_value_resolutions(run, declared, shadow=shadow)
     return report_of(
         workspace,
         facts_loaded=loaded,

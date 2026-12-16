@@ -17,10 +17,10 @@ design asks.
 """
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.capabilities import missing_capabilities
 from sextant.application.resolve.base.dependencies import unmet_dependency
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import derived_resource
 
 # Keyed by STYLE, like `service_identity.py`'s own registry: which catalog ids
@@ -30,7 +30,7 @@ _GAP_ENGINES = {"derived_resource": derived_resource.gaps}
 
 
 def record_environment_divergence(
-    workspace: Workspace, catalogs: list[Catalog], capabilities: set[str]
+    resolve: Resolve, catalogs: list[Catalog], capabilities: set[str]
 ) -> None:
     """Files one question per derived resource whose base path configuration
     did not settle on a single value.
@@ -60,7 +60,7 @@ def record_environment_divergence(
         for catalog in catalogs
         if catalog.style in _GAP_ENGINES
         and not missing_capabilities(catalog, capabilities)
-        and unmet_dependency(workspace, catalog) is None
-        for row in _GAP_ENGINES[catalog.style](workspace, catalog)
+        and unmet_dependency(resolve.workspace, catalog) is None
+        for row in _GAP_ENGINES[catalog.style](resolve, catalog)
     ]
-    record_open_questions(workspace, rows)
+    record_open_questions(resolve.workspace, rows)

@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import value_index
 from test_call_engines import _MODULE, CATALOGS_DIR, _resolve_fluent_walked
 
 from flow_facts import straight_line
@@ -22,7 +23,6 @@ from sextant.application.resolve.shapes.inbound_routes import (
 )
 from sextant.application.resolve.shapes.mount_rules import mount_rules_of
 from sextant.application.resolve.shapes.router_identity import router_producers
-from sextant.application.resolve.values import value_index
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
     CallArgument,

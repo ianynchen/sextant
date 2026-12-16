@@ -7,10 +7,12 @@ helpers (D02 §2h), and `endpoints` importing that engine while `contracts`
 a real cycle, not a hypothetical one — this file is the seam that keeps both
 directions acyclic."""
 
+from collections.abc import Set as AbstractSet
+
 from sextant.application.ports.catalogs import Catalog
 
 
-def missing_capabilities(catalog: Catalog, capabilities: set[str]) -> tuple[str, ...]:
+def missing_capabilities(catalog: Catalog, capabilities: AbstractSet[str]) -> tuple[str, ...]:
     """What a catalog requires and this scan does not provide, in a stable
     order.
 

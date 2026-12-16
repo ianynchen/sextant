@@ -48,6 +48,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.conditions import annotation_index, member_annotations_by_type
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.shapes.call_facts import parameter_index
 from sextant.application.resolve.shapes.expansion import derive_shapes
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
@@ -99,7 +100,7 @@ class ParseBindings:
     unexpanded_types: tuple[str, ...]
 
 
-def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBindings:
+def bind_parse_calls(resolve: Resolve, catalogs: list[Catalog]) -> ParseBindings:
     """Binds `request_shape` on every bytes-only endpoint whose payload a
     catalog-matched parse names, and ledgers the ones it refuses.
 
@@ -107,6 +108,7 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBind
     and before the format ladder (rung 4 reads what this binds), between the
     `open_questions` reset and `resolve_format` — see `resolve/passes/pipeline.py`.
     """
+    workspace = resolve.workspace
     vocabulary = _vocabulary(catalogs)
     if not vocabulary.calls:
         return ParseBindings(())
@@ -142,7 +144,7 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBind
     for catalog_id, rooted in roots.items():
         # A bound payload is a request (task 9 re-review R2-5).
         expanded = derive_shapes(
-            workspace, by_id[catalog_id], list(dict.fromkeys(rooted)), (set(rooted), set())
+            resolve, by_id[catalog_id], list(dict.fromkeys(rooted)), (set(rooted), set())
         )
         unexpanded.extend(expanded.unexpanded_types)
     workspace.derive("bind_request_shape", rows=rows)

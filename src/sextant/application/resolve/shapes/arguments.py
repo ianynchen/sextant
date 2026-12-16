@@ -16,7 +16,6 @@ along inside `contracts.py` (2E-prep design §1e).
 from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     STRING,
@@ -507,9 +506,6 @@ class _Reads(Protocol):
     def field_sources(self) -> FieldFacts | None: ...
 
     @property
-    def workspace(self) -> "Workspace | None": ...
-
-    @property
     def values(self) -> "ValueIndex | None": ...
 
 
@@ -633,7 +629,7 @@ def walked_with(
     (`resolve_positions`), so a helper's parameter is the argument at the call the chain
     came through, never every caller the helper has. None reads every path, as before.
     """
-    if context.values is None or context.workspace is None:
+    if context.values is None:
         return None
     captured = argument.get(CAPTURED_AT)
     if captured is None:
@@ -646,9 +642,8 @@ def walked_with(
         answers = [
             answered.get("value")
             for answered in resolve_positions(
-                context.workspace,
-                {"value": (site, slot)},
                 context.values,
+                {"value": (site, slot)},
                 identities,
                 within,
                 branches,
@@ -657,9 +652,7 @@ def walked_with(
     else:
         answers = [
             binding.slots.get(slot)
-            for binding in resolve_site(
-                context.workspace, site, context.values, identities, branches
-            )
+            for binding in resolve_site(context.values, site, identities, branches)
         ]
     walked = list(dict.fromkeys(reader(answer) for answer in answers))
     return walked or [(None, None, "unresolved")]

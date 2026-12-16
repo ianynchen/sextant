@@ -16,13 +16,13 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.conditions import enclosing_type_of
 from sextant.application.resolve.passes.bean_conditions import record_bean_conditions
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.condition_routes import _models
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.rules.active_profiles import active_profiles, profile_holds
 from sextant.application.resolve.rules.condition_evidence import (
     _holds,

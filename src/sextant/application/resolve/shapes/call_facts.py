@@ -5,12 +5,12 @@ import json
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
-from weakref import WeakKeyDictionary
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import object_of
 from sextant.application.resolve.base.written_types import implementations
 from sextant.application.resolve.shapes.rooting import catalog_symbol
@@ -376,35 +376,26 @@ def call_site_index(workspace: Workspace) -> CallSiteIndex:
     return _indexed(effective_call_sites(workspace))
 
 
-# The post-binding index, per workspace for one load: tied to the call-site list and to the
-# bound owners it was built from (`settled_owners` returns one object per load), as that map
-# is. Not a `Workspace.once` fold: it reads `bound_receivers`, which a fold may not.
-_BOUND_INDEX: "WeakKeyDictionary[Workspace, tuple[object, object, CallSiteIndex]]" = (
-    WeakKeyDictionary()
-)
-
-
-def bound_call_site_index(workspace: Workspace) -> CallSiteIndex:
+def bound_call_site_index(resolve: Resolve) -> CallSiteIndex:
     """`call_site_index` read AFTER receiver binding: a call whose facts name no owner and
     whose binding settled on one (`effective_calls.settled_owners`) is indexed as a call on
     that owner. A chain's root is such a call where its receiver is another file's variable
     (`@bp.route(...)` over `from app.base import bp`): the owner is the resolver's (spec
-    2026-11-06 §3b), so a reader of roots asks here, never before the binding has settled."""
-    sites = effective_call_sites(workspace)
-    bound = settled_owners(workspace)
+    2026-11-06 §3b), so a reader of roots asks here, never before the binding has settled.
+    Kept by the run and not a `Workspace.once` fold: it reads `bound_receivers`."""
+    return resolve.kept(_bound_index)
+
+
+def _bound_index(resolve: Resolve) -> CallSiteIndex:
+    bound = settled_owners(resolve)
     if not bound:
         # Nothing bound (every JVM load): the shared build-once fold, which the pipeline test
         # counts, is the answer.
-        return workspace.once(call_site_index)
-    held = _BOUND_INDEX.get(workspace)
-    if held is not None and held[0] is sites and held[1] is bound:
-        return held[2]
-    owned = list(sites)
+        return resolve.workspace.once(call_site_index)
+    owned = list(effective_call_sites(resolve.workspace))
     for position, owner in bound.items():
-        owned[position] = {**sites[position], "owner": owner}
-    index = _indexed(owned)
-    _BOUND_INDEX[workspace] = (sites, bound, index)
-    return index
+        owned[position] = {**owned[position], "owner": owner}
+    return _indexed(owned)
 
 
 def _indexed(sites: Sequence[dict[str, Any]]) -> CallSiteIndex:

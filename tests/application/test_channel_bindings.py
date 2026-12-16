@@ -11,6 +11,7 @@ for the real framework's spellings would not prove the engine reads catalog data
 
 from pathlib import Path
 
+from resolving import derive_endpoints, run_engine
 from test_config_join import (
     _annotated,
     _channel_address,
@@ -24,7 +25,6 @@ from test_config_join import (
 
 from sextant.application.resolve.engines import config_join
 from sextant.application.resolve.passes.channel_bindings import mint_channel_rows
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 ADAPTERS = "com/acme/streams/Adapters#"
@@ -296,7 +296,7 @@ def test_run_writes_one_read_by_row_per_indexed_channel(tmp_path: Path):
         ],
     )
     workspace.derive("channel_bindings_reset")
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     rows = _bindings(workspace, "read_by")
     feeders = _bindings(workspace, "fed_by")
     workspace.close()
@@ -322,7 +322,7 @@ def test_a_channel_spelled_as_a_placeholder_is_written_under_the_name_configurat
         [("acme.audit-channel", "default", "audit"), ("acme.audit-channel", "prod", "audit")],
     )
     workspace.derive("channel_bindings_reset")
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     [reader] = _bindings(workspace, "read_by")
     workspace.derive("channel_bindings_insert", rows=[_fed_by("audit")])
     [row] = _minted(workspace)
@@ -344,7 +344,7 @@ def test_a_placeholder_configuration_never_answered_is_written_verbatim_and_unre
         [("acme.audit-channel", "default", "audit"), ("acme.audit-channel", "prod", "audit-prod")],
     )
     workspace.derive("channel_bindings_reset")
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     [reader] = _bindings(workspace, "read_by")
     workspace.derive("channel_bindings_insert", rows=[_fed_by("audit")])
     [row] = _minted(workspace)
@@ -363,7 +363,7 @@ def test_a_name_that_merely_contains_the_delimiters_is_not_a_placeholder(tmp_pat
         [_handler("handle"), _annotated({"inputChannel": "orders${in"})],
     )
     workspace.derive("channel_bindings_reset")
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     [reader] = _bindings(workspace, "read_by")
     workspace.close()
 
@@ -393,7 +393,9 @@ def test_channel_index_is_the_public_name_of_the_engines_channel_walk(tmp_path: 
 def _questions(workspace: DuckDbWorkspace) -> list[str]:
     address = _channel_address()
     del address["key"]
-    return [str(q["path"]) for q in config_join.gaps(workspace, _channel_catalog(address))]
+    return [
+        str(q["path"]) for q in run_engine(config_join.gaps, workspace, _channel_catalog(address))
+    ]
 
 
 def test_a_channel_nothing_fed_keeps_its_question(tmp_path: Path):
@@ -401,7 +403,7 @@ def test_a_channel_nothing_fed_keeps_its_question(tmp_path: Path):
     table existed — the reader's own `read_by` row is not a feeder."""
     workspace = _workspace(tmp_path, [_handler("handle"), _annotated({"inputChannel": "ordersIn"})])
     workspace.derive("channel_bindings_reset")
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     questions = _questions(workspace)
     workspace.close()
 
@@ -473,7 +475,7 @@ def test_a_channel_whose_key_configuration_answered_still_files_no_question(tmp_
         _channel_destination("ordersIn", "orders.queue"),
     )
     workspace.derive("channel_bindings_reset")
-    questions = config_join.gaps(workspace, _channel_catalog())
+    questions = run_engine(config_join.gaps, workspace, _channel_catalog())
     workspace.close()
 
     assert questions == []

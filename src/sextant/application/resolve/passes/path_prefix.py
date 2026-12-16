@@ -40,6 +40,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.configured_prefix import (
     composed,
     framework_versions,
@@ -63,7 +64,7 @@ from sextant.domain.paths import canonical_http_path
 _MATCH_COLUMNS = ("row_id",)
 
 
-def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def apply_path_prefixes(resolve: Resolve, catalogs: list[Catalog]) -> None:
     """Prefixes every inbound row the module's own server declares a prefix for.
 
     Reads the server model (hoisted onto every catalog, so the first non-empty one is the
@@ -81,6 +82,7 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
     Past the gate it walks two positions per entry site — one site in `ruoyi`, two in the
     fixture — and nothing is walked per row.
     """
+    workspace = resolve.workspace
     model = next((catalog.server_model for catalog in catalogs if catalog.server_model), [])
     if not model:
         return
@@ -104,13 +106,8 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
             # it is read from the call sites and not from `resolved_config` — and it carries
             # no version range, for the reason the shipped file states beside it.
             declared = installed_prefixes(
-                workspace,
+                resolve,
                 entry,
-                catalogs[0].not_hand_offs if catalogs else (),
-                catalogs[0].hand_off_effects if catalogs else (),
-                catalogs[0].bean_models if catalogs else None,
-                catalogs[0].value_annotations if catalogs else (),
-                catalogs[0].returns_arguments if catalogs else (),
             )
             if declared:
                 for protocol in entry["protocols"]:

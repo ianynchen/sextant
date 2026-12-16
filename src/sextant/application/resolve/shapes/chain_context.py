@@ -6,7 +6,6 @@ from types import MappingProxyType
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.beans import BeanTable
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts
@@ -115,13 +114,8 @@ class ChainContext:
     # — the collecting context `_bean_chain_capture` builds. None on the
     # deriving walk.
     collect: list[dict[str, Any]] | None = None
-    # The workspace and the walk's index, for the hop ladders (Task 9). The index is built
-    # ONCE PER RUN and only where this catalog declares a hop at all — not lazily per
-    # caller, because this dataclass is frozen and a per-caller rebuild would pay
-    # `value_index`'s fold for every method rather than for every module. A catalog
-    # declaring no `channel_via`/`url_via` anywhere gets `None` and never builds it, which
-    # is the same not-charging-the-innocent rule Task 7 measured at 0.16s on `mall-admin`.
-    workspace: "Workspace | None" = None
+    # The walk's index, for the hop ladders (Task 9). It is the
+    # run's one (`index_build.shared_index`). None in a context no walk reads a value from.
     values: "ValueIndex | None" = None
     # The terminal sites a walk has reached, by `(caller, ordinal)`: what the walk back from
     # a rootless terminal skips (`_walk_back`). One set per `chain_ends` run, shared by

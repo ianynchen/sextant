@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.annotation_driven.catalog_words import (
     FALLBACK_PREFIX_ATTR,
     FALLBACK_SCOPE_SEPARATOR,
@@ -32,7 +33,7 @@ from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.paths import serves_urls
 
 
-def stage(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def stage(resolve: Resolve, catalogs: list[Catalog]) -> None:
     """Derives every candidate row of every catalog in `catalogs` in ONE
     execution of `derive_endpoints.sql`, into the `endpoint_candidates` table
     `insert` then reads per catalog (P-4).
@@ -54,13 +55,13 @@ def stage(workspace: Workspace, catalogs: list[Catalog]) -> None:
     what the annotation cannot support. A batch with nothing in it runs
     nothing: `insert` is never asked for a catalog that was not staged.
     """
-    params = [params_for(workspace, catalog) for catalog in catalogs if _derives(catalog)]
+    params = [params_for(resolve.workspace, catalog) for catalog in catalogs if _derives(catalog)]
     if not params:
         return
-    workspace.derive("endpoints", catalogs=params)
+    resolve.workspace.derive("endpoints", catalogs=params)
 
 
-def insert(workspace: Workspace, catalog: Catalog) -> None:
+def insert(resolve: Resolve, catalog: Catalog) -> None:
     """This catalog's turn: its staged rows go into `endpoints` — every one
     whose wire identity no earlier turn minted (`insert_endpoints.sql` states
     the rule) — and then its declared replies.
@@ -75,12 +76,12 @@ def insert(workspace: Workspace, catalog: Catalog) -> None:
     # Android outbound spec M8: an annotation-declared client's rows take the server address
     # of the object that made the client, before the guard below compares them. Nothing for
     # a catalog declaring no `made_by`.
-    made_by.addressed_candidates(workspace, catalog)
-    workspace.derive("endpoints_insert", catalog_id=catalog.id)
+    made_by.addressed_candidates(resolve, catalog)
+    resolve.workspace.derive("endpoints_insert", catalog_id=catalog.id)
     # Optional (D02 §2, amended): a catalog with no `reply` block declares no
     # second-row rule at all — the HTTP catalogs, which never see @SendTo.
     if "reply" in catalog.matches:
-        _derive_replies(workspace, catalog)
+        _derive_replies(resolve.workspace, catalog)
 
 
 def _derives(catalog: Catalog) -> bool:

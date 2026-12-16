@@ -31,8 +31,8 @@ import json
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import (
     annotation_driven,
     config_join,
@@ -64,7 +64,7 @@ _GAP_ENGINES = {
 }
 
 
-def record_service_identity_gaps(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_service_identity_gaps(resolve: Resolve, catalogs: list[Catalog]) -> None:
     """Files one question row per unresolved match, across every
     loaded catalog naming one of the four styles above — including a catalog
     `derive_endpoints` skipped for a missing capability, since nothing here
@@ -92,9 +92,9 @@ def record_service_identity_gaps(workspace: Workspace, catalogs: list[Catalog]) 
         row
         for catalog in catalogs
         if catalog.style in _GAP_ENGINES
-        for row in _GAP_ENGINES[catalog.style](workspace, catalog)
+        for row in _GAP_ENGINES[catalog.style](resolve, catalog)
     ]
-    record_open_questions(workspace, _merged(rows))
+    record_open_questions(resolve.workspace, _merged(rows))
 
 
 def _merged(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -11,16 +11,15 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import resolve_site, run_engine, value_index
 from test_fastapi_routes import _LOCKED, _bare, _resolved
 
 from fixture_python import FIXTURES
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve import values
 from sextant.application.resolve.engines import single_call
 from sextant.application.resolve.shapes.url_join import APPEND_TO_BASE, join_url
-from sextant.application.resolve.values import index_build
 from sextant.domain.factfile import library_fact_root
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.python.scanner import PythonScanner
@@ -434,17 +433,14 @@ def test_a_with_statement_on_a_client_subclass_is_the_client_it_built(tmp_path, 
         },
         locked=_CLIENTS,
     )
-    index = index_build.value_index(
+    index = value_index(
         workspace, returns_arguments=YamlCatalogSource(catalogs_dir()).returns_arguments()
     )
     sites = sorted(
         (row for row in workspace.query("call_sites") if row["name"] == "sink"),
         key=lambda row: row["ordinal"],
     )
-    sunk = [
-        [b.slots[0].value for b in values.resolve_site(workspace, dict(row), index)]
-        for row in sites
-    ]
+    sunk = [[b.slots[0].value for b in resolve_site(workspace, dict(row), index)] for row in sites]
     workspace.close()
     assert sunk == [["app/main/Api#"], ["own"]]
 
@@ -469,13 +465,13 @@ def test_an_unbound_call_through_a_client_subclass_is_its_first_argument(tmp_pat
         },
         locked=_CLIENTS,
     )
-    index = index_build.value_index(
+    index = value_index(
         workspace, returns_arguments=YamlCatalogSource(catalogs_dir()).returns_arguments()
     )
     (site,) = (row for row in workspace.query("call_sites") if row["name"] == "sink")
     sunk = [
         (b.slots[0].value, b.slots[0].class_object)
-        for b in values.resolve_site(workspace, dict(site), index)
+        for b in resolve_site(workspace, dict(site), index)
     ]
     workspace.close()
     assert sunk == [("app/main/Api#", False)]
@@ -886,7 +882,7 @@ def test_a_broken_word_is_refused_naming_the_file(tmp_path, text, refusal):
     """Refused at load, or by the engine before it reads a call site (`_validate_*`)."""
     with pytest.raises(CatalogError, match=refusal):
         (probe,) = [one for one in YamlCatalogSource(catalogs).load() if one.id == "probe"]
-        single_call.run(DuckDbWorkspace(tmp_path / "ws.duckdb"), probe)
+        run_engine(single_call.run, DuckDbWorkspace(tmp_path / "ws.duckdb"), probe)
 
 
 def test_a_session_subclass_publishes_only_the_modules_own_calls(tmp_path, libraries):

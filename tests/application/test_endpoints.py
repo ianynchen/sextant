@@ -6,12 +6,14 @@ from pathlib import Path
 import pytest
 import yaml
 from fixture_module import FIXTURE_CAPABILITIES, write_fixture_module_fact_with
+from resolving import derive_endpoints
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.open_questions import reset_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.endpoint_attributes import record_endpoint_attributes
-from sextant.application.resolve.passes.endpoints import SkippedCatalog, derive_endpoints
+from sextant.application.resolve.passes.endpoints import SkippedCatalog
 from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
 from sextant.application.resolve.shapes import request_body
 from sextant.domain.closed_sets import ConstructKind, OriginTier
@@ -9092,7 +9094,7 @@ def test_a_build_that_records_nothing_earns_a_question_rather_than_a_guess(tmp_p
     ]
     derive_endpoints(workspace, catalogs, capabilities={"annotation_args", "typed_signatures"})
     reset_open_questions(workspace)
-    record_service_identity_gaps(workspace, catalogs)
+    record_service_identity_gaps(Resolve(workspace), catalogs)
     rows = workspace.query("endpoints")
     questions = workspace.query("open_questions")
     workspace.close()

@@ -228,7 +228,7 @@ def _keys_at(
         positions[GROUP] = group
     return {
         key
-        for answers in resolve_positions(context.workspace, positions, context.index, within=within)
+        for answers in resolve_positions(context.index, positions, within=within)
         if (key := key_of(answers, context)) is not None
     }
 

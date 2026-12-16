@@ -12,16 +12,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from resolving import value_index
 
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import suffixes_kept
 from sextant.application.resolve.passes import pipeline
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.application.resolve.passes.return_flow import record_return_flows
-from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths, value_index
+from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -518,7 +520,7 @@ def test_rounds_stop_when_nothing_new_binds(tmp_path: Path):
     workspace.derive("bound_receivers_reset")
     record_return_flows(workspace)
     record_call_edges(workspace)
-    assert bind_until_settled(workspace) == (1, 1, 0)
+    assert bind_until_settled(Resolve(workspace)) == (1, 1, 0)
     site = _site(workspace, "app/a/Runner#run(sig_dd69782a).", "get")
     assert [row["owner"] for row in _bound(workspace, site)] == [_SESSION]
     workspace.close()
@@ -750,7 +752,7 @@ def test_the_rounds_rewalk_only_what_a_new_edge_can_change(tmp_path: Path):
         workspace.derive("bound_receivers_reset")
         record_return_flows(workspace)
         record_call_edges(workspace)
-        counts = bind_until_settled(workspace, incremental=incremental)
+        counts = bind_until_settled(Resolve(workspace), incremental=incremental)
         tables.append((counts, workspace.query("bound_receivers"), workspace.query("call_edges")))
         workspace.close()
     assert len(tables[0][0]) == 8
@@ -1438,7 +1440,7 @@ def test_a_kept_path_records_what_a_walk_inside_it_read(tmp_path: Path):
     workspace = _resolved(tmp_path, {"m.py": _GETTER})
     site = _site(workspace, "app/m#helper(sig_dd69782a).", "go")
     rounds = sorted({str(row["owner"]) for row in _bound(workspace, site)})
-    bind_until_settled(workspace, (), incremental=False)
+    bind_until_settled(Resolve(workspace), incremental=False)
     whole = sorted({str(row["owner"]) for row in _bound(workspace, site)})
 
     assert rounds == ["app/m/Cfg#", "app/m/Cfg2#", "app/m/Cfg3#"]

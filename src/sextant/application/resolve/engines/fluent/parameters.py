@@ -57,8 +57,8 @@ def row_parameters(
     router's and include's it is served through, `MountReader.dependencies_of` on `prefix`).
     Their own parameters join the row's, recursively (`parameter_rules.read_dependant`),
     and the bodies that run are returned for the row's `roots` (N11)."""
-    workspace, index = context.workspace, context.values
-    if workspace is None or index is None:
+    workspace, index = context.resolve.workspace, context.values
+    if index is None:
         return None, None, [], ()
     declared = workspace.once(declared_parameters_of)
     parameters = declared.get(handler)
@@ -214,9 +214,7 @@ def _embeds_one(
         body_calls_of(markers["calls"])
     ):
         return False
-    if context.workspace is None:
-        return False
-    ancestors = context.workspace.once(dispatch_of).ancestors
+    ancestors = context.resolve.workspace.once(dispatch_of).ancestors
     models = frozenset(catalog_symbol(name) for name in markers["unless_subtype_of"])
     return not subtype_of(str(parameter["type"].get("symbol")), models, ancestors)
 

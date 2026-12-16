@@ -161,15 +161,6 @@ _RECORDED_AS = {
     "reached": "READ_REACHED",
 }
 
-# Containers held by a module-level name in these modules that are written, and why each is
-# no cache of what a walk works out.
-_MODULE_STATE = {
-    "_INDEX_BY_WORKSPACE": (
-        "the index each workspace's readers share, built from fact queries; "
-        "`reset_value_index` drops it after binding"
-    ),
-}
-
 
 def _trees() -> dict[str, ast.Module]:
     return {
@@ -679,9 +670,9 @@ def test_no_module_level_container_is_written_by_walk_code():
     """A container held by a module-level name is no `self` attribute, so the cache rule above
     cannot see one used as a cache (re-review round 4: a module dict keyed on the index
     replaced `_setter_calls`, and every check passed). No function in the walk's modules writes
-    a container a module-level name holds, and none declares a name `global` or `nonlocal`,
-    unless it is named below with why it is no cache. A container a function binds for itself
-    lives for that one call (an accumulator a nested function fills), and is not one."""
+    a container a module-level name holds, and none declares a name `global` or `nonlocal`.
+    A container a function binds for itself lives for that one call (an accumulator a nested
+    function fills), and is not one."""
     found = []
     for module, tree in _trees().items():
         module_names = _module_names(tree)
@@ -693,7 +684,7 @@ def test_no_module_level_container_is_written_by_walk_code():
                 if isinstance(node, ast.Global | ast.Nonlocal):
                     found.append(f"{module}.{owner.name} declares {node.names}")
             for name, line in _changed_names(owner):
-                if name in module_names and name not in local and name not in _MODULE_STATE:
+                if name in module_names and name not in local:
                     found.append(f"{module}.{owner.name} writes {name} at line {line}")
 
     assert found == []

@@ -4,8 +4,8 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.combinator.catalog_words import validate_matches
 from sextant.application.resolve.engines.combinator.context import (
     context_of,
@@ -55,7 +55,7 @@ _GROUPED_FIELDS = (
 )
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """Derives one endpoint row per leaf route of every rooted tree, via the
     same `call_endpoints` insert-if-absent every style uses (D02 §5).
     `protocol`/`direction` are the catalog's own declared fields, `evidence` is
@@ -63,6 +63,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     always NULL (an inbound route names no peer, and spec §1c leaves the
     payloads honestly unread), and `handler` is a symbol resolved against the
     facts or NULL — never fabricated."""
+    workspace = resolve.workspace
     validate_matches(catalog)
     context = context_of(workspace, catalog)
     rows: list[dict[str, Any]] = []

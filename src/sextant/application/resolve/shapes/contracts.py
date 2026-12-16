@@ -12,6 +12,7 @@ from sextant.application.resolve.base.conditions import (
     holds,
     member_annotations_by_type,
 )
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.shapes.expansion import ExpandedShapes, derive_shapes
 from sextant.application.resolve.shapes.parse_binding import parse_request_roots
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
@@ -27,7 +28,7 @@ from sextant.application.resolve.shapes.shape_rules import Rules, rules_of
 
 
 def derive_endpoint_shapes(
-    workspace: Workspace, catalogs: list[Catalog], capabilities: set[str]
+    resolve: Resolve, catalogs: list[Catalog], capabilities: set[str]
 ) -> ExpandedShapes:
     """Expands the payloads every derived endpoint declares, and points each
     endpoint at the shapes it got (D01 §3 Contracts).
@@ -38,6 +39,7 @@ def derive_endpoint_shapes(
     than re-derived in SQL — the same reason expansion itself is computed
     here.
     """
+    workspace = resolve.workspace
     # Emptied once, here, for the reason derive_endpoints empties its own
     # table: both halves of the shape derivation are insert-if-absent, so that
     # a type two catalogs reach is one shape rather than two, which makes the
@@ -86,7 +88,7 @@ def derive_endpoint_shapes(
         # Deduped in the order the endpoints reached them, which is the order
         # the shape rows are written and the report names gaps (NFR-1).
         roots = list(dict.fromkeys(referenced))
-        unexpanded.extend(derive_shapes(workspace, catalog, roots, directions).unexpanded_types)
+        unexpanded.extend(derive_shapes(resolve, catalog, roots, directions).unexpanded_types)
         for owner, columns in found.items():
             settled.setdefault(owner, {}).update(columns)
 

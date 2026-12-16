@@ -3,7 +3,7 @@
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.single_call.arguments import (
     body_of,
     first_written,
@@ -54,7 +54,7 @@ from sextant.domain.redaction import Redactor
 _REDACTOR = Redactor.from_rules()
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """Derives one endpoint row per matching call site, via `call_endpoints`
     — a parameterised insert-if-absent on the same wire identity every other
     style uses (D02 §5). `caller` is the calling method symbol, unless the
@@ -67,20 +67,20 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     is the catalog's own declared field, exactly as `annotation_driven`
     forwards it, and `direction` is the catalog's own declared field unless
     the matched row overrides it."""
-    per_run = start_run(workspace, catalog)
+    per_run = start_run(resolve, catalog)
     for position in per_run.positions:
         matched = _matched(per_run, position)
         if matched is None:
             continue
         _mint(per_run, matched, destinations_of(per_run, matched))
 
-    workspace.derive("call_endpoints", rows=per_run.rows)
+    resolve.workspace.derive("call_endpoints", rows=per_run.rows)
     # After the endpoints, never before, and empty writes nothing — `fluent`'s rule and
     # `record_open_questions`' discipline. The RESET is the pipeline's, once per resolve:
     # several passes write this table and a reset owned by any one of them would erase
     # whichever ran first.
     if per_run.metadata:
-        workspace.derive("endpoint_metadata_insert", rows=per_run.metadata)
+        resolve.workspace.derive("endpoint_metadata_insert", rows=per_run.metadata)
 
 
 def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
@@ -301,8 +301,6 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
     # address one of several parts is kept unjoined (item 4). Only for a catalog declaring
     # either, so every other row is minted exactly as before.
     if per_run.client_base is not None or ADDRESS_PARTS in matched.method:
-        if per_run.client_base is not None:
-            per_run.value_index()
         minted = [
             (
                 row_verb,
@@ -311,8 +309,7 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
                     matched.site,
                     matched.method,
                     per_run.client_base,
-                    per_run.workspace,
-                    per_run.values,
+                    per_run.resolve,
                     inexact,
                 ),
             )

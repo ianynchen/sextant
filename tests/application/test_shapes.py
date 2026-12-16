@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoint_shapes, derive_endpoints, derive_shapes
 from shape_helpers import (
     KOTLIN_ORDER,
     ORDER_REQUEST,
@@ -20,15 +21,7 @@ from shape_helpers import (
 )
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.passes.endpoints import derive_endpoints
-from sextant.application.resolve.shapes import (
-    ExpandedShapes,
-    contracts,
-    derive_endpoint_shapes,
-    derive_shapes,
-    request_body,
-    root_type,
-)
+from sextant.application.resolve.shapes import ExpandedShapes, contracts, request_body, root_type
 from sextant.application.resolve.shapes.contracts import (
     _check_conditional_wrappers,
     _contracts_of,

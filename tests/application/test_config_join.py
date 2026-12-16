@@ -24,11 +24,12 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints, run_engine
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.open_questions import reset_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import config_join
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
 from sextant.application.resolve.rules.config import resolve_config
@@ -301,7 +302,7 @@ def test_a_consumer_shaped_bean_derives_one_inbound_row_from_its_binding_key(
         [_bean("handle", SINK, EVENT)],
         _selection("handle") + _destination("handle-in-0", "events"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -336,7 +337,7 @@ def test_a_supplier_shaped_bean_derives_an_outbound_row_naming_its_caller(
         [_bean("emit", SOURCE, EVENT)],
         _selection("emit") + _destination("emit-out-0", "audit"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -364,7 +365,7 @@ def test_a_both_halves_bean_derives_two_rows_from_one_definition_entry(
         + _destination("relay-in-0", "requests")
         + _destination("relay-out-0", "replies"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     rows = {row["direction"]: row for row in _rows(workspace)}
     workspace.close()
 
@@ -405,7 +406,7 @@ def test_a_bean_whose_declared_type_implements_the_interface_is_a_candidate_too(
         ],
         _selection("handle") + _destination("handle-in-0", "events"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -429,7 +430,7 @@ def test_a_bean_matching_no_declared_interface_is_not_a_candidate(tmp_path: Path
         [_bean("handle", SINK, EVENT), _bean("helper", "com/acme/streams/Helper#", EVENT)],
         _destination("handle-in-0", "events") + _destination("helper-in-0", "other"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -451,7 +452,7 @@ def test_only_the_beans_the_selection_key_names_derive_rows(tmp_path: Path):
         + _destination("selected-in-0", "events")
         + _destination("ignored-in-0", "other-events"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -468,7 +469,7 @@ def test_every_candidate_binds_when_the_selection_key_is_absent(tmp_path: Path):
         [_bean("alpha", SINK, EVENT), _bean("beta", SINK, EVENT)],
         _destination("alpha-in-0", "a") + _destination("beta-in-0", "b"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -490,7 +491,7 @@ def test_every_candidate_binds_when_the_key_exists_but_no_environment_resolved_i
         + _destination("alpha-in-0", "a")
         + _destination("beta-in-0", "b"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -519,7 +520,7 @@ def test_an_explicitly_empty_selection_binds_nothing_at_all(tmp_path: Path, valu
         + _destination("alpha-in-0", "a")
         + _destination("beta-in-0", "b"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -540,7 +541,7 @@ def test_one_environment_selecting_nothing_does_not_erase_anothers_selection(
         [(SELECTION_KEY, "default", ""), (SELECTION_KEY, "prod", "alpha")]
         + _destination("alpha-in-0", "a"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -566,7 +567,7 @@ def test_a_selected_name_no_candidate_answers_to_derives_a_row_naming_nobody(
         [_bean("present", SINK, EVENT)],
         _selection("present;departed") + _destination("present-in-0", "events"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     rows = {row["path"]: row for row in _rows(workspace)}
     workspace.close()
 
@@ -592,7 +593,7 @@ def test_a_composed_selection_entry_derives_one_row_naming_nobody(tmp_path: Path
         [_bean("first", SINK, EVENT), _bean("second", SINK, EVENT)],
         _selection("first|second"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -618,7 +619,7 @@ def test_a_composed_entry_and_a_missing_key_row_stay_two_rows(tmp_path: Path):
         [_bean("orphan", SINK, EVENT)],
         _selection("orphan;left|right"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -638,7 +639,7 @@ def test_a_selected_bean_with_no_binding_key_still_derives_an_unresolved_row(
     fewer boundaries." The handler is still named — the bean method exists
     regardless of what configuration forgot — and so is the payload."""
     workspace = _workspace(tmp_path, [_bean("orphan", SINK, EVENT)], _selection("orphan"))
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -665,7 +666,7 @@ def test_a_destination_resolved_in_only_one_environment_derives_an_unresolved_ro
             (DESTINATION_KEY.replace("{binding}", "handle-in-0"), "prod", None),
         ],
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -693,7 +694,7 @@ def test_a_destination_with_two_real_values_across_environments_resolves_neither
         [_bean("handle", SINK, EVENT)],
         _selection("handle") + [(key, "default", "events"), (key, "prod", "prod-events")],
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     resolved = {
         r["environment"]: r["value"] for r in workspace.query("resolved_config") if r["key"] == key
@@ -722,7 +723,7 @@ def test_a_destination_that_is_still_an_expression_is_written_verbatim(
         [_bean("handle", SINK, EVENT)],
         _selection("handle") + _destination("handle-in-0", "${acme.topic}"),
     )
-    config_join.run(workspace, _catalog())
+    run_engine(config_join.run, workspace, _catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -749,7 +750,7 @@ def test_a_bindings_own_binder_resolves_the_protocol_it_speaks(tmp_path: Path):
         ],
     )
     address = _address(binder_key=BINDER_KEY, binder_protocols={"queues": "jms"})
-    config_join.run(workspace, _catalog({"address_from_config": address}))
+    run_engine(config_join.run, workspace, _catalog({"address_from_config": address}))
     [row] = _rows(workspace)
     workspace.close()
 
@@ -771,7 +772,7 @@ def test_the_module_default_binder_answers_a_binding_that_declares_none(
         default_binder_key=DEFAULT_BINDER_KEY,
         binder_protocols={"queues": "jms"},
     )
-    config_join.run(workspace, _catalog({"address_from_config": address}))
+    run_engine(config_join.run, workspace, _catalog({"address_from_config": address}))
     [row] = _rows(workspace)
     workspace.close()
 
@@ -812,7 +813,7 @@ def test_a_binder_name_the_catalog_does_not_map_derives_no_row(tmp_path: Path):
         ],
     )
     address = _address(binder_key=BINDER_KEY, binder_protocols={"queues": "jms"})
-    config_join.run(workspace, _catalog({"address_from_config": address}))
+    run_engine(config_join.run, workspace, _catalog({"address_from_config": address}))
     rows = _rows(workspace)
     workspace.close()
 
@@ -834,7 +835,7 @@ def test_a_binder_name_the_catalog_DOES_map_keeps_that_protocol(tmp_path: Path):
         ],
     )
     address = _address(binder_key=BINDER_KEY, binder_protocols={"queues": "jms"})
-    config_join.run(workspace, _catalog({"address_from_config": address}))
+    run_engine(config_join.run, workspace, _catalog({"address_from_config": address}))
     [row] = _rows(workspace)
     workspace.close()
 
@@ -912,7 +913,7 @@ def test_a_serializer_every_environment_agrees_on_stamps_its_media(tmp_path: Pat
         tmp_path, config=[(MEDIA_KEY, "default", WRITER), (MEDIA_KEY, "prod", WRITER)]
     )
     _seed(workspace, {"path": "a"}, {"path": "b"}, {"direction": "inbound", "path": "c"})
-    config_join.run(workspace, _media_catalog())
+    run_engine(config_join.run, workspace, _media_catalog())
     rows = {row["path"]: row for row in _rows(workspace)}
     workspace.close()
 
@@ -936,7 +937,7 @@ def test_a_serializer_that_differs_per_environment_stamps_nothing(tmp_path: Path
         config=[(MEDIA_KEY, "default", WRITER), (MEDIA_KEY, "prod", "com.acme.serde.XmlWriter")],
     )
     _seed(workspace, {"path": "a"})
-    config_join.run(workspace, _media_catalog(values={WRITER: "application/json"}))
+    run_engine(config_join.run, workspace, _media_catalog(values={WRITER: "application/json"}))
     [row] = _rows(workspace)
     workspace.close()
 
@@ -951,7 +952,7 @@ def test_a_stamp_never_overwrites_a_column_that_already_answered(tmp_path: Path)
         tmp_path, config=[(MEDIA_KEY, "default", WRITER), (MEDIA_KEY, "prod", WRITER)]
     )
     _seed(workspace, {"path": "a", "produces": '["text/csv"]'}, {"path": "b"})
-    config_join.run(workspace, _media_catalog())
+    run_engine(config_join.run, workspace, _media_catalog())
     rows = {row["path"]: row for row in _rows(workspace)}
     workspace.close()
 
@@ -970,7 +971,7 @@ def test_an_unknown_serializer_class_stamps_nothing(tmp_path: Path):
         ],
     )
     _seed(workspace, {"path": "a"})
-    config_join.run(workspace, _media_catalog())
+    run_engine(config_join.run, workspace, _media_catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -984,7 +985,7 @@ def test_an_unresolved_media_key_stamps_nothing(tmp_path: Path):
         tmp_path, config=[(MEDIA_KEY, "default", None), (MEDIA_KEY, "prod", None)]
     )
     _seed(workspace, {"path": "a"})
-    config_join.run(workspace, _media_catalog())
+    run_engine(config_join.run, workspace, _media_catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -1576,7 +1577,7 @@ def test_a_broken_catalog_is_refused_by_name(matches: dict, expected: str):
     either a derived row's identity columns or a bound SQL parameter, where
     a typo is indistinguishable from an observation."""
     with pytest.raises(CatalogError) as raised:
-        config_join.run(_UnusedWorkspace(), _catalog(matches))
+        run_engine(config_join.run, _UnusedWorkspace(), _catalog(matches))
 
     assert expected in str(raised.value)
     assert "invented-bindings.yml" in str(raised.value)
@@ -1779,7 +1780,7 @@ def test_a_media_stamp_reaches_every_kafka_row_in_the_module_whatever_derived_it
         {"path": "orders", "catalog_id": "spring-kafka-template"},
         {"path": "raw-audit", "catalog_id": "kafka-clients"},
     )
-    config_join.run(workspace, _shipped_media_catalog())
+    run_engine(config_join.run, workspace, _shipped_media_catalog())
     rows = {row["path"]: row for row in _rows(workspace)}
     workspace.close()
 
@@ -1809,7 +1810,7 @@ def test_a_media_stamp_reaches_no_row_of_another_protocol_or_direction(tmp_path:
         {"path": "orders-in", "direction": "inbound"},
         {"path": "orders-amqp", "protocol": "amqp"},
     )
-    config_join.run(workspace, _shipped_media_catalog())
+    run_engine(config_join.run, workspace, _shipped_media_catalog())
     rows = {row["path"]: row for row in _rows(workspace)}
     workspace.close()
 
@@ -1918,7 +1919,7 @@ def test_a_channel_named_by_an_annotation_argument_derives_a_row_from_its_key(
         [_handler("handle"), _annotated({"inputChannel": "ordersIn"})],
         _channel_destination("ordersIn", "orders.queue"),
     )
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -1955,7 +1956,7 @@ def test_one_annotation_naming_two_channels_derives_a_row_for_each_direction(
         _channel_destination("ordersIn", "orders.queue")
         + _channel_destination("auditOut", "audit.queue"),
     )
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     rows = {row["direction"]: row for row in _rows(workspace)}
     workspace.close()
 
@@ -1982,7 +1983,7 @@ def test_a_second_annotation_the_catalog_declares_contributes_its_own_channel(
         ],
         _channel_destination("ticks", "ticks.topic"),
     )
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -2006,7 +2007,7 @@ def test_a_channel_no_configuration_key_answers_derives_no_row_and_no_ghost_row(
         tmp_path,
         [_handler("handle"), _annotated({"inputChannel": "ordersIn"})],
     )
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -2027,7 +2028,7 @@ def test_a_catalog_declaring_no_key_template_derives_nothing(tmp_path: Path):
     )
     address = _channel_address()
     del address["key"]
-    config_join.run(workspace, _channel_catalog(address))
+    run_engine(config_join.run, workspace, _channel_catalog(address))
     rows = _rows(workspace)
     workspace.close()
 
@@ -2050,7 +2051,7 @@ def test_two_methods_on_one_channel_whose_destination_resolves_derive_one_row(
         ],
         _channel_destination("ordersIn", "orders.queue"),
     )
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -2070,7 +2071,7 @@ def test_a_channel_expression_is_asked_about_verbatim_and_never_substituted(
         [_handler("handle"), _annotated({"inputChannel": "${acme.audit-channel}"})],
         _channel_destination("${acme.audit-channel}", "audit.queue"),
     )
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     [row] = _rows(workspace)
     workspace.close()
 
@@ -2086,7 +2087,7 @@ def test_an_annotation_argument_that_is_not_a_string_names_no_channel(tmp_path: 
         [_handler("handle"), _annotated({"inputChannel": ["ordersIn"]})],
         _channel_destination("ordersIn", "orders.queue"),
     )
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -2102,7 +2103,7 @@ def test_an_empty_channel_name_names_no_channel(tmp_path: Path):
         [_handler("handle"), _annotated({"inputChannel": ""})],
         [("acme.channels..destination", "default", "orders.queue")],
     )
-    config_join.run(workspace, _channel_catalog())
+    run_engine(config_join.run, workspace, _channel_catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -2114,7 +2115,8 @@ def test_an_annotation_value_catalog_declaring_no_channels_is_refused_by_name():
     would run, read nothing and derive nothing, which reads as "this framework
     wires no channels"."""
     with pytest.raises(CatalogError) as raised:
-        config_join.run(
+        run_engine(
+            config_join.run,
             _UnusedWorkspace(),
             _channel_catalog({"key": CHANNEL_KEY, "binding": {"from": "annotation_value"}}),
         )
@@ -2127,7 +2129,8 @@ def test_a_channel_rule_missing_its_attribute_is_refused_by_name():
     """Both halves of a rule are matched VERBATIM against a fact, so a rule
     that names only one of them can only ever decline — silently, forever."""
     with pytest.raises(CatalogError) as raised:
-        config_join.run(
+        run_engine(
+            config_join.run,
             _UnusedWorkspace(),
             _channel_catalog(_channel_address(binding={"channels": [{"annotation": ACTIVATOR}]})),
         )
@@ -2139,7 +2142,8 @@ def test_a_channel_rule_declaring_a_direction_outside_the_closed_set_is_refused(
     """NFR-5: the value reaches a derived row's `direction` column, where a
     typo is indistinguishable from an observation."""
     with pytest.raises(CatalogError) as raised:
-        config_join.run(
+        run_engine(
+            config_join.run,
             _UnusedWorkspace(),
             _channel_catalog(
                 _channel_address(
@@ -2172,7 +2176,7 @@ def test_a_channel_no_key_template_covers_files_a_question_naming_it(tmp_path: P
     )
     address = _channel_address()
     del address["key"]
-    questions = config_join.gaps(workspace, _channel_catalog(address))
+    questions = run_engine(config_join.gaps, workspace, _channel_catalog(address))
     workspace.close()
 
     assert questions == [
@@ -2211,7 +2215,7 @@ def test_a_channel_whose_declared_key_nobody_answered_names_the_key_it_read(
             ("acme.channels.ordersIn.destination", "prod", "prod.queue"),
         ],
     )
-    [question] = config_join.gaps(workspace, _channel_catalog())
+    [question] = run_engine(config_join.gaps, workspace, _channel_catalog())
     rows = _rows(workspace)
     workspace.close()
 
@@ -2233,8 +2237,8 @@ def test_a_channel_whose_destination_resolved_files_no_question(tmp_path: Path):
         _channel_destination("ordersIn", "orders.queue"),
     )
     catalog = _channel_catalog()
-    config_join.run(workspace, catalog)
-    questions = config_join.gaps(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
+    questions = run_engine(config_join.gaps, workspace, catalog)
     rows = _rows(workspace)
     workspace.close()
 
@@ -2257,7 +2261,7 @@ def test_one_channel_read_by_two_methods_files_a_question_for_each(tmp_path: Pat
     )
     address = _channel_address()
     del address["key"]
-    questions = config_join.gaps(workspace, _channel_catalog(address))
+    questions = run_engine(config_join.gaps, workspace, _channel_catalog(address))
     workspace.close()
 
     assert [json.loads(q["candidates"])[0]["handler"] for q in questions] == [
@@ -2279,7 +2283,7 @@ def test_a_method_on_both_ends_of_one_unanswered_channel_asks_once(tmp_path: Pat
     )
     address = _channel_address()
     del address["key"]
-    questions = config_join.gaps(workspace, _channel_catalog(address))
+    questions = run_engine(config_join.gaps, workspace, _channel_catalog(address))
     workspace.close()
 
     assert [question["path"] for question in questions] == ["loop"]
@@ -2291,7 +2295,7 @@ def test_a_bean_name_catalog_files_no_question_at_all(tmp_path: Path):
     endpoint row saying so (D02 §2d), and a question beside it would be a
     second record of a fact the endpoint table carries."""
     workspace = _workspace(tmp_path, [_bean("handle", SINK, EVENT)], _selection("handle"))
-    questions = config_join.gaps(workspace, _catalog())
+    questions = run_engine(config_join.gaps, workspace, _catalog())
     workspace.close()
 
     assert questions == []
@@ -2301,7 +2305,8 @@ def test_a_media_only_catalog_files_no_question_at_all(tmp_path: Path):
     """Inert for the stamping shape too — it has no address block at all, so
     there is no channel and nothing to ask about."""
     workspace = _workspace(tmp_path)
-    questions = config_join.gaps(
+    questions = run_engine(
+        config_join.gaps,
         workspace,
         _catalog(
             {
@@ -2343,7 +2348,7 @@ def test_the_questions_ride_the_gaps_seam_and_survive_the_ledger_reset(tmp_path:
     catalog = _channel_catalog(address, direction="", protocol="")
     derive_endpoints(workspace, [catalog], capabilities=CAPABILITIES)
     reset_open_questions(workspace)
-    record_service_identity_gaps(workspace, [catalog])
+    record_service_identity_gaps(Resolve(workspace), [catalog])
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -2404,7 +2409,7 @@ def test_a_config_join_row_is_canonicalized_by_its_own_protocol_and_direction(
         [_bean("serve", SINK, EVENT), _bean("call", SOURCE, EVENT)],
         _destination("serve-in-0", "orders") + _destination("call-out-0", "orders"),
     )
-    config_join.run(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
     rows = {row["direction"]: row["path"] for row in _rows(workspace)}
     workspace.close()
 
@@ -2434,7 +2439,7 @@ def test_a_channel_row_takes_the_same_seam_from_its_own_channel_rule(tmp_path: P
         ],
         _channel_destination("ordersIn", "orders") + _channel_destination("auditOut", "orders"),
     )
-    config_join.run(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
     rows = {row["direction"]: row["path"] for row in _rows(workspace)}
     workspace.close()
 
@@ -2522,8 +2527,8 @@ def test_the_shipped_catalog_files_a_question_for_every_channel_and_derives_no_w
         ],
     )
     catalog = _spring_integration()
-    config_join.run(workspace, catalog)
-    questions = config_join.gaps(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
+    questions = run_engine(config_join.gaps, workspace, catalog)
     rows = _rows(workspace)
     workspace.close()
 
@@ -2558,8 +2563,8 @@ def test_a_service_activator_naming_no_channel_attribute_asks_nothing(tmp_path: 
         [_flow_method("handleOrder"), _flow_annotation({"sendTimeout": "3000"})],
     )
     catalog = _spring_integration()
-    config_join.run(workspace, catalog)
-    questions = config_join.gaps(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
+    questions = run_engine(config_join.gaps, workspace, catalog)
     rows = _rows(workspace)
     workspace.close()
 
@@ -2588,8 +2593,8 @@ def test_a_channel_annotation_on_an_annotation_type_asks_nothing(tmp_path: Path)
         ],
     )
     catalog = _spring_integration()
-    config_join.run(workspace, catalog)
-    questions = config_join.gaps(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
+    questions = run_engine(config_join.gaps, workspace, catalog)
     rows = _rows(workspace)
     workspace.close()
 
@@ -2704,7 +2709,7 @@ def _stream_questions(workspace: DuckDbWorkspace) -> list[dict]:
     one whose entire subject is a question.
     """
     reset_open_questions(workspace)
-    record_service_identity_gaps(workspace, [_stream_catalog()])
+    record_service_identity_gaps(Resolve(workspace), [_stream_catalog()])
     return workspace.query("open_questions")
 
 
@@ -3040,7 +3045,7 @@ def _edge_stash(workspace: DuckDbWorkspace) -> list[tuple]:
 
 def _edge_questions(workspace: DuckDbWorkspace, catalog: Catalog) -> list[dict]:
     reset_open_questions(workspace)
-    record_service_identity_gaps(workspace, [catalog])
+    record_service_identity_gaps(Resolve(workspace), [catalog])
     return workspace.query("open_questions")
 
 
@@ -3069,7 +3074,7 @@ def test_a_shortcut_route_derives_one_inbound_row_per_verb_and_its_target(tmp_pa
             ("uri", "lb://orders"),
         ),
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     whole = _rows(workspace)
     workspace.close()
@@ -3095,7 +3100,7 @@ def test_a_route_with_no_method_predicate_is_one_verb_less_row(tmp_path: Path):
             0, ("predicates[0]", "Path=/a/**,/b/**,false"), ("uri", "http://items.internal:8080")
         ),
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     workspace.close()
 
@@ -3148,7 +3153,7 @@ def test_the_map_form_reads_the_same_item(tmp_path: Path):
             ("uri", "lb://x"),
         ),
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     workspace.close()
 
@@ -3201,7 +3206,7 @@ def test_the_tail_flag_is_found_by_value_and_two_or_a_misplaced_one_are_unread(
             3, ("predicates[0]", "Path=/m/**"), ("predicates[1]", "Method=true"), ("uri", "lb://m")
         ),
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     workspace.close()
 
@@ -3238,7 +3243,7 @@ def test_a_path_predicate_left_with_no_pattern_after_its_flag_is_unread(tmp_path
         )
         + _route(2, ("predicates[0]", "Host=**.acme.com"), ("uri", "lb://host")),
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     workspace.close()
 
@@ -3268,7 +3273,7 @@ def test_a_row_with_no_address_carries_no_requirement(tmp_path: Path):
         + _route(0, ("predicates[1]", "Header=X-A,1"), ("uri", "lb://a"))
         + _route(1, ("predicates[1]", "Header=X-B,2"), ("uri", "lb://b")),
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     stash = _edge_stash(workspace)
     workspace.close()
@@ -3313,7 +3318,7 @@ def test_two_items_on_one_address_intersect_their_requirements(tmp_path: Path):
             ("uri", "lb://older"),
         ),
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     stash = _edge_stash(workspace)
     workspace.close()
@@ -3347,7 +3352,7 @@ def test_a_key_resolved_in_no_environment_renders_unresolved_and_drops_nothing_e
     )
     workspace = _edge_workspace(tmp_path, config)
     catalog = _edge_catalog()
-    config_join.run(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
     rows = _edge_rows(workspace)
     questions = _edge_questions(workspace, catalog)
     workspace.close()
@@ -3385,7 +3390,7 @@ def test_header_query_and_cookie_predicates_are_the_rows_requirements(tmp_path: 
         ),
     )
     catalog = _edge_catalog()
-    config_join.run(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
     rows = _edge_rows(workspace)
     stash = _edge_stash(workspace)
     workspace.derive("endpoint_metadata_reset")
@@ -3438,7 +3443,7 @@ def test_an_unknown_predicate_name_leaves_the_items_rows_unresolved(tmp_path: Pa
             1, ("predicates[0]", "Path=/w/**"), ("predicates[1]", "Broken"), ("uri", "lb://w")
         ),
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     workspace.close()
 
@@ -3456,7 +3461,7 @@ def test_a_route_with_no_path_predicate_serves_every_path(tmp_path: Path):
     workspace = _edge_workspace(
         tmp_path, _route(0, ("predicates[0]", "Host=**.acme.com"), ("uri", "lb://h"))
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     workspace.close()
 
@@ -3484,7 +3489,7 @@ def test_an_item_that_differs_between_environments_is_one_question_and_no_row(tm
     )
     workspace = _edge_workspace(tmp_path, config)
     catalog = _edge_catalog()
-    config_join.run(workspace, catalog)
+    run_engine(config_join.run, workspace, catalog)
     rows = _edge_rows(workspace)
     questions = _edge_questions(workspace, catalog)
     workspace.close()
@@ -3523,7 +3528,7 @@ def test_keys_outside_the_prefix_and_unread_fields_derive_nothing(tmp_path: Path
             (f"{_ROUTES}[0].order", "default", "1"),
         ],
     )
-    config_join.run(workspace, _edge_catalog())
+    run_engine(config_join.run, workspace, _edge_catalog())
     rows = _edge_rows(workspace)
     workspace.close()
 
@@ -3552,8 +3557,10 @@ def test_an_indexed_block_of_the_wrong_shape_is_refused_at_load(
     D00's set, a pass-through list that is not a list — refused at load, naming the
     field."""
     with pytest.raises(CatalogError, match=message):
-        config_join.run(
-            _edge_workspace(tmp_path, []), _edge_catalog({"indexed": _indexed(item=item)})
+        run_engine(
+            config_join.run,
+            _edge_workspace(tmp_path, []),
+            _edge_catalog({"indexed": _indexed(item=item)}),
         )
 
 
@@ -3769,7 +3776,7 @@ def _messaging(
     skipped = derive_endpoints(workspace, [smallrye], capabilities=_MESSAGING_CAPABILITIES)
     assert [entry.catalog_id for entry in skipped] == ([_SMALLRYE_ID] if gated else [])
     reset_open_questions(workspace)
-    record_service_identity_gaps(workspace, [smallrye])
+    record_service_identity_gaps(Resolve(workspace), [smallrye])
     return workspace
 
 
@@ -4567,7 +4574,7 @@ def test_a_broken_wiring_block_is_refused_by_name(edit: object, expected: str):
     configuration key looked up verbatim, a row's protocol or the classpath test, where a
     typo reads as an observation."""
     with pytest.raises(CatalogError) as raised:
-        config_join.run(_UnusedWorkspace(), _rewired(edit))
+        run_engine(config_join.run, _UnusedWorkspace(), _rewired(edit))
 
     assert expected in str(raised.value)
     assert "smallrye-reactive-messaging.yml" in str(raised.value)

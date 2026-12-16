@@ -31,6 +31,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import (
     ConstructKind,
@@ -280,9 +281,11 @@ def derived(facts: list, catalog_ids: tuple[str, ...]) -> list[dict]:
         workspace = DuckDbWorkspace(root / "ws.duckdb")
         workspace.load_facts(root / "facts")
         derive_endpoints(
-            workspace,
-            [catalog(catalog_id) for catalog_id in catalog_ids],
-            capabilities=CAPABILITIES,
+            Resolve(
+                workspace,
+                [catalog(catalog_id) for catalog_id in catalog_ids],
+                capabilities=CAPABILITIES,
+            )
         )
         rows = workspace.query("endpoints")
         workspace.close()

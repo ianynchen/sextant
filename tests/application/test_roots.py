@@ -22,9 +22,9 @@ from pathlib import Path
 
 import pytest
 from fixture_module import write_fixture_module_fact
+from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.application.resolve.passes.roots import Root, RootIdentity, record_roots, roots_of
 from sextant.domain.closed_sets import ConstructKind, OriginTier, Protocol, RootKind

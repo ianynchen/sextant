@@ -7,6 +7,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import handed_back, handler_symbol
@@ -40,7 +41,7 @@ def mounts_of(
     ends: Sequence[ChainEnd],
     rules: MountRules,
     index: ValueIndex,
-    workspace: Workspace,
+    resolve: Resolve,
     refuses_unrooted: bool,
     catalog: Catalog,
     entry_points: "EntryPoints | None" = None,
@@ -106,13 +107,13 @@ def mounts_of(
     ) | {
         call
         for call in router_producers(
-            index, rules.router_types, workspace.once(dispatch_of).ancestors
+            index, rules.router_types, resolve.workspace.once(dispatch_of).ancestors
         )
         if call[1] == "<init>"
     }
     # A mount call on another file's variable (`from app.notes import api`, `api.init_app(app)`)
     # has the owner the binding gave it, as a chain's root has (`bound_call_site_index`).
-    owners = bound_owners(workspace)
+    owners = resolve.kept(bound_owners)
     for site in index.sites.values():
         bound = owners.get(site_key(site))
         owned = site if bound is None else {**site, "owner": bound}
@@ -181,7 +182,7 @@ def mounts_of(
     mounts = {key: Mount(rule, site, tuple(paths)) for key, (rule, site, paths) in found.items()}
     reader = router_reader(
         index,
-        workspace,
+        resolve.workspace,
         rules,
         list(mounts.values()),
         refuses_unrooted,
@@ -192,13 +193,11 @@ def mounts_of(
     return reader, mounts, ways
 
 
-def bound_owners(workspace: Workspace) -> dict[tuple[str, int], str]:
+def bound_owners(resolve: Resolve) -> dict[tuple[str, int], str]:
     """The one owner the binding gave each call whose facts name none (`settled_owners`), by
     the call's site."""
-    sites = effective_call_sites(workspace)
-    return {
-        site_key(sites[position]): owner for position, owner in settled_owners(workspace).items()
-    }
+    sites = effective_call_sites(resolve.workspace)
+    return {site_key(sites[position]): owner for position, owner in settled_owners(resolve).items()}
 
 
 def unread_router(end: ChainEnd, rules: MountRules, index: ValueIndex) -> bool:
@@ -249,7 +248,6 @@ def router_reader(
     dispatch = workspace.once(dispatch_of)
     declared = router_producers(index, rules.router_types, dispatch.ancestors, configuring)
     return MountReader(
-        workspace,
         index,
         rules,
         declared,

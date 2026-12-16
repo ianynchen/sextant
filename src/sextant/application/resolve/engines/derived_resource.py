@@ -75,6 +75,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Selector, selector_of
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.paths import canonical_http_path, serves_urls
@@ -155,7 +156,7 @@ class _BasePath:
     per_environment: dict[str, str | None] | None = None
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """One row per route in §2b's table, per exposed repository, plus one per
     exported query method.
 
@@ -173,10 +174,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     HAL. `consumes` stays NULL — the request side IS negotiated.
     """
     _validate_matches(catalog)
-    repositories = _repositories(workspace, catalog)
+    repositories = _repositories(resolve.workspace, catalog)
     if not repositories:
         return
-    base = _base_path(workspace, catalog)
+    base = _base_path(resolve.workspace, catalog)
     item_segment = str(catalog.matches["item_segment"])
     search_segment = str(catalog.matches["search_segment"])
     produces = _produces(catalog)
@@ -191,10 +192,10 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         for name, handler in sorted(repository.queries.items()):
             path = _path(catalog, base, repository.collection, search_segment, name)
             _append(rows, seen, catalog, base, "GET", path, handler, produces)
-    workspace.derive("call_endpoints", rows=rows)
+    resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     """The `environment_divergence` question a base path that DIFFERS between
     environments earns (2O design §2b) — one per exposed repository, keyed to
     its collection route, because that is the identity whose prefix is in
@@ -206,7 +207,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     write from inside an engine would be erased by that reset.
     """
     _validate_matches(catalog)
-    base = _base_path(workspace, catalog)
+    base = _base_path(resolve.workspace, catalog)
     if base.resolved or not base.per_environment:
         return []
     key = str(catalog.matches["base_path"]["key"])
@@ -229,7 +230,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
             "candidates": candidates,
             "evidence": f"{key} differs between environments",
         }
-        for repository in _repositories(workspace, catalog)
+        for repository in _repositories(resolve.workspace, catalog)
     ]
 
 

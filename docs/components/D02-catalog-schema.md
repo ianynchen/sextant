@@ -686,7 +686,7 @@ calls, and each only checks and throws — and the JDK's own null checks
 `nonNull`; measured with `javap`), never the class's `equals`, `hashCode`, `hash`,
 `toString` or `compare`, which call the value's own methods. `by` is required, as for `identified_by`. The loader
 reads it into `Catalog.not_hand_offs` (every catalog of a source carries the same tuple) and
-each engine hands it to `index_build.cached_value_index`.
+the run's value index reads it off the first (`index_build.shared_index`).
 
 **`hand_off_effects` — what a declared call does to a value handed to it** (spec
 2026-11-02 rule 7, ruled by the user that day: "predict the framework's behavior exactly,
@@ -710,7 +710,7 @@ argument written `argN`:
 An entry with neither `binds` nor `refuses` states that the call changes nothing of the
 value. The loader refuses any other key, an `arg` not written `argN`, a malformed `hands_to`,
 and a `refuses` outside the set, naming the file, and reads the entries into `Catalog.hand_off_effects` (every catalog of
-a source carries the same tuple); each engine hands them to `index_build.cached_value_index`. The
+a source carries the same tuple); the run's value index reads them off the first (`index_build.shared_index`). The
 value walk reads a hand-off one entry states as a step of its path (`Path.stated`), never
 `escapes`: the parts the call does not bind are as they were. A reader of the part it binds
 applies the statement on that path — the Quartz reader marks a pairing call `refused`

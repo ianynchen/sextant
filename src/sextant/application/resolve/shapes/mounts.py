@@ -80,7 +80,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
@@ -115,7 +114,6 @@ class MountReader:
 
     def __init__(
         self,
-        workspace: Workspace,
         index: ValueIndex,
         rules: MountRules,
         declared: frozenset[tuple[str, str]],
@@ -143,8 +141,8 @@ class MountReader:
         self._called_by: dict[str, tuple[tuple[str, int], ...]] | None = None
         # The four collaborators, built once per reader, so each memo they hold is this
         # reader's.
-        self._prefix_reads = MountPrefixes(workspace, index, rules, refuses_unrooted)
-        self._router_holds = RouterHolds(workspace, index, rules, dispatch, owners)
+        self._prefix_reads = MountPrefixes(index, rules, refuses_unrooted)
+        self._router_holds = RouterHolds(index, rules, dispatch, owners)
         self._nesting = Nesting(rules, programs)
         self._lists = ListTree(
             index, rules, declared, self._mounts, self._prefix_reads, self._nesting
