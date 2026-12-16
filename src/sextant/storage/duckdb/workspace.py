@@ -1,3 +1,5 @@
+"""The Workspace port on DuckDB."""
+
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TypeVar, cast

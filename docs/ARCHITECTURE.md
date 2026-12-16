@@ -191,30 +191,45 @@ dispatch resolution and link matching are the core computation of the product, s
 in `application/`, with only their SQL bodies in `storage/`.
 
 ```
+cli/               the commands, a thin layer over `api`                    M00
+api/               the library, and the composition root: builds
+                   registries, wires selections                              M00
 domain/            graph model, symbol grammar, closed sets, trust fields    D00, D01
 application/
-  ports/           Workspace, Detector, Scanner, ArtifactReader,
-                   Engine, Overlay, Projection
+  ports/           Workspace, GraphReader, Detector, Scanner, ArtifactReader,
+                   DescriptorInterpreter, CatalogSource, EnrichmentAgent,
+                   Progress
   resolve/         M04 — pass orchestration, dispatch and matching semantics
+    engines/       one module or package per catalog engine style            D02
+    shapes/        payload shapes, call arguments, chains, mounts
+    values/        the value walk
   stitch/          M06 — link semantics
-  overlay/         M01 — validation, per-slot precedence, open questions
+  boundary/        boundary vocabulary, observability map, diff
+  query/           the in-process questions, the trace walk                  M09
+  enrich/          the enrichment brief, its tools, validation of answers
   stages/          pipeline orchestration — language-blind
 ingress/
   detect/          build-tool adapters                                       M02
   extract/jvm/     ASM subprocess wrapper and fact mapping                   M03
-  read/            config, kubernetes, helm, openapi, protobuf               M03
-  catalogs/        Sextant's own framework catalogs                          D02
-  overlay-files/   overlay file reading                                      D03
+  extract/python/  the Python scanner                                        M03
+  read/            config, .env, protobuf, GraphQL, WSDL/XSD, Avro files     M03
+  interpret/       reads descriptor facts: facts in, facts out, no file      M03
+  catalogs/        Sextant's own framework catalogs, read and validated      D02
 storage/
   duckdb/          the Workspace implementation, and the SQL bodies of
                    D01's named derivations and named queries                 D01
 egress/
-  render/          projections, view model, mermaid emitter, templates       M07
+  render/          projections, view model, mermaid emitter, HTML assets     M07
   export/          bundle writer                                             M08, D06
-catalogs/          framework YAML and conformance fixtures                   D02
-cli/               composition root: builds registries, wires selections     M00
+agents/            the one adapter that calls a model (DR-2's amendment)
+catalogs/          framework YAML and the models it names                    D02
+enrich/            the instructions an enrichment agent is given
+resources.py       finds the files Sextant ships with
+resources/         typeshed, for the Python scanner
 extractor-jvm/     the Java source of the ASM extractor                      M03
 ```
+
+Curation (M01, D03) is designed and not built (OI-197): no `overlay` package exists.
 
 **`ingress` is everything read from disk that is not the workspace** — not only the analysed
 module's artifacts. `read/` holds the module's own files and `catalogs/` holds Sextant's, and
@@ -222,9 +237,9 @@ the distinction matters: the module's configuration becomes facts, while a catal
 framework knowledge that produces none.
 
 **Dependencies flow inward.** `domain` imports nothing from the project. `application`
-imports `domain` only. `ingress`, `storage` and `egress` import `domain` and
-`application.ports` — **never each other**. `cli` is the only place that knows every
-concrete type.
+imports `domain` only. `ingress`, `storage`, `egress` and `agents` import `domain` and
+`application` — **never each other**. `api` is the only place that knows every concrete
+type, and only `cli` imports it.
 
 **Where the derivation SQL lives.** [D01](components/D01-graph-schema.md) declares the named
 derivations and named queries as part of the schema; `storage/duckdb/` holds their SQL
@@ -238,7 +253,7 @@ catalogs as the active set, overlays by rank. Nothing in the pipeline branches o
 language name.
 
 **The composition root builds the registries; selection happens where the information
-exists.** A detector is chosen from a path, which `cli` has. A scanner is chosen from a
+exists.** A detector is chosen from a path, which `api` has. A scanner is chosen from a
 module's languages, which nothing knows until detection has run — so the registry is handed
 to the stage and the choice is made there. The *rule* for choosing sits beside the port that
 declares `accepts` and `rank`, so a second composition root cannot combine them differently
@@ -437,9 +452,9 @@ exists usually means naming the thing it forbids.
 
 | Rule | Contract | Tested by |
 |---|---|---|
-| Layering | `cli` → `{ingress, storage, egress}` → `application` → `domain`, one direction only | import-linter |
+| Layering | `cli` → `api` → `{ingress, storage, egress, agents}` → `application` → `domain`, one direction only | import-linter |
 | Application purity | `application` imports no outer group | import-linter |
-| Adapter independence | `ingress`, `storage` and `egress` never import one another — everyone depends on the ports | import-linter |
+| Adapter independence | `ingress`, `storage`, `egress` and `agents` never import one another — everyone depends on the ports | import-linter |
 | **Ingress is write-only** | Nothing in `ingress/` depends on `Workspace` at all: readers emit facts and can never read the graph back | import-linter |
 | **Egress is read-only** | Nothing in `egress/` writes facts or derived tables: a renderer that writes is derivation hiding in presentation | import-linter |
 | Storage ignorance | `storage/` knows SQL and D01; it never names a framework, a language, or a protocol | source rule |
@@ -451,6 +466,11 @@ exists usually means naming the thing it forbids.
 | **Application reads no files** | Every I/O concern reaches `application` through a port | source rule |
 | **A feature with an open Critical or Major does not claim to be delivered** | `COVERAGE.md` §2's `✅` means every library catalogued; delivery additionally requires no open blocker. Both directions checked, and every Critical or Major must be placed against the feature it blocks | source rule (`test_feature_delivery.py`) |
 | **Every feature has an intention test** | A fixture a user of the framework would recognise, plus an assertion on DERIVED output — never on one of our own documents. `GUIDELINES.md` §4.1 | source rule (`test_feature_intention.py`) |
+| **File size** | At most 500 code lines per production file, Python and Java, and never more than 800. A file between the two is listed with its size and its reason; the lists are empty. `GUIDELINES.md` §8 | source rule (`test_file_size.py`) |
+| **Function size** | At most 100 code lines per function, Python and Java. Today's longer ones are listed with their size, which only goes down (OI-618). `GUIDELINES.md` §8 | source rule (`test_function_size.py`) |
+| **Composition over inheritance** | A class inherits only from a framework base, an exception, or its own sealed hierarchy (below). `GUIDELINES.md` §8 | source rule (`test_inheritance.py`) |
+| **Public names where names cross modules** | A name with a leading `_` is used only in the module that defines it. Today's breaks are listed and the list only gets shorter (SEXTANT-603) | source rule (`test_crossing_names_are_public.py`) |
+| **Every module imports alone** | No module needs another one to be imported first | each module imported in a fresh process (`test_every_module_imports_alone.py`) |
 
 **Three registers, not seven** (2026-09-11). `docs/` holds one register per question:
 `open-issues.md` — what is wrong and open; `java-kotlin-delivery-list.md` — what is not

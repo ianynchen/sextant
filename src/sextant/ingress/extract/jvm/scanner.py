@@ -1,3 +1,5 @@
+"""Runs the ASM extractor as the scanner of a JVM module."""
+
 import json
 import os
 import subprocess

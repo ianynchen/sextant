@@ -27,14 +27,19 @@ violated." The code breaks the first two, and no test enforces them.
 
 ## Measured (2026-12-09, `fix/python-written-types` a8691365)
 
-| | Count |
-|---|---|
-| Python files over 500 code lines | 33 of 190. 22 of them are over 800. |
-| The largest | values.py 5,528, fluent.py 4,070, calls.py ~2,860, render/document.py 2,233, shapes/chains.py 2,059, yaml_source.py 1,959, libraries.py 1,882, duckdb/workspace.py 1,715, config_join.py 1,630, combinator.py 1,478, mounts.py 1,459, api.py 1,294 |
-| Classes over 500 lines | 12: `_Walk` 5,326, `BodyReader` ~2,400, `Libraries` 1,494, `MavenDetector` 1,338, `MountReader` 1,054, … |
-| Functions over 100 lines | 79 by physical lines; by code lines 37 over 100 and 3 over 300: fluent `_derive_captured` 545, `value_index()` 428, `single_call.run` 405 (the earlier "five over 300" counted physical lines) |
-| Java | `MethodFlow.java` ~1,013 and `ClassScanner.java` ~808 code lines |
-| Inheritance | 97 classes have a base. 92 are allowed kinds: pydantic `BaseModel`, `Protocol` ports, `StrEnum`, `NamedTuple`, `TypedDict`, `yaml.SafeLoader`, and exceptions. Not allowed, or not decided: `_Writer(BodyReader)` (implementation inheritance), `_ClaimBase` ×4, `Part(CallArgument)`, `Narrowed(Part)`, `_Eliminated(TypeRef)` |
+| | Count | At the close (2026-12-15) |
+|---|---|---|
+| Python files over 500 code lines | 33 of 190. 22 of them are over 800. | 0 of 416. 10 are between 451 and 500. |
+| The largest | values.py 5,528, fluent.py 4,070, calls.py ~2,860, render/document.py 2,233, shapes/chains.py 2,059, yaml_source.py 1,959, libraries.py 1,882, duckdb/workspace.py 1,715, config_join.py 1,630, combinator.py 1,478, mounts.py 1,459, api.py 1,294 | engines/derived_resource.py 499, python/imports.py 498, yaml_source.py 486, values/index_tables.py 483, config_join/catalog_words.py 478, dispatch_hops.py 477 |
+| Classes over 500 lines | 12: `_Walk` 5,326, `BodyReader` ~2,400, `Libraries` 1,494, `MavenDetector` 1,338, `MountReader` 1,054, … | 4: `YamlCatalogSource` 686, `ToolExecutor` 531, `Walk` 519, `Windows` 508. These are physical lines, docstrings included, as in the first count. |
+| Functions over 100 lines | 79 by physical lines; by code lines 37 over 100 and 3 over 300: fluent `_derive_captured` 545, `value_index()` 428, `single_call.run` 405 (the earlier "five over 300" counted physical lines) | 88 by physical lines; by code lines 34 over 100 and 0 over 300. The largest: `presence_verdicts` 269, fluent `run` 258, combinator `validate_matches` 250. With Java's one they are the 35 of `FUNCTIONS` (OI-618) |
+| Java | `MethodFlow.java` ~1,013 and `ClassScanner.java` ~808 code lines | 30 files, 0 over 500. The largest: `Main.java` 381, `FlowGraph.java` 312. `MethodFlow.java` is 48 and `ClassScanner.java` 120. One method is over 100 code lines, as at the start: `visitMethod` 160 |
+| Inheritance | 97 classes have a base. 92 are allowed kinds: pydantic `BaseModel`, `Protocol` ports, `StrEnum`, `NamedTuple`, `TypedDict`, `yaml.SafeLoader`, and exceptions. Not allowed, or not decided: `_Writer(BodyReader)` (implementation inheritance), `_ClaimBase` ×4, `Part(CallArgument)`, `Narrowed(Part)`, `_Eliminated(TypeRef)` | 106 classes have a base: 99 of an allowed kind and 7 in the three sealed hierarchies. `INHERITANCE_BREAKS` is empty |
+| Private names that cross modules | 97 names in 155 places (counted at the close, on a8691365) | 19 names in 57 places, the list of `test_crossing_names_are_public.py`. SEXTANT-603 empties it |
+
+The last column is the head of `refactor/structure-close`, counted as the first one was: files and
+functions by `scripts/code_lines.py` and the lists of the structure tests, classes and physical lines
+by an AST count that gives 12, 79 and 97 again on a8691365. `HARD` and `TARGET` are empty.
 
 ## Approaches
 

@@ -177,15 +177,15 @@
 ### Task 11: g8, the detectors and the JVM extractor (branch `refactor/structure-g8`, PR 11)
 
 **Map:** `g8-detectors-jvm.md`.
-- [ ] **The Maven and Gradle detectors:** plain function moves (they hold no state). `GradleDetector._invoke` and `_run_once` stay on the class, because tests patch them.
-- [ ] **Java:** split `MethodFlow.java` into 8 classes and `ClassScanner.java` into 6. After each commit:
+- [x] **The Maven and Gradle detectors:** plain function moves (they hold no state). `GradleDetector._invoke` and `_run_once` stay on the class, because tests patch them.
+- [x] **Java:** split `MethodFlow.java` into 8 classes and `ClassScanner.java` into 6. After each commit:
   - rebuild the jar with JDK 21 (see `scripts/` and the memory note "Build fixtures with JDK 21");
   - check that the extractor's output on every JVM fixture is byte-identical to the output before Task 11;
   - update `AttributeLedgerTest`'s file list and the 2 tokens in `AttributeLedger.java`.
-- [ ] Update the ratchet lists (the Java entries), run the group gates (the 6 JVM pins), and open PR 11.
+- [x] Update the ratchet lists (the Java entries), run the group gates (the 6 JVM pins), and open PR 11.
 
 ### Task 12: Close the ratchet
 
-- [ ] `HARD` is empty. `TARGET` holds only files with a written reason. `INHERITANCE_BREAKS` is empty. `FUNCTIONS` lists only the functions this plan did not take apart (they are a later item).
-- [ ] Rewrite the "Measured" table in the design with the final counts.
-- [ ] A final whole-stack review on the most capable model: `fix/python-written-types..refactor/structure-g8`.
+- [x] `HARD` is empty. `TARGET` holds only files with a written reason. `INHERITANCE_BREAKS` is empty. `FUNCTIONS` lists only the functions this plan did not take apart (they are a later item).
+- [x] Rewrite the "Measured" table in the design with the final counts.
+- [x] A final whole-stack review on the most capable model: `fix/python-written-types..refactor/structure-g8`.
