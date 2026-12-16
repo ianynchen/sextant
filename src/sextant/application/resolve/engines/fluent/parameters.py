@@ -7,13 +7,13 @@ from typing import Any
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.responses import subtype_of
-from sextant.application.resolve.parameter_rules import (
+from sextant.application.resolve.rules.parameter_rules import (
     ParameterReading,
     ParameterRules,
     read_dependant,
     read_parameters,
 )
-from sextant.application.resolve.request_param_calls import body_field_requirement
+from sextant.application.resolve.rules.request_param_calls import body_field_requirement
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.contracts import (

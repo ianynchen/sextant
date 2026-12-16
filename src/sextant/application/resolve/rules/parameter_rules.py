@@ -8,7 +8,7 @@ from itertools import product
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.request_param_calls import (
+from sextant.application.resolve.rules.request_param_calls import (
     LITERAL_KINDS,
     PARAMETER_DEFAULT,
     check_marker_keys,

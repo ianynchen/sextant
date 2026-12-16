@@ -5,8 +5,6 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.config import _DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.engines.config_join.bindings import (
     bean_name_questions,
     derive_bindings,
@@ -36,6 +34,8 @@ from sextant.application.resolve.engines.config_join.words import (
     NO_AGREED_VALUE,
     WIRING,
 )
+from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
+from sextant.application.resolve.rules.config import _DEFAULT_PLACEHOLDERS
 
 # The two REASONS a channel's destination went unanswered, kept apart because
 # they are different facts and the trail is what a reader acts on: nobody was

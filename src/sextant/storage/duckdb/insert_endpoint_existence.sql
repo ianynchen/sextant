@@ -1,6 +1,6 @@
 -- OI-368: where each registered row exists, one entry per (row, alternative, test,
 -- environment), written by the engine that minted the rows, right after them
--- (`resolve/registration_conditions.py`).
+-- (`resolve/rules/registration_conditions.py`).
 --
 -- EVERY ENTRY IS BOUND TO ITS ROW'S `row_id` HERE (follow-the-object, Ruling 7), as
 -- `insert_endpoint_metadata.sql` binds its entries and for its reason: the identity columns

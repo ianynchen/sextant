@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.parameter_annotations import KINDS
+from sextant.application.resolve.rules.parameter_annotations import KINDS
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 
 # A `request_reads` entry may also read a field of a form body, where the API names the form

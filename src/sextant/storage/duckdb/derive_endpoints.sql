@@ -297,7 +297,7 @@
 --                           where there is no rule, which is inert because
 --                           nothing then flips.
 --   $synthetic_annotations -- Task 6 (D02 §2, §3): rows the effective-
---                           annotations pre-pass (`resolve/effective_annotations.py`)
+--                           annotations pre-pass (`resolve/rules/effective_annotations.py`)
 --                           synthesizes for a module-local composed annotation
 --                           (`@ApiGet` built from `@RequestMapping`) — the same
 --                           {target, annotation, args} shape `annotations`
@@ -1771,7 +1771,7 @@ derived AS (
         -- derivation never invokes, and its product is an expression rather
         -- than a value. The comment stops being true the day an
         -- annotation-derived row can read `resolved_config` — today only
-        -- `resolve/agreed_config.py::config_values` and
+        -- `resolve/rules/agreed_config.py::config_values` and
         -- `resolve/engines/derived_resource.py:578` read it at all.
         --
         -- Tested against `path`, not `composed`: the two are the same string

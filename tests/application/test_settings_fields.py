@@ -21,8 +21,8 @@ from test_python_outbound import _CLIENTS
 from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot, ModuleModel
 from sextant.application.ports.progress import NullProgress
-from sextant.application.resolve.config import scope_config_models
 from sextant.application.resolve.resolved_peers import resolved_peers
+from sextant.application.resolve.rules.config import scope_config_models
 from sextant.application.stages.analyze import analyze
 from sextant.domain.symbols import bare_descriptor
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

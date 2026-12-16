@@ -199,7 +199,7 @@ def _properties_getter_expression(
 def _bound_property(accessor: str, owner: str, facts: FieldFacts) -> str:
     """The property name an accessor binds to: its own name with a declared
     getter prefix removed, matched against the owning type's DECLARED field
-    names through the catalog's own relaxed-binding rule (`resolve/config.py`'s
+    names through the catalog's own relaxed-binding rule (`resolve/rules/config.py`'s
     `normalize_key`, the very function §2i's `${...}` lookups use — reused,
     never a second copy of the same grammar), so the expression carries the
     spelling the configuration key itself is written in. The de-prefixed name

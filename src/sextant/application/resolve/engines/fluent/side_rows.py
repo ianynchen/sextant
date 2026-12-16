@@ -4,7 +4,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from sextant.application.resolve.engines.fluent.context import DeriveContext
-from sextant.application.resolve.registration_conditions import Conjunction, Existence, Site
+from sextant.application.resolve.rules.registration_conditions import Conjunction, Existence, Site
 from sextant.application.resolve.shapes.arguments import string_value
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import site_key

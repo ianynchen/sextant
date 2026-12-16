@@ -5,7 +5,6 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.base.dependencies import unmet_dependency
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row, protocol_of
 from sextant.application.resolve.engines.config_join.words import (
@@ -18,6 +17,7 @@ from sextant.application.resolve.engines.config_join.words import (
     UNSELECTED_VALUES,
     parallel,
 )
+from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols

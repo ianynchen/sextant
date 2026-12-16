@@ -1,4 +1,4 @@
--- resolve/config.py's M04 pass 2 — a generic interpreter over a
+-- resolve/rules/config.py's M04 pass 2 — a generic interpreter over a
 -- catalog-declared config_model (D02 §2i). Every decision (source-pattern
 -- matching, profile enumeration from both mechanisms, layering order,
 -- recursive placeholder substitution with `:default` and a cycle guard) is

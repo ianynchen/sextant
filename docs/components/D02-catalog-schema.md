@@ -1087,7 +1087,7 @@ dependency scanning exists. Recorded in §7.
 
 **A project's own composed annotations resolve for free, as of Phase 2E.** An `@ApiGet` built
 from `@RequestMapping` lives in this module's own scanned bytecode, so the effective-annotations
-pre-pass (`resolve/effective_annotations.py`, spec §2, §3) widens the mapping-annotation set to
+pre-pass (`resolve/rules/effective_annotations.py`, spec §2, §3) widens the mapping-annotation set to
 every module-local annotation type transitively meta-annotated with one of the catalog's own
 declared fqns, before this table is ever consulted — no catalog author hand-copies a project's
 own composition. The jar half above is what remains open — narrowed rather than closed by
@@ -5462,7 +5462,7 @@ reporting the second as the first would widen a handler's reach across the whole
 application.
 
 **Meta-annotations are followed the way the framework follows them**, for module-local
-types: the composition pre-pass (`resolve/effective_annotations.py`) widens both the advice
+types: the composition pre-pass (`resolve/rules/effective_annotations.py`) widens both the advice
 set and the controller set to every annotation type THIS MODULE declares that is
 transitively meta-annotated with one of them — the same mechanism `annotation_driven`'s
 type-level gate uses, and for the same reason (§8.1 rule 1: a check for a literal

@@ -349,7 +349,7 @@ parse_calls:
         payload_from: class_arg, class_arg: 0 }
 
 # D02 §2i: the family's own configuration model — carried on the family's
-# base catalog, one per framework family, read by resolve/config.py's M04
+# base catalog, one per framework family, read by resolve/rules/config.py's M04
 # pass 2 rather than assumed by any engine.
 config_model:
   sources:                      # precedence order, lowest first

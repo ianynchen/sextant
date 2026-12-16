@@ -249,7 +249,7 @@ drifting beside `domain/redaction.py` — and leaves every unmatched value byte-
 ### A `domain` module cannot reuse an `application` one — move the rule down, don't copy it
 
 2K's redactor lives in `domain` and needs the relaxed config-key binding rule that had lived
-in `application/resolve/config.py` since 2F. The layering contract forbids the import, and
+in `application/resolve/rules/config.py` since 2F. The layering contract forbids the import, and
 the tempting alternative — three lines of `lower().replace(...)` copied into the redactor —
 is exactly the drift this codebase spends comments preventing. The move is `normalize_key`
 into `domain/config_keys.py`, with both former callers repointed. When a second layer needs

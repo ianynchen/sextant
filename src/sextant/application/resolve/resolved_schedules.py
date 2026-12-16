@@ -8,7 +8,7 @@ is a value, environment by environment, and this pass writes it beside the job �
 `resolved_schedules` row per (job whose expression holds the placeholder opener, environment
 of `resolved_config`), carrying the job's own `handler`, `trigger`, `name` and `expression`.
 
-**One placeholder rule.** The expression is substituted by `resolve/config.py::substitute`,
+**One placeholder rule.** The expression is substituted by `resolve/rules/config.py::substitute`,
 the walk `resolve_config` itself uses, with the config model's own delimiters and
 `default_separator` (D02 §2i) — so `${key:default}`, a default holding a placeholder and an
 unclosed opener mean here exactly what they mean in a configuration file (CP-48). Only the LOOKUP is this
@@ -32,7 +32,7 @@ from collections.abc import Callable, Sequence
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.config import (
+from sextant.application.resolve.rules.config import (
     Unresolved,
     config_model_of,
     environment_lookup,

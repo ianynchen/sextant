@@ -77,7 +77,7 @@ reason from a value that is missing, or somebody goes looking for a setting that
 **The per-environment peer join is a query, not a write.** `resolved_peers` answers, for
 every client-side endpoint and every environment, what that row's own address expression
 substitutes to: every placeholder filled from `resolved_config` for that environment by the
-one placeholder rule (`resolve/config.py::substitute`, so `${key:default}` takes its
+one placeholder rule (`resolve/rules/config.py::substitute`, so `${key:default}` takes its
 default), never a rewrite of the endpoint row itself. It is `resolve/resolved_peers.py`.
 
 ### 3. Symbol graph

@@ -5,16 +5,16 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_annotations import (
+from sextant.application.resolve.engines.annotation_driven.catalog_words import (
+    CONTAINER,
+    mapping_annotation,
+)
+from sextant.application.resolve.rules.effective_annotations import (
     TypeHierarchy,
     composed_mapping_rows,
     folded_rows,
     inherited_rows_over,
     type_hierarchy,
-)
-from sextant.application.resolve.engines.annotation_driven.catalog_words import (
-    CONTAINER,
-    mapping_annotation,
 )
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor
@@ -220,7 +220,7 @@ def _type_hierarchy(workspace: Workspace) -> TypeHierarchy:
 
 def _implementation_rows(workspace: Workspace) -> list[dict[str, object]]:
     """`implementations`'s rows, `interfaces` decoded — Task 7's own read of
-    D00 §5a's `implemented_interfaces` capability (`resolve/effective_annotations.py`)."""
+    D00 §5a's `implemented_interfaces` capability (`resolve/rules/effective_annotations.py`)."""
     return [
         {"symbol": row["symbol"], "interfaces": json.loads(str(row["interfaces"]))}
         for row in workspace.query("implementations")

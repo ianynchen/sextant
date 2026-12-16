@@ -38,14 +38,14 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
     argument_slot,
 )
-from sextant.application.resolve.config import (
+from sextant.application.resolve.rules.config import (
     FROM_MODULE,
     KEY_NAMES,
     TEST_TOOL_LANGUAGE,
     config_model_of,
     not_set,
 )
-from sextant.application.resolve.registration_conditions import (
+from sextant.application.resolve.rules.registration_conditions import (
     NOT_EVALUATED,
     TEST,
     UNCONDITIONAL,

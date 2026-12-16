@@ -21,7 +21,7 @@ controller), and reporting the second as the first would widen a handler's
 reach across the whole application.
 
 **Meta-annotations are followed the way the framework follows them**, for
-module-local types: the composition pre-pass (`resolve/effective_annotations.py`)
+module-local types: the composition pre-pass (`resolve/rules/effective_annotations.py`)
 widens both the advice set and the controller set to every annotation type this
 module declares that is transitively meta-annotated with one of them. That is
 the same mechanism `annotation_driven` uses for its own type-level gate, and it
@@ -57,7 +57,7 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_annotations import composed_mapping_rows
+from sextant.application.resolve.rules.effective_annotations import composed_mapping_rows
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols, root_type
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
 

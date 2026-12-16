@@ -4,8 +4,8 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.resolve.active_profiles import profile_holds
-from sextant.application.resolve.condition_types import (
+from sextant.application.resolve.rules.active_profiles import profile_holds
+from sextant.application.resolve.rules.condition_types import (
     FAILS,
     HOLDS,
     OTHER,

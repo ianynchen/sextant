@@ -74,8 +74,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.base.dispatch import OBJECT, Selector, selector_of
+from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.pluralize import pluralize

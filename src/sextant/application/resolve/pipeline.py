@@ -12,11 +12,6 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.bean_conditions import record_bean_conditions
 from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.config import (
-    resolve_config,
-    scope_config_models,
-    with_config_model,
-)
 from sextant.application.resolve.dispatch_hops import record_dispatch_hops, record_key_handlers
 from sextant.application.resolve.dispatch_registrations import record_dispatch_registrations
 from sextant.application.resolve.endpoint_attributes import record_endpoint_attributes
@@ -33,6 +28,11 @@ from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.roots import record_roots
 from sextant.application.resolve.routing_conflicts import record_routing_conflicts
 from sextant.application.resolve.rpc_hops import record_rpc_hops
+from sextant.application.resolve.rules.config import (
+    resolve_config,
+    scope_config_models,
+    with_config_model,
+)
 from sextant.application.resolve.self_calls import record_self_calls
 from sextant.application.resolve.self_exchange import record_self_exchange
 from sextant.application.resolve.service_identity import record_service_identity_gaps

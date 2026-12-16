@@ -3,13 +3,13 @@
 import json
 from typing import Any
 
-from sextant.application.resolve.active_profiles import COMPOSITION
-from sextant.application.resolve.condition_evidence import (
+from sextant.application.resolve.rules.active_profiles import COMPOSITION
+from sextant.application.resolve.rules.condition_evidence import (
     condition_expression_of,
     strings,
     verdict_of,
 )
-from sextant.application.resolve.condition_types import (
+from sextant.application.resolve.rules.condition_types import (
     FACTORY,
     FAILS,
     HOLDS,

@@ -124,16 +124,23 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.active_profiles import active_by_environment, profiles_model
 from sextant.application.resolve.base.conditions import annotation_index, enclosing_type_of
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.condition_evidence import (
+from sextant.application.resolve.condition_routes import class_routes_of
+from sextant.application.resolve.presence_verdicts import presence_key, presence_verdicts
+from sextant.application.resolve.route_facts import (
+    ancestors_of,
+    constructed_by,
+    lambdas_created_by,
+    supertypes_of,
+)
+from sextant.application.resolve.rules.active_profiles import active_by_environment, profiles_model
+from sextant.application.resolve.rules.condition_evidence import (
     condition_expression_of,
     deployment_reading,
     verdict_of,
 )
-from sextant.application.resolve.condition_routes import class_routes_of
-from sextant.application.resolve.condition_types import (
+from sextant.application.resolve.rules.condition_types import (
     CLASS,
     CONSTRUCTED,
     FACTORY,
@@ -144,13 +151,6 @@ from sextant.application.resolve.condition_types import (
     ActiveProfiles,
     Presence,
     Route,
-)
-from sextant.application.resolve.presence_verdicts import presence_key, presence_verdicts
-from sextant.application.resolve.route_facts import (
-    ancestors_of,
-    constructed_by,
-    lambdas_created_by,
-    supertypes_of,
 )
 from sextant.application.resolve.values import EXTERNAL
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor

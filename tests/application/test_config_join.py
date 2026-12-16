@@ -27,10 +27,10 @@ import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.open_questions import reset_open_questions
-from sextant.application.resolve.config import resolve_config
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import config_join
 from sextant.application.resolve.resolved_peers import resolved_peers
+from sextant.application.resolve.rules.config import resolve_config
 from sextant.application.resolve.service_identity import record_service_identity_gaps
 from sextant.application.resolve.values import CYCLE, EXTERNAL
 from sextant.domain.closed_sets import ConstructKind, OriginTier
@@ -1163,7 +1163,7 @@ def test_an_address_whose_key_has_no_row_in_an_environment_is_external_there(tmp
 
 def test_an_address_carrying_two_placeholders_fills_both(tmp_path: Path):
     """OI-322: every placeholder in an address is filled, by the one placeholder rule
-    (`resolve/config.py::substitute`), not only the first."""
+    (`resolve/rules/config.py::substitute`), not only the first."""
     workspace = _workspace(
         tmp_path,
         config=[("acme.host", "default", "acme.internal"), ("acme.port", "default", "8443")],

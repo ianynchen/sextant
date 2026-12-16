@@ -14,14 +14,14 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.effective_annotations import (
+from sextant.application.resolve.engines.annotation_driven.effective_uses import (
+    _inherited_sibling_fqns,
+)
+from sextant.application.resolve.rules.effective_annotations import (
     composed_mapping_rows,
     inherited_rows,
     inherited_rows_over,
     type_hierarchy,
-)
-from sextant.application.resolve.engines.annotation_driven.effective_uses import (
-    _inherited_sibling_fqns,
 )
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file

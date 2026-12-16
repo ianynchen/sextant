@@ -32,14 +32,14 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.annotation_driven import effective_annotation_uses
-from sextant.application.resolve.parameter_annotations import (
+from sextant.application.resolve.routing_conflicts import _discriminators
+from sextant.application.resolve.rules.parameter_annotations import (
     KINDS,
     name_of,
     request_params,
     requirement_of,
 )
-from sextant.application.resolve.request_reads import METHOD_READ, Read, request_reads, scan
-from sextant.application.resolve.routing_conflicts import _discriminators
+from sextant.application.resolve.rules.request_reads import METHOD_READ, Read, request_reads, scan
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.domain.redaction import REDACTED, Redactor
 from sextant.domain.symbols import bare_descriptor

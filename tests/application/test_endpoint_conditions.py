@@ -15,8 +15,9 @@ import pytest
 from sextant.application.resolve.bean_conditions import (
     record_bean_conditions as record_endpoint_conditions,
 )
-from sextant.application.resolve.condition_evidence import _holds, condition_expression_of
-from sextant.application.resolve.condition_types import (
+from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.rules.condition_evidence import _holds, condition_expression_of
+from sextant.application.resolve.rules.condition_types import (
     FAILS,
     HOLDS,
     OTHER,
@@ -25,8 +26,7 @@ from sextant.application.resolve.condition_types import (
     UNRESOLVED,
     ConditionModel,
 )
-from sextant.application.resolve.config import resolve_config
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.rules.config import resolve_config
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

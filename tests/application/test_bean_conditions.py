@@ -18,18 +18,19 @@ import duckdb
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.active_profiles import active_profiles, profile_holds
 from sextant.application.resolve.base.conditions import enclosing_type_of
 from sextant.application.resolve.bean_conditions import record_bean_conditions
 from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.condition_evidence import (
+from sextant.application.resolve.condition_routes import _models
+from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.rules.active_profiles import active_profiles, profile_holds
+from sextant.application.resolve.rules.condition_evidence import (
     _holds,
     deployment_reading,
     redact_condition_evidence,
     verdict_of,
 )
-from sextant.application.resolve.condition_routes import _models
-from sextant.application.resolve.condition_types import (
+from sextant.application.resolve.rules.condition_types import (
     FAILS,
     HOLDS,
     PROFILE,
@@ -38,8 +39,7 @@ from sextant.application.resolve.condition_types import (
     ActiveProfiles,
     ConditionModel,
 )
-from sextant.application.resolve.config import resolve_config
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.rules.config import resolve_config
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

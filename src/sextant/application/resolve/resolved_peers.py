@@ -5,7 +5,7 @@ An endpoint row keeps its address expression (`${orders.url}/invoices`), and
 writes nothing: one answer per (client-side row, environment of `resolved_config`).
 
 **One placeholder rule.** `path` and `peer` are each filled by
-`resolve/config.py::substitute`, the rule `resolve_config` and `resolved_schedules` use,
+`resolve/rules/config.py::substitute`, the rule `resolve_config` and `resolved_schedules` use,
 with the config model's delimiters, `default_separator` and key matching (D02 §2i). So
 every placeholder in an address is filled, `${key:default}` takes its default, and a
 reference reads here as it reads in a configuration file (CP-48). A text with no
@@ -25,7 +25,7 @@ from collections.abc import Callable, Mapping
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.config import (
+from sextant.application.resolve.rules.config import (
     Unresolved,
     config_model_of,
     environment_lookup,

@@ -1,6 +1,6 @@
 """How a configuration key is compared, wherever it is compared.
 
-The rule lived in `application/resolve/config.py` while resolution was its only
+The rule lived in `application/resolve/rules/config.py` while resolution was its only
 caller. 2K's redactor is a second one, and it sits in `domain` — below
 `application`, so it cannot import the resolver — which leaves exactly two
 options: one rule here, or a second copy of Spring's binding grammar drifting
@@ -36,7 +36,7 @@ _PLACEHOLDER = ("${", "}")
 
 def carries_expression(text: str) -> bool:
     """Whether an address carries a D01 placeholder — an OPEN delimiter with
-    a matching CLOSE after it, `resolve/config.py`'s own reading (an
+    a matching CLOSE after it, `resolve/rules/config.py`'s own reading (an
     unterminated `${` is literal text there too).
 
     What it decides: an address containing one is unsplittable, whatever else

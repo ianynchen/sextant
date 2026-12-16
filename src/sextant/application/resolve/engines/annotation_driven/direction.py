@@ -7,7 +7,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_annotations import composed_mapping_rows
+from sextant.application.resolve.rules.effective_annotations import composed_mapping_rows
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.domain.closed_sets import ConstructKind, Direction
 from sextant.domain.paths import serves_urls

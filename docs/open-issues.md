@@ -2174,7 +2174,7 @@ reported, with the deployments it exists in.
 ## CLOSED
 
 ### OI-47 — `_is_bridge` guessed structurally when the fact already stated the answer
-**CLOSED 2026-09-07 · `src/sextant/application/resolve/effective_annotations.py`**
+**CLOSED 2026-09-07 · `src/sextant/application/resolve/rules/effective_annotations.py`**
 
 **This entry's own account of the consequence was wrong, and measuring it is
 what found the real defect.** As filed, it said reading `modifiers.synthetic`

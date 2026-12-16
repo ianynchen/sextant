@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS shape_fields (
 );
 
 -- Pre-declared for the same reason as `endpoints`/`shapes` above: M04 pass 2
--- (`resolve/config.py`) must answer the "resolved_config" query with an
+-- (`resolve/rules/config.py`) must answer the "resolved_config" query with an
 -- empty result, not an error, when no catalog declares a config_model or no
 -- config file was read (2F design §2). `resolve_config` replaces it whole
 -- via resolved_config_reset.sql + insert_resolved_config.sql once per
@@ -324,7 +324,7 @@ CREATE TABLE IF NOT EXISTS scheduled_work (
 -- environment the table is empty.
 --
 -- A derived TABLE rather than a view because the rule it applies — delimiters,
--- `:default`, relaxed key matching — is `resolve/config.py::substitute`, in Python,
+-- `:default`, relaxed key matching — is `resolve/rules/config.py::substitute`, in Python,
 -- and a SQL copy of it would be a second placeholder rule. Replaced whole per resolve
 -- through reset_resolved_schedules.sql + insert_resolved_schedules.sql, both run by
 -- its one writing pass (`resolve/resolved_schedules.py`), the `return_flows` pairing.

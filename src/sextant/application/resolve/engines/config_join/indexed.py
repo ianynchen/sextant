@@ -5,13 +5,13 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.agreed_config import config_values
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row
 from sextant.application.resolve.engines.config_join.words import (
     GATHER_LIST_TAIL_FLAG,
     GATHERS,
     INDEXED,
 )
+from sextant.application.resolve.rules.agreed_config import config_values
 from sextant.domain.closed_sets import Direction
 
 # The served any-path pattern a route naming no path serves (the DSL sibling's rule,

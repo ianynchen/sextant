@@ -89,7 +89,7 @@ from sextant.application.resolve.base.settings_fields import (
     SettingsKey,
     settings_keys,
 )
-from sextant.application.resolve.condition_evidence import property_evidence
+from sextant.application.resolve.rules.condition_evidence import property_evidence
 from sextant.application.resolve.values import KEY_READ, Path
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, type_descriptor
 

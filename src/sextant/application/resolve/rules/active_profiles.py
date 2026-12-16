@@ -6,7 +6,12 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.condition_types import FAILS, HOLDS, UNRESOLVED, ActiveProfiles
+from sextant.application.resolve.rules.condition_types import (
+    FAILS,
+    HOLDS,
+    UNRESOLVED,
+    ActiveProfiles,
+)
 
 # The characters that make a profile string an EXPRESSION rather than a name (CP-42 row 3):
 # a composition over several active profiles, which this analysis does not evaluate.

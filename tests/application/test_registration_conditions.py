@@ -5,7 +5,7 @@ fallback never says "served" because some call of the helper is under no test.""
 import json
 
 from sextant.application.resolve.base.settings_fields import SettingsKey
-from sextant.application.resolve.registration_conditions import (
+from sextant.application.resolve.rules.registration_conditions import (
     UNCONDITIONAL,
     Conditions,
     Existence,

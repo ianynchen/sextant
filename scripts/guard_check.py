@@ -166,7 +166,7 @@ _COMBINATOR = "sextant/application/resolve/engines/combinator/engine.py"
 _DERIVE_ENDPOINTS = "sextant/storage/duckdb/derive_endpoints.sql"
 _ANNOTATION_DRIVEN = "sextant/application/resolve/engines/annotation_driven/engine.py"
 _ENDPOINTS_DRIVER = "sextant/application/resolve/endpoints.py"
-_EFFECTIVE_ANNOTATIONS = "sextant/application/resolve/effective_annotations.py"
+_EFFECTIVE_ANNOTATIONS = "sextant/application/resolve/rules/effective_annotations.py"
 _EFFECTIVE_CALLS = "sextant/application/resolve/base/effective_calls.py"
 _CHAIN_TEXT = "sextant/application/resolve/shapes/chain_text.py"
 _SCHEDULED_CHAIN_MODEL = "sextant/application/resolve/engines/scheduled_chain/model.py"
@@ -180,7 +180,7 @@ _VERTX_WEB_CATALOG = "sextant/catalogs/vertx-web.yml"
 _VERTX_WEB_CLIENT_MODEL = "sextant/catalogs/client-models/vertx-web.yml"
 _SCHEDULED_WORK = "sextant/application/resolve/engines/scheduled_work.py"
 _RESOLVED_SCHEDULES = "sextant/application/resolve/resolved_schedules.py"
-_CONFIG = "sextant/application/resolve/config.py"
+_CONFIG = "sextant/application/resolve/rules/config.py"
 _ERROR_ADVICE = "sextant/application/resolve/engines/error_advice.py"
 _PATH_PREFIX = "sextant/application/resolve/path_prefix.py"
 _SPRING_BOOT_SERVER_MODEL = "sextant/catalogs/server-models/spring-boot.yml"
@@ -3186,12 +3186,12 @@ GUARDS: dict[str, Guard] = {
         "the endpoint exists nowhere",
         edits=(
             Edit(
-                path="sextant/application/resolve/active_profiles.py",
+                path="sextant/application/resolve/rules/active_profiles.py",
                 find="            state = FAILS if negated else HOLDS\n",
                 replace="            state = HOLDS  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/application/resolve/active_profiles.py",
+                path="sextant/application/resolve/rules/active_profiles.py",
                 find="            state = HOLDS if negated else FAILS\n",
                 replace="            state = FAILS  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3204,7 +3204,7 @@ GUARDS: dict[str, Guard] = {
         "controller gated on a key the deployment never sets would be published as served there",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_evidence.py",
+                path="sextant/application/resolve/rules/condition_evidence.py",
                 find='                if not expression["match_if_missing"]:\n                    return FAILS, "resolved"\n',
                 replace='                if False:  # guard disabled by scripts/guard_check.py\n                    return FAILS, "resolved"\n',
             ),
@@ -3217,7 +3217,7 @@ GUARDS: dict[str, Guard] = {
         "verdict about a deployment this analysis does not see (CP-42 row 3)",
         edits=(
             Edit(
-                path="sextant/application/resolve/active_profiles.py",
+                path="sextant/application/resolve/rules/active_profiles.py",
                 find="        if any(char in COMPOSITION for char in text):\n            composed = True\n            continue\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            composed = True\n            continue\n",
             ),
@@ -3296,7 +3296,7 @@ GUARDS: dict[str, Guard] = {
         "(CP-47): the repository's files state a default, never what production activates",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_evidence.py",
+                path="sextant/application/resolve/rules/condition_evidence.py",
                 find='    if model.members.get("set_by") == "deployment":\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3311,7 +3311,7 @@ GUARDS: dict[str, Guard] = {
         "that is the framework's fallback, not anything the module configures (ruled at review)",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_evidence.py",
+                path="sextant/application/resolve/rules/condition_evidence.py",
                 find="    if names == [default_profile]:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3325,7 +3325,7 @@ GUARDS: dict[str, Guard] = {
         "would ship the token the module's own file sets in the clear",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_evidence.py",
+                path="sextant/application/resolve/rules/condition_evidence.py",
                 find='else f"`{_REDACTOR.redact_value(key, str(config[key]))}`"',
                 replace='else f"`{config[key]}`"  # guard disabled by scripts/guard_check.py',
             ),
@@ -3338,7 +3338,7 @@ GUARDS: dict[str, Guard] = {
         "reading stating only the placeholder drops what the module does activate",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_evidence.py",
+                path="sextant/application/resolve/rules/condition_evidence.py",
                 find='        return prefix + base.otherwise + (f"; {own}" if own else "")\n',
                 replace="        return prefix + base.otherwise  # guard disabled by "
                 "scripts/guard_check.py\n",
@@ -3356,7 +3356,7 @@ GUARDS: dict[str, Guard] = {
         "document, the brief and the bundle in the clear",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_evidence.py",
+                path="sextant/application/resolve/rules/condition_evidence.py",
                 find='            + redactor.redact_value(found["key"], found["value"])\n',
                 replace='            + found["value"]  # guard disabled by scripts/guard_check.py\n',
             ),
@@ -3486,7 +3486,7 @@ GUARDS: dict[str, Guard] = {
         "no environment although the container registers them wherever the module runs",
         edits=(
             Edit(
-                path="sextant/application/resolve/active_profiles.py",
+                path="sextant/application/resolve/rules/active_profiles.py",
                 find='    actives, active_open = listed(profiles.get("active_keys"))\n',
                 replace="    actives, active_open = [], []  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3500,7 +3500,7 @@ GUARDS: dict[str, Guard] = {
         "the container activates `mysql` and registers it",
         edits=(
             Edit(
-                path="sextant/application/resolve/active_profiles.py",
+                path="sextant/application/resolve/rules/active_profiles.py",
                 find="                pending.extend(groups.get(name, ()))\n",
                 replace="                pass  # guard disabled by scripts/guard_check.py\n",
             ),

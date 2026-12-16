@@ -24,9 +24,9 @@ from sextant.application.boundary.source import (
 )
 from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.resolve.bean_conditions import record_bean_conditions
-from sextant.application.resolve.config import resolve_config
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.request_requirements import record_request_requirements
+from sextant.application.resolve.rules.config import resolve_config
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file

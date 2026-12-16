@@ -6,7 +6,7 @@ annotation at all: **the code carries a name, and configuration says what
 the name means** (D02 §2d). A declared bean's own name plus a
 catalog-declared key template is an address; a module-level serializer class
 under another declared key is a media type. Both halves read exactly one
-input — the `resolved_config` table M04's pass 2 wrote (`resolve/config.py`)
+input — the `resolved_config` table M04's pass 2 wrote (`resolve/rules/config.py`)
 — which is why this style is the first to name a PIPELINE-declared
 capability in `requires` (D02 §1).
 

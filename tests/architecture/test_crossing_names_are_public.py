@@ -18,16 +18,16 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
     "sextant.application.boundary.source._agreed": {
         "sextant.application.boundary.diff",
     },
-    "sextant.application.resolve.config._DEFAULT_PLACEHOLDERS": {
+    "sextant.application.resolve.rules.config._DEFAULT_PLACEHOLDERS": {
         "sextant.application.resolve.engines.config_join.channels",
         "sextant.application.resolve.engines.config_join.engine",
     },
     "sextant.application.resolve.base.dependencies._declared_coordinates": {
-        "sextant.application.resolve.config",
+        "sextant.application.resolve.rules.config",
         "sextant.application.resolve.endpoints",
         "sextant.application.resolve.engines.config_join.wiring",
     },
-    "sextant.application.resolve.effective_annotations._synthesis_target": {
+    "sextant.application.resolve.rules.effective_annotations._synthesis_target": {
         "sextant.application.resolve.dispatch_registrations",
     },
     "sextant.application.resolve.engines.injected_client._field_types": {
@@ -91,9 +91,9 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.engines.single_call.catalog_words",
         "sextant.application.resolve.engines.single_call.tables",
         "sextant.application.resolve.engines.supertype_derived.matching",
-        "sextant.application.resolve.parameter_annotations",
-        "sextant.application.resolve.request_param_calls",
-        "sextant.application.resolve.request_reads",
+        "sextant.application.resolve.rules.parameter_annotations",
+        "sextant.application.resolve.rules.request_param_calls",
+        "sextant.application.resolve.rules.request_reads",
         "sextant.application.resolve.request_requirements",
         "sextant.application.resolve.rpc_hops",
         "sextant.application.resolve.shapes.call_facts",

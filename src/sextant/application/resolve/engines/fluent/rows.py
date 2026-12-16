@@ -29,7 +29,7 @@ from sextant.application.resolve.engines.fluent.side_rows import (
     registered_at,
 )
 from sextant.application.resolve.engines.fluent.verbs import narrowed_verbs, verb_of
-from sextant.application.resolve.registration_conditions import Existence
+from sextant.application.resolve.rules.registration_conditions import Existence
 from sextant.application.resolve.shapes.arguments import string_value
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_words import (
