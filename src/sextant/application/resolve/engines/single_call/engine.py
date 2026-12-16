@@ -32,9 +32,9 @@ from sextant.application.resolve.engines.single_call.tables import start_run
 from sextant.application.resolve.shapes.arguments import arg_at, capture_resolved
 from sextant.application.resolve.shapes.call_facts import CallFacts
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND, query_entries
-from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.shapes.mount_places import weaker
+from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
 from sextant.application.resolve.shapes.payload_rooting import argument_descriptor, bare_reference
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls

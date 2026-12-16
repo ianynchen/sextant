@@ -49,14 +49,14 @@ from sextant.application.resolve.base.conditions import annotation_index, member
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.shapes.call_facts import parameter_index
-from sextant.application.resolve.shapes.contracts import (
+from sextant.application.resolve.shapes.expansion import derive_shapes
+from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
+from sextant.application.resolve.shapes.payload_rooting import bare_reference
+from sextant.application.resolve.shapes.request_body import (
     _body_parameter,
     _paths_by_owner,
-    _payload_descriptor,
     declares_container,
 )
-from sextant.application.resolve.shapes.expansion import derive_shapes
-from sextant.application.resolve.shapes.payload_rooting import bare_reference
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor

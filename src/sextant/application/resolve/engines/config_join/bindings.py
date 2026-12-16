@@ -18,7 +18,7 @@ from sextant.application.resolve.engines.config_join.words import (
     parallel,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.shapes.contracts import _payload_descriptor
+from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of

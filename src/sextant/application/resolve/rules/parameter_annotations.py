@@ -184,7 +184,7 @@ def requirement_of(
 def request_params(catalog: Catalog) -> dict[str, dict[str, Any]]:
     """The catalog's `request_params` entries keyed by annotation descriptor, or
     empty where it declares none. Validated here, at the pass's first use, the way
-    `request_body`'s block is where `shapes/contracts.py` reads it: a closed
+    `request_body`'s block is where `shapes/request_body.py` reads it: a closed
     vocabulary, because a misspelt key read as absent turns the rule the author wrote
     into a different one silently — `requried_attr` would make every
     `required = false` parameter `required`."""

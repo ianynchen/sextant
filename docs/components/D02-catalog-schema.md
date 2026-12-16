@@ -1204,7 +1204,7 @@ matches:
   - **The block's key set is closed** — `annotation`, `fallback`, `bound_by`, `excludes`,
     `implicit_bindings`, `marker_calls`, `bound_by_calls`, `embed_arg`, `name_arg`,
     `embed_markers`, `required_when`, `default_arg`, `annotated_default`, and nothing else
-    (`contracts.py::_REQUEST_BODY_KEYS`, added after the final review). An unknown key is refused by name rather than ignored, because a
+    (`request_body.py::_REQUEST_BODY_KEYS`, added after the final review). An unknown key is refused by name rather than ignored, because a
     misspelt `excludes` read as absent would make a context type the body, silently. The
     per-type member fold `container` reads (`conditions.member_annotations_by_type`) is
     built only for a run in which some catalog declares `container`; every other run is

@@ -2914,7 +2914,7 @@ def test_pubsubs_publish_and_subscribe_share_one_file_and_merge_into_both(
 def test_a_catalogs_row_level_direction_override_is_still_owned_with_no_other_catalog_present(
     tmp_path: Path,
 ):
-    """Review round 1, finding 2 (historical): `_owns` (shapes/contracts.py)
+    """Review round 1, finding 2 (historical): `_owns` (shapes/request_body.py)
     used to check only `catalog.direction`, never a `single_call` row's own
     `direction` override — so `spring-pubsub.yml` (catalog-level `outbound`)
     never owned its OWN `order-notifications` `both` row, and harvested zero

@@ -300,7 +300,7 @@ class _Rules:
         """The symbol of the type this handler returns, unwrapped through the
         catalog's own declared envelopes — NULL where it returns nothing.
 
-        `shapes/contracts.py`'s `_payload_descriptor` rule, followed rather than
+        `shapes/payload_descriptors.py`'s `_payload_descriptor` rule, followed rather than
         re-invented: rooting that stops ON a declared envelope is no payload (a
         raw envelope, and every envelope reached through an erased descriptor),
         and a reference carrying no wire type is the `void` return. Unwrapping

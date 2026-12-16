@@ -4,7 +4,7 @@ where an owner's and its type's annotations are, once per load, and the
 
 Built through `Workspace.once` so the `annotations` decode runs once per load
 rather than once per catalog (`rules.effective_uses._annotation_rows`' reason).
-Read by the body rule (`shapes/contracts.py`), the conditional wrapper filter
+Read by the body rule (`shapes/request_body.py`), the conditional wrapper filter
 and the `protocol_hint` pass; written by none of them.
 """
 
@@ -74,7 +74,7 @@ def _member_annotations_by_type(workspace: Workspace) -> dict[str, set[str]]:
     }
     # `bare_descriptor` on the KEY (fix, B/C Task 10 fix round 1): `located_symbols.enclosing`
     # carries the fact's own FULL symbol — module coordinates and all — while every caller
-    # of this map (`shapes/contracts.py::_is_bound`, predicate 3) compares against a
+    # of this map (`shapes/request_body.py::_is_bound`, predicate 3) compares against a
     # parameter's `erased_symbol`/`type.symbol`, which a `Signature` always carries BARE
     # (D00 §5a: "a symbol is module coordinates then a descriptor... only the descriptor is
     # ever compared"). Left full, `found`'s keys never matched a real parameter's type —

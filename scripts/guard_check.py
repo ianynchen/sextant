@@ -187,6 +187,7 @@ _SPRING_BOOT_SERVER_MODEL = "sextant/catalogs/server-models/spring-boot.yml"
 _MAVEN_REACTOR = "sextant/ingress/detect/maven_reactor.py"
 _ARGUMENTS = "sextant/application/resolve/shapes/arguments.py"
 _CONTRACTS = "sextant/application/resolve/shapes/contracts.py"
+_REQUEST_BODY = "sextant/application/resolve/shapes/request_body.py"
 _PROTOCOL_HINT = "sextant/application/resolve/passes/protocol_hint.py"
 _DISPATCH = "sextant/application/resolve/base/dispatch.py"
 _ROOTS = "sextant/application/resolve/passes/roots.py"
@@ -6170,7 +6171,7 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
-    # --- the body rule (`shapes/contracts.py`) ------------------------------
+    # --- the body rule (`shapes/request_body.py`) ---------------------------
     "contracts.sole-unbound-measures-bound-by": Guard(
         what="under `sole_unbound`, a parameter is bound by an annotation only when that "
         "annotation is on the catalog's `bound_by` list — any other annotation on it is "
@@ -6184,7 +6185,7 @@ GUARDS: dict[str, Guard] = {
         "from the endpoint's document",
         edits=(
             Edit(
-                path=_CONTRACTS,
+                path=_REQUEST_BODY,
                 find='    if any(use["annotation"] in binders for use in parameter.get("annotations", [])):',
                 replace='    if parameter.get("annotations"):  # guard disabled',
             ),
@@ -6203,7 +6204,7 @@ GUARDS: dict[str, Guard] = {
         "pinning test's `plain` arm asserts",
         edits=(
             Edit(
-                path=_CONTRACTS,
+                path=_REQUEST_BODY,
                 find='        variables = _path_variables(paths) if "path_variable" in implicit else frozenset()',
                 replace="        variables = frozenset()  # guard disabled",
             ),

@@ -23,9 +23,9 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.engines.config_join.engine",
     },
     "sextant.application.resolve.base.dependencies._declared_coordinates": {
-        "sextant.application.resolve.rules.config",
-        "sextant.application.resolve.passes.endpoints",
         "sextant.application.resolve.engines.config_join.wiring",
+        "sextant.application.resolve.passes.endpoints",
+        "sextant.application.resolve.rules.config",
     },
     "sextant.application.resolve.rules.effective_annotations._synthesis_target": {
         "sextant.application.resolve.passes.dispatch_registrations",
@@ -42,23 +42,26 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
     "sextant.application.resolve.passes.routing_conflicts._discriminators": {
         "sextant.application.resolve.passes.request_requirements",
     },
-    "sextant.application.resolve.shapes.contracts._body_parameter": {
+    "sextant.application.resolve.shapes.request_body._body_parameter": {
         "sextant.application.resolve.engines.annotation_driven.registrations",
         "sextant.application.resolve.shapes.parse_binding",
     },
-    "sextant.application.resolve.shapes.contracts._body_type": {
+    "sextant.application.resolve.shapes.request_body._body_type": {
+        "sextant.application.resolve.engines.fluent.parameters",
+        "sextant.application.resolve.shapes.contracts",
+    },
+    "sextant.application.resolve.shapes.request_body._path_variables": {
         "sextant.application.resolve.engines.fluent.parameters",
     },
-    "sextant.application.resolve.shapes.contracts._path_variables": {
-        "sextant.application.resolve.engines.fluent.parameters",
-    },
-    "sextant.application.resolve.shapes.contracts._paths_by_owner": {
+    "sextant.application.resolve.shapes.request_body._paths_by_owner": {
+        "sextant.application.resolve.shapes.contracts",
         "sextant.application.resolve.shapes.parse_binding",
     },
-    "sextant.application.resolve.shapes.contracts._payload_descriptor": {
+    "sextant.application.resolve.shapes.payload_descriptors._payload_descriptor": {
         "sextant.application.resolve.engines.annotation_driven.engine",
         "sextant.application.resolve.engines.config_join.bindings",
         "sextant.application.resolve.engines.single_call.engine",
+        "sextant.application.resolve.shapes.contracts",
         "sextant.application.resolve.shapes.parse_binding",
         "sextant.application.resolve.shapes.payload_rooting",
     },
@@ -87,26 +90,30 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.engines.single_call.catalog_words",
         "sextant.application.resolve.engines.single_call.tables",
         "sextant.application.resolve.engines.supertype_derived.matching",
+        "sextant.application.resolve.passes.request_requirements",
+        "sextant.application.resolve.passes.rpc_hops",
         "sextant.application.resolve.rules.annotated_symbols",
         "sextant.application.resolve.rules.effective_uses",
         "sextant.application.resolve.rules.parameter_annotations",
         "sextant.application.resolve.rules.request_param_calls",
         "sextant.application.resolve.rules.request_reads",
-        "sextant.application.resolve.passes.request_requirements",
-        "sextant.application.resolve.passes.rpc_hops",
         "sextant.application.resolve.shapes.call_facts",
         "sextant.application.resolve.shapes.chain_capture_rules",
         "sextant.application.resolve.shapes.contracts",
         "sextant.application.resolve.shapes.identity_calls",
         "sextant.application.resolve.shapes.model_naming",
         "sextant.application.resolve.shapes.pass_through",
+        "sextant.application.resolve.shapes.request_body",
         "sextant.application.resolve.shapes.shape_rules",
     },
     "sextant.application.resolve.shapes.rooting._matching_wrapper": {
-        "sextant.application.resolve.shapes.contracts",
+        "sextant.application.resolve.shapes.payload_descriptors",
     },
     "sextant.domain.config_keys._PLACEHOLDER": {
         "sextant.application.resolve.shapes.field_ladder",
+    },
+    "sextant.application.resolve.shapes.request_body._owns": {
+        "sextant.application.resolve.shapes.contracts",
     },
 }
 

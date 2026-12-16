@@ -62,7 +62,7 @@ READERS: set[str] = {
     "sextant.application.resolve.shapes.chain_capture_rules",
     "sextant.application.resolve.shapes.chain_entries",
     "sextant.application.resolve.shapes.chains",
-    "sextant.application.resolve.shapes.contracts",
+    "sextant.application.resolve.shapes.request_body",
     "sextant.application.resolve.shapes.made_by",
     "sextant.application.resolve.shapes.mount_holds",
     "sextant.application.stages.analyze",

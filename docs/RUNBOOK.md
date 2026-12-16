@@ -944,7 +944,7 @@ guarantee that the row it keeps carries the right rule.
 
 **What happened.** `conditions.py::member_annotations_by_type` keyed its map on
 `located_symbols.enclosing` — the fact's FULL symbol, module coordinates included — while
-its one reader, `shapes/contracts.py::_is_bound`, looked it up by a parameter's
+its one reader, `shapes/request_body.py::_is_bound`, looked it up by a parameter's
 `erased_symbol`, which a signature carries BARE (D00 §5a). The two never matched on a real
 module, so Quarkus's `container` implicit binding bound `upload(Upload form)`'s parameter
 as the body instead of excluding it. `test_conditions.py`'s unit test wrote bare symbols on

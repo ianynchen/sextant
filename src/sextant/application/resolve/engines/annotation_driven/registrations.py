@@ -9,7 +9,7 @@ from sextant.application.resolve.base.beans import erased_type_of, meta_annotate
 from sextant.application.resolve.rules.effective_uses import (
     effective_annotation_uses,
 )
-from sextant.application.resolve.shapes.contracts import _body_parameter
+from sextant.application.resolve.shapes.request_body import _body_parameter
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
 

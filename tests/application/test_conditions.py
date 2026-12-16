@@ -149,7 +149,7 @@ def test_member_annotations_are_grouped_by_the_declaring_type(tmp_path):
     `test_shapes.py`'s own precedent) — a bare-only fixture cannot catch a keying bug, which
     is exactly what let this word's own defect ship unnoticed (B/C Task 10 fix round 1). The
     returned dict's keys must be the BARE descriptor: every real caller
-    (`shapes/contracts.py::_is_bound`, predicate 3) compares against a parameter's
+    (`shapes/request_body.py::_is_bound`, predicate 3) compares against a parameter's
     `erased_symbol`, which a `Signature` always carries bare."""
     workspace = _loaded(tmp_path)
     members = member_annotations_by_type(workspace)

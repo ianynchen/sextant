@@ -16,7 +16,7 @@ from sextant.application.resolve.engines.fluent.context import (
 )
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules
-from sextant.application.resolve.shapes.contracts import payload_descriptor
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor
 from sextant.application.resolve.shapes.payload_rooting import (
     TYPE_FORM,
     argument_descriptor,

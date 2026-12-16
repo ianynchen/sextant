@@ -400,7 +400,7 @@ def excluded_body(family: str) -> str:
     envelope is described AS the payload. Not silence and not a hole — a wrong
     contract, published.
     """
-    from sextant.application.resolve.shapes.contracts import _body_parameter
+    from sextant.application.resolve.shapes.request_body import _body_parameter
 
     signature = {
         "parameters": [

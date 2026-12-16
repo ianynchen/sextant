@@ -19,13 +19,13 @@ from sextant.application.resolve.rules.request_param_calls import (
     unmarked_request_param,
 )
 from sextant.application.resolve.shapes.arguments import arg_at
-from sextant.application.resolve.shapes.contracts import body_calls
 from sextant.application.resolve.shapes.inbound_routes import (
     MARKED_TWICE,
     PATH_VARIABLE_DEFAULT,
     PATH_VARIABLE_MARKED,
 )
 from sextant.application.resolve.shapes.model_naming import FieldName
+from sextant.application.resolve.shapes.request_body import body_calls
 from sextant.application.resolve.values import argument_reference
 from sextant.application.resolve.values.parameter_markers import Marker
 from sextant.domain.symbols import names_a_type
@@ -98,7 +98,7 @@ def _check_body_embedding(catalog: Catalog) -> None:
 class ParameterReading:
     """What one handler's parameters demand of a request on one row (`read_parameters`): the
     rows `(kind, name, requirement, resolution)`, each parameter's marker call by declared
-    index as the body rule reads it (`contracts._body_parameter`'s `calls`), the marker itself
+    index as the body rule reads it (`request_body._body_parameter`'s `calls`), the marker itself
     where one reading names it (`marked`: an embedded body field reads its arguments), and the
     reason the framework refuses the registration, or None."""
 

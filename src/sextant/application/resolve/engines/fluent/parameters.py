@@ -16,14 +16,14 @@ from sextant.application.resolve.rules.parameter_rules import (
 from sextant.application.resolve.rules.request_param_calls import body_field_requirement
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
-from sextant.application.resolve.shapes.contracts import (
+from sextant.application.resolve.shapes.mount_places import ROOT, Prefix, weaker
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor
+from sextant.application.resolve.shapes.request_body import (
     _body_type,
     _path_variables,
     body_calls_of,
     is_scalar,
-    payload_descriptor,
 )
-from sextant.application.resolve.shapes.mount_places import ROOT, Prefix, weaker
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.values import Path, recipe_bodies
 from sextant.application.resolve.values.parameter_markers import (
@@ -49,7 +49,7 @@ def row_parameters(
     (None where it does not), the request body's descriptor, and one `endpoint_metadata` entry
     per request parameter (`parameter_rules.read_parameters`), `caller` the handler as on
     every inbound entry. The body is the parameter the catalog's `request_body` rule picks with
-    each parameter's marker call and kind beside its signature (`contracts._body_parameter`).
+    each parameter's marker call and kind beside its signature (`request_body._body_parameter`).
     A handler whose parameters were not read demands nothing that can be said.
 
     **The recipes the framework runs first** (N5, N6), last: each a handler parameter's marker

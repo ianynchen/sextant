@@ -26,16 +26,16 @@ from sextant.application.resolve.shapes import (
     contracts,
     derive_endpoint_shapes,
     derive_shapes,
+    request_body,
     root_type,
 )
 from sextant.application.resolve.shapes.contracts import (
-    _body_type,
     _check_conditional_wrappers,
     _contracts_of,
-    _owns,
     _wrappers_for,
 )
 from sextant.application.resolve.shapes.nullability import _scope_nullable
+from sextant.application.resolve.shapes.request_body import _body_type, _owns
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.closed_sets import OriginTier
@@ -2277,7 +2277,7 @@ def test_a_validation_annotation_does_not_unbind_the_body():
     sig = _handler_signature(
         [_param("order", "com/acme/Order#", annotations=("jakarta/validation/Valid#",))]
     )
-    found = contracts._body_parameter(
+    found = request_body._body_parameter(
         sig,
         _catalog_with(_JAXRS_BODY),
         owner="com/acme/R#create(sig_1).",
@@ -2296,7 +2296,7 @@ def test_a_kotlin_notnull_does_not_unbind_the_body():
         [_param("order", "com/acme/Order#", annotations=("org/jetbrains/annotations/NotNull#",))]
     )
     assert (
-        contracts._body_parameter(
+        request_body._body_parameter(
             sig,
             _catalog_with(_JAXRS_BODY),
             owner="com/acme/R#create(sig_1).",
@@ -2317,7 +2317,7 @@ def test_a_bound_by_annotation_unbinds():
             _param("order", "com/acme/Order#"),
         ]
     )
-    found = contracts._body_parameter(
+    found = request_body._body_parameter(
         sig, _catalog_with(_JAXRS_BODY), owner="o", paths=frozenset(), index={}, members={}
     )
     assert found is not None and found[0] == 1
@@ -2330,7 +2330,7 @@ def test_path_variable_binding_is_quarkus_only():
     implicit binding; Quarkus REST reads the name against the path template
     (`EndpointIndexer.java:1393-1399`), and only a catalog saying so does."""
     sig = _handler_signature([_param("id", "java/lang/String#")])
-    plain = contracts._body_parameter(
+    plain = request_body._body_parameter(
         sig,
         _catalog_with(_JAXRS_BODY),
         owner="o",
@@ -2338,7 +2338,7 @@ def test_path_variable_binding_is_quarkus_only():
         index={},
         members={},
     )
-    quarkus = contracts._body_parameter(
+    quarkus = request_body._body_parameter(
         sig,
         _catalog_with(_QUARKUS_BODY),
         owner="o",
@@ -2354,7 +2354,7 @@ def test_path_variable_binding_reads_the_name_before_a_regex():
     sig = _handler_signature(
         [_param("id", "java/lang/String#"), _param("order", "com/acme/Order#")]
     )
-    found = contracts._body_parameter(
+    found = request_body._body_parameter(
         sig,
         _catalog_with(_QUARKUS_BODY),
         owner="o",
@@ -2376,7 +2376,7 @@ def test_container_binding_reads_the_parameters_class_members():
         "bound_by": [*_QUARKUS_BODY["bound_by"], "org.jboss.resteasy.reactive.RestForm"],
     }
     assert (
-        contracts._body_parameter(
+        request_body._body_parameter(
             sig, _catalog_with(body), owner="o", paths=frozenset(), index={}, members=members
         )
         is None
@@ -2387,7 +2387,7 @@ def test_sole_unbound_without_bound_by_is_refused():
     """The word means 'unbound by THESE'; without the list it would be the old
     word under a new name, and the catalog is refused rather than read."""
     with pytest.raises(CatalogError, match="bound_by"):
-        contracts._body_parameter(
+        request_body._body_parameter(
             _handler_signature([]),
             _catalog_with({"fallback": "sole_unbound"}),
             owner="o",
@@ -2401,7 +2401,7 @@ def test_an_unknown_implicit_binding_is_refused():
     """`implicit_bindings` is a closed vocabulary of two words; a third is a
     catalog error naming the set, not a binding silently ignored."""
     with pytest.raises(CatalogError, match="implicit_bindings"):
-        contracts._body_parameter(
+        request_body._body_parameter(
             _handler_signature([]),
             _catalog_with({**_JAXRS_BODY, "implicit_bindings": ["by_type"]}),
             owner="o",
@@ -2416,7 +2416,7 @@ def test_an_unknown_request_body_key_is_refused():
     misspelt `excludes` read as absent would make a context type the body,
     silently, so the block is refused by the key's own name."""
     with pytest.raises(CatalogError, match="request_body"):
-        contracts._body_parameter(
+        request_body._body_parameter(
             _handler_signature([]),
             _catalog_with({**_JAXRS_BODY, "exclude": ["jakarta.ws.rs.core.UriInfo"]}),
             owner="o",
@@ -2448,8 +2448,8 @@ def test_the_member_fold_is_never_built_for_a_run_with_no_container_binding(
     derive_endpoint_shapes(workspace, [_ENDPOINT_CATALOG], capabilities=set())
     workspace.close()
     assert calls == []
-    assert not contracts.declares_container(_ENDPOINT_CATALOG)
-    assert contracts.declares_container(
+    assert not request_body.declares_container(_ENDPOINT_CATALOG)
+    assert request_body.declares_container(
         _catalog_with({**_JAXRS_BODY, "implicit_bindings": ["container"]})
     )
 

@@ -13,7 +13,7 @@ from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.passes.endpoint_attributes import record_endpoint_attributes
 from sextant.application.resolve.passes.endpoints import SkippedCatalog, derive_endpoints
 from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
-from sextant.application.resolve.shapes import contracts
+from sextant.application.resolve.shapes import request_body
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -9612,7 +9612,7 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
         "return_type_annotations": [],
     }
     catalogs = {c.id: c for c in YamlCatalogSource(CATALOGS).load()}
-    quarkus = contracts._body_parameter(
+    quarkus = request_body._body_parameter(
         signature,
         catalogs["quarkus-rest"],
         owner="o",
@@ -9620,7 +9620,7 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
         index={},
         members={},
     )
-    jakarta = contracts._body_parameter(
+    jakarta = request_body._body_parameter(
         signature,
         catalogs["jakarta-jaxrs"],
         owner="o",

@@ -13,7 +13,7 @@ from sextant.application.resolve.shapes.call_facts import (
     parameter_index,
     parameters_of,
 )
-from sextant.application.resolve.shapes.contracts import _payload_descriptor
+from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
 from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.application.resolve.values import RECEIVER, Path, producer_paths
 from sextant.application.resolve.values.parameter_markers import _site

@@ -24,8 +24,8 @@ from sextant.application.resolve.rules.effective_uses import (
     synthetic_annotations,
 )
 from sextant.application.resolve.shapes import made_by
-from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.inbound_routes import validated_verbless_serves
+from sextant.application.resolve.shapes.payload_descriptors import _payload_descriptor
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
