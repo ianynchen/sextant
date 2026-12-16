@@ -4,10 +4,10 @@ from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.parameter_markers import Marker
 from sextant.application.resolve.shapes.arguments import all_string_channels, arg_at
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.values import argument_reference
+from sextant.application.resolve.values.parameter_markers import Marker
 
 # The keys an entry naming a call carries (`parameter_annotations._CALL_STYLES`).
 # `required_when`, `annotated_default` and `spelling` are read on an entry matched on a handler

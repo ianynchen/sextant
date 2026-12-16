@@ -7,11 +7,6 @@ from typing import Any
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.responses import subtype_of
-from sextant.application.resolve.parameter_markers import (
-    parameter_markers,
-    producing_calls,
-    recipe_sites,
-)
 from sextant.application.resolve.parameter_rules import (
     ParameterReading,
     ParameterRules,
@@ -31,6 +26,11 @@ from sextant.application.resolve.shapes.contracts import (
 from sextant.application.resolve.shapes.mount_places import ROOT, Prefix, weaker
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.values import Path, recipe_bodies
+from sextant.application.resolve.values.parameter_markers import (
+    parameter_markers,
+    producing_calls,
+    recipe_sites,
+)
 from sextant.domain.closed_sets import Evidence, Resolution
 
 

@@ -27,7 +27,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import sextant.application.resolve
-from sextant.application.resolve import parameter_markers
 from sextant.application.resolve.base import value_index, written_types
 
 _RESOLVE = Path(sextant.application.resolve.__file__).parent
@@ -88,11 +87,11 @@ def _key(path: Path) -> str:
 # The modules a walk runs in: every module under `application/resolve/` that defines a method
 # taking the walk (today `values`, whose `_Walk` it is), every module of the `value_walk`
 # package the walk is split into, its index and written-type readers (`base.value_index`,
-# `base.written_types`), and `parameter_markers`, whose markers `_Walk` reads.
+# `base.written_types`).
 _MODULES = {
     **{
         _key(Path(str(module.__file__))): str(module.__file__)
-        for module in (value_index, written_types, parameter_markers)
+        for module in (value_index, written_types)
     },
     **{
         _key(path): str(path)
@@ -243,12 +242,12 @@ def _module_aliases(tree: ast.AST, importer: str) -> dict[str, str]:
 def test_a_relative_import_is_read_as_the_module_it_names():
     """A split that imports with `from .x import y` is read as `from
     sextant.application.resolve.x import y`, so the rules above follow it."""
-    relative = ast.parse("from .base.value_index import Kept\nfrom ..elsewhere import Other\n")
+    relative = ast.parse("from .value_index import Kept\nfrom ..elsewhere import Other\n")
     absolute = ast.parse("from sextant.application.resolve.base.value_index import Kept\n")
 
     assert (
-        _imported(relative, "parameter_markers")
-        == _imported(absolute, "parameter_markers")
+        _imported(relative, "base.written_types")
+        == _imported(absolute, "base.written_types")
         == {"Kept": "base.value_index"}
     )
 
@@ -263,9 +262,9 @@ def test_a_name_a_package_re_exports_is_read_as_the_module_that_defines_it(monke
     (package / "leaf.py").write_text("def f(): pass\n")
     monkeypatch.setitem(_MODULES, "pkg", str(package / "__init__.py"))
     monkeypatch.setitem(_MODULES, "pkg.leaf", str(package / "leaf.py"))
-    tree = ast.parse("from sextant.application.resolve.pkg import f\nfrom .pkg import f as g\n")
+    tree = ast.parse("from sextant.application.resolve.pkg import f\nfrom ..pkg import f as g\n")
 
-    assert _imported(tree, "parameter_markers") == {"f": "pkg.leaf", "g": "pkg.leaf"}
+    assert _imported(tree, "base.written_types") == {"f": "pkg.leaf", "g": "pkg.leaf"}
 
 
 def test_a_module_imported_from_its_package_is_read_as_that_module(monkeypatch):

@@ -367,7 +367,7 @@ owner's `<clinit>`, the module or class body; `outer$inner` by `outer`; `lambda$
 split is exact; where a function named `static` or `new` and the body that name stands for
 are both declared, the body is not known and no default is read.
 
-**Parameter markers** (`resolve/parameter_markers.py`, N1, N2, ruling R14): for each
+**Parameter markers** (`resolve/values/parameter_markers.py`, N1, N2, ruling R14): for each
 parameter, the call that produced its `default` and the call that produced each element of
 its `Annotated` metadata (the static `__class_getitem__` call of `typing/Annotated#` or
 `typing_extensions/Annotated#`, R8, after its first argument, flattened where that argument

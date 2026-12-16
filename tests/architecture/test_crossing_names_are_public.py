@@ -33,10 +33,10 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
     "sextant.application.resolve.engines.injected_client._field_types": {
         "sextant.application.resolve.engines.config_join.channels",
     },
-    "sextant.application.resolve.parameter_markers._ANNOTATED": {
+    "sextant.application.resolve.values.parameter_markers._ANNOTATED": {
         "sextant.application.resolve.shapes.model_fields",
     },
-    "sextant.application.resolve.parameter_markers._site": {
+    "sextant.application.resolve.values.parameter_markers._site": {
         "sextant.application.resolve.shapes.model_config",
         "sextant.application.resolve.shapes.model_fields",
         "sextant.application.resolve.shapes.model_output",

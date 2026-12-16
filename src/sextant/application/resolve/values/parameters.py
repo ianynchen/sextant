@@ -225,7 +225,7 @@ class Parameters:
         names one, which is every JVM parameter and every Python one no `names_recipe` model
         reads."""
         # Imported here: `parameter_markers` reads every value through this module's walk.
-        from sextant.application.resolve.parameter_markers import (
+        from sextant.application.resolve.values.parameter_markers import (
             building,
             parameter_markers,
             recipe_sites,

@@ -5,7 +5,6 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from sextant.application.resolve.base.value_index import LITERAL, SYMBOL, Answer, ValueIndex
-from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.call_facts import (
     PARAMETER_KIND,
     CallFacts,
@@ -17,6 +16,7 @@ from sextant.application.resolve.shapes.call_facts import (
 from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.application.resolve.values import RECEIVER, Path, producer_paths
+from sextant.application.resolve.values.parameter_markers import _site
 from sextant.domain.symbols import names_a_type
 
 

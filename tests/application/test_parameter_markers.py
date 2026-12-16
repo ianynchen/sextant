@@ -9,8 +9,8 @@ from pathlib import Path
 
 from test_receiver_binding import _PREFIX, _resolved
 
-from sextant.application.resolve.parameter_markers import parameter_markers
 from sextant.application.resolve.values import value_index
+from sextant.application.resolve.values.parameter_markers import parameter_markers
 
 _SIG = "(sig_dd69782a)."
 

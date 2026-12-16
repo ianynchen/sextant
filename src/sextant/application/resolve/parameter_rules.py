@@ -8,7 +8,6 @@ from itertools import product
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.parameter_markers import Marker
 from sextant.application.resolve.request_param_calls import (
     LITERAL_KINDS,
     PARAMETER_DEFAULT,
@@ -28,6 +27,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
 )
 from sextant.application.resolve.shapes.model_naming import FieldName
 from sextant.application.resolve.values import argument_reference
+from sextant.application.resolve.values.parameter_markers import Marker
 from sextant.domain.symbols import names_a_type
 
 # A parameter the body rule must take as bound for a reason of its own (`read_parameters`): a
