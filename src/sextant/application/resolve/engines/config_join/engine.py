@@ -165,7 +165,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
 
     **Why this is a `gaps` function and not a write inside `run`.** The ledger
     is emptied ONCE per resolve, from the pipeline, and that reset runs AFTER
-    the engine loop (`resolve/pipeline.py`, `resolve/open_questions.py`'s own
+    the engine loop (`resolve/pipeline.py`, `resolve/base/open_questions.py`'s own
     module docstring): a row written during `run` would be erased before
     anything read it, silently. Every shipped writer sits after the reset, and
     this one rides the same seam (`resolve/service_identity.py`).

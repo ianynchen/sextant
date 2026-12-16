@@ -27,6 +27,17 @@ from collections.abc import Mapping, Sequence
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import (
+    ABSENT,
+    EXPRESSION,
+    LITERAL,
+    SYMBOL,
+    UNPACKED_SLOT,
+    UNRESOLVED,
+    Answer,
+    ValueIndex,
+    argument_slot,
+)
 from sextant.application.resolve.config import (
     FROM_MODULE,
     KEY_NAMES,
@@ -41,17 +52,6 @@ from sextant.application.resolve.registration_conditions import (
     Conditions,
     Conjunction,
     conditions_of,
-)
-from sextant.application.resolve.value_index import (
-    ABSENT,
-    EXPRESSION,
-    LITERAL,
-    SYMBOL,
-    UNPACKED_SLOT,
-    UNRESOLVED,
-    Answer,
-    ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.values import (
     EXTERNAL,

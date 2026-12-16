@@ -13,7 +13,7 @@ through the Python scanner and the workspace, so the rule is read from the modul
 from pathlib import Path
 
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.dispatch import Dispatch, dispatch_of
+from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor

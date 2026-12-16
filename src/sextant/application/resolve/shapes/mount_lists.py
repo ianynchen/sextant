@@ -4,6 +4,7 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.shapes.mount_nesting import Nesting
 from sextant.application.resolve.shapes.mount_places import (
     OBJECT_KEY,
@@ -17,7 +18,6 @@ from sextant.application.resolve.shapes.mount_prefixes import MountPrefixes
 from sextant.application.resolve.shapes.mount_rules import MountRules
 from sextant.application.resolve.shapes.rooting import names_router_object
 from sextant.application.resolve.shapes.router_identity import named_module
-from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.values import Path, producer_paths, write_path
 from sextant.domain.symbols import type_descriptor
 

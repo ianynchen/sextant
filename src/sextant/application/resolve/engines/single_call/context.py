@@ -6,8 +6,8 @@ from typing import Any, NamedTuple
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import cached_value_index
 
 

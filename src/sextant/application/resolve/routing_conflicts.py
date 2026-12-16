@@ -57,8 +57,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.engines.annotation_driven import effective_annotation_uses
-from sextant.application.resolve.open_questions import record_open_questions
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import bare_descriptor, owner_of, type_descriptor
 

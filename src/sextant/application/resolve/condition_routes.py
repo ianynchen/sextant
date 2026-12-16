@@ -5,7 +5,8 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.beans import declared_beans
+from sextant.application.resolve.base.beans import declared_beans
+from sextant.application.resolve.base.conditions import enclosing_type_of
 from sextant.application.resolve.condition_types import (
     CLASS,
     CONFIGURATION,
@@ -18,7 +19,6 @@ from sextant.application.resolve.condition_types import (
     Registration,
     Route,
 )
-from sextant.application.resolve.conditions import enclosing_type_of
 from sextant.application.resolve.route_facts import (
     assignable,
     created_from,

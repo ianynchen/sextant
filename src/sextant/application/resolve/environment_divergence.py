@@ -18,10 +18,10 @@ design asks.
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.capabilities import missing_capabilities
-from sextant.application.resolve.dependencies import unmet_dependency
+from sextant.application.resolve.base.capabilities import missing_capabilities
+from sextant.application.resolve.base.dependencies import unmet_dependency
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.engines import derived_resource
-from sextant.application.resolve.open_questions import record_open_questions
 
 # Keyed by STYLE, like `service_identity.py`'s own registry: which catalog ids
 # exist is a property of the catalog directory, and a pass that named one would

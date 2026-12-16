@@ -26,10 +26,10 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.config import resolve_config
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import config_join
-from sextant.application.resolve.open_questions import reset_open_questions
 from sextant.application.resolve.resolved_peers import resolved_peers
 from sextant.application.resolve.service_identity import record_service_identity_gaps
 from sextant.application.resolve.values import CYCLE, EXTERNAL
@@ -70,7 +70,7 @@ RECEIPT = "com/acme/contracts/Receipt#"
 DESTINATION_KEY = "acme.bindings.{binding}.destination"
 SELECTION_KEY = "acme.function.definition"
 # The invented framework's own coordinate. `config_join` is dependency-gated
-# (`resolve/dependencies.py`, `A-C5`), so a catalog of this style that declares
+# (`resolve/base/dependencies.py`, `A-C5`), so a catalog of this style that declares
 # none is refused at the gate — deliberately, since a `config_join` match can be
 # satisfied by code naming no framework at all.
 INVENTED_COORDINATE = "com.acme:acme-bindings"
@@ -4429,7 +4429,7 @@ def test_a_dotted_channel_name_is_quoted_in_its_key(tmp_path: Path):
 def test_a_module_whose_build_names_no_messaging_artifact_derives_and_asks_nothing(
     tmp_path: Path,
 ):
-    """The dependency gate (`config_join` is gated, `resolve/dependencies.py`) — and the
+    """The dependency gate (`config_join` is gated, `resolve/base/dependencies.py`) — and the
     questions seam re-checks no gate, so the catalog's `gaps` must: a module with the
     annotations and no SmallRye on its build files no question either."""
     workspace = _messaging(

@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
     Kept,

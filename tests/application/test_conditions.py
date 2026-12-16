@@ -1,4 +1,4 @@
-"""`resolve/conditions.py`'s shared reads (spec 2026-09-18 §2, §4) — the index
+"""`resolve/base/conditions.py`'s shared reads (spec 2026-09-18 §2, §4) — the index
 half Task 6 lands and the body rule's `container` binding reads; Task 7 adds
 the condition itself on top of these three.
 
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.application.resolve.conditions import (
+from sextant.application.resolve.base.conditions import (
     annotation_index,
     enclosing_type_of,
     holds,

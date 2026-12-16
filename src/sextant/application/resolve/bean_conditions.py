@@ -125,6 +125,8 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.active_profiles import active_by_environment, profiles_model
+from sextant.application.resolve.base.conditions import annotation_index, enclosing_type_of
+from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.condition_evidence import (
     condition_expression_of,
     deployment_reading,
@@ -143,8 +145,6 @@ from sextant.application.resolve.condition_types import (
     Presence,
     Route,
 )
-from sextant.application.resolve.conditions import annotation_index, enclosing_type_of
-from sextant.application.resolve.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.presence_verdicts import presence_key, presence_verdicts
 from sextant.application.resolve.route_facts import (
     ancestors_of,

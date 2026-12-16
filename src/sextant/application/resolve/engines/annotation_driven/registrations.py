@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.beans import erased_type_of, meta_annotated_types
+from sextant.application.resolve.base.beans import erased_type_of, meta_annotated_types
 from sextant.application.resolve.engines.annotation_driven.effective_uses import (
     effective_annotation_uses,
 )

@@ -6,7 +6,7 @@ from dataclasses import replace
 from functools import lru_cache
 from typing import Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
     GUARDS,

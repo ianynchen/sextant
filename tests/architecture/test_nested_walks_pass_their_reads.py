@@ -27,7 +27,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import sextant.application.resolve
-from sextant.application.resolve import parameter_markers, value_index, written_types
+from sextant.application.resolve import parameter_markers
+from sextant.application.resolve.base import value_index, written_types
 
 _RESOLVE = Path(sextant.application.resolve.__file__).parent
 _WALK_CLASSES = frozenset({"_Walk", "Walk"})
@@ -86,12 +87,13 @@ def _key(path: Path) -> str:
 
 # The modules a walk runs in: every module under `application/resolve/` that defines a method
 # taking the walk (today `values`, whose `_Walk` it is), every module of the `value_walk`
-# package the walk is split into, its index and written-type readers (`value_index`,
-# `written_types`), and `parameter_markers`, whose markers `_Walk` reads.
+# package the walk is split into, its index and written-type readers (`base.value_index`,
+# `base.written_types`), and `parameter_markers`, whose markers `_Walk` reads.
 _MODULES = {
-    "value_index": value_index.__file__,
-    "written_types": written_types.__file__,
-    "parameter_markers": parameter_markers.__file__,
+    **{
+        _key(Path(str(module.__file__))): str(module.__file__)
+        for module in (value_index, written_types, parameter_markers)
+    },
     **{
         _key(path): str(path)
         for path in sorted(_RESOLVE.rglob("*.py"))
@@ -241,13 +243,13 @@ def _module_aliases(tree: ast.AST, importer: str) -> dict[str, str]:
 def test_a_relative_import_is_read_as_the_module_it_names():
     """A split that imports with `from .x import y` is read as `from
     sextant.application.resolve.x import y`, so the rules above follow it."""
-    relative = ast.parse("from .value_index import Kept\nfrom ..elsewhere import Other\n")
-    absolute = ast.parse("from sextant.application.resolve.value_index import Kept\n")
+    relative = ast.parse("from .base.value_index import Kept\nfrom ..elsewhere import Other\n")
+    absolute = ast.parse("from sextant.application.resolve.base.value_index import Kept\n")
 
     assert (
         _imported(relative, "parameter_markers")
         == _imported(absolute, "parameter_markers")
-        == {"Kept": "value_index"}
+        == {"Kept": "base.value_index"}
     )
 
 
@@ -267,18 +269,18 @@ def test_a_name_a_package_re_exports_is_read_as_the_module_that_defines_it(monke
 
 
 def test_a_module_imported_from_its_package_is_read_as_that_module(monkeypatch):
-    """`from . import core` in `values.walk` binds the module `values.core`, and `from ..
-    import value_index` the module `value_index`; a function named through one is followed."""
+    """`from . import core` in `values.walk` binds the module `values.core`, and `from ..base
+    import value_index` the module `base.value_index`; a function named through one is followed."""
     for name in ("values.walk", "values.core"):
         monkeypatch.setitem(_MODULES, name, f"{name.replace('.', '/')}.py")
     tree = ast.parse(
-        "from . import core\nfrom .. import value_index\n\n\ndef f():\n    return core.g()\n"
+        "from . import core\nfrom ..base import value_index\n\n\ndef f():\n    return core.g()\n"
     )
     functions = {("values.core", "g"): ast.parse("def g(): pass").body[0]}
 
     assert _module_aliases(tree, "values.walk") == {
         "core": "values.core",
-        "value_index": "value_index",
+        "value_index": "base.value_index",
     }
     assert list(_named("values.walk", tree.body[2], tree, functions)) == [("values.core", "g")]
 

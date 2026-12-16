@@ -16,7 +16,7 @@ import ast
 from ratchet import REPO
 
 STATE: set[str] = {
-    "sextant.application.resolve.effective_calls._BOUND",
+    "sextant.application.resolve.base.effective_calls._BOUND",
     "sextant.application.resolve.shapes.call_facts._BOUND_INDEX",
     "sextant.application.resolve.shapes.client_base._BUILT",
     "sextant.application.resolve.shapes.client_options._READERS",

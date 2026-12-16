@@ -11,7 +11,7 @@ from pathlib import Path
 
 from test_receiver_binding import _resolved, _site
 
-from sextant.application.resolve.value_index import ABSENT, LITERAL, UNRESOLVED
+from sextant.application.resolve.base.value_index import ABSENT, LITERAL, UNRESOLVED
 from sextant.application.resolve.values import NOT_READABLE, resolve_site, value_index
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 

@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
     UNPACKED_SLOT,

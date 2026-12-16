@@ -6,7 +6,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.dependencies import _declared_coordinates, unmet_dependency
+from sextant.application.resolve.base.dependencies import _declared_coordinates, unmet_dependency
 from sextant.application.resolve.engines.config_join.channels import Channel, channels
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row
 from sextant.application.resolve.engines.config_join.words import (

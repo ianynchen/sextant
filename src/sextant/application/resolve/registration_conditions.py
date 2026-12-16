@@ -83,13 +83,13 @@ from typing import Any, Protocol
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.condition_evidence import property_evidence
-from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.settings_fields import (
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.settings_fields import (
     CONFIG_MODEL_FORM,
     SettingsKey,
     settings_keys,
 )
+from sextant.application.resolve.condition_evidence import property_evidence
 from sextant.application.resolve.values import KEY_READ, Path
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, type_descriptor
 

@@ -51,8 +51,9 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.effective_calls import forget_bound_positions
+from sextant.application.resolve.base.value_index import Kept, ValueIndex, suffixes_kept
 from sextant.application.resolve.call_edges import FunctionCalls, record_call_edges
-from sextant.application.resolve.effective_calls import forget_bound_positions
 from sextant.application.resolve.handed_on_values import (
     handed_on_as_values,
     stated_calls_of,
@@ -67,7 +68,6 @@ from sextant.application.resolve.receiver_paths import (
     paths,
     wrapped,
 )
-from sextant.application.resolve.value_index import Kept, ValueIndex, suffixes_kept
 from sextant.application.resolve.values import (
     NOT_READABLE,
     READ_CALLED_AT,

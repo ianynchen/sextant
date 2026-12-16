@@ -15,7 +15,7 @@ RULE per repository and only its CONDITIONS are read from the code.
 *if the framework is present, these routes exist* derives nothing at all
 without its antecedent — otherwise every plain Spring Data JPA module in every
 analysed repository is reported as serving a REST API nobody wrote. The gate is
-`resolve/dependencies.py` (`detect.coordinates`, ruling R9), applied before this
+`resolve/base/dependencies.py` (`detect.coordinates`, ruling R9), applied before this
 module is called, and its docstring states why it is not a deployment check and
 why an unanswerable gate SKIPS rather than derives. Everything below is what
 the framework does once the antecedent holds, verified live and recorded in
@@ -75,7 +75,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.dispatch import OBJECT, Selector, selector_of
+from sextant.application.resolve.base.dispatch import OBJECT, Selector, selector_of
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.pluralize import pluralize
@@ -878,7 +878,7 @@ def _validate_matches(catalog: Catalog) -> None:
     serves.
 
     The gate itself (`detect.coordinates` present at all) is checked in
-    `resolve/dependencies.py`, which runs for a gated style whether or not this
+    `resolve/base/dependencies.py`, which runs for a gated style whether or not this
     engine is reached.
     """
     matches = catalog.matches

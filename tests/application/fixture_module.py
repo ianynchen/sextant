@@ -112,7 +112,7 @@ def write_fixture_module_fact_with(facts: Path, coordinates: tuple[str, ...]) ->
 
 
 def write_fixture_module_fact(facts: Path) -> None:
-    """The module fact `resolve/dependencies.py` reads, written beside the
+    """The module fact `resolve/base/dependencies.py` reads, written beside the
     scanner's own fact files."""
     _write_module_fact(facts, FIXTURE_GATED_COORDINATES)
 

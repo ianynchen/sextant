@@ -5,7 +5,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.engines.fluent.handlers import handler_symbol, walked_handler
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
@@ -21,7 +22,6 @@ from sextant.application.resolve.shapes.pass_through import (
     exact_methods,
     handler_outcomes,
 )
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.domain.symbols import bare_descriptor
 
 

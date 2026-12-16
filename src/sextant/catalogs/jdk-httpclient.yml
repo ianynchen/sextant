@@ -6,7 +6,7 @@ direction: outbound
 
 # EMPTY on purpose, the `graphql-schema.yml` precedent: `java.net.http` is a
 # platform module and has no dependency coordinate a build could declare.
-# `detect.coordinates` is read only by the two styles `resolve/dependencies.py`
+# `detect.coordinates` is read only by the two styles `resolve/base/dependencies.py`
 # gates on and by a catalog setting `detect.required` (`ports/catalogs.py`);
 # `fluent` is neither, so this catalog applies module-wide exactly as
 # `okhttp.yml` does, and an empty list says so rather than inventing a

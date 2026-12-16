@@ -9,12 +9,12 @@ from weakref import WeakKeyDictionary
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import effective_call_sites, settled_owners
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
+from sextant.application.resolve.base.value_index import object_of
+from sextant.application.resolve.base.written_types import implementations
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.application.resolve.shapes.shape_rules import Rules
-from sextant.application.resolve.value_index import object_of
-from sextant.application.resolve.written_types import implementations
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, parameter_types
 
 

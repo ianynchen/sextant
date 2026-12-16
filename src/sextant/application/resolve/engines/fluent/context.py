@@ -6,13 +6,13 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.parameter_rules import ParameterRules
 from sextant.application.resolve.registration_conditions import Conditions, Existence
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
 from sextant.application.resolve.shapes.expansion import ModelFields
 from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Place, Prefix, weaker
 from sextant.application.resolve.shapes.mounts import MountReader
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import Path
 from sextant.domain.closed_sets import Resolution
 

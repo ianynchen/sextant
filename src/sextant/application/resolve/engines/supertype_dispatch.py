@@ -74,8 +74,8 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import Selector, ancestry_of
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.base.dispatch import Selector, ancestry_of
+from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 

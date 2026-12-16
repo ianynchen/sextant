@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.application.resolve.dispatch import Dispatch
+from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.shapes.inbound_routes import (
     EMPTY_PATH,
     EXACT_MOUNT_PATH,

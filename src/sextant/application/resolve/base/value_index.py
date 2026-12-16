@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from typing import Any
 
-from sextant.application.resolve.beans import Injection, RecipeCalls
-from sextant.application.resolve.dispatch import Dispatch
+from sextant.application.resolve.base.beans import Injection, RecipeCalls
+from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 LITERAL = "literal"
@@ -517,7 +517,7 @@ class ValueIndex:
     # `Injection` (`bean_injection.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read
     # from every bean model. `parameter` reads it before `callers`.
     injected: Mapping[tuple[str, int], Injection] = dataclass_field(default_factory=dict)
-    # Which method a call can run (`resolve/dispatch.py`), for the two questions the facts of
+    # Which method a call can run (`resolve/base/dispatch.py`), for the two questions the facts of
     # one file leave to the resolver (spec 2026-11-06 §3b): what a call whose owner is bound
     # from its receiver returns (`Returns.bound_returns`), and which type a binding nothing
     # writes names (`class_reads.named_type_in`). None, neither is asked and the walk reads as before.

@@ -5,7 +5,7 @@ from dataclasses import replace
 from itertools import product
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     ABSENT,
     ADDRESS,
     AUTHORITY,
@@ -21,6 +21,7 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
+from sextant.application.resolve.base.written_types import argument_type, declared_classes_of
 from sextant.application.resolve.values.paths import (
     combine,
     only,
@@ -39,7 +40,6 @@ from sextant.application.resolve.values.terms import (
     Frames,
     Position,
 )
-from sextant.application.resolve.written_types import argument_type, declared_classes_of
 from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import with_descriptor
 

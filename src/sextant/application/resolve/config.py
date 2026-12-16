@@ -66,9 +66,9 @@ from typing import Any, NamedTuple
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dependencies import _declared_coordinates
-from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, settings_keys
+from sextant.application.resolve.base.dependencies import _declared_coordinates
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.values import CYCLE, EXTERNAL
 
 # The relaxed-binding rule this pass has always used, now in `domain` because

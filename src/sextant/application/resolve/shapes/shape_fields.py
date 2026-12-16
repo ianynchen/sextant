@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import ancestry_of
+from sextant.application.resolve.base.dispatch import ancestry_of
 from sextant.application.resolve.shapes.model_class_facts import library_bodies
 from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.domain.symbols import bare_descriptor, owner_of

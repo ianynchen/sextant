@@ -6,12 +6,12 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.engines.fluent.class_views import is_below
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged, RequestFlow
 from sextant.application.resolve.engines.fluent.handlers import handler_paths_of
 from sextant.application.resolve.request_reads import method_reads
-from sextant.application.resolve.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.values import (
     EXTERNAL,
     NOT_READABLE,

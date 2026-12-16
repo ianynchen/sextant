@@ -143,7 +143,7 @@ class Guard:
 _SINGLE_CALL = "sextant/application/resolve/engines/single_call/engine.py"
 _SUPERTYPE_DISPATCH = "sextant/application/resolve/engines/supertype_dispatch.py"
 _FLUENT = "sextant/application/resolve/engines/fluent/engine.py"
-_BEANS = "sextant/application/resolve/beans.py"
+_BEANS = "sextant/application/resolve/base/beans.py"
 # The chain walk `fluent` derives from (Quartz spec 2026-10-28 §3d), moved out of `_FLUENT`
 # whole, with the guards on the walk's own rules.
 _CHAINS = "sextant/application/resolve/shapes/chains.py"
@@ -167,7 +167,7 @@ _DERIVE_ENDPOINTS = "sextant/storage/duckdb/derive_endpoints.sql"
 _ANNOTATION_DRIVEN = "sextant/application/resolve/engines/annotation_driven/engine.py"
 _ENDPOINTS_DRIVER = "sextant/application/resolve/endpoints.py"
 _EFFECTIVE_ANNOTATIONS = "sextant/application/resolve/effective_annotations.py"
-_EFFECTIVE_CALLS = "sextant/application/resolve/effective_calls.py"
+_EFFECTIVE_CALLS = "sextant/application/resolve/base/effective_calls.py"
 _CHAIN_TEXT = "sextant/application/resolve/shapes/chain_text.py"
 _SCHEDULED_CHAIN_MODEL = "sextant/application/resolve/engines/scheduled_chain/model.py"
 _SCHEDULED_CHAIN_JOBS = "sextant/application/resolve/engines/scheduled_chain/jobs.py"
@@ -188,13 +188,13 @@ _MAVEN_REACTOR = "sextant/ingress/detect/maven_reactor.py"
 _ARGUMENTS = "sextant/application/resolve/shapes/arguments.py"
 _CONTRACTS = "sextant/application/resolve/shapes/contracts.py"
 _PROTOCOL_HINT = "sextant/application/resolve/protocol_hint.py"
-_DISPATCH = "sextant/application/resolve/dispatch.py"
+_DISPATCH = "sextant/application/resolve/base/dispatch.py"
 _ROOTS = "sextant/application/resolve/roots.py"
 _PIPELINE = "sextant/application/resolve/pipeline.py"
 _CALL_EDGES = "sextant/application/resolve/call_edges.py"
 _TRACE = "sextant/application/query/trace.py"
 _INDEX = "sextant/egress/export/index.py"
-_VALUE_INDEX = "sextant/application/resolve/value_index.py"
+_VALUE_INDEX = "sextant/application/resolve/base/value_index.py"
 _VOCABULARY = "sextant/application/boundary/vocabulary.py"
 _DIFF = "sextant/application/boundary/diff.py"
 _BOUNDARY_SOURCE = "sextant/application/boundary/source.py"
@@ -7126,7 +7126,7 @@ GUARDS: dict[str, Guard] = {
         "`protocol` is identity, so DR-5 linked those rows into other consumers' graphs",
         edits=(
             Edit(
-                path="sextant/application/resolve/dependencies.py",
+                path="sextant/application/resolve/base/dependencies.py",
                 find="    if catalog.style not in DEPENDENCY_GATED and not catalog.detect_required:",
                 replace="    if catalog.style not in DEPENDENCY_GATED:  # guard disabled",
             ),
@@ -7144,7 +7144,7 @@ GUARDS: dict[str, Guard] = {
         "where a starter's own transitives never reach the module fact",
         edits=(
             Edit(
-                path="sextant/application/resolve/dependencies.py",
+                path="sextant/application/resolve/base/dependencies.py",
                 find="    if _carries_satisfying_annotation(workspace, catalog):\n        return None",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        return None",
             ),
@@ -7657,7 +7657,7 @@ GUARDS: dict[str, Guard] = {
         "would be read as the library's, and its calls as a chain or a call-site row",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch.py",
+                path="sextant/application/resolve/base/dispatch.py",
                 find="        below = self.subtypes.get(owner, [])\n",
                 replace="        below = sorted(self.ancestors)  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7671,7 +7671,7 @@ GUARDS: dict[str, Guard] = {
         "the library's would publish a chain or a row the code does not make",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch.py",
+                path="sextant/application/resolve/base/dispatch.py",
                 find="            if not path & declaring:\n",
                 replace="            if True:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8523,7 +8523,7 @@ GUARDS: dict[str, Guard] = {
         "`Retrofit` parameter reads every `Retrofit` recipe and a `@Named` one reads none",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="                if bare_descriptor(annotation) in self._qualifiers\n",
                 replace="                if False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8535,7 +8535,7 @@ GUARDS: dict[str, Guard] = {
         "parameter gets the other name's recipe or none",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="                bare_descriptor(annotation) + json.dumps(args, sort_keys=True)\n",
                 replace="                bare_descriptor(annotation)  # guard disabled\n",
             ),
@@ -8547,7 +8547,7 @@ GUARDS: dict[str, Guard] = {
         "erasure, a parameter would receive a value of another type",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="    return (symbol, tuple(arguments))\n",
                 replace="    return (symbol, ())  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8559,7 +8559,7 @@ GUARDS: dict[str, Guard] = {
         "gives the parameter a value the container never gives it",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="            if declaring not in names or names & multibinding:\n",
                 replace="            if declaring not in names:  # guard disabled\n",
             ),
@@ -8572,7 +8572,7 @@ GUARDS: dict[str, Guard] = {
         "gives two methods with `@Provides`, one recipe; as two, every such key is ambiguous",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="        if len(candidates) < 2:\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8585,7 +8585,7 @@ GUARDS: dict[str, Guard] = {
         "from what the container gives; unread, its address is never read",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="                if any(annotation in injecting for annotation, _ in "
                 "index.get(symbol, [])):\n",
                 replace="                if False:  # guard disabled by scripts/guard_check.py\n",
@@ -8599,7 +8599,7 @@ GUARDS: dict[str, Guard] = {
         "erasure and would name one unrelated `List` bean, a false value",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="                    if configured or (ladder and "
                 '(declared.get("type") or {}).get("arguments")):\n',
                 replace="                    if configured:  # guard disabled\n",
@@ -8612,7 +8612,7 @@ GUARDS: dict[str, Guard] = {
         "read as its value, a false address",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="                    if configured or (ladder and "
                 '(declared.get("type") or {}).get("arguments")):\n',
                 replace="                    if ladder and "
@@ -8667,7 +8667,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path=_BEANS,
                 find="            verdict = self._lattice.assignable(erased, erased_type)\n",
-                replace="            from sextant.application.resolve.type_lattice import "
+                replace="            from sextant.application.resolve.base.type_lattice import "
                 "NOT_ASSIGNABLE\n"
                 "            verdict = ASSIGNABLE if erased == erased_type else "
                 "NOT_ASSIGNABLE  # guard disabled\n",
@@ -8680,7 +8680,7 @@ GUARDS: dict[str, Guard] = {
         "`ThreadPoolExecutor` bean is a true answer the JDK's unread hierarchy would turn to none",
         edits=(
             Edit(
-                path="sextant/application/resolve/type_lattice.py",
+                path="sextant/application/resolve/base/type_lattice.py",
                 find="        return UNREAD\n",
                 replace="        return NOT_ASSIGNABLE  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8692,7 +8692,7 @@ GUARDS: dict[str, Guard] = {
         "(ObjectMapper, Clock) is a maybe, and the only RestTemplate bean is no longer chosen",
         edits=(
             Edit(
-                path="sextant/application/resolve/type_lattice.py",
+                path="sextant/application/resolve/base/type_lattice.py",
                 find="        if self._resolved and declared in self._read:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8704,7 +8704,7 @@ GUARDS: dict[str, Guard] = {
         "dependency may extend its types, so a bean of an unread type may be one of them",
         edits=(
             Edit(
-                path="sextant/application/resolve/type_lattice.py",
+                path="sextant/application/resolve/base/type_lattice.py",
                 find='workspace.query("own_types")',
                 replace='workspace.query("declared_symbols")',
             ),
@@ -8716,7 +8716,7 @@ GUARDS: dict[str, Guard] = {
         "slot or recipe look unqualified, a possible false resolved",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_injection.py",
+                path="sextant/application/resolve/base/bean_injection.py",
                 find="        if not qualifier and (self._unread_qualifier(uses) or declared_type "
                 "in self._unsure):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",

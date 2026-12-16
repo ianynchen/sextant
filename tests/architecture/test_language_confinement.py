@@ -47,11 +47,11 @@ def _confined_sources() -> list[Path]:
 # would fall back to the class-file major, a worse answer than the pom states.
 # `tests/architecture/test_source_rules.py` records the same exception against
 # its own rule, for the same reason.
-# `application/resolve/dispatch.py` names the platform's root type, where every method
+# `application/resolve/base/dispatch.py` names the platform's root type, where every method
 # lookup ends (JVMS 5.4.3.3). It is a wire name like `java.version`, not a language branch.
 _RECORDED = {
     ("ingress/detect/maven_model.py", '"java.version",'),
-    ("application/resolve/dispatch.py", 'OBJECT = "java/lang/Object#"'),
+    ("application/resolve/base/dispatch.py", 'OBJECT = "java/lang/Object#"'),
 }
 
 

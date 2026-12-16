@@ -6,7 +6,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.engines.fluent.answering import judge
 from sextant.application.resolve.engines.fluent.catalog_words import (
     class_dispatch_of,
@@ -38,7 +39,6 @@ from sextant.application.resolve.engines.fluent.routers import (
 )
 from sextant.application.resolve.engines.fluent.urls import chooses_under_tests
 from sextant.application.resolve.engines.fluent.verbs import root_method_kind, root_verb
-from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.parameter_rules import parameter_rules
 from sextant.application.resolve.registration_conditions import (
     Conditions,

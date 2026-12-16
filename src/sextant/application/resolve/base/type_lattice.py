@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dependencies import resolved_by_the_build_tool
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dependencies import resolved_by_the_build_tool
+from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.domain.symbols import bare_descriptor
 
 # `TypeLattice.assignable`'s three answers.

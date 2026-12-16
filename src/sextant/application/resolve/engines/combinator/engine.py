@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.engines.combinator.catalog_words import validate_matches
 from sextant.application.resolve.engines.combinator.context import (
     context_of,
@@ -20,7 +21,6 @@ from sextant.application.resolve.engines.combinator.model import (
     TreeContext,
 )
 from sextant.application.resolve.engines.combinator.routes import routes_of, routing_depth_rows
-from sextant.application.resolve.open_questions import record_open_questions
 from sextant.application.resolve.shapes.inbound_routes import (
     MEDIA_FIELDS,
     media_json,

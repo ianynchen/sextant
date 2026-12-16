@@ -42,8 +42,13 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.conditions import annotation_index
-from sextant.application.resolve.type_lattice import ASSIGNABLE, UNREAD, TypeLattice, type_lattice
+from sextant.application.resolve.base.conditions import annotation_index
+from sextant.application.resolve.base.type_lattice import (
+    ASSIGNABLE,
+    UNREAD,
+    TypeLattice,
+    type_lattice,
+)
 from sextant.domain.symbols import (
     bare_descriptor,
     method_name,

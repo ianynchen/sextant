@@ -27,15 +27,15 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.open_questions import record_open_questions
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.arguments import (
     arg_at,
     channel_of_answer,
     valid_via_arity,
 )
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import cached_value_index, resolve_site
 from sextant.domain.symbols import (
     bare_descriptor,

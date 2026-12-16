@@ -59,7 +59,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.open_questions import record_open_questions
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.shapes.contracts import _shape_roots_of
 from sextant.domain.closed_sets import RESERVED_FORMATS, Direction, Evidence, Format, Resolution
 from sextant.domain.symbols import bare_descriptor, package_path

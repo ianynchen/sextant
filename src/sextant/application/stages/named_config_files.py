@@ -18,8 +18,8 @@ from pathlib import Path
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.detector import ModuleModel
+from sextant.application.resolve.base.settings_fields import config_call_forms
 from sextant.application.resolve.config import FROM_ARGUMENT
-from sextant.application.resolve.settings_fields import config_call_forms
 from sextant.domain.factfile import read_fact_tree
 from sextant.domain.facts import CallArgument, CallSiteFact, FieldWriteFact
 from sextant.domain.ignorefile import IgnoreRules

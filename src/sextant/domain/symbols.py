@@ -393,7 +393,7 @@ def descriptor_slots(descriptor: str) -> tuple[tuple[str, ...], str]:
     the JVM's OWN spelling (`Ljava/lang/String;`, `I`, `[B`) — the form a caller needs
     to compose another descriptor from some of the slots, which is what re-targeting a
     compiler-emitted default-argument bridge to the function it stands for does
-    (`resolve/effective_calls.py`, spec 2026-09-19 §3a): the sibling's descriptor is the
+    (`resolve/base/effective_calls.py`, spec 2026-09-19 §3a): the sibling's descriptor is the
     bridge's minus its receiver, mask and marker slots, and only the slots as written can
     be joined back into one.
 

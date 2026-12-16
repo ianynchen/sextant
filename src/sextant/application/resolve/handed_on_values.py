@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.value_index import ValueIndex
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.domain.symbols import bare_descriptor, member_name, method_name, owner_of
 
 

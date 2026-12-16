@@ -36,9 +36,9 @@ from typing import Any, Literal
 
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import OBJECT, Dispatch
+from sextant.application.resolve.base.dispatch import OBJECT, Dispatch
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import (
     ESCAPES,
     EXTERNAL,
@@ -585,7 +585,7 @@ def _handed_on(
 
 
 # The `open_questions` kind a row whose handler is not readable here is filed under
-# (`resolve/open_questions.py` owns the closed set; this is the one name it holds for it).
+# (`resolve/base/open_questions.py` owns the closed set; this is the one name it holds for it).
 HANDLER_PASS_THROUGH = "handler_pass_through"
 
 

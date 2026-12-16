@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import ABSENT, ValueIndex
+from sextant.application.resolve.base.written_types import bound_owner, written_parameter_types
 from sextant.application.resolve.handed_on_values import function_of
 from sextant.application.resolve.receiver_ends import NONE_ON_A_BRANCH, Found, Walked
-from sextant.application.resolve.value_index import ABSENT, ValueIndex
 from sextant.application.resolve.values import (
     ESCAPES,
     EXTERNAL,
@@ -17,7 +18,6 @@ from sextant.application.resolve.values import (
     called_function,
     producer_paths,
 )
-from sextant.application.resolve.written_types import bound_owner, written_parameter_types
 from sextant.domain.closed_sets import Evidence
 from sextant.domain.symbols import (
     TYPE_OF_TYPE,

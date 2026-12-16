@@ -7,6 +7,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import SYMBOL
 from sextant.application.resolve.engines.supertype_derived.catalog_words import BINDING_METHOD
 from sextant.application.resolve.shapes.identity_calls import (
     all_string_arguments,
@@ -20,7 +21,6 @@ from sextant.application.resolve.shapes.identity_calls import (
     split_call,
 )
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.value_index import SYMBOL
 from sextant.application.resolve.values import cached_value_index, resolve_site
 from sextant.domain.symbols import (
     bare_descriptor,

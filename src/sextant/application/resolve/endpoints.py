@@ -15,9 +15,9 @@ from sextant.application.boundary.observability import (
 from sextant.application.boundary.vocabulary import kinds_fed_by
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.capabilities import missing_capabilities
+from sextant.application.resolve.base.capabilities import missing_capabilities
+from sextant.application.resolve.base.dependencies import _declared_coordinates, dependency_gate
 from sextant.application.resolve.channel_bindings import mint_channel_rows
-from sextant.application.resolve.dependencies import _declared_coordinates, dependency_gate
 from sextant.application.resolve.engines import (
     annotation_driven,
     combinator,
@@ -216,7 +216,7 @@ def derive_endpoints_with_runs(
         # same channel as the first: a style whose framework rule is
         # CONDITIONAL on a dependency must not derive for a module whose build
         # does not declare it, and must not degrade silently when the question
-        # cannot be answered. `resolve/dependencies.py` states why this is a
+        # cannot be answered. `resolve/base/dependencies.py` states why this is a
         # property of the style rather than of every catalog.
         unmet = dependency_gate(workspace, catalog)
         if unmet is not None:
@@ -299,7 +299,7 @@ def _superseded_by(workspace: Workspace, catalog: Catalog) -> str | None:
     none of them.
 
     Reads the module fact the SAME way `unmet_dependency` does
-    (`_declared_coordinates`, `resolve/dependencies.py`), rather than a second
+    (`_declared_coordinates`, `resolve/base/dependencies.py`), rather than a second
     query: a workspace recording no module fact at all answers "could not
     tell" there, and the honest answer here is the same — a catalog is never
     refused by a question nothing answered.
@@ -606,7 +606,7 @@ _ENGINES: dict[str, Callable[[Workspace, Catalog], None]] = {
     # 2O design §2 (Task 6): the first style that derives rows from a
     # FRAMEWORK RULE rather than from a declaration — see `_RUNS_LAST` above
     # for why it runs after every observing style, and
-    # `resolve/dependencies.py` for the gate that decides whether the rule
+    # `resolve/base/dependencies.py` for the gate that decides whether the rule
     # applies to this module at all.
     "derived_resource": derived_resource.run,
     # 2O design §4 (Task 8): the two NON-WIRE styles. They are registered here,

@@ -69,7 +69,7 @@ def _interpolated(raw: str, properties: dict[str, str]) -> str | None:
 # a POM parse used to miss:
 #
 #   * a dependency INHERITED from a parent's own `<dependencies>` (the case
-#     that had `resolve/dependencies.py` skipping a Spring Cloud Stream
+#     that had `resolve/base/dependencies.py` skipping a Spring Cloud Stream
 #     module whose starter came from a company parent);
 #   * a version managed by a parent's `<dependencyManagement>`;
 #   * a version managed by an IMPORTED BOM (`<type>pom</type>`,

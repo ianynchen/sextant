@@ -955,7 +955,7 @@ itself after the build:**
 The two fallbacks are the ruling working as ruled: the weaker set, named as such, in the
 document's own coverage line. The "in no archive" that remains on Maven's answer is the
 platform's own types, which the walk stops at on purpose. Both `@ControllerAdvice` rows now
-produce on the field corpus, and the same file answers `resolve/dependencies.py`'s gate — on
+produce on the field corpus, and the same file answers `resolve/base/dependencies.py`'s gate — on
 `orders-service`, Spring Integration was on the compile classpath through `spring-cloud-stream`
 and its catalog was SKIPPED for a month; it runs.
 
@@ -2125,7 +2125,7 @@ first bump is when they can diverge — silently, in a stamp nothing reads.
 
 ### OI-108 — `@Profile`-conditional twin beans are reported unconditionally · **CLOSED 2026-10-22**
 **Minor · logged 2026-09-21, a stated boundary of spec 2026-09-21 §0c B5 (shares
-`conditional-controllers`' exposure) · `src/sextant/application/resolve/beans.py::declared_beans`,
+`conditional-controllers`' exposure) · `src/sextant/application/resolve/base/beans.py::declared_beans`,
 `src/sextant/application/resolve/engines/fluent.py`**
 
 The bean fold reads `@Bean` and `@Qualifier` and nothing conditional: two `@Bean` methods of one
@@ -2140,7 +2140,7 @@ question for `@ConditionalOnProperty`/`@Profile` controllers, one table over.
 **Real triggering input:** a module with a `@Profile("local")` in-memory adapter beside its
 `@Profile("prod")` broker one.
 
-**Verify:** `grep -n "Profile\|Conditional" src/sextant/application/resolve/beans.py` — empty.
+**Verify:** `grep -n "Profile\|Conditional" src/sextant/application/resolve/base/beans.py` — empty.
 **Closes** with `conditional-controllers`' mechanism: a row's existence conditional on
 configuration, stated on the row rather than decided.
 

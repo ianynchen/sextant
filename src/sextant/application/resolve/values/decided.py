@@ -4,7 +4,14 @@ import json
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import ABSENT, GUARDS, UNFILLED, Answer, Step, Trail
+from sextant.application.resolve.base.value_index import (
+    ABSENT,
+    GUARDS,
+    UNFILLED,
+    Answer,
+    Step,
+    Trail,
+)
 from sextant.application.resolve.values.guards import guards_of, truth_of
 from sextant.application.resolve.values.paths import combine
 from sextant.application.resolve.values.terms import (

@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from typing import Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
     LITERAL,

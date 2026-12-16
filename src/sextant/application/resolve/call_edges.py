@@ -18,7 +18,7 @@ frequently the whole point of the work a trace is about. On the orders-service
 fixture the difference is roughly threefold.
 
 The two share exactly one thing, and share it rather than restating it: which
-method a site can run (`resolve/dispatch.py`). M04 §4 designs a third answer to
+method a site can run (`resolve/base/dispatch.py`). M04 §4 designs a third answer to
 that question, unbuilt, and `docs/open-issues.md` OI-16 already records the
 disagreement that will exist the day it lands — deriving a second one here
 would have made it three.
@@ -73,7 +73,7 @@ without a special case.
 Nothing here recurses: a row is one step, and a self-recursive method yields a
 row whose caller and callee are the same symbol — the truth, and finite. The
 one walk that could not terminate is the hierarchy descent, which keeps a
-visited set in `resolve/dispatch.py`. Bounded traversal OVER these rows is
+visited set in `resolve/base/dispatch.py`. Bounded traversal OVER these rows is
 `application/query/trace.py`'s, and is where a cycle costs something.
 """
 
@@ -82,8 +82,8 @@ from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import DYNAMIC, THROW, Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.base.dispatch import DYNAMIC, THROW, Dispatch, dispatch_of
+from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.terminals import TerminalRules, classify
 from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
 from sextant.domain.closed_sets import Evidence, Resolution

@@ -1,6 +1,6 @@
 """Orders the calls of one body on every path."""
 
-from sextant.application.resolve.value_index import ValueIndex
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.domain.symbols import method_descriptor
 
 

@@ -38,8 +38,8 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.ports.scanner import ScanReport, ScanRequest
+from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import (
     _every_identity,

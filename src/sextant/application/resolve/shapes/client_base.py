@@ -37,6 +37,15 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import (
+    EXPRESSION,
+    LITERAL,
+    STRING,
+    UNPACKED_SLOT,
+    UNRESOLVED,
+    ValueIndex,
+    argument_slot,
+)
 from sextant.application.resolve.shapes.arguments import carries_expression
 from sextant.application.resolve.shapes.call_facts import call_site_index
 from sextant.application.resolve.shapes.client_base_key import (
@@ -51,15 +60,6 @@ from sextant.application.resolve.shapes.url_join import (
     has_host,
     join_url,
     marks_query_or_fragment,
-)
-from sextant.application.resolve.value_index import (
-    EXPRESSION,
-    LITERAL,
-    STRING,
-    UNPACKED_SLOT,
-    UNRESOLVED,
-    ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.values import (
     CYCLE,

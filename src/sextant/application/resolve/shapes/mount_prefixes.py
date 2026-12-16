@@ -6,6 +6,13 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import (
+    EXPRESSION,
+    LITERAL,
+    STRING,
+    Answer,
+    ValueIndex,
+)
 from sextant.application.resolve.shapes.inbound_routes import (
     CONCATENATE,
     EXACT_MOUNT_PATH,
@@ -25,7 +32,6 @@ from sextant.application.resolve.shapes.mount_places import (
 )
 from sextant.application.resolve.shapes.mount_rules import MountRules
 from sextant.application.resolve.shapes.route_expression import paths_of
-from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer, ValueIndex
 from sextant.application.resolve.values import Path, resolve_positions, resolve_positions_on_paths
 from sextant.domain.closed_sets import Resolution
 

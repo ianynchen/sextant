@@ -5,8 +5,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import (
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.effective_calls import (
     bound_positions,
     branched_positions,
     effective_call_sites,

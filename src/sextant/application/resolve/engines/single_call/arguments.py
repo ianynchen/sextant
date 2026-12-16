@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.value_index import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.engines.single_call.catalog_words import (
     DESCRIPTOR,
     LAMBDA_ARG,
@@ -13,7 +14,6 @@ from sextant.application.resolve.engines.single_call.catalog_words import (
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import CallFacts, linked_constructor
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.value_index import UNPACKED_SLOT, argument_slot
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_parameter_types,

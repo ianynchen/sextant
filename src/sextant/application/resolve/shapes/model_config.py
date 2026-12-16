@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Any
 
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.parameter_markers import _site
 from sextant.application.resolve.shapes.model_class_facts import (
     UNREAD,
@@ -13,7 +14,6 @@ from sextant.application.resolve.shapes.model_class_facts import (
     written_closure_of,
 )
 from sextant.application.resolve.shapes.model_naming import Naming
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import held_at_end, producer_paths
 
 # The reader's key in the index's shared upward paths (`producer_paths(..., shared=)`): one per

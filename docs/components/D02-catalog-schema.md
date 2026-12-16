@@ -180,7 +180,7 @@ what it reads cannot grow silently.
 **`detect.coordinates` is read, and it gates SOME catalogs rather than the whole catalog
 set** (Phase 2O Task 6, ruling R9; before it, every shipped catalog declared the key and the
 loader ignored it). The value is on the `Catalog` model, and
-`application/resolve/dependencies.py` applies it to the styles whose framework rule is
+`application/resolve/base/dependencies.py` applies it to the styles whose framework rule is
 CONDITIONAL on the library being present — today `derived_resource` and `config_join`. Most
 catalogs need no such gate: their evidence NAMES the framework (an annotation only it
 defines, a call to a type only it ships), so the dependency is implied by the match itself.
@@ -252,7 +252,7 @@ say what it is FOR, or the key describes a bypass of a gate that is not there.
 capability or an unmet dependency already uses** (`resolve/endpoints.py`, the third gate,
 after `unmet_dependency`) — `SkippedCatalog(catalog.id, ("superseded by <coordinate>",))` —
 never a silent zero. The coordinate read is the SAME one `unmet_dependency` uses
-(`_declared_coordinates`, `resolve/dependencies.py`) rather than a second query, but **the
+(`_declared_coordinates`, `resolve/base/dependencies.py`) rather than a second query, but **the
 "could not tell" case resolves to the OPPOSITE consequence from the positive gate** — this is
 a negative condition, not `detect.coordinates` restated with the sense flipped. A module
 recording no module fact at all makes `unmet_dependency` SKIP the catalog it gates (a
@@ -446,7 +446,7 @@ A second kind of knowledge that is not a framework boundary and not a payload ty
 the container names a bean and how a parameter asks for one** (spec 2026-09-21 §3a). Which
 annotation declares a factory method, which of its attributes name the bean, which
 annotation on a parameter names the one it wants, and which erased types are CHANNEL
-references the container never resolves by type. `resolve/beans.py` reads these as data and
+references the container never resolves by type. `resolve/base/beans.py` reads these as data and
 spells none of them, for the reason the shape models exist: a second container — a .NET DI
 registration, Micronaut's `@Factory`/`@Named` — is a second file in `catalogs/bean-models/`,
 not a second fold.
@@ -3596,7 +3596,7 @@ across callers and insert once per run; the channel index's `read_by` names are 
 > own name and erased descriptor, and a call that omits a defaulted parameter invokes the
 > synthetic `name$default(…, mask, marker)` bridge — a different name and arity. Until
 > 2026-09-20 no rule named it and the route derived nothing (`kotlin-default-bridge-calls`,
-> closed). Now `resolve/effective_calls.py` re-targets such a site once per load, before any
+> closed). Now `resolve/base/effective_calls.py` re-targets such a site once per load, before any
 > engine runs, to the sibling its `bridge_of` fact names ([D00](D00-fact-schema.md) §5): the
 > mask and marker slots drop, each parameter the mask says the caller omitted becomes
 > `{kind: unresolved, reason: defaulted}` — a defaulted PATH is an unresolved row, never a
@@ -6828,7 +6828,7 @@ ship is none; which module a process selects is not read), OI-568, OI-569.
 
 **`settings_form` — how a settings class names the key each field is read from** (plan 3 Task 5,
 N2, R24; one block, in `pydantic-settings.yml`, read by the value walk's settings rung,
-`resolve/settings_fields.py`). Five keys:
+`resolve/base/settings_fields.py`). Five keys:
 
 ```yaml
 settings_form:

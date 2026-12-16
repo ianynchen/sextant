@@ -18,12 +18,12 @@ from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.query.trace import traces_of
+from sextant.application.resolve.base.value_index import UNFILLED, UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.pipeline import resolve
 from sextant.application.resolve.shapes.inbound_routes import (
     fallback_word,
     validated_word_fallback,
 )
-from sextant.application.resolve.value_index import UNFILLED, UNPACKED_SLOT, argument_slot
 from sextant.domain.closed_sets import RootKind
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact

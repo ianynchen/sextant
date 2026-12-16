@@ -160,7 +160,7 @@ rows, none picked.
 - **It is not `return_flows` with more columns.** That table is the VALUE chain and exists
   only where a call produced one; this is the CONTROL chain, and a write, a publish or a
   delete is frequently the whole point of the work a trace is about. Which method a site
-  can run is answered once, in `application/resolve/dispatch.py`, and both read it.
+  can run is answered once, in `application/resolve/base/dispatch.py`, and both read it.
 - **Not exported** ([D06](D06-bundle-format.md) §5's table list is unchanged), for
   `return_flows`' reason: the bundle is a published surface, and freezing this shape into
   one before anything outside the workspace reads it makes every later change breaking.
@@ -325,7 +325,7 @@ call, and does not rank candidates against one another.
 **Neither table exists yet.** 2Q's `G3` needed the dispatch QUESTION answered — which
 method a call can run — before either existed, so it applied the JVM's own rule directly,
 without [M04](M04-resolver.md) §4's RTA narrowing. `G4` needed the identical answer for
-`call_edges`, so the rule now lives in ONE place — `application/resolve/dispatch.py` — and
+`call_edges`, so the rule now lives in ONE place — `application/resolve/base/dispatch.py` — and
 both derived tables read it. That is still a duplicate of the designed pass the day
 `dispatch` ships, recorded as such (`docs/open-issues.md`, OI-16) rather than left for a
 reader to discover from two tables that disagree; what it is not is a duplicate of itself.

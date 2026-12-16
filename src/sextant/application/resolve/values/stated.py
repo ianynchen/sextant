@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     INIT,
     LITERAL,
@@ -17,6 +17,7 @@ from sextant.application.resolve.value_index import (
     Trail,
     argument_slot,
 )
+from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values.paths import only, passing, unresolved
 from sextant.application.resolve.values.rows import callable, is_tuple
 from sextant.application.resolve.values.terms import (
@@ -36,7 +37,6 @@ from sextant.application.resolve.values.terms import (
     SLOT,
     Frames,
 )
-from sextant.application.resolve.written_types import bound_owner
 
 if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk

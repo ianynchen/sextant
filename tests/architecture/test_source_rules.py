@@ -429,7 +429,7 @@ def test_jvm_names_stay_in_the_jvm_extractor():
         # the JVM's order and the `c3` rule, Python's method resolution order, are two
         # named rules because the languages differ (DR-6), and `Dispatch.lookup_order`
         # branches on the rule's name, never on a language.
-        "application/resolve/dispatch.py": {"java", "jvm"},
+        "application/resolve/base/dispatch.py": {"java", "jvm"},
     }
 
     found = offenders(files, JVM_NAMES)

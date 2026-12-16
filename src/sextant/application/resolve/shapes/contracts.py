@@ -7,8 +7,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.capabilities import missing_capabilities
-from sextant.application.resolve.conditions import (
+from sextant.application.resolve.base.capabilities import missing_capabilities
+from sextant.application.resolve.base.conditions import (
     annotation_index,
     holds,
     member_annotations_by_type,

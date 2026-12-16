@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.conditions import AnnotationArg, parse_condition
+from sextant.application.resolve.base.conditions import AnnotationArg, parse_condition
 from sextant.application.resolve.shapes.model_naming import Naming, naming_of
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 

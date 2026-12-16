@@ -45,9 +45,9 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.conditions import annotation_index, member_annotations_by_type
-from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.open_questions import record_open_questions
+from sextant.application.resolve.base.conditions import annotation_index, member_annotations_by_type
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.shapes.call_facts import parameter_index
 from sextant.application.resolve.shapes.contracts import (
     _body_parameter,
@@ -85,7 +85,7 @@ _BINDS_UPTO = 1
 _LOOKS_UPTO = 2
 
 # The one question kind this pass writes (2G design §6's closed set;
-# `resolve/open_questions.py` owns and checks it).
+# `resolve/base/open_questions.py` owns and checks it).
 _QUESTION = "payload_binding"
 
 

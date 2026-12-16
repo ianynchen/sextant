@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.parameter_markers import _ANNOTATED, _site
 from sextant.application.resolve.shapes.model_class_facts import (
     NO_VALUE,
@@ -56,7 +57,6 @@ from sextant.application.resolve.shapes.model_naming import (
     weaker,
 )
 from sextant.application.resolve.shapes.model_output import OutputNames
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import EXTERNAL, held_at_end, producer_paths
 
 # The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per

@@ -107,7 +107,7 @@ a queue name. `docs/COVERAGE.md` carries that boundary and the condition that cl
 **9.17 and 9.18 both have a consumer now, and each names a different one.** 9.18's
 `method_return` is read by `resolve/return_flow.py`, which joins it to `call_sites` to link
 a callee's returned value to the caller's own `result` id (2Q's `G3`, closing OI-15), and
-again by `resolve/dispatch.py`, whose "did we read a body" test is the presence of the
+again by `resolve/base/dispatch.py`, whose "did we read a body" test is the presence of the
 fact. 9.17's `implementation` is read by `resolve/call_edges.py`, which makes an
 `invokedynamic` site an edge into the **lambda body it creates** rather than into the
 bootstrap factory its own target names (2Q's `G4`, closing OI-14) — without which every

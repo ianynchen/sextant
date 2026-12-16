@@ -28,8 +28,8 @@ from test_values import (
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import CatalogError
+from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.engines.fluent.answering import _judged_of
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shapes.chains import method_symbols_of

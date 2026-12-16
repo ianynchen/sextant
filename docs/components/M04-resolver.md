@@ -124,7 +124,7 @@ Java's own resolution rules have to be respected: the superclass chain before in
 default methods, bridge methods so a generic override is not missed, package-private
 methods overridden only within a package.
 
-**One lookup order per type** (`resolve/dispatch.py` `Dispatch.lookup_order`, spec
+**One lookup order per type** (`resolve/base/dispatch.py` `Dispatch.lookup_order`, spec
 2026-11-06 §3b). Which type declares the method a call names is the first type in the
 owner's lookup order that declares it. The order is one of two named rules, chosen by the
 module fact's `lookup` (D00 §5, DR-6):
@@ -214,7 +214,7 @@ Tasks 3 and 5; D02 §1f `environment_reads`, §2i `settings_form`). The walk rea
 an `environment_reads` entry as the expression `${KEY}`, or `${KEY:-default}` where the call
 carries a literal default (`StatedValues.environment_read`); `resolved_peers` fills the default
 only in an environment where nothing sets the key. A `field` argument whose symbol
-is a settings field answers `${KEY:-default}` (the settings rung, `resolve/settings_fields.py`),
+is a settings field answers `${KEY:-default}` (the settings rung, `resolve/base/settings_fields.py`),
 the key from the field's name or alias, the class's prefix and case rule; it runs before any write
 of the field is read, and a rule written as no literal answers `not_readable`. For a Python module,
 a class-body write to an INSTANCE field is not a value in the plain walk

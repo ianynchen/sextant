@@ -17,13 +17,7 @@ from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.shapes.call_facts import (
-    CallFacts,
-    FieldFacts,
-    linked_constructor,
-)
-from sextant.application.resolve.shapes.field_ladder import address_argument
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     LITERAL,
     STRING,
     UNPACKED_DETAIL,
@@ -32,6 +26,12 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     argument_slot,
 )
+from sextant.application.resolve.shapes.call_facts import (
+    CallFacts,
+    FieldFacts,
+    linked_constructor,
+)
+from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.values import (
     Path,
     resolve_positions,

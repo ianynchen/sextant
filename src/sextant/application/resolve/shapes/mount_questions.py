@@ -6,7 +6,7 @@ from typing import Any
 
 from sextant.application.resolve.shapes.mount_places import Prefix
 
-# The `open_questions` kind that says why a row's path holds it (`resolve/open_questions.py`
+# The `open_questions` kind that says why a row's path holds it (`resolve/base/open_questions.py`
 # owns the closed set).
 MOUNT_PREFIX = "mount_prefix"
 

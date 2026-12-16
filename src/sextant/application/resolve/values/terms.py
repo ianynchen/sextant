@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from typing import Any
 
-from sextant.application.resolve.value_index import BOOL, INT, STRING, Answer, Trail
+from sextant.application.resolve.base.value_index import BOOL, INT, STRING, Answer, Trail
 
 # §1d's CLOSED vocabulary. Each names a different thing a reader can act on, which is the
 # whole point of having six words where today there is one: COVERAGE can say "we cannot

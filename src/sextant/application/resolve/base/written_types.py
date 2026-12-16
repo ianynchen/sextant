@@ -10,8 +10,8 @@ from functools import lru_cache
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import Dispatch
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.base.value_index import (
     INIT,
     LITERAL,
     SYMBOL,

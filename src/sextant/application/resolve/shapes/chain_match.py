@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.resolve.value_index import object_of
+from sextant.application.resolve.base.value_index import object_of
 from sextant.domain.symbols import parameter_types
 
 

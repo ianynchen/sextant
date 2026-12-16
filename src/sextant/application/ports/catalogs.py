@@ -116,7 +116,7 @@ class Catalog:
     # in.
     #
     # Read the same way `detect_coordinates` is (`_declared_coordinates`,
-    # `resolve/dependencies.py`) — module-fact coordinates only, no
+    # `resolve/base/dependencies.py`) — module-fact coordinates only, no
     # transitives on Maven — and gated the same visible way a missing
     # capability or an unmet dependency already is: a superseded catalog is
     # SKIPPED and reported, never silently absent.
@@ -262,7 +262,7 @@ class Catalog:
     # `bean-models/<id>.yml` file the catalog named with `bean_model: <id>`,
     # resolved by the loader the way `shape_model` is, and `{}` for a catalog
     # naming none. Carried whole and unread here, like every block above: the
-    # keys are interpreted by the one fold that reads them (`resolve/beans.py`
+    # keys are interpreted by the one fold that reads them (`resolve/base/beans.py`
     # — the declaring annotation and its name attributes, the qualifier
     # annotation, the channel types), so no container's spellings reach this
     # port or the resolve layer as anything but data.

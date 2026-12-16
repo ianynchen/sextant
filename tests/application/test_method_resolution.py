@@ -15,8 +15,8 @@ to hold is a test that stops working the moment the corpus changes.
 from pathlib import Path
 
 from fixture_build import compile_fixture
+from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.call_edges import _record_resolution
-from sextant.application.resolve.dispatch import Dispatch
 from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
 from sextant.domain.symbols import bare_descriptor, method_descriptor
 

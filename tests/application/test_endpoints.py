@@ -9,9 +9,9 @@ from fixture_module import FIXTURE_CAPABILITIES, write_fixture_module_fact_with
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.endpoint_attributes import record_endpoint_attributes
 from sextant.application.resolve.endpoints import SkippedCatalog, derive_endpoints
-from sextant.application.resolve.open_questions import reset_open_questions
 from sextant.application.resolve.service_identity import record_service_identity_gaps
 from sextant.application.resolve.shapes import contracts
 from sextant.domain.closed_sets import ConstructKind, OriginTier

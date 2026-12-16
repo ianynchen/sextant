@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     INIT,
     LITERAL,
     SYMBOL,
@@ -13,6 +13,13 @@ from sextant.application.resolve.value_index import (
     Reached,
     Trail,
     ValueIndex,
+)
+from sextant.application.resolve.base.written_types import (
+    SELF,
+    declared_classes_of,
+    descriptor_of,
+    narrower_classes,
+    plain_attribute,
 )
 from sextant.application.resolve.values.class_reads import (
     bound_functions,
@@ -30,13 +37,6 @@ from sextant.application.resolve.values.terms import (
     NOT_READABLE,
     WRAPPING_DEPTH,
     Frames,
-)
-from sextant.application.resolve.written_types import (
-    SELF,
-    declared_classes_of,
-    descriptor_of,
-    narrower_classes,
-    plain_attribute,
 )
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
 

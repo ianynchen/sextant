@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.conditions import enclosing_type_of
+from sextant.application.resolve.base.conditions import enclosing_type_of
 from sextant.application.resolve.effective_annotations import composed_mapping_rows
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 

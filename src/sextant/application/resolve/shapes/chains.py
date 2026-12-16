@@ -42,13 +42,16 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.beans import (
+from sextant.application.resolve.base.beans import (
     BeanTable,
     bean_table,
     known_channels,
 )
-from sextant.application.resolve.conditions import annotation_index
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.conditions import annotation_index
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.value_index import (
+    ValueIndex,
+)
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
@@ -90,9 +93,6 @@ from sextant.application.resolve.shapes.chain_words import (
 )
 from sextant.application.resolve.shapes.rooting import (
     router_object_of,
-)
-from sextant.application.resolve.value_index import (
-    ValueIndex,
 )
 from sextant.application.resolve.values import (
     CYCLE,

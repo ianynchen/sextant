@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.dispatch import Dispatch
+from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.shapes.chain_capture_rules import (
     VIA_KEYS,
     merged_captures,

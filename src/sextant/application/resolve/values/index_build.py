@@ -6,16 +6,20 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.bean_injection import injected_parameters
-from sextant.application.resolve.beans import recipe_calls
-from sextant.application.resolve.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import settled_owners
-from sextant.application.resolve.settings_fields import CONFIG_MODEL_FORM, settings_keys
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.bean_injection import injected_parameters
+from sextant.application.resolve.base.beans import recipe_calls
+from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
+from sextant.application.resolve.base.effective_calls import settled_owners
+from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
+from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     Answer,
     ParameterValues,
     ValueIndex,
+)
+from sextant.application.resolve.base.written_types import (
+    class_parameters,
+    generic_bases,
 )
 from sextant.application.resolve.values.index_reads import (
     CallEdges,
@@ -51,10 +55,6 @@ from sextant.application.resolve.values.terms import (
     KEY_READ,
     NOT_READABLE,
     RETURNS_NEW,
-)
-from sextant.application.resolve.written_types import (
-    class_parameters,
-    generic_bases,
 )
 from sextant.domain.symbols import bare_descriptor
 

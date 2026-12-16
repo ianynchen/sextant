@@ -46,7 +46,7 @@ names. Filed earlier, a question would name a wire the endpoint no longer speaks
 import json
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.open_questions import record_open_questions
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import bare_descriptor
 

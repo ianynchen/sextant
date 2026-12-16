@@ -14,7 +14,7 @@ spells everything bare. So:
   compiled fixture, so a guard whose near-miss needs `mvn` is reported
   unmeasurable, which is worse than no guard.
 
-The dispatch rule itself is `resolve/dispatch.py`'s and is pinned by
+The dispatch rule itself is `resolve/base/dispatch.py`'s and is pinned by
 `test_return_flow.py` — this file tests what `call_edges` does with the answer,
 which is where it differs from `return_flows`: a row for a call that produces no
 value, a row for a call that leaves the module, and an edge into a lambda body.

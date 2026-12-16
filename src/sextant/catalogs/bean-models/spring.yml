@@ -6,7 +6,7 @@ displayName: The Spring dependency-injection model (@Bean, @Qualifier, the chann
 # D02 §1c. The dependency-injection vocabulary a catalog's `bean_via` resolves
 # through (spec 2026-09-21 §3a): which annotation declares a factory method,
 # which of its attributes name the bean, which annotation on a parameter names
-# the bean it wants. `resolve/beans.py` reads these as data and spells none of
+# the bean it wants. `resolve/base/beans.py` reads these as data and spells none of
 # them — the resolve layer names no framework, for the reason the shape models
 # exist (D02 §1b): a second container (a .NET DI registration, Micronaut's
 # `@Factory`/`@Named`) is a second file in this directory, not a second fold.
@@ -55,7 +55,7 @@ injection: candidates
 # candidate carries `@Priority`; a module that ranks two beans of one type by
 # `@Priority` AND names the parameter after the lower-ranked one gets the name
 # match here where the container gives the higher-ranked bean — a stated
-# boundary. `resolve/beans.py` implements that order and cites it here rather
+# boundary. `resolve/base/beans.py` implements that order and cites it here rather
 # than spelling the class itself.
 qualifier_annotation: org.springframework.beans.factory.annotation.Qualifier
 primary_annotation: org.springframework.context.annotation.Primary

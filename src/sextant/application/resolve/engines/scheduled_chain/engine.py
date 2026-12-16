@@ -5,9 +5,9 @@ from dataclasses import replace
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.beans import bean_table
+from sextant.application.resolve.base.beans import bean_table
+from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.config import config_model_of, placeholder_rule
-from sextant.application.resolve.dispatch import dispatch_of
 from sextant.application.resolve.engines.scheduled_chain.catalog_words import (
     job_rules,
     validated,

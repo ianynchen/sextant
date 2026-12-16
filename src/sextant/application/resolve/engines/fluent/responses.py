@@ -5,7 +5,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.value_index import LITERAL, SYMBOL, ValueIndex
 from sextant.application.resolve.engines.fluent.context import (
     REFUSED_RESPONSE,
     DeriveContext,
@@ -21,7 +22,6 @@ from sextant.application.resolve.shapes.payload_rooting import (
     argument_descriptor,
     type_form_reference,
 )
-from sextant.application.resolve.value_index import LITERAL, SYMBOL, ValueIndex
 from sextant.application.resolve.values import resolve_positions
 from sextant.domain.symbols import ANY_TYPE, UNION_TYPE, names_a_type
 

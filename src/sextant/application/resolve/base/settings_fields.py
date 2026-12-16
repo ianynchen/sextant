@@ -27,8 +27,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import Dispatch
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, type_descriptor
 
 # The `returns_arguments` row form that carries the module's config model to the value walk

@@ -1,6 +1,6 @@
 """Reads the class model the value index holds."""
 
-from sextant.application.resolve.value_index import INIT, Trail, ValueIndex, object_of
+from sextant.application.resolve.base.value_index import INIT, Trail, ValueIndex, object_of
 from sextant.application.resolve.values.paths import Path
 from sextant.application.resolve.values.rows import defining_body, named, named_type
 from sextant.application.resolve.values.terms import CLASS_BODY

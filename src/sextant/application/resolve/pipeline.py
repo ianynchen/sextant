@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sextant.application.ports.catalogs import CatalogSource
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.bean_conditions import record_bean_conditions
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.config import (
@@ -22,7 +23,6 @@ from sextant.application.resolve.endpoint_attributes import record_endpoint_attr
 from sextant.application.resolve.endpoints import SkippedCatalog, derive_endpoints_with_runs
 from sextant.application.resolve.environment_divergence import record_environment_divergence
 from sextant.application.resolve.format import resolve_format
-from sextant.application.resolve.open_questions import reset_open_questions
 from sextant.application.resolve.path_prefix import apply_path_prefixes
 from sextant.application.resolve.protocol_hint import apply_protocol_hints
 from sextant.application.resolve.reachability import record_reachability
@@ -220,7 +220,7 @@ def resolve(
     # 2Q `G4`, beside `G3` and for the same reason: it reads `call_sites` and
     # the type hierarchy — compiler facts, all loaded — takes no catalog and
     # gates on no capability. The two are independent (disjoint tables, one
-    # shared reader in `resolve/dispatch.py` that each builds for itself), so
+    # shared reader in `resolve/base/dispatch.py` that each builds for itself), so
     # this order is the order they were written and nothing depends on it.
     # `declared` for D00 §4's `terminal_kind` alone (F7 §8.2, W30): the edges themselves
     # are compiler facts, and only the classification of what a terminal REACHES needs a

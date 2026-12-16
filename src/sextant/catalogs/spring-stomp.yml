@@ -27,7 +27,7 @@ direction: inbound
 #
 # `spring-websocket` ALONE, and `spring-messaging` is deliberately gone from this
 # list. The gate is satisfied by ANY declared coordinate
-# (`resolve/dependencies.py` tests `isdisjoint`), so listing both would admit a
+# (`resolve/base/dependencies.py` tests `isdisjoint`), so listing both would admit a
 # module carrying only `spring-messaging` — the RSocket case — exactly as before.
 # Naming the one coordinate RSocket does not carry is what makes the gate
 # discriminate.

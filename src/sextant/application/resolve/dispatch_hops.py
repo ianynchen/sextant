@@ -90,7 +90,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.dispatch_cases import certain_cases, reached_by, served_cases
 from sextant.application.resolve.dispatch_object_keys import ObjectKeys
 from sextant.application.resolve.dispatch_registrations import dispatch_mechanism

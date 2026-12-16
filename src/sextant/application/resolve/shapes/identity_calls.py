@@ -30,7 +30,7 @@ that merely names it.
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.domain.symbols import bare_descriptor, outer_type_of, owner_of
 

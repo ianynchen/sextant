@@ -19,6 +19,7 @@ import pytest
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.active_profiles import active_profiles, profile_holds
+from sextant.application.resolve.base.conditions import enclosing_type_of
 from sextant.application.resolve.bean_conditions import record_bean_conditions
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.condition_evidence import (
@@ -37,7 +38,6 @@ from sextant.application.resolve.condition_types import (
     ActiveProfiles,
     ConditionModel,
 )
-from sextant.application.resolve.conditions import enclosing_type_of
 from sextant.application.resolve.config import resolve_config
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.domain.closed_sets import ConstructKind, OriginTier

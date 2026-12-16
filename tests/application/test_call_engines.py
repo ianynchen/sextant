@@ -15,6 +15,7 @@ from fixture_module import declared_parameters
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.application.resolve.call_edges import record_call_edges
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines.single_call import catalog_words as sc_catalog_words
@@ -28,7 +29,6 @@ from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_
 from sextant.application.resolve.shapes.chain_captures import resolve_captures
 from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
-from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

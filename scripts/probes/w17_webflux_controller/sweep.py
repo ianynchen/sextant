@@ -14,7 +14,7 @@ Three questions, in the order that decides whether there is anything to build:
    own `RequestMappingHandlerMapping.isHandler`, per version, rather than from
    documentation.
 2. **Is `spring-mvc.yml`'s coordinate read at all?** A gate is only a gate if some
-   consumer honours it. `resolve/dependencies.py` names the styles that read
+   consumer honours it. `resolve/base/dependencies.py` names the styles that read
    `detect.coordinates`, and W16 added `detect.required` for a catalog to opt in.
    Whether `annotation_driven` is on either list is a fact about the shipped code,
    not about the catalog file.
@@ -45,7 +45,7 @@ sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.dependencies import DEPENDENCY_GATED
+from sextant.application.resolve.base.dependencies import DEPENDENCY_GATED
 from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file

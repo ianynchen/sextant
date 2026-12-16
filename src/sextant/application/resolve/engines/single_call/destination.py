@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.engines.single_call.arguments import (
     producer_conforms,
     verb_from_answer,
@@ -39,7 +40,6 @@ from sextant.application.resolve.shapes.client_base import against_client_base
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.shapes.mount_places import weaker
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import RECEIVER, resolve_site
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import bare_descriptor, owner_of

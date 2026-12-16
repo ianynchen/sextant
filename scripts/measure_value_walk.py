@@ -157,11 +157,11 @@ sys.path.insert(0, str(REPO / "src"))
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.value_index import UNRESOLVED, ValueIndex
 from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.return_flow import record_return_flows
 from sextant.application.resolve.shadow import Position, asks_of, positions_asked
-from sextant.application.resolve.value_index import UNRESOLVED, ValueIndex
 from sextant.application.resolve.values import RECEIVER, Walk, resolve_site, value_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.jvm.scanner import AsmScanner

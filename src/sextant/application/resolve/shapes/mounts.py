@@ -81,7 +81,8 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import Dispatch
+from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.mount_holds import RouterHolds
 from sextant.application.resolve.shapes.mount_lists import ListTree
@@ -105,7 +106,6 @@ from sextant.application.resolve.shapes.mount_rules import (
     MountRules,
 )
 from sextant.application.resolve.shapes.router_identity import identity, router_of
-from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.values import RECEIVER, Path, Producer, producer_paths
 from sextant.domain.closed_sets import Resolution
 

@@ -28,7 +28,7 @@ style: config_join
 # how a real module usually reaches it, and the core artifact is then the
 # starter's own transitive — which no recorded set carries — so a build that
 # names the starter and never the core artifact must not read as a build with
-# no Spring Integration (`resolve/dependencies.py`).
+# no Spring Integration (`resolve/base/dependencies.py`).
 detect:
   coordinates:
     - org.springframework.integration:spring-integration-core

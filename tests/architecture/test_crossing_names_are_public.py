@@ -22,7 +22,7 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.engines.config_join.channels",
         "sextant.application.resolve.engines.config_join.engine",
     },
-    "sextant.application.resolve.dependencies._declared_coordinates": {
+    "sextant.application.resolve.base.dependencies._declared_coordinates": {
         "sextant.application.resolve.config",
         "sextant.application.resolve.endpoints",
         "sextant.application.resolve.engines.config_join.wiring",

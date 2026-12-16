@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     GUARDS,
     UNFILLED,
     UNRESOLVED,

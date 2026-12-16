@@ -26,7 +26,7 @@ the first consumer `method_return` has had (OI-15).
 
 ## Which method a call site can dispatch into
 
-Answered by `resolve/dispatch.py`, not here. The JVM's rule is mirrored rather
+Answered by `resolve/base/dispatch.py`, not here. The JVM's rule is mirrored rather
 than approximated (DR-6), and it lives in one place because `call_edges` needs
 the identical answer: deriving it twice would make `docs/open-issues.md` OI-16
 — which already records that M04 §4's designed dispatch pass will one day be a
@@ -74,7 +74,7 @@ silently absent (`docs/COVERAGE.md`):
 A single-step relation, so nothing here recurses: a self-recursive method
 yields a row whose caller and callee are the same symbol, which is the truth
 and terminates by construction. The one walk that could not is the hierarchy
-descent, which keeps a visited set and lives in `resolve/dispatch.py`. Bounded
+descent, which keeps a visited set and lives in `resolve/base/dispatch.py`. Bounded
 traversal OVER these links is `application/query/trace.py`'s, and is where a
 cycle costs something.
 """
@@ -83,8 +83,8 @@ import json
 from collections import defaultdict
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
+from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.domain.closed_sets import Evidence, Resolution
 
 # A construction's name at a call site (D00 §5).

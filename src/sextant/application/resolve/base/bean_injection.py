@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.beans import (
+from sextant.application.resolve.base.beans import (
     NAMES_RECIPE,
     NO_RECIPE,
     UNREAD_TYPE,
@@ -22,8 +22,8 @@ from sextant.application.resolve.beans import (
     injected_bean,
     meta_annotated_types,
 )
-from sextant.application.resolve.conditions import annotation_index
-from sextant.application.resolve.type_lattice import UNREAD, type_lattice
+from sextant.application.resolve.base.conditions import annotation_index
+from sextant.application.resolve.base.type_lattice import UNREAD, type_lattice
 from sextant.domain.symbols import bare_descriptor, member_name, names_a_type, type_descriptor
 
 

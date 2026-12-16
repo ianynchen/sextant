@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.configured_prefix import (
     _in_range,
     agreed,
@@ -26,7 +27,6 @@ from sextant.application.resolve.prefix_installers import (
     _matches_a_package,
     for_handler,
 )
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact

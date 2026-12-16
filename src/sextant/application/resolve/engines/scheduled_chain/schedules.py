@@ -4,6 +4,13 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
+from sextant.application.resolve.base.value_index import (
+    EXPRESSION,
+    LITERAL,
+    STRING,
+    Answer,
+    object_of,
+)
 from sextant.application.resolve.engines.scheduled_chain.jobs import position_of
 from sextant.application.resolve.engines.scheduled_chain.model import (
     NARROWED,
@@ -24,7 +31,6 @@ from sextant.application.resolve.shapes.call_facts import (
 from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.chain_text import chain_text
 from sextant.application.resolve.shapes.field_ladder import field_expression
-from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer, object_of
 from sextant.application.resolve.values import RECEIVER, producer_paths, producers_of
 from sextant.domain.symbols import method_descriptor, parameter_types, returned_type
 

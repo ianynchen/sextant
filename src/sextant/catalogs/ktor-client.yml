@@ -6,7 +6,7 @@ direction: outbound
 
 # Both spellings, as `ktor-routing.yml` lists the server's: Gradle resolves the Kotlin
 # Multiplatform artifact `ktor-client-core` to its `-jvm` variant, and a Maven build names
-# the `-jvm` artifact itself. `fluent` is not a gated style (`resolve/dependencies.py`), so
+# the `-jvm` artifact itself. `fluent` is not a gated style (`resolve/base/dependencies.py`), so
 # this list describes the library and decides nothing about which modules are read.
 detect:
   coordinates: ["io.ktor:ktor-client-core-jvm", "io.ktor:ktor-client-core"]

@@ -5,7 +5,8 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import Dispatch
+from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.shapes.inbound_routes import join_prefix
 from sextant.application.resolve.shapes.mount_places import (
     MountPath,
@@ -23,7 +24,6 @@ from sextant.application.resolve.shapes.mount_prefixes import (
 )
 from sextant.application.resolve.shapes.mount_rules import HoldRule, MountRules
 from sextant.application.resolve.shapes.router_identity import is_a
-from sextant.application.resolve.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.values import Path, resolve_positions, resolve_positions_on_paths
 from sextant.domain.closed_sets import Resolution
 

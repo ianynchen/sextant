@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import entry_handlers
 from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS
@@ -26,7 +27,6 @@ from sextant.application.resolve.shapes.mount_rules import MountRules
 from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.router_identity import programs_of
-from sextant.application.resolve.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.values import decorators_passed, resolve_positions
 from sextant.domain.closed_sets import Evidence, RootKind
 from sextant.domain.symbols import bare_descriptor, method_name

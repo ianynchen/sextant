@@ -471,7 +471,7 @@ consumer reads the first beside the second. The holder's own `@Metadata` is a
 synthetic-class kind and declares no function, so a body's slots and return keep Java's
 rule: the declared types are in the INTERFACE's metadata, and the scanner reads one class
 at a time. `bridge_of` appears on no fact but those two shapes, and `implements_default_of`
-on no fact but the holder's; `resolve/dispatch.py` reads the pair, making a holder body the
+on no fact but the holder's; `resolve/base/dispatch.py` reads the pair, making a holder body the
 candidate for an interface method that declares no body of its own (COVERAGE §5.13). A Kotlin extension function's receiver (`fun String.shout()`) —
 descriptor slot 0 of the static method a top-level extension compiles into in its file
 facade, and of a member extension's instance method alike, and the first slot after the
@@ -504,7 +504,7 @@ share a spelling:** the capability is the `implementation` a `dynamic` call site
 of an `invokedynamic`; a module scanned with the capability and no such classes has the
 string in its manifest and the key on no fact. A non-capturing class-compiled lambda is a
 singleton the call site reads as `GETSTATIC …$1.INSTANCE`, an `enum`-kind argument (§5)
-naming the same class, and `resolve/effective_calls.py` projects that form the same way.
+naming the same class, and `resolve/base/effective_calls.py` projects that form the same way.
 
 **A type-use annotation attaches to the type reference it annotates, not to a flat fact.**
 A method has more than one type reference — the return type, and each parameter — so the
@@ -1282,14 +1282,14 @@ recovered later. Kinds:
 | `enum` | GETSTATIC of a **named constant of its own type** | symbol reference — `HttpMethod.POST`. Structural, not `ACC_ENUM`: an enum-like — a closed set of static final constants typed as their own owner — reads as `enum` here too, deliberately, because libraries move between the two spellings without changing what a constant means. A Kotlin `object`'s `INSTANCE` and constants such as `BigDecimal.ZERO` match the same shape; the referenced type's own `construct_kind` settles true enum-ness (§5b), so the distinction is a join away rather than a guess made where the answer is not available |
 | `class` | LDC of a class constant | symbol reference — the shape root |
 | `lambda` | invokedynamic via `LambdaMetafactory` | symbol reference to the lambda's synthetic body method — method references resolve the same way. Also carries `captures`, the number of captured values that lead the body's parameters (below) |
-| `instance` | NEW/constructor result | the concrete type's symbol — feeds PTR (§5a) and the one-hop body follow ([D02](D02-catalog-schema.md) §2h). Always carries `source`: the constructed value's id, which is also the `receiver` of that object's own `<init>` call site, so the follow is a join on one number rather than a search for a nearby constructor. A Kotlin lambda compiled as a class arrives this way; its class's type fact carries **`lambda_body`** (above, beside `bridge_of`), and `resolve/effective_calls.py` reads the pair as a `lambda` argument (R2, 2026-09-19); its non-capturing twin arrives as `enum` (`GETSTATIC …$1.INSTANCE`) and is read the same way |
+| `instance` | NEW/constructor result | the concrete type's symbol — feeds PTR (§5a) and the one-hop body follow ([D02](D02-catalog-schema.md) §2h). Always carries `source`: the constructed value's id, which is also the `receiver` of that object's own `<init>` call site, so the follow is a join on one number rather than a search for a nearby constructor. A Kotlin lambda compiled as a class arrives this way; its class's type fact carries **`lambda_body`** (above, beside `bridge_of`), and `resolve/base/effective_calls.py` reads the pair as a `lambda` argument (R2, 2026-09-19); its non-capturing twin arrives as `enum` (`GETSTATIC …$1.INSTANCE`) and is read the same way |
 | `field` | GETFIELD/GETSTATIC that is not the enum-constant shape | symbol reference — the field's own bare descriptor |
 | `parameter` | a load of the caller's own parameter | `value` is the parameter's **index**, never the local slot holding it |
 | `array` | an array construction reaching the slot (JVM: `ANEWARRAY`/`NEWARRAY` plus its `xASTORE`s) | `elements` carries one entry per element, each an argument of this same grammar. **One slot, not N** — a varargs call passes one array |
 | `null` | ACONST_NULL | |
 | `concat` | invokedynamic via `StringConcatFactory` | **an address the code ASSEMBLES rather than states.** `"/api/" + version + "/orders"` is not built in the bytecode: javac emits one instruction plus a RECIPE holding the literal parts with a marker per runtime value. `value` is the template — `/api/{}/orders` — and the hole is deliberately UNNAMED: a path variable's name was never part of the address (a server routes `/api/owners/42` to `/api/owners/{ownerId}` by POSITION and may rename the variable freely), so `{}` is what both sides share and naming it would invent one the class file often does not carry. What FILLS the hole is the concat site's own call-site fact, reached by `source` → `result` |
 | `merge` | a value with SEVERAL producing instructions — a local reassigned on one branch | **one of these, chosen by nobody** (capability 9.19, spec `2026-10-21-merged-values-design.md`). `candidates` carries each producer in this same grammar, in instruction order, identical ones folded. The walk resolves a merge whose candidates share a ROOT — one is `x`, every other is a call whose receiver or argument is `x` — to `x`'s answers marked inexact (published at `partial`); any other merge stays `unresolved`, the Phase 2G ruling unchanged |
-| `unresolved` | anything else | a first-class honest answer, never an omission. **A boxed constant** — javac's `<Wrapper>.valueOf(<prim>)` around a literal (JLS 5.1.7) — arrives as an `unresolved` with `source` naming that call, as a boxed varargs arrives as an `array` of them; `resolve/effective_calls.py` reads the eight boxing calls' constant argument in its place, so engines see the constant the source wrote (CP-55 row 22) |
+| `unresolved` | anything else | a first-class honest answer, never an omission. **A boxed constant** — javac's `<Wrapper>.valueOf(<prim>)` around a literal (JLS 5.1.7) — arrives as an `unresolved` with `source` naming that call, as a boxed varargs arrives as an `array` of them; `resolve/base/effective_calls.py` reads the eight boxing calls' constant argument in its place, so engines see the constant the source wrote (CP-55 row 22) |
 
 **`<init>` is the canonical constructor call-site name every extractor normalizes to** —
 Python's `__init__` maps in, and a language without constructors (Go has none) simply

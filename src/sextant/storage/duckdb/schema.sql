@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS open_questions (
     -- `registration_activation`, `self_exchange`, `routing_conflict`,
     -- `routing_depth`, `web_stack`, `prefix_not_measured`,
     -- `refused_registration`, `handler_pass_through`, `mount_prefix` and `not_read` - checked in
-    -- `resolve/open_questions.py`, which
+    -- `resolve/base/open_questions.py`, which
     -- owns the set (its `QUESTIONS`, with each kind's reason) and refuses
     -- anything outside it. This list is kept equal to that tuple.
     question   TEXT,
@@ -594,7 +594,7 @@ CREATE TABLE IF NOT EXISTS reachability (
 -- point of the work.
 --
 -- **Which method a site can run is answered once**, in
--- `resolve/dispatch.py`, and both this table and `return_flows` read it. M04 §4
+-- `resolve/base/dispatch.py`, and both this table and `return_flows` read it. M04 §4
 -- designs a third answer that is not built; the open register carries that as a
 -- known future disagreement rather than this table quietly minting a second one.
 --

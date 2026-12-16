@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.value_index import LITERAL, STRING, Answer, ValueIndex
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.value_index import LITERAL, STRING, Answer, ValueIndex
 from sextant.application.resolve.values import cached_value_index, resolve_positions
 from sextant.domain.paths import is_path_shaped
 from sextant.domain.symbols import bare_descriptor, dotted_package, names_a_type, owner_of

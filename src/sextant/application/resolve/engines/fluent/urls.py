@@ -5,7 +5,15 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.value_index import (
+    ABSENT,
+    EXPRESSION,
+    LITERAL,
+    STRING,
+    SYMBOL,
+    Answer,
+)
 from sextant.application.resolve.engines.fluent.class_views import is_below
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.shapes.arguments import (
@@ -20,14 +28,6 @@ from sextant.application.resolve.shapes.call_urls import holes
 from sextant.application.resolve.shapes.chain_capture_rules import class_field
 from sextant.application.resolve.shapes.chain_words import CLASS_PATH, UNRESOLVED_ARGUMENT
 from sextant.application.resolve.shapes.class_paths import class_label_rules, class_path
-from sextant.application.resolve.value_index import (
-    ABSENT,
-    EXPRESSION,
-    LITERAL,
-    STRING,
-    SYMBOL,
-    Answer,
-)
 from sextant.application.resolve.values import (
     CLASS_BODY,
     NO_WRITER,

@@ -15,7 +15,7 @@ they carry.
 (`resolve/endpoints.py`): `open_questions` is reset once, in the pipeline,
 AFTER `derive_endpoints` runs (`resolve/pipeline.py`) — the same
 ledger-ownership discipline `bind_parse_calls`/`resolve_format` already
-follow (`resolve/open_questions.py`'s own module docstring: more than one
+follow (`resolve/base/open_questions.py`'s own module docstring: more than one
 pass writes this table, so the reset is owned by neither). A write from
 inside an engine's own `run` would be erased by that later reset.
 
@@ -32,13 +32,13 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.engines import (
     annotation_driven,
     config_join,
     injected_client,
     supertype_derived,
 )
-from sextant.application.resolve.open_questions import record_open_questions
 
 # `annotation_driven` is the third, and unlike the other two it is a style
 # EVERY annotation catalog declares — its `gaps` is inert for all of them and

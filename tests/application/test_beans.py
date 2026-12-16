@@ -1,4 +1,4 @@
-"""`resolve/beans.py` — bean identity (spec 2026-09-21 §3a): which declared factory
+"""`resolve/base/beans.py` — bean identity (spec 2026-09-21 §3a): which declared factory
 method built the value an injected parameter names.
 
 What is pinned here and why. The rungs are PER REFERENCE KIND (spec §0b A2): a
@@ -23,8 +23,8 @@ import pytest
 import yaml
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.bean_injection import injected_parameters
-from sextant.application.resolve.beans import (
+from sextant.application.resolve.base.bean_injection import injected_parameters
+from sextant.application.resolve.base.beans import (
     NO_RECIPE,
     UNREAD_TYPE,
     Ambiguous,

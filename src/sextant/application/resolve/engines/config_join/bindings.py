@@ -6,7 +6,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.dependencies import unmet_dependency
+from sextant.application.resolve.base.dependencies import unmet_dependency
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row, protocol_of
 from sextant.application.resolve.engines.config_join.words import (
     ADDRESS,
