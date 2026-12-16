@@ -157,6 +157,14 @@ layers = ["cli", "api", "ingress | storage | egress | agents", "application", "d
 exhaustive = true
 
 [[tool.importlinter.contracts]]
+name = "Resolve: passes -> engines -> rules -> shapes -> values -> base"
+type = "layers"
+containers = ["sextant.application.resolve"]
+layers = ["passes", "engines", "rules", "shapes", "values", "base"]
+# A new module of `resolve` goes into one of the six packages (SEXTANT-603).
+exhaustive = true
+
+[[tool.importlinter.contracts]]
 name = "No engine imports another engine"
 type = "independence"
 modules = ["sextant.application.resolve.engines.*"]

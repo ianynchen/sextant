@@ -199,10 +199,14 @@ application/
   ports/           Workspace, GraphReader, Detector, Scanner, ArtifactReader,
                    DescriptorInterpreter, CatalogSource, EnrichmentAgent,
                    Progress
-  resolve/         M04 — pass orchestration, dispatch and matching semantics
+  resolve/         M04 — six layers, each importing only those below it
+    passes/        what runs once per resolve, and `pipeline`, which runs it
     engines/       one module or package per catalog engine style            D02
+    rules/         what several engines and passes ask: the configuration
+                   model, annotations, request parameters
     shapes/        payload shapes, call arguments, chains, mounts
     values/        the value walk
+    base/          the index of facts the walk reads, dispatch, types, beans
   stitch/          M06 — link semantics
   boundary/        boundary vocabulary, observability map, diff
   query/           the in-process questions, the trace walk                  M09
@@ -454,6 +458,8 @@ exists usually means naming the thing it forbids.
 |---|---|---|
 | Layering | `cli` → `api` → `{ingress, storage, egress, agents}` → `application` → `domain`, one direction only | import-linter |
 | Application purity | `application` imports no outer group | import-linter |
+| Layers of `resolve` | `passes` → `engines` → `rules` → `shapes` → `values` → `base`, one direction only; every module of `resolve` is in one of the six | import-linter |
+| Engine independence | No engine imports another engine: what two of them need is in `rules` or below | import-linter |
 | Adapter independence | `ingress`, `storage`, `egress` and `agents` never import one another — everyone depends on the ports | import-linter |
 | **Ingress is write-only** | Nothing in `ingress/` depends on `Workspace` at all: readers emit facts and can never read the graph back | import-linter |
 | **Egress is read-only** | Nothing in `egress/` writes facts or derived tables: a renderer that writes is derivation hiding in presentation | import-linter |
