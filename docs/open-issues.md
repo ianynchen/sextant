@@ -607,6 +607,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-614 | [SEXTANT-608](https://app.plane.so/portolan/browse/SEXTANT-608/) | Spring Data REST: the base method whose `@RestResource` an override takes is found by descriptor alone |
 | OI-615 | [SEXTANT-609](https://app.plane.so/portolan/browse/SEXTANT-609/) | Spring Data REST: a repository on the bare `Repository` that declares its own CRUD methods gives no route |
 | OI-616 | [SEXTANT-610](https://app.plane.so/portolan/browse/SEXTANT-610/) | Spring Data REST: `RepositoryRestConfiguration.disableDefaultExposure()` is not read |
+| OI-617 | [SEXTANT-611](https://app.plane.so/portolan/browse/SEXTANT-611/) | Comments and docs still say that Sextant never runs Maven or that a Maven module has no transitive dependencies |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |

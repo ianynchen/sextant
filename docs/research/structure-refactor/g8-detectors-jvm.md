@@ -662,9 +662,10 @@ better as one method with named values. They move as they are.
 - **Functions over 100 code lines: 1**, `MethodFacts.visitMethod` 160, listed at that size and
   whole.
 - **Order as run:** J1-J9 (11B), J10-J16 (11C), M1-M7, G1, G2 (11D), M-R, G-R and one commit of
-  docs and comments (11E), as the map orders them. Two commits more than the steps, both of
-  comments and layout after a review: before J10 (11C) and before M1 (11D). `main` was merged
-  before M-R; it brought no Java change and no change in `ingress/detect/`.
+  docs and comments (11E), as the map orders them. Two commits more than the steps, each
+  after a review: one of comments, layout and two `private` modifiers (`FlowGraph.loopGroups` and
+  the constructor of `Dominance`) before J10 (11C), one of comments and docs before M1 (11D).
+  `main` was merged before M-R; it brought no Java change and no change in `ingress/detect/`.
 - **Renames: 22 crossing names are public** (ruling 4C-names): Maven 19, Gradle 3. Three are not
   the bare name: `required_text`, `parent_pom_of`, `library_roots_of`. An AST scan after G-R finds
   0 private names of a g8 Python module that another `src` module imports or reaches.
@@ -672,13 +673,14 @@ better as one method with named values. They move as they are.
   - "Docs that name the four files" says that M02-detector.md 430-432 stay true. They did not:
     since 2026-10-21 `maven_run` asks Maven for the classpath, offline first, and the POM reading is
     the labelled fallback. M02, the header of `maven_model.py`, the docstrings of `MavenDetector` and
-    `gradle.py`, a comment in `maven.py` and one in `gradle_model.py`, and `field_check.py` said the
+    `gradle.py`, a comment in `maven.py` and two in `gradle_model.py`, and `field_check.py` said the
     old thing and are corrected.
   - The same section keeps `ClassScanner` in five places as the name of the scanner. Three say which
     class makes the symbol, the key or the rule, so they name that class now: FieldWriteScanTest 28
     (`MethodFacts`), `test_accessor_shapes.py` 92 (`MethodSignatures`) and `fact_queries.py` 708
     (`SymbolFacts`). `test_accessor_shapes.py` 88 and `test_generic_shapes.py` 69 stay. A comment in
-    `FieldWriteFacts`, in no list, names `MethodFacts` for the same reason.
+    `FieldWriteFacts`, in no list, names `MethodFacts` for the same reason. NestedAnnotated 12,
+    which J10 keeps as history, also says that `useCollectingVisitor` is in `AnnotationFacts` now.
   - In no step list and corrected in 11E: the comments that named a definition of another module
     with its bare name (`maven_model`, `maven_libraries`, `maven_classpath`, `maven_run`,
     `gradle_model`, `gradle_parts`), "seventeen rounds" in `maven_model.py` (the cap is 8), the

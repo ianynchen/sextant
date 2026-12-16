@@ -356,8 +356,9 @@ def _sibling_roots(
     **No transitive walk, because Gradle already did it.** `compileClasspath`
     is a RESOLVED configuration: an inter-project dependency's own api
     dependencies are on it as their own entries. `MavenDetector` walks the
-    reactor itself because a POM's `<dependencies>` list is declarations, not
-    a resolution — a difference in the two build systems, not in the rule.
+    reactor itself only where Maven gave no answer, because a POM's
+    `<dependencies>` list is declarations, not a resolution — a difference in
+    the two build systems, not in the rule.
 
     A project the reactor does not name, or one with no compiled output, is
     skipped rather than guessed at: `LibraryRoot` points at bytecode, and a

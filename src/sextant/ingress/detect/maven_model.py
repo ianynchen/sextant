@@ -23,8 +23,8 @@ _MAX_INHERITANCE_DEPTH = 16
 
 
 # `${…}` interpolation passes. A property whose value names another property
-# is ordinary; one that has not settled after this many is read as a loop, and a
-# loop must terminate as "unresolved" rather than spin.
+# is ordinary; one that is not settled when the last pass starts is read as a
+# loop, and a loop must terminate as "unresolved" rather than spin.
 _MAX_INTERPOLATION_PASSES = 8
 
 
@@ -59,12 +59,14 @@ def _interpolated(raw: str, properties: dict[str, str]) -> str | None:
 #
 # **What this reads, and what it refuses to.** Maven's own answer is
 # `dependency:build-classpath`, and `maven_run` asks for it: offline first,
-# online once where Maven refuses offline and `--allow-resolve` is set. What
-# is below is the FALLBACK for a module Maven gave no answer for — `mvn` may
-# not be installed, or the module not built — and `dependency_source:
-# declared` labels it. So it starts no process and is done from POM FILES
-# alone — the module's own, every ancestor it can open, and every BOM those
-# import — which reaches four of the five things a POM parse used to miss:
+# online once where Maven refuses offline and `--allow-resolve` is set. The
+# dependency set that is read below is the FALLBACK for a module Maven gave no
+# answer for — `mvn` may not be installed, or the module not built — and
+# `dependency_source: declared` labels it. `declared_release` is read here for
+# every module, because the classpath file does not state it. The reading starts
+# no process and is done from POM FILES alone — the module's own, every ancestor
+# it can open, and every BOM those import — which reaches four of the five things
+# a POM parse used to miss:
 #
 #   * a dependency INHERITED from a parent's own `<dependencies>` (the case
 #     that had `resolve/dependencies.py` skipping a Spring Cloud Stream
