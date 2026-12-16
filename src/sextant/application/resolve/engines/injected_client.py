@@ -77,6 +77,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, Gaps
 from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
 from sextant.application.resolve.rules.field_types import field_types_by_symbol
 from sextant.application.resolve.shapes.identity_calls import (
@@ -410,3 +411,6 @@ def _validate_call(catalog: Catalog, declared: Any, key: str) -> None:
             f"loading catalog {catalog.source}: `identity_marker.{key}` must be "
             f"`{{owner, method}}`, got {declared!r} (2O design §1c, R11)"
         )
+
+
+ENGINE = Engine(style="injected_client", derive=run, gaps=Gaps(gaps, gated=False))

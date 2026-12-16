@@ -413,7 +413,7 @@ def resolve(
     with _timed("record_roots"):
         record_roots(workspace)
     # LAST, and the ordering is a property of the pass, not a preference (the
-    # `_RUNS_LAST` precedent in `resolve/passes/endpoints.py`): every rung of the
+    # `LATE` turn's precedent, `engines/engine.py`): every rung of the
     # format ladder reads something an earlier pass wrote — the media columns
     # the config stamp filled, the payload columns the shape pass bound — so
     # a format stamped before them would be answered from a table that was

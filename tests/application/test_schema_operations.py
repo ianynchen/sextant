@@ -550,7 +550,7 @@ def test_the_style_runs_after_the_annotation_engines_when_a_resolve_orders_them(
     Every other agreement test above seeds the pre-existing row by hand, which
     states what the guard does but not that this style ever meets a written
     table. Ordering is what connects the two, and a catalog file cannot ask
-    for it: the position is a property of the style (`_RUNS_LAST`), so the
+    for it: the position is a property of the style (`engine.LATE`), so the
     only honest way to assert it is to hand the loop both catalogs and read
     which row survived.
 

@@ -54,6 +54,7 @@ protocol — is catalog data. No framework name appears in this module.
 
 from sextant.application.resolve.engines.config_join.channels import channel_index
 from sextant.application.resolve.engines.config_join.engine import (
+    ENGINE,
     derives_rows,
     gaps,
     run,
@@ -61,4 +62,4 @@ from sextant.application.resolve.engines.config_join.engine import (
 )
 
 # The names modules outside this package import (structure refactor, Global Constraints).
-__all__ = ["channel_index", "derives_rows", "gaps", "run", "writes_only_the_channel_edge"]
+__all__ = ["ENGINE", "channel_index", "derives_rows", "gaps", "run", "writes_only_the_channel_edge"]

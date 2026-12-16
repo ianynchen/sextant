@@ -4,6 +4,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.engines.single_call.arguments import (
     body_of,
     first_written,
@@ -508,3 +509,6 @@ def _write_rows(
         per_run.rows.append(row)
         if path is not None and (matched.verb is not None or matched.verbless):
             per_run.seen[key] = row
+
+
+ENGINE = Engine(style="single_call", derive=run)

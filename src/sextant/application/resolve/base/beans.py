@@ -325,7 +325,7 @@ def known_channels(workspace: Workspace) -> frozenset[str]:
     annotation carries is a channel whether or not a factory method declares it. Only a
     RESOLVED reader's name counts: one still spelled as a placeholder configuration never
     answered names nothing. The rows are there when the chain walk runs because
-    `resolve/passes/endpoints.py` runs the index's catalog first (`_writes_only_the_channel_edge`).
+    the index's catalog runs first (`engine.CHANNEL_NAMES`).
     Moved verbatim from the `fluent` engine with the walk that reads it."""
     return frozenset(
         str(row["channel"])

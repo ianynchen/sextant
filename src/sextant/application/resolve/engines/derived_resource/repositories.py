@@ -1,84 +1,20 @@
-"""`derived_resource` engine for endpoint derivation (D02 §2's
-`derived_resource` style, 2O design §2).
-
-**The first style whose rows nobody declared.** Every other engine reads a
-declaration and reports it: an annotation naming a path, a call naming an
-address, a schema naming an operation. This one derives an HTTP API from an
-interface that mentions no HTTP anywhere — Spring Data REST serves six routes
-per exposed repository plus one per query method, and the module contains no
-controller, no mapping annotation and no string that is a URL. The rule-table
-shape is why this is not `annotation_driven` with `members:`: that style reads
-a path and a verb OFF each member, while here the table is fixed BY FRAMEWORK
-RULE per repository and only its CONDITIONS are read from the code.
-
-**Which makes the precondition the whole safety property.** A rule of the form
-*if the framework is present, these routes exist* derives nothing at all
-without its antecedent — otherwise every plain Spring Data JPA module in every
-analysed repository is reported as serving a REST API nobody wrote. The gate is
-`resolve/base/dependencies.py` (`detect.coordinates`, ruling R9), applied before this
-module is called, and its docstring states why it is not a deployment check and
-why an unanswerable gate SKIPS rather than derives. Everything below is what
-the framework does once the antecedent holds, verified live and recorded in
-`scripts/probes/cp2_data_rest.md`.
-
-**What the checkpoint changed about this engine** (CP-2, run live against
-Boot 4.0.1 / spring-data-rest 5.0.1):
-
-* **Which repositories are exposed is CONFIGURABLE**, and the spec did not say
-  so. `spring.data.rest.detection-strategy` selects between four rules, and
-  under `annotated` the un-annotated repositories this whole style exists to
-  surface serve NOTHING. The default exposes every PUBLIC repository honouring
-  `exported = false` — a package-private repository is exposed by no strategy
-  but `all`, so an interface's own visibility is part of the rule, not a
-  detail. Reading this key is not optional politeness: deriving the default
-  route set for a module configured `annotated` would publish routes that do
-  not exist.
-* **Pluralization is NOT conditional on a second coordinate.**
-  `spring-data-rest-core` depends on `org.atteo:evo-inflector` at compile
-  scope, non-optionally, and an application without it dies at runtime rather
-  than falling back to the unpluralized name. So a working Data REST
-  application always pluralizes, and `domain/pluralize.py` is applied whenever
-  the gate passes. (Checking for the coordinate as well would be actively
-  wrong on Maven, whose recorded coordinates carry no transitives (F1 resolved
-  inheritance, not mediation): a transitive evo-inflector would be absent from
-  them, and the engine would derive `/order` — a path nobody serves.)
-* **Item routes honour which CRUD interface is extended.** Since Spring Data 3
-  `PagingAndSortingRepository` no longer extends `CrudRepository`, and a
-  repository extending only it serves a collection GET and nothing else — not
-  even an item GET. The catalog carries which CRUD methods each contract
-  has; this module composes the table from them.
-* **`@RestResource(exported = false)` on a CRUD method takes its routes away**
-  (OI-613): `_serves` picks the one method Spring asks for each operation.
-* **A declared method is a search route only if it is not a CRUD method.** An
-  override of `findAll(Pageable)` gets no `/search/` route (observed 404).
-
-**Where the entity type comes from, and the one shape it refuses.** The
-collection path is the pluralized, first-character-uncapitalized simple name of
-the ENTITY, which lives only in capability 9.14's `generic_interfaces` —
-`interfaces` erases `CrudRepository<Order, Long>` to a bare symbol. A shared
-base passes type VARIABLES through (`BaseRepository<T, P, ID> extends
-CrudRepository<T, ID>`), so `_reach` puts each interface's written arguments in
-place of the type parameters of the interface it extends, by name.
-
-**Chains through other jars are the other stated boundary** (2O design §2a):
-the closure walk crosses interfaces DECLARED IN THIS MODULE only, because a
-base repository shipped in a dependency has no facts here to walk.
-"""
+"""Reads which repositories the module declares, which of them the configured strategy exposes,
+and what each serves."""
 
 import json
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Selector, selector_of
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.derived_resource.catalog_words import (
+    DEFAULT_STRATEGY,
+)
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.pluralize import pluralize
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -89,39 +25,12 @@ from sextant.domain.symbols import (
     type_descriptor,
 )
 
-_REQUIRED_MATCHES = (
-    "repositories",
-    "routes",
-    "item_segment",
-    "search_segment",
-    "resource_annotation",
-    "member_annotation",
-    "path_attribute",
-    "exported_attribute",
-    "no_repository_bean",
-    "crud_methods",
-    "base_path",
-    "detection_strategy",
-)
-
-# The strategy flags the catalog's `detection_strategy.strategies` may name.
-# A closed set, checked at load: a flag this module does not implement would
-# read as a rule that is silently not applied.
-_STRATEGY_FLAGS = frozenset({"public_only", "annotated_only", "honors_exported"})
-
-# What the `default` strategy is when the key is absent — the framework's own
-# default, named here as the fallback key rather than assumed as a flag set, so
-# the flags themselves stay catalog data.
-_DEFAULT_STRATEGY = "default"
-
-# A CRUD method as the catalog writes it: its name and the type of its one parameter, if any.
-# `T` and `ID` are the contracts' own type variables, the entity and its identifier.
-_CRUD_METHOD = re.compile(r"(\w+)\((T|ID|\w+(?:\.[\w$]+)+)?\)")
+# The type variables a CRUD method of the catalog is written with (`catalog_words.CRUD_METHOD`).
 _TYPE_VARIABLES = ("T", "ID")
 
 
 @dataclass(frozen=True)
-class _Repository:
+class Repository:
     """One interface this module's facts show to BE a Spring Data repository,
     with everything the route table needs already read off it."""
 
@@ -135,184 +44,7 @@ class _Repository:
     queries: dict[str, str]
 
 
-@dataclass(frozen=True)
-class _BasePath:
-    """The configured base path, and whether configuration answered with ONE
-    value.
-
-    `prefix` is the literal to compose routes from — the resolved value, the
-    empty string when nothing is configured (the framework's own default), or
-    the `${key}` EXPRESSION verbatim when environments disagree. The expression
-    is not a fabrication and not a guess: it is what D02 already does with an
-    address it cannot resolve, and `domain/paths.py` leaves a placeholder-
-    bearing path untouched precisely so an unresolved prefix cannot be
-    canonicalized into a URL nobody serves.
-    """
-
-    prefix: str
-    resolved: bool = True
-    # `{environment: value}` for the divergent case, which is what the
-    # `environment_divergence` question carries; empty otherwise.
-    per_environment: dict[str, str | None] | None = None
-
-
-def run(resolve: Resolve, catalog: Catalog) -> None:
-    """One row per route in §2b's table, per exposed repository, plus one per
-    exported query method.
-
-    `handler` is NULL on every CRUD row and the query METHOD's own symbol on
-    every search row, and the difference is the honest one: no code in this
-    module serves `GET /orders` — the framework does — while
-    `/orders/search/findByStatus` IS served by the method the repository
-    declares. Inventing a handler for the first would name a symbol no fact
-    emitted; dropping it from the second would discard one this style actually
-    knows.
-
-    `produces` carries the catalog's `default_produces` (D02's framework-
-    contract default, D01 §4's evidence kind (b)): Data REST does not negotiate
-    its representation the way an undeclared Spring MVC mapping does, it serves
-    HAL. `consumes` stays NULL — the request side IS negotiated.
-    """
-    _validate_matches(catalog)
-    repositories = _repositories(resolve.workspace, catalog)
-    if not repositories:
-        return
-    base = _base_path(resolve.workspace, catalog)
-    item_segment = str(catalog.matches["item_segment"])
-    search_segment = str(catalog.matches["search_segment"])
-    produces = _produces(catalog)
-
-    rows: list[dict[str, Any]] = []
-    seen: set[tuple[str, str | None, str]] = set()
-    for repository in repositories:
-        for route in repository.routes:
-            segments = [item_segment] if route.get("item") else []
-            path = _path(catalog, base, repository.collection, *segments)
-            _append(rows, seen, catalog, base, str(route["method"]), path, None, produces)
-        for name, handler in sorted(repository.queries.items()):
-            path = _path(catalog, base, repository.collection, search_segment, name)
-            _append(rows, seen, catalog, base, "GET", path, handler, produces)
-    resolve.workspace.derive("call_endpoints", rows=rows)
-
-
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
-    """The `environment_divergence` question a base path that DIFFERS between
-    environments earns (2O design §2b) — one per exposed repository, keyed to
-    its collection route, because that is the identity whose prefix is in
-    question.
-
-    Filed from a separate pass rather than from `run`, for the reason
-    `resolve/passes/service_identity.py` states for its own three engines: the ledger
-    is reset once, in the pipeline, AFTER `derive_endpoints` has run, so a
-    write from inside an engine would be erased by that reset.
-    """
-    _validate_matches(catalog)
-    base = _base_path(resolve.workspace, catalog)
-    if base.resolved or not base.per_environment:
-        return []
-    key = str(catalog.matches["base_path"]["key"])
-    candidates = json.dumps(
-        [
-            {
-                "key": key,
-                "values": {env: value for env, value in sorted(base.per_environment.items())},
-            }
-        ],
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return [
-        {
-            "protocol": catalog.protocol,
-            "method": "GET",
-            "path": _path(catalog, base, repository.collection),
-            "question": "environment_divergence",
-            "candidates": candidates,
-            "evidence": f"{key} differs between environments",
-        }
-        for repository in _repositories(resolve.workspace, catalog)
-    ]
-
-
-# --- the routes -----------------------------------------------------------
-
-
-def _append(
-    rows: list[dict[str, Any]],
-    seen: set[tuple[str, str | None, str]],
-    catalog: Catalog,
-    base: _BasePath,
-    method: str,
-    path: str,
-    handler: str | None,
-    produces: str | None,
-) -> None:
-    """One row, unless this batch already carries its wire identity.
-
-    Deduplicated HERE rather than by the insert (`derive_call_endpoints.sql`'s
-    own header states why): DuckDB evaluates the statement's NOT EXISTS against
-    the table as it stood before the statement began, so two same-identity rows
-    in one batch would both insert. Two repositories CAN collide — an
-    `@RepositoryRestResource(path = "orders")` on one while another's entity
-    pluralizes to the same word — and the framework itself refuses to start in
-    that case, so a single row is the closest honest answer available here.
-    """
-    key = (method, path, catalog.direction)
-    if key in seen:
-        return
-    seen.add(key)
-    rows.append(
-        {
-            "protocol": catalog.protocol,
-            "direction": catalog.direction,
-            "method": method,
-            "path": path,
-            "handler": handler,
-            "caller": None,
-            "peer": None,
-            "handler_signature": None,
-            # 2O design §2b: full confidence, because the mirrored rule IS the
-            # framework's rule — the 2I `reversed_package` precedent (DR-6).
-            # The one exception is a prefix configuration could not settle,
-            # where the path carries an expression rather than a URL.
-            "resolution": "resolved" if base.resolved else "unresolved",
-            "evidence": "declared",
-            "catalog_id": catalog.id,
-            "request_shape": None,
-            "response_shape": None,
-            "consumes": None,
-            "produces": produces,
-            "path_kind": None,
-            "method_kind": None,
-        }
-    )
-
-
-def _path(catalog: Catalog, base: _BasePath, *segments: str) -> str:
-    """The URL the framework serves, through Task 2's seam.
-
-    The seam applies to INBOUND HTTP only (`serves_urls`, ruling R8) — which
-    these rows are, being routes this module serves — and it leaves a
-    placeholder-bearing path exactly as written, which is what keeps an
-    unresolved prefix from being canonicalized into a URL nobody serves.
-    """
-    raw = "/".join([base.prefix, *segments])
-    return canonical_http_path(raw) if serves_urls(catalog.protocol, catalog.direction) else raw
-
-
-def _produces(catalog: Catalog) -> str | None:
-    """D02's `default_produces` as the media column's own JSON-array text —
-    the same shape `derive_endpoints.sql`'s `to_json` writes for an annotation
-    row, sorted and de-duplicated for the same NFR-1 reason a catalog author
-    never orders these by hand."""
-    declared = sorted(set(catalog.default_produces))
-    return json.dumps(declared, separators=(",", ":")) if declared else None
-
-
-# --- which repositories are exposed ---------------------------------------
-
-
-def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
+def exposed_repositories(workspace: Workspace, catalog: Catalog) -> list[Repository]:
     """Every interface the module declares that the configured detection
     strategy exposes, in symbol order (NFR-1).
 
@@ -356,7 +88,7 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
     )
     inherited = partial(_inherited_methods, declarations, contracts, methods)
 
-    repositories: list[_Repository] = []
+    repositories: list[Repository] = []
     for descriptor, declaration in sorted(declarations.items()):
         if any(name in annotations.get(descriptor, {}) for name in no_repository_beans):
             # A base repository is a template, never a bean of its own.
@@ -387,7 +119,7 @@ def _repositories(workspace: Workspace, catalog: Catalog) -> list[_Repository]:
             # would be a spelling the framework never serves.
             continue
         repositories.append(
-            _Repository(
+            Repository(
                 symbol=declaration.symbol,
                 collection=collection,
                 routes=[
@@ -711,28 +443,11 @@ def _strategy(workspace: Workspace, catalog: Catalog) -> frozenset[str] | None:
     # framework's default, while a key whose value differs between
     # environments means the module exposes different repositories in
     # different environments — which no single route set can state.
-    configured = _DEFAULT_STRATEGY if key not in config else agreed_value_of(config, key)
+    configured = DEFAULT_STRATEGY if key not in config else agreed_value_of(config, key)
     if configured is None:
         return None
     flags = strategies.get(configured.strip().lower())
     return None if flags is None else frozenset(str(flag) for flag in flags)
-
-
-def _base_path(workspace: Workspace, catalog: Catalog) -> _BasePath:
-    """`spring.data.rest.base-path` as this run can answer it — read if
-    present, never required (2O design §2b): the framework's own default is
-    empty, so a module with no configuration derives its whole route set at
-    `/`, and a catalog that named the capability in `requires` would be
-    skipped on exactly those modules."""
-    key = str(catalog.matches["base_path"]["key"])
-    config = config_values(workspace)
-    per_environment = config.get(key)
-    if not per_environment:
-        return _BasePath(prefix="")
-    agreed = agreed_value_of(config, key)
-    if agreed is not None:
-        return _BasePath(prefix=agreed)
-    return _BasePath(prefix="${" + key + "}", resolved=False, per_environment=per_environment)
 
 
 # --- the facts ------------------------------------------------------------
@@ -869,88 +584,3 @@ def _methods(
 
 
 # --- catalog validation ---------------------------------------------------
-
-
-def _validate_matches(catalog: Catalog) -> None:
-    """Refuses a broken catalog before a single route is derived (the
-    `interface_implementation._validate_matches` precedent). Every value below
-    reaches a derived row's identity columns, and this style's rows are
-    PREDICTIONS — a typo here is indistinguishable from a route the framework
-    serves.
-
-    The gate itself (`detect.coordinates` present at all) is checked in
-    `resolve/base/dependencies.py`, which runs for a gated style whether or not this
-    engine is reached.
-    """
-    matches = catalog.matches
-    missing = [key for key in _REQUIRED_MATCHES if key not in matches]
-    if missing:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` is missing "
-            f"{', '.join(missing)} — `derived_resource` needs every one of "
-            f"{', '.join(_REQUIRED_MATCHES)} (2O design §2)"
-        )
-    for route in matches["routes"]:
-        if "method" not in route:
-            raise CatalogError(
-                f"loading catalog {catalog.source}: every `routes` entry needs a `method` "
-                f"— got {route!r} (2O design §2b)"
-            )
-        # W53 (`G-46`), and the rule exists because its absence was a wrong row rather
-        # than a missing one. A route with no `needs:` asserts the framework serves it
-        # for EVERY contract the catalog enumerates, whatever that contract licenses —
-        # which is the strongest claim the style can make and the one nothing was
-        # checking. `spring-data-rest.yml`'s collection GET carried no `needs:` and was
-        # wrong for a bare `Repository`, whose interface body is empty, so Spring Data
-        # REST exposes OPTIONS on its collection and nothing else. Refused at LOAD
-        # rather than caught by a test, because a test has to be remembered and this
-        # cannot be: the unconditional route is exactly the one a catalog author writes
-        # without noticing they have made a universal claim.
-        if not (isinstance(route.get("needs"), list) and route["needs"]):
-            raise CatalogError(
-                f"loading catalog {catalog.source}: the `routes` entry {route!r} names no "
-                f"`needs:` list, which asserts every enumerated contract serves it — state the "
-                f"CRUD methods it requires one of, and give the contracts that lack them an "
-                f"empty list (W53, `G-46`)"
-            )
-    # A method one side misspells is a route nobody gets, or a switched-off method nothing
-    # finds. So each side names the same methods, each written as a method.
-    licensed = {str(method) for crud in dict(matches["repositories"]).values() for method in crud}
-    needed = {str(method) for route in matches["routes"] for method in route["needs"]}
-    stray = sorted(
-        (licensed ^ needed) | {one for one in licensed if not _CRUD_METHOD.fullmatch(one)}
-    )
-    if stray:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: {', '.join(stray)} — `repositories` and the "
-            f"`needs:` of `routes` name the same CRUD methods, each written as "
-            f"`deleteById(ID)` (OI-613)"
-        )
-    strategies = matches["detection_strategy"].get("strategies")
-    if not isinstance(strategies, dict) or not strategies:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `detection_strategy.strategies` must map each "
-            f"configured strategy to its flags — without it, which repositories are exposed "
-            f"is unanswerable (CP-2(0))"
-        )
-    if _DEFAULT_STRATEGY not in strategies:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `detection_strategy.strategies` declares no "
-            f"`{_DEFAULT_STRATEGY}` — a module that configures no strategy at all gets the "
-            f"framework's default, and nothing else can name it (CP-2(0))"
-        )
-    unknown = sorted(
-        {str(flag) for flags in strategies.values() for flag in flags} - _STRATEGY_FLAGS
-    )
-    if unknown:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `detection_strategy.strategies` names "
-            f"{', '.join(unknown)}, which this style does not implement — one of "
-            f"{', '.join(sorted(_STRATEGY_FLAGS))} (2O design §2a)"
-        )
-    if not catalog.default_produces:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `derived_resource` derives rows no mapping "
-            f"declares a media type for, so the framework's own `default_produces` is the "
-            f"only thing that can fill `produces` (D02, D01 §4's evidence kind (b))"
-        )

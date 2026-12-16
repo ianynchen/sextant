@@ -437,7 +437,7 @@ def wired_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, An
 
     Gated on the module's build, `bean_name_questions`' reason: the `service_identity`
     seam re-checks no gate, and this reads configuration a skipped module still has."""
-    if unmet_dependency(workspace, catalog) is not None:
+    if unmet_dependency(workspace, catalog, style_gated=True) is not None:
         return []
     rows: list[dict[str, Any]] = []
     for wired in _wired(workspace, catalog):

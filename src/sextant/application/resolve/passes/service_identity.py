@@ -33,66 +33,28 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines import (
-    annotation_driven,
-    config_join,
-    injected_client,
-    supertype_derived,
-)
-
-# `annotation_driven` is the third, and unlike the other two it is a style
-# EVERY annotation catalog declares — its `gaps` is inert for all of them and
-# answers only for a catalog carrying a `corroborates` block (2O design §1b,
-# fix round 2's I-2), which is why membership here is by style, as for the
-# others, rather than by an id this module would have to know.
-#
-# `config_join` is the fourth and the first to file a question of another kind
-# (`channel_destination`, 2O design §5). Membership is by style there too, and
-# its `gaps` answers for BOTH shapes now (F2 §3.4): a `binding.from:
-# annotation_value` block whose channel names configuration did not answer files
-# `channel_destination`, and a `bean_name` block files `binder_protocol` and
-# `unselected_binding` where `run` wrote no row. The second is gated on the
-# module's build declaration inside `config_join` itself — this seam re-checks
-# neither `requires` nor the dependency gate, and that `gaps` does not re-walk
-# the facts `run` needed, so without the gate it published questions for a
-# catalog the run had declined.
-_GAP_ENGINES = {
-    "supertype_derived": supertype_derived.gaps,
-    "injected_client": injected_client.gaps,
-    "annotation_driven": annotation_driven.gaps,
-    "config_join": config_join.gaps,
-}
+from sextant.application.resolve.engines import engine_of
 
 
 def record_service_identity_gaps(resolve: Resolve, catalogs: list[Catalog]) -> None:
-    """Files one question row per unresolved match, across every
-    loaded catalog naming one of the four styles above — including a catalog
-    `derive_endpoints` skipped for a missing capability, since nothing here
-    re-checks `catalog.requires` the way `derive_endpoints` does (the same
-    unconditional read `resolve_format`/`bind_parse_calls` already rely on).
-    For `supertype_derived`/`injected_client` that costs nothing: their
-    `gaps` re-walks the SAME facts `run` needed, so the capability that left
-    `run` nothing to derive leaves `gaps` nothing to find either.
-    `annotation_driven`'s corroboration `gaps` does not re-walk its own
-    catalog's facts at all, though (its own docstring states why): it reads
-    the FINISHED `annotations`/`endpoints` tables back, so it can and does
-    file a real question when a class it flags was never claimed as a
-    handler — including when that is because a DIFFERENT catalog naming the
-    same protocol got skipped. `grpc-spring.yml`'s own `requires` is written
-    exactly for this: it omits `superclass`, the capability that gates
-    the core gRPC catalog's `supertype_derived` match, so a scan missing it skips
-    that catalog without also skipping this corroboration — which holds only
-    as long as `annotation_driven.gaps` keeps reading the finished tables
-    instead of its own catalog's requirements; keying it to `catalog.requires`
-    the way `run` is would silence the exact scans this exists to cover.
-    `config_join`'s `gaps` is in the first group: it re-walks the annotation
-    facts its own `run` reads, so an unmet capability or an undeclared
-    dependency leaves it nothing to find."""
+    """Files one question row per unresolved match, across every catalog of an engine whose
+    questions are not gated (`engines.engine.Gaps`), one `derive_endpoints` skipped included:
+    nothing here re-checks `catalog.requires`.
+
+    `supertype_derived`, `injected_client` and `config_join` walk the facts their `run` needed
+    again, so the capability that left `run` nothing to derive leaves nothing to ask either,
+    and `config_join` asks the gate on the module's build itself. `annotation_driven` reads the
+    finished `annotations` and `endpoints` tables, so it can ask about a class no handler
+    claimed also where the reason is that ANOTHER catalog was skipped. `grpc-spring.yml`'s
+    `requires` is written for this: it omits `superclass`, which the core gRPC catalog needs,
+    so a scan without it skips that catalog and still files this question."""
     rows = [
         row
         for catalog in catalogs
-        if catalog.style in _GAP_ENGINES
-        for row in _GAP_ENGINES[catalog.style](resolve, catalog)
+        if (engine := engine_of(catalog.style)) is not None
+        and engine.gaps is not None
+        and not engine.gaps.gated
+        for row in engine.gaps.ask(resolve, catalog)
     ]
     record_open_questions(resolve.workspace, _merged(rows))
 

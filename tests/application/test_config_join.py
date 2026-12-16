@@ -229,7 +229,7 @@ def _workspace(
     below that reaches the engine DIRECTLY wants: the dependency gate lives in
     `derive_endpoints`, not in the engine, so a direct call never asks. The
     three tests that go through `derive_endpoints` name their coordinates,
-    because since `config_join` joined `DEPENDENCY_GATED` the answer to "does
+    because since `config_join` became `dependency_gated` the answer to "does
     this module declare the framework" decides whether the catalog runs at all
     (`test_derived_resource.py`'s own `_workspace` precedent)."""
     write_fact_file(tmp_path / "facts" / "Bindings.jsonl", _document(), list(facts or []))
@@ -1762,7 +1762,7 @@ def test_a_media_stamp_reaches_every_kafka_row_in_the_module_whatever_derived_it
     scoping a rule to a set of catalog ids is a D02 §2d schema change, and
     because the fix must not throw away the cross-catalog reach the rule needs.
 
-    Bounded by the dependency gate: `config_join` joined `DEPENDENCY_GATED` in
+    Bounded by the dependency gate: `config_join` became `dependency_gated` in
     round 1a, so this catalog runs only on a module whose build declares
     `org.springframework.kafka:spring-kafka` — a module using the raw producer
     ALONE is never stamped at all. **Falsified by** a module that declares

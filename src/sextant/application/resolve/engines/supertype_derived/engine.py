@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, Gaps
 from sextant.application.resolve.engines.supertype_derived.catalog_words import validate_matches
 from sextant.application.resolve.engines.supertype_derived.matching import (
     ClassMatch,
@@ -76,7 +77,7 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     contributes the handler symbol only — and, where a descriptor covers the
     same identity, they do NOT stay NULL: `schema_operations` STAMPS both
     columns onto this row afterwards (it is in `resolve/passes/endpoints.py`'s
-    `_RUNS_LAST` precisely so it can), so the merged row carries this side's
+    the `LATE` turn precisely so it can), so the merged row carries this side's
     handler AND the descriptor's own request/response contracts and streaming
     word. 2O design §1's redundancy is a merge of both halves, not a choice
     between them (fix round 2, C-2)."""
@@ -198,3 +199,6 @@ def _row(catalog: Catalog, path: str, handler: str | None, resolution: str) -> d
         "path_kind": None,
         "method_kind": None,
     }
+
+
+ENGINE = Engine(style="supertype_derived", derive=run, gaps=Gaps(gaps, gated=False))

@@ -21,6 +21,7 @@ from sextant.application.resolve.engines.combinator.model import (
     TreeContext,
 )
 from sextant.application.resolve.engines.combinator.routes import routes_of, routing_depth_rows
+from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.shapes.inbound_routes import (
     MEDIA_FIELDS,
     media_json,
@@ -302,3 +303,6 @@ def _media_unioned(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # Media widen, requirements narrow: the alternatives' shared demands only (`_shared`).
         existing[_REQUIREMENTS] = _shared(existing[_REQUIREMENTS], row[_REQUIREMENTS])
     return unioned
+
+
+ENGINE = Engine(style="combinator", derive=run)

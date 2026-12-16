@@ -5836,18 +5836,11 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_ENDPOINTS_DRIVER,
-                find="    annotation_driven.stage(\n"
-                "        resolve, [catalog for catalog, _ in running if catalog.style == _STAGED]\n"
-                "    )\n"
-                "    for catalog, engine in running:\n"
-                "        engine(resolve, catalog)\n",
-                replace="    staged = [catalog for catalog, _ in running if catalog.style == _STAGED]\n"
-                "    annotation_driven.stage(resolve, staged)\n"
-                "    for catalog in staged:  # guard disabled by scripts/guard_check.py\n"
-                "        annotation_driven.insert(resolve, catalog)\n"
-                "    for catalog, engine in running:\n"
-                "        if catalog.style != _STAGED:\n"
-                "            engine(resolve, catalog)\n",
+                find="    for catalog, engine in running:\n"
+                "        engine.derive(resolve, catalog)\n",
+                replace="    # guard disabled by scripts/guard_check.py\n"
+                "    for catalog, engine in sorted(running, key=lambda pair: pair[1].prepare is None):\n"
+                "        engine.derive(resolve, catalog)\n",
             ),
         ),
     ),
@@ -6344,7 +6337,7 @@ GUARDS: dict[str, Guard] = {
         "an `…Impl` the framework never routes to",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/derived_resource.py",
+                path="sextant/application/resolve/engines/derived_resource/repositories.py",
                 find="            if parent in fragments:",
                 replace="            if False:  # guard disabled by scripts/guard_check.py",
             ),
@@ -6359,7 +6352,7 @@ GUARDS: dict[str, Guard] = {
         "Spring Data REST does not serve (OI-612)",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/derived_resource.py",
+                path="sextant/application/resolve/engines/derived_resource/repositories.py",
                 find="        if not method.abstract or name in crud_methods:",
                 replace="        if name in crud_methods:  # guard disabled by scripts/guard_check.py",
             ),
@@ -6378,7 +6371,7 @@ GUARDS: dict[str, Guard] = {
         "that answers OPTIONS and nothing else",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/derived_resource.py",
+                path="sextant/application/resolve/engines/derived_resource/repositories.py",
                 find="    if licensed.isdisjoint(needs):\n        return False",
                 replace="    if licensed.isdisjoint(needs):  # guard disabled by scripts/guard_check.py"
                 "\n        return True",
@@ -6393,7 +6386,7 @@ GUARDS: dict[str, Guard] = {
         "still publishes `DELETE /orders/{id}` at `resolved` (OI-613)",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/derived_resource.py",
+                path="sextant/application/resolve/engines/derived_resource/repositories.py",
                 find="            return method.declared.get(exported_attribute) is not False",
                 replace="            return True  # guard disabled by scripts/guard_check.py",
             ),
@@ -7128,8 +7121,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/base/dependencies.py",
-                find="    if catalog.style not in DEPENDENCY_GATED and not catalog.detect_required:",
-                replace="    if catalog.style not in DEPENDENCY_GATED:  # guard disabled",
+                find="    if not style_gated and not catalog.detect_required:",
+                replace="    if not style_gated:  # guard disabled",
             ),
         ),
     ),
@@ -7306,7 +7299,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/wiring.py",
-                find="    if unmet_dependency(workspace, catalog) is not None:\n        return []\n"
+                find="    if unmet_dependency(workspace, catalog, style_gated=True) is not None:\n"
+                "        return []\n"
                 "    rows: list[dict[str, Any]] = []\n    for wired in _wired(",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        return []\n"
                 "    rows: list[dict[str, Any]] = []\n    for wired in _wired(",

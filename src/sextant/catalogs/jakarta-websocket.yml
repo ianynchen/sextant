@@ -12,7 +12,7 @@ direction: inbound
 # `jakarta.websocket-client-api`, which this list did not name.
 #
 # **Nothing derived wrongly, and that is worth saying rather than leaving a reader to
-# assume a bug was live.** `annotation_driven` is not in `DEPENDENCY_GATED` and this
+# assume a bug was live.** `annotation_driven` is not `dependency_gated` and this
 # file declares no `detect.required`, so `unmet_dependency` returns `None` before the
 # coordinates are consulted: they are PROVENANCE — which coordinate indicates this
 # framework — and never a fence. The list is corrected because a provenance record

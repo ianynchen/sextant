@@ -77,6 +77,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import Selector, ancestry_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 
@@ -559,3 +560,6 @@ def _validate_selectors(catalog: Catalog, declared: Any, key: str, *, operation:
             f"no `parameters` is a selector the language does not have (GUIDELINES §8.1) — "
             f"got {declared!r} (2O design §3b)"
         )
+
+
+ENGINE = Engine(style="supertype_dispatch", derive=run)

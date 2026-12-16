@@ -8,6 +8,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.engines.fluent.answering import judge
 from sextant.application.resolve.engines.fluent.catalog_words import (
     class_dispatch_of,
@@ -450,3 +451,6 @@ def _own_candidates[K](
         if own:
             kept[key] = {**question, "candidates": own}
     return kept
+
+
+ENGINE = Engine(style="fluent", derive=run)

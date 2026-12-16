@@ -6,6 +6,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.beans import bean_table
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, never
 from sextant.application.resolve.engines.scheduled_chain.catalog_words import (
     job_rules,
     validated,
@@ -101,3 +102,6 @@ def entries(resolve: Resolve, catalog: Catalog) -> list[TriggerEntry]:
             by_key.setdefault(key, []).append(job)
     context = replace(context, jobs_by_key=by_key)
     return [entry for end in ends for entry in entries_of(end, context)] + unread_triggers(context)
+
+
+ENGINE = Engine(style="scheduled_chain", derive=run, mints_endpoints=never)

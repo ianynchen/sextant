@@ -47,6 +47,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, never
 from sextant.application.resolve.rules.config import config_model_of, placeholder_rule
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
@@ -291,3 +292,6 @@ def _validate_disabled(catalog: Catalog, triggers: dict[str, object]) -> dict[st
             f"withdraws nothing at all"
         )
     return dict(disabled)
+
+
+ENGINE = Engine(style="scheduled_work", derive=run, mints_endpoints=never)

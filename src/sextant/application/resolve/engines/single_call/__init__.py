@@ -12,7 +12,7 @@ owner type, which argument is which, the PTR/call-wrapper rules — arrives as
 catalog data; this module never names a framework.
 """
 
-from sextant.application.resolve.engines.single_call.engine import run
+from sextant.application.resolve.engines.single_call.engine import ENGINE, run
 
 # The names modules outside this package import (structure refactor, Global Constraints).
-__all__ = ["run"]
+__all__ = ["ENGINE", "run"]

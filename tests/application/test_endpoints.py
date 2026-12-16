@@ -9184,7 +9184,7 @@ def test_a_controller_in_a_webflux_module_derives_its_routes(tmp_path: Path):
 
     G-38 read `spring-mvc.yml`'s `detect.coordinates: [spring-webmvc]` and
     concluded a WebFlux module derives nothing. THIS catalog's coordinates are
-    read by nothing — `DEPENDENCY_GATED` holds two other styles, and it sets no
+    read by nothing — two other styles are `dependency_gated`, and it sets no
     `detect.required` — so the gate G-38 described has never existed and the row
     derives. (Style is not what decides it: `spring-stomp` and `spring-rsocket`
     are `annotation_driven` too and their coordinates ARE read, because they set

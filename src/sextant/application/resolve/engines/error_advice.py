@@ -58,6 +58,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, never
 from sextant.application.resolve.rules.effective_annotations import composed_mapping_rows
 from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols, root_type
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
@@ -489,3 +490,6 @@ def _validate_matches(catalog: Catalog) -> None:
                 f"loading catalog {catalog.source}: `{key}` must be a non-empty list of "
                 f"strings, got {declared!r} (2O design §4b)"
             )
+
+
+ENGINE = Engine(style="error_advice", derive=run, mints_endpoints=never)

@@ -140,7 +140,7 @@ def coordinates_of(raw: dict[str, Any], path: Path) -> tuple[str, ...]:
     Optional, and an absent block is an empty tuple — every catalog that
     declares `detect: {coordinates: []}` says the same thing explicitly: the
     evidence for this framework is not a dependency. The value is read by the
-    two styles in `resolve/base/dependencies.py`'s `DEPENDENCY_GATED` and by any
+    two styles whose `ENGINE` is `dependency_gated` and by any
     catalog setting `detect.required`, so a catalog declaring coordinates that
     neither applies to is not an error; it was the state of every one of the 41
     catalogs shipping when this was written, and it is the state of 48 of

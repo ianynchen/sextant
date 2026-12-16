@@ -35,6 +35,14 @@ from sextant.application.resolve.engines.config_join.words import (
     NO_AGREED_VALUE,
     WIRING,
 )
+from sextant.application.resolve.engines.engine import (
+    CHANNEL_NAMES,
+    LATE,
+    STAMPS,
+    Engine,
+    Gaps,
+    Turn,
+)
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.rules.config import DEFAULT_PLACEHOLDERS
 
@@ -306,3 +314,24 @@ def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
             protocol=str(on["protocol"]),
             direction=str(on["direction"]),
         )
+
+
+def _turn(catalog: Catalog) -> Turn:
+    """The one style whose catalogs differ: the channel index writes names other engines read,
+    a catalog with a destination mints rows, and the rest only stamp."""
+    if writes_only_the_channel_edge(catalog):
+        return CHANNEL_NAMES
+    return LATE if derives_rows(catalog) else STAMPS
+
+
+ENGINE = Engine(
+    style="config_join",
+    derive=run,
+    turn=_turn,
+    mints_endpoints=derives_rows,
+    # `spring-cloud-stream.yml` matches methods that return a standard function interface,
+    # which ordinary code has too. `spring-kafka-media.yml` names its framework by its key and
+    # is gated all the same: it mints nothing, so it costs a media stamp and no row.
+    dependency_gated=True,
+    gaps=Gaps(gaps, gated=False),
+)

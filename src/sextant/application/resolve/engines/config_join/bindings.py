@@ -466,7 +466,7 @@ def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str
     whole change — a question that named a protocol would assert the very thing
     it says was unread.
     """
-    if unmet_dependency(workspace, catalog) is not None:
+    if unmet_dependency(workspace, catalog, style_gated=True) is not None:
         return []
     address = catalog.matches[ADDRESS]
     binding = address.get("binding") or {}

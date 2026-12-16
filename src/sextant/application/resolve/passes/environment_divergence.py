@@ -21,12 +21,7 @@ from sextant.application.resolve.base.capabilities import missing_capabilities
 from sextant.application.resolve.base.dependencies import unmet_dependency
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines import derived_resource
-
-# Keyed by STYLE, like `service_identity.py`'s own registry: which catalog ids
-# exist is a property of the catalog directory, and a pass that named one would
-# have to be edited every time a family gained a file.
-_GAP_ENGINES = {"derived_resource": derived_resource.gaps}
+from sextant.application.resolve.engines import engine_of
 
 
 def record_environment_divergence(
@@ -58,9 +53,11 @@ def record_environment_divergence(
     rows = [
         row
         for catalog in catalogs
-        if catalog.style in _GAP_ENGINES
+        if (engine := engine_of(catalog.style)) is not None
+        and engine.gaps is not None
+        and engine.gaps.gated
         and not missing_capabilities(catalog, capabilities)
-        and unmet_dependency(resolve.workspace, catalog) is None
-        for row in _GAP_ENGINES[catalog.style](resolve, catalog)
+        and unmet_dependency(resolve.workspace, catalog, engine.dependency_gated) is None
+        for row in engine.gaps.ask(resolve, catalog)
     ]
     record_open_questions(resolve.workspace, rows)

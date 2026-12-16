@@ -984,8 +984,11 @@ it; the user ruled it framework-specific, and it is gone.)
 
 **Sixteen sections follow, and they are NOT sixteen engines** — §5.3 requires this
 document to say which is which rather than let a reader count headings. **Fourteen have an
-engine**, each registered in `application/resolve/passes/endpoints.py`'s `_ENGINES`, which is the list
-a catalog's `style:` is resolved against and the only place the answer lives. The other two
+engine**, each a module of `application/resolve/engines/` that binds an `ENGINE`, listed in
+`engines/__init__.py`'s `ENGINES`, which is what a catalog's `style:` is resolved against and
+the only place the answer lives. The constant (`engines/engine.py`) states all that is true of
+the style: its turn, whether its catalogs mint endpoint rows, whether it is gated on the
+module's build, and the questions it files. The other two
 are:
 
 - **`protocol_hint` is a resolve PASS, not an engine** — no catalog declares it, and one
@@ -993,7 +996,7 @@ are:
   the pipeline.
 - **`filesystem` is SPECIFIED HERE AND NOT IMPLEMENTED.** No engine exists, no shipped
   catalog declares it, and a catalog that did would abort the resolve by name
-  (`_engine_for`, called for every catalog before `endpoints_reset` runs, so nothing is
+  (`endpoints._engine_for`, called for every catalog before `endpoints_reset` runs, so nothing is
   half-emptied behind it). It is the design
   for the first non-JVM route shape and is written down so a later phase inherits the
   reasoning; nothing in it describes behaviour that runs today. Its section says so again
@@ -4670,7 +4673,7 @@ effect on the loop is the `read_by` end of the channel edge — an annotation-va
 no `key` (so it mints no row), no media block (so it stamps nothing) — has nothing to
 order after the observing engines and one thing to order before them: the channel names
 the bean fold's name rung reads, in the same loop (`writes_only_the_channel_edge`, read by
-`resolve/passes/endpoints.py`). `spring-integration.yml` is exactly this shape. A channels catalog
+the style's `ENGINE` as `CHANNEL_NAMES`). `spring-integration.yml` is exactly this shape. A channels catalog
 that ALSO declares a `key` or a `wiring` keeps the style's last turn — its rows must — and its
 names reach no engine that ran before it. `smallrye-reactive-messaging.yml` is the shipped
 instance, and it costs nothing: a wired channel writes no `read_by` edge, so no engine reads
@@ -5636,7 +5639,7 @@ handler could tighten it.
 ### `filesystem`
 
 > **SPECIFIED HERE, NOT YET USED.** There is no `filesystem` engine in
-> `application/resolve/passes/endpoints.py`'s `_ENGINES`, no shipped catalog declares this style,
+> `application/resolve/engines/__init__.py`'s `ENGINES`, no shipped catalog declares this style,
 > and a catalog that declared it would raise `CatalogError` from `_engine_for` at the top of
 > `derive_endpoints` — before any table is touched, so the run aborts rather than degrading.
 > Everything

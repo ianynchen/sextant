@@ -138,7 +138,7 @@ def _unresolvable_framework_questions(
     """
     if not catalog.detect_required:
         return []
-    if unmet_dependency(workspace, catalog) is None:
+    if unmet_dependency(workspace, catalog, style_gated=False) is None:
         return []
     mapping = catalog.matches.get("mapping") or {}
     wanted = {catalog_symbol(str(entry["fqn"])) for entry in mapping.get("annotations") or []}

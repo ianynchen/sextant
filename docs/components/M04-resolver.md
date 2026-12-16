@@ -450,11 +450,15 @@ W27) — merging them asserted that the thing called is the thing served — and
 endpoint records its protocol, wire identity, handler and/or caller, and the **type
 references** of its request and response — not yet their contents.
 
-**One style runs last, because it depends on pass 2's own output.** `config_join`
+**The order of the catalogs is the engines' to state** (`engines/engine.py`, `Turn`): the
+channel names first, then every engine that reads what the code states, then the rows of a
+framework rule, a schema or a configuration key, then the catalogs that only stamp rows.
+Within a turn, inbound before outbound and then the file name.
+
+**One style needs pass 2's own output.** `config_join`
 ([D02](D02-catalog-schema.md) §2d) joins a bean's own name to the configuration key that
 names its destination, so it cannot run until `resolved_config` exists — pass 2, not a
-scanner capability, is what gates it (a PIPELINE-declared capability, D02 §1). Within the
-outbound/inbound ordering above, every `config_join` catalog runs after every other style.
+scanner capability, is what gates it (a PIPELINE-declared capability, D02 §1).
 
 **A base address may also climb to configuration.** Where a catalog declares
 `field_sources` ([D02](D02-catalog-schema.md) §2j), an outbound engine reads a DECLARED

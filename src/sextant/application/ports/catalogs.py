@@ -29,11 +29,10 @@ class Catalog:
     # those catalogs to satisfy a required field would put a wire claim in a
     # shipped file that nothing reads and every reader believes.
     #
-    # `resolve/passes/endpoints.py` is where the two cases are told apart, because
-    # that is the one module that knows which styles derive wire rows — the
-    # same seam `_RUNS_LAST` and `_DERIVES_ROWS` already live in, and the same
-    # reason `_engine_for` refuses an unimplemented style there rather than in
-    # the loader.
+    # The catalog's engine is where the two cases are told apart
+    # (`Engine.mints_endpoints`), and `resolve/passes/endpoints.py` refuses a catalog
+    # that declares the wrong one, as it refuses a style with no engine: the loader
+    # knows neither.
     protocol: str
     direction: str
     requires: tuple[str, ...]
@@ -67,7 +66,7 @@ class Catalog:
     # activation gate D02 §12 describes, and it deactivates nothing that was
     # deriving before.
     #
-    # It exists because `DEPENDENCY_GATED` is keyed on STYLE, and style turned
+    # It exists because `Engine.dependency_gated` is keyed on STYLE, and style turned
     # out to be a proxy for the real question — "is this catalog's evidence
     # enough to name its framework". For 20 of the 22 `annotation_driven`
     # catalogs it is: `@GetMapping` is Spring MVC's and nobody else's. For

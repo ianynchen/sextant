@@ -168,6 +168,8 @@ exhaustive = true
 name = "No engine imports another engine"
 type = "independence"
 modules = ["sextant.application.resolve.engines.*"]
+# `engine.py` is what an engine states about itself, the record every engine module binds.
+ignore_imports = ["sextant.application.resolve.engines.** -> sextant.application.resolve.engines.engine"]
 
 [[tool.importlinter.contracts]]
 name = "Outer groups never import one another"

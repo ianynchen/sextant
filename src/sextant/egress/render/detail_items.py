@@ -234,7 +234,7 @@ def candidate_line(question: str, candidate: dict[str, object]) -> str:
         return f"{line} ({candidate['reason']})" if candidate.get("reason") else line
     if question == "environment_divergence":
         # 2O §2b: the config key and its per-environment values, filed by
-        # `resolve/engines/derived_resource.py:224` where
+        # `derived_resource.engine.gaps` where
         # `spring.data.rest.base-path` differs between environments — shipped
         # in Task 6, which this comment said it was waiting for until the 2O
         # documentation sweep (`A-Mi23`). Sorted so two runs compose the

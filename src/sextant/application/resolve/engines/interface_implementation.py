@@ -30,6 +30,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.rules.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.shapes.arguments import (
     arg_at,
@@ -603,3 +604,6 @@ def _completes(
                 return True
             frontier.append(other.get("result"))
     return False
+
+
+ENGINE = Engine(style="interface_implementation", derive=run)
