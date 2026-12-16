@@ -30,9 +30,6 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
     "sextant.application.resolve.rules.effective_annotations._synthesis_target": {
         "sextant.application.resolve.passes.dispatch_registrations",
     },
-    "sextant.application.resolve.engines.injected_client._field_types": {
-        "sextant.application.resolve.engines.config_join.channels",
-    },
     "sextant.application.resolve.values.parameter_markers._ANNOTATED": {
         "sextant.application.resolve.shapes.model_fields",
     },
@@ -78,7 +75,6 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.engines.annotation_driven.catalog_words",
         "sextant.application.resolve.engines.annotation_driven.corroboration",
         "sextant.application.resolve.engines.annotation_driven.direction",
-        "sextant.application.resolve.engines.annotation_driven.effective_uses",
         "sextant.application.resolve.engines.annotation_driven.registrations",
         "sextant.application.resolve.engines.combinator.catalog_words",
         "sextant.application.resolve.engines.combinator.context",
@@ -91,6 +87,8 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.engines.single_call.catalog_words",
         "sextant.application.resolve.engines.single_call.tables",
         "sextant.application.resolve.engines.supertype_derived.matching",
+        "sextant.application.resolve.rules.annotated_symbols",
+        "sextant.application.resolve.rules.effective_uses",
         "sextant.application.resolve.rules.parameter_annotations",
         "sextant.application.resolve.rules.request_param_calls",
         "sextant.application.resolve.rules.request_reads",

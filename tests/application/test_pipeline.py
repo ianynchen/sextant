@@ -12,10 +12,11 @@ from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.ports.artifacts import ReadRequest, group_files_by_reader
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.engines import annotation_driven, fluent, single_call
+from sextant.application.resolve.engines import fluent, single_call
 from sextant.application.resolve.passes.endpoints import SkippedCatalog
 from sextant.application.resolve.passes.pipeline import ResolveReport, resolve
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
+from sextant.application.resolve.rules import effective_uses
 from sextant.application.resolve.shapes import call_facts, expansion
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import config_fact_target, write_fact_file
@@ -4570,8 +4571,8 @@ _FOLDS_ONCE_PER_RESOLVE: dict[str, tuple[tuple[object, str], ...]] = {
         (fluent.parameters, "declared_parameters_of"),
     ),
     "field_declarations": ((call_facts, "field_declarations"),),
-    "_annotation_rows": ((annotation_driven.effective_uses, "_annotation_rows"),),
-    "_type_hierarchy": ((annotation_driven.effective_uses, "_type_hierarchy"),),
+    "_annotation_rows": ((effective_uses, "_annotation_rows"),),
+    "_type_hierarchy": ((effective_uses, "_type_hierarchy"),),
     "_origin_tiers": ((expansion, "_origin_tiers"),),
 }
 

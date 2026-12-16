@@ -4,6 +4,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.engines.annotation_driven.direction import direction_rule
+from sextant.application.resolve.rules.effective_uses import CONTAINER
 from sextant.application.resolve.shapes.rooting import _catalog_symbol
 from sextant.domain.closed_sets import Direction
 
@@ -273,18 +274,6 @@ def type_media_sources(catalog: Catalog, mapping: dict[str, Any]) -> list[dict[s
 # the framework's own convention, and an engine naming one would be naming a
 # framework in code.
 _SIBLING_KEYS = frozenset({"annotation", "arg"})
-
-# The `mapping.annotations` entry key naming the container annotation whose
-# `value` array holds uses of that annotation (`OI-36`). Read in Python only —
-# the folded uses reach the query as ordinary synthetic annotation rows, so
-# there is no container in the SQL at all.
-#
-# Usually javac's, and not necessarily: CP-17 rows 2a/2b, 3a/3b and 6a/6b
-# measured `@PulsarListeners`, an author-written container for an annotation
-# that is NOT `@Repeatable`, whose post-processor registers the union of the
-# direct use and every member. The class file is the same shape either way, so
-# this reads them the same way and asks whose it is nowhere.
-CONTAINER = "container"
 
 # How a scope composes with the name it qualifies, where a single separator
 # cannot say it (2I design §2, word 1). Today's one word is 'qname': the

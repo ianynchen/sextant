@@ -40,7 +40,7 @@ from sextant.application.resolve.engines.combinator.model import (
     TreeContext,
     merged_route,
 )
-from sextant.application.resolve.shapes.arguments import arg_at
+from sextant.application.resolve.shapes.arguments import arg_at, handler_of
 from sextant.domain.symbols import bare_descriptor, method_descriptor
 
 
@@ -554,32 +554,3 @@ def _argument_routes(argument: dict[str, Any] | None, scope: Scope) -> list[Rout
         if folded:
             return folded
     return [Route(poisons=IDENTITY_POISON)]
-
-
-def handler_of(
-    arguments: list[dict[str, Any]],
-    positions: frozenset[int],
-    method_symbols: dict[str, str],
-) -> str | None:
-    """The handler symbol at the first declared position that yields one.
-
-    A `lambda`-kind argument names its target BARE — a bound method reference
-    names the real method, an inline block names the synthetic body the
-    compiler emitted for it (D00 §5a) — so the name is JOINED to the method
-    symbols the facts carry and the module-prefixed symbol found there is
-    written verbatim; a handler that joined to no symbol fact would be a column
-    nothing else in the graph could follow. Anything else — an argument of
-    another kind (an adapted function object arrives as an `instance` of a
-    generated class, which is a type and not a method), a name no scanned
-    document declares, no argument at that position at all — reads NULL. The
-    route still derives; only its handler is unread, and never invented.
-    """
-    for position in sorted(positions):
-        argument = arg_at(arguments, position)
-        if argument is None or argument.get("kind") != "lambda":
-            continue
-        symbol = argument.get("symbol")
-        found = method_symbols.get(str(symbol)) if symbol is not None else None
-        if found is not None:
-            return found
-    return None

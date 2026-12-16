@@ -20,7 +20,7 @@ from sextant.application.resolve.engines.annotation_driven.direction import (
     direction_flip,
     locally_implemented,
 )
-from sextant.application.resolve.engines.annotation_driven.effective_uses import (
+from sextant.application.resolve.rules.effective_uses import (
     synthetic_annotations,
 )
 from sextant.application.resolve.shapes import made_by
@@ -319,7 +319,11 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # inheritance walk each time) and handed to the SQL as synthetic
         # `annotations` rows rather than as a second code path there.
         "synthetic_annotations": synthetic_annotations(
-            workspace, catalog, mapping_annotations, prefix_fqns, type_annotation_fqns
+            workspace,
+            catalog,
+            {str(m["fqn"]) for m in mapping_annotations},
+            prefix_fqns,
+            type_annotation_fqns,
         ),
     }
 

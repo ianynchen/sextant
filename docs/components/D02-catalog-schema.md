@@ -1899,7 +1899,7 @@ mapping:
   the inheritance walk (`effective_annotations.py::inherited_rows_over`) carries the
   annotations the catalog's `path_from_siblings`, `produces_from_siblings`,
   `consumes_from_siblings` and `protocol_hint.hint_annotations` lists name
-  (`annotation_driven/effective_uses.py::_inherited_sibling_fqns`); where absent it hands the walk an
+  (`resolve/rules/effective_uses.py::_inherited_sibling_fqns`); where absent it hands the walk an
   empty set and nothing below applies. When the walk synthesizes an interface or
   superclass method's mapping onto an implementor method, it synthesizes that SAME
   ancestor method's sibling annotations beside it, and it does so only where the
@@ -7431,7 +7431,7 @@ matches:
   - `value_arg` — a constant the value must equal, by identity (`key_value`);
   - `predicate_arg` — a predicate the registration also tests: it never shadows a later
     one. With no class and no value (`onCommand(Predicate, h)`) it tests every value;
-  - `handler_arg` — the handler, a method reference or lambda (`combinator.routes.handler_of`);
+  - `handler_arg` — the handler, a method reference or lambda (`shapes.arguments.handler_of`);
   - `returns_value` — the handler's return is a value handed to its own receiver
     (`delivers`): `resolve/passes/dispatch_hops.py` continues the hop from each class it returns.
 - **A `fluent` catalog carrying `dispatch_registrations`** describes registrations: its chain

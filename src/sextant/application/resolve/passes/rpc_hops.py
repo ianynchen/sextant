@@ -44,11 +44,11 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.supertype_derived import (
+from sextant.application.resolve.passes.self_calls import served_handlers
+from sextant.application.resolve.rules.client_keys import (
     CLIENT_KEYS,
     validate_client_keys,
 )
-from sextant.application.resolve.passes.self_calls import served_handlers
 from sextant.application.resolve.shapes.identity_calls import (
     all_string_arguments,
     caller_outer_class,

@@ -31,8 +31,8 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.engines.annotation_driven import effective_annotation_uses
 from sextant.application.resolve.passes.routing_conflicts import _discriminators
+from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
 from sextant.application.resolve.rules.parameter_annotations import (
     KINDS,
     name_of,

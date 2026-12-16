@@ -56,10 +56,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.annotation_driven import (
-    effective_annotation_uses,
-    metadata_from,
-)
+from sextant.application.resolve.engines.annotation_driven import metadata_from
+from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
 from sextant.domain.closed_sets import Direction
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of

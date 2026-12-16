@@ -9,6 +9,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.value_index import SYMBOL
 from sextant.application.resolve.engines.supertype_derived.catalog_words import BINDING_METHOD
+from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
 from sextant.application.resolve.shapes.identity_calls import (
     all_string_arguments,
     caller_outer_class,
@@ -322,20 +323,6 @@ class _Identities:
         if not _reaches(supertype, _catalog_symbol(self.service_supertype), self.parents):
             return None
         return self.delegated[outer]
-
-
-def annotated_symbols(workspace: Workspace, annotation: str | None) -> set[str] | None:
-    """Every symbol carrying `annotation` itself — `annotations` holds the
-    annotations a class file declares, never inherited ones, which is what the
-    framework reads (CP-53 row 9). `None` when the catalog names none."""
-    if annotation is None:
-        return None
-    wanted = _catalog_symbol(annotation)
-    return {
-        str(row["target"])
-        for row in workspace.query("annotations")
-        if str(row["annotation"]) == wanted
-    }
 
 
 def _delegating_beans(

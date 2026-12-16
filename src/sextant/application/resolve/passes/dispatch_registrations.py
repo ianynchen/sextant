@@ -47,7 +47,7 @@ root's owners with `Dispatch.heirs` (JVMS 5.4.3.3), for every chain catalog alik
   that made it, `<caller>#<ordinal>` (`dispatch_object_keys.ObjectKeys`); NULL for a type key,
   and for a receive whose object was not read.
 - `predicated` — the registration declares a `predicate_arg`.
-- `handler` — the method the handler argument names (`combinator.routes.handler_of`: a method
+- `handler` — the method the handler argument names (`shapes.arguments.handler_of`: a method
   reference names the method, a constructor reference the constructor, a lambda its synthetic
   body), module-prefixed; NULL if not read.
 - `delivers` — `returns_value`: the handler's return is a value handed to its own receiver.
@@ -87,10 +87,9 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.engines import annotation_driven
-from sextant.application.resolve.engines.combinator.routes import handler_of
 from sextant.application.resolve.passes.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.rules.effective_annotations import _synthesis_target
-from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
+from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, handler_of
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
 from sextant.application.resolve.shapes.chains import chain_ends, method_symbols_of
 from sextant.application.resolve.shapes.rooting import catalog_symbols
@@ -359,7 +358,7 @@ def _function_handler(
 ) -> str | None:
     """The method handling the value a `handler: lambda_arg` receive hands to its function
     argument. A compiled lambda (the `lambda` kind, a body method the facts name) is handled by
-    that body, read as every handler argument is (`combinator.routes.handler_of`). Otherwise the
+    that body, read as every handler argument is (`shapes.arguments.handler_of`). Otherwise the
     argument at `handler_arg` is an object of a module class (a new instance, or
     the one shared instance of a closure that captures nothing, which the compiler reads as a
     constant of its own type), and the library calls `handler_method` `handler_descriptor` on

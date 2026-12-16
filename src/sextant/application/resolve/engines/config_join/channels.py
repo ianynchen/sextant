@@ -14,10 +14,10 @@ from sextant.application.resolve.engines.config_join.words import (
     DIRECTION_BY_TYPE,
     INJECTED,
 )
-from sextant.application.resolve.engines.injected_client import _field_types
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.rules.config import _DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.rules.effective_annotations import folded_rows
+from sextant.application.resolve.rules.field_types import field_types_by_symbol
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
 # The two ends of the channel edge this engine touches (spec 2026-09-21 §3b): it WRITES
@@ -237,7 +237,7 @@ def _injected_channels(
     rules = catalog.matches[ADDRESS]["binding"].get(INJECTED) or []
     if not rules:
         return []
-    fields = _field_types(workspace)
+    fields = field_types_by_symbol(workspace)
     parameter_lists = _parameter_lists(workspace)
     found: list[Channel] = []
     for rule in rules:

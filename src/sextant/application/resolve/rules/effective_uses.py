@@ -5,10 +5,6 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.annotation_driven.catalog_words import (
-    CONTAINER,
-    mapping_annotation,
-)
 from sextant.application.resolve.rules.effective_annotations import (
     TypeHierarchy,
     composed_mapping_rows,
@@ -19,11 +15,23 @@ from sextant.application.resolve.rules.effective_annotations import (
 from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor
 
+# The `mapping.annotations` entry key naming the container annotation whose
+# `value` array holds uses of that annotation (`OI-36`). Read in Python only —
+# the folded uses reach the query as ordinary synthetic annotation rows, so
+# there is no container in the SQL at all.
+#
+# Usually javac's, and not necessarily: CP-17 rows 2a/2b, 3a/3b and 6a/6b
+# measured `@PulsarListeners`, an author-written container for an annotation
+# that is NOT `@Repeatable`, whose post-processor registers the union of the
+# direct use and every member. The class file is the same shape either way, so
+# this reads them the same way and asks whose it is nowhere.
+CONTAINER = "container"
+
 
 def synthetic_annotations(
     workspace: Workspace,
     catalog: Catalog,
-    mapping_annotations: list[dict[str, object]],
+    mapping_fqns: set[str],
     prefix_fqns: list[str] | None,
     type_annotation_fqns: list[str] | None,
 ) -> list[dict[str, Any]]:
@@ -93,7 +101,6 @@ def synthetic_annotations(
     folded = folded_rows(annotation_rows, _containers(catalog))
     annotation_rows = [*annotation_rows, *folded]
     scanned_targets = {str(row["symbol"]) for row in workspace.query("interface_symbols")}
-    mapping_fqns = {str(m["fqn"]) for m in mapping_annotations}
     # The type-level GATE composes exactly as a method-level mapping does
     # (`A-C7`), so it seeds the same closure rather than a second one. Spring's
     # own handler test is `AnnotatedElementUtils.hasAnnotation(beanType,
@@ -304,7 +311,7 @@ def effective_annotation_uses(
         synthetic = synthetic_annotations(
             workspace,
             catalog,
-            [mapping_annotation(mapping, m) for m in mapping["annotations"]],
+            {_catalog_symbol(m["fqn"]) for m in mapping["annotations"]},
             None
             if mapping["prefix_annotation"] is None
             else list(
