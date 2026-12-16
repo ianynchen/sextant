@@ -76,10 +76,10 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.field_types import field_types_by_symbol
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.engine import Engine, Gaps
 from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
-from sextant.application.resolve.rules.field_types import field_types_by_symbol
 from sextant.application.resolve.shapes.identity_calls import (
     calling_classes,
     delegated_outers,

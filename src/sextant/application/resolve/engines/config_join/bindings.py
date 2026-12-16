@@ -6,6 +6,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dependencies import unmet_dependency
+from sextant.application.resolve.base.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row, protocol_of
 from sextant.application.resolve.engines.config_join.words import (
     ADDRESS,
@@ -18,7 +19,6 @@ from sextant.application.resolve.engines.config_join.words import (
     parallel,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.rules.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols

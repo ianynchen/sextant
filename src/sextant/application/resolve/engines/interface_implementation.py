@@ -28,10 +28,10 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.engine import Engine
-from sextant.application.resolve.rules.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.shapes.arguments import (
     arg_at,
     channel_of_answer,

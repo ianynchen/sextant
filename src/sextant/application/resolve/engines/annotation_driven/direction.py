@@ -29,7 +29,7 @@ def locally_implemented(workspace: Workspace) -> list[str]:
     saying so (fix round 2). A class implementing the extending interface implements the base
     too (JLS 8.1.5), so the base is fenced then (fix round 3).
 
-    The same strip `rules.implemented_interfaces` makes, for the same reason: each
+    The same strip `base.implemented_interfaces` makes, for the same reason: each
     entry in the fact is itself module-prefixed, and only the descriptor is
     ever compared (D00 §5a). Sorted and deduped so the bound parameter is one
     value for one workspace regardless of read order (NFR-1).
