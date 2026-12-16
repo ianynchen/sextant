@@ -22,7 +22,7 @@ from sextant.application.resolve.shapes.shape_fields import (
     declared_shapes,
     enum_symbols,
 )
-from sextant.application.resolve.shapes.shape_rows import declared_rows_of, rows_of
+from sextant.application.resolve.shapes.shape_rows import RowNotes, declared_rows_of, rows_of
 from sextant.application.resolve.shapes.shape_rules import Rules, rules_of
 from sextant.application.resolve.values import shared_index
 from sextant.domain.symbols import bare_descriptor, owner_of
@@ -121,8 +121,7 @@ def derive_shapes(
         # closed too. Making the accessor half report open would leave the two halves
         # disagreeing about one question.
         from_accessors = False
-        # The ordinals of fields read on input under a name other than the one published.
-        renamed: set[int] = set()
+        notes = RowNotes(dropped.setdefault(shape_id, {}), output_only.setdefault(shape_id, set()))
         if descriptor is not None:
             rows = declared_rows_of(descriptor, referenced)
         else:
@@ -134,9 +133,7 @@ def derive_shapes(
                 enums,
                 referenced,
                 (base, names),
-                dropped.setdefault(shape_id, {}),
-                output_only.setdefault(shape_id, set()),
-                renamed,
+                notes,
             )
             if not rows:
                 from_accessors = bool(accessors.of(base))
@@ -171,7 +168,7 @@ def derive_shapes(
             # A field read under another name than the published one, or one not read, leaves
             # the shape's INPUT field set described under names a request does not use (N13 B
             # keeps one shape, under output names): a shape input reaches is open.
-            input_opens = input_opens or bool(renamed)
+            input_opens = input_opens or bool(notes.renamed)
             if output_opens or input_opens:
                 hooked[shape_id] = (output_opens, input_opens)
         shapes.append(

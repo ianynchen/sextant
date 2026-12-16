@@ -35,7 +35,6 @@ WIDE: dict[str, int] = {
     "src/sextant/application/resolve/engines/fluent/rows.py::_write_variants": 11,
     "src/sextant/application/resolve/engines/fluent/row_parts.py::row_parts": 10,
     "src/sextant/application/resolve/engines/fluent/served_paths.py::served_path": 10,
-    "src/sextant/application/resolve/shapes/shape_rows.py::rows_of": 10,
     "src/sextant/application/resolve/values/readers.py::producers_of": 10,
     "src/sextant/egress/export/manifest.py::write_manifest": 10,
     "src/sextant/api/analysis.py::_analyzed": 9,
