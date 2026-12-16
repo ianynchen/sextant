@@ -1,3 +1,5 @@
+"""The port a stage reports its progress through."""
+
 from typing import Protocol
 
 

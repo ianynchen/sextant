@@ -106,8 +106,8 @@ class SkippedCatalog:
     # The boundary kinds this catalog would have fed had it run (spec 2026-10-22 §4b),
     # recorded here because the catalog is in hand and a bundle's reader will not have it.
     feeds: tuple[str, ...] = ()
-    # WHICH gate skipped it, one of `observability.SKIP_CAUSES` (ruled 2026-10-22): the map
-    # reads it to tell a framework simply not used from a gap, so it is data, never parsed
+    # WHICH gate skipped it, one of `observability`'s `SKIP_` constants (ruled 2026-10-22):
+    # the map reads it to tell a framework simply not used from a gap, so it is data, never parsed
     # from `missing_capabilities`' prose. `None` only where nothing recorded one — a
     # skip read back from a `metadata.json` written before the field existed.
     cause: str | None = None
@@ -583,8 +583,7 @@ _ENGINES: dict[str, Callable[[Workspace, Catalog], None]] = {
     # The per-catalog HALF of the staged style (`_STAGED`): `derive_endpoints`
     # stages every annotation-driven catalog's rows in one statement before
     # the turns begin, and this moves one catalog's rows into `endpoints` at
-    # its turn. `annotation_driven.engine.run` — stage a batch of one, then insert —
-    # is the entry for a caller that hands the engine a single catalog.
+    # its turn.
     "annotation_driven": annotation_driven.insert,
     "single_call": single_call.run,
     "fluent": fluent.run,

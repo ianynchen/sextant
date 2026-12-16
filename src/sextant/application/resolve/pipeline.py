@@ -1,3 +1,5 @@
+"""Runs the resolve passes over a loaded workspace in their one order."""
+
 import logging
 import time
 from collections.abc import Iterator

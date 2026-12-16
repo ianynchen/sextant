@@ -45,35 +45,18 @@ def counts_split(parts: AbstractSet[str] | None, published: AbstractSet[str] | N
     return published is None or parts is None or bool(set(parts) & set(published))
 
 
-def path_splits(path: "Path") -> int:
-    """How many calls on branches a value walk's `path` split at that count for the reader it
-    was walked for (`_counted`, decided at each split), a window that held two or more such
-    (`SEVERAL`) counting as two — for a reader adding its own splits to the path's.
-    `split_sites` lists them all."""
-    return _split_count(path.trail, counted_only=True)
-
-
 def split_sites(path: "Path") -> int:
-    """How many calls on branches a value walk's `path` split at, whatever they set — the
-    count the path cap bounds."""
-    return _split_count(path.trail, counted_only=False)
+    """How many calls on branches a value walk's `path` split at, whatever they set, a
+    window that held two or more such (`SEVERAL`) counting as two — the count the path cap
+    bounds."""
+    splits = len({step.context for step in path.trail if step.context[0] == SPLIT})
+    return splits + (2 if any(step.context[0] == SEVERAL for step in path.trail) else 0)
 
 
 def inexact(path: "Path") -> bool:
     """Whether an answer on `path` is inexact by rule 9 (`unsure`) — for a reader holding a
     path of its own, such as the forward chain walk's (`shapes.chain_walk`)."""
     return unsure(path.trail)
-
-
-def _split_count(trail: Trail, counted_only: bool) -> int:
-    splits = len(
-        {
-            step.context
-            for step in trail
-            if step.context[0] == SPLIT and (not counted_only or step.context[3])
-        }
-    )
-    return splits + (2 if any(step.context[0] == SEVERAL for step in trail) else 0)
 
 
 def _counted(method: str, outcomes: "tuple[Window, ...]", counting: Counting) -> bool:
@@ -103,7 +86,7 @@ def unsure(path: Trail) -> bool:
       reader's row publishes does not count, `_counted`) and whichever frames they are in. A
       window that held two or more counted splits itself is marked once (`SEVERAL`).
     - **A side of a split the facts do not prove a run takes to the use** (`UNPROVEN`)."""
-    # One pass over the path: `_split_count(path, counted_only=True)` and the unproven test.
+    # One pass over the path: the splits that count (`_counted`) and the unproven test.
     splits: set[Any] = set()
     several = unproven = False
     for step in path:

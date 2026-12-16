@@ -1,3 +1,5 @@
+"""The Scanner port: a module's code in, a fact stream out."""
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path

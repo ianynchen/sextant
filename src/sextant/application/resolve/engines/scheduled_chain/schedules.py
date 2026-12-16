@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.engines.scheduled_chain.jobs import position_of, site_key
+from sextant.application.resolve.engines.scheduled_chain.jobs import position_of
 from sextant.application.resolve.engines.scheduled_chain.model import (
     NARROWED,
     PARTIAL,
@@ -21,6 +21,7 @@ from sextant.application.resolve.shapes.call_facts import (
     declared_parameters_of,
     supertypes_of,
 )
+from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.chain_text import chain_text
 from sextant.application.resolve.shapes.field_ladder import field_expression
 from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer, object_of

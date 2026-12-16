@@ -5385,7 +5385,7 @@ def test_a_gateless_catalog_never_synthesizes_onto_an_implementing_class(tmp_pat
     under a GATELESS catalog must derive exactly the one row the interface
     method itself already carries — never a second, synthesized row for a
     class that merely implements that interface. Before the fix,
-    `annotation_driven.engine.run` ran `inherited_rows` unconditionally, so this
+    the engine ran `inherited_rows` unconditionally, so this
     exact fixture minted a second row for `ClientImpl#fetch` with no
     annotation of its own."""
     _gateless_implementer_facts(tmp_path / "facts")

@@ -1,3 +1,5 @@
+"""Decides whether a field's annotations, or its scope's, make it nullable."""
+
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.ports.workspace import Workspace

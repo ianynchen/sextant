@@ -13,6 +13,7 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.value_index import LITERAL, STRING, SYMBOL, Answer
 from sextant.application.resolve.values import Path, producer_paths, resolve_positions
 from sextant.domain.symbols import method_descriptor
@@ -179,10 +180,6 @@ def handler_of(job_class: str, context: Context) -> str | None:
             return None
     bodies = dispatch.bodies.get(method_descriptor(declaring, method.name, method.descriptor), [])
     return bodies[0] if len(bodies) == 1 else None
-
-
-def site_key(site: Mapping[str, Any]) -> tuple[str, int]:
-    return (str(site["caller"]), int(str(site["ordinal"])))
 
 
 def captured_key(

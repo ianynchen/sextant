@@ -388,7 +388,7 @@ site is a known violation that must be removed or justified before that branch m
 
 | Rule | Site | What it is |
 |---|---|---|
-| 1, 3 | `resolve/shapes/mounts.py`: list placement by "a list no mount reaches", aliases, handed lists | a second, weaker value walk beside `resolve/values.py` |
+| 1, 3 | `resolve/shapes/mounts.py`: list placement by "a list no mount reaches", aliases, handed lists | a second, weaker value walk beside `resolve/values/` |
 | 1 | the route tree's root defined by absence | the framework names its root; the reader did not follow it |
 | 2 | `catalogs/value-models/django.yml`: 22 pass-through decorators stated by name | a list where the wrapper's own code says it calls what it wraps |
 | 3 | open-question kinds `mount_prefix` and `mounted_router` | two kinds for the two halves of one concept, a mount that is not read |

@@ -662,9 +662,10 @@ better as one method with named values. They move as they are.
 - **Functions over 100 code lines: 1**, `MethodFacts.visitMethod` 160, listed at that size and
   whole.
 - **Order as run:** J1-J9 (11B), J10-J16 (11C), M1-M7, G1, G2 (11D), M-R, G-R and one commit of
-  docs and comments (11E), as the map orders them. Two commits more than the steps, each
+  docs and comments (11E), as the map orders them. Three commits more than the steps, each
   after a review: one of comments, layout and two `private` modifiers (`FlowGraph.loopGroups` and
-  the constructor of `Dominance`) before J10 (11C), one of comments and docs before M1 (11D).
+  the constructor of `Dominance`) before J10 (11C), one of comments and docs before M1 (11D), one
+  of comments and docs after 11E's own.
   `main` was merged before M-R; it brought no Java change and no change in `ingress/detect/`.
 - **Renames: 22 crossing names are public** (ruling 4C-names): Maven 19, Gradle 3. Three are not
   the bare name: `required_text`, `parent_pom_of`, `library_roots_of`. An AST scan after G-R finds

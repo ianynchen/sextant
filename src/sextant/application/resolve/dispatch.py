@@ -609,9 +609,9 @@ def _certain(candidate: str, one: _Linear, lists: list[_Linear]) -> bool:
     )
 
 
-# A method as a holder body is matched to its interface method: the name and the
-# erased parameter symbols, in order — `engines/supertype_dispatch._members`'
-# selector, copied rather than imported because that engine reads this module.
+# A method as a holder body is matched to its interface method, and as
+# `engines/supertype_dispatch` selects a member: the name and the erased parameter
+# symbols, in order, in the SCIP form the facts carry.
 type Selector = tuple[str, tuple[str, ...]]
 
 

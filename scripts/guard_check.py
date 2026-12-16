@@ -10899,8 +10899,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/splits.py",
-                find="    return splits + (2 if any(step.context[0] == SEVERAL for step in trail) else 0)\n",
-                replace="    return splits  # guard disabled\n",
+                find="            several = True\n",
+                replace="            pass  # guard disabled\n",
             ),
         ),
     ),
@@ -10913,9 +10913,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/splits.py",
-                find="    splits = len(\n        {\n            step.context\n            for step in trail\n",
-                replace="    splits = 0 * len(  # guard disabled\n        {\n            step.context\n"
-                "            for step in trail\n",
+                find="                splits.add(step.context)\n",
+                replace="                pass  # guard disabled\n",
             ),
         ),
     ),

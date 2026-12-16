@@ -146,7 +146,7 @@ def unmet_dependency(workspace: Workspace, catalog: Catalog) -> str | None:
 def dependency_gate(workspace: Workspace, catalog: Catalog) -> tuple[str, str] | None:
     """What a dependency-gated catalog required of the module's build and did
     not get, as `(cause, reason)`, or `None` when the gate is satisfied or does
-    not apply. `cause` is the closed set `observability.SKIP_CAUSES` names —
+    not apply. `cause` is one of `observability`'s `SKIP_` constants —
     `framework_absent` where a dependency set was recorded and holds none of the
     coordinates (whichever set it was: `dependency_source` says which, and the
     reason states it), `dependencies_unrecorded` where none was — so a reader

@@ -1,3 +1,5 @@
+"""Points each endpoint at the shapes its payloads expand to."""
+
 import json
 import re
 from collections.abc import Callable, Mapping

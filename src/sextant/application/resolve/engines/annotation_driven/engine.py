@@ -32,18 +32,6 @@ from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.paths import serves_urls
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
-    """One catalog on its own: `stage` for a batch of one, then `insert`.
-
-    The per-catalog entry, kept for every caller that hands this engine one
-    catalog — the tests that pin a single catalog's rows, and any caller that
-    is not `derive_endpoints`. `derive_endpoints` itself does not call this: it
-    stages every annotation-driven catalog of the resolve at once and then
-    calls `insert` at each catalog's turn, which is what P-4 is."""
-    stage(workspace, [catalog])
-    insert(workspace, catalog)
-
-
 def stage(workspace: Workspace, catalogs: list[Catalog]) -> None:
     """Derives every candidate row of every catalog in `catalogs` in ONE
     execution of `derive_endpoints.sql`, into the `endpoint_candidates` table

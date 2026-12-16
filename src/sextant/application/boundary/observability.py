@@ -57,12 +57,6 @@ SKIP_MISSING_CAPABILITY = "missing_capability"  # the extractor cannot read what
 SKIP_FRAMEWORK_ABSENT = "framework_absent"  # none of `detect.coordinates` is in the set
 SKIP_DEPENDENCIES_UNRECORDED = "dependencies_unrecorded"  # no coordinates were recorded
 SKIP_SUPERSEDED = "superseded"  # a `detect_superseded_by` coordinate is in the build
-SKIP_CAUSES = (
-    SKIP_MISSING_CAPABILITY,
-    SKIP_FRAMEWORK_ABSENT,
-    SKIP_DEPENDENCIES_UNRECORDED,
-    SKIP_SUPERSEDED,
-)
 # The dependency sets a build tool resolved, transitives included: an absence there is real.
 _RESOLVED_BY_THE_BUILD_TOOL = ("maven", "gradle")
 _DECLARED = "dependencies declared, not resolved by the build tool"

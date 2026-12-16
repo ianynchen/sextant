@@ -11,7 +11,6 @@ from sextant.application.resolve.engines.scheduled_chain.jobs import (
     injected_jobs,
     job_class_of,
     position_of,
-    site_key,
     trigger_paths,
 )
 from sextant.application.resolve.engines.scheduled_chain.model import (
@@ -27,6 +26,7 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     Pairing,
 )
 from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.values import Path, entered_position, resolve_positions
 from sextant.domain.symbols import simple_name
 

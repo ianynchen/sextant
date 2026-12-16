@@ -1,3 +1,5 @@
+"""Shows the stages' progress in the terminal."""
+
 import sys
 import time
 from typing import TypedDict
