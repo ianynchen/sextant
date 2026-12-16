@@ -309,7 +309,7 @@ def trace_elision(trace: Trace) -> str:
     ordering is fixed, so the sentence is a function of the trace alone
     (NFR-1). Each count is phrased as a noun and a number rather than as a
     subject and a verb, so no clause has to agree with a count nobody can
-    predict — the mistake `_stale_sentence` fixes with a plural `s` and this
+    predict — the mistake `stale_sentence` fixes with a plural `s` and this
     would need four of."""
     stops = {stop: 0 for stop in TraceStop}
     for step in trace.steps:

@@ -114,6 +114,7 @@ from sextant.application.resolve.base.conditions import (
     holds,
     parse_condition,
 )
+from sextant.application.resolve.passes.media_types import mime_list
 from sextant.domain.closed_sets import Protocol
 from sextant.domain.symbols import type_descriptor
 
@@ -231,7 +232,7 @@ def _declares_media(endpoint: dict[str, Any], hint: "_Hint") -> bool:
     Only `produces` counts (`_MEDIA_COLUMNS` states why): `consumes` says what
     a channel ACCEPTS, and a channel is not named after what it eats."""
     return any(
-        mime in hint.media for column in _MEDIA_COLUMNS for mime in _mime_list(endpoint.get(column))
+        mime in hint.media for column in _MEDIA_COLUMNS for mime in mime_list(endpoint.get(column))
     )
 
 
@@ -323,18 +324,6 @@ def _condition_holds(
     factory, never for the whole family."""
     owner = _owner(endpoint)
     return owner is not None and any(holds(c, owner, index) for c in hint.conditions)
-
-
-def _mime_list(column: object) -> list[str]:
-    """The MIME strings one media column holds — `resolve/passes/format.py`'s own
-    reading of the same two columns, restated here rather than imported: this
-    pass runs BEFORE the ladder and must not depend on it, and the rule (a
-    JSON array of strings, or NULL) is D01 §3's contract on the column, not
-    the ladder's."""
-    if column is None:
-        return []
-    parsed = json.loads(str(column))
-    return [str(entry) for entry in parsed] if isinstance(parsed, list) else []
 
 
 # --- catalog vocabulary ---------------------------------------------------

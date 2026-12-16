@@ -24,7 +24,7 @@ from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, NONE
-from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref
+from sextant.ingress.extract.python.typing_rules import TypeScope, alternatives, type_ref
 
 # The classes a value of a builtin class is accepted as beyond its own lookup order (the
 # typing specification's promotions: `int` where `float` is written).
@@ -121,7 +121,7 @@ class LibraryOverloads:
             return _any_fits(
                 [
                     self._fits_type(typed, part, scope, depth - 1)
-                    for part in _alternatives(annotation)
+                    for part in alternatives(annotation)
                 ]
             )
         if isinstance(annotation, ast.Constant):
@@ -213,7 +213,7 @@ class LibraryOverloads:
             return None
         if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
             return _any_fits(
-                [self._fits(value, part, scope, depth - 1) for part in _alternatives(annotation)]
+                [self._fits(value, part, scope, depth - 1) for part in alternatives(annotation)]
             )
         if isinstance(annotation, ast.Constant):
             if annotation.value is None:
@@ -403,12 +403,6 @@ def is_type_variable(node: ast.expr, scope: TypeScope) -> bool:
         return False
     targets = scope.lookup(node)
     return len(targets) == 1 and targets[0].kind == "type_variable"
-
-
-def _alternatives(node: ast.expr) -> list[ast.expr]:
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return [*_alternatives(node.left), *_alternatives(node.right)]
-    return [node]
 
 
 def is_name(node: ast.expr) -> bool:

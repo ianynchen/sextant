@@ -301,7 +301,7 @@ def _read(
             return _read(written, scope, depth - 1, reading)
         return None
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return union_of([_read(part, scope, depth - 1, reading) for part in _alternatives(node)])
+        return union_of([_read(part, scope, depth - 1, reading) for part in alternatives(node)])
     if isinstance(node, ast.Subscript):
         return _subscript(node, scope, depth, reading)
     if isinstance(node, ast.Name | ast.Attribute):
@@ -400,9 +400,9 @@ def _subscript(
     return base.model_copy(update={"arguments": arguments})
 
 
-def _alternatives(node: ast.expr) -> list[ast.expr]:
+def alternatives(node: ast.expr) -> list[ast.expr]:
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return [*_alternatives(node.left), *_alternatives(node.right)]
+        return [*alternatives(node.left), *alternatives(node.right)]
     return [node]
 
 

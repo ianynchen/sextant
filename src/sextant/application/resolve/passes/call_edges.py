@@ -82,7 +82,7 @@ from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import DYNAMIC, THROW, Dispatch, dispatch_of
+from sextant.application.resolve.base.dispatch import DYNAMIC, THROW, VIRTUAL, Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.passes.terminals import TerminalRules, classify
 from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
@@ -161,9 +161,6 @@ def record_call_edges(
     _record_resolution(workspace, dispatch, [one for site in sites for one in _owned(site, bound)])
 
 
-# The one invoke kind whose owner the facts may leave to the resolver (D00 §5).
-_VIRTUAL = "virtual"
-
 # A bound site's owners, in the order `bound_receivers` lists them, and the site's tier.
 _Bound = dict[tuple[str, int], tuple[tuple[str, ...], str]]
 
@@ -184,7 +181,7 @@ def _bound_owners(workspace: Workspace) -> _Bound:
 
 def _unowned(site: dict[str, object]) -> bool:
     """A call the facts leave to the resolver to bind: `virtual`, with no owner."""
-    return site["owner"] is None and str(site["invoke_kind"]) == _VIRTUAL
+    return site["owner"] is None and str(site["invoke_kind"]) == VIRTUAL
 
 
 def _owned(site: dict[str, object], bound: _Bound) -> list[dict[str, object]]:

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.dispatch import VIRTUAL
 from sextant.application.resolve.base.value_index import ABSENT, ValueIndex
 from sextant.application.resolve.base.written_types import bound_owner, written_parameter_types
 from sextant.application.resolve.passes.handed_on_values import function_of
@@ -27,7 +28,6 @@ from sextant.domain.symbols import (
     read_class_object,
 )
 
-VIRTUAL = "virtual"
 _CALL = "__call__"
 # The calls the scanner writes for syntax (`xs[i]`, `for x in xs`), which Python looks up on
 # the value's type: on a class object that is the metaclass, or `__class_getitem__` for a

@@ -26,7 +26,7 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import VIRTUAL, dispatch_of
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -62,7 +62,6 @@ _STATIC = "static"
 _SPECIAL = "special"
 # A call of a value, and the kind of a field read on the method's own object (D00 §5).
 _CALL = "__call__"
-_VIRTUAL = "virtual"
 _INSTANCE = "instance"
 # A library module's construct kind (D00 §5 `type_header`).
 _MODULE = ConstructKind.MODULE.value
@@ -182,7 +181,7 @@ def _named_on_itself(site: dict[str, Any]) -> bool:
     makes on its own object (`self.x()`), which the scanner writes as a method of its class."""
     name = site["name"]
     return (
-        site["invoke_kind"] == _VIRTUAL
+        site["invoke_kind"] == VIRTUAL
         and site["owner"] is not None
         and isinstance(name, str)
         and not name.startswith(("<", "__"))

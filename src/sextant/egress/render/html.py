@@ -84,6 +84,7 @@ from sextant.egress.render.document_model import (
     Section,
     StaleNoticeSection,
 )
+from sextant.egress.render.stale_sentence import stale_sentence
 
 _STYLE = """
 body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -373,19 +374,11 @@ def _enrichment_html(section: EnrichmentSection) -> str:
 
 
 def _stale_html(section: StaleNoticeSection) -> str:
-    sentence = _stale_sentence(section.count)
+    sentence = stale_sentence(section.count)
     return (
         f'<div class="enrichment stale-notice">{_badge(section.provenance)}'
         f"<p>{html.escape(sentence)}</p></div>"
     )
-
-
-def _stale_sentence(count: int) -> str:
-    """The visible count of what is not shown (2K design §6) — the same
-    wording `markdown_lines._stale_sentence` renders as markdown, kept as its own
-    copy rather than an import of that private helper: this module owns its
-    own HTML fragment, and the two are pinned by their own suites."""
-    return f"{count} enrichment claim{'' if count == 1 else 's'} stale, not shown."
 
 
 def _badge(provenance: Provenance) -> str:

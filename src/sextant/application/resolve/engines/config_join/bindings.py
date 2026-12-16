@@ -18,6 +18,7 @@ from sextant.application.resolve.engines.config_join.words import (
     parallel,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
+from sextant.application.resolve.rules.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
@@ -202,7 +203,7 @@ def _candidates(workspace: Workspace, suffix_rules: list[dict[str, Any]]) -> dic
     module declares one bean per name, so this is a tiebreak rather than a
     choice.
     """
-    implemented = _implemented_interfaces(workspace)
+    implemented = implemented_interfaces(workspace)
     # A LIST or a scalar (§3.1): the interface a bean is recognised by may be
     # reachable under more than one name. One entry per name, so the search below
     # is unchanged — it already scans a list of candidates.
@@ -256,20 +257,6 @@ def _declared_names(declared: object) -> tuple[str, ...]:
     if isinstance(declared, list):
         return tuple(str(name) for name in declared)
     return ()
-
-
-def _implemented_interfaces(workspace: Workspace) -> dict[str, list[str]]:
-    """Every class symbol's own directly declared interfaces, keyed and
-    valued by bare descriptor — the same strip, for the same reason, as
-    `interface_implementation._implemented_interfaces`: a returned type's
-    `symbol` on a signature reference never carries module coordinates, and
-    each declared interface entry in the fact is itself module-prefixed."""
-    return {
-        bare_descriptor(str(row["symbol"])): [
-            bare_descriptor(str(entry)) for entry in json.loads(str(row["interfaces"]))
-        ]
-        for row in workspace.query("implementations")
-    }
 
 
 def _unselected(binding: dict[str, Any], candidates: dict[str, _Candidate]) -> list[str]:

@@ -59,6 +59,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.passes.media_types import mime_list
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.contracts import shape_roots_of
 from sextant.domain.closed_sets import RESERVED_FORMATS, Direction, Evidence, Format, Resolution
@@ -285,7 +286,7 @@ def _media_candidates(endpoint: dict[str, Any], media: dict[str, str]) -> list[d
     catalog from, never a guess."""
     candidates = []
     for column in _MEDIA_COLUMNS:
-        for mime in _mime_list(endpoint.get(column)):
+        for mime in mime_list(endpoint.get(column)):
             declared = media.get(mime)
             if declared is not None:
                 candidates.append({"format": declared, "seen_in": column, "why": mime})
@@ -665,19 +666,3 @@ def _question(endpoint: dict[str, Any], answer: _Answer) -> dict[str, Any]:
         "candidates": json.dumps(answer.candidates, sort_keys=True, separators=(",", ":")),
         "evidence": answer.trail,
     }
-
-
-def _mime_list(column: object) -> list[str]:
-    """The MIME strings one media column holds.
-
-    The column is a JSON array of strings, or NULL (D01 §3): every writer of
-    it goes through `to_json`/`json.dumps`, so the array is a contract rather
-    than a hope. NULL is the only absence this reads — a column holding text
-    that is not JSON raises `JSONDecodeError` out of this pass, and a column
-    holding a JSON scalar returns no MIME strings. Neither is handled,
-    deliberately: both mean a writer broke the column's contract, which is a
-    defect to see rather than an emptiness to absorb."""
-    if column is None:
-        return []
-    parsed = json.loads(str(column))
-    return [str(entry) for entry in parsed] if isinstance(parsed, list) else []
