@@ -96,7 +96,7 @@ THROW = "throw"
 _NOT_INHERITED = frozenset({"<init>", "<clinit>"})
 # Where every class and interface lookup ends (JVMS 5.4.3.3, 5.4.3.4). A wire name of the
 # platform, recorded in the two language-confinement tests.
-OBJECT = "java/lang/Object#"
+JAVA_OBJECT = "java/lang/Object#"
 # The `c3` rule's own root (spec 2026-11-06 §3b): Python's `object`, which every class has
 # and the scanner does not write as a parent. A complete C3 order ends at it. A wire name of
 # that language, recorded as a confinement exception (ARCHITECTURE §10).
@@ -260,7 +260,7 @@ class Dispatch:
         for type_ in order[1:]:
             # An unread type is a position in the order, never a declaration. The JVM's
             # root type is asked whether it is read or not, as it always was.
-            if (type_ in self.scanned or type_ == OBJECT) and method_descriptor(
+            if (type_ in self.scanned or type_ == JAVA_OBJECT) and method_descriptor(
                 type_, name, descriptor
             ) in self.declared:
                 return type_, None
@@ -300,7 +300,7 @@ class Dispatch:
     @property
     def root(self) -> str:
         """The type every type is, at the end of every lookup order of this module's rule."""
-        return _C3_ROOT if self.lookup == "c3" else OBJECT
+        return _C3_ROOT if self.lookup == "c3" else JAVA_OBJECT
 
     def lookup_order(self, owner: str) -> list[str]:
         """The types a method is searched on for `owner`, in order, `owner` first: the
@@ -418,8 +418,8 @@ class Dispatch:
         # the platform's root type, where every type the search reached was read. The
         # extractor writes no superclass fact for it, so no chain above reached it.
         # Read, it answers; unread, it is the type the search left at.
-        if all(type_ in self.scanned for type_ in order[1:]) and OBJECT not in order:
-            order.append(OBJECT)
+        if all(type_ in self.scanned for type_ in order[1:]) and JAVA_OBJECT not in order:
+            order.append(JAVA_OBJECT)
         end = next((type_ for type_ in order[1:] if type_ not in self.scanned), None)
         return order, end
 

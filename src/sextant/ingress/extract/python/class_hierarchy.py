@@ -12,7 +12,7 @@ from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
 from sextant.ingress.extract.python.type_refs import NONE, TUPLE, UNION, known, union_of
 
-OBJECT = "builtins/object#"
+PYTHON_OBJECT = "builtins/object#"
 
 
 @dataclass(frozen=True)
@@ -121,7 +121,9 @@ class Hierarchy:
         if shape is None or shape.bases is None:
             return None
         own = TypeRef(symbol=symbol, arguments=[TypeRef(symbol=p) for p in shape.parameters])
-        bases = list(shape.bases) or ([] if symbol == OBJECT else [TypeRef(symbol=OBJECT)])
+        bases = list(shape.bases) or (
+            [] if symbol == PYTHON_OBJECT else [TypeRef(symbol=PYTHON_OBJECT)]
+        )
         sequences: list[list[TypeRef]] = []
         for base in bases:
             order = self.order(base.symbol)

@@ -9,7 +9,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.rules.request_param_calls import (
-    LITERAL_KINDS,
+    OPTIONAL_VALUE_KINDS,
     PARAMETER_DEFAULT,
     check_marker_keys,
     literal,
@@ -370,7 +370,7 @@ def _spelled(
     if unless is not None:
         written = arg_at(arguments, unless["arg"])
         if written is not None:
-            value = written.get("value") if written.get("kind") in LITERAL_KINDS else None
+            value = written.get("value") if written.get("kind") in OPTIONAL_VALUE_KINDS else None
             if value is None:
                 return None
             if type(value) is type(unless["equals"]) and value == unless["equals"]:

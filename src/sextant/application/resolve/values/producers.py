@@ -20,7 +20,7 @@ from sextant.application.resolve.base.written_types import AWAIT
 from sextant.application.resolve.values.elements import enumerated
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.returns import constructed_through
-from sextant.application.resolve.values.rows import call_of
+from sextant.application.resolve.values.rows import overload_of
 from sextant.application.resolve.values.terms import (
     ALL_STRINGS,
     EXTERNAL,
@@ -181,7 +181,7 @@ class Producers:
         # `router.errorHandler(500, h)` IS `router`, so the walk goes on through its receiver.
         # The value walk declares no such call and never reaches this.
         row = self._index.sites.get(site)
-        if walk.which_object and row is not None and call_of(row) in walk.configuring:
+        if walk.which_object and row is not None and overload_of(row) in walk.configuring:
             return walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames)
         # **A stated library call hands back one of its arguments** (design
         # 2026-11-06-reading-decorators §3d, §3e): the value is that argument, read on.

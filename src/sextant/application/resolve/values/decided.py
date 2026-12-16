@@ -15,10 +15,10 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.values.guards import guards_of, truth_of
 from sextant.application.resolve.values.paths import combine
 from sextant.application.resolve.values.terms import (
+    ANSWER_KIND_OF,
     CALLER_OF,
     ELEMENT_OF,
     FILLED_BY,
-    LITERAL_KINDS,
     PARAMETER,
     READ_CALLERS,
     RETURN_OF,
@@ -131,7 +131,7 @@ class Decided:
 
         def written(entry: Mapping[str, Any] | None) -> bool:
             kind = None if entry is None else str(entry.get("kind"))
-            return kind in LITERAL_KINDS or kind in ("null", "lambda", "class")
+            return kind in ANSWER_KIND_OF or kind in ("null", "lambda", "class")
 
         for guard in guards_of(guards):
             value = guard.get("value")

@@ -39,11 +39,11 @@ from sextant.application.resolve.shapes.model_class_facts import (
     VALUE_NOT_READ,
     ClassFacts,
     argument_of,
-    call_of,
     first_of,
     literal_of,
     merged,
-    named,
+    owner_and_name_of,
+    written_or_generated,
 )
 from sextant.application.resolve.shapes.model_config import NONE, NOT_READ, ModelConfig
 from sextant.application.resolve.shapes.model_naming import (
@@ -104,7 +104,11 @@ class ModelNames:
                 name,
                 [
                     *calls,
-                    *([value] if value is not None and call_of(value) in self.naming.calls else []),
+                    *(
+                        [value]
+                        if value is not None and owner_and_name_of(value) in self.naming.calls
+                        else []
+                    ),
                 ],
                 value,
                 generator,
@@ -147,7 +151,7 @@ class ModelNames:
             if any(entry.get("keyword") in ("*", "**") for entry in arguments):
                 # Names in an unpacked value (`Field(**kwargs)`) are not written here (R3).
                 resolution = PARTIAL
-            call = call_of(site)
+            call = owner_and_name_of(site)
             output = merged(output, first_of(arguments, call, self.naming.name_from))
             given = merged(given, first_of(arguments, call, self.naming.input_name_from))
             priority = self.naming.alias_priority
@@ -170,8 +174,8 @@ class ModelNames:
                 resolution = weaker(resolution, PARTIAL)
             elif priority is not None and level == priority[2]:
                 output = given = None
-        output_name = named(output, generated)
-        input_name = None if given is UNREAD else named(given, generated)
+        output_name = written_or_generated(output, generated)
+        input_name = None if given is UNREAD else written_or_generated(given, generated)
         # What is read of each name alone: written as no literal, partial; not read at all (a
         # generator no entry names), unresolved.
         read_out = UNRESOLVED if output_name is None and output is None else RESOLVED
@@ -224,7 +228,7 @@ class ModelNames:
         state: str = _NONE_WRITTEN
         for site in calls:
             arguments = list(site.get("arguments") or [])
-            call = call_of(site)
+            call = owner_and_name_of(site)
             for declared, references, when, ellipsis in self.naming.defaults:
                 if call != declared:
                     continue
@@ -265,7 +269,9 @@ class ModelNames:
             self.index, held_at_end(body, annotation), 0, ANNOTATED_FORMS, shared=_FORM_READER
         ):
             form = call_ended_at(self.index, producer)
-            found.extend(self._metadata(form) if call_of(form) in ANNOTATED_FORMS else [[]])
+            found.extend(
+                self._metadata(form) if owner_and_name_of(form) in ANNOTATED_FORMS else [[]]
+            )
         return found or [[]]
 
     def _metadata(self, form: Mapping[str, Any] | None) -> list[list[Mapping[str, Any]]]:
@@ -280,7 +286,7 @@ class ModelNames:
             )
             for nested in (
                 self._metadata(call_ended_at(self.index, producer))
-                if call_of(call_ended_at(self.index, producer)) in ANNOTATED_FORMS
+                if owner_and_name_of(call_ended_at(self.index, producer)) in ANNOTATED_FORMS
                 else [[]]
             )
         ] or [[]]
@@ -293,7 +299,7 @@ class ModelNames:
                 )
             ]
             kept: list[list[Mapping[str, Any]]] = [
-                [one] if one is not None and call_of(one) in stops else [] for one in made
+                [one] if one is not None and owner_and_name_of(one) in stops else [] for one in made
             ] or [[]]
             combined = [chosen + one for chosen in combined for one in kept]
         return combined
@@ -315,7 +321,7 @@ class ModelNames:
                     self.index, held_at_end(writer, value), 0, stops, shared=_VALUE_READER
                 ):
                     site = call_ended_at(self.index, producer)
-                    if call_of(site) in stops:
+                    if owner_and_name_of(site) in stops:
                         ends.append(site)
                     elif site is not None or producer.reason == EXTERNAL:
                         # A call not read may hand back field information of its own.

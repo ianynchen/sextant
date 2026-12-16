@@ -446,7 +446,7 @@ def declared_call_sites(
                     yield site, entry
 
 
-def supertypes_of(workspace: Workspace) -> dict[str, dict[str, Any]]:
+def supertype_reference_by_type(workspace: Workspace) -> dict[str, dict[str, Any]]:
     """Every declared type's own generic supertype reference (D00 §5a's PTR
     carrier), keyed by the type's bare descriptor — the form an `instance`
     argument's own `symbol` carries, never the module-prefixed identity a

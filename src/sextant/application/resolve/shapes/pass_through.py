@@ -36,7 +36,7 @@ from typing import Any, Literal
 
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import OBJECT, Dispatch
+from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Dispatch
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import (
@@ -411,7 +411,7 @@ class HandlerReader:
         if built not in self._dispatch.scanned:
             return True
         return any(
-            self._dispatch.boundary(built, name, "") not in (None, OBJECT)
+            self._dispatch.boundary(built, name, "") not in (None, JAVA_OBJECT)
             for name in sorted(self._rule.handler_methods)
         )
 

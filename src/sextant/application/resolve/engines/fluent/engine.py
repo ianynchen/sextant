@@ -54,7 +54,7 @@ from sextant.application.resolve.shapes.call_facts import (
     bound_call_site_index,
     declared_parameters_of,
     field_facts,
-    supertypes_of,
+    supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_entries import declared_entries, spells_bean_via
@@ -135,7 +135,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             for wrapper in matches.get("call_wrappers", [])
         },
     )
-    supertypes = workspace.once(supertypes_of)
+    supertypes = workspace.once(supertype_reference_by_type)
     # Read once per run, the same `rules_of`/`enum_symbols` precedent —
     # None for a catalog declaring no `field_sources` block, which is exactly
     # what keeps such a catalog's rows what they were before 2F.

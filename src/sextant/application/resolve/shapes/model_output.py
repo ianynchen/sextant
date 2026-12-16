@@ -8,8 +8,8 @@ from sextant.application.resolve.shapes.model_class_facts import (
     UNREAD,
     ClassFacts,
     argument_of,
-    call_of,
     literal_of,
+    owner_and_name_of,
     written_closure_of,
 )
 from sextant.application.resolve.shapes.model_config import NONE, NOT_READ, ModelConfig
@@ -65,7 +65,7 @@ class OutputNames:
         if found is None:
             return None
         site, returns = found
-        named, absent = entries[call_of(site)]  # type: ignore[index]
+        named, absent = entries[owner_and_name_of(site)]  # type: ignore[index]
         arguments = list(site.get("arguments") or [])
         resolution = RESOLVED
         if any(entry.get("keyword") in ("*", "**") for entry in arguments):
@@ -148,7 +148,7 @@ class OutputNames:
             self.index, held_at_end(writer, value), 0, stops, shared=reader
         ):
             site = call_ended_at(self.index, producer)
-            if site is not None and call_of(site) in stops:
+            if site is not None and owner_and_name_of(site) in stops:
                 return site
         source = value.get("source")
         applied = None if source is None else self.index.sites.get((writer, int(source)))
@@ -161,6 +161,6 @@ class OutputNames:
             return None
         for producer, _ in producer_paths(self.index, applied, RECEIVER, stops, shared=reader):
             made = call_ended_at(self.index, producer)
-            if made is not None and call_of(made) in stops:
+            if made is not None and owner_and_name_of(made) in stops:
                 return made
         return None

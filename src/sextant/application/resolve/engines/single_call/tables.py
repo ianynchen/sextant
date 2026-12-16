@@ -34,7 +34,7 @@ from sextant.application.resolve.shapes.call_facts import (
     call_site_index,
     declared_parameters_of,
     field_facts,
-    supertypes_of,
+    supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
@@ -84,7 +84,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
         type_carriers=tuple(catalog_symbol(t) for t in matches.get("type_carriers", [])),
         call_wrappers=call_wrappers,
     )
-    supertypes = supertypes_of(workspace)
+    supertypes = supertype_reference_by_type(workspace)
     # Read once per run, the same `rules_of`/`enum_symbols` precedent (2F
     # design §4) — None for a catalog declaring no `field_sources` block, in
     # which case no address argument ever consults the field ladder.

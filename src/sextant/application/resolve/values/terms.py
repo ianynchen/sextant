@@ -64,7 +64,7 @@ KEY_READ = "key_read"
 # D00 §5's argument grammar, read as answers. `long` answers `int` because the
 # distinction is a storage width and not a kind of value a consumer branches on; a catalog
 # reading a port wants the number either way.
-LITERAL_KINDS = {"string": STRING, "int": INT, "long": INT, "boolean": BOOL}
+ANSWER_KIND_OF = {"string": STRING, "int": INT, "long": INT, "boolean": BOOL}
 # The three kinds `names_declaration` is built from (`value_edges.sql`): a type reference,
 # a named constant of its own type, and the concrete type a constructed value was built
 # from. A `lambda` is NOT one of them, on meaning rather than shape — it names a body, and

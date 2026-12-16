@@ -74,7 +74,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import OBJECT, Selector, selector_of
+from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Selector, selector_of
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.paths import canonical_http_path, serves_urls
@@ -495,7 +495,7 @@ def _selector(method: str, types: dict[str, str]) -> Selector:
     name, _, parameter = method.rstrip(")").partition("(")
     if not parameter:
         return name, ()
-    erased = OBJECT if parameter in _TYPE_VARIABLES else type_descriptor(parameter)
+    erased = JAVA_OBJECT if parameter in _TYPE_VARIABLES else type_descriptor(parameter)
     return name, (types.get(parameter, erased),)
 
 

@@ -189,7 +189,7 @@ def requirement_of_call(entry: Mapping[str, Any], arguments: list[dict[str, Any]
     if when is not None:
         written = arg_at(arguments, when["arg"])
         if written is not None:
-            value = written.get("value") if written.get("kind") in LITERAL_KINDS else None
+            value = written.get("value") if written.get("kind") in OPTIONAL_VALUE_KINDS else None
             if value is None:
                 return None
             if type(value) is type(when["equals"]) and value == when["equals"]:
@@ -326,7 +326,7 @@ def body_field_requirement(
 
 
 # The literal kinds (D00 §5) an `optional_when` value is read from.
-LITERAL_KINDS = frozenset({"string", "int", "long", "float", "double", "boolean"})
+OPTIONAL_VALUE_KINDS = frozenset({"string", "int", "long", "float", "double", "boolean"})
 
 
 def literal(argument: Mapping[str, Any] | None, kind: str) -> Any:

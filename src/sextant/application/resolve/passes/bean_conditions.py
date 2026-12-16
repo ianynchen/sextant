@@ -132,7 +132,7 @@ from sextant.application.resolve.passes.route_facts import (
     ancestors_of,
     constructed_by,
     lambdas_created_by,
-    supertypes_of,
+    supertype_closure,
 )
 from sextant.application.resolve.rules.active_profiles import active_by_environment, profiles_model
 from sextant.application.resolve.rules.condition_evidence import (
@@ -190,7 +190,7 @@ def record_bean_conditions(workspace: Workspace, catalogs: list[Catalog]) -> Non
             {"bean": bean, "type": supertype}
             for bean, found in sorted(every.items())
             if any(route.route == PROXY for route in found)
-            for supertype in sorted(supertypes_of(bare_descriptor(bean), ancestors))
+            for supertype in sorted(supertype_closure(bare_descriptor(bean), ancestors))
         )
         routes = {
             bean: found for bean, found in every.items() if any(route.conditions for route in found)

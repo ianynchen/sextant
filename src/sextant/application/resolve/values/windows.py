@@ -20,7 +20,7 @@ from sextant.application.resolve.values.paths import (
     gathered_steps,
     unresolved,
 )
-from sextant.application.resolve.values.rows import call_of
+from sextant.application.resolve.values.rows import overload_of
 from sextant.application.resolve.values.splits import Flow, unsure
 from sextant.application.resolve.values.terms import (
     CYCLE,
@@ -322,7 +322,7 @@ class Windows:
             if (method, ordinal) in self._walk.read_sites:
                 continue
             row = self._index.sites.get((method, ordinal))
-            if row is None or call_of(row) not in self._walk.configuring:
+            if row is None or overload_of(row) not in self._walk.configuring:
                 events.append((ordinal, (((), ESCAPES),), None))
                 continue
             events.append((ordinal, (((), ((method, ordinal),)),), None))
@@ -386,12 +386,12 @@ class Windows:
         # code we do not have, whatever its body. The statement says the parts it does not
         # bind stay as they were, so the path goes on, with the call written on it for the
         # reader of the part it binds (`Path.stated`).
-        if row is not None and (*call_of(row), slot) in self._index.stated:
+        if row is not None and (*overload_of(row), slot) in self._index.stated:
             # Where the statement says the call hands the value on to a method the module
             # may implement (a listener), each such body is read as a lambda's capture is
             # (`_captured`): one that does anything to its parameter, or bodies that cannot
             # be listed, make the hand-off `escapes` (rule 2).
-            stated = (*call_of(row), slot)
+            stated = (*overload_of(row), slot)
             if stated in self._index.stated_hands:
                 bodies = self._index.stated_hands[stated]
                 if bodies is None:

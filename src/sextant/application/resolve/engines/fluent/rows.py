@@ -28,7 +28,7 @@ from sextant.application.resolve.engines.fluent.side_rows import (
     registered,
     registered_at,
 )
-from sextant.application.resolve.engines.fluent.verbs import narrowed_verbs, verb_of
+from sextant.application.resolve.engines.fluent.verbs import captured_verb, narrowed_verbs
 from sextant.application.resolve.rules.registration_conditions import Existence
 from sextant.application.resolve.shapes.arguments import string_value
 from sextant.application.resolve.shapes.chain_context import ChainEnd
@@ -81,7 +81,7 @@ def derive_captured(
         # nothing (aiohttp's `*`, every method).
         written = captures.get("http_method")
         named = (
-            verb_of(written, context)
+            captured_verb(written, context)
             if written is not None and not isinstance(written, tuple)
             else None
         )

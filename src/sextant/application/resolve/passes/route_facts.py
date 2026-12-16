@@ -127,7 +127,7 @@ def assignable(child: str, declared: str, ancestors: dict[str, list[str]]) -> bo
     return False
 
 
-def supertypes_of(bare: str, ancestors: dict[str, list[str]]) -> set[str]:
+def supertype_closure(bare: str, ancestors: dict[str, list[str]]) -> set[str]:
     """`bare` and every type it is a subtype of (`type_hierarchy`, transitively)."""
     seen: set[str] = set()
     pending = [bare]
@@ -156,7 +156,7 @@ def registered_interfaces(
     found: list[str] = []
     for interface in interfaces:
         bare = bare_descriptor(interface)
-        above = supertypes_of(bare, ancestors)
+        above = supertype_closure(bare, ancestors)
         own = annotated.get(bare, frozenset())
         for entry in entries:
             excluded = entry.get("excluded_by")

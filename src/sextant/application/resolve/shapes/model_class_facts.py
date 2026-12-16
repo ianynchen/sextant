@@ -118,7 +118,7 @@ def written_closure_of(
     return order
 
 
-def call_of(site: Mapping[str, Any] | None) -> tuple[str, str] | None:
+def owner_and_name_of(site: Mapping[str, Any] | None) -> tuple[str, str] | None:
     if not site:
         return None
     return (str(site.get("owner")), str(site.get("name")))
@@ -167,7 +167,7 @@ def merged(earlier: Any, later: Any) -> Any:
     return earlier if later is None else later
 
 
-def named(written: Any, generated: str | None) -> str | None:
+def written_or_generated(written: Any, generated: str | None) -> str | None:
     """A name: the one written, else the generator's (None where it is not read)."""
     if isinstance(written, str):
         return written

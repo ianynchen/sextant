@@ -8,8 +8,8 @@ from sextant.application.resolve.shapes.model_class_facts import (
     UNREAD,
     ClassFacts,
     argument_of,
-    call_of,
     literal_of,
+    owner_and_name_of,
     written_closure_of,
 )
 from sextant.application.resolve.shapes.model_naming import Naming
@@ -119,7 +119,7 @@ class ModelConfig:
                 shared=_CONFIG_READER,
             ):
                 site = call_ended_at(self.index, producer)
-                if call_of(site) not in self.naming.config_calls or site is None:
+                if owner_and_name_of(site) not in self.naming.config_calls or site is None:
                     readings.append(_Config(NOT_READ, None, UNREAD))
                     continue
                 readings.append(self._config_call(list(site.get("arguments") or [])))

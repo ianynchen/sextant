@@ -344,7 +344,7 @@ def record_arguments(
 def verb_from_answer(answer: Any, case: Any = None) -> str | None:
     """The verb a walked binding holds at the `method_arg` slot: an `enum` constant the
     walk carried as a `symbol` literal (`org/springframework/http/HttpMethod#POST.` reads
-    as `POST`, exactly as `verb_of` reads the same symbol off a call-site argument), or a
+    as `POST`, exactly as `declared_verb` reads the same symbol off a call-site argument), or a
     string literal written as the row's `method_case` says. None for anything else — a verb
     the walk could not reach stays NULL, as it always has."""
     if answer is None or answer.kind != "literal":
@@ -361,7 +361,7 @@ def _cased(verb: str, case: Any) -> str:
     return verb.upper() if case == "upper" else verb
 
 
-def verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | None:
+def declared_verb(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | None:
     """D02 §2's two ways a `methods` row states the verb: `http_method` is a
     literal the catalog already knows (`postForObject` is always a POST, so
     the catalog states it once); `method_arg` is a position the call site

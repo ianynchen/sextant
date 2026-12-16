@@ -2135,7 +2135,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/producers.py",
-                find="        if walk.which_object and row is not None and call_of(row) in "
+                find="        if walk.which_object and row is not None and overload_of(row) in "
                 "walk.configuring:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10856,7 +10856,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            if row is None or call_of(row) not in self._walk.configuring:\n",
+                find="            if row is None or overload_of(row) not in self._walk.configuring:\n",
                 replace="            if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -11907,7 +11907,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="        if row is not None and (*call_of(row), slot) in self._index.stated:\n",
+                find="        if row is not None and (*overload_of(row), slot) in self._index.stated:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

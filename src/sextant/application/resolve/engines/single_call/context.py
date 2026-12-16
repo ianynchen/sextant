@@ -113,7 +113,7 @@ class Destinations(NamedTuple):
     destinations: Sequence[tuple[str | None, str | None, str]]
     # **The verb per destination, where the walk answered it** (spec 2026-10-21 merged
     # values, measured on `apollo-portal`): the wrapper's `exchange(parseHost + path,
-    # method, …)` takes its VERB as a parameter too, and `verb_of` reads the argument
+    # method, …)` takes its VERB as a parameter too, and `declared_verb` reads the argument
     # verbatim, so 51 of its 61 walked rows carried a path and no verb. The walk resolves
     # every slot of a site per binding, so the verb's answer is already in the same
     # binding as the path's — read from there, it is the enum literal the wrapper's own

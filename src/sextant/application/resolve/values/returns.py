@@ -30,7 +30,7 @@ from sextant.application.resolve.base.written_types import (
     substituted,
 )
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
-from sextant.application.resolve.values.rows import called_function, named
+from sextant.application.resolve.values.rows import called_function, owner_and_name
 from sextant.application.resolve.values.terms import (
     ANEXT,
     CALL,
@@ -511,5 +511,5 @@ def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
         functions = {str(entry.get("symbol")) for _, entry in held}
         if len(functions) != 1 or any(entry.get("kind") != "lambda" for _, entry in held):
             return None
-        return named(bare_descriptor(functions.pop()))
+        return owner_and_name(bare_descriptor(functions.pop()))
     return None

@@ -59,7 +59,7 @@ from sextant.application.resolve.shapes.call_facts import (
     bound_call_site_index,
     declared_parameters_of,
     field_facts,
-    supertypes_of,
+    supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.chain_capture_rules import VIA_KEYS, validate_captures
 from sextant.application.resolve.shapes.chain_captures import (
@@ -191,7 +191,7 @@ def chain_ends(
         if any(root["method_annotation"] is not None for root in roots)
         else {}
     )
-    supertypes = workspace.once(supertypes_of)
+    supertypes = workspace.once(supertype_reference_by_type)
     # A list, not a set — NFR-1, the same reason single_call's own
     # `referenced` accumulator is one.
     referenced: list[str] = []

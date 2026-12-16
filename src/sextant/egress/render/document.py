@@ -96,7 +96,7 @@ from sextant.egress.render.wire_cells import (
     handler_fallback,
     handler_identity,
     peer_cell,
-    question_identity,
+    question_text,
     wire_identity,
 )
 
@@ -489,7 +489,7 @@ def assemble_module_document(
             question = str(row["question"])
             candidates = redactor.redact_candidates(json.loads(str(row["candidates"])))
             rendered = "; ".join(candidate_line(question, c) for c in candidates)
-            item = runs_of(f"`{question_identity(row, redactor)}` — {question}: {rendered}")
+            item = runs_of(f"`{question_text(row, redactor)}` — {question}: {rendered}")
             # One question, one single-item `MachineList`: a `beside-open-
             # question` verdict has to land right after THIS question and no
             # other, so the question needs its own section index to anchor

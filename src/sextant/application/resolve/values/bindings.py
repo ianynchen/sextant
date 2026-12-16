@@ -29,7 +29,7 @@ from sextant.application.resolve.values.class_reads import (
     own_kept,
 )
 from sextant.application.resolve.values.paths import only, unresolved
-from sextant.application.resolve.values.rows import constructs, named
+from sextant.application.resolve.values.rows import constructs, owner_and_name
 from sextant.application.resolve.values.terms import (
     ESCAPES,
     EXTERNAL,
@@ -462,7 +462,7 @@ def _wrapped_return(index: ValueIndex, written_ones: list[str]) -> Mapping[str, 
                     break
                 if current.get("kind") == "lambda" and current.get("symbol") is not None:
                     answer = index.function_returns.get(
-                        named(bare_descriptor(str(current["symbol"])))
+                        owner_and_name(bare_descriptor(str(current["symbol"])))
                     )
                     break
                 source = current.get("source")

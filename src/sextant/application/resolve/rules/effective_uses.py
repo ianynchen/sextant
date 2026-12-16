@@ -243,7 +243,7 @@ def _superclass_rows(workspace: Workspace) -> list[dict[str, object]]:
     the superclass declares type ARGUMENTS, so an ordinary `class Child
     extends Base` produced no inheritance edge at all and the child published
     its methods without the base's prefix. `supertypes` is still the right
-    read for what it IS — `shapes/call_facts.py`'s `supertypes_of` keeps it —
+    read for what it IS — `shapes/call_facts.py`'s `supertype_reference_by_type` keeps it —
     just never for "does this class have a superclass".
     """
     return [

@@ -26,7 +26,7 @@ from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
     call_site_index,
     declared_parameters_of,
-    supertypes_of,
+    supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.chain_text import chain_text
@@ -244,7 +244,7 @@ def _call_facts(caller: str, context: Context) -> CallFacts:
     """The field ladder's per-caller facts — its getter rung reads the caller's own sites."""
     workspace = context.workspace
     return CallFacts(
-        supertypes=workspace.once(supertypes_of),
+        supertypes=workspace.once(supertype_reference_by_type),
         caller_call_sites=workspace.once(call_site_index).by_caller.get(caller, []),
         referenced=[],
         caller_parameters=workspace.once(declared_parameters_of).get(caller, ()),

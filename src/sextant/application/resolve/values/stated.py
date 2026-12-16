@@ -21,10 +21,10 @@ from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values.paths import only, passing, unresolved
 from sextant.application.resolve.values.rows import callable, is_tuple
 from sextant.application.resolve.values.terms import (
+    ANSWER_KIND_OF,
     BINDING,
     CALL,
     INHERITED_FORMS,
-    LITERAL_KINDS,
     NON_ENUMERABLE,
     NOT_READABLE,
     PRODUCED,
@@ -197,7 +197,7 @@ class StatedValues:
         written = None if given is None or given == UNPACKED_SLOT else arguments[given]
         default = (
             written.get("value")
-            if written is not None and written.get("kind") in LITERAL_KINDS
+            if written is not None and written.get("kind") in ANSWER_KIND_OF
             else None
         )
         # R25: where the module's config model is known, a literal default renders after its

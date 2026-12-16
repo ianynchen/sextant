@@ -31,10 +31,10 @@ from sextant.application.resolve.values.producers import Producers
 from sextant.application.resolve.values.returns import Returns
 from sextant.application.resolve.values.stated import StatedValues
 from sextant.application.resolve.values.terms import (
+    ANSWER_KIND_OF,
     BINDING,
     CYCLE,
     DECLARATION_KINDS,
-    LITERAL_KINDS,
     NON_ENUMERABLE,
     NOT_READABLE,
     PARAMETER,
@@ -440,7 +440,7 @@ class Walk:
         is USED when one has to be followed back.
         """
         kind = str(argument.get("kind"))
-        literal_kind = LITERAL_KINDS.get(kind)
+        literal_kind = ANSWER_KIND_OF.get(kind)
         if literal_kind is not None:
             value = argument.get("value")
             if value is None:
