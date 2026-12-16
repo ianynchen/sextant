@@ -4,8 +4,8 @@
 -- enforces, `requirement` saying what (NULL on every outbound row).
 --
 -- THREE passes reach this statement, and the sentence above is a claim about all three:
--- `resolve/engines/fluent/`, `resolve/request_requirements.py` and
--- `resolve/endpoint_attributes.py`. Two of them were writing `value` in the clear until
+-- `resolve/engines/fluent/`, `resolve/passes/request_requirements.py` and
+-- `resolve/passes/endpoint_attributes.py`. Two of them were writing `value` in the clear until
 -- 2026-09-22 — the claim was here the whole time and nothing tied it to a writer, which is
 -- how it went unmet. `tests/architecture/test_source_rules.py::
 -- test_every_origin_writing_endpoint_metadata_holds_a_redactor` is that tie now: a fourth

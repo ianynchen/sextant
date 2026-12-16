@@ -68,7 +68,7 @@ matches:
   # parameter apart from the frame itself. Omitting the block (rather than
   # writing one that would still capture `String`) is what keeps
   # `request_shape` NULL regardless of the frame parameter's own type
-  # (`shapes/contracts.py::_body_parameter`: "A catalog declaring neither
+  # (`shapes/request_body.py::body_parameter`: "A catalog declaring neither
   # contributes no request shapes").
   mapping:
     # CHECKPOINT FACT (Phase 2H Task 2, checkpoint answer 5): `@OnMessage`

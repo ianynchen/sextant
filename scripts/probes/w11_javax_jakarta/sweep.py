@@ -31,7 +31,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import (
     ConstructKind,
     OriginTier,
@@ -400,14 +400,14 @@ def excluded_body(family: str) -> str:
     envelope is described AS the payload. Not silence and not a hole — a wrong
     contract, published.
     """
-    from sextant.application.resolve.shapes.contracts import _body_parameter
+    from sextant.application.resolve.shapes.request_body import body_parameter
 
     signature = {
         "parameters": [
             {"name": "message", "type": {"symbol": f"{family}/jms/Message#"}, "annotations": []}
         ]
     }
-    picked = _body_parameter(
+    picked = body_parameter(
         signature, catalog("spring-jms"), owner="", paths=frozenset(), index={}, members={}
     )
     return "nothing (excluded)" if picked is None else picked[1]["type"]["symbol"]

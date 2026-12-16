@@ -5,9 +5,6 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.config import _DEFAULT_PLACEHOLDERS
-from sextant.application.resolve.effective_annotations import folded_rows
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row, protocol_of
 from sextant.application.resolve.engines.config_join.words import (
     ADDRESS,
@@ -17,7 +14,10 @@ from sextant.application.resolve.engines.config_join.words import (
     DIRECTION_BY_TYPE,
     INJECTED,
 )
-from sextant.application.resolve.engines.injected_client import _field_types
+from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
+from sextant.application.resolve.rules.config import DEFAULT_PLACEHOLDERS
+from sextant.application.resolve.rules.effective_annotations import folded_rows
+from sextant.application.resolve.rules.field_types import field_types_by_symbol
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
 # The two ends of the channel edge this engine touches (spec 2026-09-21 §3b): it WRITES
@@ -91,7 +91,7 @@ def derive_channels(workspace: Workspace, catalog: Catalog) -> None:
     address = catalog.matches[ADDRESS]
     template = address.get("key")
     config = config_values(workspace)
-    placeholders = catalog.config_model.get("placeholders", _DEFAULT_PLACEHOLDERS)
+    placeholders = catalog.config_model.get("placeholders", DEFAULT_PLACEHOLDERS)
     rows: list[dict[str, Any]] = []
     readers: list[dict[str, Any]] = []
     # Every row here has a known identity — a channel with no answered
@@ -237,7 +237,7 @@ def _injected_channels(
     rules = catalog.matches[ADDRESS]["binding"].get(INJECTED) or []
     if not rules:
         return []
-    fields = _field_types(workspace)
+    fields = field_types_by_symbol(workspace)
     parameter_lists = _parameter_lists(workspace)
     found: list[Channel] = []
     for rule in rules:
@@ -308,7 +308,7 @@ def channel_name(
     unanswered, and `(raw, "resolved")` for a name carrying no placeholder at all —
     nothing was asked, so nothing went unanswered.
 
-    The delimiters are the config model's, read as `resolve/config.py` reads them and
+    The delimiters are the config model's, read as `resolve/rules/config.py` reads them and
     defaulting as it defaults, never hard-coded here. An opening delimiter with no
     closing one is text, as it is there. A `default_separator` inside a placeholder
     splits the KEY off for the lookup and nothing more: a spelled default is not

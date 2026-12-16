@@ -6,7 +6,7 @@ direction: outbound
 
 # Ktor's SSE client functions live in `ktor-client-core` itself (the plugin's `BuildersKt`),
 # so the coordinates are the HTTP client's; `single_call` is not a gated style
-# (`resolve/dependencies.py`), so this list describes the library and decides nothing about
+# (`resolve/base/dependencies.py`), so this list describes the library and decides nothing about
 # which modules are read.
 detect:
   coordinates: ["io.ktor:ktor-client-core-jvm", "io.ktor:ktor-client-core"]

@@ -3,8 +3,8 @@
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.beans import PARAMETER_TYPE
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.beans import PARAMETER_TYPE
+from sextant.application.resolve.base.value_index import (
     ABSENT,
     INIT,
     LITERAL,
@@ -15,6 +15,7 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     argument_slot,
 )
+from sextant.application.resolve.base.written_types import bound_owner, declared_classes
 from sextant.application.resolve.values.paths import unresolved
 from sextant.application.resolve.values.rows import called_function
 from sextant.application.resolve.values.terms import (
@@ -24,7 +25,6 @@ from sextant.application.resolve.values.terms import (
     NOT_READABLE,
     RECIPE_READER,
 )
-from sextant.application.resolve.written_types import bound_owner, declared_classes
 
 if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk

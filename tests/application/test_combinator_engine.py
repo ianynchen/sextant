@@ -40,8 +40,8 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.request_requirements import record_request_requirements
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.request_requirements import record_request_requirements
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact, CallTarget, Document, SymbolFact

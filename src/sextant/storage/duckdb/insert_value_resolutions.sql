@@ -1,7 +1,7 @@
 -- Spec 2026-09-22 §7a's shadow rows: what the walk WOULD resolve at every
 -- position a catalog asked about, and what it could not.
 --
--- The rows are built in `resolve/shadow.py` — which catalog asks about which
+-- The rows are built in `resolve/passes/shadow.py` — which catalog asks about which
 -- slot, and what the walk answers there, are that pass's rules, and restating
 -- any of it as SQL would be a second answer (the insert_roots.sql /
 -- insert_reachability.sql precedent for a Python-built derivation). This file

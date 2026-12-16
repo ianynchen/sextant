@@ -3,7 +3,7 @@
 
 ## Why this exists, and what it costs to not have it
 
-`resolve/shadow.py` over-matches **on purpose**: it models the keys a catalog spells a
+`resolve/passes/shadow.py` over-matches **on purpose**: it models the keys a catalog spells a
 position with — owner where declared, method name, descriptor or arity where the row
 declares either — and deliberately not the engines' REACHABILITY. Its own docstring says
 why: *"a review that sees more candidates than will ever be published is a review with
@@ -91,12 +91,12 @@ from measure_value_walk import CATALOGS, _workspace, corpora
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.interface_implementation import (
     accepts_registration,
     registration_owners,
 )
-from sextant.application.resolve.shadow import asks_of, positions_asked
+from sextant.application.resolve.passes.shadow import asks_of, positions_asked
 from sextant.application.resolve.shapes.parse_binding import _facts, _matches, _vocabulary
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 

@@ -199,10 +199,14 @@ application/
   ports/           Workspace, GraphReader, Detector, Scanner, ArtifactReader,
                    DescriptorInterpreter, CatalogSource, EnrichmentAgent,
                    Progress
-  resolve/         M04 — pass orchestration, dispatch and matching semantics
+  resolve/         M04 — six layers, each importing only those below it
+    passes/        what runs once per resolve, and `pipeline`, which runs it
     engines/       one module or package per catalog engine style            D02
+    rules/         what several engines and passes ask: the configuration
+                   model, annotations, request parameters
     shapes/        payload shapes, call arguments, chains, mounts
     values/        the value walk
+    base/          the index of facts the walk reads, dispatch, types, beans
   stitch/          M06 — link semantics
   boundary/        boundary vocabulary, observability map, diff
   query/           the in-process questions, the trace walk                  M09
@@ -454,11 +458,13 @@ exists usually means naming the thing it forbids.
 |---|---|---|
 | Layering | `cli` → `api` → `{ingress, storage, egress, agents}` → `application` → `domain`, one direction only | import-linter |
 | Application purity | `application` imports no outer group | import-linter |
+| Layers of `resolve` | `passes` → `engines` → `rules` → `shapes` → `values` → `base`, one direction only; every module of `resolve` is in one of the six | import-linter |
+| Engine independence | No engine imports another engine: what two of them need is in `rules` or below | import-linter |
 | Adapter independence | `ingress`, `storage`, `egress` and `agents` never import one another — everyone depends on the ports | import-linter |
 | **Ingress is write-only** | Nothing in `ingress/` depends on `Workspace` at all: readers emit facts and can never read the graph back | import-linter |
 | **Egress is read-only** | Nothing in `egress/` writes facts or derived tables: a renderer that writes is derivation hiding in presentation | import-linter |
 | Storage ignorance | `storage/` knows SQL and D01; it never names a framework, a language, or a protocol | source rule |
-| Language confinement | Only `ingress/extract/jvm` names JVM languages or bytecode. The composition root is excepted: naming concrete adapters is what it is for. Also excepted: the two named method-lookup rules in `application/resolve/dispatch.py` (`jvm`, and `c3`, Python's method resolution order with its root `builtins/object#`), which branch on the rule `module.lookup` names, never on a language (DR-6) | source rule |
+| Language confinement | Only `ingress/extract/jvm` names JVM languages or bytecode. The composition root is excepted: naming concrete adapters is what it is for. Also excepted: the two named method-lookup rules in `application/resolve/base/dispatch.py` (`jvm`, and `c3`, Python's method resolution order with its root `builtins/object#`), which branch on the rule `module.lookup` names, never on a language (DR-6) | source rule |
 | Extension namespace | Only a language's own adapter reads its `ext.<lang>` namespace | source rule |
 | **No framework in code** | No framework is named anywhere outside the catalogs — the claim the whole design rests on | source rule |
 | **Ports hold only contracts** | Protocols, frozen dataclasses, errors, and do-nothing implementations. A port that grows behaviour stops being a seam | source rule |

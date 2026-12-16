@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from test_shapes import _MODULE, _document, _write
 
-from sextant.application.resolve.reachability import record_reachability
+from sextant.application.resolve.passes.reachability import record_reachability
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 _API = _MODULE + "com/acme/Api#list()."

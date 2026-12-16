@@ -23,8 +23,8 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import schema_operations
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -722,7 +722,7 @@ def test_the_shipped_catalog_declares_the_style_the_protocol_and_the_fixed_forma
     module pulls none of them in, and rung 4 would otherwise stamp the
     schema's own format name into a column D00 closes at six values.
 
-    Rung 4 no longer publishes such a value at all (`resolve/format.py`'s
+    Rung 4 no longer publishes such a value at all (`resolve/passes/format.py`'s
     `_WIRE_FORMATS`, review round 1), so this entry is now belt as well as
     braces — but it is what makes a schema-first module's rows read `json` at
     `resolved` instead of falling to `unresolved`, which is a different and

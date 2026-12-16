@@ -23,7 +23,8 @@ from sextant.domain.type_solving import fits_builtin as _fits_builtin
 from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
-from sextant.ingress.extract.python.typing_rules import ANY, BUILTINS, NONE, TypeScope, type_ref
+from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, NONE
+from sextant.ingress.extract.python.typing_rules import TypeScope, alternatives, type_ref
 
 # The classes a value of a builtin class is accepted as beyond its own lookup order (the
 # typing specification's promotions: `int` where `float` is written).
@@ -56,7 +57,7 @@ class LibraryOverloads:
         `@overload` that branches define differently is several definitions: each is one
         of the closed list."""
         overloads = [node for node in defined if _is_overload(node)]
-        alternatives = not overloads
+        no_overloads = not overloads
         candidates = overloads or defined
         if unpacked:
             # `*args` or `**options`: how many arguments, and which names, is not known.
@@ -87,7 +88,7 @@ class LibraryOverloads:
             matches.append((node, bound))
         if not matches:
             return None
-        if alternatives:
+        if no_overloads:
             return matches
         # An argument of unknown type, or one whose fit is not decided here (an alias or a
         # protocol this rule does not read), decides nothing where every match gives its
@@ -120,7 +121,7 @@ class LibraryOverloads:
             return _any_fits(
                 [
                     self._fits_type(typed, part, scope, depth - 1)
-                    for part in _alternatives(annotation)
+                    for part in alternatives(annotation)
                 ]
             )
         if isinstance(annotation, ast.Constant):
@@ -212,7 +213,7 @@ class LibraryOverloads:
             return None
         if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
             return _any_fits(
-                [self._fits(value, part, scope, depth - 1) for part in _alternatives(annotation)]
+                [self._fits(value, part, scope, depth - 1) for part in alternatives(annotation)]
             )
         if isinstance(annotation, ast.Constant):
             if annotation.value is None:
@@ -402,12 +403,6 @@ def is_type_variable(node: ast.expr, scope: TypeScope) -> bool:
         return False
     targets = scope.lookup(node)
     return len(targets) == 1 and targets[0].kind == "type_variable"
-
-
-def _alternatives(node: ast.expr) -> list[ast.expr]:
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return [*_alternatives(node.left), *_alternatives(node.right)]
-    return [node]
 
 
 def is_name(node: ast.expr) -> bool:

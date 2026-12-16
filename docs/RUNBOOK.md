@@ -249,7 +249,7 @@ drifting beside `domain/redaction.py` — and leaves every unmatched value byte-
 ### A `domain` module cannot reuse an `application` one — move the rule down, don't copy it
 
 2K's redactor lives in `domain` and needs the relaxed config-key binding rule that had lived
-in `application/resolve/config.py` since 2F. The layering contract forbids the import, and
+in `application/resolve/rules/config.py` since 2F. The layering contract forbids the import, and
 the tempting alternative — three lines of `lower().replace(...)` copied into the redactor —
 is exactly the drift this codebase spends comments preventing. The move is `normalize_key`
 into `domain/config_keys.py`, with both former callers repointed. When a second layer needs
@@ -944,7 +944,7 @@ guarantee that the row it keeps carries the right rule.
 
 **What happened.** `conditions.py::member_annotations_by_type` keyed its map on
 `located_symbols.enclosing` — the fact's FULL symbol, module coordinates included — while
-its one reader, `shapes/contracts.py::_is_bound`, looked it up by a parameter's
+its one reader, `shapes/request_body.py::_is_bound`, looked it up by a parameter's
 `erased_symbol`, which a signature carries BARE (D00 §5a). The two never matched on a real
 module, so Quarkus's `container` implicit binding bound `upload(Upload form)`'s parameter
 as the body instead of excluding it. `test_conditions.py`'s unit test wrote bare symbols on

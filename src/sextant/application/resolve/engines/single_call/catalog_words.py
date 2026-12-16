@@ -6,7 +6,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.arguments import valid_via_arity
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, request_url_of
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, names_a_type
+from sextant.application.resolve.shapes.rooting import catalog_symbol, names_a_type
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import parameter_types
 
@@ -567,7 +567,7 @@ def channel_via_forms(method: dict[str, Any]) -> list[dict[str, Any]]:
     already passed, from the `methods` normalization at `run` start."""
     return [
         {
-            "owner": _catalog_symbol(entry["owner"]),
+            "owner": catalog_symbol(entry["owner"]),
             "method": entry["method"],
             "arg": entry["arg"],
             **({"arity": entry["arity"]} if "arity" in entry else {}),

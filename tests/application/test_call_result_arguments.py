@@ -20,9 +20,9 @@ from test_call_engines import (
 )
 
 from flow_facts import straight_line
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.return_flow import record_return_flows
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
     CallArgument,

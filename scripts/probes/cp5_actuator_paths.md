@@ -134,8 +134,8 @@ discovery document rather than asserting either:
 /actuator` and one mapping annotation per operation annotation with its verb
 pre-set. Rows 7-8 are precisely why the prefix is recorded as a **stated
 boundary** rather than read: `annotation_driven` never touches
-`resolved_config` (only `resolve/engines/config_join.py:528` and
-`resolve/engines/derived_resource.py:578` do), so a module that overrides the
+`resolved_config` (only the `config_join` and
+`derived_resource` engines do), so a module that overrides the
 base path is published under `/actuator` regardless. That over-claim is
 recorded in `docs/COVERAGE.md`, and it becomes false the day an
 annotation-driven row can read a configuration key — which is the condition to

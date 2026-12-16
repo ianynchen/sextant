@@ -1,4 +1,4 @@
-"""`resolve/conditions.py`'s shared reads (spec 2026-09-18 §2, §4) — the index
+"""`resolve/base/conditions.py`'s shared reads (spec 2026-09-18 §2, §4) — the index
 half Task 6 lands and the body rule's `container` binding reads; Task 7 adds
 the condition itself on top of these three.
 
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.application.resolve.conditions import (
+from sextant.application.resolve.base.conditions import (
     annotation_index,
     enclosing_type_of,
     holds,
@@ -149,7 +149,7 @@ def test_member_annotations_are_grouped_by_the_declaring_type(tmp_path):
     `test_shapes.py`'s own precedent) — a bare-only fixture cannot catch a keying bug, which
     is exactly what let this word's own defect ship unnoticed (B/C Task 10 fix round 1). The
     returned dict's keys must be the BARE descriptor: every real caller
-    (`shapes/contracts.py::_is_bound`, predicate 3) compares against a parameter's
+    (`shapes/request_body.py::_is_bound`, predicate 3) compares against a parameter's
     `erased_symbol`, which a `Signature` always carries bare."""
     workspace = _loaded(tmp_path)
     members = member_annotations_by_type(workspace)

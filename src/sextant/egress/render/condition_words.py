@@ -5,11 +5,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sextant.application.resolve.bean_conditions import INHERITED, NO_HEIR
-from sextant.application.resolve.condition_evidence import redact_condition_evidence
-from sextant.application.resolve.condition_types import PRESENCE
-from sextant.application.resolve.pipeline import ResolveReport
-from sextant.application.resolve.presence_verdicts import COMPETITORS
+from sextant.application.resolve.passes.bean_conditions import INHERITED, NO_HEIR
+from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.application.resolve.passes.presence_verdicts import COMPETITORS
+from sextant.application.resolve.rules.condition_evidence import redact_condition_evidence
+from sextant.application.resolve.rules.condition_types import PRESENCE
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor
 from sextant.egress.render.document_model import (

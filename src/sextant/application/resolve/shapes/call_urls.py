@@ -5,7 +5,13 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer, ValueIndex
+from sextant.application.resolve.base.value_index import (
+    EXPRESSION,
+    LITERAL,
+    STRING,
+    Answer,
+    ValueIndex,
+)
 from sextant.application.resolve.values import resolve_site
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.config_keys import carries_expression

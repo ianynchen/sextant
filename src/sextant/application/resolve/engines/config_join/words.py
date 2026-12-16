@@ -76,7 +76,7 @@ IGNORING_CASE = "ignoring_case"
 
 
 # The 2K hand-off this style files (2G design §6's closed set, extended by 2O
-# design §0 — `resolve/open_questions.py` is where the set lives and where a
+# design §0 — `resolve/base/open_questions.py` is where the set lives and where a
 # value outside it is refused).
 CHANNEL_DESTINATION = "channel_destination"
 BINDER_PROTOCOL = "binder_protocol"

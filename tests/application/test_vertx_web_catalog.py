@@ -18,7 +18,7 @@ from test_call_engines import _MODULE, CATALOGS_DIR, _document, _resolve_fluent
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.pipeline import resolve
+from sextant.application.resolve.passes.pipeline import resolve
 from sextant.domain.closed_sets import ANY_METHOD, PATH_KIND_PATTERN, ConstructKind
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -519,7 +519,7 @@ def _resolved_module(
     write_fixture_module_fact_with(facts, coordinates)
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     caplog.clear()
-    with caplog.at_level(logging.INFO, logger="sextant.application.resolve.pipeline"):
+    with caplog.at_level(logging.INFO, logger="sextant.application.resolve.passes.pipeline"):
         report = resolve(workspace, facts, YamlCatalogSource(CATALOGS_DIR), FIXTURE_CAPABILITIES)
     rows = [dict(row) for row in workspace.query("endpoints")]
     questions = [dict(row) for row in workspace.query("open_questions")]

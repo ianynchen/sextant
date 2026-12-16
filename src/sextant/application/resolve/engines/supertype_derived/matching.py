@@ -7,7 +7,9 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import SYMBOL
 from sextant.application.resolve.engines.supertype_derived.catalog_words import BINDING_METHOD
+from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
 from sextant.application.resolve.shapes.identity_calls import (
     all_string_arguments,
     caller_outer_class,
@@ -19,8 +21,7 @@ from sextant.application.resolve.shapes.identity_calls import (
     parsed_call_sites,
     split_call,
 )
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.value_index import SYMBOL
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import cached_value_index, resolve_site
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -248,7 +249,7 @@ def _bound(
         caller = caller_outer_class(str(site["caller"]))
         if caller is not None and outer_of(caller, identities.hosts) == outer:
             continue
-        supertype = _catalog_symbol(parameters[0])
+        supertype = catalog_symbol(parameters[0])
         if index is None:
             index = cached_value_index(
                 workspace,
@@ -319,23 +320,9 @@ class _Identities:
             return outer
         if self.service_supertype is None or outer not in self.delegated:
             return None
-        if not _reaches(supertype, _catalog_symbol(self.service_supertype), self.parents):
+        if not _reaches(supertype, catalog_symbol(self.service_supertype), self.parents):
             return None
         return self.delegated[outer]
-
-
-def annotated_symbols(workspace: Workspace, annotation: str | None) -> set[str] | None:
-    """Every symbol carrying `annotation` itself — `annotations` holds the
-    annotations a class file declares, never inherited ones, which is what the
-    framework reads (CP-53 row 9). `None` when the catalog names none."""
-    if annotation is None:
-        return None
-    wanted = _catalog_symbol(annotation)
-    return {
-        str(row["target"])
-        for row in workspace.query("annotations")
-        if str(row["annotation"]) == wanted
-    }
 
 
 def _delegating_beans(
@@ -345,7 +332,7 @@ def _delegating_beans(
     that DIRECTLY implements `bean.implements` — the framework reads its known
     direct implementors (CP-53 row 8). A bean declaring no such field is left
     out."""
-    implements = _catalog_symbol(bean["implements"])
+    implements = catalog_symbol(bean["implements"])
     field_types: dict[tuple[str, str], str] = {}
     for row in workspace.query("fields"):
         raw = row["returns"]

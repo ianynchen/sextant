@@ -1,6 +1,6 @@
 """How a configuration key is compared, wherever it is compared.
 
-The rule lived in `application/resolve/config.py` while resolution was its only
+The rule lived in `application/resolve/rules/config.py` while resolution was its only
 caller. 2K's redactor is a second one, and it sits in `domain` — below
 `application`, so it cannot import the resolver — which leaves exactly two
 options: one rule here, or a second copy of Spring's binding grammar drifting
@@ -21,7 +21,7 @@ def normalize_key(key: str) -> str:
 
 
 # D01's own placeholder form — the expression an endpoint row carries until
-# the per-environment join resolves it (`resolve/resolved_peers.py`). Rungs 1 and 2 return an expression the facts
+# the per-environment join resolves it (`resolve/passes/resolved_peers.py`). Rungs 1 and 2 return an expression the facts
 # already spell; rung 3 SYNTHESISES one from a prefix and a property name, so
 # it is the one rung that has to write the delimiters itself.
 #
@@ -31,12 +31,12 @@ def normalize_key(key: str) -> str:
 # client catalog — the only thing this ladder is handed — cannot see them.
 # The join reads the config model's own delimiters, so a non-`${}` ecosystem has
 # to thread the pair onto `field_sources` to make the two agree.
-_PLACEHOLDER = ("${", "}")
+PLACEHOLDER = ("${", "}")
 
 
 def carries_expression(text: str) -> bool:
     """Whether an address carries a D01 placeholder — an OPEN delimiter with
-    a matching CLOSE after it, `resolve/config.py`'s own reading (an
+    a matching CLOSE after it, `resolve/rules/config.py`'s own reading (an
     unterminated `${` is literal text there too).
 
     What it decides: an address containing one is unsplittable, whatever else
@@ -46,6 +46,6 @@ def carries_expression(text: str) -> bool:
     a peer no environment ever named, and one the per-environment join reads
     only from `path`/`peer` as WHOLE expressions. So the check runs BEFORE the
     split, never after."""
-    open_, close = _PLACEHOLDER
+    open_, close = PLACEHOLDER
     start = text.find(open_)
     return start != -1 and close in text[start + len(open_) :]

@@ -101,7 +101,7 @@ def _present_first(value: object) -> tuple[bool, str]:
     return (value is not None, "" if value is None else str(value))
 
 
-def _agreed(values: Iterable[object]) -> object:
+def agreed_value(values: Iterable[object]) -> object:
     """The one value the rows agree on, or `{"several": [...]}` naming every distinct value
     where they do not (see the module docstring)."""
     distinct = {json.dumps(value, sort_keys=True, default=str): value for value in values}
@@ -111,7 +111,7 @@ def _agreed(values: Iterable[object]) -> object:
 
 
 def _attributes(members: list[dict[str, object]], *columns: str) -> dict[str, object]:
-    return {column: _agreed(row[column] for row in members) for column in columns}
+    return {column: agreed_value(row[column] for row in members) for column in columns}
 
 
 def _by(*columns: str) -> Callable[[dict[str, object]], tuple[tuple[bool, str], ...]]:
@@ -338,8 +338,8 @@ class BoundarySource:
         names, because the field set alone cannot tell an `OrderView` from a list of them or a
         shapeless string from nothing."""
         return {
-            "request": _agreed(self._field_set(row["request_shape"]) for row in members),
-            "response": _agreed(self._field_set(row["response_shape"]) for row in members),
+            "request": agreed_value(self._field_set(row["request_shape"]) for row in members),
+            "response": agreed_value(self._field_set(row["response_shape"]) for row in members),
             **_attributes(members, "request_shape", "response_shape"),
         }
 

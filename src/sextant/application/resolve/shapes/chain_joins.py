@@ -4,7 +4,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.chain_context import ChainContext
 from sextant.application.resolve.shapes.chain_entries import JoinFilter
 from sextant.application.resolve.shapes.chain_match import (
@@ -14,7 +15,6 @@ from sextant.application.resolve.shapes.chain_match import (
     site_key,
 )
 from sextant.application.resolve.shapes.chain_words import CONTINUE, EXECUTED_BY
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import (
     CYCLE,
     ESCAPES,

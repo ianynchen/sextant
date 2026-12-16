@@ -8,6 +8,14 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import (
+    EXPRESSION,
+    INT,
+    LITERAL,
+    STRING,
+    ValueIndex,
+    object_of,
+)
 from sextant.application.resolve.shapes.arguments import carries_expression
 from sextant.application.resolve.shapes.client_base_key import (
     CONFIGURES,
@@ -15,14 +23,6 @@ from sextant.application.resolve.shapes.client_base_key import (
     READ_AT,
     UNSET,
     matches_call,
-)
-from sextant.application.resolve.value_index import (
-    EXPRESSION,
-    INT,
-    LITERAL,
-    STRING,
-    ValueIndex,
-    object_of,
 )
 from sextant.application.resolve.values import (
     Path,

@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
+from sextant.application.resolve.base.value_index import ABSENT, LITERAL, STRING
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.handlers import decorator_stack, making_call
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, string_value
@@ -12,7 +13,6 @@ from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import matching_root
 from sextant.application.resolve.shapes.chain_words import VERBS_TO_READ, respell_verb
 from sextant.application.resolve.shapes.member_values import static_field_value
-from sextant.application.resolve.value_index import ABSENT, LITERAL, STRING
 from sextant.application.resolve.values import Path, Producer, resolve_positions_on_paths
 
 
@@ -27,7 +27,7 @@ def root_verb(end: ChainEnd, context: "DeriveContext") -> str | None:
     # A verb list (N8) names the root's verb only where it holds exactly one.
     if isinstance(verb, tuple):
         verb = verb[0] if len(verb) == 1 else None
-    return verb_of(verb, context)
+    return captured_verb(verb, context)
 
 
 def root_method_kind(end: ChainEnd, context: "DeriveContext") -> str | None:
@@ -40,7 +40,7 @@ def root_method_kind(end: ChainEnd, context: "DeriveContext") -> str | None:
     return context.verbless_serves
 
 
-def verb_of(argument: Any, context: "DeriveContext") -> str | None:
+def captured_verb(argument: Any, context: "DeriveContext") -> str | None:
     """One verb a chain captured: a literal the catalog spelled is that literal; one read off
     an argument (`A-C2`) is the string it reads as, or the static field `verb_values` names,
     and None where nothing could read it — the honest gap, not the root's default."""
@@ -139,7 +139,7 @@ def _narrowing_verbs(
     if unread_verbs(listed):
         listed, _ = walked_verbs(listed, replace(context, path=path))
     values = listed if isinstance(listed, tuple) else (listed,)
-    return tuple(dict.fromkeys(verb_of(each, context) for each in values)) or (None,)
+    return tuple(dict.fromkeys(captured_verb(each, context) for each in values)) or (None,)
 
 
 def unread_verbs(declared: Any) -> bool:

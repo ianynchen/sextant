@@ -32,7 +32,7 @@ which member they are.
 import json
 from pathlib import Path
 
-from sextant.application.resolve.self_exchange import record_self_exchange
+from sextant.application.resolve.passes.self_exchange import record_self_exchange
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 # Module-prefixed exactly as a fact writes them (D00 §5a) — which is what the

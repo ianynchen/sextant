@@ -4,8 +4,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.dispatch import DYNAMIC
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.dispatch import DYNAMIC
+from sextant.application.resolve.base.value_index import (
     ABSENT,
     ADDRESS,
     INIT,
@@ -16,10 +16,11 @@ from sextant.application.resolve.value_index import (
     Step,
     Trail,
 )
+from sextant.application.resolve.base.written_types import AWAIT
 from sextant.application.resolve.values.elements import enumerated
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.returns import constructed_through
-from sextant.application.resolve.values.rows import call_of
+from sextant.application.resolve.values.rows import overload_of
 from sextant.application.resolve.values.terms import (
     ALL_STRINGS,
     EXTERNAL,
@@ -32,7 +33,6 @@ from sextant.application.resolve.values.terms import (
     Frames,
 )
 from sextant.application.resolve.values.windows import construction
-from sextant.application.resolve.written_types import AWAIT
 
 if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
@@ -181,7 +181,7 @@ class Producers:
         # `router.errorHandler(500, h)` IS `router`, so the walk goes on through its receiver.
         # The value walk declares no such call and never reaches this.
         row = self._index.sites.get(site)
-        if walk.which_object and row is not None and call_of(row) in walk.configuring:
+        if walk.which_object and row is not None and overload_of(row) in walk.configuring:
             return walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames)
         # **A stated library call hands back one of its arguments** (design
         # 2026-11-06-reading-decorators §3d, §3e): the value is that argument, read on.

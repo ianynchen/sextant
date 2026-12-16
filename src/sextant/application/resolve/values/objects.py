@@ -5,7 +5,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
-from sextant.application.resolve.value_index import Kept, Reached, Step, Trail, ValueIndex
+from sextant.application.resolve.base.value_index import Kept, Reached, Step, Trail, ValueIndex
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.class_reads import namespace_of, own_kept, own_object
 from sextant.application.resolve.values.paths import combine, entered_trail, only, unresolved

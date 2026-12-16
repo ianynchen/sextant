@@ -31,7 +31,7 @@ from sextant.application.ports.detector import ModuleModel
 # — this module never reaches for a workspace, which is the import-linter
 # contract "Egress is read-only" in one line.
 from sextant.application.query.trace import Trace
-from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.domain.enrichment import EnrichmentOverlay, open_question_identity
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
@@ -96,7 +96,7 @@ from sextant.egress.render.wire_cells import (
     handler_fallback,
     handler_identity,
     peer_cell,
-    question_identity,
+    question_text,
     wire_identity,
 )
 
@@ -489,7 +489,7 @@ def assemble_module_document(
             question = str(row["question"])
             candidates = redactor.redact_candidates(json.loads(str(row["candidates"])))
             rendered = "; ".join(candidate_line(question, c) for c in candidates)
-            item = runs_of(f"`{question_identity(row, redactor)}` — {question}: {rendered}")
+            item = runs_of(f"`{question_text(row, redactor)}` — {question}: {rendered}")
             # One question, one single-item `MachineList`: a `beside-open-
             # question` verdict has to land right after THIS question and no
             # other, so the question needs its own section index to anchor

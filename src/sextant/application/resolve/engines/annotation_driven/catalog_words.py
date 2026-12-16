@@ -4,7 +4,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.engines.annotation_driven.direction import direction_rule
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.rules.effective_uses import CONTAINER
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import Direction
 
 # The sources a declared name may fall back to when the annotation carries
@@ -143,7 +144,7 @@ def mapping_annotation(mapping: dict[str, Any], entry: dict[str, Any]) -> dict[s
     """
     fallback = _entry_fallback(mapping, entry)
     return {
-        "fqn": _catalog_symbol(entry["fqn"]),
+        "fqn": catalog_symbol(entry["fqn"]),
         "methods": entry.get("method"),
         # 2H design §1: this annotation names a member of a scope, so a
         # declaration under it has no address at all until the scope is
@@ -234,7 +235,7 @@ def sibling_sources(
     return [
         {
             "ordinal": ordinal,
-            "annotation": _catalog_symbol(source["annotation"]),
+            "annotation": catalog_symbol(source["annotation"]),
             "arg": str(source["arg"]),
         }
         for ordinal, source in enumerate(declared, start=1)
@@ -273,18 +274,6 @@ def type_media_sources(catalog: Catalog, mapping: dict[str, Any]) -> list[dict[s
 # the framework's own convention, and an engine naming one would be naming a
 # framework in code.
 _SIBLING_KEYS = frozenset({"annotation", "arg"})
-
-# The `mapping.annotations` entry key naming the container annotation whose
-# `value` array holds uses of that annotation (`OI-36`). Read in Python only —
-# the folded uses reach the query as ordinary synthetic annotation rows, so
-# there is no container in the SQL at all.
-#
-# Usually javac's, and not necessarily: CP-17 rows 2a/2b, 3a/3b and 6a/6b
-# measured `@PulsarListeners`, an author-written container for an annotation
-# that is NOT `@Repeatable`, whose post-processor registers the union of the
-# direct use and every member. The class file is the same shape either way, so
-# this reads them the same way and asks whose it is nowhere.
-CONTAINER = "container"
 
 # How a scope composes with the name it qualifies, where a single separator
 # cannot say it (2I design §2, word 1). Today's one word is 'qname': the
@@ -735,7 +724,7 @@ def _metadata_entry(entry: object, where: str) -> dict[str, Any]:
             f"the text the value reads back as rather than a boolean: {entry!r}"
         )
     return {
-        "annotation": _catalog_symbol(str(entry["annotation"])),
+        "annotation": catalog_symbol(str(entry["annotation"])),
         "attribute": str(entry["attribute"]),
         "kind": str(entry["kind"]),
         "absent_value": None if absent is None else str(absent),

@@ -1,6 +1,6 @@
 """The relaxed configuration-key binding rule, which two layers now share.
 
-It lived in `application/resolve/config.py` while resolution was its only
+It lived in `application/resolve/rules/config.py` while resolution was its only
 caller. 2K's redactor is the second, and `domain` cannot import `application`
 — so the rule moved down rather than being copied, and its test moved with it.
 What the test pins is unchanged: Spring's own RELAXED binding (D02 §2i), the

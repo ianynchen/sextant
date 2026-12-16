@@ -7,9 +7,9 @@ from sextant.application.query.trace import Step, Trace
 
 # The root a trace ran from, for the addresses it carries (2Q close, defect 1).
 # Imported for its TYPE and read field by field: the join from a root to the
-# addresses that reach it was made in `resolve/roots.py`, and re-making it here
+# addresses that reach it was made in `resolve/passes/roots.py`, and re-making it here
 # is the derivation "Egress is read-only" exists to forbid.
-from sextant.application.resolve.roots import Root
+from sextant.application.resolve.passes.roots import Root
 from sextant.domain.closed_sets import ANY_METHOD, PATH_KIND_PATTERN
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
@@ -52,7 +52,7 @@ from sextant.egress.render.wire_cells import short_handler, wire_address
 #   arrows, because the walk records what a callee HANDS BACK and never when
 #   control comes back.
 # - **`Reaches` is read, not decided here** (W30). `terminal_kind` gained a
-#   producer — `resolve/terminals.py`, over catalog data — so this column
+#   producer — `resolve/passes/terminals.py`, over catalog data — so this column
 #   renders what that pass wrote and classifies nothing itself. Inventing the
 #   classification here would be derivation hiding in presentation, which the
 #   import-linter contract exists to forbid; the note that used to stand here

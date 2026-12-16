@@ -31,7 +31,7 @@ from test_render_assembly import (
     _verdict,
 )
 
-from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.egress.render.asset_pins import MERMAID_SHA256, MERMAID_VERSION
 from sextant.egress.render.document import assemble_module_document
 from sextant.egress.render.document_model import (

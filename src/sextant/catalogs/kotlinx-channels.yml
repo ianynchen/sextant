@@ -16,7 +16,7 @@ direction: inbound
 # receives, and what decides which send reaches which receive is the object, never the file.
 dispatch: { key: object, match: one, mechanism: kotlinx-coroutines }
 
-# Not gated (`fluent` is not a style `resolve/dependencies.py` gates on): the coordinates say
+# Not gated (`fluent` is not a style `resolve/base/dependencies.py` gates on): the coordinates say
 # where the types live. A JVM build resolves the `-jvm` artifact; a Kotlin Multiplatform or
 # Gradle-metadata build declares the bare one.
 detect:

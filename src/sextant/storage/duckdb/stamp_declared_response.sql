@@ -20,7 +20,7 @@
 -- annotation-derived row still carries `response_shape` NULL —
 -- `derive_endpoints.sql` does not populate the payload columns at all, the
 -- shape pass does, and the shape pass runs after every engine
--- (`resolve/pipeline.py`). So the rows this statement reaches are:
+-- (`resolve/passes/pipeline.py`). So the rows this statement reaches are:
 --
 --   * the style's OWN rows, which is how a schema-first operation gets the
 --     shape reference its endpoint publishes; and

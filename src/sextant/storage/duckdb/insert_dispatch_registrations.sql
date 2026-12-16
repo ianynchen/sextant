@@ -1,4 +1,4 @@
--- `resolve/dispatch_registrations.py`'s rows (spec 2026-11-05 §3). Every decision — which
+-- `resolve/passes/dispatch_registrations.py`'s rows (spec 2026-11-05 §3). Every decision — which
 -- calls make one group, each registration's place in it, what each argument means, the match
 -- rule — is made in the pass; this file is handed the finished rows and only inserts them.
 -- The insert_hops.sql precedent for a Python-built derivation.

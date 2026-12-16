@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS endpoints (
     produces          TEXT,
     -- What is on this channel's wire, and how much the answer is worth (2G
     -- design §4, §5). Both are stamped by one late pass over every row
-    -- (`resolve/format.py`), never by a derivation: `format` is one of D00's
+    -- (`resolve/passes/format.py`), never by a derivation: `format` is one of D00's
     -- format values or NULL, and `format_resolution` is the same resolution
     -- set every other column uses — `resolved` where declared evidence named
     -- the wire outright, `narrowed` where only a framework default or the
@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS shape_fields (
 );
 
 -- Pre-declared for the same reason as `endpoints`/`shapes` above: M04 pass 2
--- (`resolve/config.py`) must answer the "resolved_config" query with an
+-- (`resolve/rules/config.py`) must answer the "resolved_config" query with an
 -- empty result, not an error, when no catalog declares a config_model or no
 -- config file was read (2F design §2). `resolve_config` replaces it whole
 -- via resolved_config_reset.sql + insert_resolved_config.sql once per
@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS open_questions (
     -- `registration_activation`, `self_exchange`, `routing_conflict`,
     -- `routing_depth`, `web_stack`, `prefix_not_measured`,
     -- `refused_registration`, `handler_pass_through`, `mount_prefix` and `not_read` - checked in
-    -- `resolve/open_questions.py`, which
+    -- `resolve/base/open_questions.py`, which
     -- owns the set (its `QUESTIONS`, with each kind's reason) and refuses
     -- anything outside it. This list is kept equal to that tuple.
     question   TEXT,
@@ -251,7 +251,7 @@ CREATE TABLE IF NOT EXISTS open_questions (
 -- Replaced WHOLE per resolve through reset_scheduled_work.sql +
 -- insert_scheduled_work.sql, and the reset runs once, in the pipeline, ahead
 -- of every writer rather than inside the engine — `derive_endpoints`'s own
--- reason (`resolve/endpoints.py`): 2O design §4a promises "Quartz: later
+-- reason (`resolve/passes/endpoints.py`): 2O design §4a promises "Quartz: later
 -- catalog, same table", so more than one catalog will write here and a reset
 -- owned by the engine would leave only whichever ran last.
 CREATE TABLE IF NOT EXISTS scheduled_work (
@@ -324,10 +324,10 @@ CREATE TABLE IF NOT EXISTS scheduled_work (
 -- environment the table is empty.
 --
 -- A derived TABLE rather than a view because the rule it applies — delimiters,
--- `:default`, relaxed key matching — is `resolve/config.py::substitute`, in Python,
+-- `:default`, relaxed key matching — is `resolve/rules/config.py::substitute`, in Python,
 -- and a SQL copy of it would be a second placeholder rule. Replaced whole per resolve
 -- through reset_resolved_schedules.sql + insert_resolved_schedules.sql, both run by
--- its one writing pass (`resolve/resolved_schedules.py`), the `return_flows` pairing.
+-- its one writing pass (`resolve/passes/resolved_schedules.py`), the `return_flows` pairing.
 CREATE TABLE IF NOT EXISTS resolved_schedules (
     -- `scheduled_work.handler`, `.trigger`, `.name` and `.expression`, verbatim, so a reader
     -- joins straight back. `expression` is part of the job's identity, not decoration: a
@@ -343,7 +343,7 @@ CREATE TABLE IF NOT EXISTS resolved_schedules (
     -- order it asked, as a JSON array (the `participants.aliases` convention). What the
     -- redactor's KEY rule is applied to at every exit: a schedule is the value of the
     -- key that configures it, so a key naming a secret masks the value whole
-    -- (`resolve/resolved_schedules.py::redact_schedule_value`).
+    -- (`resolve/passes/resolved_schedules.py::redact_schedule_value`).
     keys              TEXT,
     -- The expression with every placeholder substituted from that environment's
     -- resolved configuration, or the annotation's own `:default` where none sets the
@@ -594,7 +594,7 @@ CREATE TABLE IF NOT EXISTS reachability (
 -- point of the work.
 --
 -- **Which method a site can run is answered once**, in
--- `resolve/dispatch.py`, and both this table and `return_flows` read it. M04 §4
+-- `resolve/base/dispatch.py`, and both this table and `return_flows` read it. M04 §4
 -- designs a third answer that is not built; the open register carries that as a
 -- known future disagreement rather than this table quietly minting a second one.
 --
@@ -643,7 +643,7 @@ CREATE TABLE IF NOT EXISTS reachability (
 -- a name spelled as a configuration placeholder is resolved before it is written, and
 -- one configuration never answered stays as written, `unresolved`, and can join nothing —
 -- and the WIRE's on `fed_by`, the edge standing in for the row the chain would have
--- written. `resolve/channel_bindings.py` joins `fed_by` to
+-- written. `resolve/passes/channel_bindings.py` joins `fed_by` to
 -- `read_by` on `channel` once per resolve and mints one `endpoints` row per pair (and
 -- one with `handler` NULL for a feeder nobody reads); `config_join.gaps` files a
 -- `channel_destination` question only for a channel no `fed_by` row names.
@@ -950,7 +950,7 @@ CREATE TABLE IF NOT EXISTS method_resolution (
 -- fact: `call_sites` keeps what the scanner wrote, and `call_edges` reads a site's owner as
 -- the fact's where it names one and as these rows' where it does not, one edge per owner.
 -- Replaced whole each round by reset_bound_receivers.sql + insert_bound_receivers.sql, both
--- run by its one writing pass (`resolve/receiver_binding.py`), the `return_flows` pairing;
+-- run by its one writing pass (`resolve/passes/receiver_binding.py`), the `return_flows` pairing;
 -- the pipeline also runs the reset once before the first `call_edges` of a resolve, so a
 -- reused workspace never reads the previous resolve's owners. A JVM module has no such call,
 -- so its table is empty.
@@ -1059,7 +1059,7 @@ CREATE TABLE IF NOT EXISTS call_edges (
 -- (§3c). A stub method naming no single wire method, or never reaching the client-call
 -- API, has none.
 --
--- Spec 2026-11-05 §3: its SECOND writer, `resolve/dispatch_hops.py`, writes an in-process
+-- Spec 2026-11-05 §3: its SECOND writer, `resolve/passes/dispatch_hops.py`, writes an in-process
 -- dispatch send's hops here (named `rpc_hops` until then, spec 2026-11-04 §3c): the send's
 -- call site, the value's class (or a constant's own symbol) as `path`, one row per handler it
 -- reaches; a class nobody handles has `handler` NULL, a key not read `path` NULL too;
@@ -1154,7 +1154,7 @@ CREATE TABLE IF NOT EXISTS dispatch_registrations (
 -- THIS analysis did not run would be a review list about another workspace.
 -- Replaced whole through reset_value_resolutions.sql +
 -- insert_value_resolutions.sql, both run from the one pass that writes here
--- (`resolve/shadow.py`) — the reset_roots.sql discipline, since there is
+-- (`resolve/passes/shadow.py`) — the reset_roots.sql discipline, since there is
 -- exactly one writer.
 CREATE TABLE IF NOT EXISTS value_resolutions (
     -- Which catalog asked. It is what BOUNDS this table, so a row that could

@@ -6,8 +6,8 @@ from typing import Any, NamedTuple
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import cached_value_index
 
 
@@ -113,7 +113,7 @@ class Destinations(NamedTuple):
     destinations: Sequence[tuple[str | None, str | None, str]]
     # **The verb per destination, where the walk answered it** (spec 2026-10-21 merged
     # values, measured on `apollo-portal`): the wrapper's `exchange(parseHost + path,
-    # method, …)` takes its VERB as a parameter too, and `verb_of` reads the argument
+    # method, …)` takes its VERB as a parameter too, and `verb_declared_at` reads the argument
     # verbatim, so 51 of its 61 walked rows carried a path and no verb. The walk resolves
     # every slot of a site per binding, so the verb's answer is already in the same
     # binding as the path's — read from there, it is the enum literal the wrapper's own

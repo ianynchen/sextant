@@ -13,7 +13,7 @@ through the Python scanner and the workspace, so the rule is read from the modul
 from pathlib import Path
 
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.dispatch import Dispatch, dispatch_of
+from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
@@ -218,7 +218,7 @@ def test_an_f_string_site_is_not_a_lambda_once_typeshed_names_str_format(tmp_pat
     `type_header`, fix round 2), and `lambda_edges` still holds no row for the site: a
     dynamic site is followed only through the body it creates, and an f-string creates
     none."""
-    from sextant.application.resolve.call_edges import record_call_edges
+    from sextant.application.resolve.passes.call_edges import record_call_edges
     from sextant.domain.symbols import bare_descriptor
 
     source = tmp_path / "src"

@@ -3,13 +3,13 @@
 from collections.abc import Mapping
 from typing import Any
 
-from sextant.application.resolve.parameter_markers import _site
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.model_class_facts import (
     UNREAD,
     ClassFacts,
     argument_of,
-    call_of,
     literal_of,
+    owner_and_name_of,
     written_closure_of,
 )
 from sextant.application.resolve.shapes.model_config import NONE, NOT_READ, ModelConfig
@@ -21,8 +21,8 @@ from sextant.application.resolve.shapes.model_naming import (
     FieldName,
     Naming,
 )
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import RECEIVER, held_at_end, producer_paths
+from sextant.application.resolve.values.parameter_markers import call_ended_at
 
 # The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per
 # stop set, since a path's end depends on it.
@@ -65,7 +65,7 @@ class OutputNames:
         if found is None:
             return None
         site, returns = found
-        named, absent = entries[call_of(site)]  # type: ignore[index]
+        named, absent = entries[owner_and_name_of(site)]  # type: ignore[index]
         arguments = list(site.get("arguments") or [])
         resolution = RESOLVED
         if any(entry.get("keyword") in ("*", "**") for entry in arguments):
@@ -147,8 +147,8 @@ class OutputNames:
         for producer, _ in producer_paths(
             self.index, held_at_end(writer, value), 0, stops, shared=reader
         ):
-            site = _site(self.index, producer)
-            if site is not None and call_of(site) in stops:
+            site = call_ended_at(self.index, producer)
+            if site is not None and owner_and_name_of(site) in stops:
                 return site
         source = value.get("source")
         applied = None if source is None else self.index.sites.get((writer, int(source)))
@@ -160,7 +160,7 @@ class OutputNames:
         ):
             return None
         for producer, _ in producer_paths(self.index, applied, RECEIVER, stops, shared=reader):
-            made = _site(self.index, producer)
-            if made is not None and call_of(made) in stops:
+            made = call_ended_at(self.index, producer)
+            if made is not None and owner_and_name_of(made) in stops:
                 return made
         return None

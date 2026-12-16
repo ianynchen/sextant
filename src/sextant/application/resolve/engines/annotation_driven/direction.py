@@ -7,8 +7,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_annotations import composed_mapping_rows
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.rules.effective_annotations import composed_mapping_rows
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import ConstructKind, Direction
 from sextant.domain.paths import serves_urls
 from sextant.domain.symbols import bare_descriptor, member_name
@@ -29,8 +29,7 @@ def locally_implemented(workspace: Workspace) -> list[str]:
     saying so (fix round 2). A class implementing the extending interface implements the base
     too (JLS 8.1.5), so the base is fenced then (fix round 3).
 
-    The same strip `interface_implementation._implemented_interfaces` and
-    `config_join.bindings._implemented_interfaces` make, for the same reason: each
+    The same strip `rules.implemented_interfaces` makes, for the same reason: each
     entry in the fact is itself module-prefixed, and only the descriptor is
     ever compared (D00 §5a). Sorted and deduped so the bound parameter is one
     value for one workspace regardless of read order (NFR-1).
@@ -276,7 +275,7 @@ def _served_owners(
     (NFR-1) — a shape the framework itself refuses to start on, since two beans
     would register one mapping.
     """
-    condition = {_catalog_symbol(fqn) for fqn in declared}
+    condition = {catalog_symbol(fqn) for fqn in declared}
     annotation_rows = [
         {
             "target": row["target"],

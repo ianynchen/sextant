@@ -14,7 +14,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.shapes.model_fields import ModelNames
 from sextant.application.resolve.shapes.model_naming import FieldName, weaker
-from sextant.application.resolve.shapes.nullability import _scope_prefixes
+from sextant.application.resolve.shapes.nullability import scope_prefixes_of
 from sextant.application.resolve.shapes.shape_fields import (
     Accessors,
     Fields,
@@ -56,7 +56,7 @@ def derive_shapes(
     counter — only the discipline that each shape is expanded once.
     """
     rules = rules_of(catalog)
-    scope_prefixes = _scope_prefixes(workspace, rules)
+    scope_prefixes = scope_prefixes_of(workspace, rules)
     names = _model_names(workspace, catalog, rules)
     declared = Fields(workspace=workspace)
     accessors = Accessors(workspace=workspace, rules=rules)

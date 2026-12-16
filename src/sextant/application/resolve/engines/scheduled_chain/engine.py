@@ -5,9 +5,8 @@ from dataclasses import replace
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.beans import bean_table
-from sextant.application.resolve.config import config_model_of, placeholder_rule
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.beans import bean_table
+from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.engines.scheduled_chain.catalog_words import (
     job_rules,
     validated,
@@ -22,6 +21,7 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     TriggerEntry,
 )
 from sextant.application.resolve.engines.scheduled_chain.rows import entries_of, unread_triggers
+from sextant.application.resolve.rules.config import config_model_of, placeholder_rule
 from sextant.application.resolve.shapes.call_facts import field_facts
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls

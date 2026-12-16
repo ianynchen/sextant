@@ -206,8 +206,8 @@ matches:
 # payload shape at all, which is the answer this file wants and is worth naming
 # the mechanism for, since it is not the one the `unmatched_wrapper` flag
 # suggests. `root_type` has no type argument to descend into, so the walk stops
-# on the envelope itself; `contracts.py`'s `_payload_descriptor` then asks
-# `_matching_wrapper` about the type it stopped on and returns None when a
+# on the envelope itself; `payload_descriptors.py`'s `payload_descriptor_under` then asks
+# `matching_wrapper` about the type it stopped on and returns None when a
 # wrapper claims it — a declared envelope is never described as a payload. The
 # `unmatched_wrapper` flag rooting also sets is branched on by `error_advice.py`
 # alone and decides nothing here. Either way the envelope's own type is not

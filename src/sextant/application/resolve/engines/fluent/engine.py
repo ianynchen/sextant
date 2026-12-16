@@ -6,7 +6,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.engines.fluent.answering import judge
 from sextant.application.resolve.engines.fluent.catalog_words import (
     class_dispatch_of,
@@ -38,9 +39,8 @@ from sextant.application.resolve.engines.fluent.routers import (
 )
 from sextant.application.resolve.engines.fluent.urls import chooses_under_tests
 from sextant.application.resolve.engines.fluent.verbs import root_method_kind, root_verb
-from sextant.application.resolve.open_questions import record_open_questions
-from sextant.application.resolve.parameter_rules import parameter_rules
-from sextant.application.resolve.registration_conditions import (
+from sextant.application.resolve.rules.parameter_rules import parameter_rules
+from sextant.application.resolve.rules.registration_conditions import (
     Conditions,
     Existence,
     conditions_of,
@@ -54,7 +54,7 @@ from sextant.application.resolve.shapes.call_facts import (
     bound_call_site_index,
     declared_parameters_of,
     field_facts,
-    supertypes_of,
+    supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_entries import declared_entries, spells_bean_via
@@ -73,7 +73,7 @@ from sextant.application.resolve.shapes.mount_questions import unread_prefix_row
 from sextant.application.resolve.shapes.mount_rules import mount_rules_of, with_heirs
 from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.pass_through import pass_through_of, unread_rows
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.application.resolve.values import Tests, cached_value_index
@@ -129,13 +129,13 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     carrier_rules = CarrierRules(
         rules=rules_of(catalog),
         enums=enum_symbols(workspace),
-        type_carriers=tuple(_catalog_symbol(t) for t in matches.get("type_carriers", [])),
+        type_carriers=tuple(catalog_symbol(t) for t in matches.get("type_carriers", [])),
         call_wrappers={
-            _catalog_symbol(wrapper["type"]): wrapper["payload_ctor_arg"]
+            catalog_symbol(wrapper["type"]): wrapper["payload_ctor_arg"]
             for wrapper in matches.get("call_wrappers", [])
         },
     )
-    supertypes = workspace.once(supertypes_of)
+    supertypes = workspace.once(supertype_reference_by_type)
     # Read once per run, the same `rules_of`/`enum_symbols` precedent —
     # None for a catalog declaring no `field_sources` block, which is exactly
     # what keeps such a catalog's rows what they were before 2F.

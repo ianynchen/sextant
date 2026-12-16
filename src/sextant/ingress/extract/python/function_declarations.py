@@ -28,11 +28,9 @@ from sextant.ingress.extract.python.imports import (
     is_typing,
 )
 from sextant.ingress.extract.python.reachability import is_stub_body
+from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, UNANNOTATED
 from sextant.ingress.extract.python.typing_rules import (
-    ANY,
-    BUILTINS,
     SELF,
-    UNANNOTATED,
     TypeScope,
     own_return_type,
     type_ref,

@@ -60,7 +60,7 @@ FACT_QUERIES = {
     # rule (D02 §2e) needs: the class or package it was declared on is not the
     # field it claims, so `annotations_of`'s per-field lookup cannot find it.
     # `args` rides along for Task 6's effective-annotations pre-pass
-    # (`resolve/effective_annotations.py`), which needs a composing type's
+    # (`resolve/rules/effective_annotations.py`), which needs a composing type's
     # own declared attributes and not just which annotation it carries.
     # Ordered so two fields under the same scope read its claim the same way.
     # The ORDER BY must uniquely determine row order: the parallel parquet
@@ -232,7 +232,7 @@ FACT_QUERIES = {
     """,
     # Spec 2026-09-19 §3a. Every method fact carrying `bridge_of` — module and library
     # documents alike — with the name of the function it stands for, which is what
-    # `resolve/effective_calls.py` needs to re-target a call to a compiler-emitted
+    # `resolve/base/effective_calls.py` needs to re-target a call to a compiler-emitted
     # default-argument bridge: the site's own target names the bridge, this says which
     # function, and `method_declarations` says whether the sibling exists and is static.
     # `symbols` does not project `bridge_of`, so this reads `raw_facts` as `default_bodies`
@@ -249,7 +249,7 @@ FACT_QUERIES = {
     """,
     # Spec 2026-09-19 §3b (R2). Every type fact carrying `lambda_body` — the extractor's
     # statement that this class is a compiled lambda and which method holds its body —
-    # which is what `resolve/effective_calls.py` needs to hand an `instance` argument of
+    # which is what `resolve/base/effective_calls.py` needs to hand an `instance` argument of
     # that class to the engines as the `lambda` it is. Read from `raw_facts` as
     # `bridge_declarations` is, for the same reason: `symbols` does not project the key.
     # Ordered on the symbol (NFR-1).
@@ -350,7 +350,7 @@ FACT_QUERIES = {
     # Annotation TYPE symbols — checkpoint item (2): an annotation type
     # compiles to `construct_kind: "interface"` (there is no dedicated
     # `annotation` kind), so this is the cheapest correct source for Task
-    # 6's "module-local" test (`resolve/effective_annotations.py`): a
+    # 6's "module-local" test (`resolve/rules/effective_annotations.py`): a
     # composed annotation's own type symbol must appear here before its
     # meta-annotations are followed at all — the jar half (D02 §7) never
     # does. `method_symbols` above cannot serve this; a composing type is
@@ -385,7 +385,7 @@ FACT_QUERIES = {
     # cannot serve it: `enclosing` places a candidate within its declaring
     # type at all (interface, implementer, or a scanned ancestor further up
     # the chain), and `signature` is what the structural bridge rule
-    # (`resolve/effective_annotations.py`'s `inherited_rows`) compares a
+    # (`resolve/rules/effective_annotations.py`'s `inherited_rows`) compares a
     # same-name sibling's parameter/return types against. Ordered by symbol
     # for the same reason `method_symbols` is.
     #
@@ -595,14 +595,14 @@ FACT_QUERIES = {
         ORDER BY module_id
     """,
     # How a method is looked up in the analysed module (D00 §5 `module.lookup`), as the
-    # module fact names the rule. Read by `resolve/dispatch.py`.
+    # module fact names the rule. Read by `resolve/base/dispatch.py`.
     "lookup_rules": """
         SELECT payload ->> 'module_id' AS module_id, payload ->> 'lookup' AS lookup
         FROM raw_facts WHERE kind = 'module'
         ORDER BY module_id
     """,
     # The Python classes whose written parents were not all read (`parents_unread`): method
-    # lookup ends where the parent not read comes in. Read by `resolve/dispatch.py`.
+    # lookup ends where the parent not read comes in. Read by `resolve/base/dispatch.py`.
     "parents_unread": """
         SELECT payload ->> 'symbol' AS symbol
         FROM raw_facts
@@ -650,7 +650,7 @@ FACT_QUERIES = {
                 WHERE header_only)                                    AS type_headers_unlocated
         FROM documents
     """,
-    # `resolve/config.py`'s own input: every config_entry, in declaration
+    # `resolve/rules/config.py`'s own input: every config_entry, in declaration
     # order within its document (`config_entries.seq`, D00 §5c) and its
     # document ahead of that (`document_id`) so a multi-document file's own
     # documents are read together, `doc_index` breaking the tie between them

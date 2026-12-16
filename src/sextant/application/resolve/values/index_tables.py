@@ -8,16 +8,21 @@ from dataclasses import field as dataclass_field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.value_index import INIT, UNFILLED, UNPACKED_SEQUENCE, call_slots
-from sextant.application.resolve.values.rows import named, named_type
+from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
+from sextant.application.resolve.base.value_index import (
+    INIT,
+    UNFILLED,
+    UNPACKED_SEQUENCE,
+    call_slots,
+)
+from sextant.application.resolve.base.written_types import GET, implementations
+from sextant.application.resolve.values.rows import named_type, owner_and_name
 from sextant.application.resolve.values.terms import (
     CALL,
     CALLABLES,
     PARAMETER,
     UNCHANGEABLE,
 )
-from sextant.application.resolve.written_types import GET, implementations
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
@@ -134,7 +139,7 @@ def named_functions(dispatch: Dispatch) -> dict[tuple[str, str], tuple[str, ...]
     its `def` binds, sorted (NFR-1)."""
     found: dict[tuple[str, str], list[str]] = {}
     for method in sorted(dispatch.bodies):
-        found.setdefault(named(method), []).append(method)
+        found.setdefault(owner_and_name(method), []).append(method)
     return {key: tuple(value) for key, value in found.items()}
 
 

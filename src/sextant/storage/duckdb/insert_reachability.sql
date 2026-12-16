@@ -1,6 +1,6 @@
 -- F8 §9.4 (W37): what each root reaches, materialised.
 --
--- The rows are built in `resolve/reachability.py` from `query/trace.py`'s own
+-- The rows are built in `resolve/passes/reachability.py` from `query/trace.py`'s own
 -- walk — the same function that produces a rendered trace, so the table and
 -- the document cannot disagree about what is reachable. This file is handed
 -- the finished rows and only inserts them, the `insert_roots.sql` precedent:

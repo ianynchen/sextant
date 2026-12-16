@@ -20,12 +20,12 @@ from sextant.application.resolve.engines.annotation_driven.direction import (
     direction_flip,
     locally_implemented,
 )
-from sextant.application.resolve.engines.annotation_driven.effective_uses import (
+from sextant.application.resolve.rules.effective_uses import (
     synthetic_annotations,
 )
 from sextant.application.resolve.shapes import made_by
-from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.inbound_routes import validated_verbless_serves
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
@@ -319,7 +319,11 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # inheritance walk each time) and handed to the SQL as synthetic
         # `annotations` rows rather than as a second code path there.
         "synthetic_annotations": synthetic_annotations(
-            workspace, catalog, mapping_annotations, prefix_fqns, type_annotation_fqns
+            workspace,
+            catalog,
+            {str(m["fqn"]) for m in mapping_annotations},
+            prefix_fqns,
+            type_annotation_fqns,
         ),
     }
 
@@ -409,7 +413,7 @@ def _derive_replies(workspace: Workspace, catalog: Catalog) -> None:
     destination this catalog cannot name: the annotation absent altogether
     (the destination exists, just not where the annotations can see it — a
     `ReplyingKafkaTemplate` caller, say), or present but bare, listing no
-    destination. A `void` handler (its return type's own `_payload_descriptor` is
+    destination. A `void` handler (its return type's own `payload_descriptor_under` is
     `None`) derives no reply row at all: there is nothing to reply with.
 
     Restricted to the handlers THIS catalog's own rows produced: `catalog_id`
@@ -430,7 +434,7 @@ def _derive_replies(workspace: Workspace, catalog: Catalog) -> None:
     destination_attr = reply["destination_from"]
     rules = rules_of(catalog)
     enums = enum_symbols(workspace)
-    # `_payload_descriptor` requires an accumulator, and this one is
+    # `payload_descriptor_under` requires an accumulator, and this one is
     # DISCARDED: nothing reads it after `_derive_replies` returns, so it is
     # not what carries a reply payload into shape expansion. What does is the
     # inbound row this reply belongs to — a reply's payload IS its handler's
@@ -456,7 +460,7 @@ def _derive_replies(workspace: Workspace, catalog: Catalog) -> None:
         if declared is None:
             continue
         signature = json.loads(str(declared))
-        descriptor = _payload_descriptor(
+        descriptor = payload_descriptor_under(
             signature.get("returns"), rules, enums, referenced, rules.wrappers
         )
         if descriptor is None:

@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable, Mapping, Sequence
 
-from sextant.application.resolve.resolved_schedules import redact_schedule_value
+from sextant.application.resolve.passes.resolved_schedules import redact_schedule_value
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
 from sextant.egress.render.condition_words import BeanConditions, condition_entries

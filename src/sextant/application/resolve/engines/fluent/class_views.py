@@ -7,8 +7,15 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.value_index import (
+    LITERAL,
+    SYMBOL,
+    UNPACKED_SLOT,
+    Answer,
+    argument_slot,
+)
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.engines.fluent.handlers import blocked_handler, decorator_stack
 from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
@@ -23,13 +30,6 @@ from sextant.application.resolve.shapes.chains import method_symbols_of
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.pass_through import ANSWERS
 from sextant.application.resolve.shapes.rooting import catalog_symbols, router_object_of
-from sextant.application.resolve.value_index import (
-    LITERAL,
-    SYMBOL,
-    UNPACKED_SLOT,
-    Answer,
-    argument_slot,
-)
 from sextant.application.resolve.values import CLASS_BODY, producer_paths
 from sextant.domain.symbols import (
     PY_SIGNATURE,

@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from sextant.application.resolve.effective_calls import (
+from sextant.application.resolve.base.effective_calls import (
     bound_positions,
     branched_positions,
     effective_call_sites,

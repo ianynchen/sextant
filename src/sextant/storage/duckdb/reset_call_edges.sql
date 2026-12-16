@@ -2,7 +2,7 @@
 --
 -- Runs from the PASS rather than from the pipeline, the reset_return_flows.sql
 -- precedent and for the same reason: `call_edges` has exactly one writer,
--- `resolve/call_edges.py`, so reset and insert belong together there. The two
+-- `resolve/passes/call_edges.py`, so reset and insert belong together there. The two
 -- non-wire tables need a pipeline-owned reset only because more than one
 -- CATALOG contributes rows to each.
 --

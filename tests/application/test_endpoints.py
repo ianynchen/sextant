@@ -9,11 +9,11 @@ from fixture_module import FIXTURE_CAPABILITIES, write_fixture_module_fact_with
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.endpoint_attributes import record_endpoint_attributes
-from sextant.application.resolve.endpoints import SkippedCatalog, derive_endpoints
-from sextant.application.resolve.open_questions import reset_open_questions
-from sextant.application.resolve.service_identity import record_service_identity_gaps
-from sextant.application.resolve.shapes import contracts
+from sextant.application.resolve.base.open_questions import reset_open_questions
+from sextant.application.resolve.passes.endpoint_attributes import record_endpoint_attributes
+from sextant.application.resolve.passes.endpoints import SkippedCatalog, derive_endpoints
+from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
+from sextant.application.resolve.shapes import request_body
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -5219,7 +5219,7 @@ def test_a_path_the_module_both_exposes_and_calls_stays_two_endpoints(tmp_path):
     SOAP operation merged with a call to `${soap.billing.uri}`, and `POST /v1/orders`
     merged with a call to `orders-loop`.
 
-    The two rows now stand, each keeping its own side, and `resolve/self_exchange.py`
+    The two rows now stand, each keeping its own side, and `resolve/passes/self_exchange.py`
     files the question (`test_self_exchange.py`). `Direction.BOTH` stays in D00 §4 for
     the linking tier, where a schema match or a person can justify the claim.
     """
@@ -6254,7 +6254,7 @@ def _annotated_facts(
 
     Annotations are keyed by the SCIP symbol form the facts carry (D00 §5a) —
     the same form `_seam_facts` writes — so a test states the fqn once and the
-    catalog's own `_catalog_symbol` conversion is what has to agree with it.
+    catalog's own `catalog_symbol` conversion is what has to agree with it.
     """
     document = Document(
         document_id="doc_1",
@@ -8264,7 +8264,7 @@ def test_a_doubly_declared_route_merges_into_one_row_handled_by_the_class(
     method, not the interface's.
 
     **What this test can and cannot show.** The catalogs' run order is not the
-    caller's to choose: `resolve/endpoints.py` sorts them, and an
+    caller's to choose: `resolve/passes/endpoints.py` sorts them, and an
     inbound-DECLARED catalog runs before an outbound-declared one whatever
     order the list arrives in — which is why both parameters here produce the
     same answer, and why it is worth pinning that they do. So the surviving row
@@ -8659,7 +8659,7 @@ def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
     walks, so a key added there without a consumer that iterates lands here
     automatically rather than needing this test to be remembered.
     """
-    from sextant.application.resolve.endpoints import _WIDENED_KEYS, _at
+    from sextant.application.resolve.passes.endpoints import _WIDENED_KEYS, _at
 
     # A DISTINCT absent name per occurrence. One shared name made two `fluent`
     # steps that previously had distinct owners collide, and `validate_steps`
@@ -9612,7 +9612,7 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
         "return_type_annotations": [],
     }
     catalogs = {c.id: c for c in YamlCatalogSource(CATALOGS).load()}
-    quarkus = contracts._body_parameter(
+    quarkus = request_body.body_parameter(
         signature,
         catalogs["quarkus-rest"],
         owner="o",
@@ -9620,7 +9620,7 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
         index={},
         members={},
     )
-    jakarta = contracts._body_parameter(
+    jakarta = request_body.body_parameter(
         signature,
         catalogs["jakarta-jaxrs"],
         owner="o",

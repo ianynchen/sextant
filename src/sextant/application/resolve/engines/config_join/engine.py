@@ -5,8 +5,6 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.config import _DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.engines.config_join.bindings import (
     bean_name_questions,
     derive_bindings,
@@ -36,6 +34,8 @@ from sextant.application.resolve.engines.config_join.words import (
     NO_AGREED_VALUE,
     WIRING,
 )
+from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
+from sextant.application.resolve.rules.config import DEFAULT_PLACEHOLDERS
 
 # The two REASONS a channel's destination went unanswered, kept apart because
 # they are different facts and the trail is what a reader acts on: nobody was
@@ -54,7 +54,7 @@ def writes_only_the_channel_edge(catalog: Catalog) -> bool:
     """Whether this catalog's whole effect on the engine loop is the `read_by`
     end of the channel edge (spec 2026-09-21 §3b): an annotation-valued
     address block with no `key` — so `derive_channels` mints no row — and no
-    media block to stamp. Read by `resolve/endpoints.py`'s ordering, which
+    media block to stamp. Read by `resolve/passes/endpoints.py`'s ordering, which
     runs such a catalog FIRST.
 
     The style runs last so that its rows meet the insert-if-absent guard after
@@ -87,7 +87,7 @@ def writes_only_the_channel_edge(catalog: Catalog) -> bool:
 
 def derives_rows(catalog: Catalog) -> bool:
     """Whether this catalog DERIVES endpoint rows rather than only enriching
-    rows other catalogs derived — read by `resolve/endpoints.py`'s ordering
+    rows other catalogs derived — read by `resolve/passes/endpoints.py`'s ordering
     (fix round 1, M-3), which must run every deriving `config_join` catalog
     before any purely stamping one.
 
@@ -165,10 +165,10 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
 
     **Why this is a `gaps` function and not a write inside `run`.** The ledger
     is emptied ONCE per resolve, from the pipeline, and that reset runs AFTER
-    the engine loop (`resolve/pipeline.py`, `resolve/open_questions.py`'s own
+    the engine loop (`resolve/passes/pipeline.py`, `resolve/base/open_questions.py`'s own
     module docstring): a row written during `run` would be erased before
     anything read it, silently. Every shipped writer sits after the reset, and
-    this one rides the same seam (`resolve/service_identity.py`).
+    this one rides the same seam (`resolve/passes/service_identity.py`).
 
     Inert for a `media_from_config`-only catalog by construction: it has no
     address block.
@@ -206,7 +206,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
         return indexed + wired_questions(workspace, catalog)
     template = address.get("key")
     config = config_values(workspace)
-    placeholders = catalog.config_model.get("placeholders", _DEFAULT_PLACEHOLDERS)
+    placeholders = catalog.config_model.get("placeholders", DEFAULT_PLACEHOLDERS)
     # A channel some engine FED (spec 2026-09-21 §3b) has its destination answered — the
     # join pass minted the row, or the feeder's own chain derived it — so the question
     # would ask a human for what the document states. Any direction and any protocol:

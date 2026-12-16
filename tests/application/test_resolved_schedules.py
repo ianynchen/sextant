@@ -1,10 +1,10 @@
 """A schedule set in configuration, read per environment (spec
-2026-10-23-configured-schedules §3b): `resolve/resolved_schedules.py`.
+2026-10-23-configured-schedules §3b): `resolve/passes/resolved_schedules.py`.
 
 A job written `@Scheduled(cron = "${orders.sweep.cron}")` keeps its one `scheduled_work` row,
 `unresolved` with the expression verbatim; its value in each environment the module's own
 configuration resolves is a row of `resolved_schedules` beside it, read through the project's
-one placeholder rule (`resolve/config.py::substitute`). Every test drives the shipped catalogs
+one placeholder rule (`resolve/rules/config.py::substitute`). Every test drives the shipped catalogs
 over hand-built facts spelled the way the extractor spells them.
 """
 
@@ -16,12 +16,12 @@ import duckdb
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.config import resolve_config
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.resolved_schedules import (
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.resolved_schedules import (
     record_resolved_schedules,
     redact_schedule_value,
 )
+from sextant.application.resolve.rules.config import resolve_config
 from sextant.application.resolve.values import CYCLE, EXTERNAL
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file

@@ -23,11 +23,12 @@ from sextant.domain.symbols import (
 )
 from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.calls import CALL, INIT, UNPACKED_POSITIONAL, Callee
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, parameter_mapping, substitute
 from sextant.ingress.extract.python.class_objects import a_class, class_of, type_of
 from sextant.ingress.extract.python.frames import UNKNOWN, ModuleType, Scope
-from sextant.ingress.extract.python.generic_classes import ClassShape, parameter_mapping, substitute
 from sextant.ingress.extract.python.imports import CallableType, Target, makes_a_class
-from sextant.ingress.extract.python.typing_rules import ANY, SELF, UNION
+from sextant.ingress.extract.python.type_refs import ANY, UNION
+from sextant.ingress.extract.python.typing_rules import SELF
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

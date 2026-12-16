@@ -20,8 +20,8 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import names_a_type, without_type_marker
 from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import solve_type_variables
+from sextant.ingress.extract.python.class_hierarchy import parameter_mapping, substitute
 from sextant.ingress.extract.python.class_objects import TYPE_OF
-from sextant.ingress.extract.python.generic_classes import parameter_mapping, substitute
 from sextant.ingress.extract.python.imports import CallableType, Returned, Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles
@@ -33,9 +33,9 @@ from sextant.ingress.extract.python.library_overloads import (
     type_at,
 )
 from sextant.ingress.extract.python.library_tables import Table, class_body, statements_of
+from sextant.ingress.extract.python.type_refs import UNION
 from sextant.ingress.extract.python.typing_rules import (
     SELF,
-    UNION,
     TypeScope,
     is_class_object,
     type_ref,

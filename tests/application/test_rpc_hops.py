@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.rpc_hops import record_rpc_hops
+from sextant.application.resolve.passes.rpc_hops import record_rpc_hops
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact, CallTarget, Document

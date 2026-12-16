@@ -1,6 +1,6 @@
 """The channel edge as data (spec 2026-09-21 §3b): `channel_bindings`, the `read_by` rows
 `config_join.run` writes from the channel index it already builds, the `fed_by ⋈ read_by`
-join pass (`resolve/channel_bindings.py`), and `config_join.gaps` asking only about a
+join pass (`resolve/passes/channel_bindings.py`), and `config_join.gaps` asking only about a
 channel nothing fed.
 
 Nothing writes `fed_by` yet — the fluent engine does, one task on — so every feeder here
@@ -22,9 +22,9 @@ from test_config_join import (
     _workspace,
 )
 
-from sextant.application.resolve.channel_bindings import mint_channel_rows
-from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import config_join
+from sextant.application.resolve.passes.channel_bindings import mint_channel_rows
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 ADAPTERS = "com/acme/streams/Adapters#"

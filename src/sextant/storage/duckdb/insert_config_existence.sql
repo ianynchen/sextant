@@ -1,4 +1,4 @@
--- resolve/settings_modules.py: where a `resolved_config` row exists (schema.sql,
+-- resolve/passes/settings_modules.py: where a `resolved_config` row exists (schema.sql,
 -- `config_existence`). The rows are finished in Python; this file only inserts them.
 --
 -- Parameters:

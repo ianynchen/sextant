@@ -92,7 +92,7 @@ def wire_identity(endpoint: dict[str, object], redactor: Redactor) -> str:
 _ANY_VERB_QUESTIONS = frozenset({"routing_conflict"})
 
 
-def question_identity(row: dict[str, object], redactor: Redactor) -> str:
+def question_text(row: dict[str, object], redactor: Redactor) -> str:
     """One `open_questions` row's wire identity — `wire_identity`'s reading,
     markers included, except for the questions above, whose absent verb renders
     as `any`."""
@@ -135,7 +135,7 @@ def wire_address(
     `any_method` and `pattern` are the row's own `method_kind` and `path_kind` (Vert.x spec
     §3a), which an `endpoints` row carries and `roots` and `open_questions` carry from it: a
     row serving every verb renders `any`, the
-    word `question_identity` already uses, never the `(unresolved)` its NULL method would
+    word `question_text` already uses, never the `(unresolved)` its NULL method would
     otherwise print; a path the framework matches as a regular expression is followed by
     `(pattern)`, so it never reads as a URL someone could call."""
     protocol = "" if protocol_value is None else str(protocol_value)
@@ -144,7 +144,7 @@ def wire_address(
         rendered_path = f"{rendered_path} (pattern)"
     # NO protocol at all — the address alone, with no verb and no prefix
     # (OI-1). Only an `open_questions` row reaches this: an `endpoints` row
-    # always carries one (`resolve/endpoints.py` refuses a catalog that mints
+    # always carries one (`resolve/passes/endpoints.py` refuses a catalog that mints
     # rows and declares none), while a question filed by a catalog with no
     # wire identity of its own carries the empty string its catalog declared.
     # Without this arm such a row falls through to the verbed branch and

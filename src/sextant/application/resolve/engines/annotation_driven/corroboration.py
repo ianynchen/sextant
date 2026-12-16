@@ -5,8 +5,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dependencies import unmet_dependency
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.base.dependencies import unmet_dependency
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 # D02 §2's `corroborates` block: an optional, catalog-declared list of
@@ -56,14 +56,14 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     match, unlike `supertype_derived.gaps`/`injected_client.gaps`: the
     question this asks is literally "did ANY style derive this class's
     methods", which is a property of the finished table and of no single
-    engine's own walk. `resolve/service_identity.py` runs this after
+    engine's own walk. `resolve/passes/service_identity.py` runs this after
     `derive_endpoints`, so the table is complete when it is read.
     """
     unresolvable = _unresolvable_framework_questions(workspace, catalog)
     declared = corroboration(catalog)
     if declared is None:
         return unresolvable
-    flagged = {_catalog_symbol(fqn) for fqn in declared}
+    flagged = {catalog_symbol(fqn) for fqn in declared}
     served = [
         str(row["handler"])
         for row in workspace.query("endpoints")
@@ -139,7 +139,7 @@ def _unresolvable_framework_questions(
     if unmet_dependency(workspace, catalog) is None:
         return []
     mapping = catalog.matches.get("mapping") or {}
-    wanted = {_catalog_symbol(str(entry["fqn"])) for entry in mapping.get("annotations") or []}
+    wanted = {catalog_symbol(str(entry["fqn"])) for entry in mapping.get("annotations") or []}
     if not wanted:
         return []
     # The `type_annotation` conjunct, in the same form `engine.params_for` reads it.

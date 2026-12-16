@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.conditions import AnnotationArg, parse_condition
+from sextant.application.resolve.base.conditions import AnnotationArg, parse_condition
 from sextant.application.resolve.shapes.model_naming import Naming, naming_of
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 
 
 @dataclass(frozen=True)
@@ -45,7 +45,7 @@ class Rules:
     nullable_annotations: tuple[str, ...]
     not_null_annotations: tuple[str, ...]
     # Scope annotation symbol -> the `nullable` value it implies for
-    # everything the symbol it was found on claims (`_scope_prefixes`).
+    # everything the symbol it was found on claims (`scope_prefixes_of`).
     scope_annotations: dict[str, bool]
     # The methods that serialise a model (`order.model_dump()`, plan 3 N4): an argument that
     # is such a call carries its RECEIVER's shape — only where the call writes
@@ -79,14 +79,14 @@ def rules_of(catalog: Catalog) -> Rules:
         # Wrappers stay dotted: `root_type` crosses the same seam itself.
         wrappers=unconditional_wrappers,
         conditional_wrappers=tuple(conditional_wrappers),
-        known_types={_catalog_symbol(known["type"]): known for known in catalog.known_types},
+        known_types={catalog_symbol(known["type"]): known for known in catalog.known_types},
         name_from=[
-            {"annotation": _catalog_symbol(source["annotation"]), "arg": source["arg"]}
+            {"annotation": catalog_symbol(source["annotation"]), "arg": source["arg"]}
             for source in serialization.get("name_from", [])
             if "annotation" in source
         ],
         naming=naming_of(serialization),
-        ignore=tuple(_catalog_symbol(name) for name in serialization.get("ignore", [])),
+        ignore=tuple(catalog_symbol(name) for name in serialization.get("ignore", [])),
         # A catalog that declares no strategy renames nothing. Absence is not a
         # licence to invent one.
         default_strategy=serialization.get("default_strategy", "as_declared"),
@@ -95,13 +95,13 @@ def rules_of(catalog: Catalog) -> Rules:
             for entry in serialization.get("accessors", [])
         ),
         nullable_annotations=tuple(
-            _catalog_symbol(name) for name in nullability.get("nullable", [])
+            catalog_symbol(name) for name in nullability.get("nullable", [])
         ),
         not_null_annotations=tuple(
-            _catalog_symbol(name) for name in nullability.get("not_null", [])
+            catalog_symbol(name) for name in nullability.get("not_null", [])
         ),
         scope_annotations={
-            _catalog_symbol(entry["annotation"]): _SCOPE_MEANINGS[entry["means"]]
+            catalog_symbol(entry["annotation"]): _SCOPE_MEANINGS[entry["means"]]
             for entry in nullability.get("scope", [])
         },
         serializers=tuple(str(name) for name in serialization.get("serializers", [])),

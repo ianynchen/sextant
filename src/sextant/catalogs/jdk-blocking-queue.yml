@@ -16,7 +16,7 @@ dispatch: { key: object, match: one, mechanism: jdk-blocking-queue }
 
 # EMPTY on purpose, `jdk-httpclient.yml`'s precedent: `java.util.concurrent` is in the JDK's
 # `java.base` and has no dependency coordinate a build could declare. `fluent` is not a style
-# `resolve/dependencies.py` gates on, so this catalog applies module-wide.
+# `resolve/base/dependencies.py` gates on, so this catalog applies module-wide.
 detect:
   coordinates: []
 

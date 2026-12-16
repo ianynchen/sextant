@@ -56,7 +56,7 @@ nothing reads and every reader believes, which is §5.3's failure introduced del
 
 So the loader accepts the two keys as absent, **and refuses a value outside the closed set
 either way** — a typo is not an absence, and `protocol: htp` must never be read as "no wire
-identity". Which styles need one is checked in `application/resolve/endpoints.py`, the one
+identity". Which styles need one is checked in `application/resolve/passes/endpoints.py`, the one
 module that knows: it refuses a wire style declaring neither and a non-wire style declaring
 either, naming the file in both messages. That is the same split this document already makes
 for `style` itself, and for the same reason — the loader may not import the layer that knows
@@ -180,7 +180,7 @@ what it reads cannot grow silently.
 **`detect.coordinates` is read, and it gates SOME catalogs rather than the whole catalog
 set** (Phase 2O Task 6, ruling R9; before it, every shipped catalog declared the key and the
 loader ignored it). The value is on the `Catalog` model, and
-`application/resolve/dependencies.py` applies it to the styles whose framework rule is
+`application/resolve/base/dependencies.py` applies it to the styles whose framework rule is
 CONDITIONAL on the library being present — today `derived_resource` and `config_join`. Most
 catalogs need no such gate: their evidence NAMES the framework (an annotation only it
 defines, a call to a type only it ships), so the dependency is implied by the match itself.
@@ -249,10 +249,10 @@ them. **Refused unless the catalog also declares `detect.coordinates`** — the
 say what it is FOR, or the key describes a bypass of a gate that is not there.
 
 **A superseded catalog is SKIPPED, visibly, through the exact same channel a missing
-capability or an unmet dependency already uses** (`resolve/endpoints.py`, the third gate,
+capability or an unmet dependency already uses** (`resolve/passes/endpoints.py`, the third gate,
 after `unmet_dependency`) — `SkippedCatalog(catalog.id, ("superseded by <coordinate>",))` —
 never a silent zero. The coordinate read is the SAME one `unmet_dependency` uses
-(`_declared_coordinates`, `resolve/dependencies.py`) rather than a second query, but **the
+(`declared_coordinates`, `resolve/base/dependencies.py`) rather than a second query, but **the
 "could not tell" case resolves to the OPPOSITE consequence from the positive gate** — this is
 a negative condition, not `detect.coordinates` restated with the sense flipped. A module
 recording no module fact at all makes `unmet_dependency` SKIP the catalog it gates (a
@@ -446,7 +446,7 @@ A second kind of knowledge that is not a framework boundary and not a payload ty
 the container names a bean and how a parameter asks for one** (spec 2026-09-21 §3a). Which
 annotation declares a factory method, which of its attributes name the bean, which
 annotation on a parameter names the one it wants, and which erased types are CHANNEL
-references the container never resolves by type. `resolve/beans.py` reads these as data and
+references the container never resolves by type. `resolve/base/beans.py` reads these as data and
 spells none of them, for the reason the shape models exist: a second container — a .NET DI
 registration, Micronaut's `@Factory`/`@Named` — is a second file in `catalogs/bean-models/`,
 not a second fold.
@@ -474,7 +474,7 @@ channel_types:                               # exact membership — the channel 
 `2026-10-22-conditional-beans-design.md` §2a, §2c): which classes are beans, which
 annotations Spring consults when it registers one, and how a bean is named. It is the
 container's knowledge and not any one catalog's, so it sits beside `@Bean` and `@Qualifier`
-and is read by ONE resolve pass (`resolve/bean_conditions.py`) for every bean, naming no
+and is read by ONE resolve pass (`resolve/passes/bean_conditions.py`) for every bean, naming no
 framework in code. The keys, all in `catalogs/bean-models/spring.yml` but the last (CDI's,
 in `catalogs/bean-models/cdi.yml`), each with the probe that read the framework's rule off its
 jar (`by:`):
@@ -895,7 +895,7 @@ engines call. An edit to the directory moves `catalog_hash`.
 Ruling 3 of the 2026-10-30 object-identity design. A configured path prefix
 (`server.servlet.context-path`, `spring.mvc.servlet.path`, …) belongs to the SERVER, not to
 any catalog, so it is declared once in `catalogs/server-models/*.yml` and applied by
-`resolve/path_prefix.py` to the rows every catalog derived. But one server holds several
+`resolve/passes/path_prefix.py` to the rows every catalog derived. But one server holds several
 DISPATCHERS, and probe CP-57 (`scripts/probes/cp57-dispatcher-prefixes/RESULT.md`, Boot
 3.5.14) measured them taking different keys: the DispatcherServlet's rows answer under the
 context path and the servlet path, a container-registered `@WebServlet`'s under the context
@@ -984,7 +984,7 @@ it; the user ruled it framework-specific, and it is gone.)
 
 **Sixteen sections follow, and they are NOT sixteen engines** — §5.3 requires this
 document to say which is which rather than let a reader count headings. **Fourteen have an
-engine**, each registered in `application/resolve/endpoints.py`'s `_ENGINES`, which is the list
+engine**, each registered in `application/resolve/passes/endpoints.py`'s `_ENGINES`, which is the list
 a catalog's `style:` is resolved against and the only place the answer lives. The other two
 are:
 
@@ -1087,7 +1087,7 @@ dependency scanning exists. Recorded in §7.
 
 **A project's own composed annotations resolve for free, as of Phase 2E.** An `@ApiGet` built
 from `@RequestMapping` lives in this module's own scanned bytecode, so the effective-annotations
-pre-pass (`resolve/effective_annotations.py`, spec §2, §3) widens the mapping-annotation set to
+pre-pass (`resolve/rules/effective_annotations.py`, spec §2, §3) widens the mapping-annotation set to
 every module-local annotation type transitively meta-annotated with one of the catalog's own
 declared fqns, before this table is ever consulted — no catalog author hand-copies a project's
 own composition. The jar half above is what remains open — narrowed rather than closed by
@@ -1204,7 +1204,7 @@ matches:
   - **The block's key set is closed** — `annotation`, `fallback`, `bound_by`, `excludes`,
     `implicit_bindings`, `marker_calls`, `bound_by_calls`, `embed_arg`, `name_arg`,
     `embed_markers`, `required_when`, `default_arg`, `annotated_default`, and nothing else
-    (`contracts.py::_REQUEST_BODY_KEYS`, added after the final review). An unknown key is refused by name rather than ignored, because a
+    (`request_body.py::_REQUEST_BODY_KEYS`, added after the final review). An unknown key is refused by name rather than ignored, because a
     misspelt `excludes` read as absent would make a context type the body, silently. The
     per-type member fold `container` reads (`conditions.member_annotations_by_type`) is
     built only for a run in which some catalog declares `container`; every other run is
@@ -1757,7 +1757,7 @@ matches:
   without this block the outcome is SILENCE, which 2O design §1b rules out in as many words.
   A flagged class that no endpoint of this catalog's protocol names as a handler surfaces as
   a `service_identity` question instead, filed by the engine's `gaps` entry point through
-  `resolve/service_identity.py` (the same hand-off `supertype_derived` and `injected_client`
+  `resolve/passes/service_identity.py` (the same hand-off `supertype_derived` and `injected_client`
   use, and the reason it is a separate pass: the ledger is reset AFTER endpoint derivation).
 - **A flagged class the match DID derive files nothing.** The corroboration asks one
   question of the finished table — "does any endpoint of this protocol name a method of this
@@ -1899,7 +1899,7 @@ mapping:
   the inheritance walk (`effective_annotations.py::inherited_rows_over`) carries the
   annotations the catalog's `path_from_siblings`, `produces_from_siblings`,
   `consumes_from_siblings` and `protocol_hint.hint_annotations` lists name
-  (`annotation_driven/effective_uses.py::_inherited_sibling_fqns`); where absent it hands the walk an
+  (`resolve/rules/effective_uses.py::_inherited_sibling_fqns`); where absent it hands the walk an
   empty set and nothing below applies. When the walk synthesizes an interface or
   superclass method's mapping onto an implementor method, it synthesizes that SAME
   ancestor method's sibling annotations beside it, and it does so only where the
@@ -2310,7 +2310,7 @@ values one of `header`/`query`/`cookie`/`param`; anything else is refused at loa
 class-level annotations under which a catalog's inbound rows exist; a controller is a bean,
 and the same annotations condition every bean, so the vocabulary moved to the Spring bean
 model (`profile`, `property` and `other` under `conditions`, §1c) and one pass
-(`resolve/bean_conditions.py`) writes `bean_conditions` ([D01](D01-graph-schema.md)) for every
+(`resolve/passes/bean_conditions.py`) writes `bean_conditions` ([D01](D01-graph-schema.md)) for every
 bean, of which `endpoint_conditions` is now a view. A block of this name on a catalog is
 ignored (§1c, "Migration"). What it evaluates and what it reports `unresolved` is the spec's
 §2c and the probes' (CP-42, CP-43, CP-44, CP-45).
@@ -2723,7 +2723,7 @@ integer is refused at load. `mount[].router_arg` and `prefix_arg` take the same 
 **`root_kind: entry_point`** (design 2026-11-06-reading-decorators §5, approved; top-level,
 beside `style`): the catalog's chains are a PROGRAM's commands, not endpoints. It declares no
 `protocol` and no `direction` (refused otherwise, and on any style but `fluent`), derives no
-`endpoints` row (`resolve/endpoints.py` gives it no wire style), and writes instead:
+`endpoints` row (`resolve/passes/endpoints.py` gives it no wire style), and writes instead:
 - one `roots` row per command path that reaches a handler, `root_kind = entry_point`,
   `protocol`, `method` and both markers NULL. The **handler** is the terminal's `handler`
   capture followed back as a call of it would be: through each decorator a `returns_argument`
@@ -3596,7 +3596,7 @@ across callers and insert once per run; the channel index's `read_by` names are 
 > own name and erased descriptor, and a call that omits a defaulted parameter invokes the
 > synthetic `name$default(…, mask, marker)` bridge — a different name and arity. Until
 > 2026-09-20 no rule named it and the route derived nothing (`kotlin-default-bridge-calls`,
-> closed). Now `resolve/effective_calls.py` re-targets such a site once per load, before any
+> closed). Now `resolve/base/effective_calls.py` re-targets such a site once per load, before any
 > engine runs, to the sibling its `bridge_of` fact names ([D00](D00-fact-schema.md) §5): the
 > mask and marker slots drop, each parameter the mask says the caller omitted becomes
 > `{kind: unresolved, reason: defaulted}` — a defaulted PATH is an unresolved row, never a
@@ -4670,7 +4670,7 @@ effect on the loop is the `read_by` end of the channel edge — an annotation-va
 no `key` (so it mints no row), no media block (so it stamps nothing) — has nothing to
 order after the observing engines and one thing to order before them: the channel names
 the bean fold's name rung reads, in the same loop (`writes_only_the_channel_edge`, read by
-`resolve/endpoints.py`). `spring-integration.yml` is exactly this shape. A channels catalog
+`resolve/passes/endpoints.py`). `spring-integration.yml` is exactly this shape. A channels catalog
 that ALSO declares a `key` or a `wiring` keeps the style's last turn — its rows must — and its
 names reach no engine that ran before it. `smallrye-reactive-messaging.yml` is the shipped
 instance, and it costs nothing: a wired channel writes no `read_by` edge, so no engine reads
@@ -4891,7 +4891,7 @@ matches:
 Each is shape-checked when present; a malformed value refuses the catalog.
 
 **Two more keys name the CLIENT side, and this style's engine does not read them**
-(spec 2026-10-25 §3d). `resolve/rpc_hops.py` does: a call from a generated client stub to an
+(spec 2026-10-25 §3d). `resolve/passes/rpc_hops.py` does: a call from a generated client stub to an
 RPC the module serves lands on its handler (D01 §3, `hops`). They sit in this style's
 `matches` because the pass reads the same `supertype_marker` to find the wire method a stub
 calls. `grpc-java.yml` declares both:
@@ -4909,7 +4909,7 @@ matches:
 | `client_call_owner` | one dotted type | The type whose static methods send a stub's call (`ClientCalls#blockingUnaryCall`, `#asyncUnaryCall`); a stub method's first call into it is the hop's `ordinal`. |
 
 Both are required together, each one string, beside a `supertype_marker`; a malformed pair
-refuses the catalog as the keys above do (`supertype_derived.validate_client_keys`, which the
+refuses the catalog as the keys above do (`rules/client_keys.py::validate_client_keys`, which the
 pass also calls, since it reads a catalog the engine may have skipped). More than one
 declared catalog carrying them refuses the resolve, naming every file: two could name two
 different stubs, and the pass does not choose.
@@ -5218,7 +5218,7 @@ serves.
 # spring-scheduling.yml
 style: scheduled_work
 # NO `protocol` AND NO `direction`. Their absence is a CLAIM, not an omission —
-# see §1: `resolve/endpoints.py` refuses a non-wire style that declares either.
+# see §1: `resolve/passes/endpoints.py` refuses a non-wire style that declares either.
 detect:
   coordinates: ["org.springframework:spring-context"]
 requires: [annotation_args, nested_annotation_args]
@@ -5462,7 +5462,7 @@ reporting the second as the first would widen a handler's reach across the whole
 application.
 
 **Meta-annotations are followed the way the framework follows them**, for module-local
-types: the composition pre-pass (`resolve/effective_annotations.py`) widens both the advice
+types: the composition pre-pass (`resolve/rules/effective_annotations.py`) widens both the advice
 set and the controller set to every annotation type THIS MODULE declares that is
 transitively meta-annotated with one of them — the same mechanism `annotation_driven`'s
 type-level gate uses, and for the same reason (§8.1 rule 1: a check for a literal
@@ -5506,7 +5506,7 @@ long-poll. It changes protocol, never direction, and it never creates an endpoin
 
 **Execution amendment (Phase 2H): it is not an engine in the §3 runs-last group, and it
 does not "run last with `config_join`".** That sentence predates resolve passes. It ships
-as a resolve pass (`resolve/protocol_hint.py`, the 2G `format.py` precedent), and the
+as a resolve pass (`resolve/passes/protocol_hint.py`, the 2G `format.py` precedent), and the
 pipeline order is: engines → `parse_binding` → **`protocol_hint`** → `self_exchange` → the
 format ladder. Both sides of that position are the pass's own contract. AFTER the engines,
 because every row must exist before one can be reclassified. BEFORE the ladder, because rung 1 reads `protocol` directly, so a row answered before it
@@ -5636,7 +5636,7 @@ handler could tighten it.
 ### `filesystem`
 
 > **SPECIFIED HERE, NOT YET USED.** There is no `filesystem` engine in
-> `application/resolve/endpoints.py`'s `_ENGINES`, no shipped catalog declares this style,
+> `application/resolve/passes/endpoints.py`'s `_ENGINES`, no shipped catalog declares this style,
 > and a catalog that declared it would raise `CatalogError` from `_engine_for` at the top of
 > `derive_endpoints` — before any table is touched, so the run aborts rather than degrading.
 > Everything
@@ -6267,7 +6267,7 @@ and composition semantics described in prose here a spelling a second framework 
 can override.
 
 **Job 3, peer resolution, is a JOIN and never a write** — `resolved_peers`
-(`resolve/resolved_peers.py`, [D01](D01-graph-schema.md)): every client-side row's `peer`
+(`resolve/passes/resolved_peers.py`, [D01](D01-graph-schema.md)): every client-side row's `peer`
 and `path` expressions, substituted against `resolved_config` once per environment by the
 one placeholder rule (§2i's delimiters, `default_separator` and `key_matching`). A literal
 passes through as itself, and every placeholder is filled. A key with no value and no
@@ -6777,7 +6777,7 @@ that a catalog names a setting with (`root_setting`; `django.yml` writes `root_s
 ROOT_URLCONF`). Each module that holds that setting is a source, and **its dotted module name is
 the environment** (`weblate.settings_docker`), as a profile file's name is one on the JVM. A
 module holds a name it writes and a name a `from m import *` gives it (D00 §5). Every name such
-a module holds is a key: `resolve/settings_modules.py` (after the call edges, before the
+a module holds is a key: `resolve/passes/settings_modules.py` (after the call edges, before the
 engines) writes one `resolved_config` row per name per settings module, and an `external` row
 ("`K` is not set") where another settings module holds a name this one does not, as a profile
 gets. The value is the value walk's answer at the module's own name: a written literal is its
@@ -6828,7 +6828,7 @@ ship is none; which module a process selects is not read), OI-568, OI-569.
 
 **`settings_form` — how a settings class names the key each field is read from** (plan 3 Task 5,
 N2, R24; one block, in `pydantic-settings.yml`, read by the value walk's settings rung,
-`resolve/settings_fields.py`). Five keys:
+`resolve/base/settings_fields.py`). Five keys:
 
 ```yaml
 settings_form:
@@ -6958,7 +6958,7 @@ a request without it), `optional` (it serves one without it), `absent` (it requi
 missing) — or NULL where the code states nothing ([D01](D01-graph-schema.md) §3, A3). A read
 whose name is not a string literal writes `name` NULL, `resolution: unresolved`: "this
 handler reads a header it does not name" is a different statement from "reads none". One
-pass, `resolve/request_requirements.py::record_request_requirements`, writes all three
+pass, `resolve/passes/request_requirements.py::record_request_requirements`, writes all three
 mechanisms once per resolve, below `apply_protocol_hints` (an entry names its row by the
 row's identity columns, and `protocol` is final only there); the insert is insert-if-absent
 on the full row, because two catalogs can describe one handler. Every key here is optional
@@ -7228,7 +7228,7 @@ request_params:
 Spec 2026-09-22 §1f. §2k records what an inbound endpoint demands of a **request**; this
 key records what a declaration says about the **endpoint** — a fact that qualifies it
 without being part of its identity. One `endpoint_metadata` row per attribute value,
-written by `resolve/endpoint_attributes.py::record_endpoint_attributes`, below
+written by `resolve/passes/endpoint_attributes.py::record_endpoint_attributes`, below
 `record_request_requirements` and for the same reason (an entry names its row by the row's
 identity columns, and `protocol` is final only below `apply_protocol_hints`). Optional and
 inert unless declared; **no shipped catalog declared it when it landed, so no existing row
@@ -7431,13 +7431,13 @@ matches:
   - `value_arg` — a constant the value must equal, by identity (`key_value`);
   - `predicate_arg` — a predicate the registration also tests: it never shadows a later
     one. With no class and no value (`onCommand(Predicate, h)`) it tests every value;
-  - `handler_arg` — the handler, a method reference or lambda (`combinator.routes.handler_of`);
+  - `handler_arg` — the handler, a method reference or lambda (`shapes.arguments.handler_of`);
   - `returns_value` — the handler's return is a value handed to its own receiver
-    (`delivers`): `resolve/dispatch_hops.py` continues the hop from each class it returns.
+    (`delivers`): `resolve/passes/dispatch_hops.py` continues the hop from each class it returns.
 - **A `fluent` catalog carrying `dispatch_registrations`** describes registrations: its chain
   ends are registration GROUPS, not endpoint rows. `derive_endpoints` leaves it out of the
   engine loop whole (`endpoints._reads_by_a_later_pass`: no endpoint validation, no run or
-  skip reported) and `resolve/dispatch_registrations.py` reads it into
+  skip reported) and `resolve/passes/dispatch_registrations.py` reads it into
   `dispatch_registrations` (D01 §3) after the engines. The chain is the shared walk
   (`shapes/chains.chain_ends`), receiver to result, in the `fluent` words: a registration
   returning a NEW builder is followed through its result; one returning `this` is a
@@ -7458,7 +7458,7 @@ matches:
   (`Wrapped::new`) names the constructor.
 - **`dispatch_sends`** entries are `{owner, method, descriptor, value_arg}`, checked at load
   (`dispatch_blocks.dispatch_sends`): `value_arg` an argument the descriptor has, no other key.
-  A block any style may carry. `resolve/dispatch_hops.py` reads each call site (owner, an heir
+  A block any style may carry. `resolve/passes/dispatch_hops.py` reads each call site (owner, an heir
   of it, name and parameter types) and writes its hops into `hops` (D01 §3) under the
   catalog's `protocol`, which a catalog declaring sends or a `returns_value` entry must carry
   (refused at load otherwise, `dispatch_blocks.dispatch`) although it mints no endpoint row. The
@@ -7545,7 +7545,7 @@ matches:
   at `value_arg`, a group of its own at position 0. For a generic implementation the join finds
   the compiler's synthetic bridge (`modifiers.synthetic`, D00 §5a; javac writes no
   `bridge_of`), which is carried to the method it forwards to by the rule the annotation
-  inheritance walk applies (`effective_annotations._synthesis_target`: the same class's one
+  inheritance walk applies (`effective_annotations.synthesis_target`: the same class's one
   same-name, same-arity method not synthetic); where that is not exactly one method, or the
   method has no parameter at `value_arg`, the row is kept with no key (it matches nothing).
   So is a method whose parameter is GENERIC — a type variable (`Base<E> implements
@@ -7583,7 +7583,7 @@ matches:
   `lambda` argument kind) as its body, as every handler argument is read; otherwise it takes the argument's class — a new
   instance's, or, for a closure capturing nothing, the class of the shared instance the compiler
   reads as a constant of its own type — joins the method on it, and carries the compiler's bridge
-  to the method it forwards to (`effective_annotations._synthesis_target`, as for
+  to the method it forwards to (`effective_annotations.synthesis_target`, as for
   `dispatch_implementations`). Any other argument (a parameter, a library object), or a class not
   declaring the method itself, gives the row a NULL handler: not read, never the enclosing
   method, which is not the code handling the value. A `lambda_arg` receive read without
@@ -7638,7 +7638,7 @@ Engines run in a fixed order because later passes depend on earlier ones: inboun
 then outbound, then the styles that ENRICH what those produced — `config_join` and
 `schema_operations`. **Inbound no longer precedes outbound to make them merge** (F5 §6.1,
 W27): a path a module both exposes and calls now keeps two rows, and
-`resolve/self_exchange.py` files a `self_exchange` question naming each side and its
+`resolve/passes/self_exchange.py` files a `self_exchange` question naming each side and its
 address. Merging asserted that the thing called IS the thing served, which is a claim about
 the far end of a call; it keyed on `(protocol, method, path)` and `peer` is not part of
 endpoint identity (RC-5), so the fixture's call to `${soap.billing.uri}` was published as

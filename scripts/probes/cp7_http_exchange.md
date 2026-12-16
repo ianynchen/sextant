@@ -12,7 +12,7 @@ measurement here rather than a prediction.
 The original CP-7 asked something else — whether 2E's inheritance walk carries
 an interface's annotations onto the implementing class — and that question is
 **unanswerable as posed**: the walk runs only for a catalog declaring a
-type-level gate (`resolve/engines/annotation_driven.py`'s `_synthetic_annotations`,
+type-level gate (the `annotation_driven` engine's `synthetic_annotations`,
 `run_inheritance = type_annotation_fqn is not None`), `spring-http-interface.yml`
 deliberately declares none, and a shipped test pins that a gateless catalog must
 never synthesize onto an implementer. So the checkpoint is restated as four

@@ -17,7 +17,7 @@ import pytest
 from click.testing import CliRunner
 
 from fixture_build import FIXTURES, compile_fixture
-from sextant.application.resolve.self_calls import record_self_calls
+from sextant.application.resolve.passes.self_calls import record_self_calls
 from sextant.cli.app import cli
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 

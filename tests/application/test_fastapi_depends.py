@@ -25,7 +25,7 @@ from test_fastapi_request_params import _params
 from test_fastapi_routes import _bare, _resolved
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.application.resolve.receiver_binding import bind_until_settled
+from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 

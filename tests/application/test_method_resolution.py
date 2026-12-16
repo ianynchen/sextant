@@ -15,8 +15,8 @@ to hold is a test that stops working the moment the corpus changes.
 from pathlib import Path
 
 from fixture_build import compile_fixture
-from sextant.application.resolve.call_edges import _record_resolution
-from sextant.application.resolve.dispatch import Dispatch
+from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.passes.call_edges import _record_resolution
 from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
 from sextant.domain.symbols import bare_descriptor, method_descriptor
 
@@ -324,7 +324,7 @@ def test_a_value_returned_from_an_inherited_getter_links_to_its_declaring_class(
     """
 
     from sextant.application.ports.scanner import ScanRequest
-    from sextant.application.resolve.return_flow import record_return_flows
+    from sextant.application.resolve.passes.return_flow import record_return_flows
     from sextant.ingress.extract.jvm.scanner import AsmScanner
     from sextant.resources import extractor_jar
     from sextant.storage.duckdb.workspace import DuckDbWorkspace

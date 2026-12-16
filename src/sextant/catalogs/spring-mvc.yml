@@ -19,7 +19,7 @@ detect:
   #
   # G-38 read this list when it named only `spring-webmvc` and concluded that a
   # WebFlux `@Controller` derives nothing. It does derive — coordinates are read
-  # for the two styles in `resolve/dependencies.py`'s `DEPENDENCY_GATED` and for
+  # for the two styles in `resolve/base/dependencies.py`'s `DEPENDENCY_GATED` and for
   # any catalog setting `detect.required`, and THIS catalog is neither, so its
   # list was inert and the prediction was made from a key with no consumer here
   # rather than from a run. (Two `annotation_driven` catalogs DO have their

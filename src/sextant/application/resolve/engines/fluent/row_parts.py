@@ -53,7 +53,7 @@ def row_parts(
     # declared field, even when the slot it addresses is empty (I4), so
     # `None` under a key that exists is a read failure while an absent
     # key is no claim at all. `verb is not None or verbless` is
-    # single_call's own rule (`verb_of` callers): the missing verb
+    # single_call's own rule (`verb_declared_at` callers): the missing verb
     # narrows a verbless row's resolution only when a verb was declared
     # but unreadable, never when none was ever declared at all — "this
     # method calls something over a channel" stays true and useful on

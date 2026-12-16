@@ -19,7 +19,8 @@ from sextant.ingress.extract.python.frames import (
     part,
 )
 from sextant.ingress.extract.python.imports import Binding, Target, resolve
-from sextant.ingress.extract.python.typing_rules import BUILTINS, UNION, type_symbol
+from sextant.ingress.extract.python.type_refs import BUILTINS, UNION
+from sextant.ingress.extract.python.typing_rules import type_symbol
 from sextant.ingress.extract.python.written_returns import members
 
 if TYPE_CHECKING:

@@ -20,9 +20,9 @@ from fixture_build import FIXTURES, compile_fixture
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.query.trace import trace_of
-from sextant.application.resolve.dispatch_hops import _keyed_methods, _Reading
-from sextant.application.resolve.dispatch_registrations import dispatch_mechanism
-from sextant.application.resolve.roots import Root
+from sextant.application.resolve.passes.dispatch_hops import _keyed_methods, _Reading
+from sextant.application.resolve.passes.dispatch_registrations import dispatch_mechanism
+from sextant.application.resolve.passes.roots import Root
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import ConstructKind, OriginTier, RootKind, TraceStop
 from sextant.domain.factfile import write_fact_file

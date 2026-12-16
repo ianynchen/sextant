@@ -42,13 +42,16 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.beans import (
+from sextant.application.resolve.base.beans import (
     BeanTable,
     bean_table,
     known_channels,
 )
-from sextant.application.resolve.conditions import annotation_index
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.conditions import annotation_index
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.value_index import (
+    ValueIndex,
+)
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
@@ -56,7 +59,7 @@ from sextant.application.resolve.shapes.call_facts import (
     bound_call_site_index,
     declared_parameters_of,
     field_facts,
-    supertypes_of,
+    supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.chain_capture_rules import VIA_KEYS, validate_captures
 from sextant.application.resolve.shapes.chain_captures import (
@@ -90,9 +93,6 @@ from sextant.application.resolve.shapes.chain_words import (
 )
 from sextant.application.resolve.shapes.rooting import (
     router_object_of,
-)
-from sextant.application.resolve.value_index import (
-    ValueIndex,
 )
 from sextant.application.resolve.values import (
     CYCLE,
@@ -158,7 +158,7 @@ def chain_ends(
     for caller_symbol, caller_sites in by_caller.items():
         by_bare_caller[bare_descriptor(caller_symbol)] = caller_sites
     # The method symbols a `handler` capture joins a lambda's bare body name to
-    # (spec 2026-09-21 §3c) — `combinator`'s own `handler_of` join, keyed the
+    # (spec 2026-09-21 §3c) — `arguments.handler_of`'s join, keyed the
     # same way for the same reason (a call argument never repeats the module
     # coordinates a symbol fact carries). Read only where a catalog declares
     # the capture: every shipped request catalog declares none, and a read
@@ -191,7 +191,7 @@ def chain_ends(
         if any(root["method_annotation"] is not None for root in roots)
         else {}
     )
-    supertypes = workspace.once(supertypes_of)
+    supertypes = workspace.once(supertype_reference_by_type)
     # A list, not a set — NFR-1, the same reason single_call's own
     # `referenced` accumulator is one.
     referenced: list[str] = []

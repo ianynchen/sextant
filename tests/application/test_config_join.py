@@ -26,12 +26,12 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.config import resolve_config
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.engines import config_join
-from sextant.application.resolve.open_questions import reset_open_questions
-from sextant.application.resolve.resolved_peers import resolved_peers
-from sextant.application.resolve.service_identity import record_service_identity_gaps
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.resolved_peers import resolved_peers
+from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
+from sextant.application.resolve.rules.config import resolve_config
 from sextant.application.resolve.values import CYCLE, EXTERNAL
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -70,7 +70,7 @@ RECEIPT = "com/acme/contracts/Receipt#"
 DESTINATION_KEY = "acme.bindings.{binding}.destination"
 SELECTION_KEY = "acme.function.definition"
 # The invented framework's own coordinate. `config_join` is dependency-gated
-# (`resolve/dependencies.py`, `A-C5`), so a catalog of this style that declares
+# (`resolve/base/dependencies.py`, `A-C5`), so a catalog of this style that declares
 # none is refused at the gate — deliberately, since a `config_join` match can be
 # satisfied by code naming no framework at all.
 INVENTED_COORDINATE = "com.acme:acme-bindings"
@@ -196,7 +196,7 @@ def _catalog(
     matches: dict | None = None, *, direction: str = "inbound", protocol: str = "kafka"
 ) -> Catalog:
     """`protocol` is a parameter for one reason (OI-1): a catalog declaring no
-    `key` mints no endpoint row, and `resolve/endpoints.py` refuses a wire
+    `key` mints no endpoint row, and `resolve/passes/endpoints.py` refuses a wire
     identity on a catalog that mints none. Every catalog here that derives
     rows keeps the default pair; the key-less ones declare neither, exactly as
     the shipped `spring-integration.yml` does."""
@@ -1163,7 +1163,7 @@ def test_an_address_whose_key_has_no_row_in_an_environment_is_external_there(tmp
 
 def test_an_address_carrying_two_placeholders_fills_both(tmp_path: Path):
     """OI-322: every placeholder in an address is filled, by the one placeholder rule
-    (`resolve/config.py::substitute`), not only the first."""
+    (`resolve/rules/config.py::substitute`), not only the first."""
     workspace = _workspace(
         tmp_path,
         config=[("acme.host", "default", "acme.internal"), ("acme.port", "default", "8443")],
@@ -1373,7 +1373,7 @@ def test_a_stamping_catalog_runs_after_every_deriving_one_whatever_its_filename(
 
     **The binding side is OUTBOUND for the sake of that adversity (OI-1).** A
     stamping catalog now declares no wire identity at all — it mints no
-    endpoint row, so `resolve/endpoints.py` refuses the pair on it — and an
+    endpoint row, so `resolve/passes/endpoints.py` refuses the pair on it — and an
     absent `direction` sorts on the wrong side of the `direction != "inbound"`
     tiebreak. Against an INBOUND binding catalog the tiebreak alone would
     order these two correctly and the rank under test would never be
@@ -3389,7 +3389,7 @@ def test_header_query_and_cookie_predicates_are_the_rows_requirements(tmp_path: 
     rows = _edge_rows(workspace)
     stash = _edge_stash(workspace)
     workspace.derive("endpoint_metadata_reset")
-    from sextant.application.resolve.request_requirements import record_request_requirements
+    from sextant.application.resolve.passes.request_requirements import record_request_requirements
 
     record_request_requirements(workspace, [catalog])
     metadata = sorted(
@@ -4429,7 +4429,7 @@ def test_a_dotted_channel_name_is_quoted_in_its_key(tmp_path: Path):
 def test_a_module_whose_build_names_no_messaging_artifact_derives_and_asks_nothing(
     tmp_path: Path,
 ):
-    """The dependency gate (`config_join` is gated, `resolve/dependencies.py`) — and the
+    """The dependency gate (`config_join` is gated, `resolve/base/dependencies.py`) — and the
     questions seam re-checks no gate, so the catalog's `gaps` must: a module with the
     annotations and no SmallRye on its build files no question either."""
     workspace = _messaging(

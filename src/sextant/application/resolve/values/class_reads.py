@@ -1,8 +1,8 @@
 """Reads the class model the value index holds."""
 
-from sextant.application.resolve.value_index import INIT, Trail, ValueIndex, object_of
+from sextant.application.resolve.base.value_index import INIT, Trail, ValueIndex, object_of
 from sextant.application.resolve.values.paths import Path
-from sextant.application.resolve.values.rows import defining_body, named, named_type
+from sextant.application.resolve.values.rows import defining_body, named_type, owner_and_name
 from sextant.application.resolve.values.terms import CLASS_BODY
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
@@ -217,7 +217,7 @@ def bound_functions(index: ValueIndex, symbol: str) -> tuple[str, ...]:
     bare = bare_descriptor(symbol)
     found = index.named_functions
     dispatch = index.dispatch
-    owner, name = named(bare)
+    owner, name = owner_and_name(bare)
     if (
         dispatch is None
         or dispatch.lookup != "c3"

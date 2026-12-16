@@ -3,8 +3,8 @@
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.agreed_config import agreed_value_of
 from sextant.application.resolve.engines.config_join.words import BINDING
+from sextant.application.resolve.rules.agreed_config import agreed_value_of
 from sextant.domain.closed_sets import Direction
 from sextant.domain.paths import canonical_http_path, serves_urls
 

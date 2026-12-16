@@ -28,15 +28,16 @@ from fixture_module import declared_parameters, write_fixture_module_fact
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve import prefix_installers, values
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve import values
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.value_index import LITERAL, UNRESOLVED, Answer
 from sextant.application.resolve.engines import fluent
-from sextant.application.resolve.return_flow import record_return_flows
-from sextant.application.resolve.shadow import record_value_resolutions
+from sextant.application.resolve.passes import prefix_installers
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.return_flow import record_return_flows
+from sextant.application.resolve.passes.shadow import record_value_resolutions
 from sextant.application.resolve.shapes.arguments import channel_of_answer
 from sextant.application.resolve.shapes.call_urls import url_of_answer
-from sextant.application.resolve.value_index import LITERAL, UNRESOLVED, Answer
 from sextant.application.resolve.values import (
     REASONS,
     RECEIVER,

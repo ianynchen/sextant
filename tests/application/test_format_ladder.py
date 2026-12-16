@@ -22,11 +22,11 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.format import resolve_format
-from sextant.application.resolve.open_questions import (
+from sextant.application.resolve.base.open_questions import (
     record_open_questions,
     reset_open_questions,
 )
+from sextant.application.resolve.passes.format import resolve_format
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.open_questions import reset_open_questions
+from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.shapes.parse_binding import bind_parse_calls, parse_request_roots
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -95,7 +95,7 @@ def _document() -> Document:
 
 def _method(owner: str, name: str, parameters: int = 1) -> SymbolFact:
     """A declared method taking `parameters` bytes-shaped parameters — what
-    `callee_of` resolves a call's target against, and what `_body_parameter`
+    `callee_of` resolves a call's target against, and what `body_parameter`
     reads the payload position off."""
     return SymbolFact(
         document_id="doc_1",

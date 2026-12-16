@@ -36,9 +36,9 @@ from typing import Any, Literal
 
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import OBJECT, Dispatch
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.value_index import ValueIndex
+from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Dispatch
+from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import (
     ESCAPES,
     EXTERNAL,
@@ -144,7 +144,7 @@ def pass_through_of(matches: Mapping[str, Any], source: object) -> PassThroughRu
             raise CatalogError(
                 f"{where} a `passes_on` entry is {{owner, method}}, each a name; got {entry!r}"
             )
-        calls.add((_catalog_symbol(entry["owner"]), entry["method"]))
+        calls.add((catalog_symbol(entry["owner"]), entry["method"]))
     framework = matches.get("framework_handlers", [])
     methods = matches.get("handler_methods", [])
     for word, value in (("framework_handlers", framework), ("handler_methods", methods)):
@@ -411,7 +411,7 @@ class HandlerReader:
         if built not in self._dispatch.scanned:
             return True
         return any(
-            self._dispatch.boundary(built, name, "") not in (None, OBJECT)
+            self._dispatch.boundary(built, name, "") not in (None, JAVA_OBJECT)
             for name in sorted(self._rule.handler_methods)
         )
 
@@ -585,7 +585,7 @@ def _handed_on(
 
 
 # The `open_questions` kind a row whose handler is not readable here is filed under
-# (`resolve/open_questions.py` owns the closed set; this is the one name it holds for it).
+# (`resolve/base/open_questions.py` owns the closed set; this is the one name it holds for it).
 HANDLER_PASS_THROUGH = "handler_pass_through"
 
 

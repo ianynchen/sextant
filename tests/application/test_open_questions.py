@@ -6,7 +6,7 @@ pins for the two kinds 2G shipped."""
 
 import pytest
 
-from sextant.application.resolve.open_questions import QUESTIONS, record_open_questions
+from sextant.application.resolve.base.open_questions import QUESTIONS, record_open_questions
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 

@@ -76,7 +76,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.engines.supertype_derived.matching import annotated_symbols
+from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
+from sextant.application.resolve.rules.field_types import field_types_by_symbol
 from sextant.application.resolve.shapes.identity_calls import (
     calling_classes,
     delegated_outers,
@@ -86,7 +87,7 @@ from sextant.application.resolve.shapes.identity_calls import (
     parsed_call_sites,
     split_call,
 )
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor
 
 _REQUIRED_MATCHES = ("field_annotation", "identity_marker")
@@ -171,7 +172,7 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_FieldMatch]:
 
     call_sites = parsed_call_sites(workspace)
     service_names = first_string_arguments(call_sites, service_owner, service_method, 0)
-    field_types = _field_types(workspace)
+    field_types = field_types_by_symbol(workspace)
     hosts = nest_hosts(workspace)
     # Spec §3a: an outer class making no marker call of its own -> the one
     # marked class its nest's code reaches.
@@ -228,7 +229,7 @@ def _interface_clients(workspace: Workspace, rule: dict[str, Any] | None) -> dic
     state."""
     if rule is None:
         return {}
-    implements = _catalog_symbol(rule["implements"])
+    implements = catalog_symbol(rule["implements"])
     known = {str(row["symbol"]) for row in workspace.query("declared_symbols")}
     clients: dict[str, set[str]] = {}
     for row in workspace.query("implementations"):
@@ -278,24 +279,6 @@ def _annotated_parameters(
             if stub_type:
                 found.append((str(row["symbol"]), str(stub_type)))
     return found
-
-
-def _field_types(workspace: Workspace) -> dict[str, str]:
-    """Every declared field's own type, BARE (D00 §5a — a signature's type
-    reference carries no module coordinates, the `single_call.
-    destination._argument_type_identity` precedent), keyed by the field's own FULL
-    symbol — the coordinate space `annotations.target` shares, which is what
-    an `@GrpcClient` field's own target joins against."""
-    result: dict[str, str] = {}
-    for row in workspace.query("fields"):
-        raw = row["returns"]
-        if raw is None:
-            continue
-        returns = json.loads(str(raw))
-        symbol = returns.get("symbol") if isinstance(returns, dict) else None
-        if symbol:
-            result[str(row["symbol"])] = str(symbol)
-    return result
 
 
 def _fenced_outer_classes(workspace: Workspace, annotation: str | None) -> set[str]:

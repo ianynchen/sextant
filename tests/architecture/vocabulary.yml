@@ -1017,7 +1017,7 @@ baseline:
     - number
     - string
   closed_sets:
-    src/sextant/application/resolve/open_questions.py::QUESTIONS:
+    src/sextant/application/resolve/base/open_questions.py::QUESTIONS:
     - binder_protocol
     - channel_destination
     - environment_divergence

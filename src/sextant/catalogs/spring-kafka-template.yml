@@ -171,7 +171,7 @@ matches:
 # describe the type for everyone, regardless of protocol or direction — so a
 # file whose copy disagreed would make the answer depend on catalog sort order (Task 10
 # fix round 1, finding 1). Endpoint-level ownership is a different question
-# and is NOT this reason: `_owns` reads a row's own `catalog_id` (2E-prep
+# and is NOT this reason: `owns` reads a row's own `catalog_id` (2E-prep
 # design §1a), so a catalog's rules describe only the rows it derived
 # itself.
 #

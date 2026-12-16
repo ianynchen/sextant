@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     ABSENT,
     GUARDS,
     INIT,
@@ -34,11 +34,11 @@ from sextant.application.resolve.values.paths import (
     unresolved,
 )
 from sextant.application.resolve.values.terms import (
+    ANSWER_KIND_OF,
     BINDING,
     CLASS_BODY,
     ESCAPES,
     EXTERNAL,
-    LITERAL_KINDS,
     NO_WRITER,
     NON_ENUMERABLE,
     NOT_AGAIN,
@@ -198,7 +198,7 @@ class BindingWrites:
             # through the sixth edge lost its ADDRESS because the response-type field beside
             # it held a class constant. One unreadable write is one unreadable answer, which
             # is also what the parameter arm does with a writer it cannot follow.
-            literal_kind = LITERAL_KINDS.get(str(entry.get("kind")))
+            literal_kind = ANSWER_KIND_OF.get(str(entry.get("kind")))
             # A write of a name that is a type (`named_type_in`: an import a file binds on a
             # branch, `try: from a import Session as S`) is that type, the answer its read
             # would give.

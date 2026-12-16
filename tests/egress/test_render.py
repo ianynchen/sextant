@@ -7,7 +7,7 @@ import pytest
 
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.ports.scanner import ScannerProvenance
-from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.render.document import render_module_document
 from sextant.egress.render.document_gaps import GAPS
@@ -854,7 +854,7 @@ def test_coverage_section_names_environments_and_the_unresolved_key_with_its_rea
     """2F Task 9, the renderer half of I-1's ledgered carry: the fixture's own
     `only.in.default` key resolves in `default` and reads `external` in
     `prod` — D01's own "unresolved for prod, resolved for dev" example
-    (`resolve/config.py`), so the line has to name the reason AND the
+    (`resolve/rules/config.py`), so the line has to name the reason AND the
     environment, never a bare "unresolved"."""
     resolved_config = [
         {

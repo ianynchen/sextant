@@ -16,8 +16,8 @@ from click.testing import CliRunner
 
 from fixture_build import FIXTURES
 from reason_guard import outside_the_list, stored_reason_tables, stored_reasons_outside_the_list
-from sextant.application.resolve.config import scope_config_models, with_config_model
-from sextant.application.resolve.resolved_peers import resolved_peers
+from sextant.application.resolve.passes.resolved_peers import resolved_peers
+from sextant.application.resolve.rules.config import scope_config_models, with_config_model
 from sextant.cli.app import cli
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir

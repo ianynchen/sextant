@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
     GUARDS,
@@ -19,10 +19,10 @@ from sextant.application.resolve.value_index import (
 from sextant.application.resolve.values.guards import decided_on_itself, tests_on_itself
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.terms import (
+    ANSWER_KIND_OF,
     BRANCH_OF,
     CALLER_OF,
     DECLARATION_KINDS,
-    LITERAL_KINDS,
     NON_ENUMERABLE,
     PARAMETER,
     WRITTEN_UNDER,
@@ -260,7 +260,7 @@ class Merges:
         if not self._walk.branches:
             return only(trail, unresolved(NON_ENUMERABLE))
         if not all(
-            str(candidate.get("kind")) in LITERAL_KINDS
+            str(candidate.get("kind")) in ANSWER_KIND_OF
             or str(candidate.get("kind")) in DECLARATION_KINDS
             for candidate in candidates
         ):

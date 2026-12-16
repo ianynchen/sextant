@@ -8,8 +8,9 @@ executable chain's end the walk yields into its endpoint row — one endpoint
 per path that ever reached a terminal; a chain that never reaches a terminal
 derives nothing (D02 §4's "the true answer").
 
-Shares `argument_descriptor`, `url_of` and `supertypes_of` verbatim with
-`single_call` (`shapes.arguments`) — the same D00 §5 argument grammar,
+Shares `argument_descriptor` (`shapes/payload_rooting.py`), `url_of`
+(`shapes/call_urls.py`) and `supertype_reference_by_type` (`shapes/call_facts.py`)
+verbatim with `single_call` — the same D00 §5 argument grammar,
 resolved here off a captured step argument rather than a `methods` row's
 positional slot.
 """

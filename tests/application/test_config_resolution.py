@@ -1,5 +1,5 @@
 """Tests for M04 pass 2 (D01 "resolved_config", D02 §2i's `config_model`) —
-`sextant.application.resolve.config.resolve_config`.
+`sextant.application.resolve.rules.config.resolve_config`.
 
 Facts and models are hand-built rather than compiled from the real fixture:
 every behaviour here is a property of the GENERIC interpreter, so the model
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.config import (
+from sextant.application.resolve.rules.config import (
     Unresolved,
     placeholder_rule,
     resolve_config,

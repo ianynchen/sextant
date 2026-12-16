@@ -27,15 +27,16 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.open_questions import record_open_questions
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.rules.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.shapes.arguments import (
     arg_at,
     channel_of_answer,
     valid_via_arity,
 )
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.application.resolve.value_index import ValueIndex
 from sextant.application.resolve.values import cached_value_index, resolve_site
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -76,7 +77,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     method_name = registration["method"]
     channel_arg = registration["channel_arg"]
     receiver_arg = registration["receiver_arg"]
-    implemented = _implemented_interfaces(workspace)
+    implemented = implemented_interfaces(workspace)
     method_symbols = _method_symbols(workspace)
     declarations = _declarations(workspace)
 
@@ -398,8 +399,8 @@ class _Declarations:
     `parameters` is keyed by the FULL symbol, because that is what
     `method_symbols` hands back as a candidate. `by_type` is keyed by the BARE
     enclosing type, because the interface a catalog names arrives through
-    `_catalog_symbol` with no module coordinates — the same coordinate space
-    `_implemented_interfaces` already normalises both its sides into.
+    `catalog_symbol` with no module coordinates — the same coordinate space
+    `implemented_interfaces` already normalises both its sides into.
 
     A method with no `signature` fact contributes an empty tuple rather than
     being absent: it is a declaration whose parameters could not be read, and
@@ -455,7 +456,7 @@ def _declarations(workspace: Workspace) -> _Declarations:
 
 def _method_symbols(workspace: Workspace) -> dict[str, str]:
     """Every declared method symbol, keyed by its bare descriptor — the same
-    module-prefix strip `_implemented_interfaces` applies below, for the same
+    module-prefix strip `implemented_interfaces` applies below, for the same
     reason: a call argument's own `symbol` never carries the module
     coordinates, so the bare form is the only key the two sides share. The
     value is the symbol exactly as the fact wrote it, which is what a
@@ -463,28 +464,6 @@ def _method_symbols(workspace: Workspace) -> dict[str, str]:
     return {
         bare_descriptor(str(row["symbol"])): str(row["symbol"])
         for row in workspace.query("method_symbols")
-    }
-
-
-def _implemented_interfaces(workspace: Workspace) -> dict[str, list[str]]:
-    """Every class symbol's own directly declared interfaces (D00 §5a's
-    `implemented_interfaces` capability), keyed by the type's bare
-    descriptor — the form a `NEW`-produced `instance` argument's own
-    `symbol` carries, never the module-prefixed identity the `implementations`
-    query's own `symbol` column holds (the same stripping `supertypes_of`
-    applies to its own rows, D02 §2h, for the same reason).
-
-    CHECKPOINT FACT: each declared interface is itself module-prefixed in the
-    real emitted fact (`TypeFacts`'s `interfaceSymbolsJson` runs every
-    entry through the same `symbolOf` the class's own type symbol uses) —
-    stripped here too, not only on the outer key, or a real registration's
-    type would never be found to implement the catalog's declared
-    interface."""
-    return {
-        bare_descriptor(str(row["symbol"])): [
-            bare_descriptor(str(entry)) for entry in json.loads(str(row["interfaces"]))
-        ]
-        for row in workspace.query("implementations")
     }
 
 

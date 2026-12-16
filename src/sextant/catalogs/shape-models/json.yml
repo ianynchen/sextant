@@ -11,7 +11,7 @@ displayName: The JSON shape model (Jackson 2 annotations, JSpecify and friends)
 # harmless.
 #
 # `derive_shapes` is a GLOBAL, insert-if-absent pass keyed on the type symbol
-# alone (`resolve/shapes/expansion.py`), entirely outside `_owns`'s
+# alone (`resolve/shapes/expansion.py`), entirely outside `owns`'s
 # catalog scoping. A payload type an HTTP endpoint and a Kafka listener both
 # reach is described ONCE, by whichever catalog got there first — so a rule
 # that differs between two copies does not produce two answers, it produces one
@@ -113,7 +113,7 @@ nullability:
     # ONLY `@NonNullFields`. Spring scopes the two separately and means different
     # things by them: `@NonNullApi` covers parameters and return values,
     # `@NonNullFields` covers fields. This scope is applied to a FIELD symbol and
-    # to nothing else — `_nullability_of` has one caller and it passes a field —
+    # to nothing else — `nullability_of` has one caller and it passes a field —
     # so `@NonNullApi` was answering a question it does not answer. It was listed
     # on the grounds that a payload shape is also built from accessor returns;
     # nothing reads an accessor's return nullability, so that half had no consumer.

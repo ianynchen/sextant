@@ -9,7 +9,7 @@ from sextant.application.resolve.engines.single_call.arguments import (
     first_written,
     lambda_arguments,
     record_arguments,
-    verb_of,
+    verb_declared_at,
 )
 from sextant.application.resolve.engines.single_call.catalog_words import (
     ADDRESS_PARTS,
@@ -32,17 +32,17 @@ from sextant.application.resolve.engines.single_call.tables import start_run
 from sextant.application.resolve.shapes.arguments import arg_at, capture_resolved
 from sextant.application.resolve.shapes.call_facts import CallFacts
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND, query_entries
-from sextant.application.resolve.shapes.contracts import _payload_descriptor
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.shapes.mount_places import weaker
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.payload_rooting import argument_descriptor, bare_reference
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import Redactor
 
 # The redactor every ORIGIN writer of `endpoint_metadata` holds, built as
-# `engines/fluent/side_rows.py`, `resolve/endpoint_attributes.py` and
-# `resolve/request_requirements.py` build theirs: the built-ins alone, because no redactor
+# `engines/fluent/side_rows.py`, `resolve/passes/endpoint_attributes.py` and
+# `resolve/passes/request_requirements.py` build theirs: the built-ins alone, because no redactor
 # reaches a resolve engine from the composition root (`OI-71`).
 #
 # `schema.sql`'s `value` column states the invariant — a metadata value is masked AT THE
@@ -100,7 +100,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         return None
     # A row declaring neither `http_method` nor `method_arg` is verbless
     # by declaration (D02 §2) — a topic has no verb. Its `verb` reads
-    # None too (`verb_of` finds neither key), but that must not read as
+    # None too (`verb_declared_at` finds neither key), but that must not read as
     # I2's "the verb could not be captured": `verbless` tells the two
     # apart wherever `verb is not None` alone would otherwise stand in
     # for "a verb was declared and read".
@@ -113,7 +113,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # calls something over HTTP" disappear on the strength of the one
     # column nobody could fill; `method` NULL on an `unresolved` row
     # says it instead (D02 §2's unresolved-is-an-answer).
-    verb = verb_of(method, arguments)
+    verb = verb_declared_at(method, arguments)
     caller = str(site["caller"])
     facts = CallFacts(
         supertypes=per_run.supertypes,
@@ -280,7 +280,7 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
     # a capture that failed (I1), and it would fail on exactly the rows
     # whose payload this pass DID read.
     if request_shape is None and addressed.identity_type is not None:
-        request_shape = _payload_descriptor(
+        request_shape = payload_descriptor_under(
             bare_reference(addressed.identity_type),
             per_run.carrier_rules.rules,
             per_run.carrier_rules.enums,

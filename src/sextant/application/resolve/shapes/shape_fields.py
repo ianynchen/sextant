@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import ancestry_of
+from sextant.application.resolve.base.dispatch import ancestry_of
 from sextant.application.resolve.shapes.model_class_facts import library_bodies
 from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.domain.symbols import bare_descriptor, owner_of
@@ -408,7 +408,7 @@ def enum_symbols(workspace: Workspace) -> set[str]:
     type reference is keyed on.
 
     Read once per pass rather than once per field, for the reason
-    `_scope_prefixes` is: the answer is on the referenced type's own fact, not
+    `scope_prefixes_of` is: the answer is on the referenced type's own fact, not
     on the reference that reaches it.
     """
     return {bare_descriptor(str(row["symbol"])) for row in workspace.query("enum_types")}

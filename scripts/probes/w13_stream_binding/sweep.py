@@ -28,9 +28,9 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.open_questions import reset_open_questions
-from sextant.application.resolve.service_identity import record_service_identity_gaps
+from sextant.application.resolve.base.open_questions import reset_open_questions
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -217,7 +217,7 @@ def stage_config(workspace: DuckDbWorkspace, entries: dict[str, str]) -> None:
 
 
 def module_fact(root: Path) -> None:
-    """The build declaration `resolve/dependencies.py` reads. `spring-cloud-stream.yml`
+    """The build declaration `resolve/base/dependencies.py` reads. `spring-cloud-stream.yml`
     is dependency-gated (`detect.coordinates`), so without this the catalog is
     SKIPPED and every row below would read zero for a reason that has nothing to
     do with the questions asked here."""

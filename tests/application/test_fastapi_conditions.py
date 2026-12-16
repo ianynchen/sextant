@@ -330,7 +330,7 @@ def test_the_evidence_prefix_is_the_one_the_bean_presence_view_states(tmp_path: 
     """Review Minor 11: the text a not-evaluated condition's evidence starts with is one
     constant, and `bean_presence`'s reason in `schema.sql` spells the same words."""
     import sextant
-    from sextant.application.resolve.registration_conditions import NOT_EVALUATED
+    from sextant.application.resolve.rules.registration_conditions import NOT_EVALUATED
 
     root = Path(sextant.__file__).parent
     schema = (root / "storage" / "duckdb" / "schema.sql").read_text(encoding="utf-8")

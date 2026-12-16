@@ -29,7 +29,7 @@ import pytest
 from test_shapes import _MODULE, _document, _type, _write
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.routing_conflicts import record_routing_conflicts
+from sextant.application.resolve.passes.routing_conflicts import record_routing_conflicts
 from sextant.domain.facts import AnnotationFact, AnnotationUse
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
@@ -492,7 +492,7 @@ def test_a_custom_condition_reached_through_an_UNSCANNED_intermediate_is_not_sil
 
     A module's own class extending a framework subclass that lives in an UNSCANNED jar
     has no fact saying what that intermediate extends, so nothing here can know the base
-    is above it and the conflict IS reported. Same stop `resolve/terminals.py` documents
+    is above it and the conflict IS reported. Same stop `resolve/passes/terminals.py` documents
     for its supertype route, and closing it needs dependency scanning rather than a
     longer walk (W28 review, measured while checking whether transitivity would help —
     it does not).

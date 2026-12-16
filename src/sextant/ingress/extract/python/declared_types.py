@@ -14,8 +14,8 @@ from sextant.ingress.extract.python.imports import (
     holds_decorated_value,
 )
 from sextant.ingress.extract.python.module_names import module_level, names, rebound_names
+from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
-    BUILTINS,
     SELF,
     TypeScope,
     own_return_type,

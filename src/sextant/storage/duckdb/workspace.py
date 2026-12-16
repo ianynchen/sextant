@@ -41,7 +41,7 @@ _ENDPOINT_CANDIDATES = "endpoint_candidates"
 # engine refused.
 _ROUTE_REQUIREMENTS = "route_requirements"
 # The third (spec 2026-09-21 §3b): the channel edge, written by every engine that learns
-# one end of a named channel and joined once per resolve by `resolve/channel_bindings.py`.
+# one end of a named channel and joined once per resolve by `resolve/passes/channel_bindings.py`.
 # Temp for the same reason — every edge that reaches a wire is in `endpoints` by the end
 # of the resolve, and every one that does not is a `channel_destination` question.
 _CHANNEL_BINDINGS = "channel_bindings"
@@ -96,11 +96,11 @@ _NAMED_DERIVATIONS = {
     "return_flows_insert": "insert_return_flows.sql",
     # Spec 2026-10-23-configured-schedules §3b. A reset/insert pair owned by its one
     # writing pass, exactly as `return_flows` above is and for the same reason: nothing
-    # but `resolve/resolved_schedules.py` writes here.
+    # but `resolve/passes/resolved_schedules.py` writes here.
     "resolved_schedules_reset": "reset_resolved_schedules.sql",
     "resolved_schedules_insert": "insert_resolved_schedules.sql",
-    # Spec 2026-10-25 §3d, 2026-11-04 §3d item 7. Two writers, `resolve/rpc_hops.py` and
-    # `resolve/dispatch_hops.py`, each running only the insert; the pipeline runs the reset
+    # Spec 2026-10-25 §3d, 2026-11-04 §3d item 7. Two writers, `resolve/passes/rpc_hops.py` and
+    # `resolve/passes/dispatch_hops.py`, each running only the insert; the pipeline runs the reset
     # once, before both.
     "hops_reset": "reset_hops.sql",
     "hops_insert": "insert_hops.sql",
@@ -111,7 +111,7 @@ _NAMED_DERIVATIONS = {
     "resolve_stamp_reset": "reset_resolve_stamp.sql",
     "resolve_stamp_insert": "insert_resolve_stamp.sql",
     # Spec 2026-11-05 §3. A reset/insert pair owned by its one writing pass, as above:
-    # nothing but `resolve/dispatch_registrations.py` writes here.
+    # nothing but `resolve/passes/dispatch_registrations.py` writes here.
     "dispatch_registrations_reset": "reset_dispatch_registrations.sql",
     "dispatch_registrations_insert": "insert_dispatch_registrations.sql",
     # 2Q `I1`. A reset/insert pair owned by its one writing pass, exactly as
@@ -128,7 +128,7 @@ _NAMED_DERIVATIONS = {
     # — see the statement's own header for why that ordering is load-bearing.
     "borrowed_endpoints_drop": "drop_borrowed_endpoints.sql",
     "borrowed_error_handlers_drop": "drop_borrowed_error_handlers.sql",
-    # Spec 2026-10-25 §3c. Runs from `resolve/self_calls.py`, right after `derive_endpoints`,
+    # Spec 2026-10-25 §3c. Runs from `resolve/passes/self_calls.py`, right after `derive_endpoints`,
     # and from `resolve/dispatch_hops.record_key_handlers` (spec 2026-11-04 §3d item 6).
     "self_call_endpoints_drop": "drop_self_call_endpoints.sql",
     "bound_receivers_reset": "reset_bound_receivers.sql",
@@ -164,7 +164,7 @@ _NAMED_DERIVATIONS = {
     "channel_bindings_reset": "reset_channel_bindings.sql",
     "channel_bindings_insert": "insert_channel_bindings.sql",
     # Spec 2026-09-22 §3d/§7a. A reset/insert pair owned by its one writing pass
-    # (`resolve/shadow.py`), the `roots`/`reachability` discipline — but with the RESET
+    # (`resolve/passes/shadow.py`), the `roots`/`reachability` discipline — but with the RESET
     # run on every resolve and the insert only in shadow mode, so an ordinary analysis
     # empties a table it never fills rather than leaving a previous shadow run's review
     # list behind. The file itself says why that is not merely tidy.

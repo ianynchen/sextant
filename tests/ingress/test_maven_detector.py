@@ -65,7 +65,7 @@ def test_dependency_coordinates_are_what_maven_resolved_transitives_included():
 
 
 def test_a_module_declaring_no_dependencies_reports_none(tmp_path: Path):
-    """Empty and unrecorded are different answers (`resolve/dependencies.py`):
+    """Empty and unrecorded are different answers (`resolve/base/dependencies.py`):
     this is the empty one — a build that declares nothing — and it is an
     answer, not an absence."""
     module = MavenDetector().detect(_module(tmp_path)).modules[0]
@@ -1017,7 +1017,7 @@ def test_an_empty_modules_list_is_refused_by_name(tmp_path: Path):
 # The measurement that motivated it: `mall-admin`, a real Spring MVC module
 # with 160 endpoints, declares five coordinates and not one of them is Spring,
 # because its starters arrive through the reactor parent. Reading the module's
-# own `<dependencies>` alone had `resolve/dependencies.py` skipping every such
+# own `<dependencies>` alone had `resolve/base/dependencies.py` skipping every such
 # module. Everything below is built from pom files in `tmp_path` and a local
 # repository under a monkeypatched `HOME` — no `mvn`, no network, no build.
 

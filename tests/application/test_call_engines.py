@@ -15,20 +15,20 @@ from fixture_module import declared_parameters
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.base.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.application.resolve.engines.single_call import catalog_words as sc_catalog_words
 from sextant.application.resolve.engines.single_call import destination as sc_destination
 from sextant.application.resolve.engines.single_call import engine as sc_engine
 from sextant.application.resolve.engines.single_call import tables as sc_tables
-from sextant.application.resolve.return_flow import record_return_flows
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
 from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_of_answer
 from sextant.application.resolve.shapes.chain_captures import resolve_captures
 from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
-from sextant.application.resolve.value_index import EXPRESSION, LITERAL, STRING, Answer
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -756,7 +756,7 @@ def test_an_instance_of_a_type_with_no_supertype_fact_honestly_resolves_no_paylo
     `bare_reference`, which `root_type` then finds *is* one of the
     catalog's own declared `wrappers` (`ResponseEntity`) with nothing
     visible at its payload position — the same "declared envelope, nothing
-    inside it" answer `_payload_descriptor` already gives an erased
+    inside it" answer `payload_descriptor_under` already gives an erased
     `ResponseEntity` return type (D02 §2a). `None`, not a crash and not a
     shape describing `ResponseEntity` itself.
 

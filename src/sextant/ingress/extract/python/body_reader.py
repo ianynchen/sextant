@@ -16,12 +16,12 @@ from sextant.ingress.extract.python.branches import Branches
 from sextant.ingress.extract.python.call_sites import CallSites
 from sextant.ingress.extract.python.callees import Callees
 from sextant.ingress.extract.python.calls import FileContext
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
 from sextant.ingress.extract.python.containers import Containers
 from sextant.ingress.extract.python.declarations import Declarations
 from sextant.ingress.extract.python.expressions import Expressions
 from sextant.ingress.extract.python.frames import Body, ModuleType
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
-from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy
 from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.names import Names
@@ -71,7 +71,7 @@ class BodyReader:
         # HttpClient`, PEP 526), by bare field symbol (`app/m/C#client.`).
         self.own_fields: dict[str, TypeRef] = {}
         # The type parameters, written bases and members of each class this file defines, and
-        # the lookup orders they and the libraries' classes give (`generic_classes.Hierarchy`).
+        # the lookup orders they and the libraries' classes give (`class_hierarchy.Hierarchy`).
         self.local_classes: dict[str, ClassShape] = {}
         self.declarations = Declarations(self)
         self.hierarchy = Hierarchy(self.declarations.shape_or_none)

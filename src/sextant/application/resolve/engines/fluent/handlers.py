@@ -4,11 +4,17 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from sextant.application.resolve.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.value_index import (
+    UNPACKED_SLOT,
+    Answer,
+    ValueIndex,
+    argument_slot,
+)
+from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE
-from sextant.application.resolve.value_index import UNPACKED_SLOT, Answer, ValueIndex, argument_slot
 from sextant.application.resolve.values import (
     EXTERNAL,
     NOT_READABLE,
@@ -18,7 +24,6 @@ from sextant.application.resolve.values import (
     producer_paths,
     undecorated_maker,
 )
-from sextant.application.resolve.written_types import bound_owner
 from sextant.domain.symbols import (
     PY_SIGNATURE,
     member_name,
@@ -99,7 +104,7 @@ def handler_symbol(argument: Any, method_symbols: dict[str, str]) -> str | None:
     compiler emitted for it (D00 §5a), and a class-compiled lambda already
     arrives as one through `effective_call_sites` — and only where its bare
     name joins to a symbol fact: a handler nothing else in the graph could
-    follow is no handler. `combinator.routes.handler_of`, restated for a capture
+    follow is no handler. `shapes.arguments.handler_of`, restated for a capture
     rather than a position. Everything else reads None and moves nothing (the
     `derive` docstring)."""
     if not isinstance(argument, dict) or argument.get("kind") != "lambda":

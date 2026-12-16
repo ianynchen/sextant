@@ -118,7 +118,7 @@ matches:
 # copied alongside them are one file now** (D02 §1b), which is what closed
 # this hazard for them and leaves it open only for `wrappers`.
 # Endpoint-level ownership is a different question and is NOT this reason:
-# `_owns` reads a row's own `catalog_id` (2E-prep design §1a), so a
+# `owns` reads a row's own `catalog_id` (2E-prep design §1a), so a
 # catalog's rules describe only the rows it derived itself.
 wrappers:
   - { type: org.springframework.http.ResponseEntity, payload_arg: 0, semantics: http_envelope }

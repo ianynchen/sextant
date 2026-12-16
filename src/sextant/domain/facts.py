@@ -335,7 +335,7 @@ class SymbolFact(BaseModel):
     # The interface whose default method bodies this TYPE holds, as a symbol
     # spelled the way `enclosing` is — the compiler-emitted nested class whose
     # every method is static with that interface at slot 0 and carries
-    # `bridge_of`. Absent on every other fact. Read by `resolve/dispatch.py`,
+    # `bridge_of`. Absent on every other fact. Read by `resolve/base/dispatch.py`,
     # which makes such a body the candidate for an interface method that
     # declares no body of its own.
     implements_default_of: str | None = None
@@ -343,7 +343,7 @@ class SymbolFact(BaseModel):
     # fact alone (D00 §5, spec 2026-09-19 §3b): spelled as a `lambda`
     # argument's `symbol` is — the bare descriptor, no module coordinates — so
     # it joins to the body's own method fact by descriptor suffix. Absent on
-    # every other fact. Read by `resolve/effective_calls.py`, which hands every
+    # every other fact. Read by `resolve/base/effective_calls.py`, which hands every
     # engine an `instance` of such a class as the `lambda` it stands for.
     lambda_body: str | None = None
     # JVMS 4.7.22 `AnnotationDefault` (W4): the value an ANNOTATION TYPE's

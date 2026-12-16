@@ -27,10 +27,10 @@ from sextant.application.resolve.engines.fluent.responses import (
 from sextant.application.resolve.engines.fluent.side_rows import registered_at
 from sextant.application.resolve.engines.fluent.urls import url_arguments_of, url_writes_of
 from sextant.application.resolve.engines.fluent.verbs import (
+    captured_verb,
     narrowed_verbs,
     root_verb,
     unread_verbs,
-    verb_of,
     walked_verbs,
 )
 from sextant.application.resolve.shapes.arguments import (
@@ -252,7 +252,7 @@ def _read_verbs(
     # never claims to be complete.
     verbs = list(
         dict.fromkeys(
-            verb_of(each, context)
+            captured_verb(each, context)
             for each in (declared_verb if isinstance(declared_verb, tuple) else (declared_verb,))
         )
     )

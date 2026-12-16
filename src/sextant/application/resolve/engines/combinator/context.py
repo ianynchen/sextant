@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.effective_calls import effective_call_sites
+from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.combinator.model import (
     IDENTITY_POISON,
     Continuation,
@@ -15,7 +15,7 @@ from sextant.application.resolve.engines.combinator.model import (
 )
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.member_values import member_table
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.domain.paths import serves_urls
 from sextant.domain.symbols import bare_descriptor, descriptor_parameter_types
 
@@ -28,12 +28,12 @@ def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
     matches = catalog.matches
     raw_entries = matches.get("entries", [])
     entries = tuple(
-        {**entry, "owner": _catalog_symbol(entry["owner"])}
+        {**entry, "owner": catalog_symbol(entry["owner"])}
         for entry in raw_entries
         if "body_arg" not in entry
     )
     body_entries = tuple(
-        {**entry, "owner": _catalog_symbol(entry["owner"])}
+        {**entry, "owner": catalog_symbol(entry["owner"])}
         for entry in raw_entries
         if "body_arg" in entry
     )
@@ -42,11 +42,11 @@ def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
     composers: dict[tuple[str, str], str] = {}
     for role, declared in vocabulary.get("composers", {}).items():
         for rule in declared:
-            composers[(_catalog_symbol(rule["owner"]), rule["method"])] = role
+            composers[(catalog_symbol(rule["owner"]), rule["method"])] = role
     chain_composers: dict[tuple[str, str], str] = {}
     for role, declared in vocabulary.get("chain_composers", {}).items():
         for rule in declared:
-            chain_composers[(_catalog_symbol(rule["owner"]), rule["method"])] = role
+            chain_composers[(catalog_symbol(rule["owner"]), rule["method"])] = role
     # Parsed once, as every other call-site engine does, for the same reason:
     # `call_sites` hands back `arguments` decoded (`_DECODED_COLUMNS`), and every
     # fold (`routes.py`, `constraints.py`) reads that list.
@@ -100,7 +100,7 @@ def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
         composers=composers,
         chain_composers=chain_composers,
         negators=frozenset(
-            (_catalog_symbol(rule["owner"]), rule["method"])
+            (catalog_symbol(rule["owner"]), rule["method"])
             for rule in vocabulary.get("negators", [])
         ),
         continuations=_continuations_of(matches.get("continuations", [])),
@@ -160,7 +160,7 @@ def _continuations_of(declared: list[Any]) -> tuple[Continuation, ...]:
         if isinstance(entry, str)
         else Continuation(
             name=entry["name"],
-            owner=_catalog_symbol(entry["owner"]) if "owner" in entry else None,
+            owner=catalog_symbol(entry["owner"]) if "owner" in entry else None,
             path_arg=entry.get("path_arg"),
             subtree_arg=entry.get("subtree_arg"),
             pass_through=bool(entry.get("pass_through", False)),
@@ -171,14 +171,14 @@ def _continuations_of(declared: list[Any]) -> tuple[Continuation, ...]:
 
 
 def _by_owner_method(rules: list[dict[str, Any]]) -> dict[tuple[str, str], dict[str, Any]]:
-    return {(_catalog_symbol(rule["owner"]), rule["method"]): rule for rule in rules}
+    return {(catalog_symbol(rule["owner"]), rule["method"]): rule for rule in rules}
 
 
 def _rules_of(rules: list[dict[str, Any]]) -> tuple[dict[str, Any], ...]:
     """A list, not a dict keyed on (owner, name) — the shape `single_call` moved to
     for the same reason (its `methods` block, Task 6): a dict lets a second rule for
     the same name silently overwrite the first, and a builder declares four `GET`s."""
-    return tuple({**rule, "owner": _catalog_symbol(rule["owner"])} for rule in rules)
+    return tuple({**rule, "owner": catalog_symbol(rule["owner"])} for rule in rules)
 
 
 def matching_rule(site: dict[str, Any], rules: tuple[dict[str, Any], ...]) -> dict[str, Any] | None:

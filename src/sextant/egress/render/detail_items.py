@@ -198,8 +198,8 @@ _SERVES_NOTHING = "so it serves nothing for it"
 
 def candidate_line(question: str, candidate: dict[str, object]) -> str:
     """One open question's candidate, in the same prose the writing pass
-    already puts in its own `evidence` trail (`resolve/format.py`,
-    `resolve/shapes/parse_binding.py`, `resolve/service_identity.py`'s three
+    already puts in its own `evidence` trail (`resolve/passes/format.py`,
+    `resolve/shapes/parse_binding.py`, `resolve/passes/service_identity.py`'s three
     engines) — so the fact reads the same way in the trail and in this list.
     Each kind's candidates carry different keys (2G design §6, 2O design §0),
     so this switches on `question` rather than guessing a common shape out of
@@ -294,7 +294,7 @@ def candidate_line(question: str, candidate: dict[str, object]) -> str:
         return f"`{candidate['protocol']}` — {candidate['class']} carries {candidate['annotation']}"
     if question == "self_exchange":
         # F5 §6.1 (W27): one side of a wire identity this module both serves and calls,
-        # filed by `resolve/self_exchange.py` and verified against that writer's own
+        # filed by `resolve/passes/self_exchange.py` and verified against that writer's own
         # `candidates` line.
         #
         # The ADDRESS is what makes a candidate answerable, and it is the whole reason
@@ -311,7 +311,7 @@ def candidate_line(question: str, candidate: dict[str, object]) -> str:
         return f"called by {symbol} at {candidate.get('peer') or 'no resolved address'}"
     if question == "routing_conflict":
         # F5 §6.1 (W28): one handler claiming an address another handler also claims,
-        # filed by `resolve/routing_conflicts.py` and verified against that writer's own
+        # filed by `resolve/passes/routing_conflicts.py` and verified against that writer's own
         # `candidates` line. The candidates render joined on one line, and the handler is
         # the only thing that differs between them.
         return f"{candidate['handler']}"
@@ -332,14 +332,14 @@ def candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "web_stack":
         # Ruling 3 of the 2026-10-30 object-identity design: one stack the module might run
         # on and the configured prefix keys its entries would have applied, filed by
-        # `resolve/prefix_questions.py::ask_web_stack` and verified against that writer's own
+        # `resolve/passes/prefix_questions.py::ask_web_stack` and verified against that writer's own
         # `candidates` line. The keys are the part a reader acts on — they are what the
         # published paths are missing if the answer is this stack.
         keys = ", ".join(f"`{key}`" for key in cast(list[str], candidate["keys"]))
         return f"on the {candidate['stack']} stack, {keys} would prefix the rows"
     if question == "prefix_not_measured":
         # Ruling 3: a configured prefix key the server model declares only for versions the
-        # module does not run, filed by `resolve/prefix_questions.py::ask_prefix_not_measured`
+        # module does not run, filed by `resolve/passes/prefix_questions.py::ask_prefix_not_measured`
         # and verified against that writer's own `candidates` line. The sentence states both
         # versions because the gap between them is the whole question.
         running = ", ".join(cast(list[str], candidate["module_versions"])) or "an unread version"

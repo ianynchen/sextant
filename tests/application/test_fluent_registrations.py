@@ -31,9 +31,9 @@ from test_config_join import _module_document
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.engines.fluent import addresses, urls
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.factfile import write_fact_file
@@ -3815,7 +3815,7 @@ def test_a_base_composed_with_an_inexact_url_publishes_partial_never_resolved():
 
 
 def test_an_inexact_literal_is_assembled_at_partial():
-    from sextant.application.resolve.value_index import LITERAL, STRING, Answer
+    from sextant.application.resolve.base.value_index import LITERAL, STRING, Answer
 
     answer = Answer(kind=LITERAL, literal_kind=STRING, value="/x", inexact=True)
     assert urls._assembled_text(answer) == (None, "/x", "partial")
@@ -3874,8 +3874,8 @@ def test_an_inexact_template_never_publishes_resolved_on_the_fluent_path():
     so a template the walk read INEXACTLY (rule 9) lost its flag there, and `url_of` then
     published one with only named holes at `resolved`. The flag now travels to `url_of`; the
     SAME template read exactly on another path stays `resolved` (the exact path proves it)."""
+    from sextant.application.resolve.base.value_index import EXPRESSION, Answer
     from sextant.application.resolve.shapes.call_urls import url_of
-    from sextant.application.resolve.value_index import EXPRESSION, Answer
 
     exact = urls._assembled_text(Answer(kind=EXPRESSION, value="/owners/{ownerId}/pets"))
     inexact = urls._assembled_text(

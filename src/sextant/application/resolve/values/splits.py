@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Any
 
-from sextant.application.resolve.value_index import Step, Trail, ValueIndex
+from sextant.application.resolve.base.value_index import Step, Trail, ValueIndex
 from sextant.application.resolve.values.control_flow import (
     dominators,
     never_returns,

@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.value_index import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.engines.single_call.catalog_words import (
     DESCRIPTOR,
     LAMBDA_ARG,
@@ -12,8 +13,7 @@ from sextant.application.resolve.engines.single_call.catalog_words import (
 )
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import CallFacts, linked_constructor
-from sextant.application.resolve.shapes.rooting import _catalog_symbol
-from sextant.application.resolve.value_index import UNPACKED_SLOT, argument_slot
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_parameter_types,
@@ -193,7 +193,7 @@ def _conforms(got: str, want: str, conformance: list[dict[str, Any]]) -> bool:
     # SCIP symbols. Converted at the edge, once per call, so the comparison never
     # straddles two spellings (§0a).
     links = [
-        (_catalog_symbol(entry["subtype"]), _catalog_symbol(entry["supertype"]))
+        (catalog_symbol(entry["subtype"]), catalog_symbol(entry["supertype"]))
         for entry in conformance
     ]
     reach = {got}
@@ -267,7 +267,7 @@ def producer_conforms(
     returned = returned_type(str(producer[DESCRIPTOR]))
     if returned is None:
         return True
-    return _conforms(returned, _catalog_symbol(declared[slot]), catalog.type_model)
+    return _conforms(returned, catalog_symbol(declared[slot]), catalog.type_model)
 
 
 def record_arguments(
@@ -344,7 +344,7 @@ def record_arguments(
 def verb_from_answer(answer: Any, case: Any = None) -> str | None:
     """The verb a walked binding holds at the `method_arg` slot: an `enum` constant the
     walk carried as a `symbol` literal (`org/springframework/http/HttpMethod#POST.` reads
-    as `POST`, exactly as `verb_of` reads the same symbol off a call-site argument), or a
+    as `POST`, exactly as `verb_declared_at` reads the same symbol off a call-site argument), or a
     string literal written as the row's `method_case` says. None for anything else — a verb
     the walk could not reach stays NULL, as it always has."""
     if answer is None or answer.kind != "literal":
@@ -361,7 +361,7 @@ def _cased(verb: str, case: Any) -> str:
     return verb.upper() if case == "upper" else verb
 
 
-def verb_of(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | None:
+def verb_declared_at(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | None:
     """D02 §2's two ways a `methods` row states the verb: `http_method` is a
     literal the catalog already knows (`postForObject` is always a POST, so
     the catalog states it once); `method_arg` is a position the call site

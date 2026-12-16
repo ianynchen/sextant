@@ -33,7 +33,7 @@ direction: inbound
 #
 # WHAT A CHAIN WRITES. An inbound adapter that named its channel writes a
 # `channel_bindings` `fed_by` edge and NO row of its own: the join pass
-# (`resolve/channel_bindings.py`) mints one inbound row per reader of the
+# (`resolve/passes/channel_bindings.py`) mints one inbound row per reader of the
 # channel — `path` the subscription, `handler` the `@ServiceActivator` method,
 # `caller` the adapter's `@Bean` method — and the `channel_destination` question
 # for that channel is not asked. An adapter whose channel could not be named

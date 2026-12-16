@@ -15,7 +15,7 @@
 -- parameters only on the LAST statement of a multi-statement execute, so the
 -- two UPDATEs cannot share one file while both read `$rows`. They are one
 -- family regardless: the same parameter, the same call site, run back to back
--- in `resolve/protocol_hint.py` — this one FIRST, because the question is
+-- in `resolve/passes/protocol_hint.py` — this one FIRST, because the question is
 -- found by the row's identity as it stands before the reclassification, read
 -- off the row `row_id` names.
 --

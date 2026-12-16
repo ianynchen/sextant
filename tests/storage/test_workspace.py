@@ -7,7 +7,7 @@ import duckdb
 import pytest
 
 from sextant.application.boundary.source import NotABoundarySource
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -2683,7 +2683,7 @@ def test_the_address_ordering_carries_every_column_the_table_it_reorders_does(tm
 
 def test_the_coverage_distributions_group_the_columns_that_already_exist(tmp_path: Path):
     """FR-17 clause 3 (F8 §9.5, W38). Three GROUP BYs, composed into `coverage` by
-    `resolve/pipeline.py`.
+    `resolve/passes/pipeline.py`.
 
     The reach bucket is the one that answers the question the wave was added for.
     `resolution` says whether DISPATCH settled a call and reads 100% `resolved` on two of

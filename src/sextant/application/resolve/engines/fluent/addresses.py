@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from typing import Any
 
+from sextant.application.resolve.base.value_index import EXPRESSION, INT, LITERAL, STRING, Answer
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.parts import (
     DESTINATION,
@@ -33,7 +34,6 @@ from sextant.application.resolve.shapes.client_options import client_defaults, o
 from sextant.application.resolve.shapes.mount_places import weaker
 from sextant.application.resolve.shapes.route_expression import paths_of
 from sextant.application.resolve.shapes.url_join import FILL_AUTHORITY
-from sextant.application.resolve.value_index import EXPRESSION, INT, LITERAL, STRING, Answer
 from sextant.application.resolve.values import RECEIVER
 from sextant.domain.closed_sets import PATH_KIND_PATTERN, Resolution
 

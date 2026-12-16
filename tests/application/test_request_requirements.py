@@ -36,13 +36,13 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.parameter_annotations import _fallback
-from sextant.application.resolve.path_prefix import apply_path_prefixes
-from sextant.application.resolve.request_reads import method_reads
-from sextant.application.resolve.request_requirements import (
+from sextant.application.resolve.passes.path_prefix import apply_path_prefixes
+from sextant.application.resolve.passes.request_requirements import (
     _expression,
     record_request_requirements,
 )
+from sextant.application.resolve.rules.parameter_annotations import _fallback
+from sextant.application.resolve.rules.request_reads import method_reads
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -302,7 +302,7 @@ def test_a_prefixed_route_keeps_its_header_requirement(tmp_path: Path):
 
 # Invented annotation and type names, in the dotted form a catalog spells them; the
 # facts spell the same names as descriptors (`com/acme/web/Query#`), which is the seam
-# `_catalog_symbol` crosses once, at comparison.
+# `catalog_symbol` crosses once, at comparison.
 QUERY = "com.acme.web.Query"
 HEADER = "com.acme.web.Header"
 NULLABLE = "com.acme.lang.Nullable"
@@ -942,7 +942,7 @@ def test_the_expression_grammar_is_the_frameworks_own(
 
 def test_method_and_class_expressions_union_into_one_row_each(tmp_path: Path):
     """§5c: `ParamsRequestCondition.combine` adds the class's expressions to the method's
-    — union, the same read `routing_conflicts._discriminators` makes — so a method under
+    — union, the same read `routing_conflicts.discriminators_of` makes — so a method under
     `@Path(params = "tenant")` carrying `@Get(params = "v=1", headers = "!X-Legacy")`
     demands all three: `v` = `1` required, `X-Legacy` absent, `tenant` required.
     `kind` is the attribute's, per the catalog (`params` → `param`: Spring cannot tell
@@ -1040,7 +1040,7 @@ def test_a_malformed_expression_is_skipped_and_the_rest_derive(tmp_path: Path):
     is skipped rather than written as a nameless requirement; the well-formed sibling
     in the same attribute derives. A scalar attribute (one expression written without
     the array braces reaches the class file as a one-element array; the scalar form is
-    the reader's tolerance, as `_discriminators` has it) reads the same as a list."""
+    the reader's tolerance, as `discriminators_of` has it) reads the same as a list."""
     annotations = [
         _annotated(METHOD, GET_MAPPING, value=["/orders"], params=["", "!", "=v", "page"]),
         _annotated(CONTROLLER, CLASS_MAPPING, headers="X-Tenant=acme"),

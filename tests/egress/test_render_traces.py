@@ -21,7 +21,7 @@ import re
 import pytest
 
 from sextant.application.query.trace import Step, Trace
-from sextant.application.resolve.roots import Root, RootIdentity
+from sextant.application.resolve.passes.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.redaction import RedactionRules, Redactor
 from sextant.egress.render.document_model import MachineDiagram, MachineTable, Run
@@ -785,7 +785,7 @@ def test_a_single_narrowed_candidate_is_not_drawn_as_a_choice():
 
     **This input cannot come out of the producer**, and an earlier version of this
     docstring claimed it could — "dispatch found one body and could not commit to it".
-    `resolve/call_edges.py` writes `NARROWED if len(callees) > 1 else RESOLVED`, so
+    `resolve/passes/call_edges.py` writes `NARROWED if len(callees) > 1 else RESOLVED`, so
     `narrowed` IS "two or more candidates" by definition, and zero lone rows exist on any
     of the four measured workspaces. What this pins is that the grouping does not lean on
     an invariant enforced in a different module: it decides from what it was handed.

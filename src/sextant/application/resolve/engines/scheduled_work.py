@@ -18,7 +18,7 @@ trace begins at it exactly as one begins at a served handler.
 not exist anywhere in `src/`", entry #7 of
 `docs/open-issues.md` OI-83, and that the omission "becomes wrong the
 moment a `root_kind` producer ships". It shipped:
-`resolve/roots.py` reads this table and writes one `roots` row per handler
+`resolve/passes/roots.py` reads this table and writes one `roots` row per handler
 here, so nothing in this file is half of a live mechanism any more. The engine
 itself is unchanged by that — it still derives `scheduled_work` and nothing
 else; what changed is that something downstream now walks from what it wrote.
@@ -47,7 +47,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.config import config_model_of, placeholder_rule
+from sextant.application.resolve.rules.config import config_model_of, placeholder_rule
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
 _ANNOTATION = "annotation"
@@ -71,7 +71,7 @@ def run(workspace: Workspace, catalog: Catalog, catalogs: Sequence[Catalog] | No
     # which the framework resolves at startup out of configuration none of which a
     # repository can see (§8.2), so the expression is carried verbatim and the row says
     # so. The opener is the resolve's config model's own: `config_model_of` over EVERY
-    # catalog of the resolve (the choice `resolve/resolved_schedules.py` makes), not this
+    # catalog of the resolve (the choice `resolve/passes/resolved_schedules.py` makes), not this
     # catalog's alone, which declares none; with no model declared anywhere it reads as the
     # default opener. A caller handing one catalog gets that catalog's model.
     opener = placeholder_rule(config_model_of(catalogs if catalogs is not None else [catalog]))[0][

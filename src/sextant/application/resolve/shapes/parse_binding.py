@@ -45,18 +45,18 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.conditions import annotation_index, member_annotations_by_type
-from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.open_questions import record_open_questions
+from sextant.application.resolve.base.conditions import annotation_index, member_annotations_by_type
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.shapes.call_facts import parameter_index
-from sextant.application.resolve.shapes.contracts import (
-    _body_parameter,
-    _paths_by_owner,
-    _payload_descriptor,
-    declares_container,
-)
 from sextant.application.resolve.shapes.expansion import derive_shapes
+from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.payload_rooting import bare_reference
+from sextant.application.resolve.shapes.request_body import (
+    body_parameter,
+    declares_container,
+    paths_by_owner,
+)
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
@@ -85,7 +85,7 @@ _BINDS_UPTO = 1
 _LOOKS_UPTO = 2
 
 # The one question kind this pass writes (2G design §6's closed set;
-# `resolve/open_questions.py` owns and checks it).
+# `resolve/base/open_questions.py` owns and checks it).
 _QUESTION = "payload_binding"
 
 
@@ -105,7 +105,7 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBind
 
     Runs after the shape pass (it needs the payload columns that pass wrote)
     and before the format ladder (rung 4 reads what this binds), between the
-    `open_questions` reset and `resolve_format` — see `resolve/pipeline.py`.
+    `open_questions` reset and `resolve_format` — see `resolve/passes/pipeline.py`.
     """
     vocabulary = _vocabulary(catalogs)
     if not vocabulary.calls:
@@ -190,7 +190,7 @@ def _reached(
         if catalog is None:
             continue
         if catalog.id not in paths_of:
-            paths_of[catalog.id] = _paths_by_owner(endpoints, catalog)
+            paths_of[catalog.id] = paths_by_owner(endpoints, catalog)
         parameter = _bytes_parameter(
             endpoint, catalog, vocabulary, paths=paths_of[catalog.id], index=index, members=members
         )
@@ -418,7 +418,7 @@ def _bytes_parameter(
     if not isinstance(signature, dict):
         return None
     owner = str(handler)
-    found = _body_parameter(
+    found = body_parameter(
         signature,
         catalog,
         owner=owner,
@@ -443,11 +443,11 @@ def _descriptor_of(
     like any other root (Task 9 review, Finding C1: a `shape_id` with no
     `shapes` row behind it is a broken contract, not a degraded one).
 
-    Read through the same `bare_reference`/`_payload_descriptor` pair a
+    Read through the same `bare_reference`/`payload_descriptor_under` pair a
     captured call argument goes through, because that is exactly what this
     is: a type named by a call site rather than by a signature.
     """
-    return _payload_descriptor(
+    return payload_descriptor_under(
         bare_reference(payload_type), rules, enums, referenced, rules.wrappers
     )
 

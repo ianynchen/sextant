@@ -21,7 +21,7 @@ dispatcher: spring
 # THE GATE (2O design §2a, ruling R9). The rule this catalog applies is
 # CONDITIONAL — *if* Spring Data REST is present, repositories are exposed at
 # these paths — so without the antecedent there is no consequent to derive.
-# `resolve/dependencies.py` states why that is not a deployment check and what
+# `resolve/base/dependencies.py` states why that is not a deployment check and what
 # happens when the question cannot be answered (the catalog is SKIPPED, and
 # the manifest says so).
 #

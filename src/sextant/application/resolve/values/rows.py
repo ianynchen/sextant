@@ -5,14 +5,15 @@ from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Any
 
-from sextant.application.resolve.dispatch import Dispatch
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
     UNPACKED_MAPPING,
     UNPACKED_SEQUENCE,
     Answer,
 )
+from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values.terms import (
     END_OF_BODY,
     LAMBDA,
@@ -20,7 +21,6 @@ from sextant.application.resolve.values.terms import (
     RECEIVER,
     TUPLE,
 )
-from sextant.application.resolve.written_types import bound_owner
 from sextant.domain.symbols import (
     bare_descriptor,
     field_type,
@@ -103,7 +103,7 @@ def argument_reference(value: Any, *, spelled: bool) -> Any:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
-def named(bare: str) -> tuple[str, str]:
+def owner_and_name(bare: str) -> tuple[str, str]:
     """A field or a method as `(owner, name)`, the name a `def` binds."""
     return (str(owner_of(bare)), method_name(bare))
 
@@ -138,7 +138,7 @@ def slots_of(site: Mapping[str, Any]) -> list[int | str]:
     return slots
 
 
-def call_of(row: Mapping[str, Any]) -> tuple[str, str, str]:
+def overload_of(row: Mapping[str, Any]) -> tuple[str, str, str]:
     """A site's call as `configuring` names it: owner, name and descriptor, so one overload
     declared to return its receiver never stands for another."""
     return (str(row.get("owner")), str(row["name"]), str(row.get("descriptor")))

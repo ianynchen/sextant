@@ -5,8 +5,8 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import dispatch_of
-from sextant.application.resolve.effective_calls import (
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.effective_calls import (
     bound_positions,
     branched_positions,
     effective_call_sites,
@@ -34,10 +34,10 @@ from sextant.application.resolve.shapes.call_facts import (
     call_site_index,
     declared_parameters_of,
     field_facts,
-    supertypes_of,
+    supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.client_base_key import client_base_of
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 
@@ -81,10 +81,10 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     carrier_rules = CarrierRules(
         rules=rules_of(catalog),
         enums=enum_symbols(workspace),
-        type_carriers=tuple(_catalog_symbol(t) for t in matches.get("type_carriers", [])),
+        type_carriers=tuple(catalog_symbol(t) for t in matches.get("type_carriers", [])),
         call_wrappers=call_wrappers,
     )
-    supertypes = supertypes_of(workspace)
+    supertypes = supertype_reference_by_type(workspace)
     # Read once per run, the same `rules_of`/`enum_symbols` precedent (2F
     # design §4) — None for a catalog declaring no `field_sources` block, in
     # which case no address argument ever consults the field ladder.

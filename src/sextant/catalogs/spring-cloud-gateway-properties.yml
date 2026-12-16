@@ -12,7 +12,7 @@ dispatcher: spring
 
 # The same coordinates the DSL pair declares (`spring-cloud-gateway.yml`,
 # `spring-cloud-gateway-outbound.yml`): a `config_join` catalog is dependency-gated
-# (`resolve/dependencies.py`), because its evidence — configuration keys — names no
+# (`resolve/base/dependencies.py`), because its evidence — configuration keys — names no
 # framework on its own.
 detect:
 # `spring-cloud-starter-gateway-server-webflux` is the 5.0.0 STARTER and is the name a

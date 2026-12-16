@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, cast, overload
 
 from sextant.application.query.trace import Step, Trace
-from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, owner_of
 from sextant.egress.render.condition_words import masked_evidence, reason_words

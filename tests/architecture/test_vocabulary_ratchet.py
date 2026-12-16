@@ -40,7 +40,7 @@ approval (§8.9):
 3. **The members of the closed sets in the two places that hold them** (`_PINNED`): every
    closed set in `domain/closed_sets.py`, the file the project names as the home of its closed
    sets (`test_source_rules.py` keeps the schema's sets there), and the open-question kinds,
-   `QUESTIONS` in `application/resolve/open_questions.py`. A closed set is a module-level
+   `QUESTIONS` in `application/resolve/base/open_questions.py`. A closed set is a module-level
    name, or a name in the body of a module-level class, whose value is a non-empty tuple,
    list, set or frozenset of strings, a dict whose keys are strings (its members are the keys
    and the string values without whitespace — a sentence is prose, not a word), a
@@ -85,7 +85,7 @@ RULE_DATE = datetime.date(2026, 11, 23)
 # Module -> the names pinned in it; None is every closed set the module defines.
 _PINNED: Mapping[str, frozenset[str] | None] = {
     "sextant.domain.closed_sets": None,
-    "sextant.application.resolve.open_questions": frozenset({"QUESTIONS"}),
+    "sextant.application.resolve.base.open_questions": frozenset({"QUESTIONS"}),
 }
 
 _POSITION = re.compile(r"arg\d+")
@@ -619,9 +619,9 @@ def test_the_pinned_places_are_the_closed_sets_file_and_the_question_kinds():
     places = {where.split("::")[0] for where in found}
     assert places == {
         "src/sextant/domain/closed_sets.py",
-        "src/sextant/application/resolve/open_questions.py",
+        "src/sextant/application/resolve/base/open_questions.py",
     }
     assert "resolved" in found["src/sextant/domain/closed_sets.py::Resolution"]
-    questions = "src/sextant/application/resolve/open_questions.py"
+    questions = "src/sextant/application/resolve/base/open_questions.py"
     assert [where for where in found if where.startswith(questions)] == [f"{questions}::QUESTIONS"]
     assert "payload_binding" in found[f"{questions}::QUESTIONS"]

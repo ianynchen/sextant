@@ -115,7 +115,7 @@ def test_catalogs_use_one_fqn_notation():
     """2E-prep design §1c: every annotation fqn in every catalog is dotted
     (`org.springframework.web.bind.annotation.RequestBody`), never the SCIP
     symbol form the fact stream uses (`org/springframework/.../RequestBody#`).
-    `_catalog_symbol` (`shapes/rooting.py`) is the one seam that converts
+    `catalog_symbol` (`shapes/rooting.py`) is the one seam that converts
     between the two notations; a `#` surviving into a catalog value is that
     seam skipped, not applied. Values are read through `yaml.safe_load`,
     never a raw-text scan, because a YAML comment legitimately starts with
@@ -429,7 +429,7 @@ def test_jvm_names_stay_in_the_jvm_extractor():
         # the JVM's order and the `c3` rule, Python's method resolution order, are two
         # named rules because the languages differ (DR-6), and `Dispatch.lookup_order`
         # branches on the rule's name, never on a language.
-        "application/resolve/dispatch.py": {"java", "jvm"},
+        "application/resolve/base/dispatch.py": {"java", "jvm"},
     }
 
     found = offenders(files, JVM_NAMES)

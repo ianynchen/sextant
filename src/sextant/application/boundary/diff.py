@@ -64,7 +64,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal, cast
 
-from sextant.application.boundary.source import ROW_KEYS, STAMPS, BoundarySource, _agreed
+from sextant.application.boundary.source import ROW_KEYS, STAMPS, BoundarySource, agreed_value
 from sextant.application.boundary.vocabulary import KINDS, Kind
 from sextant.domain.redaction import REDACTED, Redactor
 from sextant.domain.version import GRAPH_SCHEMA_VERSION
@@ -375,7 +375,7 @@ def _each(value: object, mask: Callable[[str], object]) -> object:
     masked alike are one, as they would be in a bundle."""
     if value is None:
         return None
-    return _agreed(None if v is None else mask(str(v)) for v in _flat([value]))
+    return agreed_value(None if v is None else mask(str(v)) for v in _flat([value]))
 
 
 def _structure(descriptor: str) -> object:
@@ -418,7 +418,7 @@ def _by_wire_name(fields: object) -> dict[str, object]:
     for field in cast(list[dict[str, object]], fields):
         rest = {key: value for key, value in field.items() if key != "wire_name"}
         grouped.setdefault(str(field["wire_name"]), []).append(rest)
-    return {name: _agreed(values) for name, values in grouped.items()}
+    return {name: agreed_value(values) for name, values in grouped.items()}
 
 
 def _joined(kind: Kind, kept: dict[str, object], other: dict[str, object]) -> dict[str, object]:
@@ -430,14 +430,14 @@ def _joined(kind: Kind, kept: dict[str, object], other: dict[str, object]) -> di
                 [*cast(list[object], kept[key]), *cast(list[object], other[key])]
             )
         else:
-            joined[key] = _agreed(_flat([kept[key], other[key]]))
+            joined[key] = agreed_value(_flat([kept[key], other[key]]))
     evidence_kept = cast(dict[str, object], kept["evidence"])
     evidence_other = cast(dict[str, object], other["evidence"])
     joined["evidence"] = {
         name: (
             sorted({*cast(list[str], evidence_kept[name]), *cast(list[str], evidence_other[name])})
             if isinstance(evidence_kept[name], list)
-            else _agreed(_flat([evidence_kept[name], evidence_other[name]]))
+            else agreed_value(_flat([evidence_kept[name], evidence_other[name]]))
         )
         for name in evidence_kept
     }

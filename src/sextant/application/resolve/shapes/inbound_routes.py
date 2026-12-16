@@ -179,7 +179,7 @@ def fallback_word(rule: Mapping[str, Any], name: str) -> str:
     return word
 
 
-# The `open_questions` kind a refused declaration is filed under (`resolve/open_questions.py`
+# The `open_questions` kind a refused declaration is filed under (`resolve/base/open_questions.py`
 # owns the closed set; this is the one name it holds for the purpose).
 REFUSED_REGISTRATION = "refused_registration"
 
@@ -274,7 +274,7 @@ def file_refusal(
 
 
 # The `open_questions` kind a row with a column not read whole is filed under
-# (`resolve/open_questions.py` owns the closed set; this is the one name it holds for it).
+# (`resolve/base/open_questions.py` owns the closed set; this is the one name it holds for it).
 NOT_READ = "not_read"
 
 

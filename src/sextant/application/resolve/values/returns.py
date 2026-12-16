@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     ABSENT,
     LITERAL,
     SYMBOL,
@@ -15,22 +15,7 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
-from sextant.application.resolve.values.rows import called_function, named
-from sextant.application.resolve.values.terms import (
-    ANEXT,
-    CALL,
-    EXTERNAL,
-    NOT_READABLE,
-    PASSED,
-    READ_CALLEES,
-    RECEIVER,
-    RESULT_CALLS,
-    RETURN_OF,
-    SLOT,
-    Frames,
-)
-from sextant.application.resolve.written_types import (
+from sextant.application.resolve.base.written_types import (
     AWAIT,
     SELF,
     admits_no_none,
@@ -43,6 +28,21 @@ from sextant.application.resolve.written_types import (
     same_type,
     solved,
     substituted,
+)
+from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
+from sextant.application.resolve.values.rows import called_function, owner_and_name
+from sextant.application.resolve.values.terms import (
+    ANEXT,
+    CALL,
+    EXTERNAL,
+    NOT_READABLE,
+    PASSED,
+    READ_CALLEES,
+    RECEIVER,
+    RESULT_CALLS,
+    RETURN_OF,
+    SLOT,
+    Frames,
 )
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import bare_descriptor, method_descriptor, method_name, owner_of
@@ -511,5 +511,5 @@ def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
         functions = {str(entry.get("symbol")) for _, entry in held}
         if len(functions) != 1 or any(entry.get("kind") != "lambda" for _, entry in held):
             return None
-        return named(bare_descriptor(functions.pop()))
+        return owner_and_name(bare_descriptor(functions.pop()))
     return None

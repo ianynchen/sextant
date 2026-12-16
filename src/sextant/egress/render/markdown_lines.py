@@ -27,6 +27,7 @@ from sextant.egress.render.document_model import (
     Section,
     StaleNoticeSection,
 )
+from sextant.egress.render.stale_sentence import stale_sentence
 
 
 def _runs_to_markdown(runs: Sequence[Run]) -> str:
@@ -211,7 +212,7 @@ def _enrichment_lines(section: EnrichmentSection | StaleNoticeSection) -> list[s
         return [
             "---",
             "",
-            f"{_provenance_line(section.provenance)} — {_stale_sentence(section.count)}",
+            f"{_provenance_line(section.provenance)} — {stale_sentence(section.count)}",
             "",
             "---",
         ]
@@ -220,13 +221,6 @@ def _enrichment_lines(section: EnrichmentSection | StaleNoticeSection) -> list[s
         lines += ["", *_claim_lines(claim)]
     lines += ["", "---"]
     return lines
-
-
-def _stale_sentence(count: int) -> str:
-    """The visible count of what is not shown (2K design §6). Never a silent
-    omission, and never a claim rendered from referents that no longer
-    exist."""
-    return f"{count} enrichment claim{'' if count == 1 else 's'} stale, not shown."
 
 
 def _claim_lines(claim: Claim) -> list[str]:

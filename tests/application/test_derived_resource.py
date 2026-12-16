@@ -26,10 +26,10 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.base.open_questions import reset_open_questions
 from sextant.application.resolve.engines import derived_resource
-from sextant.application.resolve.environment_divergence import record_environment_divergence
-from sextant.application.resolve.open_questions import reset_open_questions
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.environment_divergence import record_environment_divergence
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -1390,7 +1390,7 @@ def test_the_style_runs_after_every_observed_endpoint_style(tmp_path: Path):
     """The ordering itself, pinned where it lives rather than only through its
     consequence: membership in `_RUNS_LAST` is what makes insert-if-absent mean
     "a prediction never displaces an observation"."""
-    from sextant.application.resolve.endpoints import _ENGINES, _RUNS_LAST
+    from sextant.application.resolve.passes.endpoints import _ENGINES, _RUNS_LAST
 
     assert "derived_resource" in _ENGINES
     assert "derived_resource" in _RUNS_LAST

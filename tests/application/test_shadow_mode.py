@@ -17,7 +17,7 @@ three things that file structurally cannot:
   nobody asked about — so one unrelated slot can delete a review row with nothing saying
   so. The invariant is asked == answered, and it was unpinned.
 * **the ask reader still sees every position the shipped catalogs spell.** It is an audit
-  of 101 files, not a grammar (`resolve/shadow.py`'s own caveat), so a catalog that invents
+  of 101 files, not a grammar (`resolve/passes/shadow.py`'s own caveat), so a catalog that invents
   a new spelling is silently not shadowed. The baseline below is the alarm.
 
 Against the REAL fixture and the REAL shipped catalogs, because all three questions are
@@ -38,10 +38,10 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.ports.scanner import ScanReport, ScanRequest
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.effective_calls import effective_call_sites
-from sextant.application.resolve.return_flow import record_return_flows
-from sextant.application.resolve.shadow import (
+from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.return_flow import record_return_flows
+from sextant.application.resolve.passes.shadow import (
     _every_identity,
     asks_of,
     positions_asked,
@@ -232,7 +232,7 @@ def test_every_position_a_catalog_asked_about_is_answered(analyzed):
 # the second.
 #
 # **This is a baseline, and its job is to fail.** `asks_of` is an audit of the 101 shipped
-# files rather than a reader of a grammar (`resolve/shadow.py` says so at length), so a
+# files rather than a reader of a grammar (`resolve/passes/shadow.py` says so at length), so a
 # catalog that spells a position a seventh way is silently not shadowed — a safety
 # mechanism with a blind spot and no alarm. Recording the counts is the alarm: any catalog
 # that gains, loses or re-spells a position fails here, and whoever changed it decides
@@ -241,7 +241,7 @@ def test_every_position_a_catalog_asked_about_is_answered(analyzed):
 # It deliberately does NOT assert that every `*_arg`-shaped key is a position this reader
 # sees. Most of them are not call positions at all — `wrappers[].payload_arg` and
 # `suffix[].payload_arg` are GENERIC TYPE-ARGUMENT indices, `serialization.name_from[].arg`
-# and `annotation_arg` are attribute NAMES — and `resolve/shadow.py`'s own
+# and `annotation_arg` are attribute NAMES — and `resolve/passes/shadow.py`'s own
 # *Which blocks are read, and which are refused* section enumerates every one of them with
 # the consuming line that settles it. That section is where those counts live; this comment
 # cites it rather than keeping a second copy, because the copy it used to keep was stale and
@@ -336,7 +336,7 @@ def test_every_position_a_catalog_asked_about_is_answered(analyzed):
 # pub-sub constructor rows none).
 # **The two message handler catalogs joined the same day** (spec 2026-11-04 §3b), each with
 # seventeen registration steps capturing `case: arg0` (the carrier of the call's place in the
-# chain, read by `resolve/dispatch_registrations.py`, never as a value): 34 asks and 57 slots
+# chain, read by `resolve/passes/dispatch_registrations.py`, never as a value): 34 asks and 57 slots
 # per family as `asks_of` counts them, the same in both. **Their sends joined with the hop
 # pass** (spec 2026-11-04 §3c): thirty-two `dispatch_sends` entries, each a `value_arg`, and two
 # registrations no chain step names (`messageAdapter`, the ask's reply mapper): 68 asks and 93

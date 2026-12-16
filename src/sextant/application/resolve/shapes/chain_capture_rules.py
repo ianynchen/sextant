@@ -24,7 +24,7 @@ from sextant.application.resolve.shapes.chain_words import (
     valid_verb_list,
 )
 from sextant.application.resolve.shapes.class_paths import class_label_rules
-from sextant.application.resolve.shapes.rooting import _catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 
 
 def validate_captures(entries: list[dict[str, Any]], catalog: Catalog, *, allow_when: bool) -> None:
@@ -175,7 +175,7 @@ def validated_method_annotation(
             f"`method_annotation: {declared!r}`, which must be `{{annotation, arg, into}}` "
             f"exactly (spec 2026-09-21 §4)"
         )
-    return _catalog_symbol(declared["annotation"]), declared["arg"], declared["into"]
+    return catalog_symbol(declared["annotation"]), declared["arg"], declared["into"]
 
 
 # The two linked-call ladders an entry may declare, each keyed to the capture
@@ -193,7 +193,7 @@ def merged_captures(entry: dict[str, Any]) -> dict[str, Any]:
     (neither is an `argN` position, so both take the same literal
     pass-through branch in `resolve_captures`). Only ever called on an
     entry `validate_channel_via_entries` already checked, at `run` start —
-    `_channel_via_forms`'s own `_catalog_symbol` conversion is safe here."""
+    `_channel_via_forms`'s own `catalog_symbol` conversion is safe here."""
     captures = dict(entry.get("captures", {}))
     for key in VIA_KEYS:
         if key in entry:
@@ -335,7 +335,7 @@ def with_handler_through(captures: dict[str, Any], catalog: Catalog, where: str)
 
 def validate_channel_via_entries(entries: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a broken `channel_via` or `url_via` ladder before any call
-    site is matched, on the RAW (pre-`_catalog_symbol`) `roots`/`steps`
+    site is matched, on the RAW (pre-`catalog_symbol`) `roots`/`steps`
     entries — the same two-phase discipline `single_call.catalog_words.validate_methods`
     keeps for its own `channel_via` (shape checked here; `_channel_via_forms`'s
     symbol conversion only ever runs on an entry this already passed).
@@ -401,7 +401,7 @@ def _channel_via_forms(entry: dict[str, Any], key: str = "channel_via") -> list[
     `validate_channel_via_entries` already passed, at `run` start."""
     return [
         {
-            "owner": _catalog_symbol(form["owner"]),
+            "owner": catalog_symbol(form["owner"]),
             "method": form["method"],
             "arg": form["arg"],
             **({"arity": form["arity"]} if "arity" in form else {}),

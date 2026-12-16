@@ -5,10 +5,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.shapes.mount_places import Router
-from sextant.application.resolve.shapes.mount_rules import MountRule
-from sextant.application.resolve.shapes.rooting import names_router_object
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
     UNPACKED_SLOT,
@@ -16,6 +13,9 @@ from sextant.application.resolve.value_index import (
     ValueIndex,
     argument_slot,
 )
+from sextant.application.resolve.shapes.mount_places import Router
+from sextant.application.resolve.shapes.mount_rules import MountRule
+from sextant.application.resolve.shapes.rooting import names_router_object
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, producer_paths
 from sextant.domain.symbols import returned_type, type_descriptor
 

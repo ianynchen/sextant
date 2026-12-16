@@ -39,7 +39,7 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.endpoint_attributes import record_endpoint_attributes
+from sextant.application.resolve.passes.endpoint_attributes import record_endpoint_attributes
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import AnnotationFact, AnnotationUse, Document

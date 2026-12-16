@@ -12,10 +12,11 @@ from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.ports.artifacts import ReadRequest, group_files_by_reader
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.endpoints import SkippedCatalog
-from sextant.application.resolve.engines import annotation_driven, fluent, single_call
-from sextant.application.resolve.pipeline import ResolveReport, resolve
-from sextant.application.resolve.resolved_peers import resolved_peers
+from sextant.application.resolve.engines import fluent, single_call
+from sextant.application.resolve.passes.endpoints import SkippedCatalog
+from sextant.application.resolve.passes.pipeline import ResolveReport, resolve
+from sextant.application.resolve.passes.resolved_peers import resolved_peers
+from sextant.application.resolve.rules import effective_uses
 from sextant.application.resolve.shapes import call_facts, expansion
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import config_fact_target, write_fact_file
@@ -2542,7 +2543,7 @@ def test_a_bare_unannotated_http_parameter_is_never_claimed_by_a_messaging_catal
 ):
     """`LegacyOrderController#amend(long id)`: a bare, unannotated HTTP
     parameter that predates this task — `spring-mvc.yml` declares
-    `fallback: none`, so it never claimed a body here. Task 10 fix (`_owns`,
+    `fallback: none`, so it never claimed a body here. Task 10 fix (`owns`,
     shapes/contracts.py): before scoping ownership by `protocol` as well as
     `direction`, whichever inbound messaging catalog sorted first
     (`spring-jms.yml`, alphabetically before `spring-mvc.yml`) matched this
@@ -2913,7 +2914,7 @@ def test_pubsubs_publish_and_subscribe_share_one_file_and_merge_into_both(
 def test_a_catalogs_row_level_direction_override_is_still_owned_with_no_other_catalog_present(
     tmp_path: Path,
 ):
-    """Review round 1, finding 2 (historical): `_owns` (shapes/contracts.py)
+    """Review round 1, finding 2 (historical): `owns` (shapes/request_body.py)
     used to check only `catalog.direction`, never a `single_call` row's own
     `direction` override — so `spring-pubsub.yml` (catalog-level `outbound`)
     never owned its OWN `order-notifications` `both` row, and harvested zero
@@ -2927,7 +2928,7 @@ def test_a_catalogs_row_level_direction_override_is_still_owned_with_no_other_ca
     up as a dangling `request_shape` reference (Task 9 review, Finding C1)
     rather than staying hidden.
 
-    Kept as a pin after 2E-prep's `catalog_id` collapse (`_owns` now reads
+    Kept as a pin after 2E-prep's `catalog_id` collapse (`owns` now reads
     `endpoint["catalog_id"] == catalog.id`, no direction reasoning at all,
     `_owned_directions` deleted): with only `spring-pubsub.yml` loaded, the row is this
     same catalog's, so ownership stays trivially true and `OrderEvent` keeps a real
@@ -4570,8 +4571,8 @@ _FOLDS_ONCE_PER_RESOLVE: dict[str, tuple[tuple[object, str], ...]] = {
         (fluent.parameters, "declared_parameters_of"),
     ),
     "field_declarations": ((call_facts, "field_declarations"),),
-    "_annotation_rows": ((annotation_driven.effective_uses, "_annotation_rows"),),
-    "_type_hierarchy": ((annotation_driven.effective_uses, "_type_hierarchy"),),
+    "_annotation_rows": ((effective_uses, "_annotation_rows"),),
+    "_type_hierarchy": ((effective_uses, "_type_hierarchy"),),
     "_origin_tiers": ((expansion, "_origin_tiers"),),
 }
 
@@ -4665,7 +4666,7 @@ def test_every_resolve_pass_logs_its_seconds_at_info(
     reports every pass: a pass added to `resolve()` without `_timed` is a pass the next
     profile cannot see, which is how the entry's numbers drifted in the first place.
     """
-    caplog.set_level(logging.INFO, logger="sextant.application.resolve.pipeline")
+    caplog.set_level(logging.INFO, logger="sextant.application.resolve.passes.pipeline")
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         resolve(workspace, fixture_facts, YamlCatalogSource(CATALOGS), set(FIXTURE_CAPABILITIES))

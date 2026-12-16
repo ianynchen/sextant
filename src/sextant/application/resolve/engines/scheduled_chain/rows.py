@@ -7,8 +7,8 @@ from typing import Any
 from sextant.application.resolve.engines.scheduled_chain.jobs import (
     built_jobs,
     captured_keys,
-    handler_of,
     job_class_of,
+    job_handler_of,
     key_of,
     position_of,
 )
@@ -242,7 +242,7 @@ def unread_triggers(context: Context) -> list[TriggerEntry]:
                     for answers in read or [{}]:
                         job_class, _ = job_class_of(answers.get(CLASS))
                         handlers.setdefault(
-                            None if job_class is None else handler_of(job_class, context), True
+                            None if job_class is None else job_handler_of(job_class, context), True
                         )
             entries.extend(
                 TriggerEntry(
@@ -320,7 +320,7 @@ def _on_paths(
                 expression=expression,
                 resolution=resolution,
                 source=source,
-                handler=None if job_class is None else handler_of(job_class, context),
+                handler=None if job_class is None else job_handler_of(job_class, context),
                 narrowed=narrowed,
             )
         )
@@ -383,7 +383,7 @@ def _apart(
             expression=expression,
             resolution=resolution,
             source=source,
-            handler=None if job_class is None else handler_of(job_class, context),
+            handler=None if job_class is None else job_handler_of(job_class, context),
             narrowed=narrowed,
             tied=False,
             untied=tuple(part for part, varies in untied.items() if varies),

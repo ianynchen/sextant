@@ -211,7 +211,7 @@ arity. `Queue`'s four constructors all take the name at slot 0.
 dependency's NAME (`matchesBeanName`, after a `containsValue` check for a pre-resolved
 instance) — row 15's invoke sequence, in that order; `javap -c -p` on the 6.1.6 class puts
 the three calls at bytecode offsets 8, 24 and 119. The bean model's container rungs
-(`bean-models/spring.yml`, `resolve/beans.py`) are this order: a qualifier, else exactly
+(`bean-models/spring.yml`, `resolve/base/beans.py`) are this order: a qualifier, else exactly
 one bean of the type, else the one of several marked `@Primary`, else the bean whose name
 is the parameter's. Two primaries fail the injection — read by hand off the same jar, not
 a row of the table: `determinePrimaryCandidate` constructs and throws

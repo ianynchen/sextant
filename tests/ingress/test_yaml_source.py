@@ -29,7 +29,7 @@ def _write_model(directory: Path) -> None:
 
 def test_a_catalog_takes_the_bean_model_it_names(tmp_path: Path):
     """The mapping reaches `Catalog.bean_model` whole: the fold that reads it
-    (`resolve/beans.py`) is the one place the keys are interpreted, so the
+    (`resolve/base/beans.py`) is the one place the keys are interpreted, so the
     loader carries them as data rather than learning their meaning."""
     _write_model(tmp_path)
     (tmp_path / "invented-di.yml").write_text(

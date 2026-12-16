@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.value_index import (
+from sextant.application.resolve.base.value_index import (
     INIT,
     LITERAL,
     SYMBOL,
@@ -14,6 +14,13 @@ from sextant.application.resolve.value_index import (
     Trail,
     ValueIndex,
 )
+from sextant.application.resolve.base.written_types import (
+    SELF,
+    declared_classes_of,
+    descriptor_of,
+    narrower_classes,
+    plain_attribute,
+)
 from sextant.application.resolve.values.class_reads import (
     bound_functions,
     class_body_only,
@@ -22,7 +29,7 @@ from sextant.application.resolve.values.class_reads import (
     own_kept,
 )
 from sextant.application.resolve.values.paths import only, unresolved
-from sextant.application.resolve.values.rows import constructs, named
+from sextant.application.resolve.values.rows import constructs, owner_and_name
 from sextant.application.resolve.values.terms import (
     ESCAPES,
     EXTERNAL,
@@ -30,13 +37,6 @@ from sextant.application.resolve.values.terms import (
     NOT_READABLE,
     WRAPPING_DEPTH,
     Frames,
-)
-from sextant.application.resolve.written_types import (
-    SELF,
-    declared_classes_of,
-    descriptor_of,
-    narrower_classes,
-    plain_attribute,
 )
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
 
@@ -462,7 +462,7 @@ def _wrapped_return(index: ValueIndex, written_ones: list[str]) -> Mapping[str, 
                     break
                 if current.get("kind") == "lambda" and current.get("symbol") is not None:
                     answer = index.function_returns.get(
-                        named(bare_descriptor(str(current["symbol"])))
+                        owner_and_name(bare_descriptor(str(current["symbol"])))
                     )
                     break
                 source = current.get("source")

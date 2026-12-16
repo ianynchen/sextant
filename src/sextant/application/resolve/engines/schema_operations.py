@@ -90,7 +90,7 @@ design §3), neither of them new:
 
 * the INSERT goes through the same insert-if-absent guard every call-site
   style uses (`derive_call_endpoints.sql`), and this style runs after every
-  annotation engine (`resolve/endpoints.py`'s `_RUNS_LAST`) — so an operation
+  annotation engine (`resolve/passes/endpoints.py`'s `_RUNS_LAST`) — so an operation
   an annotation already derived keeps THAT row, with the handler symbol only
   the annotation knows;
 * the STAMP then fills `response_shape` on every matching identity that still

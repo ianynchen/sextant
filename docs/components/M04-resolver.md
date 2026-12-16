@@ -77,8 +77,8 @@ reason from a value that is missing, or somebody goes looking for a setting that
 **The per-environment peer join is a query, not a write.** `resolved_peers` answers, for
 every client-side endpoint and every environment, what that row's own address expression
 substitutes to: every placeholder filled from `resolved_config` for that environment by the
-one placeholder rule (`resolve/config.py::substitute`, so `${key:default}` takes its
-default), never a rewrite of the endpoint row itself. It is `resolve/resolved_peers.py`.
+one placeholder rule (`resolve/rules/config.py::substitute`, so `${key:default}` takes its
+default), never a rewrite of the endpoint row itself. It is `resolve/passes/resolved_peers.py`.
 
 ### 3. Symbol graph
 
@@ -124,7 +124,7 @@ Java's own resolution rules have to be respected: the superclass chain before in
 default methods, bridge methods so a generic override is not missed, package-private
 methods overridden only within a package.
 
-**One lookup order per type** (`resolve/dispatch.py` `Dispatch.lookup_order`, spec
+**One lookup order per type** (`resolve/base/dispatch.py` `Dispatch.lookup_order`, spec
 2026-11-06 §3b). Which type declares the method a call names is the first type in the
 owner's lookup order that declares it. The order is one of two named rules, chosen by the
 module fact's `lookup` (D00 §5, DR-6):
@@ -143,7 +143,7 @@ Where the order ends at an unread type, the lookup answers `external` with that 
 the detail (`method_resolution`); where it read every type and none declares the method,
 `not_readable`.
 
-**Receiver binding** (`resolve/receiver_binding.py`, spec 2026-11-06 §3b). A `virtual` call
+**Receiver binding** (`resolve/passes/receiver_binding.py`, spec 2026-11-06 §3b). A `virtual` call
 whose facts name no owner (D00 §5) is bound from what produced its receiver, on the value
 walk (`values.producer_paths`, `which_object`): a construction to its class, a call to what
 its callee returns, a parameter to the arguments at its callers, a field to its writes. Each
@@ -214,7 +214,7 @@ Tasks 3 and 5; D02 §1f `environment_reads`, §2i `settings_form`). The walk rea
 an `environment_reads` entry as the expression `${KEY}`, or `${KEY:-default}` where the call
 carries a literal default (`StatedValues.environment_read`); `resolved_peers` fills the default
 only in an environment where nothing sets the key. A `field` argument whose symbol
-is a settings field answers `${KEY:-default}` (the settings rung, `resolve/settings_fields.py`),
+is a settings field answers `${KEY:-default}` (the settings rung, `resolve/base/settings_fields.py`),
 the key from the field's name or alias, the class's prefix and case rule; it runs before any write
 of the field is read, and a rule written as no literal answers `not_readable`. For a Python module,
 a class-body write to an INSTANCE field is not a value in the plain walk
@@ -367,7 +367,7 @@ owner's `<clinit>`, the module or class body; `outer$inner` by `outer`; `lambda$
 split is exact; where a function named `static` or `new` and the body that name stands for
 are both declared, the body is not known and no default is read.
 
-**Parameter markers** (`resolve/parameter_markers.py`, N1, N2, ruling R14): for each
+**Parameter markers** (`resolve/values/parameter_markers.py`, N1, N2, ruling R14): for each
 parameter, the call that produced its `default` and the call that produced each element of
 its `Annotated` metadata (the static `__class_getitem__` call of `typing/Annotated#` or
 `typing_extensions/Annotated#`, R8, after its first argument, flattened where that argument
@@ -428,7 +428,7 @@ equal on polar).
 **None of the above is built.** The pass as designed — `dispatch`, `dispatch_site`, RTA
 narrowing, the indexed-boundary tier — does not exist in `src/`, and neither does the
 `edges` layer it would sit beside. What DOES exist is 2Q `G3`'s subset
-(`resolve/return_flow.py`): the same opcode table above, applied per call site to answer
+(`resolve/passes/return_flow.py`): the same opcode table above, applied per call site to answer
 which method a returned value came from, with the two tiers this repository's closed set
 already has (`resolved` for one candidate, `narrowed` for several) and **no rapid type
 analysis** — a candidate is not filtered by whether the program constructs its type
