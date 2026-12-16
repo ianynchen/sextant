@@ -13,11 +13,11 @@ TUPLE = "builtins/tuple#"
 UNANNOTATED = TypeRef(symbol=ANY)
 
 # The nullability of a type that the code writes.
-RESOLVED = "resolved"
+NULLABILITY_RESOLVED = "resolved"
 
 
 def known(symbol: str, *, nullable: bool = False) -> TypeRef:
-    return TypeRef(symbol=symbol, nullable=nullable, nullable_resolution=RESOLVED)
+    return TypeRef(symbol=symbol, nullable=nullable, nullable_resolution=NULLABILITY_RESOLVED)
 
 
 def union_of(members: list[TypeRef | None]) -> TypeRef | None:
@@ -37,8 +37,12 @@ def union_of(members: list[TypeRef | None]) -> TypeRef | None:
         return known(NONE, nullable=True)
     if len(rest) == 1:
         return (
-            rest[0].model_copy(update={"nullable": nullable, "nullable_resolution": RESOLVED})
+            rest[0].model_copy(
+                update={"nullable": nullable, "nullable_resolution": NULLABILITY_RESOLVED}
+            )
             if nullable
             else rest[0]
         )
-    return TypeRef(symbol=UNION, arguments=rest, nullable=nullable, nullable_resolution=RESOLVED)
+    return TypeRef(
+        symbol=UNION, arguments=rest, nullable=nullable, nullable_resolution=NULLABILITY_RESOLVED
+    )

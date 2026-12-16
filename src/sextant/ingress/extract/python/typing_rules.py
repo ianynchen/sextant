@@ -36,7 +36,14 @@ from sextant.ingress.extract.python.imports import (
     is_typing,
     resolve,
 )
-from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, NONE, RESOLVED, known, union_of
+from sextant.ingress.extract.python.type_refs import (
+    ANY,
+    BUILTINS,
+    NONE,
+    NULLABILITY_RESOLVED,
+    known,
+    union_of,
+)
 
 _BUILTIN_NAMES = frozenset(dir(builtins))
 # Forms whose meaning is their one type argument.
@@ -281,7 +288,7 @@ def _class_object_of(held: TypeRef) -> TypeRef:
         symbol=f"{BUILTINS}/type#",
         arguments=[held],
         nullable=held.nullable,
-        nullable_resolution=RESOLVED,
+        nullable_resolution=NULLABILITY_RESOLVED,
     )
 
 

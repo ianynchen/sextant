@@ -160,7 +160,7 @@ def job_class_of(answer: Answer | None) -> tuple[str | None, bool]:
     return None, False
 
 
-def handler_of(job_class: str, context: Context) -> str | None:
+def job_handler_of(job_class: str, context: Context) -> str | None:
     """The body Quartz runs for an instance of `job_class` (§3c, DR-6): the entry method's
     body by the JVM's own dispatch rule; where that is in a jar, the method the catalog
     says that jar type's template calls on the subclass, resolved the same way; else

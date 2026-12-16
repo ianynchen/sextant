@@ -57,7 +57,7 @@ class LibraryOverloads:
         `@overload` that branches define differently is several definitions: each is one
         of the closed list."""
         overloads = [node for node in defined if _is_overload(node)]
-        alternatives = not overloads
+        no_overloads = not overloads
         candidates = overloads or defined
         if unpacked:
             # `*args` or `**options`: how many arguments, and which names, is not known.
@@ -88,7 +88,7 @@ class LibraryOverloads:
             matches.append((node, bound))
         if not matches:
             return None
-        if alternatives:
+        if no_overloads:
             return matches
         # An argument of unknown type, or one whose fit is not decided here (an alias or a
         # protocol this rule does not read), decides nothing where every match gives its

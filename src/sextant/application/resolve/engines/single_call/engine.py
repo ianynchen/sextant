@@ -6,10 +6,10 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.engines.single_call.arguments import (
     body_of,
-    declared_verb,
     first_written,
     lambda_arguments,
     record_arguments,
+    verb_declared_at,
 )
 from sextant.application.resolve.engines.single_call.catalog_words import (
     ADDRESS_PARTS,
@@ -100,7 +100,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         return None
     # A row declaring neither `http_method` nor `method_arg` is verbless
     # by declaration (D02 §2) — a topic has no verb. Its `verb` reads
-    # None too (`declared_verb` finds neither key), but that must not read as
+    # None too (`verb_declared_at` finds neither key), but that must not read as
     # I2's "the verb could not be captured": `verbless` tells the two
     # apart wherever `verb is not None` alone would otherwise stand in
     # for "a verb was declared and read".
@@ -113,7 +113,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # calls something over HTTP" disappear on the strength of the one
     # column nobody could fill; `method` NULL on an `unresolved` row
     # says it instead (D02 §2's unresolved-is-an-answer).
-    verb = declared_verb(method, arguments)
+    verb = verb_declared_at(method, arguments)
     caller = str(site["caller"])
     facts = CallFacts(
         supertypes=per_run.supertypes,

@@ -6,6 +6,9 @@ A break is a name bound at module level to a container or to a call, which a fun
 same file changes. `functools.cache` and `lru_cache` are no break: they keep the answer of a
 pure function, which no run can change.
 
+Not seen: a change through another name (`kept = _KEPT; kept[k] = v`), and a value kept in an
+attribute of an object the module holds.
+
 A ratchet: today's are in `STATE`, all caches of one run. Part 2 of
 docs/superpowers/specs/2026-12-16-coupling-design.md gives them to the run, and the list is
 empty then.
