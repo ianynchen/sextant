@@ -313,7 +313,21 @@ GUIDELINES §8.7: cost is a design input. The gates, for each part:
   are called once per run or per catalog. `fold` is one dictionary read per walk, not per position: a
   collaborator asks when it is built.
 
-The time of each pass on Home Assistant is being measured on 5094f3fe and goes here.
+The baseline for the time gate, Home Assistant on 5094f3fe (2026-12-16, one run, other sessions active on
+the machine): 1,827 s in all, and the peak memory footprint is 8,654,627,216 B.
+
+| Pass | Time | Parts that touch it |
+|---|---|---|
+| `bind_receivers` | 1,158.6 s (round 1: 223 s for 45,353 sites; round 2: 848 s for 2,762; then 56 s, 4 s, 1 s) | 4, 5 |
+| `derive_endpoints` | 354.5 s | 2, 3, 4, 5 |
+| `record_service_identity_gaps` | 31.1 s | 2, 3 |
+| `record_routing_conflicts` | 29.1 s | 2 |
+| `load_facts` | 18.5 s | 7 |
+| `derive_endpoint_shapes` | 15.7 s | 2, 3 |
+| Every other pass | 11.2 s or less each | |
+
+So the time of a resolve is the value walk. The rules for folds in a binding round (Part 4) decide most of
+it: a fold that is dropped where it is kept today is built again in five rounds.
 
 ## How each part is checked
 
