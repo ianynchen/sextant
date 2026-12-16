@@ -23,7 +23,8 @@ from sextant.domain.type_solving import fits_builtin as _fits_builtin
 from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
-from sextant.ingress.extract.python.typing_rules import ANY, BUILTINS, NONE, TypeScope, type_ref
+from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, NONE
+from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref
 
 # The classes a value of a builtin class is accepted as beyond its own lookup order (the
 # typing specification's promotions: `int` where `float` is written).

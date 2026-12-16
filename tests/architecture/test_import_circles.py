@@ -66,14 +66,6 @@ CIRCLES: list[frozenset[str]] = [
     # Part 1.
     frozenset(
         {
-            "sextant.ingress.extract.python.generic_classes",
-            "sextant.ingress.extract.python.imports",
-            "sextant.ingress.extract.python.typing_rules",
-        }
-    ),
-    # Part 1.
-    frozenset(
-        {
             "sextant.agents",
             "sextant.agents.tradewind",
         }

@@ -21,7 +21,8 @@ from sextant.ingress.extract.python.frames import UNKNOWN, Scope, hinted, known_
 from sextant.ingress.extract.python.imports import CallableType, Target
 from sextant.ingress.extract.python.names import is_builtin_class, is_dotted, split
 from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union, unnarrow
-from sextant.ingress.extract.python.typing_rules import BUILTINS, type_symbol
+from sextant.ingress.extract.python.type_refs import BUILTINS
+from sextant.ingress.extract.python.typing_rules import type_symbol
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

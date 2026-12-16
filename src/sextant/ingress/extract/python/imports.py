@@ -19,13 +19,11 @@ import ast
 import builtins
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import Literal, Protocol
 
 from sextant.domain.facts import CallArgument, TypeRef
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
 from sextant.ingress.extract.python.version_tests import VersionTests, live_arm
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy
 
 # What a name of THIS file is, where the file can tell. An imported name has no kind:
 # whether `fastapi.FastAPI` is a class or a function is in a file this scanner does not
@@ -152,11 +150,11 @@ class LibraryNames(Protocol):
         ...
 
     @property
-    def hierarchy(self) -> "Hierarchy":
+    def hierarchy(self) -> Hierarchy:
         """The lookup orders of the libraries' classes, worked out once per scan."""
         ...
 
-    def shape_of(self, symbol: str) -> "ClassShape | None":
+    def shape_of(self, symbol: str) -> ClassShape | None:
         """A library class's type parameters, written bases and members, or None."""
         ...
 
@@ -207,7 +205,7 @@ class ProjectNames(Protocol):
         """What the stars of one arm bind in `module`: each variable name to what it reads."""
         ...
 
-    def shape_of(self, symbol: str) -> "ClassShape | None":
+    def shape_of(self, symbol: str) -> ClassShape | None:
         """A class another file of the module defines, by its header."""
         ...
 

@@ -12,12 +12,8 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.ingress.extract.python.class_objects import class_of
 from sextant.ingress.extract.python.frames import RECEIVER, Frame, Part, Scope, known_type
 from sextant.ingress.extract.python.imports import Target
-from sextant.ingress.extract.python.typing_rules import (
-    BUILTINS,
-    UNION,
-    type_ref,
-    union_of,
-)
+from sextant.ingress.extract.python.type_refs import BUILTINS, UNION, union_of
+from sextant.ingress.extract.python.typing_rules import type_ref
 
 
 class Narrowed(Part):

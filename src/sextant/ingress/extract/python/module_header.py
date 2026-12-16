@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sextant.domain.facts import TypeRef
-from sextant.ingress.extract.python.generic_classes import ClassShape
+from sextant.ingress.extract.python.class_hierarchy import ClassShape
 from sextant.ingress.extract.python.imports import (
     Binding,
     ModuleIndex,

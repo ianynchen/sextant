@@ -28,7 +28,8 @@ from sextant.ingress.extract.python.scope_nodes import (
     reads_within,
     rebound_nonlocal,
 )
-from sextant.ingress.extract.python.typing_rules import ANY, TypeScope, type_ref
+from sextant.ingress.extract.python.type_refs import ANY
+from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

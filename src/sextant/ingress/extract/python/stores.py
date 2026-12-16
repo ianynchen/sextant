@@ -15,7 +15,8 @@ from sextant.ingress.extract.python.calls import UNPACKED_POSITIONAL
 from sextant.ingress.extract.python.containers import LITERAL_CLASSES
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, known_type, part
 from sextant.ingress.extract.python.merging import arms
-from sextant.ingress.extract.python.typing_rules import TUPLE, type_symbol
+from sextant.ingress.extract.python.type_refs import TUPLE
+from sextant.ingress.extract.python.typing_rules import type_symbol
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

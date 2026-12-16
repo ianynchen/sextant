@@ -29,7 +29,8 @@ from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.domain.facts import CallArgument, Fact, TypeRef
-from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy, class_shape
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
+from sextant.ingress.extract.python.generic_classes import class_shape
 from sextant.ingress.extract.python.imports import (
     Binding,
     ModuleIndex,

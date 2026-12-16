@@ -13,8 +13,8 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
+from sextant.ingress.extract.python.class_hierarchy import ClassShape
 from sextant.ingress.extract.python.class_objects import TYPE_OF
-from sextant.ingress.extract.python.generic_classes import ClassShape
 from sextant.ingress.extract.python.imports import ModuleIndex, Target
 from sextant.ingress.extract.python.module_header import ModuleHeader
 from sextant.ingress.extract.python.typing_rules import type_symbol

@@ -37,15 +37,15 @@ from sextant.ingress.extract.python.class_heads import (
     parents,
     type_parameters,
 )
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
 from sextant.ingress.extract.python.declared_types import declared_types
 from sextant.ingress.extract.python.frames import Scope
 from sextant.ingress.extract.python.function_declarations import FunctionDeclarations
-from sextant.ingress.extract.python.generic_classes import ClassShape, Hierarchy
 from sextant.ingress.extract.python.imports import ProjectNames, Target, bind_names
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.module_names import names
+from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
-    BUILTINS,
     TypeScope,
     is_class_variable,
     is_not_required,

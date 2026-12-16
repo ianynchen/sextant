@@ -25,7 +25,7 @@ from sextant.domain.symbols import (
     is_type_descriptor,
     without_type_marker,
 )
-from sextant.ingress.extract.python.generic_classes import ClassShape
+from sextant.ingress.extract.python.class_hierarchy import ClassShape
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
     Target,

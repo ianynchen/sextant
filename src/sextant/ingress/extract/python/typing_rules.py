@@ -28,7 +28,7 @@ import builtins
 from dataclasses import dataclass, field, replace
 
 from sextant.domain.facts import TypeRef
-from sextant.domain.symbols import ANY_TYPE, UNION_TYPE, names_a_type
+from sextant.domain.symbols import names_a_type
 from sextant.ingress.extract.python.imports import (
     Binding,
     ModuleIndex,
@@ -36,16 +36,8 @@ from sextant.ingress.extract.python.imports import (
     is_typing,
     resolve,
 )
+from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, NONE, RESOLVED, known, union_of
 
-BUILTINS = "builtins"
-UNION = UNION_TYPE
-ANY = ANY_TYPE
-NONE = "builtins/None#"
-# The type a Python value has where no type is written: the typing specification's own
-# rule for an unannotated parameter.
-UNANNOTATED = TypeRef(symbol=ANY)
-
-_RESOLVED = "resolved"
 _BUILTIN_NAMES = frozenset(dir(builtins))
 # Forms whose meaning is their one type argument.
 _WRAPPERS = frozenset({"ClassVar", "Final", "Required", "NotRequired", "ReadOnly", "Type"})
@@ -70,7 +62,6 @@ _ALIASES = {
     "LiteralString": "builtins/str#",
 }
 _TYPING_NAMES = frozenset({"typing", "typing_extensions"})
-TUPLE = "builtins/tuple#"
 # D00 §5b: the wire type of each class whose wire form the language itself fixes, in the
 # vocabulary's own words. A map's keys are arbitrary, which `object` cannot say.
 _WIRE_TYPES = {
@@ -285,16 +276,12 @@ def type_symbol(target: Target) -> str:
     return f"{target.module}/{nested}#" if target.module else f"{nested}#"
 
 
-def known(symbol: str, *, nullable: bool = False) -> TypeRef:
-    return TypeRef(symbol=symbol, nullable=nullable, nullable_resolution=_RESOLVED)
-
-
 def _class_object_of(held: TypeRef) -> TypeRef:
     return TypeRef(
         symbol=f"{BUILTINS}/type#",
         arguments=[held],
         nullable=held.nullable,
-        nullable_resolution=_RESOLVED,
+        nullable_resolution=RESOLVED,
     )
 
 
@@ -314,7 +301,7 @@ def _read(
             return _read(written, scope, depth - 1, reading)
         return None
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return _union([_read(part, scope, depth - 1, reading) for part in _alternatives(node)])
+        return union_of([_read(part, scope, depth - 1, reading) for part in _alternatives(node)])
     if isinstance(node, ast.Subscript):
         return _subscript(node, scope, depth, reading)
     if isinstance(node, ast.Name | ast.Attribute):
@@ -322,7 +309,7 @@ def _read(
         if len(targets) == 1:
             return _named(targets[0], scope, depth, reading)
         return (
-            _union([_named(target, scope, depth, reading) for target in targets])
+            union_of([_named(target, scope, depth, reading) for target in targets])
             if targets
             else None
         )
@@ -385,11 +372,11 @@ def _subscript(
     if len(targets) == 1:
         target = targets[0]
         if is_typing(target, "Optional"):
-            return _union(
+            return union_of(
                 [_read(written[0], scope, depth - 1, reading), known(NONE, nullable=True)]
             )
         if is_typing(target, "Union"):
-            return _union([_read(part, scope, depth - 1, reading) for part in written])
+            return union_of([_read(part, scope, depth - 1, reading) for part in written])
         if is_typing(target, "Annotated") or any(is_typing(target, w) for w in _QUALIFIERS):
             return _read(written[0], scope, depth - 1, reading)
         if (target.module == BUILTINS and target.member == "type") or is_typing(target, "Type"):
@@ -417,35 +404,6 @@ def _alternatives(node: ast.expr) -> list[ast.expr]:
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
         return [*_alternatives(node.left), *_alternatives(node.right)]
     return [node]
-
-
-def union_of(members: list[TypeRef | None]) -> TypeRef | None:
-    """`_union`, for a reader outside the written types: the one type several are."""
-    return _union(members)
-
-
-def _union(members: list[TypeRef | None]) -> TypeRef | None:
-    """One type for several: `None` among them is `nullable`, one other is itself, and
-    several others are the arguments of `typing/Union#`. A member the file does not name
-    makes the whole union unknown: a union missing a member would be a smaller claim
-    presented as the whole."""
-    if any(member is None for member in members):
-        return None
-    named = [member for member in members if member is not None]
-    nullable = any(member.symbol == NONE for member in named)
-    rest: list[TypeRef] = []
-    for member in named:
-        if member.symbol != NONE and member not in rest:
-            rest.append(member)
-    if not rest:
-        return known(NONE, nullable=True)
-    if len(rest) == 1:
-        return (
-            rest[0].model_copy(update={"nullable": nullable, "nullable_resolution": _RESOLVED})
-            if nullable
-            else rest[0]
-        )
-    return TypeRef(symbol=UNION, arguments=rest, nullable=nullable, nullable_resolution=_RESOLVED)
 
 
 def is_class_object(annotation: ast.expr, types: TypeScope, depth: int = 8) -> bool:

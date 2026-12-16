@@ -9,7 +9,8 @@ from sextant.ingress.extract.python.calls import STRING, UNPACKED_POSITIONAL
 from sextant.ingress.extract.python.class_objects import TYPE_OF, type_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, part
 from sextant.ingress.extract.python.imports import Target
-from sextant.ingress.extract.python.typing_rules import BUILTINS, TUPLE, type_symbol, union_of
+from sextant.ingress.extract.python.type_refs import BUILTINS, TUPLE, union_of
+from sextant.ingress.extract.python.typing_rules import type_symbol
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

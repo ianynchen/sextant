@@ -21,7 +21,7 @@ from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.merging import merge, under
 from sextant.ingress.extract.python.names import is_dotted, reference
 from sextant.ingress.extract.python.scope_nodes import COMPREHENSIONS
-from sextant.ingress.extract.python.typing_rules import BUILTINS
+from sextant.ingress.extract.python.type_refs import BUILTINS
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

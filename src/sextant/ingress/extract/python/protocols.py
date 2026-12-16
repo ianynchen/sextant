@@ -14,7 +14,8 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.ingress.extract.python.calls import Callee, target
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope
 from sextant.ingress.extract.python.names import is_builtin_class
-from sextant.ingress.extract.python.typing_rules import TUPLE, type_symbol
+from sextant.ingress.extract.python.type_refs import TUPLE
+from sextant.ingress.extract.python.typing_rules import type_symbol
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

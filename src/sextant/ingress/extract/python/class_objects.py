@@ -7,7 +7,8 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import names_a_type
 from sextant.domain.type_solving import CALLABLE_TYPE
 from sextant.ingress.extract.python.frames import ModuleType, Part, Scope
-from sextant.ingress.extract.python.typing_rules import ANY, NONE, UNION, type_ref
+from sextant.ingress.extract.python.type_refs import ANY, NONE, UNION
+from sextant.ingress.extract.python.typing_rules import type_ref
 
 # The type of a class object: `type[X]`, as the scanner holds a value written `type[X]` or
 # `Type[X]` (a written type reads it as `X`, for a call through the class).
