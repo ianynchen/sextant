@@ -337,7 +337,7 @@ def inherited_rows(
     (`A-M11`). Both go away with the edge.
 
     Resolution order (spec §3, exact), applied per candidate method
-    (`_resolve_method`) and, separately, per implementing class's own
+    (`_MappedHierarchy`) and, separately, per implementing class's own
     type-level prefix (`_resolve_prefix`): a method's or a class's own
     mapping annotation wins outright, checked before either walk starts;
     failing that, the first match among the type's own directly implemented
@@ -447,6 +447,7 @@ def inherited_rows_over(
     # inheritance for that method; with no siblings declared this is
     # `mapping_fqns` itself, today's check.
     own_fqns = mapping_fqns | set(sibling_fqns)
+    mapped = _MappedHierarchy(hierarchy, annotations_by_target, mapping_fqns)
 
     # Final NFR-1 ordering comes from the explicit sort below; iteration
     # order here only has to be exhaustive, not deterministic.
@@ -466,17 +467,7 @@ def inherited_rows_over(
         for key, candidate in methods.items():
             if _own_mapping(candidate, own_fqns, annotations_by_target) is not None:
                 continue
-            found = _resolve_method(
-                key,
-                interfaces_of.get(type_symbol, []),
-                supertype_of.get(type_symbol),
-                methods_by_type,
-                interfaces_of,
-                supertype_of,
-                annotations_by_target,
-                mapping_fqns,
-                {type_symbol},
-            )
+            found = mapped.inherited(key, type_symbol)
             if found is None:
                 continue
             source, annotation, args = found
@@ -709,7 +700,7 @@ def _own_mapping(
     walked up to find. `fqns` is `own_fqns` — `mapping_fqns` plus the catalog's
     declared siblings, which is `mapping_fqns` itself where none are declared —
     for a method-level check (spec 2026-09-18 §3b word 3), `mapping_fqns` alone
-    where `_resolve_method` reads an ANCESTOR method's own mapping, and
+    where `_MappedHierarchy` reads an ANCESTOR method's own mapping, and
     `set(prefix_fqns)` for a class's own type-level one; the same helper serves
     every "own wins outright" gate spec §3 states."""
     for annotation, args in annotations_by_target.get(target, []):
@@ -718,66 +709,50 @@ def _own_mapping(
     return None
 
 
-def _resolve_method(
-    key: str,
-    interfaces: list[str],
-    supertype: str | None,
-    methods_by_type: dict[str, dict[str, str]],
-    interfaces_of: dict[str, list[str]],
-    supertype_of: dict[str, str],
-    annotations_by_target: dict[str, list[tuple[str, dict[str, Any]]]],
-    mapping_fqns: set[str],
-    visited: set[str],
-) -> tuple[str, str, dict[str, Any]] | None:
-    """Walks directly implemented interfaces (declaration order), then the
-    superclass, checking each ancestor's OWN same-key method for a mapping
-    annotation before recursing further up that same ancestor's own
-    hierarchy — spec §3's resolution order, applied transitively.
+@dataclass(frozen=True)
+class _MappedHierarchy:
+    """The scanned types with the mapping annotations their methods carry: where an inherited
+    mapping is looked up."""
 
-    Answers `(source, annotation, args)`: the ancestor method the mapping was
-    found ON comes back with it, because the caller reads that method's
-    declared siblings (spec 2026-09-18 §3b word 3) and no other level's."""
-    for interface in interfaces:
-        if interface in visited:
-            continue
-        visited.add(interface)
-        method = methods_by_type.get(interface, {}).get(key)
-        if method is not None:
-            own = _own_mapping(method, mapping_fqns, annotations_by_target)
-            if own is not None:
+    types: TypeHierarchy
+    annotations_by_target: dict[str, list[tuple[str, dict[str, Any]]]]
+    mapping_fqns: set[str]
+
+    def inherited(self, key: str, type_symbol: str) -> tuple[str, str, dict[str, Any]] | None:
+        """The mapping `type_symbol`'s method `key` inherits, never its own."""
+        return self._above(key, type_symbol, {type_symbol})
+
+    def _above(
+        self, key: str, type_symbol: str, visited: set[str]
+    ) -> tuple[str, str, dict[str, Any]] | None:
+        """Walks directly implemented interfaces (declaration order), then the
+        superclass, checking each ancestor's OWN same-key method for a mapping
+        annotation before recursing further up that same ancestor's own
+        hierarchy — spec §3's resolution order, applied transitively.
+
+        Answers `(source, annotation, args)`: the ancestor method the mapping was
+        found ON comes back with it, because the caller reads that method's
+        declared siblings (spec 2026-09-18 §3b word 3) and no other level's."""
+        supertype = self.types.supertype_of.get(type_symbol)
+        for ancestor in (
+            *self.types.interfaces_of.get(type_symbol, []),
+            *([] if supertype is None else [supertype]),
+        ):
+            if ancestor in visited:
+                continue
+            visited.add(ancestor)
+            method = self.types.methods_by_type.get(ancestor, {}).get(key)
+            own = (
+                None
+                if method is None
+                else _own_mapping(method, self.mapping_fqns, self.annotations_by_target)
+            )
+            if method is not None and own is not None:
                 return method, own[0], own[1]
-        found = _resolve_method(
-            key,
-            interfaces_of.get(interface, []),
-            supertype_of.get(interface),
-            methods_by_type,
-            interfaces_of,
-            supertype_of,
-            annotations_by_target,
-            mapping_fqns,
-            visited,
-        )
-        if found is not None:
-            return found
-    if supertype is None or supertype in visited:
+            found = self._above(key, ancestor, visited)
+            if found is not None:
+                return found
         return None
-    visited.add(supertype)
-    method = methods_by_type.get(supertype, {}).get(key)
-    if method is not None:
-        own = _own_mapping(method, mapping_fqns, annotations_by_target)
-        if own is not None:
-            return method, own[0], own[1]
-    return _resolve_method(
-        key,
-        interfaces_of.get(supertype, []),
-        supertype_of.get(supertype),
-        methods_by_type,
-        interfaces_of,
-        supertype_of,
-        annotations_by_target,
-        mapping_fqns,
-        visited,
-    )
 
 
 def _resolve_prefix(
@@ -789,7 +764,7 @@ def _resolve_prefix(
     prefix_fqns: list[str],
     visited: set[str],
 ) -> tuple[str, dict[str, Any]] | None:
-    """The type-level twin of `_resolve_method`: walks the same
+    """The type-level twin of `_MappedHierarchy`: walks the same
     interfaces-then-superclass order looking for an ancestor TYPE's own
     `prefix_fqns` annotation rather than a same-key method's."""
     for interface in interfaces:
@@ -870,7 +845,7 @@ def synthesis_target(
     Usually `candidate` itself. The exception is the whole of this fix.
 
     **A bridge is the only thing that can resolve, and it is the wrong target.**
-    `_resolve_method` joins an ancestor's method by name AND descriptor, and a
+    `_MappedHierarchy` joins an ancestor's method by name AND descriptor, and a
     covariant or generic override's descriptor is by definition not its
     ancestor's — the forwarder javac generates beside it is. So the mapping is
     reachable only through the bridge, and publishing it there names a method
