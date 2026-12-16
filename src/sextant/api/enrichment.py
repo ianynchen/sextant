@@ -7,7 +7,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from sextant.agents import AGENT_REGISTRY, DEFAULT_MAX_TURNS
+from sextant.agents import AGENT_REGISTRY
+from sextant.agents.defaults import DEFAULT_MAX_TURNS
 from sextant.api.errors import EnrichmentError
 from sextant.api.layout import refuse_if_unanalyzed, results_name_of, workspace_dir_of
 from sextant.api.module_settings import enrich_defaults_for, redactor_for

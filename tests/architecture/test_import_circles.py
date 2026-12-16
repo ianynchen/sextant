@@ -63,13 +63,6 @@ CIRCLES: list[frozenset[str]] = [
             "sextant.application.resolve.values.writes",
         }
     ),
-    # Part 1.
-    frozenset(
-        {
-            "sextant.agents",
-            "sextant.agents.tradewind",
-        }
-    ),
 ]
 
 

@@ -35,17 +35,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
+from sextant.agents.defaults import DEFAULT_MAX_TURNS
 from sextant.application.ports.enrichment import EnrichmentAgent
-
-# The CLI's own `--max-turns` default (2N design §1 fix round 1, M6):
-# single-sited here rather than repeated as a literal at each of its three
-# consumers — `_tradewind_agent`'s own keyword default below,
-# `TradewindAgent.__init__`'s (imported lazily, but importing a constant
-# from THIS module costs nothing extra, since `cli/app.py` already imports
-# `sextant.agents` eagerly to reach `AGENT_REGISTRY`), and `cli/app.py`'s
-# own fallback when neither `--max-turns` nor `.sextant.yml enrich:
-# max_turns:` is given.
-DEFAULT_MAX_TURNS = 20
 
 
 def _tradewind_agent(

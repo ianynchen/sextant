@@ -150,7 +150,7 @@ from tradewind.domain.models import (
     TurnResult,
 )
 
-from sextant.agents import DEFAULT_MAX_TURNS
+from sextant.agents.defaults import DEFAULT_MAX_TURNS
 from sextant.application.enrich.tools import MAX_RESULT_BYTES, ToolDefinition, ToolExecutor
 from sextant.application.ports.enrichment import (
     EnrichmentAgentError,
