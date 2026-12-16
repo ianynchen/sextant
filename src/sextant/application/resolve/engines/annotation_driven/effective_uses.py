@@ -286,7 +286,8 @@ def effective_annotation_uses(
 
     Recomputed per catalog rather than cached, because the closure is seeded by
     THIS catalog's own mapping fqns and there is no set that serves two: the
-    same walk `run` performs, over the same rows, through the same functions.
+    same walk `synthetic_annotations` performs, over the same rows, through the
+    same functions.
     """
     real = [
         {

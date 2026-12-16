@@ -77,7 +77,6 @@ GUARDS = "guards"
 YIELDS = "yields"
 ADDRESS = "address"
 AUTHORITY = "authority"
-_YIELDS_KINDS = (ADDRESS, AUTHORITY)
 
 
 @dataclass(frozen=True)

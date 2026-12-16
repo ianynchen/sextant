@@ -22,9 +22,9 @@ implements the common case (same-name attributes, one level or several) not
 
 **Home, per spec §3**: deliberately NOT `annotation_driven/`, which the 2D
 architecture review rated deteriorating for absorbing exactly this kind of
-growth. `annotation_driven.engine.run` queries the facts, calls the pure function
-here, and binds the result as one derivation parameter — this module never
-touches a workspace.
+growth. `annotation_driven.effective_uses` queries the facts and calls the pure
+functions here, and `annotation_driven.engine.params_for` binds the result as one
+derivation parameter — this module never touches a workspace.
 
 **Scope note**: `annotation_driven.engine._derive_replies`'s own `annotations_of`
 lookup (a listener's `@SendTo`-like reply annotation) does not run through

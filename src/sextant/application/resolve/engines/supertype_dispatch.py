@@ -74,17 +74,13 @@ from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.dispatch import ancestry_of
+from sextant.application.resolve.dispatch import Selector, ancestry_of
 from sextant.application.resolve.effective_calls import effective_call_sites
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 
 _REQUIRED_MATCHES = ("supertype", "address", "members", "dispatch", "bypassed_by")
 _MEMBERS = "overridden_dispatch_methods"
-
-# A member as this style selects one: its name and its parameter types, in
-# declaration order, both sides in the SCIP form the facts carry.
-type _Selector = tuple[str, tuple[str, ...]]
 
 
 @dataclass(frozen=True)
@@ -161,7 +157,7 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
     # this workspace SCANNED, so a chain running through a class in a jar stops there
     # and derives nothing, exactly as before.
     reaches = _reaching(workspace, supertypes)
-    members_by_bare: dict[str, dict[_Selector, str]] = {}
+    members_by_bare: dict[str, dict[Selector, str]] = {}
     for enclosing, selectors in members_by_class.items():
         members_by_bare.setdefault(bare_descriptor(enclosing), {}).update(selectors)
 
@@ -411,7 +407,7 @@ def _delegating_members(workspace: Workspace, supertypes: tuple[str, ...]) -> fr
     return frozenset(delegating)
 
 
-def _members(workspace: Workspace) -> dict[str, dict[_Selector, str]]:
+def _members(workspace: Workspace) -> dict[str, dict[Selector, str]]:
     """Every declared method as `{selector: full symbol}` per enclosing type.
 
     Keyed on name AND parameter types (the module docstring's language rule),
@@ -426,7 +422,7 @@ def _members(workspace: Workspace) -> dict[str, dict[_Selector, str]]:
     not have, and its failure mode is a member that matches nothing —
     silently.
     """
-    result: dict[str, dict[_Selector, str]] = {}
+    result: dict[str, dict[Selector, str]] = {}
     for row in workspace.query("method_declarations"):
         enclosing = row["enclosing"]
         if enclosing is None:
@@ -452,7 +448,7 @@ def _members(workspace: Workspace) -> dict[str, dict[_Selector, str]]:
     return result
 
 
-def _selector(entry: dict[str, Any]) -> _Selector:
+def _selector(entry: dict[str, Any]) -> Selector:
     return (
         str(entry["name"]),
         tuple(type_descriptor(parameter) for parameter in entry["parameters"]),

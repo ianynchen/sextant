@@ -58,7 +58,7 @@ _UNREACHABLE_GUARD = guard_check.Guard(
     edits=(
         guard_check.Edit(
             path=_SUPERTYPE_DISPATCH,
-            find="# A member as this style selects one: its name and its parameter types, in",
+            find="# this workspace SCANNED, so a chain running through a class in a jar stops there",
             replace="# rewritten by the guard-check self-test; this decides nothing",
         ),
     ),

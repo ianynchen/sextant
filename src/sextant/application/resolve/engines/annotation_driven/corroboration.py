@@ -13,7 +13,7 @@ from sextant.domain.symbols import bare_descriptor, owner_of
 # CLASS-LEVEL annotations that mark a class as serving something without
 # naming what it serves (2O design §1b, fix round 2's I-2). Absent on every
 # catalog written before it, and inert while absent — `gaps` returns an empty
-# list and `run` is untouched.
+# list and no derived row changes.
 _HANDLER_PROTOCOL = "handler_protocol"
 _UNRESOLVABLE_FRAMEWORK = (
     "this module's build does not settle whether it declares one of {coordinates}, so the "
@@ -142,7 +142,7 @@ def _unresolvable_framework_questions(
     wanted = {_catalog_symbol(str(entry["fqn"])) for entry in mapping.get("annotations") or []}
     if not wanted:
         return []
-    # The `type_annotation` conjunct, in the same form `run` reads it.
+    # The `type_annotation` conjunct, in the same form `engine.params_for` reads it.
     declared_type_annotation = catalog.matches.get("type_annotation")
     gate = (
         None
