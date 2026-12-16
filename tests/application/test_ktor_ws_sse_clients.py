@@ -28,9 +28,9 @@ from test_call_engines import CAPABILITIES, CATALOGS_DIR, _document
 from test_client_base import _FILE, _base, _call, _fn, _top_level
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.return_flow import record_return_flows
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.shapes.url_join import REPLACE_LAST_SEGMENT, join_url
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact

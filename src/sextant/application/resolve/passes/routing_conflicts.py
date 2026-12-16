@@ -280,7 +280,7 @@ def _declares_a_custom_condition(workspace: Workspace, catalog: Catalog) -> bool
     # whose own class extends a framework subclass that lives in an unscanned jar is NOT
     # silenced: the intermediate has no facts here, so nothing says what it extends.
     # Measured — that shape reports the conflict. It is the same stop
-    # `resolve/terminals.py` documents for its supertype route, and closing it needs
+    # `resolve/passes/terminals.py` documents for its supertype route, and closing it needs
     # dependency scanning, not a longer walk. `mapping.custom_condition` naming the base
     # is what a reader can see; this paragraph is what they cannot.
     return any(

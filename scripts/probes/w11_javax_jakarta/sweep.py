@@ -31,7 +31,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import (
     ConstructKind,
     OriginTier,

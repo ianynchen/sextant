@@ -2,7 +2,7 @@
 --
 -- Runs from the PASS rather than from the pipeline, the reset_roots.sql
 -- precedent and for the same reason: `value_resolutions` has exactly one
--- writer, `resolve/shadow.py`, so reset and insert belong together there.
+-- writer, `resolve/passes/shadow.py`, so reset and insert belong together there.
 --
 -- **UNCONDITIONAL, including on a run with shadow mode OFF**, which is the
 -- whole point of it. A workspace analysed once with `--shadow` and again

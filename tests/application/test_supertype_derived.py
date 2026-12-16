@@ -24,8 +24,8 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError, CatalogSource
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.pipeline import resolve
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.pipeline import resolve
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -330,7 +330,7 @@ def test_an_unresolvable_identity_derives_the_unresolved_fallback_row(tmp_path: 
 
 def test_an_unreadable_identity_files_a_question_rather_than_guessing(tmp_path: Path):
     """The `service_identity` open-question ledger row (2G design §6, 2O
-    design §1b) — filed by `resolve/service_identity.py`'s own pass, AFTER
+    design §1b) — filed by `resolve/passes/service_identity.py`'s own pass, AFTER
     the 2K ledger reset, which is why this test runs the full pipeline
     (`resolve()`) rather than `derive_endpoints` alone."""
     facts = [
@@ -485,7 +485,7 @@ def test_the_bytecode_row_merges_with_the_descriptor_row(tmp_path: Path):
     descriptor's own `schema_operations` row and this style's own row never
     coexist at the same identity (`derive_call_endpoints.sql`'s
     insert-if-absent). `supertype_derived` is NOT in `_RUNS_LAST`
-    (`resolve/endpoints.py`), so it inserts FIRST; `schema_operations` is,
+    (`resolve/passes/endpoints.py`), so it inserts FIRST; `schema_operations` is,
     so its own attempt at the identical identity is a no-op — the bytecode
     row's `handler` is what survives.
 

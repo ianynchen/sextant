@@ -35,7 +35,7 @@ DERIVED_QUERIES = {
     """,
     # FR-17 clause 3 (F8 §9.5, W38). How much was UNDERSTOOD, beside how many files were
     # opened. Three GROUP BYs on columns that already exist, composed into `coverage` by
-    # `resolve/pipeline.py` — the vocabulary is D00's closed sets and folding rows into a
+    # `resolve/passes/pipeline.py` — the vocabulary is D00's closed sets and folding rows into a
     # summary is Python's job, not a CASE expression's.
     "resolution_distribution": """
         SELECT resolution AS bucket, count(*) AS edges

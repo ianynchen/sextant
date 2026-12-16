@@ -2,7 +2,7 @@
 --
 -- Runs from the PASS rather than from the pipeline, the reset_roots.sql
 -- precedent and for the same reason: `reachability` has exactly one writer,
--- `resolve/reachability.py`, so reset and insert belong together there.
+-- `resolve/passes/reachability.py`, so reset and insert belong together there.
 --
 -- **W37 shipped without one, and it was the only insert in the whole
 -- derivation map that had no reset beside it.** `load_facts` clears

@@ -148,9 +148,9 @@ _BEANS = "sextant/application/resolve/base/beans.py"
 # whole, with the guards on the walk's own rules.
 _CHAINS = "sextant/application/resolve/shapes/chains.py"
 # Dispatch registrations per group, and the match rule (spec 2026-11-05 §1-§3).
-_DISPATCH_REGISTRATIONS = "sextant/application/resolve/dispatch_registrations.py"
+_DISPATCH_REGISTRATIONS = "sextant/application/resolve/passes/dispatch_registrations.py"
 # A dispatch send's hops into `hops` (spec 2026-11-05 §1).
-_DISPATCH_HOPS = "sextant/application/resolve/dispatch_hops.py"
+_DISPATCH_HOPS = "sextant/application/resolve/passes/dispatch_hops.py"
 _CLIENT_BASE = "sextant/application/resolve/shapes/client_base.py"
 # Which handler on a route chain answers (Vert.x spec 2026-10-30 §3b, plan Task 10).
 _PASS_THROUGH = "sextant/application/resolve/shapes/pass_through.py"
@@ -165,7 +165,7 @@ _WORKSPACE = "sextant/storage/duckdb/workspace.py"
 _COMBINATOR = "sextant/application/resolve/engines/combinator/engine.py"
 _DERIVE_ENDPOINTS = "sextant/storage/duckdb/derive_endpoints.sql"
 _ANNOTATION_DRIVEN = "sextant/application/resolve/engines/annotation_driven/engine.py"
-_ENDPOINTS_DRIVER = "sextant/application/resolve/endpoints.py"
+_ENDPOINTS_DRIVER = "sextant/application/resolve/passes/endpoints.py"
 _EFFECTIVE_ANNOTATIONS = "sextant/application/resolve/rules/effective_annotations.py"
 _EFFECTIVE_CALLS = "sextant/application/resolve/base/effective_calls.py"
 _CHAIN_TEXT = "sextant/application/resolve/shapes/chain_text.py"
@@ -179,19 +179,19 @@ _VERTX_WEBCLIENT_CATALOG = "sextant/catalogs/vertx-webclient.yml"
 _VERTX_WEB_CATALOG = "sextant/catalogs/vertx-web.yml"
 _VERTX_WEB_CLIENT_MODEL = "sextant/catalogs/client-models/vertx-web.yml"
 _SCHEDULED_WORK = "sextant/application/resolve/engines/scheduled_work.py"
-_RESOLVED_SCHEDULES = "sextant/application/resolve/resolved_schedules.py"
+_RESOLVED_SCHEDULES = "sextant/application/resolve/passes/resolved_schedules.py"
 _CONFIG = "sextant/application/resolve/rules/config.py"
 _ERROR_ADVICE = "sextant/application/resolve/engines/error_advice.py"
-_PATH_PREFIX = "sextant/application/resolve/path_prefix.py"
+_PATH_PREFIX = "sextant/application/resolve/passes/path_prefix.py"
 _SPRING_BOOT_SERVER_MODEL = "sextant/catalogs/server-models/spring-boot.yml"
 _MAVEN_REACTOR = "sextant/ingress/detect/maven_reactor.py"
 _ARGUMENTS = "sextant/application/resolve/shapes/arguments.py"
 _CONTRACTS = "sextant/application/resolve/shapes/contracts.py"
-_PROTOCOL_HINT = "sextant/application/resolve/protocol_hint.py"
+_PROTOCOL_HINT = "sextant/application/resolve/passes/protocol_hint.py"
 _DISPATCH = "sextant/application/resolve/base/dispatch.py"
-_ROOTS = "sextant/application/resolve/roots.py"
-_PIPELINE = "sextant/application/resolve/pipeline.py"
-_CALL_EDGES = "sextant/application/resolve/call_edges.py"
+_ROOTS = "sextant/application/resolve/passes/roots.py"
+_PIPELINE = "sextant/application/resolve/passes/pipeline.py"
+_CALL_EDGES = "sextant/application/resolve/passes/call_edges.py"
 _TRACE = "sextant/application/query/trace.py"
 _INDEX = "sextant/egress/export/index.py"
 _VALUE_INDEX = "sextant/application/resolve/base/value_index.py"
@@ -3130,7 +3130,7 @@ GUARDS: dict[str, Guard] = {
         "literal as a resolved prefix would put endpoints under a prefix that may never apply",
         edits=(
             Edit(
-                path="sextant/application/resolve/prefix_installers.py",
+                path="sextant/application/resolve/passes/prefix_installers.py",
                 find="    if answer.narrowed:\n        return None\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n        return None\n",
             ),
@@ -3173,7 +3173,7 @@ GUARDS: dict[str, Guard] = {
         "(Apollo's `HomePageController`) read `resolved` in the two environments where it 404s",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/passes/bean_conditions.py",
                 find='    if rows:\n        workspace.derive("bean_conditions_insert", rows=rows)\n',
                 replace='    if False:  # guard disabled by scripts/guard_check.py\n        workspace.derive("bean_conditions_insert", rows=rows)\n',
             ),
@@ -3266,7 +3266,7 @@ GUARDS: dict[str, Guard] = {
         "framework would see and this analysis does not (review fix, 2026-10-22)",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/passes/bean_conditions.py",
                 find='        if value is None and reason == EXTERNAL and row.get("source") is None:\n',
                 replace="        if value is None and reason == EXTERNAL:  # guard disabled\n",
             ),
@@ -3281,7 +3281,7 @@ GUARDS: dict[str, Guard] = {
         "closes, for sixteen of the nineteen conditions CP-43 row 5 enumerates",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_routes.py",
+                path="sextant/application/resolve/passes/condition_routes.py",
                 find="            for name in names:\n                symbol = type_descriptor(str(name))\n",
                 replace="            for name in ():  # guard disabled by scripts/guard_check.py\n                symbol = type_descriptor(str(name))\n",
             ),
@@ -3372,7 +3372,7 @@ GUARDS: dict[str, Guard] = {
         "code the factory merely uses",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_routes.py",
+                path="sextant/application/resolve/passes/condition_routes.py",
                 find="                and assignable(bare_descriptor(built), factory.erased_return, ancestors)\n",
                 replace="                and True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3401,7 +3401,7 @@ GUARDS: dict[str, Guard] = {
         "unconditional one, and its endpoints read as served everywhere",
         edits=(
             Edit(
-                path="sextant/application/resolve/route_facts.py",
+                path="sextant/application/resolve/passes/route_facts.py",
                 find="        for row in composed_mapping_rows(rows, composing, {seed}):\n",
                 replace="        for row in ():  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3416,7 +3416,7 @@ GUARDS: dict[str, Guard] = {
         'open, and a `@Profile("prod")` factory\'s routes are published as existing everywhere',
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_routes.py",
+                path="sextant/application/resolve/passes/condition_routes.py",
                 find="        for body in created_from(creating, created):\n",
                 replace="        for body in ():  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3430,7 +3430,7 @@ GUARDS: dict[str, Guard] = {
         "everywhere and the override's environment is published as having both",
         edits=(
             Edit(
-                path="sextant/application/resolve/presence_verdicts.py",
+                path="sextant/application/resolve/passes/presence_verdicts.py",
                 find="                if holder not in (other.symbol, other.owner) and not (other.beans & same)\n",
                 replace="                if False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3443,7 +3443,7 @@ GUARDS: dict[str, Guard] = {
         "though the container registers it through whichever route runs",
         edits=(
             Edit(
-                path="sextant/application/resolve/presence_verdicts.py",
+                path="sextant/application/resolve/passes/presence_verdicts.py",
                 find="                if holder not in (other.symbol, other.owner) and not (other.beans & same)\n",
                 replace="                if holder not in (other.symbol, other.owner)  # guard disabled\n",
             ),
@@ -3457,7 +3457,7 @@ GUARDS: dict[str, Guard] = {
         "the module's classes support",
         edits=(
             Edit(
-                path="sextant/application/resolve/presence_verdicts.py",
+                path="sextant/application/resolve/passes/presence_verdicts.py",
                 find="                stated[environment] = (str(final), PARTIAL, reason + listed)\n",
                 replace='                stated[environment] = (str(final), "resolved", reason + listed)  # guard disabled\n',
             ),
@@ -3472,7 +3472,7 @@ GUARDS: dict[str, Guard] = {
         "existing in neither",
         edits=(
             Edit(
-                path="sextant/application/resolve/bean_conditions.py",
+                path="sextant/application/resolve/passes/bean_conditions.py",
                 find='{**row, "bean": body, "via": row["via"] or heir}',
                 replace='{**row, "bean": body, "via": row["via"]}',
             ),
@@ -3516,7 +3516,7 @@ GUARDS: dict[str, Guard] = {
         "(OI-108's own case)",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_routes.py",
+                path="sextant/application/resolve/passes/condition_routes.py",
                 find="        if own:\n            routes.setdefault(declared, []).append(Route(FACTORY, declared, own))\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n            routes.setdefault(declared, []).append(Route(FACTORY, declared, own))\n",
             ),
@@ -3531,7 +3531,7 @@ GUARDS: dict[str, Guard] = {
         "nothing in any environment, though the active profile makes the framework implement it",
         edits=(
             Edit(
-                path="sextant/application/resolve/condition_routes.py",
+                path="sextant/application/resolve/passes/condition_routes.py",
                 find="    for interface in registered_interfaces(\n        interfaces, interface_registrations, annotated, ancestors\n    ):\n",
                 replace="    for interface in ():  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -4230,7 +4230,7 @@ GUARDS: dict[str, Guard] = {
         "every corpus in the estate keeps passing, because all of them are in range",
         edits=(
             Edit(
-                path="sextant/application/resolve/configured_prefix.py",
+                path="sextant/application/resolve/passes/configured_prefix.py",
                 find="    if not found:\n        return True\n    return any(",
                 replace="    if not found:\n        return True\n    return True or any(",
             ),
@@ -4266,7 +4266,7 @@ GUARDS: dict[str, Guard] = {
         "what a per-site pairing cannot see",
         edits=(
             Edit(
-                path="sextant/application/resolve/prefix_installers.py",
+                path="sextant/application/resolve/passes/prefix_installers.py",
                 find="    for answers in resolve_positions(\n"
                 "        workspace, {_PREFIX: (entry_site, 0), _PATTERN: (matcher_site, 0)}, index\n"
                 "    ):\n"
@@ -4299,7 +4299,7 @@ GUARDS: dict[str, Guard] = {
         "case only a near-miss can state",
         edits=(
             Edit(
-                path="sextant/application/resolve/prefix_installers.py",
+                path="sextant/application/resolve/passes/prefix_installers.py",
                 find="    return re.fullmatch(expression, segment) is not None",
                 replace="    return re.match(expression, segment) is not None  # guard disabled",
             ),
@@ -4317,7 +4317,7 @@ GUARDS: dict[str, Guard] = {
         "difference",
         edits=(
             Edit(
-                path="sextant/application/resolve/prefix_installers.py",
+                path="sextant/application/resolve/passes/prefix_installers.py",
                 find='    arguments = site["arguments"] or []\n'
                 "    if len(arguments) < 2 or not isinstance(arguments[1], dict):\n"
                 "        return None\n"
@@ -4338,7 +4338,7 @@ GUARDS: dict[str, Guard] = {
         "the join is a one-line edit and every row the shipped fixture expects still derives",
         edits=(
             Edit(
-                path="sextant/application/resolve/prefix_installers.py",
+                path="sextant/application/resolve/passes/prefix_installers.py",
                 find="        if not (_receiver_origins(index, site) & carries):\n"
                 "            continue",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
@@ -4359,7 +4359,7 @@ GUARDS: dict[str, Guard] = {
         "config class, entity and helper in a prefixed package is a candidate",
         edits=(
             Edit(
-                path="sextant/application/resolve/prefix_installers.py",
+                path="sextant/application/resolve/passes/prefix_installers.py",
                 find="        if one.annotation in carries and _ant_matches(one.pattern, package)",
                 replace="        if _ant_matches(one.pattern, package)  # guard disabled",
             ),
@@ -4375,7 +4375,7 @@ GUARDS: dict[str, Guard] = {
         "even path-shaped, which every downstream reader then carries",
         edits=(
             Edit(
-                path="sextant/application/resolve/prefix_installers.py",
+                path="sextant/application/resolve/passes/prefix_installers.py",
                 find="        if prefix and pattern and is_path_shaped(prefix):",
                 replace="        if prefix and pattern:  # guard disabled",
             ),
@@ -4391,7 +4391,7 @@ GUARDS: dict[str, Guard] = {
         "That is the collapse this whole item exists to fix, reappearing one subclass away",
         edits=(
             Edit(
-                path="sextant/application/resolve/prefix_installers.py",
+                path="sextant/application/resolve/passes/prefix_installers.py",
                 find='    found = [site for site in named if str(site["owner"]) in owners]\n'
                 "    if len(found) == len(named):\n"
                 "        return found",
@@ -5753,7 +5753,7 @@ GUARDS: dict[str, Guard] = {
         "is one nobody wrote",
         edits=(
             Edit(
-                path="sextant/application/resolve/path_prefix.py",
+                path="sextant/application/resolve/passes/path_prefix.py",
                 find='                    str(endpoint["path_kind"]) if endpoint.get("path_kind") else None,\n',
                 replace="                    None,\n",
             ),
@@ -5892,7 +5892,7 @@ GUARDS: dict[str, Guard] = {
         "requirements at all (measured on `orders-contextpath` before ruling 7)",
         edits=(
             Edit(
-                path="sextant/application/resolve/request_requirements.py",
+                path="sextant/application/resolve/passes/request_requirements.py",
                 find='    by_row = {e["row_id"]: e for e in endpoints}',
                 replace="    by_row = {  # guard disabled by scripts/guard_check.py\n"
                 '        (e["caller"], e["handler"], e["method"], e["path"], e["catalog_id"]): e\n'
@@ -5900,7 +5900,7 @@ GUARDS: dict[str, Guard] = {
                 "    }",
             ),
             Edit(
-                path="sextant/application/resolve/request_requirements.py",
+                path="sextant/application/resolve/passes/request_requirements.py",
                 find='        e = by_row.get(r["row_id"])',
                 replace='        e = by_row.get((r["caller"], r["handler"], r["method"], r["path"], '
                 'r["catalog_id"]))',
@@ -7285,7 +7285,7 @@ GUARDS: dict[str, Guard] = {
         "identity — DR-5 links on it. A fixed protocol publishes every AMQP, RabbitMQ, "
         "Pulsar, JMS and SQS channel as Kafka, linking each into Kafka consumers' graphs it "
         "never speaks to; the catalog's own `protocol:` line exists only because "
-        "`resolve/endpoints.py` requires one of a row-minting file",
+        "`resolve/passes/endpoints.py` requires one of a row-minting file",
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/wiring.py",
@@ -7478,7 +7478,7 @@ GUARDS: dict[str, Guard] = {
         "is itself",
         edits=(
             Edit(
-                path="sextant/application/resolve/self_calls.py",
+                path="sextant/application/resolve/passes/self_calls.py",
                 find="    if not served:\n        return\n",
                 replace="    if True:  # guard disabled by scripts/guard_check.py\n        return\n",
             ),
@@ -7493,7 +7493,7 @@ GUARDS: dict[str, Guard] = {
         "from the document",
         edits=(
             Edit(
-                path="sextant/application/resolve/self_calls.py",
+                path="sextant/application/resolve/passes/self_calls.py",
                 find='            or row["handler"] is None\n',
                 replace="",
             ),
@@ -7506,7 +7506,7 @@ GUARDS: dict[str, Guard] = {
         "call",
         edits=(
             Edit(
-                path="sextant/application/resolve/self_calls.py",
+                path="sextant/application/resolve/passes/self_calls.py",
                 find="    return host.lower() in _LOOPBACK\n",
                 replace="    return True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7520,7 +7520,7 @@ GUARDS: dict[str, Guard] = {
         "outbound call to a service this module does not serve",
         edits=(
             Edit(
-                path="sextant/application/resolve/self_calls.py",
+                path="sextant/application/resolve/passes/self_calls.py",
                 find='        and (str(row["protocol"]), str(row["path"])) in served\n',
                 replace='        and any(str(row["path"]).startswith(k) for _, k in served)  # guard disabled by scripts/guard_check.py\n',
             ),
@@ -7534,7 +7534,7 @@ GUARDS: dict[str, Guard] = {
         "that inits `TypeKey` publishes a call to a far end that is itself",
         edits=(
             Edit(
-                path="sextant/application/resolve/self_calls.py",
+                path="sextant/application/resolve/passes/self_calls.py",
                 find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None}\n',
                 replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/"}  # guard disabled\n',
             ),
@@ -7548,7 +7548,7 @@ GUARDS: dict[str, Guard] = {
         "another topic",
         edits=(
             Edit(
-                path="sextant/application/resolve/self_calls.py",
+                path="sextant/application/resolve/passes/self_calls.py",
                 find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None}\n',
                 replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": "/"}  # guard disabled\n',
             ),
@@ -7576,7 +7576,7 @@ GUARDS: dict[str, Guard] = {
         "`onMessage(Reserve)` gives a `Reserve` send a hop to a handler that never runs",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='            if match == _FIRST and not registration["predicated"]:\n                break\n',
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n"
                 "                break\n",
@@ -7590,7 +7590,7 @@ GUARDS: dict[str, Guard] = {
         "implements Stocked extends Command` send would reach no case and stop",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find="            pending.extend(supertypes.get(current, ()))\n",
                 replace="            pending.extend(())  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7603,7 +7603,7 @@ GUARDS: dict[str, Guard] = {
         "`onMessage(Release)` hides the handler that runs for every non-urgent release",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='            if match == _FIRST and not registration["predicated"]:\n                break\n',
                 replace="            if match == _FIRST:  # guard disabled by scripts/guard_check.py\n"
                 "                break\n",
@@ -7617,7 +7617,7 @@ GUARDS: dict[str, Guard] = {
         "handler is lost from every hop",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='    return bool(registration["predicated"])\n',
                 replace="    return False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7630,7 +7630,7 @@ GUARDS: dict[str, Guard] = {
         "never reach the class case that takes it",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='        return key_value is not None and registration["key_value"] == key_value\n',
                 replace="        return True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7747,7 +7747,7 @@ GUARDS: dict[str, Guard] = {
         "splits one queue into two keys, and the put never reaches the take",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_object_keys.py",
+                path="sextant/application/resolve/passes/dispatch_object_keys.py",
                 find="        return tuple(index for index, slot in enumerate(slots) if slot == "
                 "returned)\n",
                 replace="        return ()  # guard disabled by scripts/guard_check.py\n",
@@ -7761,7 +7761,7 @@ GUARDS: dict[str, Guard] = {
         "and the take are both keyless, a missing hop this branch introduced",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_object_keys.py",
+                path="sextant/application/resolve/passes/dispatch_object_keys.py",
                 find="            if checked and ends and all(end is None for end in ends):\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -7835,7 +7835,7 @@ GUARDS: dict[str, Guard] = {
         "every put on it a stop",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_object_keys.py",
+                path="sextant/application/resolve/passes/dispatch_object_keys.py",
                 find="        self._made = self._index.unscanned | frozenset(\n",
                 replace="        self._made = frozenset() | frozenset(  # guard disabled\n",
             ),
@@ -7847,7 +7847,7 @@ GUARDS: dict[str, Guard] = {
         "is still the queue its constructor made",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_object_keys.py",
+                path="sextant/application/resolve/passes/dispatch_object_keys.py",
                 find="        for producer, _ in producer_paths(self._index, site, slot, self._made, "
                 "which_object=True):\n",
                 replace="        for producer, _ in producer_paths(self._index, site, slot, self._made, "
@@ -7913,7 +7913,7 @@ GUARDS: dict[str, Guard] = {
         "false stop beside its hop",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_object_keys.py",
+                path="sextant/application/resolve/passes/dispatch_object_keys.py",
                 find="            if producer.reason == CYCLE:\n                continue\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n"
                 "                continue\n",
@@ -7927,7 +7927,7 @@ GUARDS: dict[str, Guard] = {
         "channel",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_object_keys.py",
+                path="sextant/application/resolve/passes/dispatch_object_keys.py",
                 find="                # Back at a null check this walk passed through: a cycle, adding "
                 "no object.\n                continue\n",
                 replace='                yield f"{producer.caller}#{producer.ordinal}"  # guard disabled\n'
@@ -7957,7 +7957,7 @@ GUARDS: dict[str, Guard] = {
         "emit reaches it",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_object_keys.py",
+                path="sextant/application/resolve/passes/dispatch_object_keys.py",
                 find="            viewed = () if made is None else self._viewed(made)\n",
                 replace="            viewed = ()  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8186,7 +8186,7 @@ GUARDS: dict[str, Guard] = {
         "key reaches no case, and every key row loses its handlers",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find="    classes = {key_class} | {\n"
                 "        candidate for candidate in supertypes if key_class in _ancestry(candidate, supertypes)\n"
                 "    }\n",
@@ -8201,7 +8201,7 @@ GUARDS: dict[str, Guard] = {
         "sender reaches",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find="        if constant_class in classes:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8301,7 +8301,7 @@ GUARDS: dict[str, Guard] = {
         "`Reserve` listener after it, and a send's hop names one of several handlers that run",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='            if match == _FIRST and not registration["predicated"]:\n',
                 replace='            if not registration["predicated"]:  # guard disabled\n',
             ),
@@ -8315,7 +8315,7 @@ GUARDS: dict[str, Guard] = {
         "where they are met, its chains are validated and read as endpoint rows",
         edits=(
             Edit(
-                path="sextant/application/resolve/endpoints.py",
+                path="sextant/application/resolve/passes/endpoints.py",
                 find='    return catalog.dispatch is not None and "key" in catalog.dispatch\n',
                 replace="    return False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8328,7 +8328,7 @@ GUARDS: dict[str, Guard] = {
         "listener but the first in a group is lost",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find="        for registration in reachable_handlers(matching, key_type, key_value, "
                 "supertypes, match)\n",
                 replace="        for registration in reachable_handlers(matching, key_type, key_value, "
@@ -8867,7 +8867,7 @@ GUARDS: dict[str, Guard] = {
         why="final review I-1 ruling: the value may be the subtype the earlier case takes; asked as if exactly the declared type, a `tell(cmd)` hops to `onCommand` while the `Reserve` it carries runs `onReserve`",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))\n',
                 replace='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"])) and not below(str(row["key_type"]))  # guard disabled\n',
             ),
@@ -8878,7 +8878,7 @@ GUARDS: dict[str, Guard] = {
         why="re-review: `[Loggable, Command]` and a `Command` that also implements `Loggable` runs `onLoggable`; a hop to `onCommand` would be false",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))\n',
                 replace='            return below(str(row["key_type"]))  # guard disabled\n',
             ),
@@ -8889,7 +8889,7 @@ GUARDS: dict[str, Guard] = {
         why="re-review: `publish(DomainEvent e)` with only `Parcel` listeners wrote a stop naming `DomainEvent` with no handler, saying nobody handles it while the `Parcel` listener runs",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))\n',
                 replace='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"])) and not below(str(row["key_type"]))  # guard disabled\n',
             ),
@@ -8900,7 +8900,7 @@ GUARDS: dict[str, Guard] = {
         why="re-review of 42cfc95f: `publishEvent(DomainEvent e)` with `@EventListener on(Auditable e)` and an event implementing both wrote a stop saying nobody handles it while the `Auditable` listener runs",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find='            return str(row["key_type"]) not in above and not unrelated_class(str(row["key_type"]))\n',
                 replace='            return below(str(row["key_type"]))  # guard disabled\n',
             ),
@@ -8925,7 +8925,7 @@ GUARDS: dict[str, Guard] = {
         "class and no handler would say nobody does",
         edits=(
             Edit(
-                path="sextant/application/resolve/dispatch_cases.py",
+                path="sextant/application/resolve/passes/dispatch_cases.py",
                 find="        if keyless(row):\n            return True\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
                 "            return True\n",
@@ -9002,7 +9002,7 @@ GUARDS: dict[str, Guard] = {
         "analysis doubles every hop, and the trace walks each one twice",
         edits=(
             Edit(
-                path="sextant/application/resolve/pipeline.py",
+                path="sextant/application/resolve/passes/pipeline.py",
                 find='    workspace.derive("hops_reset")\n',
                 replace="    pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9027,7 +9027,7 @@ GUARDS: dict[str, Guard] = {
         "a real outbound call",
         edits=(
             Edit(
-                path="sextant/application/resolve/self_calls.py",
+                path="sextant/application/resolve/passes/self_calls.py",
                 find='        and (str(row["protocol"]), str(row["path"])) in served\n',
                 replace='        and str(row["path"]) in {k for _, k in served}  # guard disabled\n',
             ),
@@ -9042,7 +9042,7 @@ GUARDS: dict[str, Guard] = {
         "lost from the document altogether",
         edits=(
             Edit(
-                path="sextant/application/resolve/rpc_hops.py",
+                path="sextant/application/resolve/passes/rpc_hops.py",
                 find='    if rows:\n        workspace.derive("hops_insert", rows=rows)\n',
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n"
                 '        workspace.derive("hops_insert", rows=rows)\n',
@@ -9058,7 +9058,7 @@ GUARDS: dict[str, Guard] = {
         "classes alone are evidence for",
         edits=(
             Edit(
-                path="sextant/application/resolve/rpc_hops.py",
+                path="sextant/application/resolve/passes/rpc_hops.py",
                 find='        if caller_outer_class(str(row["caller"])) in stubs\n',
                 replace="        if True  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9070,7 +9070,7 @@ GUARDS: dict[str, Guard] = {
         "land a call on the handler of an RPC it may not make, a hop the code does not take",
         edits=(
             Edit(
-                path="sextant/application/resolve/rpc_hops.py",
+                path="sextant/application/resolve/passes/rpc_hops.py",
                 find="        if len(named) != 1:\n",
                 replace="        if not named:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9083,7 +9083,7 @@ GUARDS: dict[str, Guard] = {
         "service is a hop with no handler, a gRPC call claimed served here",
         edits=(
             Edit(
-                path="sextant/application/resolve/self_calls.py",
+                path="sextant/application/resolve/passes/self_calls.py",
                 find="        if row_protocol == protocol:\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9097,12 +9097,12 @@ GUARDS: dict[str, Guard] = {
         "`ClientCalls` boundary with a wire path into a service the module does not have",
         edits=(
             Edit(
-                path="sextant/application/resolve/rpc_hops.py",
+                path="sextant/application/resolve/passes/rpc_hops.py",
                 find="        if identity is None or identity not in served:\n",
                 replace="        if identity is None:  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/application/resolve/rpc_hops.py",
+                path="sextant/application/resolve/passes/rpc_hops.py",
                 find="served[identity].get(path, set())",
                 replace="served.get(identity, {}).get(path, set())",
             ),
@@ -9116,7 +9116,7 @@ GUARDS: dict[str, Guard] = {
         "with no ordinal joins no `call_edges` row: a hop the walk can never take",
         edits=(
             Edit(
-                path="sextant/application/resolve/rpc_hops.py",
+                path="sextant/application/resolve/passes/rpc_hops.py",
                 find="        if ordinal is None:\n            continue\n",
                 replace="",
             ),
@@ -9130,7 +9130,7 @@ GUARDS: dict[str, Guard] = {
         "document",
         edits=(
             Edit(
-                path="sextant/application/resolve/rpc_hops.py",
+                path="sextant/application/resolve/passes/rpc_hops.py",
                 find="        for handler in handlers or [None]:\n",
                 replace="        for handler in handlers:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11944,7 +11944,7 @@ GUARDS: dict[str, Guard] = {
         "that runs",
         edits=(
             Edit(
-                path="sextant/application/resolve/roots.py",
+                path="sextant/application/resolve/passes/roots.py",
                 find='        and row["refused"] is None\n',
                 replace="        # guard disabled by scripts/guard_check.py\n",
             ),

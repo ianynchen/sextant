@@ -20,11 +20,11 @@ from click.testing import CliRunner
 from fixture_build import FIXTURES, compile_fixture
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import scheduled_chain
-from sextant.application.resolve.return_flow import record_return_flows
-from sextant.application.resolve.roots import record_roots
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.return_flow import record_return_flows
+from sextant.application.resolve.passes.roots import record_roots
 from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.values import producers_of, terms, value_index
 from sextant.cli.app import cli

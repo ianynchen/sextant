@@ -1323,7 +1323,7 @@ def test_a_call_into_a_library_method_is_external_and_coverage_counts_module_fil
     `<clinit>` of a class body a header read (fact schema 12, task 9c review C2); and a call
     into a library method answers `external` in `method_resolution`, as for an unscanned jar
     type."""
-    from sextant.application.resolve.call_edges import record_call_edges
+    from sextant.application.resolve.passes.call_edges import record_call_edges
     from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
     requests = _install(tmp_path / "site", "requests", "2.33.1", _REQUESTS)

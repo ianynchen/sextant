@@ -1,7 +1,7 @@
 -- Clears 2Q `I1`'s root set for one resolve.
 --
 -- Runs from the PIPELINE once per resolve, before any engine, and from
--- `resolve/roots.py`, which replaces the two kinds it derives: since design
+-- `resolve/passes/roots.py`, which replaces the two kinds it derives: since design
 -- 2026-11-06-reading-decorators §5 a catalog declaring `root_kind:
 -- entry_point` has its engine write `entry_point` rows here too, and
 -- `record_roots` keeps them, so the pipeline's reset is what keeps an earlier

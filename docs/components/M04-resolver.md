@@ -78,7 +78,7 @@ reason from a value that is missing, or somebody goes looking for a setting that
 every client-side endpoint and every environment, what that row's own address expression
 substitutes to: every placeholder filled from `resolved_config` for that environment by the
 one placeholder rule (`resolve/rules/config.py::substitute`, so `${key:default}` takes its
-default), never a rewrite of the endpoint row itself. It is `resolve/resolved_peers.py`.
+default), never a rewrite of the endpoint row itself. It is `resolve/passes/resolved_peers.py`.
 
 ### 3. Symbol graph
 
@@ -143,7 +143,7 @@ Where the order ends at an unread type, the lookup answers `external` with that 
 the detail (`method_resolution`); where it read every type and none declares the method,
 `not_readable`.
 
-**Receiver binding** (`resolve/receiver_binding.py`, spec 2026-11-06 §3b). A `virtual` call
+**Receiver binding** (`resolve/passes/receiver_binding.py`, spec 2026-11-06 §3b). A `virtual` call
 whose facts name no owner (D00 §5) is bound from what produced its receiver, on the value
 walk (`values.producer_paths`, `which_object`): a construction to its class, a call to what
 its callee returns, a parameter to the arguments at its callers, a field to its writes. Each
@@ -428,7 +428,7 @@ equal on polar).
 **None of the above is built.** The pass as designed — `dispatch`, `dispatch_site`, RTA
 narrowing, the indexed-boundary tier — does not exist in `src/`, and neither does the
 `edges` layer it would sit beside. What DOES exist is 2Q `G3`'s subset
-(`resolve/return_flow.py`): the same opcode table above, applied per call site to answer
+(`resolve/passes/return_flow.py`): the same opcode table above, applied per call site to answer
 which method a returned value came from, with the two tiers this repository's closed set
 already has (`resolved` for one candidate, `narrowed` for several) and **no rapid type
 analysis** — a candidate is not filtered by whether the program constructs its type

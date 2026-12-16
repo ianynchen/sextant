@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from sextant.application.resolve.self_calls import (
+from sextant.application.resolve.passes.self_calls import (
     _is_this_module,
     record_self_calls,
     served_services,

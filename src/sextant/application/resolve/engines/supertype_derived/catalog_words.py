@@ -14,7 +14,7 @@ _OPTIONAL_TYPES = ("service_supertype", "served_by_annotation")
 # class of each service, which the marker calls already identify.
 BINDING_METHOD = "binding_method"
 _DELEGATING_BEAN = ("implements", "delegate_field")
-# The client side (spec 2026-10-25 §3d), read by `resolve/rpc_hops.py` and not by this
+# The client side (spec 2026-10-25 §3d), read by `resolve/passes/rpc_hops.py` and not by this
 # engine; checked here so a malformed catalog is refused like the keys above.
 CLIENT_KEYS = ("client_stub_supertype", "client_call_owner")
 
@@ -77,7 +77,7 @@ def validate_matches(catalog: Catalog) -> None:
 def validate_client_keys(catalog: Catalog) -> None:
     """Refuses a catalog naming one client-side key without the other, or either as
     anything but one type. Called by this engine for a catalog it runs, and by
-    `resolve/rpc_hops.py` for the one it reads, which may be a catalog this engine
+    `resolve/passes/rpc_hops.py` for the one it reads, which may be a catalog this engine
     skipped."""
     present = [key for key in CLIENT_KEYS if key in catalog.matches]
     if not present:

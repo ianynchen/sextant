@@ -12,8 +12,8 @@ import pytest
 
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.query.trace import Step, Trace
-from sextant.application.resolve.pipeline import ResolveReport
-from sextant.application.resolve.roots import Root, RootIdentity
+from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.application.resolve.passes.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.render.document import render_module_document

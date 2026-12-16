@@ -6,7 +6,7 @@ from fixture_module import write_fixture_module_fact
 from fixture_build import compile_fixture
 from sextant.application.ports.artifacts import ReadRequest, group_files_by_reader
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.pipeline import ResolveReport, resolve
+from sextant.application.resolve.passes.pipeline import ResolveReport, resolve
 from sextant.domain.factfile import config_fact_target, write_fact_file
 from sextant.domain.ignorefile import IgnoreRules
 from sextant.domain.resource_files import list_files

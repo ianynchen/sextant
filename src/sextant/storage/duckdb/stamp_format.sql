@@ -1,5 +1,5 @@
 -- The format ladder's write (2G design §5): every endpoint row gains its
--- `(format, format_resolution)` pair, decided by `resolve/format.py`.
+-- `(format, format_resolution)` pair, decided by `resolve/passes/format.py`.
 --
 -- Nothing is decided here. Which rung answered, what a MIME string or a
 -- configured serializer class means on the wire, and whether a bound shape

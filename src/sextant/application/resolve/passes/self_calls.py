@@ -68,7 +68,7 @@ def served_services(workspace: Workspace, protocol: str) -> dict[str, set[str]]:
 
 def served_handlers(workspace: Workspace, protocol: str) -> dict[str, dict[str, set[str]]]:
     """`served_services`, with each served wire path mapped to its handlers: one read of
-    `endpoints` for a pass that needs both (`resolve/rpc_hops.py`). Only `protocol`'s rows:
+    `endpoints` for a pass that needs both (`resolve/passes/rpc_hops.py`). Only `protocol`'s rows:
     an identity is served in one protocol, and an actor key spelled like a gRPC service
     serves no RPC."""
     served: dict[str, dict[str, set[str]]] = {}

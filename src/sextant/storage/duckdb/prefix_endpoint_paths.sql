@@ -3,7 +3,7 @@
 --
 -- Nothing is decided here. Which configuration key is a prefix, which framework and version
 -- declares it, how several keys compose and whether the environments agree are all settled in
--- `resolve/path_prefix.py`; this file is handed one finished path per row and applies it.
+-- `resolve/passes/path_prefix.py`; this file is handed one finished path per row and applies it.
 --
 -- **ONE column, on rows that already exist.** No INSERT and no DELETE: a prefix moves an
 -- address, it never creates or removes an endpoint, so the row count is identical before and

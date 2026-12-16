@@ -17,7 +17,6 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.capabilities import missing_capabilities
 from sextant.application.resolve.base.dependencies import _declared_coordinates, dependency_gate
-from sextant.application.resolve.channel_bindings import mint_channel_rows
 from sextant.application.resolve.engines import (
     annotation_driven,
     combinator,
@@ -34,6 +33,7 @@ from sextant.application.resolve.engines import (
     supertype_derived,
     supertype_dispatch,
 )
+from sextant.application.resolve.passes.channel_bindings import mint_channel_rows
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
 # The styles that run after every call-site and annotation style, whatever
@@ -352,7 +352,7 @@ def _reads_by_a_later_pass(catalog: Catalog) -> bool:
     reads each annotated method as a registration (`annotation_driven.registrations`). It
     mints no row, stamps none and feeds no boundary kind, so it is left out of the engine
     loop whole — no endpoint validation, and no skip or run reported for it — and read by
-    its own passes, `resolve/dispatch_registrations.py` and `dispatch_hops.py`, after every
+    its own passes, `resolve/passes/dispatch_registrations.py` and `dispatch_hops.py`, after every
     engine. Decided by the setting rather than by a style of its own, so each style keeps
     its one vocabulary. A catalog of KEY rows declares `dispatch: {mechanism}` alone (no
     `key`): its rows are endpoint rows, and it runs as any catalog of its style."""

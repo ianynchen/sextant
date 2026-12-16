@@ -22,7 +22,7 @@ from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve.base.value_index import Answer, ValueIndex
-from sextant.application.resolve.pipeline import resolve
+from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.values import core, terms
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact

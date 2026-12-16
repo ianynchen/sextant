@@ -17,7 +17,7 @@ from fixture_python import FIXTURES
 from sextant.application.ports.artifacts import ReadRequest
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.pipeline import resolve
+from sextant.application.resolve.passes.pipeline import resolve
 from sextant.domain.factfile import config_fact_target, write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

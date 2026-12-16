@@ -156,7 +156,7 @@ prefixes:
 #     mapping.setPathPrefixes(prefixes);
 #
 # SIX framework symbols, and the pass holds the shape rather than a grammar nobody else
-# would use. `resolve/path_prefix.py` states what it does with each: the installer names
+# would use. `resolve/passes/path_prefix.py` states what it does with each: the installer names
 # WHICH MAP carries prefixes, the `match`-on-a-package-name pair is what tells a prefix
 # declaration from any other map of strings to predicates, and the annotation test is the
 # predicate's other half — the framework asks it only about classes carrying that

@@ -28,9 +28,9 @@ from test_ktor_client import _inlined_call
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.return_flow import record_return_flows
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.shapes.client_base import client_base
 from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.application.resolve.shapes.url_join import (

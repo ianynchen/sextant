@@ -23,12 +23,12 @@
 -- **What this actually delivers, stated rather than implied** (the same
 -- honesty bar the sibling file states). Inside `derive_endpoints` every
 -- annotation-derived row still carries `request_shape` NULL — the shape pass
--- runs later (`resolve/pipeline.py`) — so the rows this statement reaches
+-- runs later (`resolve/passes/pipeline.py`) — so the rows this statement reaches
 -- are the style's OWN rows and every twin another engine minted at the same
 -- wire identity that has no request payload of its own. The gRPC case is
 -- exactly the second: `supertype_derived` (2O design §1b) mints the identity
 -- first with the handler symbol and NULL payload columns, `schema_operations`
--- runs last (`resolve/endpoints.py`'s `_RUNS_LAST`), its own insert is a
+-- runs last (`resolve/passes/endpoints.py`'s `_RUNS_LAST`), its own insert is a
 -- no-op against `derive_call_endpoints.sql`'s insert-if-absent guard, and
 -- these two stamps are what carry the descriptor's half onto the row that
 -- survived. Without them the merged row would be strictly THINNER than the

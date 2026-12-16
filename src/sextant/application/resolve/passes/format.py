@@ -125,7 +125,7 @@ _MATCH_COLUMNS = ("row_id",)
 def resolve_format(workspace: Workspace, catalogs: list[Catalog]) -> None:
     """Stamps `(format, format_resolution)` on every endpoint row.
 
-    Runs unconditionally and last (`resolve/pipeline.py`). Reads only catalog
+    Runs unconditionally and last (`resolve/passes/pipeline.py`). Reads only catalog
     vocabulary, the row's own columns, `resolved_config`, and the shape
     evidence Task 5's declared shapes carry; writes only the two endpoint
     columns and the `format_conflict` half of `open_questions`.

@@ -144,7 +144,7 @@ def wire_address(
         rendered_path = f"{rendered_path} (pattern)"
     # NO protocol at all — the address alone, with no verb and no prefix
     # (OI-1). Only an `open_questions` row reaches this: an `endpoints` row
-    # always carries one (`resolve/endpoints.py` refuses a catalog that mints
+    # always carries one (`resolve/passes/endpoints.py` refuses a catalog that mints
     # rows and declares none), while a question filed by a catalog with no
     # wire identity of its own carries the empty string its catalog declared.
     # Without this arm such a row falls through to the verbed branch and

@@ -480,7 +480,7 @@ def dotted_package(symbol: str) -> str | None:
     Here rather than at the call site because it reads two notations at once —
     the module-coordinates/descriptor split and the type marker — and a pass
     that compared a package against an author's pattern would otherwise spell
-    both (`resolve/path_prefix.py`, spec 2026-10-18 §4).
+    both (`resolve/passes/path_prefix.py`, spec 2026-10-18 §4).
     """
     owner = owner_of(bare_descriptor(symbol))
     if owner is None:

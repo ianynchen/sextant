@@ -5,7 +5,7 @@ from pathlib import Path
 
 import duckdb
 
-from sextant.application.resolve.resolved_schedules import redact_schedule_value
+from sextant.application.resolve.passes.resolved_schedules import redact_schedule_value
 from sextant.application.resolve.rules.condition_evidence import redact_condition_evidence
 from sextant.domain.factfile import redact_config_entry_line
 from sextant.domain.redaction import Redactor

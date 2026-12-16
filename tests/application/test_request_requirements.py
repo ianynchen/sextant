@@ -36,8 +36,8 @@ from pathlib import Path
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.path_prefix import apply_path_prefixes
-from sextant.application.resolve.request_requirements import (
+from sextant.application.resolve.passes.path_prefix import apply_path_prefixes
+from sextant.application.resolve.passes.request_requirements import (
     _expression,
     record_request_requirements,
 )

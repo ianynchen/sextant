@@ -32,13 +32,13 @@ def test_call_edges_are_drawn_only_by_the_pipeline_and_the_binder():
         if (lines := _calls(path))
     }
     assert callers == {
-        "application/resolve/pipeline.py": 1,
-        "application/resolve/receiver_binding.py": 2,
+        "application/resolve/passes/pipeline.py": 1,
+        "application/resolve/passes/receiver_binding.py": 2,
     }
 
 
 def test_the_pipeline_draws_the_edges_before_it_binds_and_never_after():
-    pipeline = _SRC / "application" / "resolve" / "pipeline.py"
+    pipeline = _SRC / "application" / "resolve" / "passes" / "pipeline.py"
     tree = ast.parse(pipeline.read_text(encoding="utf-8"))
     lines = {
         name: [

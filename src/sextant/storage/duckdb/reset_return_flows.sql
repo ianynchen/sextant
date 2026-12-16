@@ -5,7 +5,7 @@
 -- how many writers the table has. Those two are written by catalogs — more
 -- than one catalog contributes rows to each — so a reset owned by the writer
 -- would empty the table once per catalog and leave only whichever ran last.
--- `return_flows` has exactly one writer, `resolve/return_flow.py`, which reads
+-- `return_flows` has exactly one writer, `resolve/passes/return_flow.py`, which reads
 -- facts and no catalog at all; reset and insert belong together there, the
 -- reset_resolved_config.sql precedent.
 --

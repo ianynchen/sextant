@@ -2,7 +2,7 @@
 -- serves is not an outbound call, it is a traceable hop to a handler the module owns.
 --
 -- Nothing is decided here. Which services the module serves, and which peers count as the
--- module itself, are decided in `resolve/self_calls.py`; this file is handed the finished
+-- module itself, are decided in `resolve/passes/self_calls.py`; this file is handed the finished
 -- list of rows to remove and only removes them.
 --
 -- A second caller, `resolve/dispatch_hops.record_key_handlers` (spec 2026-11-04 §3d item 6),

@@ -12,8 +12,8 @@ and every test that pins the pipeline's order, and the docstrings say what
 they carry.
 
 **A separate pass, not written from inside `derive_endpoints`**
-(`resolve/endpoints.py`): `open_questions` is reset once, in the pipeline,
-AFTER `derive_endpoints` runs (`resolve/pipeline.py`) — the same
+(`resolve/passes/endpoints.py`): `open_questions` is reset once, in the pipeline,
+AFTER `derive_endpoints` runs (`resolve/passes/pipeline.py`) — the same
 ledger-ownership discipline `bind_parse_calls`/`resolve_format` already
 follow (`resolve/base/open_questions.py`'s own module docstring: more than one
 pass writes this table, so the reset is owned by neither). A write from

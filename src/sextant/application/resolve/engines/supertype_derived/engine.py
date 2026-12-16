@@ -75,7 +75,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     `request_shape`/`response_shape` are written NULL here because this style
     contributes the handler symbol only — and, where a descriptor covers the
     same identity, they do NOT stay NULL: `schema_operations` STAMPS both
-    columns onto this row afterwards (it is in `resolve/endpoints.py`'s
+    columns onto this row afterwards (it is in `resolve/passes/endpoints.py`'s
     `_RUNS_LAST` precisely so it can), so the merged row carries this side's
     handler AND the descriptor's own request/response contracts and streaming
     word. 2O design §1's redundancy is a merge of both halves, not a choice

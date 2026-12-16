@@ -84,7 +84,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import DYNAMIC, THROW, Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.terminals import TerminalRules, classify
+from sextant.application.resolve.passes.terminals import TerminalRules, classify
 from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
 from sextant.domain.closed_sets import Evidence, Resolution
 from sextant.domain.symbols import bare_descriptor, method_descriptor, without_type_marker
@@ -145,7 +145,7 @@ def record_call_edges(
     # edges.
     rules = TerminalRules(workspace, list(catalogs))
     # A call the facts leave without an owner (D00 §5) is read with the owner each path of
-    # its receiver was bound to (`resolve/receiver_binding.py`), one edge per owner: the
+    # its receiver was bound to (`resolve/passes/receiver_binding.py`), one edge per owner: the
     # sites as each of their owners makes them. Empty on every JVM module.
     bound = _bound_owners(workspace)
     called = functions or {}

@@ -56,7 +56,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     match, unlike `supertype_derived.gaps`/`injected_client.gaps`: the
     question this asks is literally "did ANY style derive this class's
     methods", which is a property of the finished table and of no single
-    engine's own walk. `resolve/service_identity.py` runs this after
+    engine's own walk. `resolve/passes/service_identity.py` runs this after
     `derive_endpoints`, so the table is complete when it is read.
     """
     unresolvable = _unresolvable_framework_questions(workspace, catalog)

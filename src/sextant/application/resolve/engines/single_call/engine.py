@@ -41,8 +41,8 @@ from sextant.domain.paths import canonical_http_path, serves_urls
 from sextant.domain.redaction import Redactor
 
 # The redactor every ORIGIN writer of `endpoint_metadata` holds, built as
-# `engines/fluent/side_rows.py`, `resolve/endpoint_attributes.py` and
-# `resolve/request_requirements.py` build theirs: the built-ins alone, because no redactor
+# `engines/fluent/side_rows.py`, `resolve/passes/endpoint_attributes.py` and
+# `resolve/passes/request_requirements.py` build theirs: the built-ins alone, because no redactor
 # reaches a resolve engine from the composition root (`OI-71`).
 #
 # `schema.sql`'s `value` column states the invariant — a metadata value is masked AT THE

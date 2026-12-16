@@ -15,12 +15,12 @@ import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve import pipeline
 from sextant.application.resolve.base.value_index import suffixes_kept
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.pipeline import resolve
-from sextant.application.resolve.receiver_binding import bind_until_settled
-from sextant.application.resolve.return_flow import record_return_flows
+from sextant.application.resolve.passes import pipeline
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.pipeline import resolve
+from sextant.application.resolve.passes.receiver_binding import bind_until_settled
+from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths, value_index
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact

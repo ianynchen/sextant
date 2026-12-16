@@ -1,5 +1,5 @@
 """A controller that exists in one environment only (spec 2026-10-21-conditional-controllers,
-ruled 2026-10-22): `resolve/bean_conditions.py`.
+ruled 2026-10-22): `resolve/passes/bean_conditions.py`.
 
 The evaluation rules are the framework's own, read off the jars (CP-42, CP-43), and the
 tests below pin them one by one on the pure functions; the workspace-level test drives the
@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from sextant.application.resolve.bean_conditions import (
+from sextant.application.resolve.passes.bean_conditions import (
     record_bean_conditions as record_endpoint_conditions,
 )
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.rules.condition_evidence import _holds, condition_expression_of
 from sextant.application.resolve.rules.condition_types import (
     FAILS,

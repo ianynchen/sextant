@@ -3,7 +3,7 @@
 -- MORE THAN ONE catalog will write here (2O design §4a's "Quartz: later
 -- catalog, same table"), so a reset owned by the engine would empty the table
 -- once per catalog and leave only whichever ran last — `derive_endpoints`'s
--- own stated defect (`resolve/endpoints.py`).
+-- own stated defect (`resolve/passes/endpoints.py`).
 --
 -- The table itself is never dropped: schema.sql pre-declares it so the
 -- "scheduled_work" query still succeeds on a module that schedules nothing.

@@ -54,7 +54,7 @@ real call-argument indices (`_argument_at` called at `:264` and `:329`, indexing
 zero until now. The reader's own docstring lists every other block and the line that refuses
 it, and over-match 3 below is what they cost in slack.
 
-**The reader itself now lives in `src/sextant/application/resolve/shadow.py`** and this
+**The reader itself now lives in `src/sextant/application/resolve/passes/shadow.py`** and this
 harness imports it (Task 5): §3d's shadow table is written for exactly the positions
 measured here, and two copies of "what does a catalog ask" would be two answers the day a
 catalog invents a spelling. Every count in this document was reproduced after the move.
@@ -159,9 +159,9 @@ from sextant.application.ports.scanner import ScanRequest
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.value_index import UNRESOLVED, ValueIndex
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.return_flow import record_return_flows
-from sextant.application.resolve.shadow import Position, asks_of, positions_asked
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.return_flow import record_return_flows
+from sextant.application.resolve.passes.shadow import Position, asks_of, positions_asked
 from sextant.application.resolve.values import RECEIVER, Walk, resolve_site, value_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.jvm.scanner import AsmScanner
@@ -218,7 +218,7 @@ def corpora() -> tuple[list[tuple[str, Path]], list[str]]:
 # What a catalog asks about
 # ---------------------------------------------------------------------------
 #
-# **Read by `resolve/shadow.py`, not by this file.** It was written here for Task 4,
+# **Read by `resolve/passes/shadow.py`, not by this file.** It was written here for Task 4,
 # when nothing in `src/` was allowed to change — §3a's gate is that the walk ships
 # unwired and the measurement happens first. Task 5's shadow mode needs exactly the
 # same question answered (§3d: the table is written only for positions a catalog asked

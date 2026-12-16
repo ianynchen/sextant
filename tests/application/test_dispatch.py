@@ -218,7 +218,7 @@ def test_an_f_string_site_is_not_a_lambda_once_typeshed_names_str_format(tmp_pat
     `type_header`, fix round 2), and `lambda_edges` still holds no row for the site: a
     dynamic site is followed only through the body it creates, and an f-string creates
     none."""
-    from sextant.application.resolve.call_edges import record_call_edges
+    from sextant.application.resolve.passes.call_edges import record_call_edges
     from sextant.domain.symbols import bare_descriptor
 
     source = tmp_path / "src"

@@ -21,7 +21,7 @@ def normalize_key(key: str) -> str:
 
 
 # D01's own placeholder form — the expression an endpoint row carries until
-# the per-environment join resolves it (`resolve/resolved_peers.py`). Rungs 1 and 2 return an expression the facts
+# the per-environment join resolves it (`resolve/passes/resolved_peers.py`). Rungs 1 and 2 return an expression the facts
 # already spell; rung 3 SYNTHESISES one from a prefix and a property name, so
 # it is the one rung that has to write the delimiters itself.
 #

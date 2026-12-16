@@ -7,7 +7,7 @@ direction: outbound
 # Spec 2026-11-04 §3a. `Publish(topic, msg)` told to the mediator reaches every subscriber
 # of the topic. The address is the topic, constructor argument 0. One file per message
 # class (`pekko-pubsub-subscribe.yml` says why). A topic this module subscribes to itself
-# is a hop, not an outbound row (§3d item 5, `resolve/self_calls.py`).
+# is a hop, not an outbound row (§3d item 5, `resolve/passes/self_calls.py`).
 detect:
   coordinates: ["org.apache.pekko:pekko-cluster-tools_2.13", "org.apache.pekko:pekko-cluster-tools_3"]
 

@@ -31,7 +31,7 @@ from sextant.application.ports.detector import ModuleModel
 # — this module never reaches for a workspace, which is the import-linter
 # contract "Egress is read-only" in one line.
 from sextant.application.query.trace import Trace
-from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.domain.enrichment import EnrichmentOverlay, open_question_identity
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor

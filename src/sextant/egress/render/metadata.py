@@ -10,7 +10,7 @@ from pathlib import Path
 from sextant.application.boundary.observability import observability_of
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.ports.scanner import ScannerProvenance
-from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.domain.version import (
     BOUNDARY_VOCABULARY_VERSION,
     FACT_SCHEMA_VERSION,
@@ -97,7 +97,7 @@ def write_metadata(
     # on both sides — bucketing on direction alone would drop it from whichever side is
     # not its literal `direction` value. **No pass produces one today** (F5 §6.1, W27):
     # a module that serves and calls one identity keeps two rows and
-    # `resolve/self_exchange.py` files the question. The arm stays because `both` stays
+    # `resolve/passes/self_exchange.py` files the question. The arm stays because `both` stays
     # in D00 §4 for the linking tier, which is where the claim can be justified.
     inbound: dict[str, int] = {}
     outbound: dict[str, int] = {}

@@ -1,7 +1,7 @@
 -- The second half of the annotation_driven engine (D02 §2): one catalog's rows,
 -- out of the `endpoint_candidates` table `derive_endpoints.sql` derived for the
 -- whole batch, into `endpoints` — run once per catalog, at that catalog's own
--- turn in `resolve/endpoints.py::derive_endpoints`'s order.
+-- turn in `resolve/passes/endpoints.py::derive_endpoints`'s order.
 --
 -- EARLIER CATALOG WINS, and this is where it is decided. D02 §5 lets two
 -- catalogs match the same module; rows already present for the same wire

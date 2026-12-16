@@ -105,7 +105,7 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBind
 
     Runs after the shape pass (it needs the payload columns that pass wrote)
     and before the format ladder (rung 4 reads what this binds), between the
-    `open_questions` reset and `resolve_format` — see `resolve/pipeline.py`.
+    `open_questions` reset and `resolve_format` — see `resolve/passes/pipeline.py`.
     """
     vocabulary = _vocabulary(catalogs)
     if not vocabulary.calls:

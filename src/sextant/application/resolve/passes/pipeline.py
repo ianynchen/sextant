@@ -10,34 +10,37 @@ from pathlib import Path
 from sextant.application.ports.catalogs import CatalogSource
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import reset_open_questions
-from sextant.application.resolve.bean_conditions import record_bean_conditions
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.dispatch_hops import record_dispatch_hops, record_key_handlers
-from sextant.application.resolve.dispatch_registrations import record_dispatch_registrations
-from sextant.application.resolve.endpoint_attributes import record_endpoint_attributes
-from sextant.application.resolve.endpoints import SkippedCatalog, derive_endpoints_with_runs
-from sextant.application.resolve.environment_divergence import record_environment_divergence
-from sextant.application.resolve.format import resolve_format
-from sextant.application.resolve.path_prefix import apply_path_prefixes
-from sextant.application.resolve.protocol_hint import apply_protocol_hints
-from sextant.application.resolve.reachability import record_reachability
-from sextant.application.resolve.receiver_binding import bind_until_settled
-from sextant.application.resolve.request_requirements import record_request_requirements
-from sextant.application.resolve.resolved_schedules import record_resolved_schedules
-from sextant.application.resolve.return_flow import record_return_flows
-from sextant.application.resolve.roots import record_roots
-from sextant.application.resolve.routing_conflicts import record_routing_conflicts
-from sextant.application.resolve.rpc_hops import record_rpc_hops
+from sextant.application.resolve.passes.bean_conditions import record_bean_conditions
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.dispatch_hops import (
+    record_dispatch_hops,
+    record_key_handlers,
+)
+from sextant.application.resolve.passes.dispatch_registrations import record_dispatch_registrations
+from sextant.application.resolve.passes.endpoint_attributes import record_endpoint_attributes
+from sextant.application.resolve.passes.endpoints import SkippedCatalog, derive_endpoints_with_runs
+from sextant.application.resolve.passes.environment_divergence import record_environment_divergence
+from sextant.application.resolve.passes.format import resolve_format
+from sextant.application.resolve.passes.path_prefix import apply_path_prefixes
+from sextant.application.resolve.passes.protocol_hint import apply_protocol_hints
+from sextant.application.resolve.passes.reachability import record_reachability
+from sextant.application.resolve.passes.receiver_binding import bind_until_settled
+from sextant.application.resolve.passes.request_requirements import record_request_requirements
+from sextant.application.resolve.passes.resolved_schedules import record_resolved_schedules
+from sextant.application.resolve.passes.return_flow import record_return_flows
+from sextant.application.resolve.passes.roots import record_roots
+from sextant.application.resolve.passes.routing_conflicts import record_routing_conflicts
+from sextant.application.resolve.passes.rpc_hops import record_rpc_hops
+from sextant.application.resolve.passes.self_calls import record_self_calls
+from sextant.application.resolve.passes.self_exchange import record_self_exchange
+from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
+from sextant.application.resolve.passes.settings_modules import record_module_config
+from sextant.application.resolve.passes.shadow import record_value_resolutions
 from sextant.application.resolve.rules.config import (
     resolve_config,
     scope_config_models,
     with_config_model,
 )
-from sextant.application.resolve.self_calls import record_self_calls
-from sextant.application.resolve.self_exchange import record_self_exchange
-from sextant.application.resolve.service_identity import record_service_identity_gaps
-from sextant.application.resolve.settings_modules import record_module_config
-from sextant.application.resolve.shadow import record_value_resolutions
 from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.application.resolve.shapes.parse_binding import bind_parse_calls
 from sextant.application.resolve.values import reset_value_index
@@ -414,7 +417,7 @@ def resolve(
     with _timed("record_roots"):
         record_roots(workspace)
     # LAST, and the ordering is a property of the pass, not a preference (the
-    # `_RUNS_LAST` precedent in `resolve/endpoints.py`): every rung of the
+    # `_RUNS_LAST` precedent in `resolve/passes/endpoints.py`): every rung of the
     # format ladder reads something an earlier pass wrote — the media columns
     # the config stamp filled, the payload columns the shape pass bound — so
     # a format stamped before them would be answered from a table that was

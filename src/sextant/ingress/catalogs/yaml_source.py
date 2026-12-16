@@ -154,7 +154,7 @@ class YamlCatalogSource:
         framework version the module actually uses is the only shape that stays correct
         rather than going quiet — ruled by the user 2026-10-18.
 
-        Read whole and interpreted by `resolve/path_prefix.py`, as `value_model` and
+        Read whole and interpreted by `resolve/passes/path_prefix.py`, as `value_model` and
         `type_model` below are read by their own consumers. Validated HERE, loudly, because
         a `.yml` under `catalogs/` is an instruction written for Sextant and a typo that
         read as "prefix nothing" would be indistinguishable from a module that configures
@@ -701,7 +701,7 @@ class YamlCatalogSource:
                     # 2G design §7 — optional format vocabulary, carried
                     # through unread here for the same reason `matches` is:
                     # the values are checked against D00's format set where
-                    # the ladder reads them (`resolve/format.py`), which is
+                    # the ladder reads them (`resolve/passes/format.py`), which is
                     # also where the reserved value is refused.
                     # D02's framework-contract media default, read here for
                     # the first time (2O design §2b). Checked where it is
@@ -720,7 +720,7 @@ class YamlCatalogSource:
                     json_default_markers=raw.get("json_default_markers", []),
                     parse_calls=raw.get("parse_calls", {}),
                     # 2H design §6 — optional, checked where the pass reads it
-                    # (`resolve/protocol_hint.py`), which is also where the
+                    # (`resolve/passes/protocol_hint.py`), which is also where the
                     # target protocol is checked against D00's closed set.
                     protocol_hint=raw.get("protocol_hint", {}),
                     # D02 §2c — optional, checked where the engine reads it

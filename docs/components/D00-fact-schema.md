@@ -245,7 +245,7 @@ an observation, never a trust judgement.
 
 **`root_kind`** — `inbound_endpoint`, `scheduled`, `entry_point`. What kind of thing a
 trace starts from, and the set is `CONTEXT.md`'s own three: "an inbound endpoint, a
-scheduled job, or a program entry point". Produced by `application/resolve/roots.py` into
+scheduled job, or a program entry point". Produced by `application/resolve/passes/roots.py` into
 [D01](D01-graph-schema.md) §3's `roots` since 2Q's `I1` — before which this set had no
 producer at all and was entry #7 of
 `open-issues.md` OI-83.
@@ -1160,7 +1160,7 @@ an empty name would match nothing while looking like one.
 
 **It gives traces their `throws` terminal by a path this paragraph used to misname.**
 Until `G-52` was built it said the throw site is "what gives traces their `throws`
-terminal" as if the catalog path did it, and measuring `resolve/terminals.py` showed that
+terminal" as if the catalog path did it, and measuring `resolve/passes/terminals.py` showed that
 path never could: `rules.of(target)` keys on `owner_of(target)` — the callee's TYPE —
 through direct owner, then supertype, then scanned package, and never reads `invoke_kind`.
 A catalog rule naming an exception type would have classified the CONSTRUCTOR call, not
@@ -1527,7 +1527,7 @@ above:
   value the `field` where the name is defined, through a star of the source too (the last
   star that takes a name gives it). A star inside an `if` or a `try`, a star of a library,
   and a name bound to a function, a class or a module write none. So the names a module HOLDS
-  are its field writes, which `resolve/settings_modules.py` reads.
+  are its field writes, which `resolve/passes/settings_modules.py` reads.
 - A name that two paths set to different values is a `merge` of them where they join, as a
   JVM frame slot two branches wrote; `unresolved` where a path does not set it. Only paths
   that reach the join count (a branch ending in `break`, `continue`, `return` or `raise`

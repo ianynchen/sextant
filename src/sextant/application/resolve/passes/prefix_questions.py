@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
-from sextant.application.resolve.configured_prefix import agreed, version_admits
+from sextant.application.resolve.passes.configured_prefix import agreed, version_admits
 
 
 def web_stack(workspace: Workspace, model: list[dict[str, Any]]) -> str | None:

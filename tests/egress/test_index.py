@@ -948,7 +948,7 @@ def test_the_index_is_the_same_under_a_different_hash_seed(tmp_path: Path):
     one process that order is fixed — so shuffling the inputs changes nothing and the
     missing `sorted()` survives. It is the interpreter's hash seed that decides it, and
     that changes between runs on the same input, which is the case NFR-1 is about.
-    `resolve/terminals.py` found the same defect the same way, over six seeds.
+    `resolve/passes/terminals.py` found the same defect the same way, over six seeds.
 
     Two SUBPROCESSES, because `PYTHONHASHSEED` is read once at interpreter start and
     cannot be changed from inside one.

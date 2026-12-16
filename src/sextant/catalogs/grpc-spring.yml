@@ -21,7 +21,7 @@ direction: inbound
 # §1b rules out in as many words ("silence is not an outcome"). A class this
 # annotation flags that no gRPC endpoint names as a handler therefore
 # surfaces as a `service_identity` OPEN QUESTION, filed by
-# `annotation_driven.gaps` through `resolve/service_identity.py` — visible
+# `annotation_driven.gaps` through `resolve/passes/service_identity.py` — visible
 # degradation instead of nothing.
 #
 # All three spellings live in this one file because they are one shape of
@@ -83,6 +83,6 @@ matches:
       - io.quarkus.grpc.GrpcService
 
 # No `format_fixed`: `grpc-schema.yml` already declares `{grpc: protobuf}`
-# and `resolve/format.py` unions the block across every LOADED catalog, so a
+# and `resolve/passes/format.py` unions the block across every LOADED catalog, so a
 # second copy here could only drift out of step with the first
 # (`grpc-java.yml`'s own identical omission and reasoning).

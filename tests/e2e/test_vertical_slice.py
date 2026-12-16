@@ -9,7 +9,7 @@ from click.testing import CliRunner
 
 from fixture_build import compile_fixture
 from sextant.application.enrich.validate import validate_overlay
-from sextant.application.resolve.resolved_peers import resolved_peers
+from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.cli.app import cli
 from sextant.domain.enrichment import load_overlay
 from sextant.domain.factfile import read_fact_file, redact_config_entry_line
@@ -258,7 +258,7 @@ def test_the_document_names_every_fixture_endpoint_and_its_gaps(full_run: Path):
     ) in document
     # F8 §9.5 (W38), and the half that had NO test: `coverage_of` is called on the RENDER
     # path as well as the resolve one, because `render` reads the workspace back rather
-    # than re-resolving — so a summary composed only in `resolve/pipeline.py` reached
+    # than re-resolving — so a summary composed only in `resolve/passes/pipeline.py` reached
     # `metadata.json` and never the document a person opens. Reverting that call to
     # `workspace.query("coverage")[0]` passed 348 tests across `tests/api`, `tests/e2e`,
     # `tests/cli` and `tests/egress` while these three lines silently vanished; the two
@@ -1441,7 +1441,7 @@ def test_the_soap_client_call_stands_beside_the_operation_it_names_and_carries_i
       the same payload TYPE, which is not identity, and the merge could not tell because
       `peer` is not part of endpoint identity (RC-5). Since W27 (F5 §6.1) both rows stand,
       each keeping its own handler-or-caller, contract and `catalog_id`, and
-      `resolve/self_exchange.py` files the question a reader answers.
+      `resolve/passes/self_exchange.py` files the question a reader answers.
     * `jakarta-jws-client.yml` derives nothing FROM THIS MODULE'S OWN CODE,
       which is what `declared_on` is for: every `@WebService` written in this
       fixture is a CLASS, so the stub catalog claims none of them and no
@@ -1472,7 +1472,7 @@ def test_the_soap_client_call_stands_beside_the_operation_it_names_and_carries_i
     #
     # The order is the engine ordering, and `spring-integration` leads since
     # spec 2026-09-21 §3a: a catalog that only writes the channel edge's read
-    # end runs before every engine that reads it (`resolve/endpoints.py`).
+    # end runs before every engine that reads it (`resolve/passes/endpoints.py`).
     metadata = json.loads((full_run / "metadata.json").read_text())
     # `spring-cloud-gateway-properties` (spec 2026-09-21 §7b) is the other: a
     # `config_join` file gated by its style, on a fixture that declares no Gateway.

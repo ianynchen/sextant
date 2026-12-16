@@ -48,7 +48,7 @@ matches:
         channel_via: [{ owner: org.apache.pekko.actor.typed.receptionist.ServiceKey, method: create, arg: 1, class_arg: 0 }] }
     # `subscribe` and `find` look the key up to send to its actors: outbound. A key this
     # module registers itself is a hop, not an outbound row (§3d item 5,
-    # `resolve/self_calls.py`).
+    # `resolve/passes/self_calls.py`).
     - { name: subscribe, arity: 2, direction: outbound,
         descriptor: "(Lorg/apache/pekko/actor/typed/receptionist/ServiceKey;Lorg/apache/pekko/actor/typed/ActorRef;)Lorg/apache/pekko/actor/typed/receptionist/Receptionist$Command;",
         channel_arg: 0,

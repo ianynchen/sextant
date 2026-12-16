@@ -40,18 +40,18 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.configured_prefix import (
+from sextant.application.resolve.passes.configured_prefix import (
     composed,
     framework_versions,
     version_admits,
 )
-from sextant.application.resolve.prefix_installers import (
+from sextant.application.resolve.passes.prefix_installers import (
     Installed,
     annotated_types,
     for_handler,
     installed_prefixes,
 )
-from sextant.application.resolve.prefix_questions import (
+from sextant.application.resolve.passes.prefix_questions import (
     ask_prefix_not_measured,
     ask_web_stack,
     web_stack,

@@ -16,8 +16,12 @@ import pytest
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.dispatch_cases import reachable_handlers, reached_by, served_cases
-from sextant.application.resolve.dispatch_registrations import record_dispatch_registrations
+from sextant.application.resolve.passes.dispatch_cases import (
+    reachable_handlers,
+    reached_by,
+    served_cases,
+)
+from sextant.application.resolve.passes.dispatch_registrations import record_dispatch_registrations
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact, CallTarget, Document, SymbolFact
@@ -348,7 +352,7 @@ def test_a_fluent_catalog_declaring_registrations_mints_no_endpoint_row(tmp_path
     and its chain ends become `dispatch_registrations` rows, written by their own pass: the
     endpoint loop leaves it out whole, so it is neither run nor reported skipped (a skip
     would say the module lacks a capability it needs for endpoints it never mints)."""
-    from sextant.application.resolve.endpoints import derive_endpoints
+    from sextant.application.resolve.passes.endpoints import derive_endpoints
 
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:

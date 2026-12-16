@@ -18,7 +18,7 @@ from sextant.api import module_settings
 from sextant.application.boundary.diff import DiffRefused, diff_sources
 from sextant.application.boundary.source import BoundarySource
 from sextant.application.boundary.vocabulary import KINDS
-from sextant.application.resolve.bean_conditions import record_bean_conditions
+from sextant.application.resolve.passes.bean_conditions import record_bean_conditions
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file

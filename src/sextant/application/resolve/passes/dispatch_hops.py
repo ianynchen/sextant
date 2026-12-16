@@ -7,7 +7,7 @@ each registration under its catalog's match rule). `call_edges` therefore stops 
 library's send method, and the trace with it. This pass reads each declared send's value and
 writes, into `hops`, one row per handler that value reaches, keyed at the send's own call
 site, so the trace walks on into the handler exactly as it walks a gRPC self-call
-(`resolve/rpc_hops.py`, the table's other writer). A dispatch is a hop, never an endpoint row.
+(`resolve/passes/rpc_hops.py`, the table's other writer). A dispatch is a hop, never an endpoint row.
 Nothing here names a framework type: every owner, method and argument position is the
 catalog's (`Catalog.dispatch_sends`), and every row carries that catalog's `protocol`.
 
@@ -91,9 +91,13 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
-from sextant.application.resolve.dispatch_cases import certain_cases, reached_by, served_cases
-from sextant.application.resolve.dispatch_object_keys import ObjectKeys
-from sextant.application.resolve.dispatch_registrations import dispatch_mechanism
+from sextant.application.resolve.passes.dispatch_cases import (
+    certain_cases,
+    reached_by,
+    served_cases,
+)
+from sextant.application.resolve.passes.dispatch_object_keys import ObjectKeys
+from sextant.application.resolve.passes.dispatch_registrations import dispatch_mechanism
 from sextant.application.resolve.shapes.arguments import arg_at, channel_of_answer
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
 from sextant.application.resolve.values import cached_value_index, resolve_site

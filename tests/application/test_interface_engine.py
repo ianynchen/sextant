@@ -32,8 +32,8 @@ import pytest
 
 from fixture_build import compile_fixture
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

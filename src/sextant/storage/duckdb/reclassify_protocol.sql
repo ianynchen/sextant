@@ -3,7 +3,7 @@
 --
 -- Nothing is decided here. Which MIME string names an envelope, which return
 -- types mark a stream, and which protocol a row moves TO are all catalog
--- knowledge applied in `resolve/protocol_hint.py`; this file is handed one
+-- knowledge applied in `resolve/passes/protocol_hint.py`; this file is handed one
 -- finished protocol per row and only applies it.
 --
 -- **ONE column, on rows that already exist.** No INSERT and no DELETE: the

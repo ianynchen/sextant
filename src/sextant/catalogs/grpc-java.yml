@@ -57,7 +57,7 @@ matches:
   # `<Service>Grpc.bindService(AsyncService)`. Measured on `fixtures/grpc-probe` at
   # 1.81.0 (`OrderServiceAsyncImpl`); the method exists at 1.62.2 too.
   binding_method: bindService
-  # The CLIENT side, read by `resolve/rpc_hops.py` and not by this style's engine
+  # The CLIENT side, read by `resolve/passes/rpc_hops.py` and not by this style's engine
   # (spec 2026-10-25 §3d): a call from a generated client stub to an RPC this module
   # serves lands on its handler. protoc-gen-grpc-java emits every stub
   # (`<Service>Grpc$<Service>BlockingStub`, `$<Service>Stub`, `$<Service>FutureStub`) as a
@@ -78,7 +78,7 @@ matches:
 # would describe.
 #
 # No `format_fixed` either: `grpc-schema.yml` already declares
-# `{grpc: protobuf}`, and `resolve/format.py`'s own `_merged` unions the
+# `{grpc: protobuf}`, and `resolve/passes/format.py`'s own `_merged` unions the
 # block across every LOADED catalog regardless of which one's rows actually
 # fired — restating it here would only risk a second copy silently drifting
 # out of step with the first.

@@ -53,14 +53,19 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import forget_bound_positions
 from sextant.application.resolve.base.value_index import Kept, ValueIndex, suffixes_kept
-from sextant.application.resolve.call_edges import FunctionCalls, record_call_edges
-from sextant.application.resolve.handed_on_values import (
+from sextant.application.resolve.passes.call_edges import FunctionCalls, record_call_edges
+from sextant.application.resolve.passes.handed_on_values import (
     handed_on_as_values,
     stated_calls_of,
     unread_sites,
 )
-from sextant.application.resolve.receiver_ends import FUNCTION_MARK, Walked, site_rows_of, tier
-from sextant.application.resolve.receiver_paths import (
+from sextant.application.resolve.passes.receiver_ends import (
+    FUNCTION_MARK,
+    Walked,
+    site_rows_of,
+    tier,
+)
+from sextant.application.resolve.passes.receiver_paths import (
     VIRTUAL,
     Context,
     calls_a_library_wrapper,

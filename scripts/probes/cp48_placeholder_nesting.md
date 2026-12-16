@@ -9,7 +9,7 @@ any of them, so the verdicts here bound to the version in the table and to nothi
 
 **Why it was measured.** `resolve/rules/config.py::substitute` is the project's one placeholder rule
 (spec 2026-10-23-configured-schedules §3a): `resolve_config` substitutes configuration values
-through it and `resolve/resolved_schedules.py` substitutes a `@Scheduled` expression. It
+through it and `resolve/passes/resolved_schedules.py` substitutes a `@Scheduled` expression. It
 ended a placeholder at the FIRST closing delimiter, so `${missing:${a}}` read the inside
 `missing:${a`, took the default `${a` and kept the trailing `}` — the literal `${a}` — and a
 `${jobs.sweep.cron:${jobs.default.cron}}` schedule read as that literal in every environment

@@ -16,8 +16,8 @@ import pytest
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.dispatch_registrations import record_dispatch_registrations
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.passes.dispatch_registrations import record_dispatch_registrations
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

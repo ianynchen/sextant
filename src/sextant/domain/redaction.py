@@ -435,7 +435,7 @@ class Redactor:
     def masks_key(self, key: str) -> bool:
         """Whether `key` names a secret — the test `redact_value` masks a value WHOLE by,
         here for an exit that holds a value and the keys it was read through rather than
-        one key (`resolve/resolved_schedules.py::redact_schedule_value`)."""
+        one key (`resolve/passes/resolved_schedules.py::redact_schedule_value`)."""
         normalized = normalize_key(key)
         return any(pattern in normalized for pattern in self._key_patterns)
 

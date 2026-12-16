@@ -1,5 +1,5 @@
 """A bean that exists in some environments only (spec 2026-10-22-conditional-beans §2, §2a):
-`resolve/bean_conditions.py`, and the `endpoint_conditions` view every derived row reads it
+`resolve/passes/bean_conditions.py`, and the `endpoint_conditions` view every derived row reads it
 through.
 
 The registration rule is Spring's own, read off the jar (CP-44,
@@ -19,10 +19,10 @@ import pytest
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.conditions import enclosing_type_of
-from sextant.application.resolve.bean_conditions import record_bean_conditions
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.condition_routes import _models
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.passes.bean_conditions import record_bean_conditions
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.condition_routes import _models
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.rules.active_profiles import active_profiles, profile_holds
 from sextant.application.resolve.rules.condition_evidence import (
     _holds,

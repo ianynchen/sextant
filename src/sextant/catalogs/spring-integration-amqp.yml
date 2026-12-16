@@ -46,7 +46,7 @@ direction: inbound
 # WHAT A CHAIN WRITES — the `fluent` engine's registration words (every one
 # optional; no request catalog spells them): an inbound chain that named the
 # channel it feeds writes a `channel_bindings` `fed_by` edge and no row of its
-# own — the join pass (`resolve/channel_bindings.py`) mints one row per
+# own — the join pass (`resolve/passes/channel_bindings.py`) mints one row per
 # annotated reader of that channel, and `config_join` stops asking its
 # `channel_destination` question; an inbound chain with an inline handler
 # writes its own row, `handler` the lambda's body; an outbound chain writes its

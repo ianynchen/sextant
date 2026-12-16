@@ -95,7 +95,7 @@ class Unresolved(NamedTuple):
 # named_config_files.py` reads the name), and the one document language such a read produces.
 FROM_ARGUMENT = "from_argument"
 # D02 §2i's source entry naming the modules that hold a setting (ruling R3 of 2026-11-25):
-# no file is matched for it; `resolve/settings_modules.py` reads the modules.
+# no file is matched for it; `resolve/passes/settings_modules.py` reads the modules.
 FROM_MODULE = "from_module_holding"
 # Which names of such a module are keys (ruled 2026-11-26): `upper_case` is Django's rule
 # (`Settings.__init__`: `if setting.isupper()`). Absent: every name.
@@ -103,7 +103,7 @@ KEY_NAMES = "key_names"
 UPPER_CASE = "upper_case"
 NAMED_FILE_LANGUAGE = "dotenv"
 # The document language of the test tool's settings file (`ingress/read/pytest_settings.py`):
-# no source matches it; `resolve/settings_modules.py` reads which settings module it names.
+# no source matches it; `resolve/passes/settings_modules.py` reads which settings module it names.
 TEST_TOOL_LANGUAGE = "pytest"
 
 _DEFAULT_PLACEHOLDERS = {"open": "${", "close": "}", "default_separator": ":"}
@@ -114,7 +114,7 @@ def config_model_of(catalogs: Sequence[Catalog]) -> Mapping[str, Any]:
     one per framework family; only `spring-web.yml` declares one today), or `{}` — which
     `placeholder_rule` reads as the defaults — where none is. The one choice, so every pass
     that asks what a placeholder IS (the `scheduled_work` engines and
-    `resolve/resolved_schedules.py`) asks the same model and cannot disagree on the opener."""
+    `resolve/passes/resolved_schedules.py`) asks the same model and cannot disagree on the opener."""
     return next((c.config_model for c in catalogs if c.config_model), {})
 
 
@@ -164,7 +164,7 @@ def placeholder_rule(model: Mapping[str, Any]) -> tuple[dict[str, str], str]:
     """A config model's `placeholders` and `key_matching` (D02 §2i), defaulted as this
     pass defaults them — what `substitute` and a lookup beside it need to read a
     reference the way this pass does. One accessor, so a second reader of the model
-    (`resolve/resolved_schedules.py`) cannot default either differently. Every
+    (`resolve/passes/resolved_schedules.py`) cannot default either differently. Every
     delimiter is present in the answer, a declared one over its default, which is how
     `substitute` reads a partial block anyway — `nest` defaulting to the answer's own
     `open`, not to a fixed string, since the opener counted for depth belongs to the
@@ -763,8 +763,8 @@ def environment_lookup(
     config: list[dict[str, object]], key_matching: str
 ) -> Callable[[str], tuple[str | None, Unresolved | None]]:
     """`substitute`'s lookup over ONE environment's resolved rows, the one lookup both
-    per-environment readers use (`resolve/resolved_schedules.py`,
-    `resolve/resolved_peers.py`). Where relaxed matching folds two configured spellings
+    per-environment readers use (`resolve/passes/resolved_schedules.py`,
+    `resolve/passes/resolved_peers.py`). Where relaxed matching folds two configured spellings
     onto one key, the first row in the `resolved_config` named query's order (`ORDER BY environment, key`) wins — the alphabetically first
     spelling. That DIVERGES from `_normalized_index`, which takes the
     first in merged-layering order; a known divergence, logged rather than matched here,

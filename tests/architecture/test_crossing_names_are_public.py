@@ -24,11 +24,11 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
     },
     "sextant.application.resolve.base.dependencies._declared_coordinates": {
         "sextant.application.resolve.rules.config",
-        "sextant.application.resolve.endpoints",
+        "sextant.application.resolve.passes.endpoints",
         "sextant.application.resolve.engines.config_join.wiring",
     },
     "sextant.application.resolve.rules.effective_annotations._synthesis_target": {
-        "sextant.application.resolve.dispatch_registrations",
+        "sextant.application.resolve.passes.dispatch_registrations",
     },
     "sextant.application.resolve.engines.injected_client._field_types": {
         "sextant.application.resolve.engines.config_join.channels",
@@ -42,8 +42,8 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.shapes.model_output",
         "sextant.application.resolve.shapes.payload_rooting",
     },
-    "sextant.application.resolve.routing_conflicts._discriminators": {
-        "sextant.application.resolve.request_requirements",
+    "sextant.application.resolve.passes.routing_conflicts._discriminators": {
+        "sextant.application.resolve.passes.request_requirements",
     },
     "sextant.application.resolve.shapes.contracts._body_parameter": {
         "sextant.application.resolve.engines.annotation_driven.registrations",
@@ -66,7 +66,7 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.shapes.payload_rooting",
     },
     "sextant.application.resolve.shapes.contracts._shape_roots_of": {
-        "sextant.application.resolve.format",
+        "sextant.application.resolve.passes.format",
     },
     "sextant.application.resolve.shapes.nullability._nullability_of": {
         "sextant.application.resolve.shapes.shape_rows",
@@ -94,8 +94,8 @@ PRIVATE_CROSSINGS: dict[str, set[str]] = {
         "sextant.application.resolve.rules.parameter_annotations",
         "sextant.application.resolve.rules.request_param_calls",
         "sextant.application.resolve.rules.request_reads",
-        "sextant.application.resolve.request_requirements",
-        "sextant.application.resolve.rpc_hops",
+        "sextant.application.resolve.passes.request_requirements",
+        "sextant.application.resolve.passes.rpc_hops",
         "sextant.application.resolve.shapes.call_facts",
         "sextant.application.resolve.shapes.chain_capture_rules",
         "sextant.application.resolve.shapes.contracts",

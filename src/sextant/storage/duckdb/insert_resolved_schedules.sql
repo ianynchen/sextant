@@ -1,4 +1,4 @@
--- `resolve/resolved_schedules.py`'s rows (spec 2026-10-23-configured-schedules
+-- `resolve/passes/resolved_schedules.py`'s rows (spec 2026-10-23-configured-schedules
 -- §3b). Every decision — which jobs hold a placeholder, the delimiters and
 -- `:default` of the config model, relaxed or exact key matching — is made in the
 -- pass, through `resolve/rules/config.py::substitute`, the project's one placeholder

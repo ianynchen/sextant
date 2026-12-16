@@ -14,7 +14,7 @@ from click.testing import CliRunner
 
 from fixture_build import FIXTURES, compile_fixture
 from sextant.application.query.trace import trace_of
-from sextant.application.resolve.roots import Root
+from sextant.application.resolve.passes.roots import Root
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import RootKind
 from sextant.domain.symbols import bare_descriptor

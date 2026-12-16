@@ -1,5 +1,5 @@
 """Tests for 2Q `G3`, cross-method return propagation
-(`resolve/return_flow.py`, D01 §3's `return_flows`).
+(`resolve/passes/return_flow.py`, D01 §3's `return_flows`).
 
 **OI-4 governs how this file is built.** One identity has two string spellings —
 a symbol fact carries the full SCIP form (`sextant-jvm maven
@@ -36,8 +36,8 @@ from typing import Any
 import pytest
 from fixture_module import write_fixture_module_fact
 
-from sextant.application.resolve.pipeline import ResolveReport
-from sextant.application.resolve.return_flow import record_return_flows
+from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.domain.closed_sets import ConstructKind, Evidence, OriginTier, Resolution
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

@@ -19,9 +19,9 @@ import pytest
 from fixture_module import write_fixture_module_fact
 
 from sextant.application.query.trace import Trace, _Index, _traced, _walk, trace_of, traces_of
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.pipeline import ResolveReport
-from sextant.application.resolve.roots import Root, roots_of
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.application.resolve.passes.roots import Root, roots_of
 from sextant.domain.closed_sets import ConstructKind, OriginTier, RootKind, TraceStop
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

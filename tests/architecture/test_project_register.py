@@ -47,7 +47,7 @@ _EVIDENCE = {
     "M01": SRC / "application" / "overlay",
     "M02": SRC / "ingress" / "detect" / "maven.py",
     "M03": SRC / "ingress" / "extract" / "jvm" / "scanner.py",
-    "M04": SRC / "application" / "resolve" / "pipeline.py",
+    "M04": SRC / "application" / "resolve" / "passes" / "pipeline.py",
     "M05": SRC / "application" / "sync",
     "M06": SRC / "application" / "stitch",
     "M07": SRC / "egress" / "render" / "document.py",

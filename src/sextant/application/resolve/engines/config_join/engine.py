@@ -54,7 +54,7 @@ def writes_only_the_channel_edge(catalog: Catalog) -> bool:
     """Whether this catalog's whole effect on the engine loop is the `read_by`
     end of the channel edge (spec 2026-09-21 §3b): an annotation-valued
     address block with no `key` — so `derive_channels` mints no row — and no
-    media block to stamp. Read by `resolve/endpoints.py`'s ordering, which
+    media block to stamp. Read by `resolve/passes/endpoints.py`'s ordering, which
     runs such a catalog FIRST.
 
     The style runs last so that its rows meet the insert-if-absent guard after
@@ -87,7 +87,7 @@ def writes_only_the_channel_edge(catalog: Catalog) -> bool:
 
 def derives_rows(catalog: Catalog) -> bool:
     """Whether this catalog DERIVES endpoint rows rather than only enriching
-    rows other catalogs derived — read by `resolve/endpoints.py`'s ordering
+    rows other catalogs derived — read by `resolve/passes/endpoints.py`'s ordering
     (fix round 1, M-3), which must run every deriving `config_join` catalog
     before any purely stamping one.
 
@@ -165,10 +165,10 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
 
     **Why this is a `gaps` function and not a write inside `run`.** The ledger
     is emptied ONCE per resolve, from the pipeline, and that reset runs AFTER
-    the engine loop (`resolve/pipeline.py`, `resolve/base/open_questions.py`'s own
+    the engine loop (`resolve/passes/pipeline.py`, `resolve/base/open_questions.py`'s own
     module docstring): a row written during `run` would be erased before
     anything read it, silently. Every shipped writer sits after the reset, and
-    this one rides the same seam (`resolve/service_identity.py`).
+    this one rides the same seam (`resolve/passes/service_identity.py`).
 
     Inert for a `media_from_config`-only catalog by construction: it has no
     address block.

@@ -1,4 +1,4 @@
-"""Tests for 2Q `I1`, the `root_kind` producer (`resolve/roots.py`, D01 §3's
+"""Tests for 2Q `I1`, the `root_kind` producer (`resolve/passes/roots.py`, D01 §3's
 `roots`).
 
 **What this file is defending.** D00 §4 documented `root_kind` for as long as
@@ -24,9 +24,9 @@ import pytest
 from fixture_module import write_fixture_module_fact
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.pipeline import ResolveReport
-from sextant.application.resolve.roots import Root, RootIdentity, record_roots, roots_of
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.application.resolve.passes.roots import Root, RootIdentity, record_roots, roots_of
 from sextant.domain.closed_sets import ConstructKind, OriginTier, Protocol, RootKind
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -185,9 +185,9 @@ def test_the_root_pass_runs_below_the_reclassification_it_copies_from():
     `apply_protocol_hints` rewrites one of them on rows that already exist. A
     copy taken above that line is a copy taken mid-write — the drift D01 §6
     forbids — and no property of either pass in isolation can catch it."""
-    source = (Path(__file__).parents[2] / "src/sextant/application/resolve/pipeline.py").read_text(
-        encoding="utf-8"
-    )
+    source = (
+        Path(__file__).parents[2] / "src/sextant/application/resolve/passes/pipeline.py"
+    ).read_text(encoding="utf-8")
     assert source.count("record_roots(workspace)") == 1
     assert source.count("apply_protocol_hints(workspace, declared)") == 1
     assert source.index("record_roots(workspace)") > source.index(

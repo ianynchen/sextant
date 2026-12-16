@@ -30,7 +30,7 @@ _WRAPPER_KEYS = ("call_wrappers", "record_wrappers")
 # A wrapper entry's position: `payload_ctor_arg: 0`, `channel_ctor_arg: 0` — the suffix is
 # what distinguishes a constructor slot from an index into a type reference's own type
 # arguments, which is what a bare `payload_arg` beside a `type` is everywhere else in the
-# catalogs (`resolve/shadow.py` measures both populations and says which is which).
+# catalogs (`resolve/passes/shadow.py` measures both populations and says which is which).
 _CTOR_ARG = "_ctor_arg"
 
 

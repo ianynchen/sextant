@@ -3,7 +3,7 @@
 environment.
 
 **A separate pass, not written from inside `derive_endpoints`**, for the reason
-`resolve/service_identity.py` states for its own three engines: `open_questions`
+`resolve/passes/service_identity.py` states for its own three engines: `open_questions`
 is reset once, in the pipeline, AFTER `derive_endpoints` runs, so a write from
 inside an engine's `run` would be erased by that later reset.
 
@@ -36,7 +36,7 @@ def record_environment_divergence(
     did not settle on a single value.
 
     **BOTH of `derive_endpoints`' gates are re-applied here**, unlike
-    `resolve/service_identity.py`'s unconditional read, and the difference is
+    `resolve/passes/service_identity.py`'s unconditional read, and the difference is
     not an inconsistency: that pass's engines match on evidence that NAMES
     their framework, so a skipped catalog finds nothing anyway, while this
     style's evidence is a repository interface that names no framework at all.

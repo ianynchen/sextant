@@ -86,9 +86,9 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
-from sextant.application.resolve.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.engines.combinator.routes import handler_of
+from sextant.application.resolve.passes.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.rules.effective_annotations import _synthesis_target
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites

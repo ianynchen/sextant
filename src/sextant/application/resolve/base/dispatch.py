@@ -488,7 +488,7 @@ class Dispatch:
         """
         if site["owner"] is None:
             # A call whose owner the facts leave to the resolver (D00 §5) names no type to
-            # look the method up on until it is bound (`resolve/receiver_binding.py`), and a
+            # look the method up on until it is bound (`resolve/passes/receiver_binding.py`), and a
             # bound reader asks again with the bound owner in its place.
             return []
         name, descriptor = str(site["name"]), str(site["descriptor"])

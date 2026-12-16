@@ -23,7 +23,7 @@
 --
 -- What did NOT move here is the insert into `endpoints`. It is
 -- `insert_endpoints.sql`, run once per catalog at that catalog's own place in
--- `resolve/endpoints.py::derive_endpoints`'s order, with the same
+-- `resolve/passes/endpoints.py::derive_endpoints`'s order, with the same
 -- earlier-catalog-wins guard this statement's final NOT EXISTS used to carry.
 -- The guard has to be asked at that moment and not here: the other engines
 -- run BETWEEN annotation-driven catalogs (the order is by filename within a

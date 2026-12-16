@@ -20,7 +20,7 @@ from shape_helpers import (
 )
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.shapes import (
     ExpandedShapes,
     contracts,

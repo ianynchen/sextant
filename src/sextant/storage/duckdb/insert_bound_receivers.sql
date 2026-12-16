@@ -1,4 +1,4 @@
--- `resolve/receiver_binding.py`'s rows (spec 2026-11-06 §3b): every decision — what the
+-- `resolve/passes/receiver_binding.py`'s rows (spec 2026-11-06 §3b): every decision — what the
 -- walk reached each receiver as, on which path, and the reason where it reached no type — is
 -- made in the pass; this file is handed the finished rows and only inserts them, the
 -- insert_resolved_schedules.sql precedent for a Python-built derivation.

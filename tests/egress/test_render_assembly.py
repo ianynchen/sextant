@@ -19,9 +19,9 @@ from test_render import MODULE, REPORT
 from sextant.application.enrich.validate import stale_claims, validate_overlay
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.query.trace import Step, Trace
-from sextant.application.resolve.endpoints import SkippedCatalog
-from sextant.application.resolve.pipeline import ResolveReport
-from sextant.application.resolve.roots import Root, RootIdentity
+from sextant.application.resolve.passes.endpoints import SkippedCatalog
+from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.application.resolve.passes.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.enrichment import ENRICHMENT_FILE, EnrichmentOverlay, load_overlay
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor

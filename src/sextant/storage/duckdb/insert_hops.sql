@@ -1,4 +1,4 @@
--- `resolve/rpc_hops.py`'s rows (spec 2026-10-25 §3d), and `resolve/dispatch_hops.py`'s (spec
+-- `resolve/passes/rpc_hops.py`'s rows (spec 2026-10-25 §3d), and `resolve/passes/dispatch_hops.py`'s (spec
 -- 2026-11-05 §1; the table was `rpc_hops` until then). Every decision — which classes are
 -- client stubs, which wire method a stub method names, where its call leaves for the
 -- wire, which services the module serves — is made in the pass; this file is handed the

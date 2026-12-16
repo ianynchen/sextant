@@ -41,7 +41,7 @@ def record_reachability(workspace: Workspace) -> None:
     `apply_protocol_hints` moved a row, or an edge recorded before the terminal
     classification, would put a walk over a graph nobody else saw into the bundle.
     """
-    # Cleared first, the `resolve/roots.py` precedent: this table has one writer, so reset
+    # Cleared first, the `resolve/passes/roots.py` precedent: this table has one writer, so reset
     # and insert belong together here. Without it a second `analyze` over one workspace
     # doubled every row — 190 became 380 — and the duplicates shipped.
     workspace.derive("reachability_reset")

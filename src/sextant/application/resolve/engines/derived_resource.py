@@ -201,7 +201,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     question.
 
     Filed from a separate pass rather than from `run`, for the reason
-    `resolve/service_identity.py` states for its own three engines: the ledger
+    `resolve/passes/service_identity.py` states for its own three engines: the ledger
     is reset once, in the pipeline, AFTER `derive_endpoints` has run, so a
     write from inside an engine would be erased by that reset.
     """

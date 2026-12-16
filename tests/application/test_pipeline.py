@@ -12,10 +12,10 @@ from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.ports.artifacts import ReadRequest, group_files_by_reader
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.endpoints import SkippedCatalog
 from sextant.application.resolve.engines import annotation_driven, fluent, single_call
-from sextant.application.resolve.pipeline import ResolveReport, resolve
-from sextant.application.resolve.resolved_peers import resolved_peers
+from sextant.application.resolve.passes.endpoints import SkippedCatalog
+from sextant.application.resolve.passes.pipeline import ResolveReport, resolve
+from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.application.resolve.shapes import call_facts, expansion
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import config_fact_target, write_fact_file
@@ -4665,7 +4665,7 @@ def test_every_resolve_pass_logs_its_seconds_at_info(
     reports every pass: a pass added to `resolve()` without `_timed` is a pass the next
     profile cannot see, which is how the entry's numbers drifted in the first place.
     """
-    caplog.set_level(logging.INFO, logger="sextant.application.resolve.pipeline")
+    caplog.set_level(logging.INFO, logger="sextant.application.resolve.passes.pipeline")
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         resolve(workspace, fixture_facts, YamlCatalogSource(CATALOGS), set(FIXTURE_CAPABILITIES))

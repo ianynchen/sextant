@@ -13,7 +13,7 @@ dispatch: { key: type, match: first, mechanism: akka-actors }
 # matches handles it. This file is an ordinary `fluent` chain catalog saying which calls build
 # a behavior; its `dispatch_registrations` block says which of them register a case, so its
 # chain ends are registrations and it mints no endpoint row.
-# `resolve/dispatch_registrations.py` reads it into the `dispatch_registrations` table, one row
+# `resolve/passes/dispatch_registrations.py` reads it into the `dispatch_registrations` table, one row
 # per case (its group the behavior), its place in the chain kept, and `reachable_handlers`
 # applies the `first` rule.
 #

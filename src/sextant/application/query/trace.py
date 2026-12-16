@@ -80,7 +80,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.roots import Root, roots_of
+from sextant.application.resolve.passes.roots import Root, roots_of
 from sextant.domain.closed_sets import Resolution, TraceStop
 
 

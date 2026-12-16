@@ -2,7 +2,7 @@
 2026-10-25 §3d, ruling 2).
 
 The user's ruling: *"A service that calls its inbound endpoints is not an outbound call.
-It's just a call hop that's traceable."* `resolve/self_calls.py` removes the outbound row;
+It's just a call hop that's traceable."* `resolve/passes/self_calls.py` removes the outbound row;
 this pass records where the call arrives. `call_edges` stops at the client-call API, a
 library the workspace read no body of, so without this a trace from a REST method through
 `GreeterBlockingStub#sayHello` ends at `ClientCalls#blockingUnaryCall` and never reaches
@@ -48,7 +48,7 @@ from sextant.application.resolve.engines.supertype_derived import (
     CLIENT_KEYS,
     validate_client_keys,
 )
-from sextant.application.resolve.self_calls import served_handlers
+from sextant.application.resolve.passes.self_calls import served_handlers
 from sextant.application.resolve.shapes.identity_calls import (
     all_string_arguments,
     caller_outer_class,
@@ -66,7 +66,7 @@ from sextant.domain.symbols import owner_of
 def record_rpc_hops(workspace: Workspace, catalogs: list[Catalog]) -> None:
     """Inserts into `hops` the hops of the one declared catalog that names a client stub.
     Inserts only: the pipeline resets the table once before both of its writers, this pass and
-    `resolve/dispatch_hops.py` (spec 2026-11-04 §3d item 7)."""
+    `resolve/passes/dispatch_hops.py` (spec 2026-11-04 §3d item 7)."""
     catalog = _stub_catalog(catalogs)
     if catalog is None:
         return

@@ -1,4 +1,4 @@
-"""Tests for 2Q `G4`'s `call_edges` (`resolve/call_edges.py`, D01 §3's Edges).
+"""Tests for 2Q `G4`'s `call_edges` (`resolve/passes/call_edges.py`, D01 §3's Edges).
 
 **Two halves, and the reason is `test_return_flow.py`'s.** OI-4 is one identity
 with two string spellings, and this table joins across exactly that boundary —
@@ -25,8 +25,8 @@ from pathlib import Path
 import pytest
 from fixture_module import write_fixture_module_fact
 
-from sextant.application.resolve.call_edges import record_call_edges
-from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.passes.call_edges import record_call_edges
+from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.domain.closed_sets import ConstructKind, Evidence, OriginTier, Resolution
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (

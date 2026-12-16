@@ -14,8 +14,8 @@ from sextant.api.results import RenderResult
 from sextant.application.enrich.validate import stale_claims
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.query.trace import traces_of
-from sextant.application.resolve.endpoints import SkippedCatalog
-from sextant.application.resolve.pipeline import ResolveReport, coverage_of
+from sextant.application.resolve.passes.endpoints import SkippedCatalog
+from sextant.application.resolve.passes.pipeline import ResolveReport, coverage_of
 from sextant.domain.enrichment import EnrichmentOverlay, enrichment_file, load_overlay
 from sextant.domain.redaction import Redactor
 from sextant.egress.render.claim_interleave import ClaimRedactionError
@@ -80,7 +80,7 @@ def _reconstructed_report(
         endpoints=workspace.query("endpoints"),
         # F8 §9.5 (W38). The DISTRIBUTIONS too, not just the document counts: `render`
         # reads the workspace back rather than re-resolving, so a summary composed only in
-        # `resolve/pipeline.py` reached `metadata.json` and never the document a person
+        # `resolve/passes/pipeline.py` reached `metadata.json` and never the document a person
         # opens — which is the reader the standing instrument exists for.
         coverage=coverage_of(workspace),
         skipped_catalogs=skipped_catalogs,

@@ -1,5 +1,5 @@
 """A schedule set in configuration, read per environment (spec
-2026-10-23-configured-schedules §3b): `resolve/resolved_schedules.py`.
+2026-10-23-configured-schedules §3b): `resolve/passes/resolved_schedules.py`.
 
 A job written `@Scheduled(cron = "${orders.sweep.cron}")` keeps its one `scheduled_work` row,
 `unresolved` with the expression verbatim; its value in each environment the module's own
@@ -16,8 +16,8 @@ import duckdb
 import pytest
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.endpoints import derive_endpoints
-from sextant.application.resolve.resolved_schedules import (
+from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.resolved_schedules import (
     record_resolved_schedules,
     redact_schedule_value,
 )

@@ -1,4 +1,4 @@
--- The conditions pass's rows (`resolve/bean_conditions.py`), deduplicated on the whole row:
+-- The conditions pass's rows (`resolve/passes/bean_conditions.py`), deduplicated on the whole row:
 -- the table is a SET (D01 §3), and the one pass that writes it runs after the reset.
 INSERT INTO bean_conditions (
     bean, bean_kind, via, kind, expression, environment, holds, resolution, evidence

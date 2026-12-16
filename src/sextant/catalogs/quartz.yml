@@ -4,7 +4,7 @@ style: scheduled_chain
 
 # NO `protocol` AND NO `direction`, on the same terms as `spring-scheduling.yml`: this
 # catalog derives into `scheduled_work`, and work started on a clock speaks no wire.
-# `resolve/endpoints.py` refuses either key on a catalog that mints no endpoint rows.
+# `resolve/passes/endpoints.py` refuses either key on a catalog that mints no endpoint rows.
 
 detect:
   coordinates: ["org.quartz-scheduler:quartz"]

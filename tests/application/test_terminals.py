@@ -26,7 +26,7 @@ import pytest
 from test_shapes import _MODULE, _document, _type, _write
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.terminals import TerminalRules, classify
+from sextant.application.resolve.passes.terminals import TerminalRules, classify
 from sextant.domain.facts import AnnotationFact, AnnotationUse
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 

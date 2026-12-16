@@ -31,9 +31,9 @@ from test_config_join import _module_document
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.endpoints import derive_endpoints
 from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.engines.fluent import addresses, urls
+from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.factfile import write_fact_file

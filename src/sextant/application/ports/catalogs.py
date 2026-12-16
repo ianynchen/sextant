@@ -29,7 +29,7 @@ class Catalog:
     # those catalogs to satisfy a required field would put a wire claim in a
     # shipped file that nothing reads and every reader believes.
     #
-    # `resolve/endpoints.py` is where the two cases are told apart, because
+    # `resolve/passes/endpoints.py` is where the two cases are told apart, because
     # that is the one module that knows which styles derive wire rows — the
     # same seam `_RUNS_LAST` and `_DERIVES_ROWS` already live in, and the same
     # reason `_engine_for` refuses an unimplemented style there rather than in
@@ -171,7 +171,7 @@ class Catalog:
     # block; every other catalog's default `{}` means it contributes none.
     config_model: dict[str, Any] = field(default_factory=dict)
     # 2G design §7's format vocabulary, three optional top-level blocks read
-    # only by `resolve/format.py`'s ladder. Each is shipped by the catalog
+    # only by `resolve/passes/format.py`'s ladder. Each is shipped by the catalog
     # that OWNS the knowledge — a protocol's constant format by the catalog
     # declaring that protocol, the MIME table and the default-converter
     # markers by the family's HTTP catalogs — so no format name is ever an
@@ -191,7 +191,7 @@ class Catalog:
     #                    itself acts on the jar's mere presence — a module can
     #                    carry the converter and name none of its packages —
     #                    and both forms are checked where the ladder reads
-    #                    them (`resolve/format.py`), which is where every other
+    #                    them (`resolve/passes/format.py`), which is where every other
     #                    format value is checked too.
     # D02's framework-contract media default (D01 §4's evidence kind (b)),
     # specified since 2E and used by nothing until 2O Task 6 (register entry
@@ -241,7 +241,7 @@ class Catalog:
     # above; the pass that reads it refuses a malformed one.
     parse_calls: dict[str, Any] = field(default_factory=dict)
     # 2H design §6's `protocol_hint` vocabulary, read only by
-    # `resolve/protocol_hint.py`: `{protocol: <target>, hint_media: [...],
+    # `resolve/passes/protocol_hint.py`: `{protocol: <target>, hint_media: [...],
     # hint_returns: [...]}` — what evidence turns a row of THIS catalog's own
     # protocol into a row of another one. Carried through unread here, like
     # every block above; the pass that reads it refuses a malformed one.
@@ -334,7 +334,7 @@ class Catalog:
     # belongs to the embedded container, so it moves rows every catalog in the module
     # derived, including ones that know nothing about it.
     #
-    # Carried whole and unread here. `resolve/path_prefix.py` interprets it, and is also
+    # Carried whole and unread here. `resolve/passes/path_prefix.py` interprets it, and is also
     # where a version range is compared against the module's own and where a key whose
     # environments disagree is refused.
     server_model: list[dict[str, Any]] = field(default_factory=list)
@@ -361,13 +361,13 @@ class Catalog:
     # return is a value delivered back to its own receiver. `{owner, method, descriptor,
     # class_arg, value_arg, predicate_arg, handler_arg, returns_value}`, the owner a type
     # symbol, each position an index or None. Checked by the loader; read by
-    # `resolve/dispatch_registrations.py`.
+    # `resolve/passes/dispatch_registrations.py`.
     dispatch_registrations: tuple[dict[str, Any], ...] = ()
 
     # The sends this catalog declares under `matches.dispatch_sends` (spec 2026-11-05 §2):
     # per call, by its exact overload, which argument holds the value handed over. `{owner,
     # method, descriptor, value_arg}`, the owner a type symbol. Checked by the loader; read by
-    # `resolve/dispatch_hops.py`, which writes each send's hops under this catalog's
+    # `resolve/passes/dispatch_hops.py`, which writes each send's hops under this catalog's
     # `protocol`.
     dispatch_sends: tuple[dict[str, Any], ...] = ()
 
@@ -391,7 +391,7 @@ class Catalog:
     # implementing `owner` registers its own `method` of that descriptor (the method its
     # compiler bridge forwards to, where it wrote one), keyed by the type of that method's
     # parameter at `value_arg`. `{owner, method, descriptor, value_arg}`, the owner a type
-    # symbol. Checked by the loader; read by `resolve/dispatch_registrations.py`.
+    # symbol. Checked by the loader; read by `resolve/passes/dispatch_registrations.py`.
     dispatch_implementations: tuple[dict[str, Any], ...] = ()
 
     # What this catalog's rows ARE where they are not endpoints (design
@@ -399,7 +399,7 @@ class Catalog:
     # `roots` as a program entry point, with no wire identity, so the catalog declares no
     # `protocol` or `direction`. None for every catalog whose rows are endpoints. Checked by
     # the loader (D00 §4's `root_kind`, the one member a catalog produces); read by
-    # `resolve/engines/fluent/` and `resolve/endpoints.py`.
+    # `resolve/engines/fluent/` and `resolve/passes/endpoints.py`.
     root_kind: str | None = None
 
     # What a stated library call does with one of its arguments (`value-models/`'s

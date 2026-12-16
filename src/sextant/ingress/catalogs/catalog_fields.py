@@ -34,7 +34,7 @@ def closed_or_absent(raw: dict[str, Any], key: str, values: type[StrEnum], path:
     and it is checked where the claim can be judged, not here. This layer knows
     which values are legal; it does not know which catalogs need one, because
     that is knowledge of `application/resolve`, which this layer must not
-    import. `resolve/endpoints.py` refuses a catalog that MINTS ENDPOINT ROWS
+    import. `resolve/passes/endpoints.py` refuses a catalog that MINTS ENDPOINT ROWS
     and declares no protocol, and one that mints none and declares one,
     carrying `Catalog.source` so either error still names the file — exactly
     the split `yaml_source.py`'s docstring states for `style` itself.

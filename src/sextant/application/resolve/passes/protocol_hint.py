@@ -175,7 +175,7 @@ def apply_protocol_hints(workspace: Workspace, catalogs: list[Catalog]) -> None:
     """Reclassifies every row whose evidence names another protocol.
 
     Runs after the engines' merge and before the format ladder
-    (`resolve/pipeline.py`). Reads catalog vocabulary, the row's own columns
+    (`resolve/passes/pipeline.py`). Reads catalog vocabulary, the row's own columns
     and — for `hint_annotations`/`hint_when` — the owner's and its type's
     annotation facts; writes exactly one column, on rows that already
     existed, and the entries and questions about those rows follow them.
@@ -326,7 +326,7 @@ def _condition_holds(
 
 
 def _mime_list(column: object) -> list[str]:
-    """The MIME strings one media column holds — `resolve/format.py`'s own
+    """The MIME strings one media column holds — `resolve/passes/format.py`'s own
     reading of the same two columns, restated here rather than imported: this
     pass runs BEFORE the ladder and must not depend on it, and the rule (a
     JSON array of strings, or NULL) is D01 §3's contract on the column, not

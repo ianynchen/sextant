@@ -76,7 +76,7 @@ of the graph, and a diagrams-only tool would drop them as unused. Blast radius i
 list, and they are its substrate.
 
 > **What ships is `call_edges`, the `calls` kind alone** (2Q's `G4`,
-> `application/resolve/call_edges.py`). The single `edges` table above, its eight kinds and
+> `application/resolve/passes/call_edges.py`). The single `edges` table above, its eight kinds and
 > its `sites` column remain designed and unbuilt; a trace needs one of the eight, and
 > building the other seven for a walk that does not read them would be seven derivations
 > costing time on every run with no consumer (§6's own rule). The rest arrives when
@@ -116,7 +116,7 @@ rows, none picked.
   callee's body was read is expanded by the walk, so there is nothing to classify and
   `unresolved` there would say a terminal was examined and could not be named. A terminal
   no catalog claims reads `unresolved`, which on the measured corpora is most of them:
-  `StringBuilder`, `Object`, `List`. See `resolve/terminals.py`.
+  `StringBuilder`, `Object`, `List`. See `resolve/passes/terminals.py`.
 - **`evidence` describes the EDGE, not those two columns.** The call site, the descriptors
   and the hierarchy are what the compiler wrote into the class files, and `compiler` says
   so. The classification beside them is read from catalog YAML ([D02](D02-catalog-schema.md)
@@ -147,7 +147,7 @@ rows, none picked.
   bound is ONE row with `target` and `callee` NULL, `resolution` `unresolved` and
   `terminal_kind` `unresolved`: the call is in the code, and what it calls is not known.
 - **`bound_receivers`** (spec `2026-11-06-python-reader-design.md` §3b,
-  `resolve/receiver_binding.py`) is the owner such a call was bound to, one row per PATH the
+  `resolve/passes/receiver_binding.py`) is the owner such a call was bound to, one row per PATH the
   value walk reached its receiver by: `caller`, `ordinal`, `path_id` (the path's crossings,
   outermost first, joined by ` > `), `owner` (the type, NULL where the path names none),
   `evidence` (`syntax`; `declared` where the path's type is the one the code DECLARES rather
@@ -189,10 +189,10 @@ site, or no row.
 - **Exported**, `path` through the address map, as `roots.path` is ([D06](D06-bundle-format.md)
   §3). A derived table rather than a view, because the rule is Python.
 - **Two writers, one reset** (spec `2026-11-04-akka-pekko-actors-design.md` §3c, §3d item 7):
-  `resolve/rpc_hops.py` above and `resolve/dispatch_hops.py`, each only inserting; the
+  `resolve/passes/rpc_hops.py` above and `resolve/passes/dispatch_hops.py`, each only inserting; the
   pipeline clears the table once per resolve, before both.
 - **An in-process dispatch send is a hop too** (spec `2026-11-05-in-process-dispatch-design.md`
-  §1, `resolve/dispatch_hops.py`): code hands a value to a framework or a channel, which calls
+  §1, `resolve/passes/dispatch_hops.py`): code hands a value to a framework or a channel, which calls
   the handler(s) registered for it — never an endpoint row. `(caller, ordinal)` is the send's
   own call site (a `dispatch_sends` entry, D02); `protocol` the declaring catalog's (`actor`
   for Akka and Pekko, `in_process` for Spring application events, CDI events and Java blocking
@@ -301,7 +301,7 @@ is tried, under the declaring catalog's match rule. One row per registration.
   as served off the registering row.
 - **Exported whole**: every column is a symbol, an integer, a boolean or a closed-set word
   ([D06](D06-bundle-format.md) §3). A derived table because the reading is Python
-  (`resolve/dispatch_registrations.py`, the shared chain walk); replaced whole per resolve by
+  (`resolve/passes/dispatch_registrations.py`, the shared chain walk); replaced whole per resolve by
   that one writing pass, which runs right after the gRPC hop pass.
 - **A registration no chain holds** (a `dispatch_registrations` entry no step names:
   `messageAdapter`, an ask's reply mapper) is a group of its own, `<caller>#<ordinal>` of its
@@ -374,7 +374,7 @@ needs it.
 | `config_existence` | Where a `resolved_config` row EXISTS when the write its value was read through runs under a test of the code the analysis does not decide (ruled 2026-11-27; the role of `endpoint_existence` for a registered row): `if USE_S3: AWS_ACCESS_KEY_ID = env(...)` gives the key that test. One row per (`key`, `environment`, alternative, test): `route` numbers the alternatives (AND within, OR across), `position` orders the tests of one, `via` is the method whose body holds the test, `kind` is `test`, `expression` is JSON `{test, holds, reads}`, `holds` and `resolution` are `unresolved` and `evidence` says the test is not evaluated. A test the code fixes is decided by the walk and gives no row. Since 19 |
 | `endpoint_existence` | Where an endpoint row EXISTS when the calls registering it run only under tests the analysis does not decide (OI-368, approved by the user 2026-11-09; the ruling of 2026-10-23, "deployment decides what it can set"): one row per (endpoint row, alternative, test, environment the module resolves), keyed by the row — `row_id`, bound when written and followed as `endpoint_metadata`'s is, beside the identity columns `protocol`, `direction`, `method`, `path`, `handler`, `caller` that a reader outside the run joins on. The calls are the route's own registration, every include or mount its router is served through, and, where every call that runs a function is itself under a test, that call's tests too, followed up the call graph. `route` numbers the alternatives (the row exists where every test of one alternative goes its way; AND within, OR across), and `position` orders one alternative's tests outermost first; where the row was derived through one call of a helper — the call its router, route, path or prefix value was read through — the helper's other callers do not count, and where one registration gives several rows that its paths cannot tie to one call, a call under no test does not make a row "served" while another call of the helper is under one (it is "not evaluated" under that call's tests); `via` is the method whose body holds the test; `kind` is `test`; `expression` is JSON `{test, holds, reads}` from D00's `call_site.guards`; a test every read of which is a read of a configuration key is `kind` `property` with `keys` in the expression and each environment's value of the key as `evidence`, never decided: a pydantic settings field, and since 2026-11-25 (ruling R3) an attribute of an object a value model states is read by key (`key_reads`, `settings.DEBUG` on `django.conf.settings`) and a name of a settings module (an environment, D02 §2i `from_module_holding`); the condition every route of a root has (D02 `root_setting`) is such a row whose `expression` also states `having_value`, the value of the key (`{test: "ROOT_URLCONF == 'shop.urls'", keys: ["ROOT_URLCONF"], having_value: "shop.urls"}`; `test` there is the statement of the value, no test of the code), and the document says it in the property condition's words; `holds` and `resolution` are `unresolved`, and `evidence` says so, quoting the test. **A test on a value the code fixes is decided and writes no row here** (ruling R2 of 2026-11-25): where the test is one name, its negation or its comparison with `None` by `is` (D00 `guards[].value`, `when`), and the value walk gives that name exactly one written literal on the row's path (per caller), the test is true or false whatever the deployment sets. Decided true, it is no condition of the row on that path; decided false, the call registers nothing on that path, and a row that no path registers is not written to `endpoints`. A name that an environment read, a configuration key or a settings field gives, a name with several values on the path, a value that comes from a write a star import can replace (D00 `field_write.replaceable`, ruling R10 of 2026-11-25: directly, or through a parameter, a local name, another module name or a return), and every other form of test are not evaluated, the repository's value included. **A test on a setting is decided per environment** (ruling R3 of 2026-11-25, the approved note): for a `property` condition on one key whose test has one of those forms, `holds` is `true` or `false` and `resolution` is `resolved` in an environment whose settings module gives the key exactly one written literal with no door in its chain (an environment read, a write a star import can replace, a module that runs a text as its own code); `holds` says whether the test goes the way the row needs, so the row exists in that environment where one alternative's conditions are all `true`. In every other environment the condition stays `unresolved`. The evidence is the environment's value in both cases. No `endpoints` row is removed or copied for it. A row registered under no test has none. Exported with `row_id` left out, `path` masked by the address map, `expression` and `evidence` as a condition's are. Not read through `endpoint_conditions`, which joins by bean |
 | `endpoint_metadata` | One entry an outbound call carries beside its address and payload — a header, and in principle a key or an attribute — with the endpoint it belongs to, the caller, its kind, name and **redacted** value, and its own resolution and evidence; and, on an inbound row, **`requirement`** — what the framework enforces (`required`/`optional`/`absent`), NULL where the code states nothing; `caller` on an inbound row is the handler. Two routing alternatives that collapse to one address keep only the requirements they share — a demand one alternative makes and another does not is not one the framework enforces there |
-| `channel_bindings` (temp) | One edge between an in-process CHANNEL and a method at one of its ends: `channel`, `role` (`fed_by`, `read_by`, `sends_to`), `symbol`, `protocol`, `direction`, `destination`, `catalog_id`, `resolution`. Working state of one resolve — replaced whole beside `endpoints`, never in a bundle — joined into `endpoints` rows by `resolve/channel_bindings.py` and read by `config_join.gaps` |
+| `channel_bindings` (temp) | One edge between an in-process CHANNEL and a method at one of its ends: `channel`, `role` (`fed_by`, `read_by`, `sends_to`), `symbol`, `protocol`, `direction`, `destination`, `catalog_id`, `resolution`. Working state of one resolve — replaced whole beside `endpoints`, never in a bundle — joined into `endpoints` rows by `resolve/passes/channel_bindings.py` and read by `config_join.gaps` |
 
 **`both` is reserved for the linking tier, and no pass here produces it** (F5 §6.1, W27).
 A wire identity a module both exposes and calls stays TWO rows; the shape of a `both` row is
@@ -407,7 +407,7 @@ a QName because they share a payload TYPE, which is not identity.
 The reason the merge could not tell is stated right here and is why it had to go: **`peer` is
 not part of wire identity** (RC-5). So a path this module serves collided with the same path
 anywhere in the world, and `POST /v1/orders` merged the module's own handler with a call to
-`orders-loop`. Both rows now stand and `resolve/self_exchange.py` files a `self_exchange`
+`orders-loop`. Both rows now stand and `resolve/passes/self_exchange.py` files a `self_exchange`
 question naming each side and its address, because both readings are real: a service that
 publishes to a topic and reads it back genuinely is one identity in both directions, and a
 client calling another service's copy of a shared path genuinely is two. Curation or the
@@ -473,7 +473,7 @@ channel each annotation names, writes a `read_by` row — `symbol` the handler, 
 one the annotation means, `protocol` and `destination` NULL because a reader knows nothing
 about the wire; and a `channel_link` a flow captures AFTER its handler is that handler's
 OUTPUT channel, a `sends_to` row (no reader yet, `OI-107`). Once per resolve, after the
-engine loop, `resolve/channel_bindings.py` joins inbound `fed_by` to resolved inbound
+engine loop, `resolve/passes/channel_bindings.py` joins inbound `fed_by` to resolved inbound
 `read_by` on `channel` and mints one inbound `endpoints` row per pair — `path` and `protocol`
 the feeder's, `handler` the reader, `caller` the feeder's method — one per reader however
 many catalogs wrote it, and one with `handler` NULL for a feeder nobody reads; a reader
@@ -800,7 +800,7 @@ settings module is an environment named by its dotted module name, `key` is a na
 module holds, `value` the text the value walk reads for it (a literal, or an expression such
 as `${WEBLATE_DEBUG:-False}`) and `source` the module's file.
 
-**Peer resolution is a join, never a write.** `resolve/resolved_peers.py` joins client-side
+**Peer resolution is a join, never a write.** `resolve/passes/resolved_peers.py` joins client-side
 endpoint rows' `peer`/`path` expressions against `resolved_config`, per environment, filling
 every placeholder by the one placeholder rule (`${key:default}` included). A key with no
 value and no default fails the whole expression with that key's reason and an `unresolved_detail`.
@@ -1306,7 +1306,7 @@ table nobody walked.
 |---|---|
 | `roots` | One row per (`handler`, `root_kind`, wire address): the method a trace starts at, what starts it, and the address that reaches it, with that endpoint row's `method_kind`/`path_kind` (since 13) |
 
-**Written by `application/resolve/roots.py`** from two tables the catalog-driven half has
+**Written by `application/resolve/passes/roots.py`** from two tables the catalog-driven half has
 already finished with: every `endpoints` row the module EXPOSES and names a handler for
 (`direction <> outbound`, the `resolved_peers` test rather than `= inbound`, so a `both`
 row from the linking tier would keep its trace — no pass here writes one since W27), and
@@ -1380,7 +1380,7 @@ Spec [2026-09-22](../superpowers/specs/2026-09-22-value-resolution-design.md) §
 |---|---|
 | `value_resolutions` | One row per (catalog, position, path): what the backward value walk WOULD resolve at a position a catalog asked about, or the §1d reason it could not |
 
-**Written by `application/resolve/shadow.py`, and only when the analysis asked for it**
+**Written by `application/resolve/passes/shadow.py`, and only when the analysis asked for it**
 (`sextant module analyze --shadow`). Every other analysis empties the table and leaves it
 empty — rows describing a walk this run did not perform would be a review list about
 another workspace.

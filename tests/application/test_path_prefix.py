@@ -14,14 +14,14 @@ import pytest
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.value_index import ValueIndex
-from sextant.application.resolve.configured_prefix import (
+from sextant.application.resolve.passes.configured_prefix import (
     _in_range,
     agreed,
     composed,
     version_admits,
 )
-from sextant.application.resolve.path_prefix import apply_path_prefixes
-from sextant.application.resolve.prefix_installers import (
+from sextant.application.resolve.passes.path_prefix import apply_path_prefixes
+from sextant.application.resolve.passes.prefix_installers import (
     Installed,
     _ant_matches,
     _matches_a_package,

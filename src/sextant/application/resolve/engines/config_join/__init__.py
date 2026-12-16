@@ -29,21 +29,21 @@ Three jobs, two of them here:
   catalog-named grammar — a route declared wholly in configuration.
 * `media_from_config` STAMPS `consumes`/`produces` onto rows other engines
   already minted, which is why this style runs LAST in the engine loop
-  (`resolve/endpoints.py`, the `protocol_hint` ordering precedent, D02 §3):
+  (`resolve/passes/endpoints.py`, the `protocol_hint` ordering precedent, D02 §3):
   a stamp cannot enrich a row that does not exist yet.
-* The third — peer resolution — is a read (`resolve/resolved_peers.py`), never
+* The third — peer resolution — is a read (`resolve/passes/resolved_peers.py`), never
   a write: endpoint rows keep their expressions, `resolved_config` keeps the
   values, and nothing here rewrites a row per environment.
 
 `gaps` is not a fourth job and derives nothing: it is the `channel_destination`
 hand-off an `annotation_value` catalog files for a name configuration never
 answered, and it rides the `service_identity` seam rather than `run` because
-the ledger is reset AFTER the engine loop (`resolve/pipeline.py`).
+the ledger is reset AFTER the engine loop (`resolve/passes/pipeline.py`).
 
 The channel edge is data since spec 2026-09-21 §3b: `run` also writes one
 `read_by` row per indexed channel to `channel_bindings` (`derive_channels`),
 so an engine that learns what FEEDS a channel can be joined to the handler
-reading it (`resolve/channel_bindings.py`), and `gaps` asks only about a
+reading it (`resolve/passes/channel_bindings.py`), and `gaps` asks only about a
 channel no `fed_by` row names.
 
 Framework knowledge — which key template names a destination, which

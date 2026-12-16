@@ -32,7 +32,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.annotation_driven import effective_annotation_uses
-from sextant.application.resolve.routing_conflicts import _discriminators
+from sextant.application.resolve.passes.routing_conflicts import _discriminators
 from sextant.application.resolve.rules.parameter_annotations import (
     KINDS,
     name_of,
@@ -45,7 +45,7 @@ from sextant.domain.redaction import REDACTED, Redactor
 from sextant.domain.symbols import bare_descriptor
 
 # The redactor every ORIGIN writer of `endpoint_metadata` holds, built as
-# `engines/fluent/side_rows.py` and `resolve/endpoint_attributes.py` build theirs: the built-ins
+# `engines/fluent/side_rows.py` and `resolve/passes/endpoint_attributes.py` build theirs: the built-ins
 # alone, because no redactor reaches a resolve pass from the composition root (`OI-71`,
 # stated on `fluent`).
 #

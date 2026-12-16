@@ -249,7 +249,7 @@ class Path:
         (`entered`), and never the place that made a function, for what it captured: only that
         place fills it, whoever calls the function. A reader asking whether a calling context
         the module does not show could have run a method reads them
-        (`resolve/receiver_binding.py`)."""
+        (`resolve/passes/receiver_binding.py`)."""
         return tuple(
             dict.fromkeys(
                 str(step.context[1])

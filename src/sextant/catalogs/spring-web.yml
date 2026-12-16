@@ -186,7 +186,7 @@ wrappers:
 shape_model: json
 
 # 2H design §6: what turns one of THIS catalog's own rows (`protocol: http`,
-# above) into a row of another protocol. `resolve/protocol_hint.py` runs it
+# above) into a row of another protocol. `resolve/passes/protocol_hint.py` runs it
 # after the engines' merge and before the format ladder; it changes protocol,
 # never direction, and never creates an endpoint.
 #
@@ -468,7 +468,7 @@ terminals:
   #
   # **NOT read from the `type_hierarchy` table**, though this comment said so until W30's
   # review: that table is written by the same pass that writes the edges and written
-  # AFTER them, so reading it here returned nothing at all. `resolve/terminals.py` reads
+  # AFTER them, so reading it here returned nothing at all. `resolve/passes/terminals.py` reads
   # the `superclasses`/`implementations` facts directly, in JVMS 5.4.3.3 order.
   #
   # `jhipster-sample-app`'s repositories are its OWN interfaces and carry no annotation at

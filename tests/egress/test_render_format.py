@@ -5,7 +5,7 @@ import pytest
 
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.ports.scanner import ScannerProvenance
-from sextant.application.resolve.pipeline import ResolveReport
+from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.egress.render.document import render_module_document
 from sextant.egress.render.metadata import write_metadata
 
