@@ -1,6 +1,6 @@
 # Less coupling: each addition is one method or one module
 
-**Status:** approach B chosen by the user on 2026-12-16. This document waits for the user's approval.
+**Status:** approach B chosen, and this design approved, by the user on 2026-12-16.
 Issue SEXTANT-603. Branch `refactor/coupling`, worktree `.worktrees/structure`, from `main` 5094f3fe.
 
 ## Intent
@@ -93,9 +93,10 @@ ENGINES: tuple[Engine, ...] = (annotation_driven.ENGINE, ..., derived_resource.E
 
 - An import-linter contract (`layers`, exhaustive) holds the order, and an `independence` contract holds
   "no engine imports another".
-- The names that break the order today move down: `effective_annotation_uses`, `metadata_from`,
-  `handler_of`, `CLIENT_KEYS` and `validate_client_keys` (passes take them from engines), `_field_types`
-  and the one name `injected_client` takes from `supertype_derived` (engine to engine).
+- No import goes up today. Two go from engine to engine, and those names move down: `_field_types` and
+  `annotated_symbols`. The names that passes take from inside an engine move down too:
+  `effective_annotation_uses`, `handler_of`, `CLIENT_KEYS` and `validate_client_keys`. `metadata_from`
+  needs its engine's direction rule, so it moves with the words in Part 3.
 - The small circles open: `contracts` ↔ `parse_binding` ↔ `payload_rooting`, `imports` ↔ `typing_rules` ↔
   `generic_classes`, `agents` ↔ `agents.tradewind` (`DEFAULT_MAX_TURNS` moves to a module of its own).
 - The 19 private names that cross modules get public names, so the list of
