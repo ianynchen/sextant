@@ -1,4 +1,5 @@
-"""What an engine states about itself, so that nothing else in the resolver names a style.
+"""What an engine states about itself, so that no step of a run names a style to know when an
+engine runs, what gates it or what it asks.
 
 An engine module binds one `ENGINE`, and `engines.ENGINES` lists it. `derive_endpoints` and the
 two passes that file an engine's questions read everything they need from that constant."""
@@ -55,7 +56,7 @@ def never(catalog: Catalog) -> bool:
 @dataclass(frozen=True)
 class Gaps:
     """The open questions of an engine's catalogs. They are asked after every engine has run,
-    because the question table is emptied after that (`base/open_questions.py`)."""
+    because some answers are known only then (`Gaps.gated`)."""
 
     ask: Callable[[Resolve, Catalog], list[dict[str, Any]]]
     # Whether they are asked only of a catalog that ran. False where the questions read

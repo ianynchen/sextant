@@ -3970,8 +3970,8 @@ def test_the_format_ladder_answers_every_live_row(
     # is a RECOVERY, not a new question: `RawPubSubSubscribers#withNamedReceiver` builds a
     # `Subscriber` it returns without `startAsync()`, and `interface_implementation` has
     # filed that question (`OI-64`) since commit 6fdb30f — inside `derive_endpoints`, which
-    # ran BEFORE `reset_open_questions`, so the reset erased the row every run and this
-    # set never saw it. The reset now runs above the engines.
+    # ran BEFORE the question table was emptied, so the reset erased the row every run and
+    # this set never saw it. The reset now runs above the engines.
     assert {str(row["question"]) for row in workspace.query("open_questions")} == {
         "payload_binding",
         "registration_activation",

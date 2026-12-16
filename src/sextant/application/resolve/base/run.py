@@ -111,8 +111,9 @@ class Pass:
     `empties` names the tables the runner empties just before `run`: those more than one
     writer fills, each of which only inserts, so that a reset inside one would erase what the
     other wrote. The first pass that writes such a table states it. A table with one writer is
-    emptied by that writer. Both are unconditional: a resolve with nothing to write leaves an
-    empty table, never the last resolve's rows."""
+    emptied by that writer, or here where the writer may return before it writes. Both are
+    unconditional: a resolve with nothing to write leaves an empty table, never the last
+    resolve's rows."""
 
     name: str
     run: Callable[[Resolve], Outcome | None]

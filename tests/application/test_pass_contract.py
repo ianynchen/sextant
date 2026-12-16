@@ -4,6 +4,7 @@ nothing else."""
 
 import ast
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,32 @@ def test_a_second_resolve_of_one_workspace_gives_the_same_tables(
 
     assert first["endpoints"] and first["call_edges"] and first["roots"]
     assert {table: len(rows) for table, rows in second.items() if rows != first[table]} == {}
+
+
+def test_no_pass_empties_what_an_earlier_pass_wrote(
+    tmp_path: Path, fixture_facts: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """In a new workspace every table is empty already, so to empty none gives the same rows.
+    A table stated by its second writer would lose the first one's, on every resolve alike."""
+    catalogs = YamlCatalogSource(catalogs_dir())
+    capabilities = set(AsmScanner(extractor_jar()).capabilities())
+
+    def resolved(name: str) -> dict[str, list[str]]:
+        workspace = DuckDbWorkspace(tmp_path / name)
+        try:
+            pipeline.resolve(workspace, fixture_facts, catalogs, capabilities)
+            return _rows(workspace)
+        finally:
+            workspace.close()
+
+    emptied = resolved("emptied.duckdb")
+    monkeypatch.setattr(
+        pipeline, "PASSES", tuple(replace(one, empties=()) for one in pipeline.PASSES)
+    )
+    kept = resolved("kept.duckdb")
+
+    assert emptied["open_questions"] and emptied["roots"] and emptied["endpoint_metadata"]
+    assert {table: len(rows) for table, rows in emptied.items() if rows != kept[table]} == {}
 
 
 @pytest.mark.pins("dispatch-hops.ONE-reset-before-both-writers")

@@ -275,8 +275,8 @@ class _Options:
 
     def paths_of(self, site: Mapping[str, Any], slot: int | str) -> tuple[tuple[_Read, Path], ...]:
         """What the setters made on the options object at `slot` of `site` set, ONE per path to
-        its construction (rule 4), with the path — read once per position per resolve
-        (`_READERS`): each path's chain of calls in run order, the last call to a part winning,
+        its construction (rule 4), with the path — read once per position per
+        resolve: each path's chain of calls in run order, the last call to a part winning,
         each setter's argument read on that path (`_value`). A path that ends anywhere but a
         chain rooted at a construction — `escapes`, an unrooted chain, a parameter nothing
         binds — is every part unknown (rule 2)."""

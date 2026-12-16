@@ -243,7 +243,7 @@ class _Ladder:
         self, built: tuple[str, int], seen: tuple[tuple[str, int], ...]
     ) -> tuple[str | None, str | None]:
         """The base of the client one declared call built, read once per construction per
-        resolve (`_BUILT`). A `cycle` answer depends on the path that met it, so it is not
+        resolve. A `cycle` answer depends on the path that met it, so it is not
         kept."""
         key = (self._ladder_key, *built)
         held = self._built.get(key)
