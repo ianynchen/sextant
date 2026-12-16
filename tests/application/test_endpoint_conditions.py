@@ -1,5 +1,5 @@
 """A controller that exists in one environment only (spec 2026-10-21-conditional-controllers,
-ruled 2026-10-22): `resolve/endpoint_conditions.py`.
+ruled 2026-10-22): `resolve/bean_conditions.py`.
 
 The evaluation rules are the framework's own, read off the jars (CP-42, CP-43), and the
 tests below pin them one by one on the pure functions; the workspace-level test drives the
