@@ -2201,7 +2201,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/served_paths.py",
-                find="        url_resolution = weaker(url_resolution, prefix.resolution)\n",
+                find="        resolution = weaker(resolution, prefix.resolution)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2821,7 +2821,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/served_paths.py",
-                find="        and is_unrooted(path, url_resolution == str(Resolution.RESOLVED))\n",
+                find="        and is_unrooted(path, address.resolution == str(Resolution.RESOLVED))\n",
                 replace="        and False  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2835,8 +2835,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/served_paths.py",
-                find="        and url_resolution in (str(Resolution.RESOLVED), str(Resolution.PARTIAL))\n",
-                replace="        and url_resolution == str(Resolution.RESOLVED)\n",
+                find="        and address.resolution in (str(Resolution.RESOLVED), str(Resolution.PARTIAL))\n",
+                replace="        and address.resolution == str(Resolution.RESOLVED)\n",
             ),
         ),
     ),
@@ -2975,9 +2975,9 @@ GUARDS: dict[str, Guard] = {
         "one refused registration reads as several",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/rows.py",
-                find="                columns.refused_verb,\n",
-                replace="                verb,\n",
+                path="sextant/application/resolve/engines/fluent/served_paths.py",
+                find="            method=columns.refused_verb,\n",
+                replace="            method=address.verb,\n",
             ),
         ),
     ),

@@ -193,6 +193,25 @@ class Judged:
 
 
 @dataclass(frozen=True)
+class RowAddress:
+    """Where one row of a chain is served, or what it calls: one verb, one destination and one
+    prefix of the chain's. `accepted_path` and `served_path` give the one the row publishes."""
+
+    direction: str
+    # None for a verbless chain, and for a verb not read.
+    verb: str | None
+    peer: str | None
+    path: str | None
+    path_kind: str | None
+    # The word the address was read at, not yet the row's (`row_parts`).
+    resolution: str
+    # The query string, which is no part of the path (`OI-151`): empty until `served_path`
+    # takes it off.
+    query: tuple[tuple[str, str | None], ...]
+    prefix: Prefix
+
+
+@dataclass(frozen=True)
 class Candidate:
     """An inbound row held back until every chain is read (`settle`), with what orders it
     against the other routes on its verb and path."""

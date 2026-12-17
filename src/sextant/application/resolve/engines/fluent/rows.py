@@ -12,6 +12,7 @@ from sextant.application.resolve.engines.fluent.context import (
     DeriveContext,
     Judged,
     Kept,
+    RowAddress,
 )
 from sextant.application.resolve.engines.fluent.handlers import handler_paths_of
 from sextant.application.resolve.engines.fluent.identities import kept_row
@@ -219,6 +220,16 @@ def _derive_rows(
         # (ruling R2 of 2026-11-25), as calls under `if False:` do.
         if alternatives is not None and not alternatives.tied:
             continue
+        address = RowAddress(
+            direction=direction,
+            verb=verb,
+            peer=peer,
+            path=path,
+            path_kind=path_kind,
+            resolution=url_resolution,
+            query=(),
+            prefix=prefix,
+        )
         # 2O design §8, folded in from single_call: identity is the URL the
         # framework serves, canonicalized before the dedup key below is built
         # from it (`domain/paths.py`). Inert for every fluent catalog shipped
@@ -226,19 +237,10 @@ def _derive_rows(
         # rather than left implicit, because a future inbound fluent catalog
         # would need it and would otherwise have to rediscover it.
         if path is not None and serves_urls(context.catalog.protocol, direction):
-            path = accepted_path(
-                path,
-                url_resolution,
-                path_kind,
-                prefix,
-                columns.refused_verb,
-                columns.end,
-                columns.handler,
-                context,
-                direction,
-            )
-            if path is None:
+            accepted = accepted_path(address, columns, context)
+            if accepted is None:
                 continue
+            address = accepted
         # A route the framework does not serve derives nothing — below a refusal, which the
         # framework raises when the route is made, before any `disable()` could run.
         if not columns.serving:
@@ -247,37 +249,18 @@ def _derive_rows(
         # Below a refusal too, which the framework raises before any handler runs.
         if answering is None:
             continue
-        served = served_path(
-            path,
-            peer=peer,
-            url_resolution=url_resolution,
-            path_kind=path_kind,
-            verb=verb,
-            prefix=prefix,
-            captures=captures,
-            context=context,
-            direction=direction,
-            columns=columns,
-        )
+        served = served_path(address, columns, captures, context)
         if served is None:
             continue
-        path, query, url_resolution = served
         _derive_row(
             captures,
             context,
-            direction=direction,
             answering=answering,
             last_handler=last_handler,
             read=read,
             source=source,
             columns=columns,
-            verb=verb,
-            peer=peer,
-            path=path,
-            url_resolution=url_resolution,
-            query=query,
-            prefix=prefix,
-            path_kind=path_kind,
+            address=served,
             alternatives=alternatives,
         )
 
@@ -286,19 +269,12 @@ def _derive_row(
     captures: dict[str, Any],
     context: "DeriveContext",
     *,
-    direction: str,
     answering: "Judged",
     last_handler: str | None,
     read: str | None,
     source: str | None,
     columns: ChainColumns,
-    verb: str | None,
-    peer: str | None,
-    path: str | None,
-    url_resolution: str,
-    query: tuple[tuple[str, str | None], ...],
-    prefix: Prefix,
-    path_kind: str | None,
+    address: RowAddress,
     alternatives: Existence | None,
 ) -> None:
     """One row of the chain, on the path the framework serves it at: merged into an earlier row
@@ -307,29 +283,34 @@ def _derive_row(
         columns,
         captures,
         context,
-        direction,
+        address.direction,
         answering,
-        verb,
-        path,
-        url_resolution,
-        query,
-        prefix,
+        address.verb,
+        address.path,
+        address.resolution,
+        address.query,
+        address.prefix,
     )
     if parts is None:
         return
     # Every row not held back writes the `roots` rows of its recipes (N11), a merged one too.
     if not parts.ranked:
         recipe_roots(
-            context, (*parts.recipes, *columns.through), verb, path, columns.method_kind, path_kind
+            context,
+            (*parts.recipes, *columns.through),
+            address.verb,
+            address.path,
+            columns.method_kind,
+            address.path_kind,
         )
     merged, kept = kept_row(
         context,
-        direction=direction,
+        direction=address.direction,
         columns=columns,
-        verb=verb,
-        path=path,
-        peer=peer,
-        path_kind=path_kind,
+        verb=address.verb,
+        path=address.path,
+        peer=address.peer,
+        path_kind=address.path_kind,
         row_request_shape=parts.request_shape,
         entries=parts.entries,
         resolution=parts.resolution,
@@ -345,22 +326,29 @@ def _derive_row(
     # writes no second copy of its own metadata either.
     metadata.extend(parts.entries)
     if not _write_edges(
-        context, direction, columns, last_handler, read, source, path, parts.resolution
+        context,
+        address.direction,
+        columns,
+        last_handler,
+        read,
+        source,
+        address.path,
+        parts.resolution,
     ):
         return
     row = {
         "protocol": context.catalog.protocol,
-        "direction": direction,
+        "direction": address.direction,
         # Not `str(verb)`: a verbless chain's `verb` is genuinely None
         # (no root ever declared `http_method`), and `str(None)` would
         # write the literal text "None" into a column NULL is supposed
         # to mean "no verb" — single_call's own `method: verb` (never
         # stringified) is the same answer for the same reason.
-        "method": verb,
-        "path": path,
+        "method": address.verb,
+        "path": address.path,
         "handler": columns.handler,
         "caller": context.caller,
-        "peer": peer,
+        "peer": address.peer,
         "handler_signature": None,
         "resolution": parts.resolution,
         "evidence": "compiler",
@@ -369,10 +357,10 @@ def _derive_row(
         "response_shape": columns.response_shape,
         "consumes": columns.consumes,
         "produces": columns.produces,
-        "path_kind": path_kind if path is not None else None,
+        "path_kind": address.path_kind if address.path is not None else None,
         "method_kind": columns.method_kind,
     }
-    _file_unread_columns(context, direction, columns, verb, path, row)
+    _file_unread_columns(context, address.direction, columns, address.verb, address.path, row)
     _write_variants(
         captures,
         context,
@@ -382,7 +370,7 @@ def _derive_row(
         read_resolution=parts.read_resolution,
         ranked=parts.ranked,
         metadata=metadata,
-        prefix=prefix,
+        prefix=address.prefix,
         alternatives=alternatives,
         kept=kept,
     )
