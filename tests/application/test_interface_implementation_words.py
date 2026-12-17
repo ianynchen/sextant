@@ -82,8 +82,9 @@ def test_a_registration_missing_a_word_is_refused(shipped: dict[str, Catalog], k
 def test_a_broken_activation_is_refused(shipped: dict[str, Catalog], broken: object):
     catalog = _registration(shipped["google-pubsub-subscriber"], started_by=broken)
 
-    with pytest.raises(CatalogError, match="started_by"):
+    with pytest.raises(CatalogError, match="started_by") as refused:
         words_of(catalog)
+    assert str(refused.value).startswith(f"loading catalog {catalog.source}: ")
 
 
 @pytest.mark.parametrize("broken", [{"owner": "a.B"}, {"owner": "a.B", "method": "of", "arg": "x"}])
@@ -121,5 +122,6 @@ def test_a_started_by_owner_that_is_not_a_type_name_is_refused(
         shipped["google-pubsub-subscriber"], started_by=[{"owner": owner, "method": "build"}]
     )
 
-    with pytest.raises((CatalogError, TypeError), match="name a type|catalog type name"):
+    with pytest.raises((CatalogError, TypeError), match="name a type|catalog type name") as refused:
         words_of(catalog)
+    assert str(catalog.source) in str(refused.value) or refused.type is TypeError

@@ -82,7 +82,7 @@ def words_of(catalog: Catalog) -> InterfaceImplementationWords:
             method=registration["method"],
             channel_arg=registration["channel_arg"],
             receiver_arg=registration["receiver_arg"],
-            started_by=_started_by(registration),
+            started_by=_started_by(catalog, registration),
         ),
     )
 
@@ -135,20 +135,26 @@ def _channel_via_entries(registration: dict[str, Any]) -> list[Any]:
     return via if isinstance(via, list) else [via]
 
 
-def _started_by(registration: dict[str, Any]) -> tuple[Step, ...]:
+def _started_by(catalog: Catalog, registration: dict[str, Any]) -> tuple[Step, ...]:
     declared = registration.get("started_by")
     if declared is None:
         return ()
     if not isinstance(declared, list) or not declared:
-        raise CatalogError("`registration.started_by` must be a non-empty list of steps")
+        raise CatalogError(
+            f"loading catalog {catalog.source}: `registration.started_by` must be a non-empty "
+            f"list of steps"
+        )
     for step in declared:
         if not isinstance(step, dict) or not step.get("owner") or not step.get("method"):
             raise CatalogError(
-                "each `registration.started_by` step names an `owner` and a `method`"
+                f"loading catalog {catalog.source}: each `registration.started_by` step names an "
+                f"`owner` and a `method`"
             )
     return tuple(
         Step(
-            owners=catalog_symbols(step["owner"], "registration.started_by[].owner"),
+            owners=catalog_symbols(
+                step["owner"], f"{catalog.source}: registration.started_by[].owner"
+            ),
             method=step["method"],
             written=f"{step['owner']}.{step['method']}",
         )
