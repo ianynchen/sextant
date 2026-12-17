@@ -99,8 +99,8 @@ def test_the_index_is_built_from_the_run_s_catalogs(tmp_path: Path):
     stated = stating(not_hand_offs=("kotlin/jvm/internal/Intrinsics#",))
     run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [stated])
 
-    assert shared_index(run).not_hand_offs == {"kotlin/jvm/internal/Intrinsics#"}
-    assert value_index(run, BINDING_LEAVES_OUT).not_hand_offs == frozenset()
+    assert shared_index(run).code.stated.not_hand_offs == {"kotlin/jvm/internal/Intrinsics#"}
+    assert value_index(run, BINDING_LEAVES_OUT).code.stated.not_hand_offs == frozenset()
 
 
 def test_the_index_asked_for_before_the_binding_does_not_survive_it(tmp_path: Path):

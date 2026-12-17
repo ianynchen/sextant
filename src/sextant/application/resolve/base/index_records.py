@@ -1,7 +1,8 @@
 """The records the value index holds (`value_index.Code`, `value_index.ValueIndex`): what was
-read of a module's calls, value edges, declarations, field writes and returns, and the call
-edges a binding round changes. Each value is final, a tuple, a frozenset or a mapping of such:
-the readers (`values/index_reads.py`) convert, and nothing writes to a record once it is made."""
+read of a module's calls, value edges, declarations, field writes and returns, what its
+catalogs state, and the call edges a binding round changes. Each value is final, a tuple, a
+frozenset or a mapping of such: the readers (`values/index_reads.py`) convert, and nothing
+writes to a record once it is made."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -145,6 +146,30 @@ class MethodReturns:
     # The methods with a `method_return` fact at all, a void one too, by bare symbol
     # (`ValueIndex.never_return`).
     returning: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class Stated:
+    """What the first catalog of the run states, less the words this index leaves out
+    (`index_build.value_index`): each word is the same on every catalog of a run, and one left
+    out, or a run with no catalog, is empty."""
+
+    # The owner classes whose calls take a value WITHOUT handing it off (`Catalog
+    # .not_hand_offs`, the user's ruling of 2026-11-02): a compiler's own null checks, which
+    # the compiler rather than the author writes and which only test for null and throw. A
+    # call to one is no hand-off and no `nested` one; every other call, to any owner, is.
+    not_hand_offs: frozenset[str]
+    # The hand-offs whose effect a catalog states (`Catalog.hand_off_effects`, spec 2026-11-02
+    # rule 7).
+    hand_off_effects: tuple[Mapping[str, Any], ...]
+    # The library calls that hand back one of their arguments, read a deployment-set key, or
+    # return a new object (`Catalog.returns_arguments`), and the module's config model, as
+    # `config.with_config_model` hands it over (plan 3 Task 5).
+    returns_arguments: tuple[Mapping[str, Any], ...]
+    # Every bean model by its id, and the annotations that configure a value: what each
+    # parameter the container fills receives (`Catalog.bean_models`, `.value_annotations`).
+    bean_models: Mapping[str, Mapping[str, Any]]
+    value_annotations: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)

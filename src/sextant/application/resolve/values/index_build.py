@@ -1,6 +1,5 @@
 """Builds the value index of one resolve."""
 
-from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import lru_cache
 from typing import Any
@@ -8,6 +7,7 @@ from typing import Any
 from sextant.application.resolve.base.bean_injection import injected_parameters
 from sextant.application.resolve.base.beans import recipe_calls
 from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.index_records import Stated
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.base.value_index import (
@@ -64,43 +64,18 @@ def shared_index(resolve: Resolve) -> ValueIndex:
 
 
 def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> ValueIndex:
-    """An index over the run's facts and what its catalogs state, less the words `leaves_out`
-    names. A reader that wants all of them asks for `shared_index`.
-
-    The words, each the same on every catalog of a run and so read off the first:
-    `not_hand_offs`, the owners whose calls take a value without handing it off (none stated,
-    every call that takes a value is a hand-off); `hand_off_effects` (spec 2026-11-02 rule 7),
-    the hand-offs whose effect a catalog states (`ValueIndex.stated`); `bean_models` and
-    `value_annotations`, what each container-filled parameter receives
-    (`ValueIndex.injected`); `returns_arguments`, the library calls that hand back one of
-    their arguments (`ValueIndex.stated_returns`)."""
-
-    def stated(word: str) -> Any:
-        left_out = word in leaves_out or not resolve.catalogs
-        return () if left_out else getattr(resolve.catalogs[0], word)
-
-    bean_models = stated("bean_models") or {}
-    returns_arguments = stated("returns_arguments")
+    """An index over the run's facts and what its catalogs state (`Stated`), less the words
+    `leaves_out` names. A reader that wants all of them asks for `shared_index`."""
     workspace = resolve.workspace
-    shapes = Shapes(not_hand_offs=frozenset(stated("not_hand_offs")))
-    code, callers = _read_code(resolve, shapes)
+    stated = _stated(resolve, leaves_out)
+    shapes = Shapes(not_hand_offs=stated.not_hand_offs)
+    code, callers = _read_code(resolve, stated, shapes)
     call_edges = read_call_edges(code, callers)
     calls, declared, rules = code.calls, code.declared, code.rules
-    # The module's config model, as `config.with_config_model` hands it over (plan 3 Task 5).
-    model = next((entry for entry in returns_arguments if entry["form"] == CONFIG_MODEL_FORM), None)
     return ValueIndex(
         code,
         call_edges,
-        **_catalog_tables(
-            resolve,
-            stated("hand_off_effects"),
-            bean_models,
-            stated("value_annotations"),
-            returns_arguments,
-            shapes,
-            code,
-            model,
-        ),
+        **_catalog_tables(code, shapes),
         **_hand_off_tables(shapes),
         unscanned=frozenset(
             (str(row.get("owner")), str(row["name"]))
@@ -131,12 +106,28 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             for key, values in declared.evaluated.items()
         },
         yielded_values=read_method_yields(workspace),
-        recipes=recipe_calls(bean_models),
+        recipes=recipe_calls(stated.bean_models),
+    )
+
+
+def _stated(resolve: Resolve, leaves_out: frozenset[str]) -> Stated:
+    """The words of the run's first catalog, those `leaves_out` names empty."""
+
+    def word(name: str) -> Any:
+        left_out = name in leaves_out or not resolve.catalogs
+        return () if left_out else getattr(resolve.catalogs[0], name)
+
+    return Stated(
+        not_hand_offs=frozenset(word("not_hand_offs")),
+        hand_off_effects=word("hand_off_effects"),
+        returns_arguments=word("returns_arguments"),
+        bean_models=word("bean_models") or {},
+        value_annotations=word("value_annotations"),
     )
 
 
 def _read_code(
-    resolve: Resolve, shapes: Shapes
+    resolve: Resolve, stated: Stated, shapes: Shapes
 ) -> tuple[Code, dict[tuple[str, int], list[tuple[str, int, int]]]]:
     """The records read off the facts, and the callers of each parameter that need no call edge
     (`read_value_edges`), which `read_call_edges` completes."""
@@ -162,6 +153,7 @@ def _read_code(
         declared=declared,
         writes=writes,
         returned=returned,
+        stated=stated,
         dispatch=dispatch,
         rules=rules,
         workspace=workspace,
@@ -179,31 +171,26 @@ def _hand_off_tables(shapes: Shapes) -> dict[str, Any]:
         "value_types": shapes.value_types,
         "unread_receivers": {key: tuple(value) for key, value in shapes.unread_receivers.items()},
         "lambda_types": frozenset(shapes.lambda_types),
-        "not_hand_offs": shapes.not_hand_offs,
     }
 
 
-def _catalog_tables(
-    resolve: Resolve,
-    hand_off_effects: Sequence[Mapping[str, Any]],
-    bean_models: Mapping[str, Mapping[str, Any]],
-    value_annotations: Sequence[str],
-    returns_arguments: Sequence[Mapping[str, Any]],
-    shapes: Shapes,
-    code: Code,
-    model: Mapping[str, Any] | None,
-) -> dict[str, Any]:
+def _catalog_tables(code: Code, shapes: Shapes) -> dict[str, Any]:
     """The index's tables the catalogs state, and the module's config model."""
-    workspace, rules, dispatch = resolve.workspace, code.rules, code.dispatch
+    workspace, rules, dispatch, stated = code.workspace, code.rules, code.dispatch, code.stated
     assert dispatch is not None
+    returns_arguments = stated.returns_arguments
+    # The module's config model, as `config.with_config_model` hands it over (plan 3 Task 5).
+    model = next((entry for entry in returns_arguments if entry["form"] == CONFIG_MODEL_FORM), None)
     return {
         "stated": frozenset(
             (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))
-            for e in hand_off_effects
+            for e in stated.hand_off_effects
         ),
-        "stated_hands": stated_hands(workspace, hand_off_effects, shapes.lambda_types),
+        "stated_hands": stated_hands(workspace, stated.hand_off_effects, shapes.lambda_types),
         "injected": (
-            injected_parameters(workspace, bean_models, value_annotations) if bean_models else {}
+            injected_parameters(workspace, stated.bean_models, stated.value_annotations)
+            if stated.bean_models
+            else {}
         ),
         "heirs": lru_cache(maxsize=None)(dispatch.heirs),
         "stated_returns": {

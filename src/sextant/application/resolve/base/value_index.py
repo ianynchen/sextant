@@ -22,6 +22,7 @@ from sextant.application.resolve.base.index_records import (
     Declarations,
     FieldWrites,
     MethodReturns,
+    Stated,
     ValueEdges,
 )
 
@@ -332,6 +333,7 @@ class Code:
     declared: Declarations
     writes: FieldWrites
     returned: MethodReturns
+    stated: Stated
     # Which method a call can run (`resolve/base/dispatch.py`), for the two questions the facts of
     # one file leave to the resolver (spec 2026-11-06 §3b): what a call whose owner is bound
     # from its receiver returns (`Returns.bound_returns`), and which type a binding nothing
@@ -493,11 +495,6 @@ class ValueIndex:
     # `dynamic` site naming a body): `dispatch` lists no such body as a candidate, so a call
     # through one of these types reaches bodies `call_edges` does not name (M5).
     lambda_types: frozenset[str] = frozenset()
-    # The owner classes whose calls take a value WITHOUT handing it off (`Catalog
-    # .not_hand_offs`, the user's ruling of 2026-11-02): a compiler's own null checks, which
-    # the compiler rather than the author writes and which only test for null and throw. A
-    # call to one is no hand-off and no `nested` one; every other call, to any owner, is.
-    not_hand_offs: frozenset[str] = frozenset()
     # The hand-offs a catalog states the effect of (`Catalog.hand_off_effects`, spec
     # 2026-11-02 rule 7), as `(owner, name, descriptor, slot)` in the site's own spelling. A
     # value handed to one is not `escapes`: the statement says which part of it the call

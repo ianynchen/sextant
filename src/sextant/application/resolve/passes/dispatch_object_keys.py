@@ -141,7 +141,7 @@ class ObjectKeys:
         if site.get("owner") is None:
             return ()
         owner, descriptor = str(site.get("owner")), site.get("descriptor")
-        declared = self._index.not_hand_offs
+        declared = self._index.code.stated.not_hand_offs
         if descriptor is None or (
             owner not in declared and owner + str(site["name"]) not in declared
         ):

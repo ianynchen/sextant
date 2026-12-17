@@ -12,6 +12,7 @@ from sextant.application.resolve.base.index_records import (
     Declarations,
     FieldWrites,
     MethodReturns,
+    Stated,
     ValueEdges,
 )
 from sextant.application.resolve.base.value_index import Code, ValueIndex
@@ -34,6 +35,7 @@ def index_of(**tables: Any) -> ValueIndex:
         declared=record(Declarations),
         writes=record(FieldWrites),
         returned=record(MethodReturns),
+        stated=record(Stated),
         dispatch=None,
         rules=JVM,
         workspace=None,  # type: ignore[arg-type]
