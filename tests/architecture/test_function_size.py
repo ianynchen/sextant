@@ -38,7 +38,6 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/ingress/catalogs/bean_model_check.py::check_bean_model": 110,
     "src/sextant/application/resolve/passes/receiver_paths.py::paths": 108,
     "src/sextant/application/resolve/shapes/mount_rules.py::_rule": 108,
-    "src/sextant/application/resolve/engines/fluent/entry_points.py::run_entry_points": 107,
     "src/sextant/application/resolve/passes/receiver_binding.py::_with_new_callers": 106,
     "src/sextant/application/resolve/engines/fluent/parameters.py::row_parameters": 105,
     "src/sextant/application/resolve/engines/supertype_derived/matching.py::class_matches": 105,

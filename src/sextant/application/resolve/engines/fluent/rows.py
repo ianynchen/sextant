@@ -106,7 +106,6 @@ def derive_captured(
             NARROWED_BY in captures
             and narrowed_verbs(
                 captures.get("handler"),
-                captures[NARROWED_BY],
                 context,
                 handler_paths_of(captures.get("handler"), context),
             )[0]

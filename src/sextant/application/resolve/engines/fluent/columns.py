@@ -277,7 +277,7 @@ def _read_verbs(
     # A verbless route whose handler passed a decorator the catalog's `annotations` state the
     # methods of serves exactly those methods, one row each.
     narrowed, unsure = (
-        narrowed_verbs(captures.get("handler"), captures[NARROWED_BY], context, handler_paths)
+        narrowed_verbs(captures.get("handler"), context, handler_paths)
         if verbless and NARROWED_BY in captures and direction == "inbound"
         else (None, False)
     )

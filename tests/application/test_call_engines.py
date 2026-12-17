@@ -26,6 +26,7 @@ from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
 from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_of_answer
 from sextant.application.resolve.shapes.chain_captures import resolve_captures
+from sextant.application.resolve.shapes.chain_entries import chain_words
 from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.domain.closed_sets import OriginTier
@@ -14256,7 +14257,7 @@ def test_a_flagged_terminal_naming_an_owner_configures_only_calls_on_it():
         {"owner": "com/acme/other/Sender#", "name": "send", "descriptor": "()V"},
     ]
 
-    assert configuring_calls(catalog, sites) == {(BUILDER, "send", "()V")}
+    assert configuring_calls(chain_words(catalog), sites) == {(BUILDER, "send", "()V")}
 
 
 def test_a_base_set_as_a_statement_on_a_held_builder_reaches_the_row(tmp_path: Path):

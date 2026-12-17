@@ -58,7 +58,11 @@ from sextant.application.resolve.shapes.call_facts import (
     supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.chain_context import ChainEnd
-from sextant.application.resolve.shapes.chain_entries import declared_entries, spells_bean_via
+from sextant.application.resolve.shapes.chain_entries import (
+    chain_words,
+    spells_bean_via,
+    with_heirs,
+)
 from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.chains import chain_ends, method_symbols_of
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, client_base_of
@@ -71,7 +75,8 @@ from sextant.application.resolve.shapes.inbound_routes import (
 )
 from sextant.application.resolve.shapes.mount_places import Mount
 from sextant.application.resolve.shapes.mount_questions import unread_prefix_rows
-from sextant.application.resolve.shapes.mount_rules import mount_rules_of, with_heirs
+from sextant.application.resolve.shapes.mount_rules import mount_rules_of
+from sextant.application.resolve.shapes.mount_rules import with_heirs as mounts_with_heirs
 from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.pass_through import pass_through_of, unread_rows
 from sextant.application.resolve.shapes.rooting import catalog_symbol
@@ -105,29 +110,29 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     more resolution in the direction the ladder already took, never a new claim
     (`own_method`, `address_read`).
 
-    The walk is `shapes.chains.chain_ends`, which validates and reads the chain's own
-    keys; this engine checks its own words first — a root's `direction:`, the
+    The walk is `shapes.chains.chain_ends`, over the chain's own keys as `chain_words` reads
+    them; this engine checks its own words first — a root's `direction:`, the
     `url`/`channel` exclusivity, `verb_values`, `client_base` — and derives from each
     end the walk yields."""
     workspace = resolve.workspace
     matches = catalog.matches
-    roots, bean_roots, steps = declared_entries(catalog, workspace.once(dispatch_of))
-    for root in matches.get("roots", []):
+    chain = chain_words(catalog)
+    for root in chain.roots:
         validated_direction(root, catalog)
-    validate_url_channel_exclusivity([*roots, *bean_roots], steps, catalog)
+    validate_url_channel_exclusivity(chain, catalog)
     verb_fields = verb_fields_of(matches, catalog)
     refuses_unrooted = refuses_unrooted_path(matches, catalog)
     verbless_serves = validated_verbless_serves(matches, catalog.source, "fluent")
     pathless_serves = pathless_serves_of(matches, catalog)
     path_prefix = path_prefix_of(matches, catalog)
-    class_dispatch = class_dispatch_of(matches, catalog, [*roots, *steps])
-    validate_route_captures([*roots, *bean_roots, *steps], catalog)
+    class_dispatch = class_dispatch_of(matches, catalog, chain)
+    validate_route_captures(chain, catalog)
     pass_through = pass_through_of(matches, catalog.source)
     mount_rules = mount_rules_of(matches, catalog.source, words=catalog.root_kind is not None)
     # A subclass that inherits a mount or a router constructor is called through its own name
-    # and runs the declared owner's, as a root's heirs do (`chain_entries._with_heirs`).
+    # and runs the declared owner's, as a root's heirs do (`chain_entries.with_heirs`).
     if mount_rules is not None and catalog.root_kind is None:
-        mount_rules = with_heirs(mount_rules, workspace.once(dispatch_of))
+        mount_rules = mounts_with_heirs(mount_rules, workspace.once(dispatch_of))
     carrier_rules = CarrierRules(
         rules=rules_of(catalog),
         enums=enum_symbols(workspace),
@@ -147,16 +152,14 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     # (spec 2026-09-21 §3c), read where the walk reads them (`chain_ends`) and
     # shared with it through `Workspace.once`.
     method_symbols: dict[str, str] = {}
-    if spells_bean_via(roots, bean_roots, steps) or any(
-        "handler" in entry["captures"] for entry in (*roots, *steps)
-    ):
+    if spells_bean_via(chain) or any("handler" in entry.captures for entry in chain.walked):
         method_symbols = workspace.once(method_symbols_of)
     # A list, not a set — NFR-1, the same reason single_call's own
     # `referenced` accumulator is one.
     referenced: list[str] = []
     walk_index = shared_index(resolve)
     client_base = client_base_of(matches, catalog.source)
-    validate_options_capture([*roots, *bean_roots, *steps], client_base, catalog)
+    validate_options_capture(chain, client_base, catalog)
     response_fallback = response_fallback_of(matches, catalog, workspace)
     if catalog.root_kind is not None:
         run_entry_points(
@@ -167,7 +170,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
             walk_index,
             refuses_unrooted,
             method_symbols,
-            roots,
+            chain,
         )
         return
     if "path_fallback" in matches or any("path_fallback" in root for root in matches["roots"]):
@@ -209,7 +212,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     # Spec §3b: which handler on a chain answers, judged once for every handler the chains
     # name, before any row is derived — the chains are read whole first, because each
     # handler's outcome is one backward walk per `passes_on` call over the whole module.
-    ends: Iterable[ChainEnd] = chain_ends(resolve, catalog, PUBLISHED_PARTS)
+    ends: Iterable[ChainEnd] = chain_ends(resolve, catalog, chain, PUBLISHED_PARTS)
     judged: dict[Any, Judged] | None = None
     candidates: list[Candidate] | None = None
     unread: dict[tuple[str, str | None, str | None], dict[str, Any]] = {}
@@ -231,13 +234,13 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     not_read: dict[tuple[str, str | None, str | None], dict[str, Any]] = {}
     if mount_rules is not None:
         mounts, mounted, ways = mounts_of(
-            read_whole, mount_rules, walk_index, resolve, refuses_unrooted, catalog
+            read_whole, mount_rules, walk_index, resolve, refuses_unrooted, chain
         )
     # Which router each held-back route is made on (`settle`): the mount reader's own reads
     # where the module mounts, one with no mounts where it does not.
     routers = mounts
     if routers is None and candidates is not None and mount_rules is not None:
-        routers = router_reader(walk_index, workspace, mount_rules, [], refuses_unrooted, catalog)
+        routers = router_reader(walk_index, workspace, mount_rules, [], refuses_unrooted, chain)
     # A model marked as a set of request parameters is read by the shape model (R25), once.
     models = None if parameters is None else model_fields(resolve, catalog)
     # OI-368: the tests the module's calls run under, read once per resolve; an inbound row
@@ -261,6 +264,8 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
         if catalog.direction == "inbound" and verbless_serves is not None
         else None
     )
+    # The roots as the walk matches a call to one (`chain_ends` widens them the same way).
+    roots = with_heirs(chain, workspace.once(dispatch_of)).roots
     context: DeriveContext | None = None
     for end in ends:
         # Ends arrive caller by caller, so the caller's own facts are built once per
@@ -294,6 +299,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
                 client_base=client_base,
                 refuses_unrooted=refuses_unrooted,
                 refusals=refusals,
+                chain=chain,
                 roots=roots,
                 verbless_serves=verbless_serves,
                 pathless_serves=pathless_serves,

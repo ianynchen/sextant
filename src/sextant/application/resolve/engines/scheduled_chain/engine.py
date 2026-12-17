@@ -46,14 +46,14 @@ def entries(resolve: Resolve, catalog: Catalog) -> list[TriggerEntry]:
     workspace = resolve.workspace
     kinds, literal, default_group, default_schedule = validated(catalog)
     rules = job_rules(catalog)
-    trigger_walk, job_walk = walks(catalog, rules)
-    ends = list(chain_ends(resolve, trigger_walk, pairs_every_send=True))
+    trigger, job_chain = walks(catalog, rules)
+    ends = list(chain_ends(resolve, catalog, trigger, pairs_every_send=True))
     if not ends:
         # Most modules build no trigger: nothing below is read for them (GUIDELINES §8.7).
         return []
     opener = placeholder_rule(config_model_of(resolve.catalogs))[0]["open"]
     index = shared_index(resolve)
-    job_ends = list(chain_ends(resolve, job_walk, pairs_every_send=True))
+    job_ends = list(chain_ends(resolve, catalog, job_chain, pairs_every_send=True))
     context = Context(
         workspace=workspace,
         catalog=catalog,
@@ -74,8 +74,8 @@ def entries(resolve: Resolve, catalog: Catalog) -> list[TriggerEntry]:
         # The calls the catalog declares `returns_receiver: true` on either walk, which
         # configure the builder they are called on (ruling 4, spec 2026-10-30): the chain
         # reader gathers one made on the builder in a statement of its own (`schedules`).
-        configuring=configuring_calls(trigger_walk, index.sites.values())
-        | configuring_calls(job_walk, index.sites.values()),
+        configuring=configuring_calls(trigger, index.sites.values())
+        | configuring_calls(job_chain, index.sites.values()),
         rules=rules,
         job_ends=job_ends,
         # The `build()` calls the two walks ended at, by identity: where a walk from a

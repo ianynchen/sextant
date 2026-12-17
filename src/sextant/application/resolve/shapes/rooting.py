@@ -26,10 +26,21 @@ from sextant.domain.symbols import type_descriptor
 catalog_symbol = type_descriptor
 
 
-def router_object_of(matches: Mapping[str, Any], source: object) -> tuple[str, str, str] | None:
+@dataclass(frozen=True)
+class RouterObject:
+    """`matches.router_object`, in the symbols of the facts."""
+
+    # The field the facts give the name.
+    field: str
+    # The start of the symbols they give its members.
+    members: str
+    # The type of the router it holds.
+    type: str
+
+
+def router_object_of(matches: Mapping[str, Any], source: object) -> RouterObject | None:
     """`matches.router_object` (`{name, type}`, approved 2026-11-30): a name of a library
-    module that holds one router of the stated type, as the field the facts give the name,
-    the start of the symbols they give its members, and the type. A call on the name is a
+    module that holds one router of the stated type. A call on the name is a
     call on the type, a registration made on no object is made on it, and a mount argument
     that reads the name or a member of it mounts it. None for a catalog declaring none."""
     declared = matches.get("router_object")
@@ -45,19 +56,19 @@ def router_object_of(matches: Mapping[str, Any], source: object) -> tuple[str, s
         )
     module, _, variable = declared["name"].rpartition(".")
     (type_,) = catalog_symbols(declared["type"], f"{source}: router_object.type")
-    return (
+    return RouterObject(
         f"{module.replace('.', '/')}#{variable}.",
         f"{declared['name'].replace('.', '/')}#",
         type_,
     )
 
 
-def names_router_object(held: tuple[str, str, str] | None, argument: object) -> bool:
+def names_router_object(held: RouterObject | None, argument: object) -> bool:
     """Whether a written argument reads the router object `held` names, or a member of it."""
     if held is None or not isinstance(argument, Mapping) or argument.get("kind") != "field":
         return False
     symbol = str(argument.get("symbol"))
-    return symbol == held[0] or symbol.startswith(held[1])
+    return symbol == held.field or symbol.startswith(held.members)
 
 
 def catalog_symbols(declared: object, where: str = "a catalog site") -> tuple[str, ...]:

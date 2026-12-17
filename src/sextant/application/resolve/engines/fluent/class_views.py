@@ -22,14 +22,12 @@ from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
 from sextant.application.resolve.engines.fluent.routers import bound_owners
 from sextant.application.resolve.engines.fluent.verbs import narrowed_verbs
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, string_value
-from sextant.application.resolve.shapes.chain_capture_rules import HandlerClass
 from sextant.application.resolve.shapes.chain_captures import listed_verbs
 from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.chain_words import HANDLER_THROUGH, NARROWED_BY
 from sextant.application.resolve.shapes.chains import method_symbols_of
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.pass_through import ANSWERS
-from sextant.application.resolve.shapes.rooting import catalog_symbols, router_object_of
 from sextant.application.resolve.values import CLASS_BODY, producer_paths
 from sextant.domain.symbols import (
     PY_SIGNATURE,
@@ -57,11 +55,12 @@ def class_view(
     value walk reads the handler argument as such a class, the captures of each row the class
     serves (`_class_rows`), each no surer than `partial` where another path of the value names
     no such class. None where no path does: the handler reads as it always has."""
-    rule = captures[HANDLER_THROUGH]
+    absent: str | None = captures[HANDLER_THROUGH]
+    supertype = context.chain.supertype
     argument = captures.get("handler")
     # A handler argument that is not written, where the catalog states the class the framework
     # then uses (the capture's `absent`): the call is the one the `url` was captured at.
-    unwritten = argument is None and rule.absent is not None
+    unwritten = argument is None and absent is not None
     placed = captures.get("url") if unwritten else argument
     if not isinstance(placed, dict):
         return None
@@ -89,7 +88,7 @@ def class_view(
         if context.path is not None and path.joined(context.path) is None:
             continue
         held = producer.ended_at
-        if held is not None and _view_class(held, rule.owners, dispatch, members):
+        if held is not None and _view_class(held, supertype, dispatch, members):
             owners.append(str(held.value))
             # A class read `inexact` (a type not read may define `as_view`, OI-541) leaves
             # every row unsure, as a path that names no class does.
@@ -98,15 +97,15 @@ def class_view(
         else:
             other = True
     if unwritten:
-        assert rule.absent is not None
-        return _owner_rows([rule.absent], {}, (), captures, rule, context, site, None, False)
+        assert absent is not None
+        return _owner_rows([absent], {}, (), captures, absent, context, site, None, False)
     assert isinstance(argument, dict)
     stack = decorator_stack(index, str(at[0]), argument, context.method_symbols)
-    if not owners and stack.blocked is None and rule.absent is not None:
+    if not owners and stack.blocked is None and absent is not None:
         # A handler that is written and is read as no class below the `supertype` (a class
         # whose library ancestors were not read): the rows of the stated class, none surer
         # than `partial`, since the methods the class itself defines are not known.
-        return _owner_rows([rule.absent], {}, (), captures, rule, context, site, None, True)
+        return _owner_rows([absent], {}, (), captures, absent, context, site, None, True)
     if not owners:
         # A call no value model states, applied to such a class (`own_wrapper(X.as_view())`):
         # which function runs is not read here, as for a function it is applied to.
@@ -118,22 +117,20 @@ def class_view(
             slot is None
             or slot == UNPACKED_SLOT
             or not any(
-                _view_class(producer.ended_at, rule.owners, dispatch, members)
+                _view_class(producer.ended_at, supertype, dispatch, members)
                 for producer, _ in producer_paths(index, row, slot, frozenset(), functions=True)
             )
         ):
             return None
         return blocked_handler(replace(stack, reaches_function=True), context)
     narrowed, unsure = (
-        narrowed_verbs(argument, captures[NARROWED_BY], context, paths)
-        if NARROWED_BY in captures
-        else (None, False)
+        narrowed_verbs(argument, context, paths) if NARROWED_BY in captures else (None, False)
     )
     # The arguments of the calls the handler was made through (`as_view(http_method_names=...)`
     # changes the table: `_class_rows`).
     written = tuple(argument for _, row in stack.calls for argument in row["arguments"] or ())
     return _owner_rows(
-        owners, passed, written, captures, rule, context, site, narrowed, other or unsure
+        owners, passed, written, captures, absent, context, site, narrowed, other or unsure
     )
 
 
@@ -142,7 +139,7 @@ def _owner_rows(
     passed: Mapping[str, Sequence[tuple[str, int]]],
     written: tuple[Any, ...],
     captures: dict[str, Any],
-    rule: HandlerClass,
+    absent: str | None,
     context: "DeriveContext",
     site: Mapping[str, Any],
     narrowed: tuple[str | None, ...] | None,
@@ -165,7 +162,7 @@ def _owner_rows(
             )
         }
         for filled, handled, inexact in _class_rows(
-            owner, made, captures, rule.owners, context, narrowed, owner == rule.absent
+            owner, made, captures, context.chain.supertype, context, narrowed, owner == absent
         ):
             # A path of the handler value that names no class, or that allows other methods,
             # leaves every row unsure. So does a registration made on an object of a class the
@@ -185,12 +182,14 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
     # holds an object the module made: its registrations are no surer, by whichever call.
     # shortcut: any write counts, a plain object of the library class too; read the written
     # object's class when a project writes one that defines nothing.
-    held = router_object_of(context.catalog.matches, context.catalog.source)
+    held = context.chain.router_object
     index = context.values
     if (
         held is not None
         and index is not None
-        and any(held[0] in written for written in (index.constants, index.writers, index.produced))
+        and any(
+            held.field in written for written in (index.constants, index.writers, index.produced)
+        )
     ):
         return True
     owner = site.get("owner") or context.resolve.kept(bound_owners).get(site_key(site))
@@ -207,11 +206,7 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
     # Only the classes below the one the catalog declares the registration on: where the module
     # writes that class itself (Home Assistant's `HomeAssistantHTTP`), its methods are the
     # framework's own.
-    declared = {
-        symbol
-        for root in context.catalog.matches.get("roots", ())
-        for symbol in catalog_symbols(root.get("owner"), f"{context.catalog.source}: roots")
-    }
+    declared = {owner for root in context.chain.roots for owner in root.owners}
     below = itertools.takewhile(lambda type_: type_ not in declared, order)
     return any(type_ in dispatch.scanned and type_ in written for type_ in below)
 

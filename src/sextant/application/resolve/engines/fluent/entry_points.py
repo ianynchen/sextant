@@ -1,9 +1,10 @@
 """Writes the rows of a `root_kind: entry_point` catalog."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.engines.fluent.context import EntryPoints
@@ -17,6 +18,7 @@ from sextant.application.resolve.rules.request_param_calls import (
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_entries import ChainWords, with_heirs
 from sextant.application.resolve.shapes.chain_match import matching_root, site_key
 from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.application.resolve.shapes.inbound_routes import (
@@ -43,7 +45,7 @@ def run_entry_points(
     index: ValueIndex,
     refuses_unrooted: bool,
     method_symbols: Mapping[str, str],
-    registrations: Sequence[dict[str, Any]],
+    chain: ChainWords,
 ) -> None:
     """A `root_kind: entry_point` catalog (design 2026-11-06-reading-decorators §5): each
     chain that reaches its terminal is a program entry point, one `roots` row per command
@@ -93,13 +95,14 @@ def run_entry_points(
             str(parameter["name"]) for parameter in parameters if parameter.get("name") is not None
         )
 
-    ends = list(chain_ends(resolve, catalog, PUBLISHED_PARTS))
+    ends = list(chain_ends(resolve, catalog, chain, PUBLISHED_PARTS))
     mounts: MountReader | None = None
     mounted: dict[tuple[str, int], Mount] = {}
     if mount_rules is not None:
         mounts, mounted, _ = mounts_of(
-            ends, mount_rules, index, resolve, refuses_unrooted, catalog, entry_points
+            ends, mount_rules, index, resolve, refuses_unrooted, chain, entry_points
         )
+    registrations = with_heirs(chain, resolve.workspace.once(dispatch_of)).roots
     roots: dict[tuple[str | None, str | None], None] = {}
     metadata: list[dict[str, Any]] = []
     borrowed = {str(row["symbol"]) for row in resolve.workspace.query("header_symbols")}
@@ -112,7 +115,7 @@ def run_entry_points(
         # the walk matches one (`matching_root`: a subclass's call is its base's, as a
         # `class MyGroup(click.Group)`'s `command` is). The walk also hands back ends with no
         # declared root (a `__call__` walked back to nothing), which register nothing.
-        if matching_root(dict(end.root), list(registrations)) is None:
+        if matching_root(dict(end.root), registrations) is None:
             continue
         # F4 §5.2 (W24): a registration written in a library body the header document holds
         # (`Group.command`'s own code) is the library's; a root row has no caller for
@@ -161,15 +164,7 @@ def run_entry_points(
                             }
                         )
     rows = [
-        {
-            "handler": handler,
-            "root_kind": str(RootKind.ENTRY_POINT),
-            "protocol": None,
-            "method": None,
-            "path": path,
-            "method_kind": None,
-            "path_kind": None,
-        }
+        _root_row(handler, path)
         for handler, path in sorted(
             roots, key=lambda key: (key[0] is not None, key[0] or "", key[1] or "")
         )
@@ -178,6 +173,19 @@ def run_entry_points(
         resolve.workspace.derive("roots_insert", rows=rows)
     if metadata:
         resolve.workspace.derive("endpoint_metadata_insert", rows=metadata)
+
+
+def _root_row(handler: str | None, path: str | None) -> dict[str, Any]:
+    """The `roots` row of one command: an entry point is of no protocol and no method."""
+    return {
+        "handler": handler,
+        "root_kind": str(RootKind.ENTRY_POINT),
+        "protocol": None,
+        "method": None,
+        "path": path,
+        "method_kind": None,
+        "path_kind": None,
+    }
 
 
 def _entry_paths(

@@ -25,47 +25,42 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     Pairing,
     Schedule,
 )
+from sextant.application.resolve.shapes.chain_entries import (
+    NO_CHAIN,
+    ChainWords,
+    JoinFilter,
+    chain_words,
+    checked,
+    roots_of,
+    steps_of,
+    terminals_of,
+)
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.symbols import method_type_descriptor, type_descriptor
 
 
-def walks(catalog: Catalog, rules: JobRules) -> tuple[Catalog, Catalog]:
-    """The catalog as the chain walk reads it, twice: the trigger chain, whose steps gain
-    the `for_job` overloads and whose terminal gains the pairing calls as an execute-join
-    (`terminal_via_argument`), so each end lists the calls that pair its trigger; and the
-    job chain, from `job_root` with `job_identity_step`, ending where the trigger chain
+def walks(catalog: Catalog, rules: JobRules) -> tuple[ChainWords, ChainWords]:
+    """The catalog's two chains as the chain walk reads them, each checked: the trigger chain,
+    whose steps gain the `for_job` overloads and whose terminal gains the pairing calls as an
+    execute-join (`terminal_via_argument`), so each end lists the calls that pair its trigger;
+    and the job chain, from `job_root` with `job_identity_step`, ending where the trigger chain
     ends. Both are the catalog's own words, rearranged for the one walk every builder
     catalog uses — nothing here walks a chain."""
-    matches = catalog.matches
-    terminal = list(matches.get("terminal", []))
-    plain = [entry for entry in terminal if isinstance(entry, str)]
-    # In the catalog's own dotted spelling, which the join converts (`rules.pairing` holds
-    # them converted).
-    declared = matches[PAIRING]
-    join = {
-        "owner": sorted({str(owner) for entry in declared for owner in _names(entry["owner"])}),
-        "method": sorted({pairing.method for pairing in rules.pairing}),
-    }
-    trigger_walk = replace(
-        catalog,
-        matches={
-            **matches,
-            "steps": [*matches.get("steps", []), *rules.for_job],
-            "terminal": [
-                *terminal,
-                *({"method": name, "terminal_via_argument": join} for name in plain),
-            ],
-        },
+    words = chain_words(catalog, rules.for_job)
+    join = JoinFilter(
+        owners=tuple(sorted({owner for pairing in rules.pairing for owner in pairing.owners})),
+        methods=tuple(sorted({pairing.method for pairing in rules.pairing})),
     )
-    job_walk = replace(
-        catalog,
-        matches={
-            "roots": [dict(rules.root)],
-            "steps": [dict(rules.identity_step)],
-            "terminal": plain,
-        },
+    plain = words.terminals.bare
+    paired = {**words.terminals.via_argument, **dict.fromkeys(plain, join)}
+    trigger = replace(words, terminals=replace(words.terminals, via_argument=paired))
+    job = replace(
+        NO_CHAIN,
+        roots=roots_of([rules.root], catalog),
+        steps=steps_of([rules.identity_step], catalog),
+        terminals=terminals_of(plain, catalog),
     )
-    return trigger_walk, job_walk
+    return trigger, checked(job, catalog)
 
 
 def validated(catalog: Catalog) -> tuple[dict[str, str], dict[str, Any], str, Schedule]:
@@ -73,7 +68,7 @@ def validated(catalog: Catalog) -> tuple[dict[str, str], dict[str, Any], str, Sc
     malformed — each
     reaches a published column, where a typo is indistinguishable from an observation (the
     `scheduled_work._validate_matches` precedent). The chain's own keys are the walk's to
-    check (`chain_ends`)."""
+    check (`walks`)."""
     matches = catalog.matches
     kinds = matches.get(KINDS)
     if not (
@@ -149,7 +144,7 @@ def job_rules(catalog: Catalog) -> JobRules:
     """The job keys (spec §3c), refused when malformed, on the same terms as `validated`:
     each decides which job a published row names, where a typo would read as an
     observation. The `for_job` and `job_identity_step` entries are chain-walk steps, checked
-    by the walk itself (`chain_ends`)."""
+    as every step is (`walks`)."""
     matches = catalog.matches
     where = f"loading catalog {catalog.source}"
     root = matches.get(JOB_ROOT)
@@ -188,11 +183,6 @@ def job_rules(catalog: Catalog) -> JobRules:
             if _named_type(entry.get("supertype"), f"{where}: `{SUPERTYPE_DISPATCH}`")
         },
     )
-
-
-def _names(declared: Any) -> list[Any]:
-    """A catalog site naming one value or a list of them (§3.1), as a list."""
-    return declared if isinstance(declared, list) else [declared]
 
 
 def _slot(value: Any) -> int | None:

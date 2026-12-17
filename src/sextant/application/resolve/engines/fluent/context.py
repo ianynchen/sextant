@@ -10,6 +10,7 @@ from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.rules.parameter_rules import ParameterRules
 from sextant.application.resolve.rules.registration_conditions import Conditions, Existence
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
+from sextant.application.resolve.shapes.chain_entries import ChainWords, Root
 from sextant.application.resolve.shapes.expansion import ModelFields
 from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Place, Prefix, weaker
 from sextant.application.resolve.shapes.mounts import MountReader
@@ -70,6 +71,9 @@ class DeriveContext:
     resolve: Resolve
     caller: str
     catalog: Catalog
+    # What the catalog says about its chains, each root's owners as the catalog names them
+    # (`_changed_router` asks for the declared class itself); `roots` has them widened.
+    chain: ChainWords
     facts: CallFacts
     carrier_rules: CarrierRules
     field_sources: FieldFacts | None
@@ -106,8 +110,9 @@ class DeriveContext:
     refuses_unrooted: bool = False
     refusals: dict[tuple[str, str | None, str | None], dict[str, Any]] | None = None
     # The catalog's roots, so a refusal is filed under the verb its ROOT named
-    # (`root_verb`): the framework throws when the route is made, before any later step.
-    roots: Sequence[dict[str, Any]] = ()
+    # (`root_verb`): the framework throws when the route is made, before any later step. Each
+    # with the types that inherit its method beside the owners the catalog names (`with_heirs`).
+    roots: Sequence[Root] = ()
     # Vert.x spec §3a. `matches.verbless_serves`: what a chain that never captured a verb
     # serves — `any` (`ANY_METHOD`) for a framework whose route with no verb answers every
     # verb, written on the row as `method_kind` beside its NULL method. None for every

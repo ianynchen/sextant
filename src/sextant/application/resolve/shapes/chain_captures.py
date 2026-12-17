@@ -10,6 +10,7 @@ from typing import Any
 from sextant.application.resolve.base.value_index import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, string_value
 from sextant.application.resolve.shapes.chain_context import ChainContext
+from sextant.application.resolve.shapes.chain_entries import Root, Step
 from sextant.application.resolve.shapes.chain_match import (
     chain_key_of,
     matching_root,
@@ -36,7 +37,7 @@ from sextant.domain.symbols import bare_descriptor
 
 
 def prefix_captures(
-    root_site: dict[str, Any], context: ChainContext, roots: Sequence[dict[str, Any]] = ()
+    root_site: dict[str, Any], context: ChainContext, roots: Sequence[Root] = ()
 ) -> dict[str, Any]:
     """The captures the chain already carried BEFORE its root — the same
     `result → receiver` link `walk` follows forward, followed backward from
@@ -103,8 +104,8 @@ def prefix_captures(
         if producer is None:
             break
         current = producer
-    owned = [step for step in context.steps if step["owners"] is not None]
-    configuring = [step for step in owned if step["returns_receiver"]]
+    owned = [step for step in context.words.steps if step.owners is not None]
+    configuring = [step for step in owned if step.returns_receiver]
     captures: dict[str, Any] = {}
     # `reversed`: `links` was collected from the root outward, so this
     # folds the outermost producer first — real chain order, which is what
@@ -117,24 +118,24 @@ def prefix_captures(
             else:
                 step = matching_step(producer, owned)
                 if step is not None:
-                    _accumulate(captures, step_captures(step, producer), step["repeats"])
+                    _accumulate(captures, step_captures(step, producer), step.repeats)
         if configuring:
             for step, site in _configured_before(receiver, reader, configuring, context):
-                _accumulate(captures, step_captures(step, site), step["repeats"])
+                _accumulate(captures, step_captures(step, site), step.repeats)
     return captures
 
 
 def _configured_before(
     value: Any,
     reader: dict[str, Any],
-    configuring: list[dict[str, Any]],
+    configuring: list[Step],
     context: ChainContext,
-) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+) -> list[tuple[Step, dict[str, Any]]]:
     """The calls on `value` before `reader` reads it that match a `returns_receiver` step
     in `configuring`, in ordinal order, each followed by the flagged calls made on its own
     result (which is `value` again) before `reader` — the backward half of `_fold_or_fork`'s
     in-place fold, for `prefix_captures`."""
-    found: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    found: list[tuple[Step, dict[str, Any]]] = []
     for site in context.by_receiver.get(value, []):
         if site is reader or int(site["ordinal"]) >= int(reader["ordinal"]):
             continue
@@ -148,9 +149,7 @@ def _configured_before(
     return found
 
 
-def root_captures(
-    root: dict[str, Any], site: dict[str, Any], context: ChainContext
-) -> dict[str, Any]:
+def root_captures(root: Root, site: dict[str, Any], context: ChainContext) -> dict[str, Any]:
     """What one root contributes at its site: its captures (spec 2026-09-21
     §4's `method_annotation` among them) and its direction and composition
     under their reserved keys. Seeded by the root walk, and folded backward
@@ -159,13 +158,13 @@ def root_captures(
     instruction, not a capture, and a root reached backward is not handing
     its value on."""
     captures = {
-        **resolve_captures(root["captures"], site),
+        **resolve_captures(root.captures, site),
         **_method_annotation_capture(root, context),
     }
-    if root["direction"] is not None:
-        captures[DIRECTION] = root["direction"]
-    if root["compose"] is not None:
-        captures[COMPOSE] = root["compose"]
+    if root.direction is not None:
+        captures[DIRECTION] = root.direction
+    if root.compose is not None:
+        captures[COMPOSE] = root.compose
     return captures
 
 
@@ -202,29 +201,29 @@ def _appended(earlier: Any, value: Any) -> Any:
     return (*earlier, value) if isinstance(earlier, tuple) else (earlier, value)
 
 
-def _method_annotation_capture(root: dict[str, Any], context: ChainContext) -> dict[str, Any]:
+def _method_annotation_capture(root: Root, context: ChainContext) -> dict[str, Any]:
     """The capture a root's `method_annotation` reads off the constructing
     method (spec 2026-09-21 §4): `{into: <string argument>}` where the method
     carries the annotation with that attribute as a string literal —
     `@ServiceActivator(inputChannel = "orders")` on the factory method that
     builds the outbound handler — and nothing at all otherwise. Absent is no
     claim: the chain then derives exactly as it would without the word."""
-    if root["method_annotation"] is None:
+    if root.method_annotation is None:
         return {}
-    annotation, arg, into = root["method_annotation"]
+    annotation, arg, into = root.method_annotation
     for used, args in context.annotations.get(context.caller, []):
         if used == annotation and isinstance(args.get(arg), str):
             return {into: {"kind": "string", "value": args[arg]}}
     return {}
 
 
-def step_captures(step: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
+def step_captures(step: Step, site: dict[str, Any]) -> dict[str, Any]:
     """The captures one matched step contributes for `site` — plain
     `resolve_captures` where the step declares no `when`, and D02 §2's
     `fluent` style's three-way guard answer otherwise, read off `site`'s own
     arguments:
 
-    - the guard argument is a string literal equal to `when["equals"]` —
+    - the guard argument is a string literal equal to the guard's `equals` —
       the step's own captures apply, exactly as an unguarded step's would;
     - the guard argument is a string literal, but a DIFFERENT one — the
       step still matched the chain (D02 §2's `fluent` style: "the step
@@ -256,20 +255,20 @@ def step_captures(step: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
     step on whatever its captures did, and a step that both poisons and
     captures one field has the capture win, as an unguarded step's own
     last-wins would."""
-    poisoned = dict.fromkeys(step.get("poisons") or (), POISONED)
-    when = step.get("when")
+    poisoned = dict.fromkeys(step.poisons, POISONED)
+    when = step.when
     if when is None:
-        return {**poisoned, **resolve_captures(step["captures"], site)}
-    guard = arg_at(site["arguments"], when["arg"])
+        return {**poisoned, **resolve_captures(step.captures, site)}
+    guard = arg_at(site["arguments"], when.arg)
     if guard is not None and guard.get("kind") == "string" and isinstance(guard.get("value"), str):
-        if guard["value"] == when["equals"]:
-            return {**poisoned, **resolve_captures(step["captures"], site)}
+        if guard["value"] == when.equals:
+            return {**poisoned, **resolve_captures(step.captures, site)}
         return poisoned
     return {
         **poisoned,
         **{
             field: UNRESOLVED_ARGUMENT
-            for field, value in step["captures"].items()
+            for field, value in step.captures.items()
             if reads_an_argument(field, value)
         },
     }
@@ -353,7 +352,7 @@ def _captures_of_body(
             # ...except a site operating on something the body did not make and the
             # caller did not hand it, which belongs to no chain this argument names.
             continue
-        step = matching_step(site, context.steps)
+        step = matching_step(site, context.words.steps)
         if step is None:
             continue
         folded.update(step_captures(step, site))
@@ -361,7 +360,7 @@ def _captures_of_body(
     return folded, collected
 
 
-def step_collects(step: dict[str, Any], site: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+def step_collects(step: Step, site: dict[str, Any]) -> tuple[dict[str, Any], ...]:
     """The metadata entries one matched step contributes (F5 §6.2, W29).
 
     A `collects` block names a KIND — the catalog's own word for what this is, `header` or
@@ -381,21 +380,20 @@ def step_collects(step: dict[str, Any], site: dict[str, Any]) -> tuple[dict[str,
     useful answer than absent. That distinction is the whole reason D01 gives every entry
     its own trust columns.
     """
-    collects = step.get("collects")
-    if not collects:
+    collects = step.collects
+    if collects is None:
         return ()
     arguments = site["arguments"]
-    declared_name = collects.get("name")
     name = (
         None
-        if declared_name is None
-        else arg_at(arguments, arg_index(declared_name))
-        if ARG_REFERENCE.match(str(declared_name))
-        else {"kind": "string", "value": str(declared_name)}
+        if collects.name is None
+        else arg_at(arguments, arg_index(collects.name))
+        if ARG_REFERENCE.match(collects.name)
+        else {"kind": "string", "value": collects.name}
     )
-    value = arg_at(arguments, arg_index(collects["value"]))
+    value = arg_at(arguments, arg_index(collects.value))
     return tuple(
-        {"kind": str(collects["kind"]), "name": name, "value": held} for held in _held_values(value)
+        {"kind": collects.kind, "name": name, "value": held} for held in _held_values(value)
     )
 
 
@@ -425,7 +423,7 @@ def _held_values(argument: dict[str, Any] | None) -> tuple[dict[str, Any] | None
     return (argument,)
 
 
-def resolve_captures(declared: dict[str, Any], site: dict[str, Any]) -> dict[str, Any]:
+def resolve_captures(declared: Mapping[str, Any], site: dict[str, Any]) -> dict[str, Any]:
     """One matched row's own captured values: `url`/`body`/`response` read
     the `argN`-addressed argument off `site` itself (the raw D00 §5 argument,
     resolved later exactly as `single_call` resolves a positional one);

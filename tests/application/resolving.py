@@ -18,6 +18,7 @@ from sextant.application.resolve.passes import endpoints
 from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.shapes import chains, contracts, expansion, parse_binding
 from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_entries import chain_words
 
 
 def derive_endpoints(
@@ -49,7 +50,8 @@ def run_engine[T](
 def chain_ends(
     workspace: Workspace, catalog: Catalog, *args: Any, **named: Any
 ) -> Iterator[ChainEnd]:
-    return chains.chain_ends(Resolve(workspace, [catalog]), catalog, *args, **named)
+    words = chain_words(catalog)
+    return chains.chain_ends(Resolve(workspace, [catalog]), catalog, words, *args, **named)
 
 
 def derive_shapes(

@@ -1,6 +1,6 @@
 """Checks the fluent engine's own catalog words as it reads them."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
@@ -18,6 +18,7 @@ from sextant.application.resolve.engines.fluent.parts import (
     URL_IS,
 )
 from sextant.application.resolve.engines.fluent.responses import declared_returns
+from sextant.application.resolve.shapes.chain_entries import ChainWords, Root
 from sextant.application.resolve.shapes.chain_words import (
     ARG_REFERENCE,
     HANDLER_THROUGH,
@@ -66,12 +67,12 @@ def response_fallback_of(
 
 
 def class_dispatch_of(
-    matches: dict[str, Any], catalog: Catalog, roots: Sequence[dict[str, Any]]
+    matches: dict[str, Any], catalog: Catalog, chain: ChainWords
 ) -> ClassDispatch | None:
     """The dispatch table a root's class handler is read by: required where a root's handler
     is given through a call, and refused where none is (it would be read by nothing). Python
     has no overloads, so an entry names its method by name alone (no `parameters`)."""
-    through = any(HANDLER_THROUGH in root["captures"] for root in roots)
+    through = any(HANDLER_THROUGH in entry.captures for entry in chain.walked)
     if not through:
         if "dispatch" in matches or "bypassed_by" in matches:
             raise CatalogError(
@@ -173,9 +174,7 @@ def class_dispatch_of(
     )
 
 
-def validate_url_channel_exclusivity(
-    roots: list[dict[str, Any]], steps: list[dict[str, Any]], catalog: Catalog
-) -> None:
+def validate_url_channel_exclusivity(chain: ChainWords, catalog: Catalog) -> None:
     """Refuses a catalog whose `roots`/`steps`, TAKEN TOGETHER, declare both
     an address capture (`url`, or 2F's `base` half of one) and a `channel`
     capture anywhere — the two are
@@ -193,13 +192,14 @@ def validate_url_channel_exclusivity(
     no error at all, silently discarding whichever capture folded in
     first."""
     fields: set[str] = set()
-    for entry in (*roots, *steps):
-        fields.update(entry["captures"])
+    for entry in chain.entries:
+        fields.update(entry.captures)
+    for root in (*chain.roots, *chain.bean_roots):
         # A composed field is written into the same running dict at derive
         # time (spec 2026-09-21 §4's `compose:`), so it is a declared capture
         # for this check exactly as a step's own would be.
-        if entry.get("compose") is not None:
-            fields.add(entry["compose"][0])
+        if root.compose is not None:
+            fields.add(root.compose[0])
     address = sorted(field for field in ADDRESS_FIELDS if field in fields)
     if address and "channel" in fields:
         raise CatalogError(
@@ -210,14 +210,14 @@ def validate_url_channel_exclusivity(
         )
 
 
-def validated_direction(root: dict[str, Any], catalog: Catalog) -> str | None:
+def validated_direction(root: Root, catalog: Catalog) -> str | None:
     """A root's own `direction:` (spec 2026-09-21 §4), checked against D00's
     closed set exactly as `single_call` checks a `methods` row's — or None for
     the root that declares none and keeps the catalog's."""
-    direction = root.get("direction")
+    direction = root.direction
     if direction is not None and direction not in _DIRECTIONS:
         raise CatalogError(
-            f"loading catalog {catalog.source}: root `{root['method']}` declares "
+            f"loading catalog {catalog.source}: root `{root.method}` declares "
             f"`direction: {direction}`, which is not one of {', '.join(_DIRECTIONS)} "
             f"— D00's closed sets are closed (NFR-5)"
         )
@@ -286,15 +286,15 @@ def path_prefix_of(matches: dict[str, Any], catalog: Catalog) -> str | None:
     return declared
 
 
-def validate_route_captures(entries: list[dict[str, Any]], catalog: Catalog) -> None:
+def validate_route_captures(chain: ChainWords, catalog: Catalog) -> None:
     """Refuses a `url_is` capture outside its closed set and a `serves` capture that is not a
     boolean (Vert.x spec §3a): either would load, read as some other answer, and publish a
     route the framework does not serve, or none it does."""
-    for entry in entries:
-        captures = entry["captures"]
+    for entry in chain.entries:
+        captures = entry.captures
         if "url_is" in captures and captures["url_is"] not in URL_IS:
             raise CatalogError(
-                f"loading catalog {catalog.source}: `{entry['method']}` captures "
+                f"loading catalog {catalog.source}: `{entry.method}` captures "
                 f"`url_is: {captures['url_is']!r}`, which is one of "
                 f"{', '.join(sorted(URL_IS))} (D02 §2's `fluent` style)"
             )
@@ -302,35 +302,35 @@ def validate_route_captures(entries: list[dict[str, Any]], catalog: Catalog) -> 
             captures[ORDER] == LAST or ARG_REFERENCE.match(str(captures[ORDER]))
         ):
             raise CatalogError(
-                f"loading catalog {catalog.source}: `{entry['method']}` captures "
+                f"loading catalog {catalog.source}: `{entry.method}` captures "
                 f"`order: {captures[ORDER]!r}`, which reads `argN` or is `{LAST}` (D02 §2's "
                 f"`fluent` style)"
             )
         if DESTINATION in captures and captures[DESTINATION] != UNREAD_DESTINATION:
             raise CatalogError(
-                f"loading catalog {catalog.source}: `{entry['method']}` captures "
+                f"loading catalog {catalog.source}: `{entry.method}` captures "
                 f"`{DESTINATION}: {captures[DESTINATION]!r}`, which is only "
                 f"`{UNREAD_DESTINATION}` (D02 §2's `fluent` style)"
             )
         if SERVES in captures and not isinstance(captures[SERVES], bool):
             raise CatalogError(
-                f"loading catalog {catalog.source}: `{entry['method']}` captures "
+                f"loading catalog {catalog.source}: `{entry.method}` captures "
                 f"`serves: {captures[SERVES]!r}`, which is true or false (D02 §2's `fluent` "
                 f"style)"
             )
 
 
 def validate_options_capture(
-    entries: list[dict[str, Any]], client_base: Mapping[str, Any] | None, catalog: Catalog
+    chain: ChainWords, client_base: Mapping[str, Any] | None, catalog: Catalog
 ) -> None:
     """Refuses an `options` capture in a catalog whose `client_base` declares no `setters`:
     the options object is read by them, and with none it would load and read nothing."""
     if client_base is not None and "setters" in client_base:
         return
-    for entry in entries:
-        if OPTIONS in entry["captures"]:
+    for entry in chain.entries:
+        if OPTIONS in entry.captures:
             raise CatalogError(
-                f"loading catalog {catalog.source}: `{entry['method']}` captures `options`, "
+                f"loading catalog {catalog.source}: `{entry.method}` captures `options`, "
                 f"which is read by the `setters` of an options-object `client_base` this "
                 f"catalog does not declare (D02 §2's `fluent` style)"
             )

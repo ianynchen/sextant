@@ -334,21 +334,28 @@ def known_channels(workspace: Workspace) -> frozenset[str]:
     )
 
 
-def bean_table(workspace: Workspace, catalog: Catalog, known_channels: frozenset[str]) -> BeanTable:
-    """The declared beans of the module under `catalog`'s bean model, plus
-    `known_channels` — the channel names the caller's own index holds (the chain walk hands
-    it the `channel_bindings` readers, `known_channels` above, spec §3b), which a channel
-    reference may resolve to without any method declaring them.
-
-    Refuses a catalog naming no `bean_model`, by file: a `bean_via` capture on such a
-    catalog would resolve nothing and say nothing.
-    """
+def named_bean_model(catalog: Catalog) -> dict[str, Any]:
+    """The bean model of a catalog that reads bean references, or its refusal, by file, where
+    it names none: a `bean_via` capture on such a catalog would resolve nothing and say
+    nothing."""
     model = catalog.bean_model
     if not model:
         raise CatalogError(
             f"catalog {catalog.source}: resolves bean references but names no `bean_model` "
             f"(D02 §1c)"
         )
+    return model
+
+
+def bean_table(workspace: Workspace, catalog: Catalog, known_channels: frozenset[str]) -> BeanTable:
+    """The declared beans of the module under `catalog`'s bean model, plus
+    `known_channels` — the channel names the caller's own index holds (the chain walk hands
+    it the `channel_bindings` readers, `known_channels` above, spec §3b), which a channel
+    reference may resolve to without any method declaring them.
+
+    Refuses a catalog naming no `bean_model` (`named_bean_model`).
+    """
+    model = named_bean_model(catalog)
     where = f"bean model {model.get('id')!r} (catalog {catalog.source})"
     channel_types = frozenset(
         type_descriptor(name) for name in _strings(model, "channel_types", where)

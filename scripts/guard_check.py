@@ -2953,7 +2953,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_FLUENT,
-                find="    validate_route_captures([*roots, *bean_roots, *steps], catalog)\n",
+                find="    validate_route_captures(chain, catalog)\n",
                 replace="",
             ),
             Edit(
@@ -2990,7 +2990,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_captures.py",
-                find='        else {"kind": "string", "value": str(declared_name)}\n',
+                find='        else {"kind": "string", "value": collects.name}\n',
                 replace="        else None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -3003,8 +3003,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_entries.py",
-                find='            "collects": _validated_collects(step, catalog),\n',
-                replace='            "collects": step.get("collects"),\n',
+                find="        collects=_validated_collects(step, catalog),\n",
+                replace="        collects=None,  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -5116,7 +5116,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_match.py",
-                find='            and site["name"] == root["method"]\n',
+                find='            and site["name"] == root.method\n',
                 replace="            and True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5133,7 +5133,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_match.py",
-                find='            if site["owner"] in root["owners"]\n',
+                find='            if site["owner"] in root.owners\n',
                 replace="            if True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5150,8 +5150,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_joins.py",
-                find="        name in context.via_argument_names and _has_execute_join(site, context)",
-                replace="        name in context.via_argument_names  # guard disabled by scripts/guard_check.py",
+                find="        name in terminals.via_argument and _has_execute_join(site, context)",
+                replace="        name in terminals.via_argument  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
@@ -5287,9 +5287,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_forks.py",
-                find="    if matching_step(site, context.receiver_terminals) is not None:\n",
-                replace='    if str(site["name"]) in {str(t["method"]) for t in '
-                "context.receiver_terminals}:  # guard disabled by scripts/guard_check.py\n",
+                find="    if matching_step(site, context.words.terminals.returns_receiver) is not None:\n",
+                replace='    if str(site["name"]) in {t.method for t in '
+                "context.words.terminals.returns_receiver}:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

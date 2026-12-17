@@ -14,7 +14,6 @@ from ratchet import REPO
 
 READERS: set[str] = {
     "sextant.application.resolve.passes.dispatch_hops",
-    "sextant.application.resolve.passes.dispatch_registrations",
     "sextant.application.resolve.engines.annotation_driven.catalog_words",
     "sextant.application.resolve.engines.annotation_driven.corroboration",
     "sextant.application.resolve.engines.annotation_driven.engine",
@@ -31,11 +30,9 @@ READERS: set[str] = {
     "sextant.application.resolve.engines.derived_resource.engine",
     "sextant.application.resolve.engines.derived_resource.repositories",
     "sextant.application.resolve.engines.error_advice",
-    "sextant.application.resolve.engines.fluent.class_views",
     "sextant.application.resolve.engines.fluent.engine",
     "sextant.application.resolve.engines.fluent.parameters",
     "sextant.application.resolve.engines.fluent.served_paths",
-    "sextant.application.resolve.engines.fluent.urls",
     "sextant.application.resolve.engines.injected_client",
     "sextant.application.resolve.engines.interface_implementation",
     "sextant.application.resolve.engines.scheduled_chain.catalog_words",
@@ -61,7 +58,6 @@ READERS: set[str] = {
     "sextant.application.resolve.shapes.call_facts",
     "sextant.application.resolve.shapes.chain_capture_rules",
     "sextant.application.resolve.shapes.chain_entries",
-    "sextant.application.resolve.shapes.chains",
     "sextant.application.resolve.shapes.request_body",
     "sextant.application.resolve.shapes.made_by",
     "sextant.api.system",

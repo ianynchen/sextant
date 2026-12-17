@@ -20,9 +20,9 @@ def root_verb(end: ChainEnd, context: "DeriveContext") -> str | None:
     """The verb the chain's ROOT call named — `get("bad")`'s GET, `route(PUT, "bad")`'s PUT —
     or None for a root naming none (`route("bad")`), read as the root walk read it."""
     root = matching_root(dict(end.root), context.roots) if end.root else None
-    if root is None or "http_method" not in root["captures"]:
+    if root is None or "http_method" not in root.captures:
         return None
-    captured = resolve_captures({"http_method": root["captures"]["http_method"]}, dict(end.root))
+    captured = resolve_captures({"http_method": root.captures["http_method"]}, dict(end.root))
     verb = captured["http_method"]
     # A verb list (N8) names the root's verb only where it holds exactly one.
     if isinstance(verb, tuple):
@@ -35,7 +35,7 @@ def root_method_kind(end: ChainEnd, context: "DeriveContext") -> str | None:
     (`route("bad")` answers every verb), None for one that names a verb, read or not, and for
     a root the catalog's roots do not match, whose verb nobody read."""
     root = matching_root(dict(end.root), context.roots) if end.root else None
-    if root is None or "http_method" in root["captures"]:
+    if root is None or "http_method" in root.captures:
         return None
     return context.verbless_serves
 
@@ -51,7 +51,6 @@ def captured_verb(argument: Any, context: "DeriveContext") -> str | None:
 
 def narrowed_verbs(
     handler: Any,
-    narrowing: Sequence[Mapping[str, Any]],
     context: "DeriveContext",
     paths: Sequence[tuple[Producer, Path]],
 ) -> tuple[tuple[str | None, ...] | None, bool]:
@@ -102,14 +101,14 @@ def narrowed_verbs(
                 else next(
                     (
                         one
-                        for one in narrowing
-                        if one["method"] == named["name"] and named.get("owner") in one["owners"]
+                        for one in context.chain.annotations
+                        if one.method == named["name"] and named.get("owner") in one.owners
                     ),
                     None,
                 )
             )
             if entry is not None and named is not None:
-                sets.append(_narrowing_verbs(entry["http_method"], named, context, path))
+                sets.append(_narrowing_verbs(entry.http_method, named, context, path))
         found.append(
             None
             if not sets
@@ -126,15 +125,16 @@ def narrowed_verbs(
 
 
 def _narrowing_verbs(
-    declared: Any, row: Mapping[str, Any], context: "DeriveContext", path: Path
+    declared: tuple[str, ...] | Mapping[str, Any],
+    row: Mapping[str, Any],
+    context: "DeriveContext",
+    path: Path,
 ) -> tuple[str | None, ...]:
-    """One `annotations` entry's methods on the call `row`: its literal verb or verbs, or the
-    list its argument reference reads, as written (the list form's read, `listed_verbs`), read
-    on `path`, the path the walk took to the handler through that call."""
-    if isinstance(declared, str):
-        return (declared,)
-    if isinstance(declared, list):
-        return tuple(declared)
+    """One `annotations` entry's methods on the call `row`: its literal verbs, or the list its
+    argument reference reads, as written (the list form's read, `listed_verbs`), read on
+    `path`, the path the walk took to the handler through that call."""
+    if isinstance(declared, tuple):
+        return declared
     listed = listed_verbs(declared, dict(row))
     if unread_verbs(listed):
         listed, _ = walked_verbs(listed, replace(context, path=path))

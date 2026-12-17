@@ -194,7 +194,7 @@ def matching_method(
 
 def validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a broken `methods` row before any call site is matched — the
-    `chain_entries.validate_steps` precedent: an unchecked value does not stay in
+    `chain_entries._validate_steps` precedent: an unchecked value does not stay in
     the file (`ports/catalogs.py`'s own discipline), so this runs once, at
     `run` start, over every declared row, rather than lazily on whichever
     row a call site happens to reach first.

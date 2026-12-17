@@ -36,7 +36,7 @@ captures folded along the way — and what an end becomes is its consumer's busi
 change in behaviour, so a second consumer can read the same walk.
 """
 
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -62,19 +62,17 @@ from sextant.application.resolve.shapes.call_facts import (
     field_facts,
     supertype_reference_by_type,
 )
-from sextant.application.resolve.shapes.chain_capture_rules import VIA_KEYS, validate_captures
+from sextant.application.resolve.shapes.chain_capture_rules import VIA_KEYS
 from sextant.application.resolve.shapes.chain_captures import (
     prefix_captures,
     root_captures,
 )
 from sextant.application.resolve.shapes.chain_context import ChainContext, ChainEnd
 from sextant.application.resolve.shapes.chain_entries import (
-    declared_entries,
+    ChainWords,
+    Step,
     spells_bean_via,
-    terminal_index,
-    undeclared_steps,
-    validate_poisons,
-    validate_steps,
+    with_heirs,
 )
 from sextant.application.resolve.shapes.chain_forks import (
     counts,
@@ -91,9 +89,6 @@ from sextant.application.resolve.shapes.chain_match import (
 from sextant.application.resolve.shapes.chain_walk import fold_bean_captures, fold_site, walk
 from sextant.application.resolve.shapes.chain_words import (
     CONTINUE,
-)
-from sextant.application.resolve.shapes.rooting import (
-    router_object_of,
 )
 from sextant.application.resolve.values import (
     CYCLE,
@@ -115,6 +110,7 @@ from sextant.domain.symbols import (
 def chain_ends(
     resolve: Resolve,
     catalog: Catalog,
+    words: ChainWords,
     published: frozenset[str] | None = None,
     pairs_every_send: bool = False,
 ) -> Iterator[ChainEnd]:
@@ -123,9 +119,9 @@ def chain_ends(
     root, through bean hops, lambda bodies and continuations, recording each chain that
     reached a terminal.
 
-    Validates and reads `roots`, `steps`, `terminal`, `beans`, `undeclared_steps` and the
-    join keys (`via_argument_of`/`continue`, `terminal_via_argument`), refusing a broken
-    one before any chain is walked. Every other key of `matches` is its consumer's.
+    `words` is the chain to walk, as `chain_words` read it off the catalog: its owners are
+    widened here (`with_heirs`), once, and nowhere before. Every other key of `matches` is its
+    consumer's.
 
     `published` is the capture names the caller's rows show (the user's ruling of 2026-11-03,
     option A): a call on a branch that sets none of them is no split for the several-splits
@@ -135,17 +131,7 @@ def chain_ends(
     on its own path (`ChainEnd.consumers`; Quartz's `scheduleJob` pairings): it takes ONE end
     per path of a chain, never one per send (`_sends`)."""
     workspace = resolve.workspace
-    matches = catalog.matches
-    roots, bean_roots, steps = declared_entries(catalog, workspace.once(dispatch_of))
-    validate_steps(steps, catalog)
-    validate_captures(roots, catalog, allow_when=False)
-    validate_captures(bean_roots, catalog, allow_when=False)
-    validate_captures(steps, catalog, allow_when=True)
-    undeclared_owners, undeclared_poisons = undeclared_steps(matches, catalog)
-    validate_poisons([*roots, *bean_roots], steps, undeclared_poisons, catalog)
-    terminal_names, via_argument_names, receiver_terminals = terminal_index(
-        matches.get("terminal", []), catalog
-    )
+    words = with_heirs(words, workspace.once(dispatch_of))
     # `arguments` arrives decoded from the workspace (`_DECODED_COLUMNS`), as
     # single_call reads it: both the root scan below and the shared
     # `argument_descriptor`'s `call_wrappers` one-hop read the list, never text.
@@ -171,8 +157,8 @@ def chain_ends(
     # call's own owner+name+descriptor, which `method_descriptor` spells bare),
     # so a catalog spelling any `bean_via` reads it too.
     method_symbols: dict[str, str] = {}
-    resolves_beans = spells_bean_via(roots, bean_roots, steps)
-    if resolves_beans or any("handler" in entry["captures"] for entry in (*roots, *steps)):
+    resolves_beans = spells_bean_via(words)
+    if resolves_beans or any("handler" in entry.captures for entry in words.walked):
         method_symbols = workspace.once(method_symbols_of)
     # Spec 2026-09-21 §3a: the declared beans of the module, read only where a
     # catalog spells a `bean_via` — `bean_table` refuses a catalog naming no
@@ -190,7 +176,7 @@ def chain_ends(
     # through the shared index only where a root declares the word.
     annotations = (
         annotation_index(workspace)
-        if any(root["method_annotation"] is not None for root in roots)
+        if any(root.method_annotation is not None for root in words.roots)
         else {}
     )
     supertypes = workspace.once(supertype_reference_by_type)
@@ -219,9 +205,7 @@ def chain_ends(
         else lambda method, ordinal: counts(
             walk_index.sites.get((method, ordinal)),
             published,
-            steps,
-            undeclared_owners,
-            undeclared_poisons,
+            words,
         )
     )
     # Rules 1 and 2 in the forward walk (review 3 re-review 2, C-2), read by the value walk's
@@ -230,25 +214,23 @@ def chain_ends(
     # Built only where a hand-off is met (`values.HandOffs`).
     hand_offs = HandOffs(
         walk_index,
-        lambda: configuring_calls(catalog, walk_index.sites.values()) | _void_calls(walk_index),
+        lambda: configuring_calls(words, walk_index.sites.values()) | _void_calls(walk_index),
         counting,
     )
     step_parts = frozenset(
-        field for step in steps for field in step["captures"] if field not in VIA_KEYS
+        field for step in words.steps for field in step.captures if field not in VIA_KEYS
     )
     # The execute-join's cross-method half, indexed once per catalog run (GUIDELINES §8.7):
     # one producer walk per argument of each declared executing call, never one per terminal
     # the chain walk reaches. Empty for a catalog declaring no `{owner, method}` join.
-    joined, identified, handed_toward = joined_through_values(
-        workspace, walk_index, via_argument_names, steps
-    )
+    joined, identified, handed_toward = joined_through_values(workspace, walk_index, words)
     # The steps that join through an argument (`receiver_arg`), by name — empty for every
     # catalog declaring none, which then indexes each site by its own `receiver` exactly as
     # before and pays nothing for the rule (GUIDELINES §8.7).
-    extension_steps: dict[str, list[dict[str, Any]]] = {}
-    for step in steps:
-        if step["receiver_arg"] is not None:
-            extension_steps.setdefault(step["method"], []).append(step)
+    extension_steps: dict[str, list[Step]] = {}
+    for step in words.steps:
+        if step.receiver_arg is not None:
+            extension_steps.setdefault(step.method, []).append(step)
     caller_parameters = workspace.once(declared_parameters_of)
     # Where every walk records each chain end, for this loop to yield caller by caller.
     ends: list[ChainEnd] = []
@@ -295,10 +277,7 @@ def chain_ends(
             caller=caller,
             sites=sites,
             by_receiver=by_receiver,
-            steps=steps,
-            terminal_names=terminal_names,
-            via_argument_names=via_argument_names,
-            receiver_terminals=receiver_terminals,
+            words=words,
             joined=joined,
             identified=identified,
             handed_toward=handed_toward,
@@ -307,11 +286,7 @@ def chain_ends(
             field_sources=field_sources,
             by_caller=by_bare_caller,
             method_symbols=method_symbols,
-            undeclared_owners=undeclared_owners,
-            undeclared_poisons=undeclared_poisons,
             beans=beans,
-            bean_roots=bean_roots,
-            roots=roots,
             all_parameters=caller_parameters,
             annotations=annotations,
             ends=ends,
@@ -329,17 +304,17 @@ def chain_ends(
     # of every caller was most of what the walk back first cost, on modules that call no
     # root at all, while the walks themselves cost under a millisecond per module.
     walks_back = any(
-        owner in site_index.positions_by_owner for root in roots for owner in root["owners"]
+        owner in site_index.positions_by_owner for root in words.roots for owner in root.owners
     )
-    ends_a_chain = terminal_names | set(via_argument_names)
+    ends_a_chain = words.terminals.names | set(words.terminals.via_argument)
     # A call on the catalog's `router_object` whose facts name no owner is a call on the type
     # the catalog states for that name.
-    held = router_object_of(matches, catalog.source)
+    held = words.router_object
     for caller, sites in by_caller.items():
         if held is not None:
             sites = [
-                {**site, "owner": held[2]}
-                if site.get("owner") is None and site.get("receiver_field") == held[0]
+                {**site, "owner": held.type}
+                if site.get("owner") is None and site.get("receiver_field") == held.field
                 else site
                 for site in sites
             ]
@@ -351,7 +326,7 @@ def chain_ends(
         # fork — several rows sharing one receiver — is walked in ordinal
         # order too (NFR-1), via `by_receiver`'s own insertion order below.
         for site in sites:
-            root = matching_root(site, roots)
+            root = matching_root(site, words.roots)
             if root is None:
                 continue
             if context is None:
@@ -361,8 +336,8 @@ def chain_ends(
             # carried before reaching it — the root is later in the chain, so
             # last-wins holds exactly as it does forward of here.
             captures = {**prefix_captures(site, rooted), **root_captures(root, site, rooted)}
-            if root["continue_via"] is not None:
-                captures[CONTINUE] = root["continue_via"]
+            if root.continue_via is not None:
+                captures[CONTINUE] = root.continue_via
             fold_bean_captures(captures, rooted)
             walk(site, captures, terminal=None, context=rooted)
             yield from ends
@@ -378,7 +353,7 @@ def chain_ends(
             if not reaches_terminal(site, context):
                 continue
             if rootless is None:
-                rootless = _rootless_walk(catalog, walk_index, roots, steps)
+                rootless = _rootless_walk(words, walk_index)
                 # No call of the module matched a root: nothing is walked back from here on.
                 walks_back = bool(rootless.declared)
                 if not walks_back:
@@ -411,12 +386,7 @@ class _RootlessWalk:
     types: frozenset[str] = frozenset()
 
 
-def _rootless_walk(
-    catalog: Catalog,
-    index: ValueIndex,
-    roots: Sequence[dict[str, Any]],
-    steps: Sequence[dict[str, Any]],
-) -> _RootlessWalk:
+def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
     """The calls `_walk_back` chains through: every `(owner, name)` the module calls whose
     name is a root's or a step's, on an owner the entry names where it names one. Read off
     the module's own calls because the value walk matches a call on its exact owner and name,
@@ -428,21 +398,20 @@ def _rootless_walk(
     Empty where the module calls no root of the catalog: a chain the walk back finds must
     start at one, so no terminal is walked there (GUIDELINES §8.7)."""
     owners_by_name: dict[str, list[tuple[str, ...] | None]] = {}
-    for root in roots:
-        owners_by_name.setdefault(str(root["method"]), []).append(tuple(root["owners"]))
-    for step in steps:
-        owners_by_name.setdefault(str(step["method"]), []).append(step["owners"])
+    for root in words.roots:
+        owners_by_name.setdefault(root.method, []).append(root.owners)
     step_owners: dict[str, list[tuple[str, ...] | None]] = {}
-    for step in steps:
-        step_owners.setdefault(str(step["method"]), []).append(step["owners"])
+    for step in words.steps:
+        owners_by_name.setdefault(step.method, []).append(step.owners)
+        step_owners.setdefault(step.method, []).append(step.owners)
     declared: set[tuple[str, str]] = set()
     in_module: set[tuple[str, str]] = set()
-    root_names = {str(root["method"]) for root in roots}
+    root_names = {root.method for root in words.roots}
     rooted = False
     types: set[str] = set()
     for site in index.sites.values():
         name = str(site["name"])
-        if name in root_names and matching_root(dict(site), roots) is not None:
+        if name in root_names and matching_root(dict(site), words.roots) is not None:
             rooted = True
             # A constructor root builds its owner (its descriptor hands back nothing); any
             # other root builds what it hands back (item 2 re-review, N1).
@@ -466,7 +435,7 @@ def _rootless_walk(
         return _RootlessWalk(frozenset(), frozenset())
     return _RootlessWalk(
         frozenset(declared - in_module),
-        configuring_calls(catalog, index.sites.values()),
+        configuring_calls(words, index.sites.values()),
         frozenset(types),
     )
 
@@ -556,7 +525,7 @@ def _walk_back(
         if not producer.chain:
             continue
         chain = [_site_at(caller, ordinal, context_of) for caller, ordinal in producer.chain]
-        root = matching_root(chain[0], context.roots)
+        root = matching_root(chain[0], context.words.roots)
         if root is None:
             continue
         rooted = replace(context_of(str(chain[0]["caller"])), root=chain[0])
@@ -564,8 +533,8 @@ def _walk_back(
             **prefix_captures(chain[0], rooted),
             **root_captures(root, chain[0], rooted),
         }
-        if root["continue_via"] is not None:
-            captures[CONTINUE] = root["continue_via"]
+        if root.continue_via is not None:
+            captures[CONTINUE] = root.continue_via
         fold_bean_captures(captures, rooted)
         for site in chain[1:]:
             fold_site(site, captures, context_of(str(site["caller"])))
@@ -592,20 +561,19 @@ def _site_at(
 
 
 def configuring_calls(
-    catalog: Catalog, sites: Iterable[Mapping[str, Any]]
+    words: ChainWords, sites: Iterable[Mapping[str, Any]]
 ) -> frozenset[tuple[str, str, str]]:
     """The `(owner, name, descriptor)` of each of `sites` that a step or terminal of
-    `catalog` declares `returns_receiver: true`, in the site's own spelling — the exact
+    `words` declares `returns_receiver: true`, in the site's own spelling — the exact
     overload the step matched, never every overload of its name: the set the value walk's chain
     reader takes as `configuring` (ruling 4, spec 2026-10-30, the backward half). Matched
     as the forward walk matches a step (`matching_step`), so the two walks agree on which
     calls configure a chain."""
-    _, _, steps = declared_entries(catalog)
-    flagged = [step for step in steps if step["returns_receiver"]]
-    terminals = terminal_index(catalog.matches.get("terminal", []), catalog)[2]
+    flagged = [step for step in words.steps if step.returns_receiver]
+    terminals = words.terminals.returns_receiver
     if not flagged and not terminals:
         return frozenset()
-    methods = {str(entry["method"]) for entry in (*flagged, *terminals)}
+    methods = {step.method for step in flagged} | {terminal.method for terminal in terminals}
     return frozenset(
         (str(site["owner"]), str(site["name"]), str(site.get("descriptor")))
         for site in sites
@@ -629,7 +597,7 @@ def _void_calls(index: ValueIndex) -> frozenset[tuple[str, str, str]]:
     )
 
 
-def _receiver_of(site: dict[str, Any], extension_steps: dict[str, list[dict[str, Any]]]) -> Any:
+def _receiver_of(site: dict[str, Any], extension_steps: dict[str, list[Step]]) -> Any:
     """The value id `site` joins a chain through (spec 2026-10-26 §3c): its own `receiver`,
     or — where it matches a step declaring `receiver_arg: N` — argument N's value id. An
     extension function compiles to a STATIC method, so `HttpRequestKt.url(builder, "…")`
@@ -645,6 +613,6 @@ def _receiver_of(site: dict[str, Any], extension_steps: dict[str, list[dict[str,
     if candidates:
         step = matching_step(site, candidates)
         if step is not None:
-            argument = arg_at(site["arguments"], step["receiver_arg"])
+            argument = arg_at(site["arguments"], step.receiver_arg)
             return None if argument is None else argument.get("source")
     return site["receiver"]

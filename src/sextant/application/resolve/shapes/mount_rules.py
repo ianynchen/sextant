@@ -16,7 +16,11 @@ from sextant.application.resolve.shapes.inbound_routes import (
     WORDS,
     validated_path_join,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbols, router_object_of
+from sextant.application.resolve.shapes.rooting import (
+    RouterObject,
+    catalog_symbols,
+    router_object_of,
+)
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
 from sextant.application.resolve.values import argument_reference
 
@@ -150,7 +154,7 @@ class MountRules:
     # variable `router_named` names. None for a catalog whose routes are made on routers.
     root_setting: str | None = None
     # `router_object` (`rooting.router_object_of`): the library name that holds one router.
-    router_object: tuple[str, str, str] | None = None
+    router_object: RouterObject | None = None
 
 
 def mount_rules_of(
@@ -205,7 +209,7 @@ def mount_rules_of(
 
 def with_heirs(rules: MountRules, dispatch: Dispatch) -> MountRules:
     """`rules` with each mount's and hold's owners widened by `Dispatch.heirs` (declared
-    owners first), as a root's are (`chain_entries._with_heirs`): a subclass that inherits the
+    owners first), as a root's are (`chain_entries.with_heirs`): a subclass that inherits the
     method — `class App(FastAPI)`'s `include_router`, `class S(APIRouter)`'s constructor — is
     called through its own name and runs the owner's."""
 

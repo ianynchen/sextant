@@ -6,6 +6,7 @@ from typing import Any
 
 from sextant.application.resolve.shapes.chain_captures import captured_at, own_method
 from sextant.application.resolve.shapes.chain_context import ChainContext
+from sextant.application.resolve.shapes.chain_entries import ChainWords
 from sextant.application.resolve.shapes.chain_joins import declared_use, reaches_terminal
 from sextant.application.resolve.shapes.chain_match import chain_key_of, matching_step, site_key
 from sextant.application.resolve.shapes.chain_words import (
@@ -85,8 +86,8 @@ def _acts(site: dict[str, Any], context: ChainContext) -> bool:
     """Whether folding `site` can change the chain (`fold_site`): it matches a step, it is a
     member of an undeclared owner the catalog poisons, or it is a terminal."""
     return (
-        matching_step(site, context.steps) is not None
-        or site["owner"] in context.undeclared_owners
+        matching_step(site, context.words.steps) is not None
+        or site["owner"] in context.words.undeclared.owners
         or reaches_terminal(site, context)
     )
 
@@ -135,9 +136,7 @@ def unsure(captures: Mapping[str, Any], context: ChainContext) -> bool:
 def counts(
     site: Mapping[str, Any] | None,
     published: frozenset[str],
-    steps: list[dict[str, Any]],
-    undeclared_owners: tuple[str, ...],
-    undeclared_poisons: tuple[str, ...],
+    words: ChainWords,
 ) -> bool:
     """Whether a call `site` a split gathered counts for rows showing `published`
     (`splits.counts_split`): the parts it sets are the capture names its step declares
@@ -149,15 +148,14 @@ def counts(
     2, C-1)."""
     if site is None:
         return True
-    step = matching_step(dict(site), steps)
+    step = matching_step(dict(site), words.steps)
     if step is None:
-        parts = set(undeclared_poisons) if site.get("owner") in undeclared_owners else set()
+        undeclared = words.undeclared
+        parts = set(undeclared.poisons) if site.get("owner") in undeclared.owners else set()
     else:
-        parts = set(step["captures"])
-        if step.get("collects"):
+        parts = {*step.captures, *step.poisons}
+        if step.collects is not None:
             parts.add(COLLECTED_PART)
-        if step.get("poisons"):
-            parts.update(step["poisons"])
     return counts_split(parts, published)
 
 
@@ -171,7 +169,7 @@ def configures(site: dict[str, Any], context: ChainContext) -> bool:
     step it matches, or the terminal it names, is declared `returns_receiver: true`. Such a
     call configures that object, so the walk folds it, and what is called on its result,
     into the chain in place, as it folds a void setter, instead of forking."""
-    if matching_step(site, context.receiver_terminals) is not None:
+    if matching_step(site, context.words.terminals.returns_receiver) is not None:
         return True
-    step = matching_step(site, context.steps)
-    return step is not None and step["returns_receiver"]
+    step = matching_step(site, context.words.steps)
+    return step is not None and step.returns_receiver

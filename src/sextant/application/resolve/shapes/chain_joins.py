@@ -7,7 +7,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.chain_context import ChainContext
-from sextant.application.resolve.shapes.chain_entries import JoinFilter
+from sextant.application.resolve.shapes.chain_entries import ChainWords, JoinFilter
 from sextant.application.resolve.shapes.chain_match import (
     chain_key_of,
     matching_root,
@@ -29,14 +29,15 @@ def declared_use(site: dict[str, Any], captures: dict[str, Any], context: ChainC
     """Whether a call the chain's value is handed to is one the catalog itself reads — a root, a
     step, a terminal, or a consumer one of its joins declares — so the walk reads it by the
     catalog's words, never as a hand-off."""
-    if matching_step(site, context.steps) is not None:
+    if matching_step(site, context.words.steps) is not None:
         return True
-    if matching_root(site, context.roots) is not None:
+    if matching_root(site, context.words.roots) is not None:
         return True
+    terminals = context.words.terminals
     name = str(site["name"])
-    if name in context.terminal_names or name in context.via_argument_names:
+    if name in terminals.names or name in terminals.via_argument:
         return True
-    filters = [join for join in context.via_argument_names.values() if join is not None]
+    filters = [join for join in terminals.via_argument.values() if join is not None]
     declared = captures.get(CONTINUE)
     if isinstance(declared, JoinFilter):
         filters.append(declared)
@@ -54,7 +55,7 @@ def hold_executing_call(
     two methods is two clients — and one executing call in another method is read in its
     own frame, since `_client_of` stamps the argument with that call's own site."""
     name = str(site["name"])
-    if name not in context.via_argument_names:
+    if name not in context.words.terminals.via_argument:
         return
     executing = _executing_calls(site, context)
     if len(executing) != 1:
@@ -76,7 +77,7 @@ def continuations(
     declared = captures.get(CONTINUE)
     if isinstance(declared, JoinFilter):
         filters.append(declared)
-    terminal = context.via_argument_names.get(str(site["name"]))
+    terminal = context.words.terminals.via_argument.get(str(site["name"]))
     if terminal is not None and terminal.continues:
         filters.append(terminal)
     found: list[dict[str, Any]] = []
@@ -93,8 +94,9 @@ def reaches_terminal(site: dict[str, Any], context: ChainContext) -> bool:
     actually consumes — in this caller, or across returns and parameters
     (`_executing_calls`)."""
     name = str(site["name"])
-    return name in context.terminal_names or (
-        name in context.via_argument_names and _has_execute_join(site, context)
+    terminals = context.words.terminals
+    return name in terminals.names or (
+        name in terminals.via_argument and _has_execute_join(site, context)
     )
 
 
@@ -126,7 +128,7 @@ def end_consumers(
 ) -> tuple[dict[str, Any], ...]:
     """`ChainEnd.consumers`: the executing calls of the terminal a chain reached, or none
     where it reached none or reached it by name alone (a plain terminal executes itself)."""
-    if terminal is None or str(terminal["name"]) not in context.via_argument_names:
+    if terminal is None or str(terminal["name"]) not in context.words.terminals.via_argument:
         return ()
     return tuple(_executing_calls(terminal, context))
 
@@ -141,7 +143,7 @@ def _executing_calls(site: dict[str, Any], context: ChainContext) -> list[dict[s
     Where neither finds one, those the value walk pairs only by identity (`context.identified`,
     spec 2026-11-02 rules 4 and 8): the value is executed, though what was done to it before is
     not read — the row is kept, `executed_unread` capping it at `partial`."""
-    found = _consumers(site, context.sites, context.via_argument_names[str(site["name"])])
+    found = _consumers(site, context.sites, context.words.terminals.via_argument[str(site["name"])])
     seen = {site_key(consumer) for consumer in found}
     for consumer in context.joined.get(site_key(site), ()):
         if site_key(consumer) not in seen:
@@ -156,9 +158,11 @@ def executed_unread(terminal: dict[str, Any], context: ChainContext) -> bool:
     """Whether `terminal` is executed only by calls the value walk paired with it by identity,
     its window not read (`_executing_calls`): what was done to the built value before it was
     executed is not known, so the row is no surer than `partial` (rule 2)."""
-    if str(terminal["name"]) not in context.via_argument_names:
+    if str(terminal["name"]) not in context.words.terminals.via_argument:
         return False
-    here = _consumers(terminal, context.sites, context.via_argument_names[str(terminal["name"])])
+    here = _consumers(
+        terminal, context.sites, context.words.terminals.via_argument[str(terminal["name"])]
+    )
     if here and _handed_before_use(terminal, here, context):
         return True
     key = site_key(terminal)
@@ -199,8 +203,7 @@ def _handed_before_use(
 def joined_through_values(
     workspace: Workspace,
     values: ValueIndex,
-    via_argument_names: dict[str, JoinFilter | None],
-    steps: list[dict[str, Any]],
+    words: ChainWords,
 ) -> tuple[
     dict[tuple[str, int], tuple[dict[str, Any], ...]],
     dict[tuple[str, int], tuple[dict[str, Any], ...]],
@@ -259,7 +262,7 @@ def joined_through_values(
     identity, its row `partial`."""
     declared = {
         name: join_filter
-        for name, join_filter in via_argument_names.items()
+        for name, join_filter in words.terminals.via_argument.items()
         if join_filter is not None and not join_filter.continues
     }
     if not declared:
@@ -286,7 +289,7 @@ def joined_through_values(
     # own method, before its reference, so only those are read (`_read_in`).
     read_by_method: dict[str, set[tuple[str, int]]] = {}
     for key, site in values.sites.items():
-        if matching_step(dict(site), steps) is not None:
+        if matching_step(dict(site), words.steps) is not None:
             read_by_method.setdefault(key[0], set()).add(key)
     for consumer in executing:
         for slot in range(len(consumer["arguments"] or [])):

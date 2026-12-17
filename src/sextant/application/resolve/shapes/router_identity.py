@@ -15,7 +15,7 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.shapes.mount_places import Router
 from sextant.application.resolve.shapes.mount_rules import MountRule
-from sextant.application.resolve.shapes.rooting import names_router_object
+from sextant.application.resolve.shapes.rooting import RouterObject, names_router_object
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, producer_paths
 from sextant.domain.symbols import returned_type, type_descriptor
 
@@ -25,7 +25,7 @@ def mounts_a_router(
     site: Mapping[str, Any],
     rule: MountRule,
     stops: frozenset[tuple[str, str]],
-    router_object: tuple[str, str, str] | None = None,
+    router_object: RouterObject | None = None,
 ) -> bool:
     """Whether a call that is both a route root and a mount (`MountRule.registers`) mounts a
     router here: its router argument, read as a value, reaches a registration (a member of a

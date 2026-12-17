@@ -43,6 +43,13 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.shapes.arguments import string_value, walked_with
 from sextant.application.resolve.shapes.call_urls import split_url
+from sextant.application.resolve.shapes.chain_entries import (
+    NO_CHAIN,
+    checked,
+    roots_of,
+    steps_of,
+    terminals_of,
+)
 from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.application.resolve.shapes.mount_places import weaker
 from sextant.application.resolve.values import (
@@ -296,16 +303,17 @@ def _captured_at(
         roots[(owner, name)] = {"owner": without_type_marker(owner), "method": name}
     if not roots:
         return {}
-    chain = replace(
+    words = checked(
+        replace(
+            NO_CHAIN,
+            roots=roots_of(roots.values(), catalog),
+            steps=steps_of(made_by["steps"], catalog),
+            terminals=terminals_of(sorted({name for _, name in roots}), catalog),
+        ),
         catalog,
-        matches={
-            "roots": list(roots.values()),
-            "steps": list(made_by["steps"]),
-            "terminal": sorted({name for _, name in roots}),
-        },
     )
     found: dict[tuple[str, int], list[tuple[Any, bool]]] = {}
-    for end in chain_ends(resolve, chain, frozenset({_BASE})):
+    for end in chain_ends(resolve, catalog, words, frozenset({_BASE})):
         key = (str(end.root["caller"]), int(str(end.root["ordinal"])))
         if key in made_at:
             found.setdefault(key, []).append((end.captures.get(_BASE), end.inexact))
