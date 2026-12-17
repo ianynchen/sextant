@@ -141,7 +141,7 @@ class Guard:
 
 
 _SINGLE_CALL = "sextant/application/resolve/engines/single_call/engine.py"
-_SUPERTYPE_DISPATCH = "sextant/application/resolve/engines/supertype_dispatch.py"
+_SUPERTYPE_DISPATCH = "sextant/application/resolve/engines/supertype_dispatch/engine.py"
 _FLUENT = "sextant/application/resolve/engines/fluent/engine.py"
 _BEANS = "sextant/application/resolve/base/beans.py"
 # The chain walk `fluent` derives from (Quartz spec 2026-10-28 §3d), moved out of `_FLUENT`
@@ -5627,7 +5627,7 @@ GUARDS: dict[str, Guard] = {
                 replace="        selector = (method_name(bare_descriptor(symbol)), ())",
             ),
             Edit(
-                path=_SUPERTYPE_DISPATCH,
+                path="sextant/application/resolve/engines/supertype_dispatch/words.py",
                 find="        tuple(type_descriptor(parameter) for parameter in "
                 'entry["parameters"]),',
                 replace="        (),  # guard disabled by scripts/guard_check.py",
