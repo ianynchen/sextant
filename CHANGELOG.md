@@ -372,6 +372,17 @@ here would restate those documents rather than add anything.
 
 ### Changed
 
+- **A broken catalog is refused before the run writes anything, also where the run would skip it.**
+  Every word of `matches` has one owner now, which reads it into a typed record when the catalogs
+  are read. Before, a wrong value was found only when an engine used it: `path_join: other` in a
+  catalog of a framework that the module does not use gave no message. What this changes for a
+  catalog of your own: a wrong word in a skipped catalog, or in one that declares in-process
+  `dispatch`, stops the run. A key of `matches` that no reader of the catalog's `style` knows is no
+  longer checked for the form of a type name (`interface: 7` in a `fluent` catalog). A list in
+  `mapping.prefix_annotation` beside `discriminators` or `request_requirement_attrs` matches each of
+  its names; before, it matched none. A catalog of key rows with `owner: [A, B]` finds the handlers
+  of both. `media_from_config` is read in a `config_join` catalog alone. No shipped catalog is
+  affected: no row and no document changes.
 - Tradewind 0.19.2 (was 0.6.0), pinned to its release tag. `--auth subscription` needs the Claude Code
   login: an API key or a provider switch in the environment is not used. A model that is silent for
   300 s ends the run with an error that names the `timeout`; before, the run waited with no limit.

@@ -987,17 +987,25 @@ document to say which is which rather than let a reader count headings. **Fourte
 engine**, each a module of `application/resolve/engines/` that binds an `ENGINE`, listed in
 `engines/__init__.py`'s `ENGINES`, which is what a catalog's `style:` is resolved against and
 the only place the answer lives. The constant (`engines/engine.py`) states all that is true of
-the style: its turn, whether its catalogs mint endpoint rows, whether it is gated on the
-module's build, and the questions it files. The other two
-are:
+the style: how its catalogs are read, its turn, whether its catalogs mint endpoint rows, whether
+it is gated on the module's build, and the questions it files.
+
+**Each word of `matches` has one owner**, the one module that reads the word and refuses a wrong
+value of it: `words_of` in the `words.py` of the engine for a word of one style, or a shared
+reader (`resolve/rules/`, `resolve/shapes/`) for a word that more than one style has. The owner
+gives a frozen record, and every other function takes the record.
+`tests/architecture/test_catalog_word_readers.py` lists the owners. So a new word is a field of
+its owner's record and a line in this document.
+
+The other two are:
 
 - **`protocol_hint` is a resolve PASS, not an engine** — no catalog declares it, and one
   that did would be refused by name. Its own section states this and gives its position in
   the pipeline.
 - **`filesystem` is SPECIFIED HERE AND NOT IMPLEMENTED.** No engine exists, no shipped
   catalog declares it, and a catalog that did would abort the resolve by name
-  (`endpoints._engine_for`, called for every catalog before `endpoints_reset` runs, so nothing is
-  half-emptied behind it). It is the design
+  (`passes/declared_catalogs.py::_engine_for`, called for every catalog before a table is emptied, so
+  nothing is half-emptied behind it). It is the design
   for the first non-JVM route shape and is written down so a later phase inherits the
   reasoning; nothing in it describes behaviour that runs today. Its section says so again
   at the top, in the `default_produces` model §5.3 names.
@@ -1062,8 +1070,9 @@ Five rules follow, and none of them names a framework:
   The default is `prefix` because every catalog written before this key assumed composition;
   making it required would refuse ten shipped files to state a rule nine already follow. A
   messaging catalog must therefore declare `sibling` explicitly rather than rely on anything.
-  The value is refused in `derive_endpoints`'s pre-flight, before any table is emptied — an
-  engine-level check would not fire at all for a catalog skipped on capabilities.
+  The value is refused when the catalogs are read (`passes/declared_catalogs.py`), before any
+  table is emptied — a check inside the engine's run would not fire at all for a catalog skipped
+  on capabilities.
 
 - **`prefix_annotation` names the type-level annotation carrying the path prefix**, and it
   reads `path_from` like everything else. It stays a separate field rather than being inferred
@@ -5640,8 +5649,9 @@ handler could tighten it.
 
 > **SPECIFIED HERE, NOT YET USED.** There is no `filesystem` engine in
 > `application/resolve/engines/__init__.py`'s `ENGINES`, no shipped catalog declares this style,
-> and a catalog that declared it would raise `CatalogError` from `_engine_for` at the top of
-> `derive_endpoints` — before any table is touched, so the run aborts rather than degrading.
+> and a catalog that declared it would raise `CatalogError` from `_engine_for`
+> (`passes/declared_catalogs.py`) — before any table is touched, so the run aborts rather than
+> degrading.
 > Everything
 > below is design for a phase that has not run — the shape of the evidence, the source
 > precedence, and the vocabulary a catalog would use — and none of it describes behaviour

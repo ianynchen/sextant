@@ -279,7 +279,7 @@ and no outer group implements one, so it is no port.
 | `Scanner` | Given a module, emit facts. Declares `accepts`, `capabilities`, `rank`. | [M03](components/M03-scanner.md) |
 | `CatalogSource` | Yield every catalog it holds. A port rather than a directory because §6 of [D02](components/D02-catalog-schema.md) loads the built-in set and a repository's own together and privileges neither — so the layer that interprets catalogs never learns where they came from. | [D02](components/D02-catalog-schema.md) |
 | `ArtifactReader` | Given files of one kind, emit facts, marking whether the build consumes them. | [M03](components/M03-scanner.md) |
-| `Engine` | Given a catalog and the run, materialise endpoints. States its style, its turn, its gate and its questions in one constant. | [D02](components/D02-catalog-schema.md), [M04](components/M04-resolver.md) |
+| `Engine` | Given a catalog and the run, materialise endpoints. States its style, how its catalogs are read, its turn, its gate and its questions in one constant. | [D02](components/D02-catalog-schema.md), [M04](components/M04-resolver.md) |
 | `Overlay` | Given files and a lookup, emit validated claims with a rank. | [M01](components/M01-overlay.md) |
 | `Projection` | Given a graph scope, produce a view model. | [M07](components/M07-renderer.md) |
 | `Renderer` | Given a view model, produce output. Adds no information. | [M07](components/M07-renderer.md) |
@@ -293,7 +293,9 @@ requirements are met, and `module status` reports every catalog skipped for a mi
 capability, per [FR-17](REQUIREMENTS.md#fr-17--coverage-reporting).
 
 **Framework support is data.** A new framework in an existing style is one catalog file
-and one fixture. A framework needing a new style is one new engine.
+and one fixture. A framework needing a new style is one new engine. A new word in an existing
+style is one field in the record of the word's owner
+([D02](components/D02-catalog-schema.md) §2): no other module reads what a catalog writes.
 
 ---
 

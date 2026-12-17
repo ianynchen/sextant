@@ -463,6 +463,12 @@ channel names first, then every engine that reads what the code states, then the
 framework rule, a schema or a configuration key, then the catalogs that only stamp rows.
 Within a turn, inbound before outbound and then the file name.
 
+**Every catalog is read before a table is emptied** (`passes/declared_catalogs.py`). `Engine.read`
+turns what a catalog says into the typed record of its style, and refuses a wrong word with the
+name of the file. It is asked for each catalog of the run, one the run then skips for a missing
+capability too. So a broken catalog stops the run with the previous rows still in place, and the
+result does not depend on the module. The engines take the record and read no word themselves.
+
 **One style needs pass 2's own output.** `config_join`
 ([D02](D02-catalog-schema.md) §2d) joins a bean's own name to the configuration key that
 names its destination, so it cannot run until `resolved_config` exists — pass 2, not a
