@@ -378,11 +378,12 @@ here would restate those documents rather than add anything.
   ran: the error came after the tables were emptied, or never, where the run skipped the catalog.
   What this changes for a catalog of your own:
   - A wrong word in a catalog that the run skips stops the run.
-  - An `annotation_driven` catalog with no `mapping` and no `corroborates` is refused with the name
-    of its file; before, it gave a `KeyError` after the tables were emptied.
+  - An `annotation_driven` catalog with no `mapping` is refused with the name of its file (but for
+    one that has `corroborates` and no `dispatch`); before, a run of it gave a `KeyError` after the
+    tables were emptied.
   - A word that nothing reads is not checked: a key of `matches` that the catalog's `style` does not
-    have (`interface: 7` in a `fluent` catalog), and `roots` or `steps` in a `fluent` catalog of
-    in-process dispatch that has no `dispatch_registrations`.
+    have (`interface: 7` in a `fluent` catalog), and `steps` in a `fluent` catalog of in-process
+    dispatch that has no `dispatch_registrations`.
   - A list in `mapping.prefix_annotation` beside `discriminators` or `request_requirement_attrs`
     matches each of its names; before, it matched none.
   - A catalog of key rows with `owner: [A, B]` finds the handlers of both.

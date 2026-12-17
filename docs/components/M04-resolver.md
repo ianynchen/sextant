@@ -469,9 +469,9 @@ word. It is asked for each catalog of the run, one the run then skips for a miss
 too. So such a mistake stops the run with the previous rows still in place, whatever the module.
 The engines take the record and read no word themselves. A pass that needs an engine's record
 takes it from `resolve.kept(declared_catalogs)`; a word that catalogs of more than one style have,
-it asks of the word's owner. The blocks beside `matches` (`protocol_hint`, `format_fixed`, the
-`dispatch_*` words) are checked by the pass that reads them, which can be after the tables are
-emptied.
+it asks of the word's owner. `protocol_hint` and `format_fixed`, which stand beside `matches`, are
+checked by the pass that reads them, after the tables are emptied. Each `dispatch_*` word is
+checked when its file is loaded, and the dispatch passes check a few rules that join two of them.
 
 **One style needs pass 2's own output.** `config_join`
 ([D02](D02-catalog-schema.md) §2d) joins a bean's own name to the configuration key that
