@@ -34,7 +34,12 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from sextant.application.resolve.base.value_index import Kept, ParameterValues, ValueIndex
+from sextant.application.resolve.base.value_index import (
+    Kept,
+    ParameterValues,
+    ValueIndex,
+    constructed,
+)
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, held_at_end, producer_paths
 
 # The type form whose subscript carries metadata (D00 §5a, ruling R8: both spellings).
@@ -263,7 +268,7 @@ def _constructions(index: ValueIndex) -> frozenset[tuple[str, str]]:
     """Every construction a site makes, as the walk's stops: a value an object's construction
     made ends its path at that call, which is the marker, as a call of a function is. The same
     set on every walk, so the readers' shared upward paths hold one answer."""
-    return frozenset((owner, _INIT) for owner in index.constructed)
+    return frozenset((owner, _INIT) for owner in constructed(index.code))
 
 
 # A construction's name at a call site (D00 §5).

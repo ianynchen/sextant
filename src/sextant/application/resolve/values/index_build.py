@@ -79,10 +79,6 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             for key, row in calls.sites.items()
             if key not in call_edges.reached and row.get("owner") is not None
         ),
-        superclasses={
-            bare_descriptor(str(row["symbol"])): bare_descriptor(str(row["superclass"]))
-            for row in workspace.query("superclasses")
-        },
         never_return=frozenset(bare_descriptor(method) for method, _ in calls.sites)
         - code.returned.returning,
         hands_on=hands_on(calls.sites, code.returned.values),

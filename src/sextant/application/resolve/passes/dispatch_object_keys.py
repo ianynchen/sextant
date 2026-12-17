@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.value_index import constructed
 from sextant.application.resolve.values import CYCLE, RECEIVER, producer_paths, shared_index
 from sextant.domain.symbols import descriptor_slots, parameter_types
 
@@ -72,7 +73,7 @@ class ObjectKeys:
     def __init__(self, resolve: Resolve, catalog: Catalog) -> None:
         self._index = shared_index(resolve)
         self._made = self._index.unscanned | frozenset(
-            (built, _CONSTRUCTOR) for built in self._index.constructed
+            (built, _CONSTRUCTOR) for built in constructed(self._index.code)
         )
         self._keys: dict[tuple[str, int, int | str], tuple[str | None, ...]] = {}
         # The catalog's declared views, by owner, name and parameter types: the position of

@@ -5,7 +5,16 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
-from sextant.application.resolve.base.value_index import Kept, Reached, Step, Trail, ValueIndex
+from sextant.application.resolve.base.dispatch import superclasses
+from sextant.application.resolve.base.value_index import (
+    Code,
+    Kept,
+    Reached,
+    Step,
+    Trail,
+    ValueIndex,
+    constructed,
+)
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.paths import combine, entered_trail, only, unresolved
@@ -44,6 +53,21 @@ def _built_kept(index: ValueIndex) -> Kept[Any, Any]:
     return Kept()
 
 
+def _constructed_below(code: Code) -> dict[str, frozenset[str]]:
+    """Every type -> the types in `constructed` that extend it, at any depth: a receiver of
+    the type can be a construction of one of them (`Objects._objects`)."""
+    above = code.workspace.once(superclasses)
+    below: dict[str, set[str]] = {}
+    for built in constructed(code):
+        seen = {built}
+        ancestor = above.get(built)
+        while ancestor is not None and ancestor not in seen:
+            seen.add(ancestor)
+            below.setdefault(ancestor, set()).add(built)
+            ancestor = above.get(ancestor)
+    return {key: frozenset(value) for key, value in below.items()}
+
+
 class Objects:
     """Reads a field through the object it is read on.
 
@@ -60,6 +84,8 @@ class Objects:
         self._deps = walk._deps
         self._classes = walk._index.code.fold(ClassReads)
         self._built = walk._index.fold(_built_kept)
+        self._constructed = constructed(walk._index.code)
+        self._constructed_below = walk._index.code.fold(_constructed_below)
         # The own-object reads by execution of their method (`own_read`): those this walk
         # made, and those an earlier walk of the same resolve found read together, which this
         # one reads per class of the object.
@@ -245,7 +271,7 @@ class Objects:
         owner = owner_of(symbol)
         if owner is None or (symbol, site) in self._asking:
             return None
-        if str(owner) not in self._index.constructed:
+        if str(owner) not in self._constructed:
             # Nothing here builds the type, so no end of the object walk could be a
             # construction: answered as before without walking (GUIDELINES §8.7).
             return None
@@ -432,7 +458,7 @@ class Objects:
         # A construction of a subtype built here ends the walk too, so that end is told from
         # one the walk cannot read (final review, Minor 5).
         subtypes = frozenset(
-            (below, "<init>") for below in self._index.constructed_below.get(str(owner), ())
+            (below, "<init>") for below in self._constructed_below.get(str(owner), ())
         )
         # Imported here: the walk's module imports this one.
         from sextant.application.resolve.values.core import Walk

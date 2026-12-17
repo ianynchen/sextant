@@ -477,8 +477,8 @@ def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
 
 def _folds_of_the_code(trees: dict[str, ast.Module]) -> dict[str, ast.ClassDef | ast.FunctionDef]:
     """The classes and functions a module of `trees` asks the `Code` for
-    (`walk._index.code.fold(ClassReads)`). Each is built from the `Code` alone, which holds nothing a binding round changes, so the
-    answers it keeps need no reads beside them."""
+    (`walk._index.code.fold(ClassReads)`). Each is built from the `Code` alone, which holds
+    nothing a binding round changes, so the answers it keeps need no reads beside them."""
     asked = {
         argument.id
         for tree in trees.values()

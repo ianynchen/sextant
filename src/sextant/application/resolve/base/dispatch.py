@@ -792,6 +792,15 @@ def ancestry_of(workspace: Workspace) -> tuple[dict[str, list[tuple[str, str, bo
     return dict(direct), scanned
 
 
+def superclasses(workspace: Workspace) -> dict[str, str]:
+    """Each type's direct superclass, as bare symbols (the `superclasses` query), for
+    `Workspace.once`."""
+    return {
+        bare_descriptor(str(row["symbol"])): bare_descriptor(str(row["superclass"]))
+        for row in workspace.query("superclasses")
+    }
+
+
 def _subtypes(workspace: Workspace) -> dict[str, list[str]]:
     """The transitive descendants of every type the module declares, keyed by
     BARE type descriptor and sorted (NFR-1).

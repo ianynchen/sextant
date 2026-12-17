@@ -36,8 +36,8 @@ from typing import Any, Literal
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Dispatch
-from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Dispatch, superclasses
+from sextant.application.resolve.base.value_index import ValueIndex, constructed
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import (
     ESCAPES,
@@ -197,7 +197,8 @@ class HandlerReader:
                 self._by_type.setdefault(owner, []).append(symbol)
         # A call whose body is not read, or a construction, ends the producer walk at the
         # call that made the object, whose type then says what it is.
-        self._declared = index.unscanned | {(built, "<init>") for built in index.constructed}
+        self._superclasses = index.code.workspace.once(superclasses)
+        self._declared = index.unscanned | {(built, "<init>") for built in constructed(index.code)}
 
     def of(self, argument: Any, site: tuple[str, int, int] | None) -> Handler:
         """The handler `argument` is, captured at `site`, `(caller, ordinal, slot)`."""
@@ -292,7 +293,7 @@ class HandlerReader:
             found = self._dispatch.bodies.get(with_owner(bare, current))
             if found:
                 return list(found)
-            current = self._index.superclasses.get(current)
+            current = self._superclasses.get(current)
         return []
 
     def _declared_type(
@@ -456,7 +457,7 @@ class HandlerReader:
                     named=named,
                     dispatched=not constructed,
                 )
-            built = self._index.superclasses.get(built)
+            built = self._superclasses.get(built)
         return None
 
 

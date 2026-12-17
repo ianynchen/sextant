@@ -204,6 +204,8 @@ def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):
     assert {build.__name__ for _, build in asked} == {
         "ClassReads",
         "TypeReads",
+        "_constructed",
+        "_constructed_below",
         "_read_hand_offs",
     }
     for code, build in asked:

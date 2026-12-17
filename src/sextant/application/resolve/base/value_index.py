@@ -435,18 +435,6 @@ class ValueIndex:
     # HANDS BACK (`List.get`, a mapper) ends at that call rather than at `external`: only an
     # object that arrives from no code at all is from outside.
     unscanned: frozenset[tuple[str, str]] = frozenset()
-    # Every type some call site here constructs (`owner` of an `<init>` site), read off
-    # `CallSites.sites`. A receiver can be a construction of a type only where one is in this
-    # set, so a read of a field whose type nothing here builds is not walked for its objects at
-    # all: every end of that walk would be no construction.
-    constructed: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
-    # Each type's direct superclass, as bare symbols (the `superclasses` query).
-    superclasses: Mapping[str, str] = dataclass_field(default_factory=dict)
-    # Every type -> the types in `constructed` that extend it, at any depth: a receiver of
-    # the type can be a construction of one of them (`Objects._objects`).
-    constructed_below: Mapping[str, frozenset[str]] = dataclass_field(
-        init=False, compare=False, repr=False
-    )
     # The bodies this workspace read that have NO normal return (review 3, m2): a method with
     # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
     # Its callers' own facts read a call to it as one that returns; it never does.
@@ -583,21 +571,20 @@ class ValueIndex:
     def __post_init__(self) -> None:
         for name in ("calls", "edges", "declared", "writes", "returned", "dispatch", "rules"):
             object.__setattr__(self, name, getattr(self.code, name))
-        constructed = frozenset(
-            str(row.get("owner")) for row in self.calls.sites.values() if row["name"] == "<init>"
-        )
-        object.__setattr__(self, "constructed", constructed)
-        below: dict[str, set[str]] = {}
-        for built in constructed:
-            seen = {built}
-            ancestor = self.superclasses.get(built)
-            while ancestor is not None and ancestor not in seen:
-                seen.add(ancestor)
-                below.setdefault(ancestor, set()).add(built)
-                ancestor = self.superclasses.get(ancestor)
-        object.__setattr__(
-            self, "constructed_below", {key: frozenset(value) for key, value in below.items()}
-        )
+
+
+def constructed(code: Code) -> frozenset[str]:
+    """Every type some call site here constructs (`owner` of an `<init>` site), read off
+    `CallSites.sites`. A receiver can be a construction of a type only where one is in this
+    set, so a read of a field whose type nothing here builds is not walked for its objects at
+    all: every end of that walk would be no construction."""
+    return code.fold(_constructed)
+
+
+def _constructed(code: Code) -> frozenset[str]:
+    return frozenset(
+        str(row.get("owner")) for row in code.calls.sites.values() if row["name"] == INIT
+    )
 
 
 @dataclass(frozen=True)
