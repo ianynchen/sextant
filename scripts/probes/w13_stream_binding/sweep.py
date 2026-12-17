@@ -269,7 +269,7 @@ def derived(beans: tuple[str, ...], entries: dict[str, str]) -> tuple[list[dict]
         stage_config(workspace, entries)
         skipped = derive_endpoints(
             Resolve(workspace, [catalog("spring-cloud-stream")], capabilities=CAPABILITIES)
-        )[0]
+        ).skipped
         if skipped:
             raise ProbeError(
                 f"the catalog was SKIPPED ({skipped[0].missing_capabilities}), so every row "

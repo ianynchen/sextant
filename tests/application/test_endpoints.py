@@ -8514,8 +8514,11 @@ def test_a_malformed_owner_is_refused_before_the_endpoints_table_is_emptied(tmp_
     """W9/W10 review M1. The conversion lives in the call-site engine, which runs
     AFTER `endpoints_reset`, so a malformed `owner` raised with the previous run's
     rows already gone and none written — a broken file half-emptying the table,
-    the exact outcome `derive_endpoints` resolves every style up front to
-    prevent. The pre-flight refusal is what puts it back in front of the reset."""
+    the exact outcome `declared_catalogs` reads every catalog up front to
+    prevent. What is tested here is that reading refuses the key, with no engine run: the
+    order of the read and the reset is the helper's own (`resolving.py`), and the
+    pipeline's is `test_declared_catalogs.py`'s
+    `test_a_broken_word_leaves_every_table_of_the_last_run`."""
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         workspace.derive("endpoints_reset")
@@ -8533,7 +8536,7 @@ def test_a_malformed_owner_is_refused_before_the_endpoints_table_is_emptied(tmp_
             derive_endpoints(workspace, [broken], set())
 
         assert "matches.owner" in str(refusal.value)
-        # The row the previous run wrote is still there: nothing was emptied.
+        # The row the previous run wrote is still there: the read refused, not the engine.
         assert [row["path"] for row in workspace.query("endpoints")] == ["/prior"]
     finally:
         workspace.close()
@@ -8868,12 +8871,14 @@ def test_a_catalog_declaring_an_unknown_class_level_value_is_refused(tmp_path: P
     fall through to the default and compose silently — the failure the conjunct
     exists to stop, reintroduced by a spelling mistake.
 
-    Refused in `derive_endpoints`'s PRE-FLIGHT, not inside the engine, and the
+    Refused where `declared_catalogs` READS it, not inside the engine, and the
     capabilities passed here are what proves it: they are deliberately too few
     for `spring-kafka` to run at all. A check inside the engine would not fire
     for a skipped catalog, so a typo would sit unnoticed until the day the
     capability arrived — and would then raise after `endpoints_reset`, taking
-    the previous run's rows with it."""
+    the previous run's rows with it. The order of the read and the reset is the helper's
+    own here (`resolving.py`); the pipeline's is `test_declared_catalogs.py`'s
+    `test_a_broken_word_leaves_every_table_of_the_last_run`."""
     kafka = next(c for c in YamlCatalogSource(CATALOGS).load() if c.id == "spring-kafka")
     broken = Catalog(
         **{
@@ -8893,7 +8898,7 @@ def test_a_catalog_declaring_an_unknown_class_level_value_is_refused(tmp_path: P
         with pytest.raises(CatalogError) as refusal:
             derive_endpoints(workspace, [broken], capabilities=set())
         assert "class_level" in str(refusal.value)
-        # Refused BEFORE the reset: the previous run's row is still there.
+        # Refused by the read, and not by an engine: the previous run's row is still there.
         assert [row["path"] for row in workspace.query("endpoints")] == ["/prior"]
     finally:
         workspace.close()

@@ -78,9 +78,10 @@ class Engine[W]:
     catalogs say, as its engine reads it."""
 
     style: str
-    # The words of one catalog, or a refusal of a broken one. Asked of every catalog of the run
-    # before any table is emptied (`passes/declared_catalogs.py`), so it reads no facts, and
-    # what it returns is given to every function below.
+    # The words of one catalog, or a refusal of a broken one, which every function below is
+    # given. Asked of every catalog of the run before any table is emptied, and again after
+    # `bind_receivers` (`passes/declared_catalogs.py`), so it reads the catalog alone: the
+    # second answer is the first.
     read: Callable[[Catalog], W]
     # Writes what one catalog derives, at the catalog's turn.
     derive: Callable[[Resolve, Catalog, W], None]

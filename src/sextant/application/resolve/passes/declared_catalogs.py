@@ -1,8 +1,12 @@
-"""What the catalogs of a run say, read once and before any table is emptied.
+"""What the catalogs of a run say, read in one place.
 
-A broken file is refused here, also where no engine would run it, so it never leaves a
-half-emptied table behind it. Which engines there are is `resolve/engines`'; this names no
-style, and `_engine_for` refuses a catalog of a style no engine has."""
+The pipeline asks before it empties a table, so a broken file is refused first, also where no
+engine would run it, and never leaves a half-emptied table behind it. A pass that asks after
+`bind_receivers` makes the run read them again, because that pass drops what the run kept
+(`Resolve.bindings_changed`). The answer is the same: it comes from the catalogs alone.
+
+Which engines there are is `resolve/engines`'; this names no style, and `_engine_for` refuses a
+catalog of a style no engine has."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -115,8 +119,8 @@ def _at(holder: object, path: tuple[str, ...]) -> list[tuple[str, object]]:
 
 
 def _shape_checked(catalog: Catalog) -> None:
-    """Refuses a catalog whose declared shape the derivation cannot honour. Two rules today: the widened type-name keys, and §3.5's
-    `class_level` vocabulary.
+    """Refuses a catalog whose declared shape the derivation cannot honour. Two rules today: the
+    widened type-name keys, and §3.5's `class_level` vocabulary.
 
     Both are here for the same reason, and it is the reason this function was
     renamed from `_owner_form_checked`. A check that lives inside an ENGINE runs

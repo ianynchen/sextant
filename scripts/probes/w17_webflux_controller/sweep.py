@@ -315,7 +315,7 @@ def derived(
         ]
         skipped = derive_endpoints(
             Resolve(workspace, loaded, capabilities=set(scanner.capabilities()))
-        )[0]
+        ).skipped
         rows = workspace.query("endpoints")
         workspace.close()
     return rows, skipped
