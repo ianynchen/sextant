@@ -14,6 +14,7 @@ from sextant.application.resolve.base.value_index import (
     Trail,
     ValueIndex,
     constructed,
+    unscanned,
 )
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.class_reads import ClassReads
@@ -85,6 +86,7 @@ class Objects:
         self._classes = walk._index.code.fold(ClassReads)
         self._built = walk._index.fold(_built_kept)
         self._constructed = constructed(walk._index.code)
+        self._unscanned = unscanned(walk._index)
         self._constructed_below = walk._index.code.fold(_constructed_below)
         # The own-object reads by execution of their method (`own_read`): those this walk
         # made, and those an earlier walk of the same resolve found read together, which this
@@ -202,7 +204,7 @@ class Objects:
         Asked only where the read can be placed on an object (`object_site`).
 
         The object is followed by the producer reader with every library call declared
-        (`ValueIndex.unscanned`), so one a library call hands back — `List.get`, a mapper —
+        (`unscanned`), so one a library call hands back — `List.get`, a mapper —
         ends at that call and is NOT unseen: it may be an object this module built and put
         there. Only every path ending `external` with no call at all is. Telling two objects
         the module builds apart is `object_writes`, not this rule."""
@@ -221,7 +223,7 @@ class Objects:
                 self._index,
                 site,
                 RECEIVER,
-                self._index.unscanned,
+                self._unscanned,
                 which_object=True,
                 deps=self._deps,
             )

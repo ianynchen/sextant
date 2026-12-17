@@ -430,11 +430,6 @@ class ValueIndex:
     returned: MethodReturns = dataclass_field(init=False, compare=False, repr=False)
     dispatch: Dispatch | None = dataclass_field(init=False, compare=False, repr=False)
     rules: CallRules = dataclass_field(init=False, compare=False, repr=False)
-    # The `(owner, method)` of every call whose body was not scanned — a library call. The
-    # unseen-object rule declares them to the producer reader, so an object a library call
-    # HANDS BACK (`List.get`, a mapper) ends at that call rather than at `external`: only an
-    # object that arrives from no code at all is from outside.
-    unscanned: frozenset[tuple[str, str]] = frozenset()
     # The bodies this workspace read that have NO normal return (review 3, m2): a method with
     # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
     # Its callers' own facts read a call to it as one that returns; it never does.
@@ -571,6 +566,24 @@ class ValueIndex:
     def __post_init__(self) -> None:
         for name in ("calls", "edges", "declared", "writes", "returned", "dispatch", "rules"):
             object.__setattr__(self, name, getattr(self.code, name))
+
+
+def unscanned(index: ValueIndex) -> frozenset[tuple[str, str]]:
+    """The `(owner, method)` of every call whose body was not scanned — a library call. The
+    unseen-object rule declares them to the producer reader, so an object a library call
+    HANDS BACK (`List.get`, a mapper) ends at that call rather than at `external`: only an
+    object that arrives from no code at all is from outside. A fold of the index, built again
+    each binding round, which reaches bodies (OI-624)."""
+    return index.fold(_unscanned)
+
+
+def _unscanned(index: ValueIndex) -> frozenset[tuple[str, str]]:
+    reached = index.call_edges.reached
+    return frozenset(
+        (str(row.get("owner")), str(row["name"]))
+        for key, row in index.calls.sites.items()
+        if key not in reached and row.get("owner") is not None
+    )
 
 
 def constructed(code: Code) -> frozenset[str]:

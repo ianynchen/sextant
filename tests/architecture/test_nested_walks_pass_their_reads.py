@@ -159,6 +159,15 @@ _RECORDED_AS = {
     "reached": "READ_REACHED",
 }
 
+# Folds of the index a walk asks that read the call index and record no read, and why. Each
+# is read whole when the walk's collaborator is built, never at a position.
+_READ_UNRECORDED = {
+    ("base.value_index", "_unscanned"): (
+        "the calls whose body is not read, a walk's stops as a whole; a binding round that "
+        "reaches a body changes no row (OI-624)"
+    ),
+}
+
 
 def _trees() -> dict[str, ast.Module]:
     return {
@@ -740,7 +749,7 @@ def test_every_read_of_the_call_index_in_a_walk_is_recorded():
     trees = _trees()
     functions = _functions(trees)
     missing = []
-    for key in sorted(_reached_from_the_walk(trees, functions)):
+    for key in sorted(_reached_from_the_walk(trees, functions) - _READ_UNRECORDED.keys()):
         function = functions[key]
         reads = Counter(field for field, _ in _index_reads(function))
         recorded = _recorded(function)
@@ -752,6 +761,18 @@ def test_every_read_of_the_call_index_in_a_walk_is_recorded():
                 )
 
     assert missing == []
+
+
+def test_each_read_left_unrecorded_is_still_a_read_from_the_walk():
+    """An entry of `_READ_UNRECORDED` names a function the walk reaches that reads the call
+    index, so none outlives the read it excuses."""
+    trees = _trees()
+    functions = _functions(trees)
+    reached = _reached_from_the_walk(trees, functions)
+
+    assert {
+        key for key in _READ_UNRECORDED if key in reached and any(_index_reads(functions[key]))
+    } == (_READ_UNRECORDED.keys())
 
 
 def _bound_in(function: ast.FunctionDef | ast.Lambda) -> set[str]:

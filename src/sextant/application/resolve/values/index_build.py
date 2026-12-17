@@ -74,11 +74,6 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
         code,
         call_edges,
         **_catalog_tables(code),
-        unscanned=frozenset(
-            (str(row.get("owner")), str(row["name"]))
-            for key, row in calls.sites.items()
-            if key not in call_edges.reached and row.get("owner") is not None
-        ),
         never_return=frozenset(bare_descriptor(method) for method, _ in calls.sites)
         - code.returned.returning,
         hands_on=hands_on(calls.sites, code.returned.values),

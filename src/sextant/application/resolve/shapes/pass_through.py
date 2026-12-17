@@ -37,7 +37,7 @@ from typing import Any, Literal
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Dispatch, superclasses
-from sextant.application.resolve.base.value_index import ValueIndex, constructed
+from sextant.application.resolve.base.value_index import ValueIndex, constructed, unscanned
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import (
     ESCAPES,
@@ -198,7 +198,7 @@ class HandlerReader:
         # A call whose body is not read, or a construction, ends the producer walk at the
         # call that made the object, whose type then says what it is.
         self._superclasses = index.code.workspace.once(superclasses)
-        self._declared = index.unscanned | {(built, "<init>") for built in constructed(index.code)}
+        self._declared = unscanned(index) | {(built, "<init>") for built in constructed(index.code)}
 
     def of(self, argument: Any, site: tuple[str, int, int] | None) -> Handler:
         """The handler `argument` is, captured at `site`, `(caller, ordinal, slot)`."""

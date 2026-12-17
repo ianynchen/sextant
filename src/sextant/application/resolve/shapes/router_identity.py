@@ -11,6 +11,7 @@ from sextant.application.resolve.base.value_index import (
     SYMBOL,
     Answer,
     ValueIndex,
+    unscanned,
 )
 from sextant.application.resolve.shapes.mount_places import Router
 from sextant.application.resolve.shapes.mount_rules import MountRule
@@ -82,6 +83,7 @@ def router_producers(
     it hands back the router it was called on, and the walk goes on through that receiver
     (coordinator ruling 2026-10-31: identity wins over the return type)."""
     found: set[tuple[str, str]] = set()
+    library = unscanned(index)
     for site in index.calls.sites.values():
         call = (str(site.get("owner")), str(site["name"]))
         descriptor = site.get("descriptor")
@@ -95,7 +97,7 @@ def router_producers(
         elif site["name"] == "<init>":
             if is_a(call[0], router_types, ancestors):
                 found.add(call)
-        elif call in index.unscanned:
+        elif call in library:
             returned = returned_type(str(descriptor))
             if returned is not None and is_a(returned, router_types, ancestors):
                 found.add(call)

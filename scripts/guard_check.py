@@ -1959,7 +1959,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/router_identity.py",
-                find="        elif call in index.unscanned:\n",
+                find="        elif call in library:\n",
                 replace="        else:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -4688,7 +4688,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/objects.py",
-                find="                self._index.unscanned,\n                which_object=True,\n",
+                find="                self._unscanned,\n                which_object=True,\n",
                 replace="                frozenset(),  # guard disabled\n                which_object=True,\n",
             ),
         ),
@@ -7833,7 +7833,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/passes/dispatch_object_keys.py",
-                find="        self._made = self._index.unscanned | frozenset(\n",
+                find="        self._made = unscanned(self._index) | frozenset(\n",
                 replace="        self._made = frozenset() | frozenset(  # guard disabled\n",
             ),
         ),
