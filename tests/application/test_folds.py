@@ -210,6 +210,7 @@ def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):
         "_heirs",
         "_never_return",
         "_read_hand_offs",
+        "_yielded_values",
     }
     for code, build in asked:
         code.workspace.once(lambda _, code=code, build=build: build(code))

@@ -374,22 +374,6 @@ def read_field_writes(
     )
 
 
-def read_method_yields(
-    workspace: Workspace,
-) -> dict[str, tuple[tuple[int, Mapping[str, Any]], ...]]:
-    """The values each generator yields, by ordinal."""
-    yielded_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]] = {}
-    for row in workspace.query("method_yields"):
-        text = row["value"]
-        entry = None if text is None else json.loads(str(text))
-        if isinstance(entry, dict):
-            method = str(row["method"])
-            yielded_values[method] = yielded_values.get(method, ()) + (
-                (int(str(row["ordinal"])), entry),
-            )
-    return yielded_values
-
-
 def writing_methods(code: Code) -> set[str]:
     """The methods that write a field, whose calls `CallEdges.called_at` holds."""
     return (

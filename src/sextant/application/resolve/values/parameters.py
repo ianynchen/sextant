@@ -1,6 +1,8 @@
 """Crosses from a parameter to what its callers pass."""
 
-from typing import TYPE_CHECKING
+import json
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE
 from sextant.application.resolve.base.beans import Ambiguous, ProvidedBy
@@ -9,6 +11,7 @@ from sextant.application.resolve.base.value_index import (
     SYMBOL,
     UNRESOLVED,
     Answer,
+    Code,
     Reached,
     Step,
     Trail,
@@ -44,6 +47,22 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def _yielded_values(code: Code) -> dict[str, tuple[tuple[int, Mapping[str, Any]], ...]]:
+    """What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), by method, in
+    `MethodReturns.values`' form, by ordinal: read only where a framework hands a parameter
+    what a recipe yields (`Parameters._recipe_runs`). Empty for a JVM module."""
+    yielded_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]] = {}
+    for row in code.workspace.query("method_yields"):
+        text = row["value"]
+        entry = None if text is None else json.loads(str(text))
+        if isinstance(entry, dict):
+            method = str(row["method"])
+            yielded_values[method] = yielded_values.get(method, ()) + (
+                (int(str(row["ordinal"])), entry),
+            )
+    return yielded_values
+
+
 class Parameters:
     """Crosses from a parameter to what its callers pass.
 
@@ -58,6 +77,7 @@ class Parameters:
 
         self._markers: MarkersRead = walk._index.fold(markers_read)
         self._recipes = walk._index.fold(recipes_kept)
+        self._yielded = walk._index.code.fold(_yielded_values)
 
     def parameter(
         self, method: str, index: int, trail: Trail, frames: "Frames"
@@ -289,7 +309,7 @@ class Parameters:
         frame with no frame pushed. One position per body, so it is read once and joined onto
         every parameter's path (R39); the framework runs a recipe once per request for every
         parameter it fills (`use_cache`), so two parameters of one execution agree on it."""
-        entries = self._index.yielded_values.get(body) or self._index.returned.values.get(body, ())
+        entries = self._yielded.get(body) or self._index.returned.values.get(body, ())
         reached: list[Reached] = []
         for return_ordinal, entry in entries:
             step = Step((FILLED_BY, body), f"{body} returns {return_ordinal}")

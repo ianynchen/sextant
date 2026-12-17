@@ -488,12 +488,6 @@ class ValueIndex:
     parameter_values: Mapping[tuple[str, int], ParameterValues] = dataclass_field(
         default_factory=dict
     )
-    # What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), by method, in
-    # `MethodReturns.values`' form: read only where a framework hands a parameter what a recipe
-    # yields (`Parameters._recipe_runs`). Empty for a JVM module.
-    yielded_values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]] = dataclass_field(
-        default_factory=dict
-    )
     # The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
     # ruling R14), read at walk time beside the parameter's callers (`Parameters.parameter`).
     recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)

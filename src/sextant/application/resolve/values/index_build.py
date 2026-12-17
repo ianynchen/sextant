@@ -23,7 +23,6 @@ from sextant.application.resolve.values.index_reads import (
     read_declarations,
     read_field_writes,
     read_method_returns,
-    read_method_yields,
     read_value_edges,
 )
 from sextant.application.resolve.values.index_tables import (
@@ -61,7 +60,6 @@ def shared_index(resolve: Resolve) -> ValueIndex:
 def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> ValueIndex:
     """An index over the run's facts and what its catalogs state (`Stated`), less the words
     `leaves_out` names. A reader that wants all of them asks for `shared_index`."""
-    workspace = resolve.workspace
     stated = _stated(resolve, leaves_out)
     code, callers = _read_code(resolve, stated)
     call_edges = read_call_edges(code, callers)
@@ -74,7 +72,6 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
             for key, values in declared.evaluated.items()
         },
-        yielded_values=read_method_yields(workspace),
         recipes=recipe_calls(stated.bean_models),
     )
 
