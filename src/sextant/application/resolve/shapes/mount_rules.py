@@ -197,7 +197,7 @@ def mount_rules_of(catalog: Catalog) -> MountRules | None:
     )
 
 
-def with_heirs(rules: MountRules, dispatch: Dispatch) -> MountRules:
+def mounts_with_heirs(rules: MountRules, dispatch: Dispatch) -> MountRules:
     """`rules` with each mount's and hold's owners widened by `Dispatch.heirs` (declared
     owners first), as a root's are (`chain_entries.with_heirs`): a subclass that inherits the
     method — `class App(FastAPI)`'s `include_router`, `class S(APIRouter)`'s constructor — is

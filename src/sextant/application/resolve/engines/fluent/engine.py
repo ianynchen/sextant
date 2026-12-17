@@ -60,7 +60,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
 )
 from sextant.application.resolve.shapes.mount_places import Mount
 from sextant.application.resolve.shapes.mount_questions import unread_prefix_rows
-from sextant.application.resolve.shapes.mount_rules import with_heirs as mounts_with_heirs
+from sextant.application.resolve.shapes.mount_rules import mounts_with_heirs
 from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.pass_through import unread_rows
 from sextant.application.resolve.shapes.shape_fields import enum_symbols

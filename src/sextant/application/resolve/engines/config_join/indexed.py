@@ -10,7 +10,7 @@ from sextant.application.resolve.engines.config_join.word_checks import GATHER_L
 from sextant.application.resolve.engines.config_join.words import (
     Indexed,
     PredicateRule,
-    RequirementRule,
+    RequirementPredicate,
 )
 from sextant.application.resolve.rules.agreed_config import config_values
 from sextant.domain.closed_sets import Direction
@@ -125,7 +125,7 @@ def _shortcut(spelling: str, positional: str) -> _Predicate:
 
 
 def _fields_of(
-    predicate: _Predicate, rule: PredicateRule | RequirementRule, positional: str
+    predicate: _Predicate, rule: PredicateRule | RequirementPredicate, positional: str
 ) -> dict[str, list[str]] | None:
     """The predicate's arguments bound onto the rule's declared field order (CP-29 row
     7), or None where they cannot be read as one binding. Under `gather: list` /
@@ -271,7 +271,7 @@ def derive_indexed(
                 # A binding the engine could not settle (two flag literals, a flag
                 # where none is declared): the address is in doubt, the target is not.
                 served = False
-            elif isinstance(rule, RequirementRule):
+            elif isinstance(rule, RequirementPredicate):
                 name = fields.get(rule.args[0])
                 value = fields.get(rule.args[1]) if len(rule.args) > 1 else None
                 if name:

@@ -241,7 +241,7 @@ class PredicateRule:
 
 
 @dataclass(frozen=True)
-class RequirementRule:
+class RequirementPredicate:
     """A predicate that narrows who is served: a demand on the request."""
 
     kind: str
@@ -261,7 +261,7 @@ class Indexed:
     path: PredicateRule
     method: PredicateRule
     # Keyed on the predicate's name.
-    requirements: Mapping[str, RequirementRule]
+    requirements: Mapping[str, RequirementPredicate]
     # The predicates that narrow who is served in a way no row states.
     pass_through: frozenset[str]
     # The item's field that holds the target, and the direction of the target's row.
@@ -471,7 +471,7 @@ def _indexed(catalog: Catalog, block: Any) -> Indexed:
         path=_predicate(item["path"]),
         method=_predicate(item["method"]),
         requirements={
-            name: RequirementRule(rule["kind"], tuple(rule["args"]), rule.get("gather"))
+            name: RequirementPredicate(rule["kind"], tuple(rule["args"]), rule.get("gather"))
             for name, rule in item.get("requirements", {}).items()
         },
         pass_through=frozenset(str(name) for name in item.get("pass_through", [])),

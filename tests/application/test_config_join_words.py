@@ -23,7 +23,7 @@ from sextant.application.resolve.engines.config_join.words import (
     Orphans,
     PredicateRule,
     Quote,
-    RequirementRule,
+    RequirementPredicate,
     SuffixBinding,
     SuffixRule,
     UnreadRule,
@@ -181,9 +181,9 @@ def test_the_routes_of_the_gateway_properties(shipped: dict[str, Catalog]):
         path=PredicateRule("Path", ("patterns", "matchTrailingSlash"), "list_tail_flag"),
         method=PredicateRule("Method", ("methods",), "list"),
         requirements={
-            "Header": RequirementRule("header", ("header", "regexp"), None),
-            "Query": RequirementRule("query", ("param", "regexp", "predicate"), None),
-            "Cookie": RequirementRule("cookie", ("name", "regexp"), None),
+            "Header": RequirementPredicate("header", ("header", "regexp"), None),
+            "Query": RequirementPredicate("query", ("param", "regexp", "predicate"), None),
+            "Cookie": RequirementPredicate("cookie", ("name", "regexp"), None),
         },
         pass_through=frozenset(
             {
