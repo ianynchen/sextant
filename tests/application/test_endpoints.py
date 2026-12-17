@@ -9619,13 +9619,13 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
     catalogs = {c.id: c for c in YamlCatalogSource(CATALOGS).load()}
     quarkus = request_body.body_parameter(
         signature,
-        catalogs["quarkus-rest"],
+        request_body.request_body_of(catalogs["quarkus-rest"]),
         paths=frozenset({"/{id}"}),
         members={},
     )
     jakarta = request_body.body_parameter(
         signature,
-        catalogs["jakarta-jaxrs"],
+        request_body.request_body_of(catalogs["jakarta-jaxrs"]),
         paths=frozenset({"/{id}"}),
         members={},
     )

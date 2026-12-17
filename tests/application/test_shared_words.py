@@ -7,8 +7,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from resolving import derive_endpoint_shapes, derive_endpoints
+from test_shapes import _MODULE, _annotation, _document, _signature, _string, _type, _write
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.shapes import contracts
 from sextant.application.resolve.shapes.call_facts import field_sources_of, type_carriers_of
 from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.application.resolve.shapes.inbound_routes import (
@@ -19,6 +22,10 @@ from sextant.application.resolve.shapes.inbound_routes import (
 from sextant.application.resolve.shapes.made_by import made_by_of
 from sextant.application.resolve.shapes.mount_rules import mount_rules_of
 from sextant.application.resolve.shapes.pass_through import pass_through_of
+from sextant.application.resolve.shapes.request_body import RequestBody, request_body_of
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
+from sextant.resources import catalogs_dir
+from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 
 def _written(**matches: Any) -> Catalog:
@@ -66,6 +73,13 @@ ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
 # Taken from the readers as they were before each block had one owner. Each row: the word, the
 # words it is written beside, the read, and the answer where the word is absent, `null`, `[]`
 # and `{}`.
+def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
+    body = request_body_of(catalog)
+    if body is None:
+        return None
+    return body.annotation, body.fallback, body.marker_calls, body.implicit_bindings
+
+
 @pytest.mark.parametrize(
     "word, beside, read, answers",
     [
@@ -141,6 +155,17 @@ ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
             ),
         ),
         (
+            "request_body",
+            {},
+            _body_words,
+            (
+                None,
+                None,
+                Refused("`request_body` must be a mapping of"),
+                (None, None, frozenset(), frozenset()),
+            ),
+        ),
+        (
             "passes_on",
             {},
             pass_through_of,
@@ -211,3 +236,68 @@ def test_two_steps_of_the_object_that_nothing_tells_apart_are_refused_as_the_fil
     assert [each.method for each in read.chain.steps] == ["baseUrl"]
     with pytest.raises(CatalogError, match="steps named `baseUrl` need distinct"):
         made_by_of(_written(made_by={**made, "steps": [step, step]}))
+
+
+def test_request_body_is_read_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """One reading for the catalog, whatever the number of its handlers."""
+    controller = "com/acme/orders/OrdersController#"
+    facts = [
+        _type("doc_orders", controller),
+        _annotation(
+            "doc_orders",
+            _MODULE + controller,
+            "org/springframework/web/bind/annotation/RestController#",
+            {},
+        ),
+    ]
+    for name in ("create", "replace", "amend"):
+        handler = f"{_MODULE}{controller}{name}(sig_00000000)."
+        body = {
+            "name": "order",
+            "annotations": [
+                {"annotation": "org/springframework/web/bind/annotation/RequestBody#", "args": {}}
+            ],
+            "type": _string(),
+            "type_annotations": [],
+        }
+        facts += [
+            {
+                "kind": "symbol",
+                "document_id": "doc_orders",
+                "symbol": handler,
+                "construct_kind": "method",
+                "enclosing": _MODULE + controller,
+                "visibility": "public",
+                "line_start": 0,
+                "line_end": 0,
+                "signature": _signature(_string(), (body,)),
+            },
+            _annotation(
+                "doc_orders",
+                handler,
+                "org/springframework/web/bind/annotation/PostMapping#",
+                {"value": [f"/{name}"]},
+            ),
+        ]
+    _write(
+        tmp_path / "facts" / "OrdersController.jsonl",
+        _document("doc_orders", "com/acme/orders/OrdersController.java"),
+        facts,
+    )
+    read: list[str] = []
+
+    def counted(catalog: Catalog) -> RequestBody | None:
+        read.append(catalog.id)
+        return request_body_of(catalog)
+
+    monkeypatch.setattr(contracts, "request_body_of", counted)
+    spring = next(c for c in YamlCatalogSource(catalogs_dir()).load() if c.id == "spring-web")
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    workspace.load_facts(tmp_path / "facts")
+    derive_endpoints(workspace, [spring], capabilities=set(spring.requires))
+    derive_endpoint_shapes(workspace, [spring], capabilities=set(spring.requires))
+    shapes = [row["request_shape"] for row in workspace.query("endpoints")]
+    workspace.close()
+
+    assert len(shapes) == 3 and None not in shapes
+    assert read == ["spring-web"]

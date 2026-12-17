@@ -1,10 +1,17 @@
 """Reads the catalog's request-parameter call vocabulary."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.arguments import all_string_channels, arg_at
+from sextant.application.resolve.shapes.marker_keys import (
+    RequiredWhen,
+    check_requirement_keys,
+    references_of,
+    required_when_of,
+)
+from sextant.application.resolve.shapes.request_body import RequestBody
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import argument_reference
 from sextant.application.resolve.values.parameter_markers import Marker
@@ -32,9 +39,6 @@ _REQUEST_PARAM_CALL_KEYS = frozenset(
 # The keys of the one `unmarked` entry (N4): what a parameter carrying none of the catalog's
 # marker calls is.
 _UNMARKED_KEYS = frozenset({"unmarked", "kind", "requirement", "scalar_only"})
-# `annotated_default`'s one word: a marker written in `Annotated` takes the parameter's own
-# default (FastAPI's `field_info.default = value`).
-PARAMETER_DEFAULT = "parameter"
 # `name_arg`'s rule form (D02 §1f, §2): every string the call writes positionally.
 ALL_STRINGS = "all_strings"
 # What a command-line parameter is (D01 §3's inbound `kind` set, design §3d, approved): a
@@ -194,31 +198,30 @@ def requirement_of_call(entry: Mapping[str, Any], arguments: list[dict[str, Any]
                 return None
             if type(value) is type(when["equals"]) and value == when["equals"]:
                 return "optional"
-    required_when = entry.get("required_when")
-    if required_when is not None:
-        written = arg_at(arguments, required_when["arg"])
-        if written is not None and _is_field(written, required_when["equals_field"]):
-            return "required"
-    if "default_arg" in entry and any(
-        arg_at(arguments, reference) is not None
-        for reference in references_of(entry["default_arg"])
-    ):
-        return "optional"
-    return str(entry["requirement"])
-
-
-def references_of(declared: Any) -> list[Any]:
-    """A `*_arg` key's references: the list `default_arg` may be, else the one."""
-    return list(declared) if isinstance(declared, list) else [declared]
-
-
-def _is_field(argument: Mapping[str, Any], dotted: str) -> bool:
-    """Whether an argument is written as the static field `dotted` names (`<owner>.<name>`, D00
-    §5's `field` kind: `builtins.Ellipsis` is `...`)."""
-    owner, _, name = dotted.rpartition(".")
-    return argument.get("kind") == "field" and argument.get("symbol") == (
-        f"{catalog_symbol(owner)}{name}."
+    stated = _stated_requirement(
+        required_when_of(entry),
+        references_of(entry["default_arg"]) if "default_arg" in entry else (),
+        arguments,
     )
+    return stated or str(entry["requirement"])
+
+
+def _stated_requirement(
+    required_when: RequiredWhen | None, default_arg: Sequence[Any], arguments: list[dict[str, Any]]
+) -> str | None:
+    """What a marker call's arguments say: `required` where `required_when`'s is written as its
+    field, else `optional` where any `default_arg` is written, else None."""
+    if required_when is not None:
+        written = arg_at(arguments, required_when.arg)
+        if (
+            written is not None
+            and written.get("kind") == "field"
+            and written.get("symbol") == required_when.field
+        ):
+            return "required"
+    if any(arg_at(arguments, reference) is not None for reference in default_arg):
+        return "optional"
+    return None
 
 
 def check_marker_keys(entry: Mapping[str, Any], where: str) -> None:
@@ -226,23 +229,7 @@ def check_marker_keys(entry: Mapping[str, Any], where: str) -> None:
     form: `required_when: {arg: <reference>, equals_field: <owner>.<name>}`, `annotated_default:
     parameter`, and `spelling: {replace: {<from>: <to>}, unless?: {arg: <reference>, equals:
     <literal>}}`."""
-    when = entry.get("required_when")
-    if when is not None and not (
-        isinstance(when, dict)
-        and set(when) == {"arg", "equals_field"}
-        and argument_reference(when["arg"], spelled=False) is not None
-        and isinstance(when["equals_field"], str)
-        and "." in when["equals_field"]
-    ):
-        raise CatalogError(
-            f"{where} `required_when` is `{{arg: <reference>, equals_field: <owner>.<name>}}`, "
-            f"got {when!r}"
-        )
-    if "annotated_default" in entry and entry["annotated_default"] != PARAMETER_DEFAULT:
-        raise CatalogError(
-            f"{where} `annotated_default` is `{PARAMETER_DEFAULT}`, got "
-            f"{entry['annotated_default']!r}"
-        )
+    check_requirement_keys(entry, where)
     spelling = entry.get("spelling")
     if spelling is None:
         return
@@ -302,7 +289,7 @@ def unmarked_request_param(catalog: Catalog) -> Mapping[str, Any] | None:
 
 
 def body_field_requirement(
-    declared: Mapping[str, Any], marker: Marker | None, parameter: Mapping[str, Any]
+    body: RequestBody, marker: Marker | None, parameter: Mapping[str, Any]
 ) -> str:
     """Whether one field of an embedded body is required (FastAPI's `analyze_param`, as for a
     request parameter): unmarked, `optional` where the parameter declares a default; marked in
@@ -314,15 +301,12 @@ def body_field_requirement(
         return defaulted
     if (
         marker.where == "annotation"
-        and declared.get("annotated_default") == PARAMETER_DEFAULT
+        and body.annotated_default
         and parameter.get("declares_default") is True
     ):
         return "optional"
-    entry = {
-        "requirement": "required",
-        **{key: declared[key] for key in ("required_when", "default_arg") if key in declared},
-    }
-    return str(requirement_of_call(entry, list(marker.site.get("arguments") or [])))
+    arguments = list(marker.site.get("arguments") or [])
+    return _stated_requirement(body.required_when, body.default_arg, arguments) or "required"
 
 
 # The literal kinds (D00 §5) an `optional_when` value is read from.

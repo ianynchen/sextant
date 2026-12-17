@@ -1,12 +1,197 @@
-"""Finds the parameter of a handler that carries the request body."""
+"""Reads a catalog's `request_body`, and finds the parameter of a handler that carries the body."""
 
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.shapes.marker_keys import (
+    RequiredWhen,
+    check_requirement_keys,
+    references_of,
+    required_when_of,
+)
 from sextant.application.resolve.shapes.rooting import catalog_symbol
+from sextant.application.resolve.values import argument_reference
 from sextant.domain.symbols import ANY_TYPE, LITERAL_TYPES, UNION_TYPE, names_a_type
+
+# Every key a `request_body` block may carry (D02 §2's `request_body` paragraphs,
+# spec 2026-09-18 §4). Closed for the reason `protocol_hint`'s block is: a key
+# this rule does not read is refused rather than ignored.
+_REQUEST_BODY_KEYS = frozenset(
+    {
+        "annotation",
+        "fallback",
+        "bound_by",
+        "excludes",
+        "implicit_bindings",
+        "marker_calls",
+        "bound_by_calls",
+        "embed_arg",
+        "name_arg",
+        "embed_markers",
+        "required_when",
+        "default_arg",
+        "annotated_default",
+    }
+)
+
+_PATH_VARIABLE_NAME = "path_variable"
+_CONTAINER = "container"
+_SCALAR = "scalar"
+# The closed vocabulary of `request_body.implicit_bindings` (spec 2026-09-18 §4):
+# the two bindings Quarkus REST reads off no annotation at all (its
+# `EndpointIndexer`, CP-19 row 4). Declared by `quarkus-rest.yml` alone;
+# `jakarta-jaxrs.yml` declares none, because under Jersey `byId(String id)`
+# beneath `@Path("/{id}")` IS an entity body. `scalar` (plan 2026-11-08-python-fastapi-inbound
+# N4) is FastAPI's: an unmarked parameter of a scalar type is a query parameter
+# (`analyze_param`'s `field_annotation_is_scalar`), so only another type can be the body.
+_IMPLICIT_BINDINGS = frozenset({_PATH_VARIABLE_NAME, _CONTAINER, _SCALAR})
+
+
+@dataclass(frozen=True)
+class EmbedMarkers:
+    """The marker calls that embed their one parameter in an object (FastAPI's `Form`, `File`)."""
+
+    calls: frozenset[tuple[str, str]]
+    # A parameter of a subtype of one of these is read whole.
+    unless_subtype_of: frozenset[str]
+
+
+@dataclass(frozen=True)
+class RequestBody:
+    """`matches.request_body`, checked: which parameter of a handler carries the body, and how
+    a framework embeds it. Every name is a symbol and every call `(owner, method)`, as a call
+    site writes it."""
+
+    # The marker annotation. None: the framework has none.
+    annotation: str | None
+    fallback: str | None
+    excludes: frozenset[str]
+    # These two are read under `fallback: sole_unbound` alone, and empty under any other.
+    bound_by: frozenset[str]
+    implicit_bindings: frozenset[str]
+    marker_calls: frozenset[tuple[str, str]]
+    bound_by_calls: frozenset[tuple[str, str]]
+    # Argument references of a marker call (`value_index.argument_slot`), or None.
+    embed_arg: Any
+    name_arg: Any
+    embed_markers: EmbedMarkers | None
+    required_when: RequiredWhen | None
+    default_arg: tuple[Any, ...]
+    # A marker written in `Annotated` takes the parameter's own default.
+    annotated_default: bool
+
+
+def request_body_of(catalog: Catalog) -> RequestBody | None:
+    """A catalog's `matches.request_body`, checked, or None where it declares none (D02 §2)."""
+    declared = catalog.matches.get("request_body")
+    if declared is None:
+        return None
+    where = f"loading catalog {catalog.source}: `request_body`"
+    if not isinstance(declared, dict) or not set(declared) <= _REQUEST_BODY_KEYS:
+        # A closed vocabulary: a misspelt key read as absent turns the body
+        # rule the author wrote into a different one, silently — `excluded`
+        # missing makes a context type the body, `bound_by` missing is a
+        # refusal below only because that word is required.
+        raise CatalogError(
+            f"{where} must be a mapping of {'/'.join(sorted(_REQUEST_BODY_KEYS))}, got {declared!r}"
+        )
+    fallback = declared.get("fallback")
+    if fallback == "sole_unannotated" and (
+        "bound_by" in declared or "implicit_bindings" in declared
+    ):
+        raise CatalogError(
+            f"loading catalog {catalog.source}: `request_body.bound_by`/"
+            "`implicit_bindings` belong to `fallback: sole_unbound`, not `sole_unannotated`"
+        )
+    marker_calls = _calls(declared, "marker_calls", catalog)
+    bound_by_calls = _calls(declared, "bound_by_calls", catalog)
+    bound_by: list[str] = []
+    implicit: list[str] = []
+    if fallback == "sole_unbound":
+        bound_by = declared.get("bound_by", [])
+        if not isinstance(bound_by, list) or not (bound_by or bound_by_calls):
+            raise CatalogError(
+                f"loading catalog {catalog.source}: `fallback: sole_unbound` requires a "
+                "non-empty `request_body.bound_by` or `bound_by_calls` list — the word means "
+                "'unbound by THESE'"
+            )
+        implicit = declared.get("implicit_bindings") or []
+        if not isinstance(implicit, list) or not set(implicit) <= _IMPLICIT_BINDINGS:
+            raise CatalogError(
+                f"loading catalog {catalog.source}: `request_body.implicit_bindings` must be "
+                f"a subset of {sorted(_IMPLICIT_BINDINGS)}, got {implicit!r}"
+            )
+    embed_markers = _embed_markers(declared, where)
+    check_requirement_keys(declared, where)
+    default_arg = references_of(declared["default_arg"]) if "default_arg" in declared else []
+    if any(argument_reference(each, spelled=False) is None for each in default_arg):
+        raise CatalogError(f"{where} `default_arg` is a reference or a list of them")
+    marker = declared.get("annotation")
+    return RequestBody(
+        annotation=None if marker is None else catalog_symbol(marker),
+        fallback=fallback,
+        excludes=frozenset(map(catalog_symbol, declared.get("excludes", []))),
+        bound_by=frozenset(map(catalog_symbol, bound_by)),
+        implicit_bindings=frozenset(implicit),
+        marker_calls=marker_calls,
+        bound_by_calls=bound_by_calls,
+        embed_arg=declared.get("embed_arg"),
+        name_arg=declared.get("name_arg"),
+        embed_markers=embed_markers,
+        required_when=required_when_of(declared),
+        default_arg=tuple(default_arg),
+        annotated_default="annotated_default" in declared,
+    )
+
+
+def _calls(declared: dict[str, Any], key: str, catalog: Catalog) -> frozenset[tuple[str, str]]:
+    """`request_body.marker_calls` or `.bound_by_calls` (plan 2026-11-08-python-fastapi-inbound
+    N4), each a dotted `<owner>.<method>`: the calls that make a parameter the body, and the
+    calls that bind it to something else. Empty where the catalog declares none."""
+    names = declared.get(key, [])
+    if not isinstance(names, list) or not all(
+        isinstance(name, str) and "." in name for name in names
+    ):
+        raise CatalogError(
+            f"loading catalog {catalog.source}: `request_body.{key}` is a list of dotted "
+            f"`<owner>.<method>` names, got {names!r}"
+        )
+    return _owner_and_method(names)
+
+
+def _owner_and_method(names: list[str]) -> frozenset[tuple[str, str]]:
+    return frozenset(
+        (catalog_symbol(owner), method)
+        for owner, _, method in (name.rpartition(".") for name in names)
+    )
+
+
+def _embed_markers(declared: dict[str, Any], where: str) -> EmbedMarkers | None:
+    """`embed_markers: {calls: [<owner>.<method>, ...], unless_subtype_of: [<type>, ...]}`."""
+    markers = declared.get("embed_markers")
+    if markers is None:
+        return None
+    if not (
+        isinstance(markers, dict)
+        and set(markers) == {"calls", "unless_subtype_of"}
+        and all(
+            isinstance(markers[key], list)
+            and markers[key]
+            and all(isinstance(name, str) and "." in name for name in markers[key])
+            for key in ("calls", "unless_subtype_of")
+        )
+    ):
+        raise CatalogError(
+            f"{where} `embed_markers` is `{{calls: [<owner>.<method>, ...], unless_subtype_of: "
+            f"[<type>, ...]}}`, got {markers!r}"
+        )
+    return EmbedMarkers(
+        calls=_owner_and_method(markers["calls"]),
+        unless_subtype_of=frozenset(map(catalog_symbol, markers["unless_subtype_of"])),
+    )
 
 
 def owns(catalog: Catalog, endpoint: dict[str, object]) -> bool:
@@ -35,7 +220,9 @@ def paths_by_owner(
     return {owner: frozenset(paths) for owner, paths in found.items()}
 
 
-def body_type(signature: dict[str, Any], catalog: Catalog, **context: Any) -> dict[str, Any] | None:
+def body_type(
+    signature: dict[str, Any], body: RequestBody | None, **context: Any
+) -> dict[str, Any] | None:
     """The type of the parameter the catalog's body rule marks (D02 §2 as
     amended).
 
@@ -58,7 +245,7 @@ def body_type(signature: dict[str, Any], catalog: Catalog, **context: Any) -> di
     (NFR-2). Before W5 a parameter's `type` WAS the erasure, so this rooted at the
     bound — a root that expands to nothing wherever the bound is the universal one.
     """
-    found = body_parameter(signature, catalog, **context)
+    found = body_parameter(signature, body, **context)
     if found is None:
         return None
     reference = dict(found[1]["type"])
@@ -67,7 +254,7 @@ def body_type(signature: dict[str, Any], catalog: Catalog, **context: Any) -> di
 
 def body_parameter(
     signature: dict[str, Any],
-    catalog: Catalog,
+    body: RequestBody | None,
     *,
     paths: frozenset[str],
     members: dict[str, set[str]],
@@ -109,72 +296,38 @@ def body_parameter(
     the declared index. One rule, read two ways, rather than a second copy of
     the marker/fallback logic in the pass that needs the other half.
     """
-    declared = catalog.matches.get("request_body")
-    if declared is None:
+    if body is None:
         return None
-    if not isinstance(declared, dict) or not set(declared) <= _REQUEST_BODY_KEYS:
-        # A closed vocabulary: a misspelt key read as absent turns the body
-        # rule the author wrote into a different one, silently — `excluded`
-        # missing makes a context type the body, `bound_by` missing is a
-        # refusal below only because that word is required.
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `request_body` must be a mapping of "
-            f"{'/'.join(sorted(_REQUEST_BODY_KEYS))}, got {declared!r}"
-        )
-    marker = declared.get("annotation")
     parameters = signature.get("parameters", [])
-    if marker is not None:
-        body_annotation = catalog_symbol(marker)
+    if body.annotation is not None:
         for i, parameter in enumerate(parameters):
             if any(
-                use["annotation"] == body_annotation for use in parameter.get("annotations", [])
+                use["annotation"] == body.annotation for use in parameter.get("annotations", [])
             ):
                 return i, parameter
-    fallback = declared.get("fallback")
-    # Compared against CATALOG-declared type names, so the descriptor's answer:
-    # a type variable's name matches nothing a catalog can write, and an
-    # excluded parameter would slip back in and be picked as the body.
-    excluded = {catalog_symbol(t) for t in declared.get("excludes", [])}
-    if fallback == "sole_unannotated":
-        if "bound_by" in declared or "implicit_bindings" in declared:
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `request_body.bound_by`/"
-                "`implicit_bindings` belong to `fallback: sole_unbound`, not `sole_unannotated`"
-            )
+    if body.fallback == "sole_unannotated":
         bare = [
             (i, p)
             for i, p in enumerate(parameters)
+            # Compared against CATALOG-declared type names, so the descriptor's answer: a type
+            # variable's name matches nothing a catalog can write, and an excluded parameter
+            # would slip back in and be picked as the body.
             if not p.get("annotations")
-            and (p.get("erased_symbol") or p["type"].get("symbol")) not in excluded
+            and (p.get("erased_symbol") or p["type"].get("symbol")) not in body.excludes
         ]
         return bare[0] if len(bare) == 1 else None
-    if fallback == "sole_unbound":
-        bound_by = declared.get("bound_by", [])
-        bound_calls = body_calls(catalog, "bound_by_calls")
-        if not isinstance(bound_by, list) or not (bound_by or bound_calls):
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `fallback: sole_unbound` requires a "
-                "non-empty `request_body.bound_by` or `bound_by_calls` list — the word means "
-                "'unbound by THESE'"
-            )
-        implicit = declared.get("implicit_bindings") or []
-        if not isinstance(implicit, list) or not set(implicit) <= _IMPLICIT_BINDINGS:
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `request_body.implicit_bindings` must be "
-                f"a subset of {sorted(_IMPLICIT_BINDINGS)}, got {implicit!r}"
-            )
-        binders = {catalog_symbol(a) for a in bound_by}
-        variables = path_variables(paths) if "path_variable" in implicit else frozenset()
-        marker_calls = body_calls(catalog, "marker_calls")
+    if body.fallback == "sole_unbound":
+        implicit = body.implicit_bindings
+        variables = path_variables(paths) if _PATH_VARIABLE_NAME in implicit else frozenset()
         marked = calls or {}
         unbound = [
             (i, p)
             for i, p in enumerate(parameters)
-            if marked.get(i) in marker_calls
+            if marked.get(i) in body.marker_calls
             or (
                 i not in marked
-                and not _is_bound(p, binders, excluded, variables, "container" in implicit, members)
-                and not ("scalar" in implicit and (scalars or {}).get(i, False) is not False)
+                and not _is_bound(p, body, variables, members)
+                and not (_SCALAR in implicit and (scalars or {}).get(i, False) is not False)
             )
         ]
         if every is not None:
@@ -183,69 +336,13 @@ def body_parameter(
     return None
 
 
-def body_calls(catalog: Catalog, key: str) -> frozenset[tuple[str, str]]:
-    """`request_body.marker_calls` or `.bound_by_calls` (plan 2026-11-08-python-fastapi-inbound
-    N4), each a dotted `<owner>.<method>` read as the `(owner, method)` a call site writes:
-    the calls that make a parameter the body, and the calls that bind it to something else.
-    Empty where the catalog declares none. A list of anything but dotted names is refused."""
-    declared = (catalog.matches.get("request_body") or {}).get(key, [])
-    if not isinstance(declared, list) or not all(
-        isinstance(name, str) and "." in name for name in declared
-    ):
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `request_body.{key}` is a list of dotted "
-            f"`<owner>.<method>` names, got {declared!r}"
-        )
-    return body_calls_of(declared)
-
-
-def body_calls_of(declared: list[str]) -> frozenset[tuple[str, str]]:
-    """Dotted `<owner>.<method>` names, checked by the caller, as `(owner, method)` pairs."""
-    return frozenset(
-        (catalog_symbol(owner), method)
-        for owner, _, method in (name.rpartition(".") for name in declared)
-    )
-
-
-# Every key a `request_body` block may carry (D02 §2's `request_body` paragraphs,
-# spec 2026-09-18 §4). Closed for the reason `protocol_hint`'s block is: a key
-# this rule does not read is refused rather than ignored.
-_REQUEST_BODY_KEYS = frozenset(
-    {
-        "annotation",
-        "fallback",
-        "bound_by",
-        "excludes",
-        "implicit_bindings",
-        "marker_calls",
-        "bound_by_calls",
-        "embed_arg",
-        "name_arg",
-        "embed_markers",
-        "required_when",
-        "default_arg",
-        "annotated_default",
-    }
-)
-
-
-def declares_container(catalog: Catalog) -> bool:
+def declares_container(body: RequestBody | None) -> bool:
     """Whether this catalog's body rule reads the per-type member fold — the
     `container` implicit binding (`_is_bound`'s third predicate). The two
     callers that build the fold (`_contracts_of`, `parse_binding`) ask this
     first, so a run with no such catalog never builds it."""
-    declared = catalog.matches.get("request_body") or {}
-    return "container" in (declared.get("implicit_bindings") or [])
+    return body is not None and _CONTAINER in body.implicit_bindings
 
-
-# The closed vocabulary of `request_body.implicit_bindings` (spec 2026-09-18 §4):
-# the two bindings Quarkus REST reads off no annotation at all (its
-# `EndpointIndexer`, CP-19 row 4). Declared by `quarkus-rest.yml` alone;
-# `jakarta-jaxrs.yml` declares none, because under Jersey `byId(String id)`
-# beneath `@Path("/{id}")` IS an entity body. `scalar` (plan 2026-11-08-python-fastapi-inbound
-# N4) is FastAPI's: an unmarked parameter of a scalar type is a query parameter
-# (`analyze_param`'s `field_annotation_is_scalar`), so only another type can be the body.
-_IMPLICIT_BINDINGS = frozenset({"path_variable", "container", "scalar"})
 
 # A path template's variable: `{name}` or `{name: regex}` — the name is the
 # token before the `:`, and the regex may hold anything but a closing brace.
@@ -304,10 +401,8 @@ def path_variables(paths: frozenset[str]) -> frozenset[str]:
 
 def _is_bound(
     parameter: dict[str, Any],
-    binders: set[str],
-    excluded: set[str],
+    body: RequestBody,
     variables: frozenset[str],
-    container: bool,
     members: dict[str, set[str]],
 ) -> bool:
     """Whether the framework claims this parameter for something other than
@@ -315,12 +410,12 @@ def _is_bound(
     explicit binding annotation, a name matching a path variable, a
     parameter-container class. Any one of them binds, so the order they are
     asked in changes nothing; the two implicit ones are asked only where the
-    catalog declared the word (`variables` is empty, `container` is False)."""
+    catalog declared the word (`variables` is empty without `path_variable`)."""
     symbol = parameter.get("erased_symbol") or parameter["type"].get("symbol")
-    if symbol in excluded:
+    if symbol in body.excludes:
         return True
-    if any(use["annotation"] in binders for use in parameter.get("annotations", [])):
+    if any(use["annotation"] in body.bound_by for use in parameter.get("annotations", [])):
         return True
     if parameter.get("name") in variables:
         return True
-    return container and bool(members.get(symbol, set()) & binders)
+    return _CONTAINER in body.implicit_bindings and bool(members.get(symbol, set()) & body.bound_by)

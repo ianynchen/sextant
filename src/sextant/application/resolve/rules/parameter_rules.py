@@ -7,13 +7,10 @@ from functools import partial
 from itertools import product
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.rules.request_param_calls import (
     OPTIONAL_VALUE_KINDS,
-    PARAMETER_DEFAULT,
-    check_marker_keys,
     literal,
-    references_of,
     request_param_calls,
     requirement_of_call,
     unmarked_request_param,
@@ -24,9 +21,9 @@ from sextant.application.resolve.shapes.inbound_routes import (
     PATH_VARIABLE_DEFAULT,
     PATH_VARIABLE_MARKED,
 )
+from sextant.application.resolve.shapes.marker_keys import PARAMETER_DEFAULT
 from sextant.application.resolve.shapes.model_naming import FieldName
-from sextant.application.resolve.shapes.request_body import body_calls
-from sextant.application.resolve.values import argument_reference
+from sextant.application.resolve.shapes.request_body import RequestBody, request_body_of
 from sextant.application.resolve.values.parameter_markers import Marker
 from sextant.domain.symbols import names_a_type
 
@@ -41,12 +38,14 @@ class ParameterRules:
     matched on a marker call, by `(owner, method)`; its `unmarked` entry; every call it names as
     a marker (`markers`: the entries', `request_body.marker_calls` and `.bound_by_calls`); and
     the markers that claim a parameter for something other than the path (`claims`: the
-    entries' and `marker_calls`), which a path variable cannot carry."""
+    entries' and `marker_calls`), which a path variable cannot carry; and its body rule."""
 
     entries: Mapping[tuple[str, str], Mapping[str, Any]]
     unmarked: Mapping[str, Any] | None
     markers: frozenset[tuple[str, str]]
     claims: frozenset[tuple[str, str]]
+    # None for a catalog with no `request_body`: no parameter is the body.
+    body: RequestBody | None
 
 
 def parameter_rules(catalog: Catalog) -> ParameterRules | None:
@@ -55,43 +54,16 @@ def parameter_rules(catalog: Catalog) -> ParameterRules | None:
     if catalog.matches.get("request_params") is None:
         return None
     entries = request_param_calls(catalog)
-    body = body_calls(catalog, "marker_calls")
-    _check_body_embedding(catalog)
+    body = request_body_of(catalog)
+    marks_body: frozenset[tuple[str, str]] = frozenset() if body is None else body.marker_calls
+    binds: frozenset[tuple[str, str]] = frozenset() if body is None else body.bound_by_calls
     return ParameterRules(
         entries=entries,
         unmarked=unmarked_request_param(catalog),
-        markers=frozenset(entries) | body | body_calls(catalog, "bound_by_calls"),
-        claims=frozenset(entries) | body,
+        markers=frozenset(entries) | marks_body | binds,
+        claims=frozenset(entries) | marks_body,
+        body=body,
     )
-
-
-def _check_body_embedding(catalog: Catalog) -> None:
-    """`request_body`'s embedding keys on a catalog of routes, checked at the run's start:
-    `embed_markers: {calls: [<owner>.<method>, ...], unless_subtype_of: [<type>, ...]}`, and
-    the requirement keys a field reads, in a request-parameter entry's forms (`check_marker_keys`)."""
-    declared = catalog.matches.get("request_body") or {}
-    where = f"loading catalog {catalog.source}: `request_body`"
-    markers = declared.get("embed_markers")
-    if markers is not None and not (
-        isinstance(markers, dict)
-        and set(markers) == {"calls", "unless_subtype_of"}
-        and all(
-            isinstance(markers[key], list)
-            and markers[key]
-            and all(isinstance(name, str) and "." in name for name in markers[key])
-            for key in ("calls", "unless_subtype_of")
-        )
-    ):
-        raise CatalogError(
-            f"{where} `embed_markers` is `{{calls: [<owner>.<method>, ...], unless_subtype_of: "
-            f"[<type>, ...]}}`, got {markers!r}"
-        )
-    check_marker_keys(declared, where)
-    if "default_arg" in declared and any(
-        argument_reference(each, spelled=False) is None
-        for each in references_of(declared["default_arg"])
-    ):
-        raise CatalogError(f"{where} `default_arg` is a reference or a list of them")
 
 
 @dataclass(frozen=True)

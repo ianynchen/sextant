@@ -142,9 +142,9 @@ def client_base_of(catalog: Catalog) -> ClientBase | None:
     spelling it does not load as one whose relative rows read `resolved`."""
     if _RETIRED in catalog.matches:
         raise CatalogError(
-            f"loading catalog {catalog.source}: `{_RETIRED}` is folded into `client_base` (D02 §2, read "
-            f"by the `fluent` and `single_call` styles), which declares where the client's base "
-            f"is set; declare that instead"
+            f"loading catalog {catalog.source}: `{_RETIRED}` is folded into "
+            f"`client_base` (D02 §2, read by the `fluent` and `single_call` styles), which "
+            f"declares where the client's base is set; declare that instead"
         )
     declared = catalog.matches.get("client_base")
     if declared is None:

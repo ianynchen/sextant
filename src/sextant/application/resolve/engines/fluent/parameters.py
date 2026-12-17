@@ -21,12 +21,11 @@ from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.mount_places import ROOT, Prefix, weaker
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor
 from sextant.application.resolve.shapes.request_body import (
-    body_calls_of,
+    RequestBody,
     body_type,
     is_scalar,
     path_variables,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import Path, recipe_bodies
 from sextant.application.resolve.values.parameter_markers import (
     parameter_markers,
@@ -116,7 +115,7 @@ def row_parameters(
     every: list[tuple[int, dict[str, Any]]] = []
     body = body_type(
         {"parameters": list(parameters)},
-        context.catalog,
+        rules.body,
         paths=frozenset() if path is None else frozenset({path}),
         members={},
         calls=reading.calls,
@@ -125,12 +124,12 @@ def row_parameters(
         },
         every=every,
     )
-    declared_body = context.catalog.matches.get("request_body") or {}
     shape: str | None
-    if len(every) > 1 or (
-        len(every) == 1 and _embeds_one(every[0][0], every[0][1], reading, declared_body, context)
+    if rules.body is not None and (
+        len(every) > 1
+        or (len(every) == 1 and _embeds_one(every[0][0], every[0][1], reading, rules.body, context))
     ):
-        shape = _embedded_body(every, reading, declared_body, context)
+        shape = _embedded_body(every, reading, rules.body, context)
     else:
         shape = payload_descriptor(
             body, carrier.rules, carrier.enums, context.facts.referenced, carrier.rules.wrappers
@@ -191,7 +190,7 @@ def _embeds_one(
     position: int,
     parameter: Mapping[str, Any],
     reading: ParameterReading,
-    declared: Mapping[str, Any],
+    request_body: RequestBody,
     context: "DeriveContext",
 ) -> bool:
     """Whether the framework embeds its ONE body parameter in an object (FastAPI's
@@ -203,24 +202,24 @@ def _embeds_one(
     if marker is None:
         return False
     arguments = list(marker.site.get("arguments") or [])
-    reference = declared.get("embed_arg")
+    reference = request_body.embed_arg
     written = None if reference is None else arg_at(arguments, reference)
     if written is not None and written.get("kind") == "boolean" and written.get("value") is True:
         return True
-    markers = declared.get("embed_markers")
-    if markers is None or (str(marker.site.get("owner")), str(marker.site["name"])) not in (
-        body_calls_of(markers["calls"])
-    ):
+    markers = request_body.embed_markers
+    call = (str(marker.site.get("owner")), str(marker.site["name"]))
+    if markers is None or call not in markers.calls:
         return False
     ancestors = context.resolve.workspace.once(dispatch_of).ancestors
-    models = frozenset(catalog_symbol(name) for name in markers["unless_subtype_of"])
-    return not subtype_of(str(parameter["type"].get("symbol")), models, ancestors)
+    return not subtype_of(
+        str(parameter["type"].get("symbol")), markers.unless_subtype_of, ancestors
+    )
 
 
 def _embedded_body(
     every: list[tuple[int, dict[str, Any]]],
     reading: ParameterReading,
-    declared: Mapping[str, Any],
+    request_body: RequestBody,
     context: "DeriveContext",
 ) -> str:
     """The body a framework assembles from its body parameters (FastAPI's
@@ -235,8 +234,8 @@ def _embedded_body(
         marker = reading.marked.get(position)
         written = (
             None
-            if marker is None or declared.get("name_arg") is None
-            else arg_at(list(marker.site.get("arguments") or []), declared["name_arg"])
+            if marker is None or request_body.name_arg is None
+            else arg_at(list(marker.site.get("arguments") or []), request_body.name_arg)
         )
         name = (
             str(parameter["name"])
@@ -253,7 +252,7 @@ def _embedded_body(
         fields.append(
             {
                 "name": name,
-                "required": body_field_requirement(declared, marker, parameter),
+                "required": body_field_requirement(request_body, marker, parameter),
                 "type": None if described is None else json.loads(described),
             }
         )

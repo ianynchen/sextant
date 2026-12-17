@@ -6181,7 +6181,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_REQUEST_BODY,
-                find='    if any(use["annotation"] in binders for use in parameter.get("annotations", [])):',
+                find='    if any(use["annotation"] in body.bound_by for use in parameter.get("annotations", [])):',
                 replace='    if parameter.get("annotations"):  # guard disabled',
             ),
         ),
@@ -6200,7 +6200,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_REQUEST_BODY,
-                find='        variables = path_variables(paths) if "path_variable" in implicit else frozenset()',
+                find="        variables = path_variables(paths) if _PATH_VARIABLE_NAME in implicit else frozenset()",
                 replace="        variables = frozenset()  # guard disabled",
             ),
         ),
@@ -8366,7 +8366,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/annotation_driven/registrations.py",
-                find="            keys = [_payload_type(declaration, catalog)]\n",
+                find="            keys = [_payload_type(declaration, request_body)]\n",
                 replace="            keys = [None]  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

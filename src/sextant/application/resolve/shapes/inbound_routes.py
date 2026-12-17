@@ -101,9 +101,10 @@ def path_join_of(catalog: Catalog) -> str | None:
 
 def verbless_serves_of(holder: Mapping[str, Any], source: object, style: str) -> str | None:
     """`verbless_serves` (Vert.x spec §3a), the word `fluent` catalogs write in `matches` and
-    `annotation_driven` ones in `mapping` (the `holder`): `any` for a framework whose route with no verb serves every verb of an open set,
-    absent for one that says nothing. Any other value is a broken file — the one answer the
-    row can carry is `method_kind = any`. `style` names the D02 style the refusal cites."""
+    `annotation_driven` ones in `mapping` (the `holder`): `any` for a framework whose route
+    with no verb serves every verb of an open set, absent for one that says nothing. Any other
+    value is a broken file — the one answer the row can carry is `method_kind = any`. `style`
+    names the D02 style the refusal cites."""
     declared = holder.get("verbless_serves")
     if declared is not None and declared != ANY_METHOD:
         raise CatalogError(

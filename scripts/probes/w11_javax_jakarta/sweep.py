@@ -405,14 +405,16 @@ def excluded_body(family: str) -> str:
     envelope is described AS the payload. Not silence and not a hole — a wrong
     contract, published.
     """
-    from sextant.application.resolve.shapes.request_body import body_parameter
+    from sextant.application.resolve.shapes.request_body import body_parameter, request_body_of
 
     signature = {
         "parameters": [
             {"name": "message", "type": {"symbol": f"{family}/jms/Message#"}, "annotations": []}
         ]
     }
-    picked = body_parameter(signature, catalog("spring-jms"), paths=frozenset(), members={})
+    picked = body_parameter(
+        signature, request_body_of(catalog("spring-jms")), paths=frozenset(), members={}
+    )
     return "nothing (excluded)" if picked is None else picked[1]["type"]["symbol"]
 
 

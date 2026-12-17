@@ -1263,7 +1263,7 @@ matches:
   (`entry_identities.check_made_by`) anywhere but an outbound `annotation_driven` catalog, and
   unless it declares exactly the four keys with `owner` and `method` names and `class_arg` an
   argument index (the one rule for the word and its keys); only the steps are
-  checked where the word is read (`made_by.validated_made_by`): every step names an `owner`
+  checked where the word is read (`made_by.made_by_of`): every step names an `owner`
   (only an owner-declared step folds backward) and captures `base` and nothing else. Declared today by `retrofit.yml`
   only; `@HttpExchange`'s `HttpServiceProxyFactory` and MicroProfile's `RestClientBuilder`
   need more than this word (see COVERAGE).

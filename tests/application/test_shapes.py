@@ -78,7 +78,7 @@ def test_a_body_parameter_that_is_a_type_variable_roots_no_shape():
         ]
     }
 
-    assert body_type(signature, catalog, **_NO_CONTEXT) is None
+    assert body_type(signature, request_body.request_body_of(catalog), **_NO_CONTEXT) is None
 
 
 def test_a_body_parameter_that_names_a_real_type_still_roots_its_shape():
@@ -100,7 +100,7 @@ def test_a_body_parameter_that_names_a_real_type_still_roots_its_shape():
         ]
     }
 
-    rooted = body_type(signature, catalog, **_NO_CONTEXT)
+    rooted = body_type(signature, request_body.request_body_of(catalog), **_NO_CONTEXT)
 
     assert rooted is not None
     assert rooted["symbol"] == "java/util/List#"
@@ -2244,8 +2244,12 @@ _QUARKUS_BODY = {**_JAXRS_BODY, "implicit_bindings": ["path_variable", "containe
 
 def _catalog_with(body: dict) -> Catalog:
     """A minimal `annotation_driven` catalog whose whole `matches` is the body
-    rule under test — the only key `body_parameter` reads."""
+    rule under test — the only key `request_body_of` reads."""
     return Catalog(**{**vars(_ENDPOINT_CATALOG), "matches": {"request_body": body}})
+
+
+def _body_rule(body: dict) -> request_body.RequestBody | None:
+    return request_body.request_body_of(_catalog_with(body))
 
 
 def _param(name: str, symbol: str, annotations: tuple[str, ...] = ()) -> dict:
@@ -2272,7 +2276,7 @@ def test_a_validation_annotation_does_not_unbind_the_body():
     )
     found = request_body.body_parameter(
         sig,
-        _catalog_with(_JAXRS_BODY),
+        _body_rule(_JAXRS_BODY),
         paths=frozenset({"/orders"}),
         members={},
     )
@@ -2289,7 +2293,7 @@ def test_a_kotlin_notnull_does_not_unbind_the_body():
     assert (
         request_body.body_parameter(
             sig,
-            _catalog_with(_JAXRS_BODY),
+            _body_rule(_JAXRS_BODY),
             paths=frozenset({"/orders"}),
             members={},
         )
@@ -2306,9 +2310,7 @@ def test_a_bound_by_annotation_unbinds():
             _param("order", "com/acme/Order#"),
         ]
     )
-    found = request_body.body_parameter(
-        sig, _catalog_with(_JAXRS_BODY), paths=frozenset(), members={}
-    )
+    found = request_body.body_parameter(sig, _body_rule(_JAXRS_BODY), paths=frozenset(), members={})
     assert found is not None and found[0] == 1
 
 
@@ -2321,13 +2323,13 @@ def test_path_variable_binding_is_quarkus_only():
     sig = _handler_signature([_param("id", "java/lang/String#")])
     plain = request_body.body_parameter(
         sig,
-        _catalog_with(_JAXRS_BODY),
+        _body_rule(_JAXRS_BODY),
         paths=frozenset({"/orders/{id}"}),
         members={},
     )
     quarkus = request_body.body_parameter(
         sig,
-        _catalog_with(_QUARKUS_BODY),
+        _body_rule(_QUARKUS_BODY),
         paths=frozenset({"/orders/{id}"}),
         members={},
     )
@@ -2341,7 +2343,7 @@ def test_path_variable_binding_reads_the_name_before_a_regex():
     )
     found = request_body.body_parameter(
         sig,
-        _catalog_with(_QUARKUS_BODY),
+        _body_rule(_QUARKUS_BODY),
         paths=frozenset({"/orders/{id: \\d+}"}),
         members={},
     )
@@ -2359,7 +2361,7 @@ def test_container_binding_reads_the_parameters_class_members():
         "bound_by": [*_QUARKUS_BODY["bound_by"], "org.jboss.resteasy.reactive.RestForm"],
     }
     assert (
-        request_body.body_parameter(sig, _catalog_with(body), paths=frozenset(), members=members)
+        request_body.body_parameter(sig, _body_rule(body), paths=frozenset(), members=members)
         is None
     )
 
@@ -2370,7 +2372,7 @@ def test_sole_unbound_without_bound_by_is_refused():
     with pytest.raises(CatalogError, match="bound_by"):
         request_body.body_parameter(
             _handler_signature([]),
-            _catalog_with({"fallback": "sole_unbound"}),
+            _body_rule({"fallback": "sole_unbound"}),
             paths=frozenset(),
             members={},
         )
@@ -2382,7 +2384,7 @@ def test_an_unknown_implicit_binding_is_refused():
     with pytest.raises(CatalogError, match="implicit_bindings"):
         request_body.body_parameter(
             _handler_signature([]),
-            _catalog_with({**_JAXRS_BODY, "implicit_bindings": ["by_type"]}),
+            _body_rule({**_JAXRS_BODY, "implicit_bindings": ["by_type"]}),
             paths=frozenset(),
             members={},
         )
@@ -2395,7 +2397,7 @@ def test_an_unknown_request_body_key_is_refused():
     with pytest.raises(CatalogError, match="request_body"):
         request_body.body_parameter(
             _handler_signature([]),
-            _catalog_with({**_JAXRS_BODY, "exclude": ["jakarta.ws.rs.core.UriInfo"]}),
+            _body_rule({**_JAXRS_BODY, "exclude": ["jakarta.ws.rs.core.UriInfo"]}),
             paths=frozenset(),
             members={},
         )
@@ -2423,9 +2425,9 @@ def test_the_member_fold_is_never_built_for_a_run_with_no_container_binding(
     derive_endpoint_shapes(workspace, [_ENDPOINT_CATALOG], capabilities=set())
     workspace.close()
     assert calls == []
-    assert not request_body.declares_container(_ENDPOINT_CATALOG)
+    assert not request_body.declares_container(request_body.request_body_of(_ENDPOINT_CATALOG))
     assert request_body.declares_container(
-        _catalog_with({**_JAXRS_BODY, "implicit_bindings": ["container"]})
+        _body_rule({**_JAXRS_BODY, "implicit_bindings": ["container"]})
     )
 
 

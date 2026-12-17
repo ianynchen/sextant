@@ -9,7 +9,11 @@ from sextant.application.resolve.base.beans import erased_type_of, meta_annotate
 from sextant.application.resolve.rules.effective_uses import (
     effective_annotation_uses,
 )
-from sextant.application.resolve.shapes.request_body import body_parameter
+from sextant.application.resolve.shapes.request_body import (
+    RequestBody,
+    body_parameter,
+    request_body_of,
+)
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor
 
@@ -70,6 +74,7 @@ def registrations(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]
         for name in catalog.bean_model.get("qualifier_meta_annotations") or []
     )
     path_from = list(mapping.get("path_from") or [])
+    request_body = request_body_of(catalog)
     methods = {
         bare_descriptor(str(row["symbol"])): row for row in workspace.query("method_declarations")
     }
@@ -81,7 +86,7 @@ def registrations(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]
             continue
         keys = _named_classes(use["args"], path_from)
         if keys is None and fallback == _PAYLOAD_TYPE:
-            keys = [_payload_type(declaration, catalog)]
+            keys = [_payload_type(declaration, request_body)]
         selected.append((declaration, keys))
     if by_parameter:
         marked = (
@@ -193,14 +198,14 @@ def _erased_type(parameter: dict[str, Any]) -> str | None:
     return None if symbol is None else bare_descriptor(symbol)
 
 
-def _payload_type(declaration: dict[str, Any], catalog: Catalog) -> str | None:
+def _payload_type(declaration: dict[str, Any], request_body: RequestBody | None) -> str | None:
     """The type of the parameter the catalog's `request_body` rule picks (D02 §2), the
     descriptor's answer (the class a value is dispatched by), or None where it picks none or
     the type is generic (`generic_parameter`)."""
     signature = declaration["signature"] or {}
     found = body_parameter(
         signature,
-        catalog,
+        request_body,
         paths=frozenset(),
         members={},
     )
