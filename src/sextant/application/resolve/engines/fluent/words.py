@@ -24,7 +24,7 @@ from sextant.application.resolve.shapes.call_facts import (
     field_sources_of,
     type_carriers_of,
 )
-from sextant.application.resolve.shapes.chain_entries import ChainWords, chain_words
+from sextant.application.resolve.shapes.chain_entries import NO_CHAIN, ChainWords, chain_words
 from sextant.application.resolve.shapes.chain_words import (
     ARG_REFERENCE,
     HANDLER_THROUGH,
@@ -181,13 +181,14 @@ class FluentWords:
 
 def words_of(catalog: Catalog) -> FluentWords:
     matches = catalog.matches
-    chain = chain_words(catalog)
     if catalog.dispatch is not None and "key" in catalog.dispatch:
         # No engine runs a catalog of in-process dispatch
         # (`declared_catalogs._reads_by_a_later_pass`): its chain ends are registrations
         # (`passes/dispatch_registrations.py`) and never rows, and it may spell no root at all.
-        # So no word of a row, and no rule between two words, is asked of it.
-        return _chain_alone(chain)
+        # So no word of a row, and no rule between two words, is asked of it; and nothing reads
+        # the chain of one that declares no registration.
+        return _chain_alone(chain_words(catalog) if catalog.dispatch_registrations else NO_CHAIN)
+    chain = chain_words(catalog)
     _validate_directions(chain, catalog)
     _validate_url_channel_exclusivity(chain, catalog)
     verb_fields = _verb_fields(matches, catalog)

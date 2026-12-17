@@ -195,6 +195,18 @@ def test_a_catalog_that_no_engine_runs_says_its_chain_alone(shipped: dict[str, C
     assert len(words_of(shipped["akka-actor-handlers"]).chain.roots) > 0
 
 
+@pytest.mark.parametrize("word", ["roots", "beans", "terminal"])
+@pytest.mark.parametrize(
+    "catalog_id", ["guava-queues", "jdk-blocking-queue", "kotlinx-channels", "kotlinx-flows"]
+)
+def test_a_chain_word_that_nothing_uses_is_not_read(
+    shipped: dict[str, Catalog], catalog_id: str, word: str
+):
+    """Its handlers are receive sites, and no registration is the end of a chain of it. So a
+    chain word with no value says nothing, as a catalog without the word does."""
+    assert words_of(_says(shipped[catalog_id], **{word: None})) == _CHAIN_ALONE
+
+
 def test_a_command_word_is_refused_where_the_chains_are_routes(shipped: dict[str, Catalog]):
     with pytest.raises(CatalogError, match="only a `root_kind: entry_point` catalog reads"):
         words_of(_says(shipped["fastapi"], path_fallback="construct_name"))
