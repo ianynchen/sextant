@@ -3,7 +3,7 @@
 import itertools
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
@@ -39,6 +39,17 @@ from sextant.domain.symbols import (
 )
 
 
+@dataclass(frozen=True)
+class HandlerRead:
+    """The handler argument of one registration, as `class_view` read it."""
+
+    captures: dict[str, Any]
+    # The class the catalog states for a handler that is not written (the capture's `absent`).
+    absent: str | None
+    # The call that registers it.
+    site: Mapping[str, Any]
+
+
 def with_tail(path: str, parts: tuple[str | None, ...], suffix: str) -> str:
     """A registered path with the parts a class row adds below it (`item_segment`, a member
     route's own part), joined by `/`, and the `path_suffix` after it. An empty path is left
@@ -71,6 +82,7 @@ def class_view(
     site = index.sites.get((str(at[0]), int(str(at[1]))))
     if site is None:
         return None
+    handler = HandlerRead(captures, absent, site)
     dispatch = context.resolve.workspace.once(dispatch_of)
     members = context.resolve.workspace.once(_class_members)[0]
     # The handler value, read as a call of it is (Django calls the view): a class below the
@@ -98,14 +110,14 @@ def class_view(
             other = True
     if unwritten:
         assert absent is not None
-        return _owner_rows([absent], {}, (), captures, absent, context, site, None, False)
+        return _owner_rows([absent], {}, (), handler, None, False, context)
     assert isinstance(argument, dict)
     stack = decorator_stack(index, str(at[0]), argument, context.method_symbols)
     if not owners and stack.blocked is None and absent is not None:
         # A handler that is written and is read as no class below the `supertype` (a class
         # whose library ancestors were not read): the rows of the stated class, none surer
         # than `partial`, since the methods the class itself defines are not known.
-        return _owner_rows([absent], {}, (), captures, absent, context, site, None, True)
+        return _owner_rows([absent], {}, (), handler, None, True, context)
     if not owners:
         # A call no value model states, applied to such a class (`own_wrapper(X.as_view())`):
         # which function runs is not read here, as for a function it is applied to.
@@ -129,28 +141,24 @@ def class_view(
     # The arguments of the calls the handler was made through (`as_view(http_method_names=...)`
     # changes the table: `_class_rows`).
     written = tuple(argument for _, row in stack.calls for argument in row["arguments"] or ())
-    return _owner_rows(
-        owners, passed, written, captures, absent, context, site, narrowed, other or unsure
-    )
+    return _owner_rows(owners, passed, written, handler, narrowed, other or unsure, context)
 
 
 def _owner_rows(
     owners: Sequence[str],
     passed: Mapping[str, Sequence[tuple[str, int]]],
     written: tuple[Any, ...],
-    captures: dict[str, Any],
-    absent: str | None,
-    context: "DeriveContext",
-    site: Mapping[str, Any],
+    handler: HandlerRead,
     narrowed: tuple[str | None, ...] | None,
     unsure: bool,
+    context: "DeriveContext",
 ) -> list[tuple[dict[str, Any], "Judged | None", bool]]:
-    """`class_view`'s rows for the classes `owners` the handler of the registration `site`
-    was read as, `written` the arguments of the calls it was made through and `passed` those
+    """`class_view`'s rows for the classes `owners` that `handler`, one registration's, was
+    read as, `written` the arguments of the calls it was made through and `passed` those
     of the calls each class's paths passed; every row no surer than `partial` where `unsure`."""
     assert context.values is not None
     rows: list[tuple[dict[str, Any], Judged | None, bool]] = []
-    changed = _changed_router(site, context) or _configured_router(site, context)
+    changed = _changed_router(handler.site, context) or _configured_router(handler.site, context)
     for owner in dict.fromkeys(owners):
         made = {
             "arguments": written
@@ -162,7 +170,13 @@ def _owner_rows(
             )
         }
         for filled, handled, inexact in _class_rows(
-            owner, made, captures, context.words.chain.supertype, context, narrowed, owner == absent
+            owner,
+            made,
+            handler.captures,
+            context.words.chain.supertype,
+            context,
+            narrowed,
+            owner == handler.absent,
         ):
             # A path of the handler value that names no class, or that allows other methods,
             # leaves every row unsure. So does a registration made on an object of a class the
