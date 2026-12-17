@@ -17,13 +17,13 @@ from resolving import value_index
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.base.value_index import suffixes_kept
 from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths
+from sextant.application.resolve.values.core import suffixes, suffixes_kept
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -1349,7 +1349,7 @@ def test_a_round_keeps_the_upward_paths_its_new_edges_cannot_change(tmp_path: Pa
     paths upward are kept for the next round, not walked again."""
     index = _walked_parameter(tmp_path)
     kept = suffixes_kept(
-        index, frozenset({(READ_CALLERS, _PREFIX + "app/m#h(sig_dd69782a).")})
+        index.fold(suffixes), frozenset({(READ_CALLERS, _PREFIX + "app/m#h(sig_dd69782a).")})
     ).held
 
     assert any(key[1][1] == _PREFIX + "app/m#f(sig_dd69782a)." for key in kept)
@@ -1360,10 +1360,10 @@ def test_a_round_walks_again_the_upward_paths_its_new_edges_can_change(tmp_path:
     and every path built on them, are dropped and walked again."""
     index = _walked_parameter(tmp_path)
     kept = suffixes_kept(
-        index, frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
+        index.fold(suffixes), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
     ).held
 
-    assert index.suffixes.held
+    assert index.fold(suffixes).held
     assert not any(key[1][1] == _PREFIX + "app/m#f(sig_dd69782a)." for key in kept)
 
 
@@ -1389,10 +1389,10 @@ def test_a_round_walks_again_a_path_built_on_one_its_new_edges_change(tmp_path: 
     site = index.calls.sites[_site(workspace, "app/m#k(sig_dd69782a).", "go")]
     producer_paths(index, site, RECEIVER, frozenset(), shared="rounds")
     kept = suffixes_kept(
-        index, frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
+        index.fold(suffixes), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
     ).held
 
-    assert any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in index.suffixes.held)
+    assert any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in index.fold(suffixes).held)
     assert not any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in kept)
 
 

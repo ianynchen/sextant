@@ -46,13 +46,12 @@ something, every receiver it left unbound says so: it may be bound by a round no
 import logging
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import VIRTUAL
 from sextant.application.resolve.base.index_records import CallEdges
 from sextant.application.resolve.base.run import After, Pass, Resolve
-from sextant.application.resolve.base.value_index import ValueIndex, suffixes_kept
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.passes.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.passes.handed_on_values import (
     handed_on_as_values,
@@ -277,7 +276,7 @@ def _with_new_callers(
         called_at={key: tuple(value) for key, value in called_at.items()},
         reached=known.reached | {(str(e["caller"]), int(str(e["ordinal"]))) for e in edges},
     )
-    # What the round changed, as a walk records reading it (`value_index.suffixes_kept`): an upward
+    # What the round changed, as a walk records reading it (`values.core.suffixes_kept`): an upward
     # path that read none of it is what it was, and is kept rather than walked again.
     changed = frozenset(
         {
@@ -297,11 +296,7 @@ def _with_new_callers(
         }
         | {(READ_REACHED, site) for site in new.reached - known.reached}
     )
-    patched = replace(
-        index.after_round(new, changed),
-        suffixes=suffixes_kept(index, changed),
-    )
-    return patched, changed
+    return index.after_round(new, changed), changed
 
 
 def _write(

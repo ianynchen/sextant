@@ -338,7 +338,7 @@ unseen, outside an object walk), is the set of its paths upward, worked out once
 frames)` on the empty path and joined onto every path that reaches it by the coherence rule
 (`_combine`): a path that chose another context than the prefix already chose is dropped, as
 the walk dropped it at that crossing, so the paths are the same and stay apart (M-1). The
-receiver reader keeps these sets on the index (`ValueIndex.suffixes`), shared by every site of a
+receiver reader keeps these sets on the index (`values.core.suffixes`), shared by every site of a
 round and emptied with each round's new index; every other reader keeps its own. An answer
 resting on a position still being worked out (a cycle) is not kept, as before. **`PATH_CAP`
 bounds the work, not only the answer**: a parameter's loop over its callers and a binding's
@@ -426,7 +426,7 @@ something is `not_readable "receiver of <name> not followed after 8 rounds"`. Af
 round only a site whose walk read the callers of a method a newly bound call reaches is walked
 again (R25), over the walk's index with those callers added from the same dispatch answer;
 `call_edges` is drawn once more after the last round. **A round keeps every shared upward path
-its new edges cannot change** (`value_index.suffixes_kept`): each path records what it read that a
+its new edges cannot change** (`values.core.suffixes_kept`): each path records what it read that a
 round changes — a method's callers, a site's callees, whether a site reached a body, a writer's
 calls — the reads of every path it was built on included, and a round drops only the paths that
 read one of the parts its edges changed. The table is the one a whole re-walk

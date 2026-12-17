@@ -95,6 +95,33 @@ def _used_at(origin: Position) -> int | None:
     return origin[2] if origin[0] == SLOT else None
 
 
+def suffixes(index: ValueIndex) -> Kept[Any, tuple[Reached, ...]]:
+    """**Each parameter's and each binding's paths upward, once** (ruling R39, OI-324 part 2
+    round 2): `(reader, position, frames)` -> the paths from that position to where they end,
+    each with its answer, computed on the empty path and joined onto every path that reaches
+    the position (`Walk.resolve`). Shared by every site a reader walks over the index. A
+    binding round keeps the ones its new edges cannot change (`suffixes_kept`): each is kept
+    with what it read that a round can change (`Kept`), the callers of a method, the callees
+    of a site, whether a site reached a body, the calls of a writer."""
+    return Kept()
+
+
+def suffixes_kept(
+    upward: Kept[Any, tuple[Reached, ...]], changed: frozenset[Any]
+) -> Kept[Any, tuple[Reached, ...]]:
+    """The shared upward paths (`suffixes`) a binding round keeps, with their reads:
+    every entry that read none of `changed`, the round's new edges as reads (`(callers,
+    method)`, `(callees, site)`, `(reached, site)`, `(called_at, writer)`). An entry built on
+    another records that one's reads too, so a changed caller anywhere beneath drops it."""
+    return Kept(
+        {
+            key: held
+            for key, held in upward.held.items()
+            if all(reads.isdisjoint(changed) for _, reads in held)
+        }
+    )
+
+
 class Walk:
     """One resolve's walk. Not reused across sites: the memo is keyed on (position, path)
     and both are meaningful only within the resolve that built them."""
@@ -123,11 +150,11 @@ class Walk:
         deps: list[set[Any]],
     ) -> None:
         self._index = index
-        # The reader's key in the index's shared upward paths (`ValueIndex.suffixes`, R39):
+        # The reader's key in the index's shared upward paths (`suffixes`, R39):
         # every walk of one reader over one index shares them. None, they are this walk's own.
         self._shared = shared
         self._suffixes: Kept[Any, tuple[Reached, ...]] = (
-            index.suffixes if shared is not None else Kept()
+            index.fold(suffixes, carried=suffixes_kept) if shared is not None else Kept()
         )
         # What the positions being worked out read that a binding round can change, innermost
         # last (`depends`): each finished position hands its reads to the one that asked. A

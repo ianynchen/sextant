@@ -34,7 +34,7 @@ _CALL = "__call__"
 # the value's type: on a class object that is the metaclass, or `__class_getitem__` for a
 # subscript, never the class body's own method (ruling R37).
 _PROTOCOL = frozenset({"__getitem__", "__iter__", "__next__", "__aiter__", "__anext__"})
-# The receiver reader's key in the index's shared upward paths (`ValueIndex.suffixes`, R39):
+# The receiver reader's key in the index's shared upward paths (`values.core.suffixes`, R39):
 # every site's walk over one round's index reads them.
 _RECEIVER_READER = "receiver"
 

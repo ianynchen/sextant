@@ -207,7 +207,7 @@ class Kept[K, V]:
     round can change (`Walk.depends`), and every hit hands those reads to the position
     asking, as a fresh computation would have. So no position takes a kept answer without
     what it rests on, and a binding round can tell which kept upward paths its new edges
-    change (`suffixes_kept`).
+    change (`values.core.suffixes_kept`).
 
     A walk's own memos, and the index's caches a walk reads, are each one of these.
     `tests/architecture/test_nested_walks_pass_their_reads.py` fails a cache kept any other
@@ -234,7 +234,7 @@ class Kept[K, V]:
     `D` to the position asking, as `deps` hands its reads: the asker rests on them as it
     would had it computed the answer. `release(position)` drops the entries resting on
     `position` once it completes, so within one walk every live entry's `B` is pending and the
-    `B` check matters only to another walk sharing the store (`ValueIndex.suffixes`). The
+    `B` check matters only to another walk sharing the store (`values.core.suffixes`). The
     release is a cost choice: a released entry would still be exact if `B` were pending again.
     Provisional entries are held apart from `held`, which a binding round reads
     (`suffixes_kept`): every one is released before its walk ends (on a normal return).
@@ -572,16 +572,6 @@ class ValueIndex:
     # The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
     # ruling R14), read at walk time beside the parameter's callers (`Parameters.parameter`).
     recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)
-    # **Each parameter's and each binding's paths upward, once** (ruling R39, OI-324 part 2
-    # round 2): `(reader, position, frames)` -> the paths from that position to where they end,
-    # each with its answer, computed on the empty path and joined onto every path that reaches
-    # the position (`Walk.resolve`). Shared by every site a reader walks over this index. A
-    # binding round keeps the ones its new edges cannot change (`suffixes_kept`): each is kept
-    # with what it read that a round can change (`Kept`), the callers of a method, the callees
-    # of a site, whether a site reached a body, the calls of a writer.
-    suffixes: Kept[Any, tuple["Reached", ...]] = dataclass_field(
-        default_factory=Kept, compare=False, repr=False
-    )
     # `fold`'s tables, by what builds them, each with its `carried`.
     _folds: dict[Callable[["ValueIndex"], Any], tuple[Any, Callable[..., Any] | None]] = (
         dataclass_field(default_factory=dict, init=False, compare=False, repr=False)
@@ -642,20 +632,6 @@ class ValueIndex:
         object.__setattr__(
             self, "constructed_below", {key: frozenset(value) for key, value in below.items()}
         )
-
-
-def suffixes_kept(index: ValueIndex, changed: frozenset[Any]) -> Kept[Any, tuple["Reached", ...]]:
-    """The shared upward paths (`ValueIndex.suffixes`) a binding round keeps, with their reads:
-    every entry that read none of `changed`, the round's new edges as reads (`(callers,
-    method)`, `(callees, site)`, `(reached, site)`, `(called_at, writer)`). An entry built on
-    another records that one's reads too, so a changed caller anywhere beneath drops it."""
-    return Kept(
-        {
-            key: held
-            for key, held in index.suffixes.held.items()
-            if all(reads.isdisjoint(changed) for _, reads in held)
-        }
-    )
 
 
 @dataclass(frozen=True)

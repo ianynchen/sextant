@@ -2,7 +2,7 @@
 reads it was worked out with.
 
 A binding round keeps every shared upward path that read nothing its new edges change
-(`values.suffixes_kept`), and walks a site again only where its walk read one of them
+(`values.core.suffixes_kept`), and walks a site again only where its walk read one of them
 (`receiver_binding._walk`). Both hold only if a position's record holds every read made while
 it was worked out. Two things can lose one, and each rule below guards one of them:
 
