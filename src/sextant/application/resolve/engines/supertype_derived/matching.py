@@ -102,7 +102,8 @@ def class_matches(resolve: Resolve, catalog: Catalog) -> list[ClassMatch]:
     service_supertype = catalog.matches.get("service_supertype")
     delegated = delegated_outers(call_sites, marked, hosts) if service_supertype else {}
     identities = _Identities(marked, delegated, service_supertype, parents, hosts)
-    served = annotated_symbols(workspace, catalog.matches.get("served_by_annotation"))
+    served_by = catalog.matches.get("served_by_annotation")
+    served = annotated_symbols(workspace, None if served_by is None else catalog_symbol(served_by))
 
     matches: list[ClassMatch] = []
     for row in workspace.query("superclasses"):

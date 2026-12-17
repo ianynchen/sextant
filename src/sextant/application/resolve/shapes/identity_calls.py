@@ -27,6 +27,7 @@ argument read on the class that MAKES the call, never a read of the field
 that merely names it.
 """
 
+from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
@@ -35,18 +36,30 @@ from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import bare_descriptor, outer_type_of, owner_of
 
 
-def split_call(declared: dict[str, Any]) -> tuple[str, str]:
+@dataclass(frozen=True)
+class MarkerCall:
     """A catalog's `{owner, method}` marker (2O design §1b/§1c's own
     `service_name_call`/`method_name_call` notation — the
     `interface_implementation`/`single_call` `registration`/`methods` two-key
     shape, restated here rather than a combined `Owner#method` string:
     `test_catalogs_use_one_fqn_notation` refuses any catalog value carrying
     `#`, which is reserved for the SCIP symbol form the fact stream uses, not
-    a catalog's own dotted notation), converted to the SCIP owner symbol
-    `call_sites.owner` carries and the bare method name `call_sites.name`
-    carries — parsed once, here, so every reader of this notation reads it
-    the same way."""
-    return catalog_symbol(declared["owner"]), str(declared["method"])
+    a catalog's own dotted notation)."""
+
+    # The SCIP owner symbol `call_sites.owner` carries.
+    owner: str
+    # The bare method name `call_sites.name` carries.
+    method: str
+
+
+def marker_call(declared: dict[str, Any]) -> MarkerCall:
+    """The marker, parsed once, here, so every reader of this notation reads it the same way."""
+    return MarkerCall(catalog_symbol(declared["owner"]), str(declared["method"]))
+
+
+def split_call(declared: dict[str, Any]) -> tuple[str, str]:
+    marker = marker_call(declared)
+    return marker.owner, marker.method
 
 
 def caller_outer_class(caller: str) -> str | None:

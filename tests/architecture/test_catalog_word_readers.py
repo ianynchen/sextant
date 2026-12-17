@@ -28,7 +28,7 @@ READERS: set[str] = {
     "sextant.application.resolve.engines.derived_resource.repositories",
     "sextant.application.resolve.engines.error_advice.words",
     "sextant.application.resolve.engines.fluent.engine",
-    "sextant.application.resolve.engines.injected_client",
+    "sextant.application.resolve.engines.injected_client.words",
     "sextant.application.resolve.engines.interface_implementation",
     "sextant.application.resolve.engines.scheduled_chain.catalog_words",
     "sextant.application.resolve.engines.scheduled_work",

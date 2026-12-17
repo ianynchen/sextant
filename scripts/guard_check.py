@@ -9142,7 +9142,7 @@ GUARDS: dict[str, Guard] = {
         "show, and nothing says one was dropped",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/injected_client.py",
+                path="sextant/application/resolve/engines/injected_client/engine.py",
                 find="    injected.extend(_annotated_parameters(workspace, field_annotations))\n",
                 replace="",
             ),
@@ -9191,7 +9191,7 @@ GUARDS: dict[str, Guard] = {
         "gRPC client rows vanish with no question, net.devh and Quarkus alike",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/injected_client.py",
+                path="sextant/application/resolve/engines/injected_client/engine.py",
                 find='        if outer_of(bare_descriptor(str(row["symbol"])), hosts) == target:\n'
                 "            continue\n",
                 replace="",
@@ -9207,8 +9207,8 @@ GUARDS: dict[str, Guard] = {
         "`service_identity` question, so the service the module calls is not named",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/injected_client.py",
-                find='    clients = _interface_clients(workspace, catalog.matches.get("interface_client"))\n',
+                path="sextant/application/resolve/engines/injected_client/engine.py",
+                find="    clients = _interface_clients(workspace, words.interface_client)\n",
                 replace="    clients = _interface_clients(workspace, None)  # guard disabled by "
                 "scripts/guard_check.py\n",
             ),
@@ -9223,8 +9223,8 @@ GUARDS: dict[str, Guard] = {
         "module's Mutiny stub client vanishes with no row and no question",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/injected_client.py",
-                find='    fenced = _fenced_outer_classes(workspace, catalog.matches.get("served_by_annotation"))\n',
+                path="sextant/application/resolve/engines/injected_client/engine.py",
+                find="    fenced = _fenced_outer_classes(workspace, words.served_by_annotation)\n",
                 replace="    fenced = _fenced_outer_classes(workspace, None)  # guard disabled by "
                 "scripts/guard_check.py\n",
             ),
@@ -9240,7 +9240,7 @@ GUARDS: dict[str, Guard] = {
         "outbound call, and no later pass removes it",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/injected_client.py",
+                path="sextant/application/resolve/engines/injected_client/engine.py",
                 find="            current = parent.get(current)\n",
                 replace="            current = None  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9255,7 +9255,7 @@ GUARDS: dict[str, Guard] = {
         "row plus a question, though the service it calls is in the module's own facts",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/injected_client.py",
+                path="sextant/application/resolve/engines/injected_client/engine.py",
                 find="                service_name=service_names.get(delegated.get(outer, outer)),\n",
                 replace="                service_name=service_names.get(outer),  # guard disabled\n",
             ),
@@ -9268,7 +9268,7 @@ GUARDS: dict[str, Guard] = {
         "with no question saying it was a guess",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/injected_client.py",
+                path="sextant/application/resolve/engines/injected_client/engine.py",
                 find="        if len(answered) == 1:\n",
                 replace="        if answered:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -9283,7 +9283,7 @@ GUARDS: dict[str, Guard] = {
         "names a service that injection point is never given",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/injected_client.py",
+                path="sextant/application/resolve/engines/injected_client/engine.py",
                 find="        keyed = next((entry for entry in declared if entry != implements), None)\n"
                 "        if keyed is not None:\n",
                 replace="        for keyed in [entry for entry in declared if entry != implements]:\n",

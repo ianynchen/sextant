@@ -74,11 +74,16 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.field_types import field_types_by_symbol
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, Gaps, whole
+from sextant.application.resolve.engines.engine import Engine, Gaps
+from sextant.application.resolve.engines.injected_client.words import (
+    InjectedClientWords,
+    InterfaceClient,
+    words_of,
+)
 from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
 from sextant.application.resolve.shapes.identity_calls import (
     calling_classes,
@@ -87,13 +92,8 @@ from sextant.application.resolve.shapes.identity_calls import (
     nest_hosts,
     outer_of,
     parsed_call_sites,
-    split_call,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.domain.symbols import bare_descriptor
-
-_REQUIRED_MATCHES = ("field_annotation", "identity_marker")
-_REQUIRED_MARKER = ("service_name_call",)
 
 _UNREADABLE = (
     "SERVICE_NAME constant unreadable — no ServiceDescriptor.newBuilder call "
@@ -114,16 +114,15 @@ class _FieldMatch:
     service_name: str | None
 
 
-def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: InjectedClientWords) -> None:
     """One outbound, service-level row per distinct identity `_matches`
     found, fenced entries already excluded. `handler`/`caller`/`peer` are all
     NULL: the injection names no calling method of its own (a field
     declaration, not a call site) and no handler (this is the outbound
     side)."""
-    _validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
-    for match in _matches(resolve.workspace, catalog):
+    for match in _matches(resolve.workspace, words):
         path = match.service_name if match.service_name is not None else match.stub_type
         resolution = "resolved" if match.service_name is not None else "unresolved"
         key = (catalog.protocol, catalog.direction, path)
@@ -134,14 +133,13 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def gaps(resolve: Resolve, catalog: Catalog, words: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: InjectedClientWords) -> list[dict[str, Any]]:
     """The `service_identity` open-question rows an unreadable injected
     stub's identity earns — the `supertype_derived.gaps` precedent, re-walking
     `_matches` rather than reading `endpoints` back."""
-    _validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for match in _matches(resolve.workspace, catalog):
+    for match in _matches(resolve.workspace, words):
         if match.service_name is not None:
             continue
         if match.stub_type in seen:
@@ -164,13 +162,9 @@ def gaps(resolve: Resolve, catalog: Catalog, words: Catalog) -> list[dict[str, A
     return rows
 
 
-def _matches(workspace: Workspace, catalog: Catalog) -> list[_FieldMatch]:
-    # A LIST or a scalar (§3.1); plural name so a stale `==` cannot compile away.
-    field_annotations = catalog_symbols(
-        catalog.matches["field_annotation"], f"{catalog.source}: field_annotation"
-    )
-    marker = catalog.matches["identity_marker"]
-    service_owner, service_method = split_call(marker["service_name_call"])
+def _matches(workspace: Workspace, words: InjectedClientWords) -> list[_FieldMatch]:
+    field_annotations = words.field_annotations
+    service_owner, service_method = words.service_name_call.owner, words.service_name_call.method
 
     call_sites = parsed_call_sites(workspace)
     service_names = first_string_arguments(call_sites, service_owner, service_method, 0)
@@ -181,8 +175,8 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_FieldMatch]:
     delegated = delegated_outers(
         call_sites, calling_classes(call_sites, service_owner, service_method), hosts
     )
-    clients = _interface_clients(workspace, catalog.matches.get("interface_client"))
-    fenced = _fenced_outer_classes(workspace, catalog.matches.get("served_by_annotation"))
+    clients = _interface_clients(workspace, words.interface_client)
+    fenced = _fenced_outer_classes(workspace, words.served_by_annotation)
 
     injected: list[tuple[str, str]] = []
     for annotation in workspace.query("annotations"):
@@ -220,7 +214,7 @@ def _matches(workspace: Workspace, catalog: Catalog) -> list[_FieldMatch]:
     return matches
 
 
-def _interface_clients(workspace: Workspace, rule: dict[str, Any] | None) -> dict[str, set[str]]:
+def _interface_clients(workspace: Workspace, rule: InterfaceClient | None) -> dict[str, set[str]]:
     """Each interface `interface_client` answers, mapped to every module class
     answering it, both bare (CP-53 row 3).
 
@@ -231,7 +225,7 @@ def _interface_clients(workspace: Workspace, rule: dict[str, Any] | None) -> dic
     state."""
     if rule is None:
         return {}
-    implements = catalog_symbol(rule["implements"])
+    implements = rule.implements
     known = {str(row["symbol"]) for row in workspace.query("declared_symbols")}
     clients: dict[str, set[str]] = {}
     for row in workspace.query("implementations"):
@@ -356,61 +350,4 @@ def _row(catalog: Catalog, path: str, resolution: str) -> dict[str, Any]:
     }
 
 
-def _validate_matches(catalog: Catalog) -> None:
-    """Refuses a broken catalog before any field is matched — the
-    `interface_implementation._validate_matches` precedent."""
-    matches = catalog.matches
-    missing = [key for key in _REQUIRED_MATCHES if key not in matches]
-    if missing:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` is missing "
-            f"{', '.join(missing)} — `injected_client` needs `field_annotation` and "
-            f"`identity_marker` (2O design §1c)"
-        )
-    marker = matches["identity_marker"]
-    missing_marker = (
-        [key for key in _REQUIRED_MARKER if key not in marker]
-        if isinstance(marker, dict)
-        else list(_REQUIRED_MARKER)
-    )
-    if missing_marker:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `identity_marker` is missing "
-            f"{', '.join(missing_marker)} — needs `service_name_call`, an `{{owner, method}}` "
-            f"marker (2O design §1c, R11)"
-        )
-    for key in _REQUIRED_MARKER:
-        if key in marker:
-            _validate_call(catalog, marker[key], key)
-    if "served_by_annotation" in matches and not isinstance(matches["served_by_annotation"], str):
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches.served_by_annotation` must name one "
-            f"type, got {matches['served_by_annotation']!r} (spec 2026-10-25 §3b)"
-        )
-    if "interface_client" in matches:
-        rule = matches["interface_client"]
-        if not (isinstance(rule, dict) and isinstance(rule.get("implements"), str)):
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `matches.interface_client` must be "
-                f"`{{implements}}`, got {rule!r} (spec 2026-10-25 §3b)"
-            )
-
-
-def _validate_call(catalog: Catalog, declared: Any, key: str) -> None:
-    """Refuses a marker whose shape the read cannot honour — the
-    `supertype_derived.catalog_words._validate_call` precedent, and the same reason:
-    `test_catalogs_use_one_fqn_notation` refuses any catalog value carrying
-    `#`, which is reserved for the SCIP symbol form the fact stream uses."""
-    valid = (
-        isinstance(declared, dict)
-        and isinstance(declared.get("owner"), str)
-        and isinstance(declared.get("method"), str)
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `identity_marker.{key}` must be "
-            f"`{{owner, method}}`, got {declared!r} (2O design §1c, R11)"
-        )
-
-
-ENGINE = Engine(style="injected_client", read=whole, derive=run, gaps=Gaps(gaps, gated=False))
+ENGINE = Engine(style="injected_client", read=words_of, derive=run, gaps=Gaps(gaps, gated=False))

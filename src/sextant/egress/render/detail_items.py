@@ -214,7 +214,7 @@ def candidate_line(question: str, candidate: dict[str, object]) -> str:
         )
     if question == "service_identity":
         # All three writers (`resolve/engines/supertype_derived/`,
-        # `injected_client.py`, `annotation_driven/corroboration.py`'s `gaps`) file the same
+        # `injected_client/engine.py`, `annotation_driven/corroboration.py`'s `gaps`) file the same
         # two keys — the flagged class and why its identity did not resolve —
         # verified against each engine's own `candidates` line rather than
         # trusting `open_questions.py`'s comment (2O design §1b).
