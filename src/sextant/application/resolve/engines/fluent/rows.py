@@ -177,7 +177,7 @@ def derive_captured(
     columns = read_columns(end, captures, context, direction, answering, last_handler, reads_link)
     if columns is None:
         return
-    _derive_rows(captures, context, direction, answering, last_handler, read, source, columns)
+    _derive_rows(captures, context, direction, answering, read, source, columns)
 
 
 def _derive_rows(
@@ -185,7 +185,6 @@ def _derive_rows(
     context: "DeriveContext",
     direction: str,
     answering: "Judged | None",
-    last_handler: str | None,
     read: str | None,
     source: str | None,
     columns: ChainColumns,
@@ -256,7 +255,6 @@ def _derive_rows(
             columns=columns,
             captures=captures,
             answering=answering,
-            last_handler=last_handler,
             read=read,
             source=source,
             alternatives=alternatives,
@@ -324,7 +322,7 @@ def _write_edges(
     """Writes the channel edges one row's chain names; False where the chain's `fed_by` edge
     stands in for an inbound row, which then derives nothing."""
     columns, read, source = reads.columns, reads.read, reads.source
-    direction, path = address.direction, address.path
+    direction, path, handler = address.direction, address.path, reads.answering.symbol
     if source is not None:
         # Finding 4: the channel-sourced chain reached a wire — the source
         # channel's wire end is this row, an outbound `fed_by`.
@@ -340,10 +338,8 @@ def _write_edges(
     # after the handler overwrote (`OI-115`'s shape). Only a handler the
     # chain could name and a link it could read: an unread handler is no
     # reader, and an unreadable link is a channel nobody can name.
-    if direction == "inbound" and read is not None and reads.last_handler is not None:
-        context.bindings.append(
-            edge(_READ_BY, read, reads.last_handler, context, direction, protocol=None)
-        )
+    if direction == "inbound" and read is not None and handler is not None:
+        context.bindings.append(edge(_READ_BY, read, handler, context, direction, protocol=None))
     if columns.link is not None and direction == "inbound" and columns.link_after_handler:
         # Finding 3: a link AFTER the handler is the handler's OUTPUT channel
         # — `sends_to`, and the row derives with that handler: the wire's

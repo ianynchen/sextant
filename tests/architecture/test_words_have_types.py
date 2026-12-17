@@ -1,14 +1,23 @@
 """The record an owner of catalog words gives has a type for each word (SEXTANT-603), so a
 reader of the record cannot ask for a word it does not have, or take a text for a list.
 
-Each dataclass of a module in `OWNERS` is frozen, and the written type of no field names `Any`
-or `dict`. `UNTYPED` lists the fields that have no better type today, each with its reason. The
-list only gets shorter: a field that gets a type leaves it.
+Each dataclass or `NamedTuple` at the top of a module in `OWNERS` cannot be changed once made, and
+the type of no field has `Any`, `object` or `dict` in it. The types are asked of the imported
+class, so an alias, another name of an import and a type written as text are what they stand for.
+`UNTYPED` lists the fields that have no better type today, each with its reason. The list only
+gets shorter: a field that gets a type leaves it.
+
+Not seen: a field whose type is a record of a module that owns no word. The fields of that record
+are not asked (`shapes/arguments.py::Written`, `shapes/marker_keys.py::RequiredWhen`).
 """
 
-import ast
+import importlib
+import typing
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, is_dataclass
+from typing import Any, NamedTuple
+from typing import Any as Unsaid
 
-from ratchet import REPO
 from test_catalog_word_readers import OWNERS
 
 # A position, `argN`, a keyword form, or a list of them (`value_index.argument_slot`), as the
@@ -57,69 +66,90 @@ UNTYPED: dict[str, str] = {
 PACKAGE = "sextant.application.resolve."
 
 
-def _named(expression: ast.AST) -> set[str]:
-    """Every name `expression` holds, also inside a type written as text."""
-    names = set()
-    for node in ast.walk(expression):
-        if isinstance(node, ast.Name):
-            names.add(node.id)
-        elif isinstance(node, ast.Attribute):
-            names.add(node.attr)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            names |= _named(ast.parse(node.value, mode="eval"))
-    return names
+def _records(names: Mapping[str, object], module: str) -> list[type]:
+    """The dataclasses and named tuples of `names` that `module` defines."""
+    return [
+        each
+        for each in names.values()
+        if isinstance(each, type)
+        and each.__module__ == module
+        and (is_dataclass(each) or issubclass(each, tuple) and hasattr(each, "_fields"))
+    ]
 
 
-def _faults(source: str) -> list[str]:
-    """`Record` for each dataclass of `source` that is not frozen, and `Record.field` for each
-    field of one whose type names `Any` or `dict`."""
+def _parts(written: Any) -> Iterator[Any]:
+    """`written` and every type in it, at any depth."""
+    if isinstance(written, list):  # the parameters of a `Callable`
+        for each in written:
+            yield from _parts(each)
+        return
+    yield typing.get_origin(written) or written
+    for inner in (*typing.get_args(written), getattr(written, "__value__", None)):
+        if inner is not None:
+            yield from _parts(inner)
+
+
+def _faults(records: list[type]) -> list[str]:
+    """`Record` for each dataclass that is not frozen, and `Record.field` for each field whose
+    type has `Any`, `object` or `dict` in it."""
     found = []
-    for record in ast.walk(ast.parse(source)):
-        if not isinstance(record, ast.ClassDef):
-            continue
-        decorator = next((d for d in record.decorator_list if "dataclass" in _named(d)), None)
-        if decorator is None:
-            continue
-        if not (
-            isinstance(decorator, ast.Call)
-            and any(
-                keyword.arg == "frozen"
-                and isinstance(keyword.value, ast.Constant)
-                and keyword.value.value is True
-                for keyword in decorator.keywords
-            )
-        ):
-            found.append(record.name)
+    for record in records:
+        if is_dataclass(record) and not record.__dataclass_params__.frozen:
+            found.append(record.__name__)
         found += [
-            f"{record.name}.{ast.unparse(field.target)}"
-            for field in record.body
-            if isinstance(field, ast.AnnAssign) and _named(field.annotation) & {"Any", "dict"}
+            f"{record.__name__}.{field}"
+            for field, written in typing.get_type_hints(record).items()
+            if any(part is untyped for part in _parts(written) for untyped in (Any, object, dict))
         ]
     return found
 
 
 def test_each_word_of_a_record_has_a_type():
-    src = REPO / "src"
     found = {
         f"{owner.removeprefix(PACKAGE)}.{fault}"
         for owner in OWNERS
-        for fault in _faults((src / f"{owner.replace('.', '/')}.py").read_text(encoding="utf-8"))
+        for fault in _faults(_records(vars(importlib.import_module(owner)), owner))
     }
 
     assert found == set(UNTYPED)
 
 
-def test_a_planted_fault_is_found_wherever_it_is_written():
-    assert _faults(
-        "@dataclass(frozen=True)\n"
-        "class Words:\n"
-        "    method: str\n"
-        "    direction: Mapping[str, str]\n"
-        "    url: Any\n"
-        "    peers: Mapping[str, tuple[Any, ...]] | None = None\n"
-        "    table: dict[str, str]\n"
-        "    later: 'typing.Any | None'\n"
-    ) == ["Words.url", "Words.peers", "Words.table", "Words.later"]
-    assert _faults("@dataclass\nclass Words:\n    method: str\n") == ["Words"]
-    assert _faults("@dataclasses.dataclass(frozen=False)\nclass Words:\n    a: str\n") == ["Words"]
-    assert _faults("class Refusal(Exception):\n    given: Any\n") == []
+def test_a_planted_fault_is_found_however_it_is_written():
+    row = dict[str, Any]
+    type Late = Mapping[str, row]
+
+    @dataclass(frozen=True)
+    class Words:
+        method: str
+        direction: Mapping[str, tuple[str, ...]] | None
+        url: Any
+        peers: Mapping[str, tuple[Any, ...]] | None
+        table: dict[str, str]
+        text: "typing.Any | None"
+        alias: row
+        late: Late
+        renamed: Unsaid
+        thing: object
+        things: Mapping[str, object]
+        call: typing.Callable[[Any], str]
+
+    class Pair(NamedTuple):
+        key: str
+        value: Any
+
+    @dataclass
+    class Loose:
+        method: str
+
+    class Refusal(Exception):
+        given: Any
+
+    records = _records(locals(), __name__)
+
+    assert records == [Words, Pair, Loose]
+    assert _faults(records) == [
+        *(f"Words.{field}" for field in ("url", "peers", "table", "text", "alias", "late")),
+        *(f"Words.{field}" for field in ("renamed", "thing", "things", "call")),
+        "Pair.value",
+        "Loose",
+    ]

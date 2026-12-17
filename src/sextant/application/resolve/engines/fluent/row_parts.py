@@ -22,10 +22,9 @@ class RowReads:
 
     columns: ChainColumns
     captures: dict[str, Any]
-    # The handler that answers the request. A chain in which none does gives no row.
+    # The handler that answers the request, also on an outbound row whose chain names one. A
+    # chain in which none does gives no row.
     answering: Judged
-    # The handler the chain's captures name, on an outbound row too.
-    last_handler: str | None
     # The channel the chain's handler reads (`rows.derive_captured`).
     read: str | None
     # The channel a channel-sourced chain starts on.

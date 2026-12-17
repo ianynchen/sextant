@@ -8644,7 +8644,8 @@ def test_a_prefix_annotation_written_as_a_list_gates_on_every_spelling(tmp_path:
 # Every key §3.1 widened, as the path to it inside `matches`. A tuple element is a nested
 # mapping; a `[]` element is a LIST of mappings, each of which carries the key. Written down
 # here, where the one test of all of them stands: each key has one owner that checks it, and no
-# module holds them together.
+# module holds them together. One has no owner: nothing reads `matches.media_values.owner` (the
+# combinator reads `matches.vocabulary.media_values.owner`), and no shipped catalog writes it.
 _WIDENED_KEYS: tuple[tuple[str, ...], ...] = (
     ("owner",),
     ("interface",),

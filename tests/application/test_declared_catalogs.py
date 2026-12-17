@@ -42,8 +42,10 @@ def _broken(shipped: list[Catalog], **stated: object) -> Catalog:
     )
 
 
-# Every word of `matches` that names a type or a list of them (D02 §2): the styles that have it,
-# and the path to it. A `[]` is each entry of a list.
+# The words one list of keys held until each got its owner (`_WIDENED_KEYS` in
+# `test_endpoints.py`), with each style that has one and that a shipped catalog writes. A `[]` is
+# each entry of a list. Not every word that names a type: `router_type`, `undeclared_steps.owner`,
+# `beans[].owner` and `mapping.peer_annotation` never were on that list.
 TYPE_NAMES = [
     ("annotation_driven", "type_annotation"),
     ("annotation_driven", "mapping.prefix_annotation"),

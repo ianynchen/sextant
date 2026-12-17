@@ -85,7 +85,7 @@ class Root:
     # declared in an inbound catalog); None keeps the catalog's. Carried
     # unread: the walk only rides it with the chain (`DIRECTION`), and the
     # chain's consumer validates and reads it.
-    direction: object
+    direction: str | None
     # §4's `compose:` — one field joined from two captured halves at
     # derive time; None for the root that declares none.
     compose: tuple[str, tuple[str, ...], str] | None
