@@ -175,7 +175,7 @@ is written to `bound_receivers` for such a path: it has no row there, and counts
 tier as one more thing the call may run (a function on one path and a `Runner` on another are
 two edges, `narrowed`). A name a `def` binds, read as a field nothing writes (a function
 another file imports and uses as a value: `from deps import get_db`, then `Depends(get_db)`), is
-that function to this reader too (`ValueIndex.named_functions`, plan 2026-11-08 Task 8), one
+that function to this reader too (`ClassReads.named_functions`, plan 2026-11-08 Task 8), one
 answer per function of the name. Every other reader keeps a function value as a body and not a value
 (ruled 2026-09-22), and an f-string (`concat`) is never one (R19b). The bodies reach
 `call_edges` from the binder in memory and are stored in no other table (ruling R31): nothing
