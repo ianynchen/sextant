@@ -21,13 +21,7 @@ from sextant.application.resolve.base.written_types import (
     narrower_classes,
     plain_attribute,
 )
-from sextant.application.resolve.values.class_reads import (
-    bound_functions,
-    class_body_only,
-    named_type_in,
-    namespace_of,
-    own_kept,
-)
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.paths import only, unresolved
 from sextant.application.resolve.values.rows import constructs, owner_and_name
 from sextant.application.resolve.values.terms import (
@@ -52,6 +46,7 @@ class Bindings:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._classes = walk._index.code.fold(ClassReads)
 
     def binding(
         self,
@@ -106,7 +101,7 @@ class Bindings:
         inside the declaration that introduced it, so handing `frames` on unchanged is what
         lets a nested descent stay correct.
         """
-        namespace, beyond = namespace_of(self._index, symbol)
+        namespace, beyond = self._classes.namespace_of(symbol)
         written_ones = [
             one
             for one in namespace
@@ -120,7 +115,7 @@ class Bindings:
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
         declared = self._declared_field(
-            namespace, bool(written_ones) and not class_body_only(self._index, written_ones)
+            namespace, bool(written_ones) and not self._classes.class_body_only(written_ones)
         )
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
@@ -131,13 +126,13 @@ class Bindings:
             # file importing it reads it as a field, which nothing writes because the `def` is
             # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
             # function of the name, as a `lambda` entry names its body.
-            named_functions = bound_functions(self._index, symbol) if self._walk.functions else ()
+            named_functions = self._classes.bound_functions(symbol) if self._walk.functions else ()
             if named_functions:
                 return tuple(
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
                     for function in named_functions
                 )
-            named = named_type_in(self._index, symbol)
+            named = self._classes.named_type_in(symbol)
             if named is not None:
                 return only(
                     trail,
@@ -155,7 +150,7 @@ class Bindings:
         if (
             self._index.descriptors
             and owner_of(bare_descriptor(symbol)) not in self._index.module_types
-            and class_body_only(self._index, written_ones)
+            and self._classes.class_body_only(written_ones)
         ):
             reached = _through_descriptors(self._index, written_ones, reached)
         if declared:
@@ -310,7 +305,7 @@ class Bindings:
             self._index.writes.constants.get(symbol, ()),
             self._index.writes.produced.get(symbol, ()),
         )
-        kept_written, kept_constants, kept_produced = own_kept(self._index, symbol, own)
+        kept_written, kept_constants, kept_produced = self._classes.own_kept(symbol, own)
         return self._walk.writes.binding_writes(
             tuple(written[at] for at in kept_written),
             tuple(constants[at] for at in kept_constants),

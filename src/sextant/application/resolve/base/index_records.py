@@ -126,7 +126,7 @@ class FieldWrites:
     replaceable: frozenset[str]
     # (field, the class whose constructor writes it) for each write a constructor makes under
     # no test of its own body: an object that constructor runs on holds its own value, which
-    # a class attribute of the same name never answers (`class_reads._class_values`).
+    # a class attribute of the same name never answers (`ClassReads._class_values`).
     init_writes: frozenset[tuple[str, str | None]]
     # (binding, writing method, parameter) -> the tests that parameter write runs under
     # (`field_writes.guards`), for a write every one of whose rows carries the same: a write

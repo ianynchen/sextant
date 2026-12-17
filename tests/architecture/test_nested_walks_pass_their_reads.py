@@ -145,11 +145,6 @@ _READS_NOTHING_A_ROUND_CHANGES = frozenset(
         "_slots",
         "declared_memo",
         "mappings",
-        "namespaces",
-        "bound_functions",
-        "own_objects",
-        "types_below",
-        "class_values",
         "_groups",
         "_chains",
     }
@@ -479,13 +474,86 @@ def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
     return None
 
 
+def _folds_of_the_code(trees: dict[str, ast.Module]) -> dict[str, ast.ClassDef]:
+    """The classes a module of `trees` asks the `Code` for (`walk._index.code.fold(ClassReads)`).
+    Each is built from the `Code` alone, which holds nothing a binding round changes, so the
+    answers it keeps need no reads beside them."""
+    asked = {
+        argument.id
+        for tree in trees.values()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("code.fold")
+        for argument in node.args
+        if isinstance(argument, ast.Name)
+    }
+    return {
+        node.name: node
+        for tree in trees.values()
+        for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name in asked
+    }
+
+
+def _reaches_past_the_code(fold: ast.ClassDef) -> list[str]:
+    """What `fold` names that can lead it to the call edges: the index, a walk or a resolve as
+    the type of a parameter or of a value, or a part of the call index."""
+    return [
+        f"{fold.name} line {node.lineno} names {named}"
+        for node in ast.walk(fold)
+        for named in (
+            node.id
+            if isinstance(node, ast.Name)
+            else node.attr
+            if isinstance(node, ast.Attribute)
+            else node.value
+            if isinstance(node, ast.Constant)
+            else None,
+        )
+        if named in _PAST_THE_CODE
+    ]
+
+
+# What holds the call edges or leads to them, and the edges themselves.
+_PAST_THE_CODE = _WALK_CLASSES | _ROUND_CHANGES | {"ValueIndex", "Resolve", "index", "_index"}
+
+
+def test_a_fold_of_the_code_never_takes_the_index():
+    """A table built from the `Code` is kept for every round, so nothing in it may read what a
+    round changes: no method of it takes the index, a walk or a resolve, and none reads the
+    call edges."""
+    folds = _folds_of_the_code(_trees())
+
+    assert "ClassReads" in folds
+    assert [one for fold in folds.values() for one in _reaches_past_the_code(fold)] == []
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        "def read(self, index: ValueIndex): ...",
+        'def read(self, held: "ValueIndex"): ...',
+        "def read(self, walk: Walk): ...",
+        "def read(self, code): return self._edges.callers",
+    ],
+)
+def test_a_fold_of_the_code_that_takes_the_index_is_found(method: str):
+    tree = ast.parse(
+        f"class Reads:\n    {method}\n\ndef ask(index):\n    return index.code.fold(Reads)\n"
+    )
+
+    assert _reaches_past_the_code(_folds_of_the_code({"values.planted": tree})["Reads"]) != []
+
+
 def test_every_cache_a_walk_reads_keeps_its_answers_with_their_reads():
     """No container in the walk's modules is written as a cache but through `Kept`, which keeps
-    each answer with its reads, unless it is no cache or reads nothing a round changes."""
+    each answer with its reads, unless it is no cache or reads nothing a round changes, as no
+    fold of the `Code` does (`test_a_fold_of_the_code_never_takes_the_index`)."""
     found = []
-    for module, tree in _trees().items():
+    trees = _trees()
+    folds = _folds_of_the_code(trees)
+    for module, tree in trees.items():
         for cls, name, _, held in _written(tree):
-            if cls == "Kept":
+            if cls == "Kept" or cls in folds:
                 continue
             if held not in _NOT_A_CACHE and held not in _READS_NOTHING_A_ROUND_CHANGES:
                 found.append(f"{module}.{cls + '.' if cls else ''}{name} writes {held}")

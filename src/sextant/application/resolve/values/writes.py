@@ -19,7 +19,7 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values import terms
-from sextant.application.resolve.values.class_reads import built_as, named_type_in, writes_on
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.guards import (
     covers,
     guards_of,
@@ -61,6 +61,7 @@ class BindingWrites:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._classes = walk._index.code.fold(ClassReads)
 
     def binding_writes(
         self,
@@ -82,10 +83,10 @@ class BindingWrites:
         guarded = self._index.writes.writers_under
 
         def on_own(found: "Sequence[Reached]", writer: str) -> "list[Reached]":
-            classes = None if own_classes is None else writes_on(self._index, writer, own_classes)
+            classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
             if classes is None:
                 return list(found)
-            own_paths = [one for one in found if built_as(self._index, one[0], writer, classes)]
+            own_paths = [one for one in found if self._classes.built_as(one[0], writer, classes)]
             # Every call the walk read builds another object: this one was built by a call it
             # did not read (a class held in a value and called), so the value is from outside
             # (OI-222's answer), never nothing.
@@ -201,7 +202,7 @@ class BindingWrites:
             # branch, `try: from a import Session as S`) is that type, the answer its read
             # would give.
             named = (
-                named_type_in(self._index, str(entry["symbol"]))
+                self._classes.named_type_in(str(entry["symbol"]))
                 if entry.get("kind") == "field" and entry.get("symbol") is not None
                 else None
             )

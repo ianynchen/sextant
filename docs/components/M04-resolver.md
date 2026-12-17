@@ -200,7 +200,7 @@ Three readings the walk applies for a call one file cannot know, all inert on th
   writes `Session()` for a class imported from another cannot see it is a class, so the call
   `app/a#Session` reads as `special` `<init>` on `app/a/Session#` where the workspace holds
   that type, and its `result` is an instance of it;
-- **a binding nothing writes that names a type is that type** (`class_reads.named_type_in`):
+- **a binding nothing writes that names a type is that type** (`ClassReads.named_type_in`):
   an imported class used as a value is read as a module field (`app/a#Session.`), declared as
   no field.
 - **a call of an attribute on the method's own object is a call of its value**

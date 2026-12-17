@@ -24,7 +24,6 @@ from sextant.application.resolve.base.index_records import (
     MethodReturns,
     ValueEdges,
 )
-from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 LITERAL = "literal"
 EXPRESSION = "expression"
@@ -336,7 +335,7 @@ class Code:
     # Which method a call can run (`resolve/base/dispatch.py`), for the two questions the facts of
     # one file leave to the resolver (spec 2026-11-06 §3b): what a call whose owner is bound
     # from its receiver returns (`Returns.bound_returns`), and which type a binding nothing
-    # writes names (`class_reads.named_type_in`). None, neither is asked and the walk reads as before.
+    # writes names (`ClassReads.named_type_in`). None, neither is asked and the walk reads as before.
     dispatch: Dispatch | None
     # What the module's language lets a call do, one question each (`CallRules`): how
     # arguments are bound (ruling R2: by NAME as well as by position where a call may name
@@ -446,13 +445,6 @@ class ValueIndex:
     # set, so a read of a field whose type nothing here builds is not walked for its objects at
     # all: every end of that walk would be no construction.
     constructed: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
-    # The names of the methods some `super().m()` here calls (a `special` site that is no
-    # constructor): an override that calls its parent's method runs that method on its own
-    # objects too (`class_reads.own_object`).
-    super_called: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
-    # A class -> the class its constructor's `super().__init__(...)` names, where that call is
-    # made under no test of the constructor's body (`class_reads._class_values`).
-    init_supers: dict[str, str] = dataclass_field(init=False, compare=False, repr=False)
     # Each type's direct superclass, as bare symbols (the `superclasses` query).
     superclasses: Mapping[str, str] = dataclass_field(default_factory=dict)
     # Every type -> the types in `constructed` that extend it, at any depth: a receiver of
@@ -628,12 +620,6 @@ class ValueIndex:
     yielded_values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]] = dataclass_field(
         default_factory=dict
     )
-    # Each function and method of a `c3` module by the name it binds, `(owner, name)` -> bare
-    # descriptors: what the call reader answers a read of that name with where nothing else
-    # writes it (`Bindings.binding`). Empty for a JVM module, whose names a `def` binds none.
-    named_functions: Mapping[tuple[str, str], tuple[str, ...]] = dataclass_field(
-        default_factory=dict
-    )
     # The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
     # ruling R14), read at walk time beside the parameter's callers (`Parameters.parameter`).
     recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)
@@ -661,27 +647,6 @@ class ValueIndex:
     declared_memo: dict[int, tuple[Any, tuple[tuple[str, bool, tuple[str, ...]], ...]]] = (
         dataclass_field(default_factory=dict, compare=False, repr=False)
     )
-    # `class_reads.namespace_of`'s answers, per field symbol, for as long as this lives.
-    namespaces: dict[str, tuple[tuple[str, ...], bool]] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `class_reads.bound_functions`'s answers, per field symbol, for as long as this lives.
-    bound_functions: dict[str, tuple[str, ...]] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `class_reads.own_object`'s answers, per reading method, for as long as this lives.
-    own_objects: dict[str, frozenset[str] | None] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `class_reads._class_values`'s answers, per attribute name and classes, for as long as this lives.
-    class_values: dict[tuple[str, frozenset[str]], frozenset[str]] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-    # `class_reads._type_and_below`'s answers, per type, for as long as this lives.
-    types_below: dict[str, frozenset[str]] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
-
     # `fold`'s tables, by what builds them, each with its `carried`.
     _folds: dict[Callable[["ValueIndex"], Any], tuple[Any, Callable[..., Any] | None]] = (
         dataclass_field(default_factory=dict, init=False, compare=False, repr=False)
@@ -731,29 +696,6 @@ class ValueIndex:
             str(row.get("owner")) for row in self.calls.sites.values() if row["name"] == "<init>"
         )
         object.__setattr__(self, "constructed", constructed)
-        object.__setattr__(
-            self,
-            "super_called",
-            frozenset(
-                str(row["name"])
-                for row in self.calls.sites.values()
-                if row.get("invoke_kind") == "special" and row["name"] != INIT
-            ),
-        )
-        object.__setattr__(
-            self,
-            "init_supers",
-            {
-                str(owner_of(bare_descriptor(str(row["caller"])))): str(row["owner"])
-                for row in self.calls.sites.values()
-                if row["name"] == INIT
-                and row.get("invoke_kind") == "special"
-                and row.get("owner") is not None
-                and object_of(row) is None
-                and row.get(GUARDS) is None
-                and method_name(bare_descriptor(str(row["caller"]))) == INIT
-            },
-        )
         below: dict[str, set[str]] = {}
         for built in constructed:
             seen = {built}

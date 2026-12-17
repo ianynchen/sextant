@@ -104,7 +104,7 @@ def owner_and_name(bare: str) -> tuple[str, str]:
 
 
 def named_type(symbol: str, dispatch: Dispatch | None) -> str | None:
-    """`class_reads.named_type_in`'s rule, for a reader with no walk: the type a binding declared as
+    """`ClassReads.named_type_in`'s rule, for a reader with no walk: the type a binding declared as
     no field names, where it names one the workspace declares or holds a header for."""
     bare = bare_descriptor(symbol)
     if dispatch is None or bare in dispatch.scanned:

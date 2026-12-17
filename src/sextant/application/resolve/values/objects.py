@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from sextant.application.resolve.base.value_index import Kept, Reached, Step, Trail, ValueIndex
 from sextant.application.resolve.values import terms
-from sextant.application.resolve.values.class_reads import namespace_of, own_kept, own_object
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.paths import combine, entered_trail, only, unresolved
 from sextant.application.resolve.values.rows import constructs
 from sextant.application.resolve.values.terms import (
@@ -48,6 +48,7 @@ class Objects:
         self._walk = walk
         self._index = walk._index
         self._deps = walk._deps
+        self._classes = walk._index.code.fold(ClassReads)
         # The own-object reads by execution of their method (`own_read`): those this walk
         # made, and those an earlier walk of the same resolve found read together, which this
         # one reads per class of the object.
@@ -111,7 +112,7 @@ class Objects:
         those reads taken per class of the object (`_object_groups`): one path each, on a step
         naming the class, so one class's value never pairs with another's. One read alone
         needs no such step. More classes than the path cap is `non_enumerable`."""
-        position = _plain_read(self._index, symbol, reader)
+        position = _plain_read(self._classes, symbol, reader)
         if len(position) == 2:
             return self._walk.resolve(position, trail, frames)
         key = (reader, _frame_of(frames, reader))
@@ -141,10 +142,10 @@ class Objects:
         found = self._groups.get(key)
         if found is not None:
             return found
-        names = [one for symbol in sorted(symbols) for one in namespace_of(self._index, symbol)[0]]
+        names = [one for symbol in sorted(symbols) for one in self._classes.namespace_of(symbol)[0]]
         by_kept: dict[tuple[Any, ...], set[str]] = {}
         for type_ in own:
-            kept = tuple(own_kept(self._index, one, frozenset((type_,))) for one in names)
+            kept = tuple(self._classes.own_kept(one, frozenset((type_,))) for one in names)
             by_kept.setdefault(kept, set()).add(type_)
         found = self._groups[key] = tuple(
             sorted((min(classes), frozenset(classes)) for classes in by_kept.values())
@@ -500,11 +501,11 @@ class Objects:
         return tuple(calls), True
 
 
-def _plain_read(index: ValueIndex, symbol: str, reader: str) -> Position:
+def _plain_read(classes: ClassReads, symbol: str, reader: str) -> Position:
     """The position of a read of `symbol` in `reader` that is not placed on an object:
     on the reading method's own object, its writes narrowed to that object's classes
     (`own_object`), where it is one."""
-    own = own_object(index, symbol, reader)
+    own = classes.own_object(symbol, reader)
     return (BINDING, symbol) if own is None else (BINDING, symbol, own)
 
 

@@ -36,7 +36,6 @@ from sextant.application.resolve.values.index_tables import (
     class_receivers_of,
     descriptor_tables,
     hands_on,
-    named_functions,
     stated_hands,
 )
 from sextant.application.resolve.values.paths import unresolved
@@ -139,9 +138,6 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             for key, values in declared.evaluated.items()
         },
         yielded_values=read_method_yields(workspace),
-        named_functions=named_functions(workspace.once(dispatch_of))
-        if rules.attributes_by_name
-        else {},
         recipes=recipe_calls(bean_models),
         **(descriptor_tables(workspace) if rules.type_headers else {}),
     )

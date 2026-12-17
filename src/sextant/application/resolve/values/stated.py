@@ -17,6 +17,7 @@ from sextant.application.resolve.base.value_index import (
     Trail,
 )
 from sextant.application.resolve.base.written_types import bound_owner
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.paths import only, passing, unresolved
 from sextant.application.resolve.values.rows import callable, is_tuple
 from sextant.application.resolve.values.terms import (
@@ -49,6 +50,7 @@ class StatedValues:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._classes = walk._index.code.fold(ClassReads)
 
     def stated_value(
         self,
@@ -246,7 +248,7 @@ class StatedValues:
         if row.get("receiver") is None and row.get("owner") is None:
             return None
         stated, name = self._index.stated_returns, str(row["name"])
-        named, listed = self._index.named_functions, self._index.header_methods
+        named, listed = self._classes.named_functions, self._index.header_methods
 
         def defined(key: tuple[str, str]) -> bool:
             """Whether the type defines the method: a body read, or a header that lists it."""

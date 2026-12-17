@@ -13,7 +13,7 @@ from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
 from sextant.application.resolve.base.value_index import INIT, Code
 from sextant.application.resolve.base.written_types import GET, implementations
-from sextant.application.resolve.values.rows import named_type, owner_and_name
+from sextant.application.resolve.values.rows import named_type
 from sextant.application.resolve.values.terms import (
     CALL,
     CALLABLES,
@@ -129,15 +129,6 @@ def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         "header_overloads": {key: tuple(found) for key, found in overloads.items()},
         "header_bodies": frozenset(header_bodies),
     }
-
-
-def named_functions(dispatch: Dispatch) -> dict[tuple[str, str], tuple[str, ...]]:
-    """`ValueIndex.named_functions`: every method the module declares a body for, by the name
-    its `def` binds, sorted (NFR-1)."""
-    found: dict[tuple[str, str], list[str]] = {}
-    for method in sorted(dispatch.bodies):
-        found.setdefault(owner_and_name(method), []).append(method)
-    return {key: tuple(value) for key, value in found.items()}
 
 
 def class_receivers_of(
