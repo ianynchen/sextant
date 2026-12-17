@@ -38,10 +38,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from resolving import derive_endpoints
+from resolving import derive_endpoints, record_request_requirements
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.passes.request_requirements import record_request_requirements
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact, CallTarget, Document, SymbolFact

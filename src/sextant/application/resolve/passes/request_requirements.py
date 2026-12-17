@@ -32,7 +32,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.base.run import After, Pass
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.passes.routing_conflicts import discriminators_of
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
 from sextant.application.resolve.rules.parameter_annotations import (
@@ -61,7 +61,8 @@ from sextant.domain.symbols import bare_descriptor
 _REDACTOR = Redactor.from_rules()
 
 
-def record_request_requirements(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
+def record_request_requirements(resolve: Resolve) -> None:
+    workspace, catalogs = resolve.workspace, resolve.catalogs
     endpoints = [row for row in workspace.query("endpoints") if row["direction"] == "inbound"]
     rows: list[dict[str, Any]] = []
     rows.extend(_from_stash(workspace, endpoints))
@@ -72,7 +73,7 @@ def record_request_requirements(workspace: Workspace, catalogs: Sequence[Catalog
     for catalog in catalogs:
         rows.extend(_from_parameters(endpoints, catalog, signatures, nullable))
         rows.extend(_from_mapping_attributes(endpoints, catalog, workspace))
-    rows.extend(_from_reads(workspace, endpoints, catalogs))
+    rows.extend(_from_reads(resolve, endpoints))
     # An empty list writes nothing rather than a no-op statement — the
     # `record_open_questions` discipline.
     if rows:
@@ -380,9 +381,7 @@ def _request_requirement_attrs(catalog: Catalog) -> dict[str, str]:
 _NEGOTIATION_HEADERS = frozenset({"accept", "content-type"})
 
 
-def _from_reads(
-    workspace: Workspace, endpoints: list[dict[str, object]], catalogs: Sequence[Catalog]
-) -> list[dict[str, Any]]:
+def _from_reads(resolve: Resolve, endpoints: list[dict[str, object]]) -> list[dict[str, Any]]:
     """§5d, `request_reads`: what each inbound row's HANDLER BODY reads off the request,
     one row per read. The entries of every loaded catalog are unioned and matched against
     every inbound row's handler — by handler, not by catalog (§5d): a framework declares
@@ -401,14 +400,14 @@ def _from_reads(
     named method — the framework's own throwing accessor. A name that is not a string
     literal is a row with `name` NULL, `resolution: unresolved` (§5a). The handler body
     only, never a method it delegates to — stated on the catalogs."""
-    entries = [entry for entry in request_reads(catalogs) if entry["kind"] != METHOD_READ]
+    entries = [each for each in resolve.kept(request_reads) if each[1].kind != METHOD_READ]
     if not entries:
         return []
     handlers = {str(e["handler"]) for e in endpoints if e.get("handler") is not None}
     if not handlers:
         return []
     by_caller: dict[str, list[dict[str, Any]]] = {}
-    for site in effective_call_sites(workspace):
+    for site in effective_call_sites(resolve.workspace):
         caller = str(site["caller"])
         if caller in handlers:
             by_caller.setdefault(caller, []).append(site)
@@ -442,7 +441,7 @@ def _from_reads(
 
 PASS = Pass(
     "record_request_requirements",
-    lambda run: record_request_requirements(run.workspace, run.catalogs),
+    record_request_requirements,
     after=(
         After(
             "apply_protocol_hints",

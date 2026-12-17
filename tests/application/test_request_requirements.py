@@ -34,14 +34,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from resolving import record_request_requirements
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.path_prefix import apply_path_prefixes
-from sextant.application.resolve.passes.request_requirements import (
-    _expression,
-    record_request_requirements,
-)
+from sextant.application.resolve.passes.request_requirements import _expression
 from sextant.application.resolve.rules.parameter_annotations import _fallback
 from sextant.application.resolve.rules.request_reads import method_reads
 from sextant.domain.closed_sets import OriginTier

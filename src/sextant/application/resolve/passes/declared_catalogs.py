@@ -15,6 +15,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve import engines
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.engine import Engine
+from sextant.application.resolve.rules.request_reads import request_reads
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
 
@@ -33,6 +34,9 @@ def declared_catalogs(resolve: Resolve) -> tuple[Declared, ...]:
     """Every catalog of the run that has a style, in the loader's order, or the refusal of one
     that is broken. Ask with `resolve.kept(declared_catalogs)`. A declaration-only catalog (no
     `style`, D02 §1) declares a model: no engine reads it."""
+    # No engine's words: the pass that writes their rows takes them from every catalog, a skipped
+    # one and one with no style too.
+    resolve.kept(request_reads)
     return tuple(_declared(catalog) for catalog in resolve.catalogs if catalog.style)
 
 

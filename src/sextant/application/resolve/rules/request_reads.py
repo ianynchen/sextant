@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.rules.parameter_annotations import KINDS
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 
@@ -16,6 +17,40 @@ _READ_KINDS = KINDS | {"form"}
 # `name_arg` and gives no metadata row. The route engine reads it to know that a handler
 # serving any method looks at the method (`method_reads`).
 METHOD_READ = "method"
+
+
+@dataclass(frozen=True)
+class Then:
+    """`then`: the requirement where a later call named `method` is made on the read's result
+    (Javalin's `Validator#get()`)."""
+
+    method: str
+    requirement: str
+
+
+@dataclass(frozen=True)
+class RequestRead:
+    """One `request_reads` entry (spec 2026-09-19 §5d): a call that reads the request. Every
+    type is a symbol, as a call site writes it."""
+
+    method: str
+    # One name can read the request and set the response at two argument counts (F7).
+    arity: int
+    kind: str
+    # The call's own type, or the call that produced its receiver, `(owner, method)`: one of the
+    # two, and the other is None.
+    owner: str | None
+    via: tuple[str, str] | None
+    # None for a read of the request's method, which names no parameter.
+    name_arg: int | None
+    # Only where the API itself refuses the request; None says nothing about it (A3).
+    requirement: str | None
+    then: Then | None
+    # The exception whose constructor is handed the read's name, where the throwing accessor is
+    # INLINED into the caller and only that is left of it (Ktor's `getOrFail`).
+    required_when_thrown: str | None
+    # A name that is one of the row's own path variables is no parameter.
+    skip_path_variables: bool
 
 
 @dataclass(frozen=True)
@@ -32,8 +67,9 @@ class Read:
     only_catalog: str | None = None
 
 
-def scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[Read]:
-    """Every read in one handler body an entry names. An `owner` entry matches on the
+def scan(body: list[dict[str, Any]], entries: Sequence[tuple[str, RequestRead]]) -> list[Read]:
+    """Every read in one handler body an entry names, each entry with its catalog's id and none
+    of them a read of the method, which names no parameter. An `owner` entry matches on the
     site's own `(owner, name, arity)`; a `via` entry on `(name, arity)` plus the site
     whose `result` is this site's `receiver` — the call that PRODUCED the value being
     read, one step (`producing_site`), the way the combinator's `scope_of` keys a
@@ -64,35 +100,36 @@ def scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[Read
         if site["name"] is None:
             continue
         arity = len(site["arguments"])
-        for entry in entries:
-            if entry["method"] != site["name"] or entry["arity"] != arity:
+        for catalog_id, entry in entries:
+            if entry.method != site["name"] or entry.arity != arity:
                 continue
-            if "owner" in entry:
-                if entry["owner"] != site["owner"]:
+            producer = None
+            if entry.via is None:
+                if entry.owner != site["owner"]:
                     continue
             else:
                 producer = (
                     None if site["receiver"] is None else by_result.get(int(site["receiver"]))
                 )
                 if producer is None or not (
-                    (producer["owner"], producer["name"]) == entry["via"]
-                    or _on_an_unnamed_parameter(producer, entry["via"][1])
+                    (producer["owner"], producer["name"]) == entry.via
+                    or _on_an_unnamed_parameter(producer, entry.via[1])
                 ):
                     continue
-            unnamed = "owner" not in entry and producer is not None and producer["owner"] is None
-            requirement = entry.get("requirement")
-            then = entry.get("then")
+            unnamed = producer is not None and producer["owner"] is None
+            requirement = entry.requirement
             if (
-                then is not None
+                entry.then is not None
                 and site["result"] is not None
-                and then["method"] in receivers_of.get(int(site["result"]), ())
+                and entry.then.method in receivers_of.get(int(site["result"]), ())
             ):
-                requirement = then["requirement"]
-            argument = site["arguments"][entry["name_arg"]]
+                requirement = entry.then.requirement
+            assert entry.name_arg is not None
+            argument = site["arguments"][entry.name_arg]
             name = argument.get("value") if argument.get("kind") == "string" else None
             if not isinstance(name, str):
                 name = None
-            thrown = entry.get("required_when_thrown")
+            thrown = entry.required_when_thrown
             if thrown is not None and name is not None and name in thrown_for.get(thrown, ()):
                 requirement = "required"
             if site.get("guards"):
@@ -103,11 +140,11 @@ def scan(body: list[dict[str, Any]], entries: list[dict[str, Any]]) -> list[Read
                 requirement = None
             reads.append(
                 Read(
-                    kind=entry["kind"],
+                    kind=entry.kind,
                     name=name,
                     requirement=requirement,
-                    skip_path_variables=entry["skip_path_variables"],
-                    only_catalog=entry["catalog"] if unnamed else None,
+                    skip_path_variables=entry.skip_path_variables,
+                    only_catalog=catalog_id if unnamed else None,
                 )
             )
     return reads
@@ -130,33 +167,34 @@ def method_reads(catalog: Catalog) -> frozenset[tuple[str, str]]:
     """The catalog's `kind: method` reads, `(owner, name)` each: the reads of the request's
     method a handler body may make."""
     return frozenset(
-        (str(entry["owner"]), str(entry["method"]))
-        for entry in request_reads([catalog])
-        if entry["kind"] == METHOD_READ
+        (entry.owner, entry.method)
+        for entry in request_reads_of(catalog)
+        if entry.kind == METHOD_READ and entry.owner is not None
     )
 
 
-def request_reads(catalogs: Sequence[Catalog]) -> list[dict[str, Any]]:
-    """Every loaded catalog's `request_reads` entries, validated and converted to the
-    descriptor forms the facts spell (`owner` a type descriptor, `via` — the producing
-    call, written `{ owner, method }` — an `(owner descriptor, name)` pair), in catalog
-    order. Closed vocabulary, refused naming the file, for
-    `request_params`' reason: a misspelt `name_args` read as absent would make every
-    read nameless."""
-    entries: list[dict[str, Any]] = []
-    for catalog in catalogs:
-        declared = catalog.matches.get("request_reads")
-        if declared is None:
-            continue
-        where = f"loading catalog {catalog.source}: `request_reads`"
-        if not isinstance(declared, list):
-            raise CatalogError(f"{where} must be a list of entries, got {declared!r}")
-        for entry in declared:
-            entries.append({**_request_read(entry, where), "catalog": catalog.id})
-    return entries
+def request_reads(resolve: Resolve) -> tuple[tuple[str, RequestRead], ...]:
+    """Every catalog's `request_reads` entries in catalog order, each with its catalog's id. Ask
+    with `resolve.kept(request_reads)`."""
+    return tuple(
+        (catalog.id, entry) for catalog in resolve.catalogs for entry in request_reads_of(catalog)
+    )
 
 
-def _request_read(entry: object, where: str) -> dict[str, Any]:
+def request_reads_of(catalog: Catalog) -> tuple[RequestRead, ...]:
+    """One catalog's `request_reads` entries, checked, in the order of the file. Closed
+    vocabulary, refused naming the file, for `request_params`' reason: a misspelt `name_args`
+    read as absent would make every read nameless."""
+    declared = catalog.matches.get("request_reads")
+    if declared is None:
+        return ()
+    where = f"loading catalog {catalog.source}: `request_reads`"
+    if not isinstance(declared, list):
+        raise CatalogError(f"{where} must be a list of entries, got {declared!r}")
+    return tuple(_request_read(entry, where) for entry in declared)
+
+
+def _request_read(entry: object, where: str) -> RequestRead:
     if not isinstance(entry, dict) or not set(entry) <= _REQUEST_READS_KEYS:
         raise CatalogError(
             f"{where} entries carry only {'/'.join(sorted(_REQUEST_READS_KEYS))}, got {entry!r}"
@@ -174,12 +212,18 @@ def _request_read(entry: object, where: str) -> dict[str, Any]:
                 f"{where} a `kind: {METHOD_READ}` entry is `{{owner, method, arity: 0, kind}}`, "
                 f"got {entry!r}"
             )
-        return {
-            "owner": catalog_symbol(entry["owner"]),
-            "method": entry["method"],
-            "arity": 0,
-            "kind": METHOD_READ,
-        }
+        return RequestRead(
+            method=entry["method"],
+            arity=0,
+            kind=METHOD_READ,
+            owner=catalog_symbol(entry["owner"]),
+            via=None,
+            name_arg=None,
+            requirement=None,
+            then=None,
+            required_when_thrown=None,
+            skip_path_variables=False,
+        )
     for key in ("method", "arity", "name_arg", "kind"):
         if key not in entry:
             raise CatalogError(f"{where} entry lacks `{key}`: {entry!r}")
@@ -221,37 +265,29 @@ def _request_read(entry: object, where: str) -> dict[str, Any]:
             f"{where} `then` is `{{ method, requirement }}` with a requirement in "
             f"{sorted(_READ_REQUIREMENTS)}: {entry!r}"
         )
-    read: dict[str, Any] = {
-        "method": entry["method"],
-        "arity": entry["arity"],
-        "name_arg": entry["name_arg"],
-        "kind": str(entry["kind"]),
-        "requirement": requirement,
-        "then": then,
-        "required_when_thrown": None if thrown is None else catalog_symbol(thrown),
-        "skip_path_variables": skip_variables,
-    }
-    if "owner" in entry:
-        read["owner"] = catalog_symbol(str(entry["owner"]))
-    else:
-        via = entry["via"]
-        if (
-            not isinstance(via, dict)
-            or set(via) != {"owner", "method"}
-            or not all(isinstance(part, str) and part for part in via.values())
-        ):
-            raise CatalogError(f"{where} `via` is `{{ owner, method }}`, got {via!r}")
-        read["via"] = (catalog_symbol(via["owner"]), via["method"])
-    return read
+    via = entry.get("via")
+    if "via" in entry and (
+        not isinstance(via, dict)
+        or set(via) != {"owner", "method"}
+        or not all(isinstance(part, str) and part for part in via.values())
+    ):
+        raise CatalogError(f"{where} `via` is `{{ owner, method }}`, got {via!r}")
+    return RequestRead(
+        method=entry["method"],
+        arity=entry["arity"],
+        kind=str(entry["kind"]),
+        owner=catalog_symbol(str(entry["owner"])) if via is None else None,
+        via=None if via is None else (catalog_symbol(via["owner"]), via["method"]),
+        name_arg=entry["name_arg"],
+        requirement=requirement,
+        then=None if then is None else Then(then["method"], then["requirement"]),
+        required_when_thrown=None if thrown is None else catalog_symbol(thrown),
+        skip_path_variables=skip_variables,
+    )
 
 
-# Every key a `request_reads` entry may carry (spec 2026-09-19 §5d). `owner` names the
-# call's own type, `via` (`{ owner, method }`) the call that produced its receiver — one
-# or the other. `arity` because one name can read the request and set the response at two
-# argument counts (F7). `requirement` only where the API itself refuses the request;
-# `then` where a later call on the read's result does (Javalin's `Validator#get()`);
-# `required_when_thrown` where the throwing accessor is INLINED into the caller and only
-# the exception it constructs, with the read's name, remains (Ktor's `getOrFail`).
+# Every key a `request_reads` entry may carry (spec 2026-09-19 §5d): what each says is at
+# `RequestRead`.
 _REQUEST_READS_KEYS = frozenset(
     {
         "owner",

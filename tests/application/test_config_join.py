@@ -24,7 +24,7 @@ import json
 from pathlib import Path
 
 import pytest
-from resolving import derive_endpoints, run_engine
+from resolving import derive_endpoints, record_request_requirements, run_engine
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.run import Resolve
@@ -3390,8 +3390,6 @@ def test_header_query_and_cookie_predicates_are_the_rows_requirements(tmp_path: 
     rows = _edge_rows(workspace)
     stash = _edge_stash(workspace)
     workspace.derive("endpoint_metadata_reset")
-    from sextant.application.resolve.passes.request_requirements import record_request_requirements
-
     record_request_requirements(workspace, [catalog])
     metadata = sorted(
         (r["method"], r["path"], r["caller"], r["kind"], r["name"], r["value"], r["requirement"])

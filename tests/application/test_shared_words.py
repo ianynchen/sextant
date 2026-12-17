@@ -11,7 +11,17 @@ from resolving import derive_endpoint_shapes, derive_endpoints
 from test_shapes import _MODULE, _annotation, _document, _signature, _string, _type, _write
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
+from sextant.application.resolve.passes.request_requirements import record_request_requirements
+from sextant.application.resolve.rules import request_reads as request_reads_module
 from sextant.application.resolve.rules.client_keys import ClientKeys, client_keys_of
+from sextant.application.resolve.rules.request_reads import (
+    RequestRead,
+    Then,
+    request_reads,
+    request_reads_of,
+)
 from sextant.application.resolve.shapes import contracts
 from sextant.application.resolve.shapes.call_facts import field_sources_of, type_carriers_of
 from sextant.application.resolve.shapes.client_base_key import client_base_of
@@ -187,6 +197,12 @@ def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
             lambda catalog: pass_through_of(catalog).handler_methods,
             (frozenset(), NO_NAMES, frozenset(), NO_NAMES),
         ),
+        (
+            "request_reads",
+            {},
+            request_reads_of,
+            ((), (), (), Refused("`request_reads` must be a list of entries")),
+        ),
         ("client_stub_supertype", {}, client_keys_of, (None, *[NOT_ONE_TYPE] * 3)),
         (
             "client_call_owner",
@@ -206,6 +222,97 @@ def test_absent_null_and_empty_read_as_today(
             continue
         with pytest.raises(answer.error, match=answer.text):
             read(catalog)
+
+
+READ: dict[str, Any] = {"method": "param", "arity": 1, "name_arg": 0, "kind": "query"}
+
+
+def test_a_request_read_is_held_as_the_facts_write_it():
+    plain = {**READ, "owner": "com.acme.Request"}
+    through = {
+        **READ,
+        "via": {"owner": "com.acme.Call", "method": "getQuery"},
+        "requirement": "optional",
+        "then": {"method": "get", "requirement": "required"},
+        "required_when_thrown": "com.acme.Missing",
+        "skip_path_variables": True,
+    }
+    of_the_method = {"owner": "com.acme.Request", "method": "verb", "arity": 0, "kind": "method"}
+
+    assert request_reads_of(_written(request_reads=[plain, through, of_the_method])) == (
+        RequestRead(
+            method="param",
+            arity=1,
+            kind="query",
+            owner="com/acme/Request#",
+            via=None,
+            name_arg=0,
+            requirement=None,
+            then=None,
+            required_when_thrown=None,
+            skip_path_variables=False,
+        ),
+        RequestRead(
+            method="param",
+            arity=1,
+            kind="query",
+            owner=None,
+            via=("com/acme/Call#", "getQuery"),
+            name_arg=0,
+            requirement="optional",
+            then=Then("get", "required"),
+            required_when_thrown="com/acme/Missing#",
+            skip_path_variables=True,
+        ),
+        RequestRead(
+            method="verb",
+            arity=0,
+            kind="method",
+            owner="com/acme/Request#",
+            via=None,
+            name_arg=None,
+            requirement=None,
+            then=None,
+            required_when_thrown=None,
+            skip_path_variables=False,
+        ),
+    )
+
+
+@pytest.mark.parametrize("style", ["fluent", ""])
+def test_a_broken_request_read_of_a_skipped_catalog_is_refused(style: str):
+    """Before a table is emptied: the run has no workspace. A catalog with no style is read by
+    no engine, and its reads are the pass's all the same."""
+    skipped = replace(
+        _written(request_reads=[{**READ, "owner": "com.acme.Request", "kind": "body"}]),
+        style=style,
+        requires=("not_there",),
+    )
+
+    with pytest.raises(CatalogError, match="`kind` must be one of"):
+        declared_catalogs(Resolve(None, [skipped]))
+
+
+def test_the_request_reads_are_read_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """What the run kept as it read its catalogs serves the pass that writes the rows."""
+    reads: list[str] = []
+
+    def counted(catalog: Catalog) -> tuple[RequestRead, ...]:
+        reads.append(catalog.id)
+        return request_reads_of(catalog)
+
+    monkeypatch.setattr(request_reads_module, "request_reads_of", counted)
+    catalog = _written(request_reads=[{**READ, "owner": "com.acme.Request"}])
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    resolve = Resolve(workspace, [catalog])
+    resolve.kept(declared_catalogs)
+    for table in ("endpoint_metadata", "route_requirements"):
+        workspace.derive(f"{table}_reset")
+    record_request_requirements(resolve)
+    workspace.close()
+
+    assert reads == ["invented"]
+    assert resolve.kept(request_reads)[0][0] == "invented"
 
 
 def test_the_client_side_is_held_as_the_facts_write_it():

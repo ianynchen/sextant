@@ -14,7 +14,7 @@ from sextant.application.resolve import values
 from sextant.application.resolve.base.run import Resolve, SkippedCatalog
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.engines import engine_of
-from sextant.application.resolve.passes import endpoints
+from sextant.application.resolve.passes import endpoints, request_requirements
 from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.shapes import chains, contracts, expansion, parse_binding
 from sextant.application.resolve.shapes.chain_context import ChainEnd
@@ -68,6 +68,10 @@ def derive_endpoint_shapes(
 
 def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> parse_binding.ParseBindings:
     return parse_binding.bind_parse_calls(Resolve(workspace, catalogs))
+
+
+def record_request_requirements(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
+    request_requirements.record_request_requirements(Resolve(workspace, catalogs))
 
 
 def stating(**stated: Any) -> Catalog:
