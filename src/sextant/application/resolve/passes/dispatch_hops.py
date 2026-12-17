@@ -272,7 +272,7 @@ _KEPT_COLUMNS = (
 def _keyed_methods(words: SingleCallWords) -> list[MethodRow]:
     """The `single_call` method rows whose key's class is read: every INBOUND row of a catalog
     one of whose `channel_via` entries names `class_arg`, whichever row carries it
-    (`word_checks.validate_key_rows`, which gives each such row its `channel_arg`)."""
+    (`word_checks.validate_key_rows`, which refuses such a row with no `channel_arg`)."""
     if not any(_reads_class(method) for method in words.methods):
         return []
     return [method for method in words.methods if method.direction == str(Direction.INBOUND)]
