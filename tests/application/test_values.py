@@ -4721,7 +4721,7 @@ def test_an_end_built_as_a_subtype_reads_every_write_never_external(objects):
 def test_one_getter_in_a_helper_reads_each_callers_own_object_on_one_index(objects):
     """`cronOf(r)` reads `r.getCron()`, and `helperA` and `helperB` call it on two rows. Which
     row `r` is depends on the call the walk came through, so the object walk kept on the
-    index (`ValueIndex.objects`) may serve the second caller only if its frames read alike:
+    index (`Objects._objects`) may serve the second caller only if its frames read alike:
     on ONE index, `helperA` reads `A` and `helperB` reads `B`."""
     index = value_index(objects)
     first = resolve_site(objects, _at(objects, _HELPER_A, 3), index)

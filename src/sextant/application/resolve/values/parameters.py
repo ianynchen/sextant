@@ -1,6 +1,6 @@
 """Crosses from a parameter to what its callers pass."""
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE
 from sextant.application.resolve.base.beans import Ambiguous, ProvidedBy
@@ -16,7 +16,7 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.paths import combine, only, unresolved
-from sextant.application.resolve.values.recipes import recipe_runs, recipe_values_for
+from sextant.application.resolve.values.recipes import recipe_runs, recipe_values_for, recipes_kept
 from sextant.application.resolve.values.rows import called_function, unpacked_may_fill
 from sextant.application.resolve.values.terms import (
     ANY_ARGUMENTS,
@@ -53,6 +53,11 @@ class Parameters:
         self._walk = walk
         self._index = walk._index
         self._deps = walk._deps
+        # Imported here: `parameter_markers` reads every value through this module's walk.
+        from sextant.application.resolve.values.parameter_markers import MarkersRead, markers_read
+
+        self._markers: MarkersRead = walk._index.fold(markers_read)
+        self._recipes = walk._index.fold(recipes_kept)
 
     def parameter(
         self, method: str, index: int, trail: Trail, frames: "Frames"
@@ -229,19 +234,10 @@ class Parameters:
         (`recipe_values`), then run (`_recipe_runs`), one path each. Empty where no marker
         names one, which is every JVM parameter and every Python one no `names_recipe` model
         reads."""
-        # Imported here: `parameter_markers` reads every value through this module's walk.
-        from sextant.application.resolve.values.parameter_markers import (
-            building,
-            parameter_markers,
-            recipe_sites,
-        )
+        # Imported here, as in `__init__`.
+        from sextant.application.resolve.values.parameter_markers import markers_of, recipe_sites
 
-        parameter_markers(self._index)
-        markers = (
-            ()
-            if building(self._index)
-            else self._index.markers_kept.get((method, index), self._deps, _none_kept)
-        )
+        markers = markers_of(self._index, self._markers, (method, index), self._deps)
         sites = recipe_sites(markers, self._index.recipes.calls)
         # The framework's call of `method` is a calling context of it (`FRAMEWORK_CALL`).
         called = combine(trail, (Step((CALLER_OF, method), FRAMEWORK_CALL),))
@@ -250,7 +246,7 @@ class Parameters:
         reached: list[Reached] = []
         for site in sites:
             for path, answer in recipe_values_for(
-                self._index, site, (method, index), self._deps, self._walk
+                self._index, self._recipes, site, (method, index), self._deps, self._walk
             ):
                 merged = combine(called, path)
                 if merged is not None:
@@ -310,9 +306,3 @@ def _unfilled(method: str, index: int) -> Answer:
     a `**` mapping, or a place the facts do not decide. `not_readable`, naming the
     parameter, so a reader can say which one."""
     return Answer(kind=UNRESOLVED, reason=NOT_READABLE, parameter=(method, index))
-
-
-def _none_kept() -> tuple[tuple[Any, ...], bool]:
-    """What `parameter_markers` kept nothing for answers: a parameter with no markers, which
-    read nothing."""
-    return (), False

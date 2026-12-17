@@ -433,13 +433,6 @@ class ValueIndex:
     # HANDS BACK (`List.get`, a mapper) ends at that call rather than at `external`: only an
     # object that arrives from no code at all is from outside.
     unscanned: frozenset[tuple[str, str]] = frozenset()
-    # Which constructions a getter's receiver can be (`Objects._objects`), per (type, site,
-    # reads in progress) and the calling context as far as the walk read it, for as long as
-    # this index lives. The answer reads nothing but the index, and every site resolved asks
-    # it again: on `apollo-portal` one run asked 1,243 times for 463 distinct walks, each a
-    # full walk (GUIDELINES §8.7). Each answer is kept with the asker's frames and what the
-    # walk read of them (`Kept`'s `alike`).
-    objects: Kept[Any, Any] = dataclass_field(default_factory=Kept, compare=False, repr=False)
     # Every type some call site here constructs (`owner` of an `<init>` site), read off
     # `CallSites.sites`. A receiver can be a construction of a type only where one is in this
     # set, so a read of a field whose type nothing here builds is not walked for its objects at
@@ -563,15 +556,6 @@ class ValueIndex:
     parameter_values: Mapping[tuple[str, int], ParameterValues] = dataclass_field(
         default_factory=dict
     )
-    # `parameter_markers`' answer for this index, once built (ruling R14): its one entry, or
-    # none yet. Emptied with the index each binding round.
-    markers: list[Any] = dataclass_field(default_factory=list, compare=False, repr=False)
-    # Each parameter's markers by `(method, index)`, kept with what they were read through
-    # that a binding round can change: a walk takes them from here (`Parameters.recipe_paths`).
-    # Built with `markers` and emptied with it.
-    markers_kept: Kept[tuple[str, int], tuple[Any, ...]] = dataclass_field(
-        default_factory=Kept, compare=False, repr=False
-    )
     # The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
     # `CallIdentity._identity_matches`: the types a call through which runs an owner's method
     # (`Dispatch.heirs`), by `(owner, name)`, beside the owner the binding gave the call
@@ -588,11 +572,6 @@ class ValueIndex:
     # The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
     # ruling R14), read at walk time beside the parameter's callers (`Parameters.parameter`).
     recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)
-    # `recipe_values`' answer per recipe call, for as long as this lives. Emptied with the
-    # index each binding round.
-    recipes_read: Kept[Any, tuple["Reached", ...]] = dataclass_field(
-        default_factory=Kept, compare=False, repr=False
-    )
     # **Each parameter's and each binding's paths upward, once** (ruling R39, OI-324 part 2
     # round 2): `(reader, position, frames)` -> the paths from that position to where they end,
     # each with its answer, computed on the empty path and joined onto every path that reaches

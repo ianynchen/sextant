@@ -52,7 +52,7 @@ from typing import Any
 from sextant.application.resolve.base.dispatch import VIRTUAL
 from sextant.application.resolve.base.index_records import CallEdges
 from sextant.application.resolve.base.run import After, Pass, Resolve
-from sextant.application.resolve.base.value_index import Kept, ValueIndex, suffixes_kept
+from sextant.application.resolve.base.value_index import ValueIndex, suffixes_kept
 from sextant.application.resolve.passes.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.passes.handed_on_values import (
     handed_on_as_values,
@@ -299,11 +299,7 @@ def _with_new_callers(
     )
     patched = replace(
         index.after_round(new, changed),
-        objects=Kept(),
         suffixes=suffixes_kept(index, changed),
-        markers=[],
-        markers_kept=Kept(),
-        recipes_read=Kept(),
     )
     return patched, changed
 

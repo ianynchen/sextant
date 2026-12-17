@@ -16,6 +16,8 @@ from fixture_python import FIXTURES
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.passes import receiver_binding
+from sextant.application.resolve.values import parameter_markers as markers
+from sextant.application.resolve.values import value_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 
@@ -118,3 +120,40 @@ def test_an_index_is_free_when_it_is_dropped(tmp_path: Path, libraries):
 
     assert at_start == [1, 1]
     assert (_alive(indexes), _alive(codes)) == ([], [])
+
+
+def test_the_markers_are_asked_while_they_are_built(tmp_path: Path, libraries):
+    """`marked`'s default is a parameter of the function that writes it, so the walk that reads
+    its marker reaches that parameter, which asks for its own markers. That ask gets none and
+    starts no second build: each parameter is read once, and has its marker afterwards."""
+    program = {
+        "main.py": "from fastapi import Depends\n"
+        "def own():\n    return 1\n"
+        "def handed():\n    return 2\n"
+        "def outer(given=Depends(own)):\n"
+        "    def inner(marked=given):\n        return marked\n"
+        "    return inner\n"
+        "made = outer(Depends(handed))\n"
+    }
+    run = Resolve(_resolved(tmp_path, libraries, program), YamlCatalogSource(catalogs_dir()).load())
+    index = value_index(run)
+    held = index.fold(markers.markers_read)
+    asked, read = [], []
+
+    def asking(index, held, key, deps):
+        asked.append((key, held.building, found := markers_of(index, held, key, deps)))
+        return found
+
+    def reading(index, body, values, *rest):
+        read.append(values)
+        return read_one(index, body, values, *rest)
+
+    markers_of, read_one = markers.markers_of, markers._read
+    with patch.object(markers, "markers_of", asking), patch.object(markers, "_read", reading):
+        found = markers.parameter_markers(index)
+
+    named = {key[0].split("#", 1)[1].split("(")[0]: key for key in found}
+    assert asked == [(named["outer"], True, ())]
+    assert len(read) == len(index.parameter_values) == 2
+    assert [len(found[key]) for key in named.values()] == [1, 1]
+    assert markers.markers_of(index, held, named["outer"], []) == found[named["outer"]]

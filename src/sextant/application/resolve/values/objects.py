@@ -34,6 +34,16 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def _built_kept(index: ValueIndex) -> Kept[Any, Any]:
+    """Which constructions a getter's receiver can be (`Objects._objects`), per (type, site,
+    reads in progress) and the calling context as far as the walk read it, for as long as
+    the index lives. The answer reads nothing but the index, and every site resolved asks
+    it again: on `apollo-portal` one run asked 1,243 times for 463 distinct walks, each a
+    full walk (GUIDELINES §8.7). Each answer is kept with the asker's frames and what the
+    walk read of them (`Kept`'s `alike`)."""
+    return Kept()
+
+
 class Objects:
     """Reads a field through the object it is read on.
 
@@ -49,6 +59,7 @@ class Objects:
         self._index = walk._index
         self._deps = walk._deps
         self._classes = walk._index.code.fold(ClassReads)
+        self._built = walk._index.fold(_built_kept)
         # The own-object reads by execution of their method (`own_read`): those this walk
         # made, and those an earlier walk of the same resolve found read together, which this
         # one reads per class of the object.
@@ -392,12 +403,12 @@ class Objects:
 
         `asking` is every object read in progress, the one this serves included.
 
-        Kept on the index (`ValueIndex.objects`): the walk below starts from nothing but
+        Kept for the index (`_built_kept`): the walk below starts from nothing but
         these four, and reads `frames` only where it records doing so (`Objects.reads`). An
         answer is reused for any frames that read the same, which is most of them: a receiver
         that never reaches a parameter of a framed method reads none."""
         owner = owner_of(symbol)
-        held = self._index.objects.get(
+        held = self._built.get(
             (owner, site, asking),
             self._deps,
             self._objects_walked,

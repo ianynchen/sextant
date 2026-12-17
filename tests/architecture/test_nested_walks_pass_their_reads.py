@@ -132,10 +132,6 @@ _NOT_A_CACHE = {
         "the tables readers build (`fold`): one of the `Code` reads nothing a round changes, and "
         "one of the index ends with its round, or says how the next one takes it"
     ),
-    "markers": (
-        "`parameter_markers`' whole answer, for readers outside a walk; a walk takes a "
-        "parameter's markers from `markers_kept` (`_Walk._recipe_paths`)"
-    ),
 }
 
 # Caches whose computing reads nothing a binding round changes: their answers rest on no read,

@@ -11,6 +11,7 @@ from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
     Answer,
+    Kept,
     Reached,
     ValueIndex,
 )
@@ -29,6 +30,12 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def recipes_kept(index: ValueIndex) -> Kept[Any, tuple["Reached", ...]]:
+    """`recipe_values`' answer per recipe call, for as long as the index lives: a binding round
+    drops it."""
+    return Kept()
+
+
 def recipe_values(
     index: ValueIndex, site: Mapping[str, Any], parameter: tuple[str, int] | None
 ) -> tuple["Reached", ...]:
@@ -40,19 +47,21 @@ def recipe_values(
     parameter writes none, or the call's argument may be in an unpacked one. Read once per
     call and parameter for as long as `index` lives; a recipe whose value is read through
     itself is a `cycle`."""
-    return recipe_values_for(index, site, parameter, [], None)
+    return recipe_values_for(index, index.fold(recipes_kept), site, parameter, [], None)
 
 
 def recipe_values_for(
     index: ValueIndex,
+    kept: Kept[Any, tuple["Reached", ...]],
     site: Mapping[str, Any],
     parameter: tuple[str, int] | None,
     deps: list[set[Any]],
     asker: "Walk | None",
 ) -> tuple["Reached", ...]:
-    """`recipe_values`, read by the walk `asker` whose read stack is `deps` (`Kept`)."""
+    """`recipe_values`, read by the walk `asker` whose read stack is `deps` (`Kept`). `kept` is
+    the index's `recipes_kept`."""
     key = (str(site["caller"]), int(str(site["ordinal"])), parameter)
-    return index.recipes_read.get(
+    return kept.get(
         key,
         deps,
         _read_recipe,

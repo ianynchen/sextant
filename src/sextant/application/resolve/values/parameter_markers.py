@@ -24,18 +24,17 @@ as is a helper that returns the call and each branch of a conditional. No other 
 A path that ends anywhere else — a literal, a value the walk cannot read — gives no marker, and
 its reason stays the walk's (`terms.REASONS`).
 
-**Built once per `ValueIndex` (R14)**, and kept on it, as `suffixes` is: `producer_paths`
+**Built once per `ValueIndex` (R14)**, as a fold of it (`markers_read`): `producer_paths`
 reads `call_edges` and `value_edges`, which are derived, so `Workspace.once` cannot hold it,
 and the index is the one built with the catalogs' arguments. The signature takes that index,
 so nothing can reach this before it exists. The alias walks are shared across parameters
 through the index's upward paths (R39), so each alias is read once."""
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Any, Literal, cast
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
-from sextant.application.resolve.base.value_index import ParameterValues, ValueIndex
+from sextant.application.resolve.base.value_index import Kept, ParameterValues, ValueIndex
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, held_at_end, producer_paths
 
 # The type form whose subscript carries metadata (D00 §5a, ruling R8: both spellings).
@@ -66,30 +65,69 @@ class Marker:
     path: int
 
 
+@dataclass
+class MarkersRead:
+    """`parameter_markers`' answer for one index, a fold of it (`markers_read`)."""
+
+    # Each parameter's markers (ruling R14), once built.
+    found: Mapping[tuple[str, int], tuple[Marker, ...]] | None = None
+    # Whether they are being built now: the walks that build them reach parameters, and a
+    # parameter reads its recipe from here (`markers_of`).
+    building: bool = False
+    # The same by `(method, index)`, kept with what they were read through that a binding
+    # round can change: a walk takes them from here (`markers_of`).
+    kept: Kept[tuple[str, int], tuple[Marker, ...]] = field(default_factory=Kept)
+
+
+def markers_read(index: ValueIndex) -> MarkersRead:
+    """The place of `index`'s markers, empty until one is asked for. A binding round drops it."""
+    return MarkersRead()
+
+
 def parameter_markers(index: ValueIndex) -> Mapping[tuple[str, int], tuple[Marker, ...]]:
     """Each parameter's markers, `(method, index)` -> defaults' then annotations', each by
     path and in written order, for every parameter that has one. Built once per `index`
     (module docstring)."""
-    if index.markers:
-        return cast(Mapping[tuple[str, int], tuple[Marker, ...]], index.markers[0])
+    return _built(index, index.fold(markers_read))
+
+
+def markers_of(
+    index: ValueIndex, held: MarkersRead, key: tuple[str, int], deps: list[set[Any]]
+) -> tuple[Marker, ...]:
+    """The markers of the parameter `key`, for a walk over `index` whose read stack is `deps`:
+    it depends on what they were read through. `held` is the index's `markers_read`.
+
+    None while they are being built. The walks that build them stop at a call, so what a
+    recipe hands a parameter is no part of where they end; they read none."""
+    if held.building:
+        return ()
+    _built(index, held)
+    return held.kept.get(key, deps, _none_kept)
+
+
+def _none_kept() -> tuple[tuple[Marker, ...], bool]:
+    """The answer for a parameter `MarkersRead.kept` holds nothing for: no markers, and no
+    read."""
+    return (), False
+
+
+def _built(index: ValueIndex, held: MarkersRead) -> Mapping[tuple[str, int], tuple[Marker, ...]]:
+    """`held.found`, built at the first ask."""
+    if held.found is not None:
+        return held.found
     found: dict[tuple[str, int], tuple[Marker, ...]] = {}
-    # Held while the pass runs: its own walks reach parameters, and a parameter reads its
-    # recipe from here (`Parameters.recipe_paths`, `building`). Those walks stop at a call,
-    # so what a recipe hands a parameter is no part of where they end; they read none.
-    index.markers.append(_BUILDING)
+    held.building = True
     stops = _constructions(index)
     for key, values in index.parameter_values.items():
         if values.body is None:
             continue
         # Kept with what they were read through that a binding round can change
-        # (`ValueIndex.markers_kept`): a walk that names its recipe depends on them too.
+        # (`MarkersRead.kept`): a walk that names its recipe depends on them too.
         stack: list[set[Any]] = []
-        markers = index.markers_kept.get(
-            key, stack, _read, index, values.body, values, stops, stack
-        )
+        markers = held.kept.get(key, stack, _read, index, values.body, values, stops, stack)
         if markers:
             found[key] = markers
-    index.markers[0] = found
+    held.found, held.building = found, False
     return found
 
 
@@ -120,16 +158,6 @@ def _read(
                 if site is not None
             )
     return tuple(markers), True
-
-
-def building(index: ValueIndex) -> bool:
-    """Whether `parameter_markers` is building `index`'s markers now: a walk it makes reads no
-    parameter's recipe."""
-    return bool(index.markers) and index.markers[0] is _BUILDING
-
-
-# `ValueIndex.markers` while `parameter_markers` builds them.
-_BUILDING: Mapping[tuple[str, int], tuple[Marker, ...]] = MappingProxyType({})
 
 
 def recipe_sites(
