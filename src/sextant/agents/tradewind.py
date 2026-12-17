@@ -8,13 +8,11 @@ test_agents_confinement.py`): the ONE module in Sextant permitted to import
 results into Tradewind's `Tool`/`SessionOptions` shapes and back; it decides
 nothing about what is visible, jailed, or redacted.
 
-Pinned by commit sha as a PEP 508 direct reference (`pyproject.toml`) —
-post-0.6.0, no version tags exist. The pin is a direct reference rather than a
-`[tool.uv.sources]` entry because that table is uv's alone: pip ignores it and
-went looking for `tradewind` on PyPI, which broke CI and would have broken
-`pip install` for anyone embedding us through `sextant.api`. `examples/tradewind`
-is a read-only clone of the same commit, kept for reading the library's own
-source when a behavior question arises; it is not imported by anything here.
+Pinned to a release tag as a PEP 508 direct reference (`pyproject.toml`). The
+pin is a direct reference rather than a `[tool.uv.sources]` entry because that
+table is uv's alone: pip ignores it and went looking for `tradewind` on PyPI,
+which broke CI and would have broken `pip install` for anyone embedding us
+through `sextant.api`.
 
 **One `Tradewind(config)`/session/run per call.** `run` builds a fresh
 config and client, mints a caller-side session id (`uuid.uuid4()`), and
@@ -28,9 +26,18 @@ Tradewind's `claude` backend — the machine's own logged-in Claude Code
 engine, which disables its built-in dev tools (`ClaudeAgentOptions.tools=[]`,
 confirmed in `claude_backend.py`) so only the registered jailed tools exist
 and the jail guarantee holds. `"api-key"` maps to the `langchain` backend,
-reading `ANTHROPIC_API_KEY` from the environment HERE — Tradewind itself
-never reads env — and refusing its absence before any client is built (the
+reading `ANTHROPIC_API_KEY` from the environment HERE — Tradewind takes the
+key as an argument only — and refusing its absence before any client is built (the
 2K precedent this adapter keeps: name the variable, fail before the network).
+
+**The claude engine runs isolated.** Disabling the built-in tools is not enough
+for the jail: the engine also loads the user's and the repository's Claude Code
+settings, whose MCP servers are tools, whose hooks run commands, and whose
+permission rules allow calls. `backend_options={"isolated": True}` loads none of
+them; only an organization's managed policy still loads. The engine also works in an empty temporary folder, never in the caller's:
+it puts its working folder's state (git status, recent commits) in its prompt,
+which the jail has not redacted, and Tradewind refuses a turn in a repository
+that holds Claude Code settings.
 
 **The system prompt diverges by backend, honestly.** `SessionOptions.
 system_prompt` carries `brief.instructions` on both, but the claude backend
@@ -66,10 +73,13 @@ through this adapter:**
   family talking to the Messages API directly.
 * `"max_tool_rounds"` -> `partial=True`, `partial_reason` is `"no_progress"`
   when this run's guard ever fired, else the less-specific `"max_turns"`.
-* `"interrupted"` is unreachable through this adapter's own usage (`stop()`
-  is never called) — if Tradewind ever produces it anyway, that is a bug
-  outside this adapter's contract, reported loudly as `EnrichmentAgentError`
-  rather than silently folded into one of the three reasons above.
+* `"timeout"` — Tradewind ended a run whose model was silent past its limit
+  (300 s) — leaves no answer to keep, so it is an `EnrichmentAgentError`.
+* `"interrupted"` and `"broker_terminated"` are unreachable through this
+  adapter's own usage (`stop()` is never called, no broker is configured) —
+  if Tradewind ever produces one anyway, that is a bug outside this adapter's
+  contract, reported loudly the same way rather than silently folded into one
+  of the three reasons above.
 
 **The round cap is validated against the api-key backend's own ceiling.**
 Tradewind's langchain backend hard-fails at 25 model iterations (`_MAX_
@@ -134,6 +144,7 @@ import json
 import os
 import uuid
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import SecretStr
@@ -295,11 +306,12 @@ class TradewindAgent:
         tools = [_tool(definition, executor, guard) for definition in brief.tool_definitions]
         client = Tradewind(config, backend_factories=self._backend_factories)
         try:
-            session = await client.ensure(
-                str(uuid.uuid4()),
-                SessionOptions(system_prompt=brief.instructions, tools=tools),
-            )
-            result = await session.run(brief.prompt, max_tool_rounds=self._max_turns)
+            with TemporaryDirectory() as empty:
+                session = await client.ensure(
+                    str(uuid.uuid4()),
+                    SessionOptions(system_prompt=brief.instructions, tools=tools, cwd=Path(empty)),
+                )
+                result = await session.run(brief.prompt, max_tool_rounds=self._max_turns)
         finally:
             await client.aclose()
         return _answers(result, executor, guard)
@@ -311,7 +323,12 @@ class TradewindAgent:
             if self._auth == "api-key"
             else SubscriptionAuth()
         )
-        profile = Profile(backend=backend, auth=auth, models={_TIER: ModelSpec(model=self._model)})
+        profile = Profile(
+            backend=backend,
+            auth=auth,
+            models={_TIER: ModelSpec(model=self._model)},
+            backend_options={"isolated": True} if backend == "claude" else {},
+        )
         return TradewindConfig(
             profiles={"default": profile},
             default_profile="default",
@@ -389,14 +406,10 @@ def _partial_reason(result: TurnResult, guard: _NudgeGuard) -> tuple[bool, str |
         return True, "stop:max_tokens"
     if result.end_reason == "max_tool_rounds":
         return True, ("no_progress" if guard.nudged else "max_turns")
-    # "interrupted" — unreachable through this adapter's own usage, since
-    # `session.stop()` is never called (module docstring). Fails loud rather
-    # than silently mapping an end_reason this adapter's contract does not
-    # cover into one of the three above.
-    raise EnrichmentAgentError(
-        f"tradewind ended the run with an unexpected end_reason {result.end_reason!r} "
-        "(this adapter never calls session.stop())"
-    )
+    # "timeout", or one this adapter's own usage cannot reach (module
+    # docstring). Fails loud rather than silently mapping it into one of the
+    # three above.
+    raise EnrichmentAgentError(f"tradewind ended the run before an answer: {result.end_reason}")
 
 
 def _answers(result: TurnResult, executor: ToolExecutor, guard: _NudgeGuard) -> EnrichmentAnswers:
