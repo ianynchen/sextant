@@ -1,8 +1,7 @@
 """Reads the parts an options object sets on each path."""
 
-import json
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
@@ -134,10 +133,9 @@ def _options_reader(
     if values is None or not declared.setters:
         return None
     readers = resolve.kept(_readers)
-    key = json.dumps(asdict(declared), sort_keys=True, default=str)
-    if key not in readers:
-        readers[key] = _Options(values, declared)
-    return readers[key]
+    if declared.key not in readers:
+        readers[declared.key] = _Options(values, declared)
+    return readers[declared.key]
 
 
 def _readers(resolve: Resolve) -> "dict[str, _Options]":

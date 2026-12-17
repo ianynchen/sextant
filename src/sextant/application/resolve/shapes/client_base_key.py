@@ -1,7 +1,9 @@
 """Reads and checks a catalog's `client_base` key."""
 
+import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from functools import cached_property
 from types import MappingProxyType
 from typing import Any
 
@@ -131,6 +133,12 @@ class ClientBase:
     # An options type to the return types that mean "this same object".
     configures: Mapping[str, tuple[str, ...]]
     unset: Mapping[str, str]
+
+    @cached_property
+    def key(self) -> str:
+        """What the answers a run keeps are held by (`Resolve.kept`): equal for two catalogs that
+        declare the same base, which share them. Text, because a mapping has no hash."""
+        return json.dumps(asdict(self), sort_keys=True, default=str)
 
 
 def client_base_of(catalog: Catalog) -> ClientBase | None:

@@ -31,9 +31,8 @@ The key itself is declared once per CLIENT, not per catalog: a catalog names a m
 merges the two (`ingress/catalogs/model_attachment.with_client_model`).
 """
 
-import json
 from collections.abc import Mapping
-from dataclasses import asdict, replace
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
@@ -162,7 +161,7 @@ class _Ladder:
         built: _Answers,
     ) -> None:
         self._built = built
-        self._ladder_key = json.dumps(asdict(declared), sort_keys=True, default=str)
+        self._ladder_key = declared.key
         self._values = values
         self._by_caller = workspace.once(call_site_index).by_caller
         # A call through a module type that inherits a rung's method runs that method
