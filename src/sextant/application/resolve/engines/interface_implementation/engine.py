@@ -25,35 +25,32 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, whole
-from sextant.application.resolve.shapes.arguments import (
-    arg_at,
-    channel_of_answer,
-    valid_via_arity,
+from sextant.application.resolve.engines.engine import Engine
+from sextant.application.resolve.engines.interface_implementation.words import (
+    InterfaceImplementationWords,
+    Step,
+    words_of,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.arguments import arg_at, channel_of_answer
 from sextant.application.resolve.values import resolve_site, shared_index
 from sextant.domain.symbols import (
     bare_descriptor,
     method_name,
 )
 
-_REQUIRED_MATCHES = ("interface", "handler_method", "registration")
-
 # The question a registration files when nothing in its own method activates it and
 # the built object leaves the method (`OI-64`). Named for what is UNKNOWN, like every
 # other kind in the closed set: not "this is dead", but "we cannot tell from here".
 _REGISTRATION_ACTIVATION = "registration_activation"
-_REQUIRED_REGISTRATION = ("owner", "method", "channel_arg", "receiver_arg")
 
 
-def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: InterfaceImplementationWords) -> None:
     """Derives one row per resolved channel tuple, per registration call
     site — the same `call_endpoints` insert-if-absent every style uses
     (D02 §5). Rows are verbless (`method` always NULL) and carry no shape
@@ -64,21 +61,13 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     `handler` (inbound only, D02 §2's `interface_implementation` example) and a destination is never
     split into a peer (§2d)."""
     workspace = resolve.workspace
-    _validate_matches(catalog)
-    matches = catalog.matches
-    # A LIST or a scalar (§3.1): the handler interface may be reachable under
-    # more than one name. Plural, so any consumer left comparing with `==` fails.
-    interface_symbols = catalog_symbols(
-        matches["interface"], f"{catalog.source}: matches.interface"
-    )
-    handler_method = matches["handler_method"]
-    registration = matches["registration"]
-    # A LIST or a scalar (§3.1). Plural name, so a consumer still comparing with
-    # `==` fails loudly rather than matching nothing.
-    owners = registration_owners(catalog)
-    method_name = registration["method"]
-    channel_arg = registration["channel_arg"]
-    receiver_arg = registration["receiver_arg"]
+    registration = words.registration
+    interface_symbols = words.interfaces
+    handler_method = words.handler_method
+    owners = registration.owners
+    method_name = registration.method
+    channel_arg = registration.channel_arg
+    receiver_arg = registration.receiver_arg
     implemented = implemented_interfaces(workspace)
     method_symbols = _method_symbols(workspace)
     declarations = _declarations(workspace)
@@ -90,7 +79,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     for site in call_sites:
         by_caller.setdefault(str(site["caller"]), []).append(site)
 
-    started_by = _started_by_steps(registration)
+    started_by = registration.started_by
     rows: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
     # Only a row whose identity is known dedups (D02 §2's
@@ -164,9 +153,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
                             {
                                 "registration": f"{site['owner']}{site['name']}",
                                 "enclosing": caller,
-                                "activated_by": " then ".join(
-                                    f"{s['owner']}.{s['method']}" for s in started_by
-                                ),
+                                "activated_by": " then ".join(step.written for step in started_by),
                             }
                         ],
                         sort_keys=True,
@@ -222,14 +209,6 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     # Filed after the rows, so a registration that both derives and asks cannot have
     # its question written and its row lost to a later failure.
     record_open_questions(workspace, unresolved)
-
-
-def registration_owners(catalog: Catalog) -> tuple[str, ...]:
-    """The owner symbols this catalog's `registration` names, converted once — `run`'s own
-    first read, named so that something other than `run` can ask the same question."""
-    return catalog_symbols(
-        catalog.matches["registration"]["owner"], f"{catalog.source}: registration.owner"
-    )
 
 
 def accepts_registration(site: Mapping[str, Any], owners: tuple[str, ...], method: str) -> bool:
@@ -456,89 +435,10 @@ def _method_symbols(workspace: Workspace) -> dict[str, str]:
     }
 
 
-def _validate_matches(catalog: Catalog) -> None:
-    """Refuses a broken catalog before any call site is matched
-    (`ports/catalogs.py`'s own discipline, the `single_call.catalog_words.validate_methods`
-    precedent): a `matches` block missing `interface`/`handler_method`/
-    `registration`, a `registration` missing one of its own required keys, or
-    a malformed `channel_via` entry, is a broken file, not a degraded run."""
-    matches = catalog.matches
-    missing = [key for key in _REQUIRED_MATCHES if key not in matches]
-    if missing:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` is missing "
-            f"{', '.join(missing)} — `interface_implementation` needs `interface`, "
-            f"`handler_method` and `registration` (D02 §2's `interface_implementation` style)"
-        )
-    registration = matches["registration"]
-    missing_registration = [key for key in _REQUIRED_REGISTRATION if key not in registration]
-    if missing_registration:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `registration` is missing "
-            f"{', '.join(missing_registration)} — `registration` needs `owner`, `method`, "
-            f"`channel_arg` and `receiver_arg` (D02 §2's `interface_implementation` style)"
-        )
-    for entry in _channel_via_entries(registration):
-        valid = (
-            isinstance(entry, dict)
-            and isinstance(entry.get("owner"), str)
-            and isinstance(entry.get("method"), str)
-            and (entry.get("arg") == "all_strings" or isinstance(entry.get("arg"), int))
-            and valid_via_arity(entry)
-        )
-        if not valid:
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `registration.channel_via` declares an "
-                f'entry that must be `{{owner, method, arg: int|"all_strings", arity?: int}}`, '
-                f"got {entry!r}"
-            )
-
-
-def _channel_via_entries(registration: dict[str, Any]) -> list[Any]:
-    """`channel_via`'s `{owner, method, arg}` | `[{...}, ...]` grammar,
-    normalized to a list without touching the entries themselves — the
-    `single_call.catalog_words._channel_via_entries` precedent, shared in spirit rather
-    than in code (this module owns its own `registration` shape, not a
-    `methods` row)."""
-    via = registration.get("channel_via")
-    if via is None:
-        return []
-    return via if isinstance(via, list) else [via]
-
-
-def _started_by_steps(registration: dict[str, Any]) -> list[dict[str, str]]:
-    """`registration.started_by` — the calls that must FOLLOW a registration before it
-    is a live boundary (D02 §2, GUIDELINES §8.6).
-
-    **Why this key exists.** `Subscriber.newBuilder(subscription, receiver).build()` is
-    CONSTRUCTION, and construction subscribes to nothing: messages arrive only once
-    something calls `startAsync()`. Without this conjunct the catalog derived a live
-    inbound endpoint from the construction alone — and our own acceptance fixture built
-    two subscribers, started neither, and had both published as endpoints the test suite
-    asserted were correct (`OI-64`).
-
-    Each step is `{owner, method}`, applied in order, each linked to the previous by
-    receiver-to-result within one method (D00 §5). Absent, the style behaves exactly as
-    before: the registration alone is the evidence, which is right for a framework whose
-    registration call IS the subscription.
-    """
-    declared = registration.get("started_by")
-    if declared is None:
-        return []
-    if not isinstance(declared, list) or not declared:
-        raise CatalogError("`registration.started_by` must be a non-empty list of steps")
-    for step in declared:
-        if not isinstance(step, dict) or not step.get("owner") or not step.get("method"):
-            raise CatalogError(
-                "each `registration.started_by` step names an `owner` and a `method`"
-            )
-    return declared
-
-
 def _activation_of(
     site: dict[str, Any],
     caller_sites: list[dict[str, Any]],
-    steps: list[dict[str, str]],
+    steps: tuple[Step, ...],
 ) -> str:
     """`started` when this registration's activation chain completes here, `unknown`
     otherwise.
@@ -571,9 +471,7 @@ def _activation_of(
     return "unknown"
 
 
-def _completes(
-    value: object, caller_sites: list[dict[str, Any]], steps: list[dict[str, str]]
-) -> bool:
+def _completes(value: object, caller_sites: list[dict[str, Any]], steps: tuple[Step, ...]) -> bool:
     """Whether some forward path from `value` matches every remaining step in order.
 
     Recursive over the steps and breadth-first over the value chain, because a value
@@ -582,10 +480,6 @@ def _completes(
     """
     if not steps:
         return True
-    # `catalog_symbols`, not `type_descriptor`: every other owner in this file accepts
-    # a scalar OR a list (§3.1), and a `started_by` step that could not would be the one
-    # key in the schema where naming a second spelling is impossible.
-    owners = catalog_symbols(steps[0]["owner"], "registration.started_by[].owner")
     seen: set[Any] = set()
     frontier: list[object] = [value]
     while frontier:
@@ -597,8 +491,8 @@ def _completes(
             if other.get("receiver") != current:
                 continue
             if (
-                str(other["owner"]) in owners
-                and str(other["name"]) == steps[0]["method"]
+                str(other["owner"]) in steps[0].owners
+                and str(other["name"]) == steps[0].method
                 and _completes(other.get("result"), caller_sites, steps[1:])
             ):
                 return True
@@ -606,4 +500,4 @@ def _completes(
     return False
 
 
-ENGINE = Engine(style="interface_implementation", read=whole, derive=run)
+ENGINE = Engine(style="interface_implementation", read=words_of, derive=run)

@@ -31,7 +31,6 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/values/producers.py::Producers._produced": 126,
     "src/sextant/application/resolve/engines/fluent/routers.py::mounts_of": 123,
     "src/sextant/application/stitch/links.py::_one": 118,
-    "src/sextant/application/resolve/engines/interface_implementation.py::run": 112,
     "src/sextant/ingress/catalogs/yaml_source.py::YamlCatalogSource.server_model": 111,
     "src/sextant/storage/duckdb/bundle_export.py::BundleExporter._stage_redactions": 111,
     "src/sextant/ingress/catalogs/bean_model_check.py::check_bean_model": 110,

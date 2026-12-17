@@ -266,7 +266,7 @@ def candidate_line(question: str, candidate: dict[str, object]) -> str:
     if question == "registration_activation":
         # `OI-64`: a registration whose framework needs a later ACTIVATION call,
         # built and handed back rather than started here. Filed by
-        # `resolve/engines/interface_implementation.py`, and verified against that
+        # `resolve/engines/interface_implementation/engine.py`, and verified against that
         # writer's own `candidates` line.
         #
         # The sentence names the enclosing method because that is where a reader has

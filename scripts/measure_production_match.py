@@ -25,7 +25,7 @@ day the first one changes (spec §0a's disease, one level up).
 A matcher is *reachable* when a production function answers "is this call site the one this
 catalog describes" without the engine that owns it being run. Two are, today:
 
-* **`interface_implementation`** — `engines/interface_implementation.accepts_registration`,
+* **`interface_implementation`** — `engines/interface_implementation/engine.accepts_registration`,
   exposed for exactly this (Task 7 migrated that engine, so its matcher is the one whose
   answer can be checked against rows that now exist).
 * **`parse_calls`** — `shapes/parse_binding._matches`, over the same `_vocabulary` and
@@ -92,10 +92,8 @@ from measure_value_walk import CATALOGS, _workspace, corpora
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.engines.interface_implementation import (
-    accepts_registration,
-    registration_owners,
-)
+from sextant.application.resolve.engines.interface_implementation import accepts_registration
+from sextant.application.resolve.engines.interface_implementation.words import words_of
 from sextant.application.resolve.passes.shadow import asks_of, positions_asked
 from sextant.application.resolve.shapes.parse_binding import _facts, _matches, _vocabulary
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -208,9 +206,12 @@ def _matches_row(
             sites=len(asked),
             accepted=0,
         )
-    owners = registration_owners(catalog)
-    method = catalog.matches["registration"]["method"]
-    accepted = sum(1 for key in asked if accepts_registration(by_site[key], owners, method))
+    registration = words_of(catalog).registration
+    accepted = sum(
+        1
+        for key in asked
+        if accepts_registration(by_site[key], registration.owners, registration.method)
+    )
     return Row(
         corpus=corpus,
         catalog=catalog.id,

@@ -115,7 +115,7 @@ reads it off the call itself. The value walk declares nothing, so its answers ar
 
 **One engine consumes this, and the migrations add the rest** (§3c). Task 4's measurement
 was the gate before any engine called it and §7a's shadow read is the gate before each
-migration; `resolve/engines/interface_implementation.py` is the first through both (Task 7,
+migration; `resolve/engines/interface_implementation/engine.py` is the first through both (Task 7,
 one catalog — the smallest pinned surface, so the cheapest place to discover the walk is
 wrong). `resolve/passes/shadow.py` is the other caller and is a RECORDER rather than a consumer:
 it runs the walk over every position a catalog asks about, writes what it WOULD resolve
