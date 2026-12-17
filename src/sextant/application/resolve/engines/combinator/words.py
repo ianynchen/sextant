@@ -46,6 +46,8 @@ class Entry:
     """An argument-rooted entry: a call that takes a predicate and a handler."""
 
     owner: str
+    # As written: a name alone (`methods: route`) is matched as a part of that text, and
+    # `tuple(...)` would make letters of it and lose its routes.
     methods: Sequence[str]
     handler_arg: Any
 
@@ -54,8 +56,10 @@ class Entry:
 class Rule:
     """One call the catalog names by owner and method, and what it means there. One record for a
     verb, a prefix, a body-linked entry, an origin and a requirement predicate: one matcher finds
-    all five (`context.matching_rule`), and `word_checks.py` refuses a word on a role that cannot
-    read it."""
+    all five (`context.matching_rule`). On a verb, a prefix or an entry that cannot read it,
+    `word_checks.py` refuses some words (`receiver_arg`, `origin_param`, `verb_arg`, `media_arg`,
+    `request_requirement`, `protocol`, `registered_verb`, `terminal`, `follow_calls`); any other
+    is kept here and not read."""
 
     owner: str
     method: str
@@ -164,7 +168,7 @@ class CombinatorWords:
     # `HttpMethod.Get` to a `getstatic`, so the verb arrives as a `field`-kind argument
     # carrying the field's symbol, keyed on its `(owner, field name)`.
     # `verb_values.fields`, converted as the getters are.
-    verb_fields: dict[tuple[str, str], str]
+    verb_fields: Mapping[tuple[str, str], str]
     # `matches.all_methods` (spec 2026-09-19 §4c): the verbs a RESOLVED route that read no
     # verb at all fans out to, one row each — the framework's own default-methods list,
     # measured. Empty where the catalog declares none, and such a route then publishes

@@ -110,9 +110,10 @@ def test_the_entries_prefixes_and_continuations_of_ktor(shipped: dict[str, Catal
 def test_a_verbless_rule_and_a_terminal_of_ktor(shipped: dict[str, Catalog]):
     verbs = words_of(shipped["ktor-routing"]).verbs
 
-    assert _rule(
-        _ROUTING, "get", 2, verb="GET", receiver_arg=0, path="", handler_arg=Written(1)
-    ) in (verbs)
+    assert (
+        _rule(_ROUTING, "get", 2, verb="GET", receiver_arg=0, path="", handler_arg=Written(1))
+        in verbs
+    )
     sockets = "io/ktor/server/websocket/RoutingKt#"
     assert [rule for rule in verbs if rule.owner == sockets and rule.method == "webSocket"] == [
         _rule(

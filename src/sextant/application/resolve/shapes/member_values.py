@@ -10,6 +10,7 @@ argument where the field is typed as its own owner, as `HttpMethod.Get` is, and 
 serve the two, and the static-field read lives here once instead of in each engine.
 """
 
+from collections.abc import Mapping
 from typing import Any
 
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
@@ -53,7 +54,7 @@ def _names_a_member(descriptor: str) -> bool:
 
 
 def static_field_value(
-    argument: dict[str, Any] | None, fields: dict[tuple[str, str], str]
+    argument: dict[str, Any] | None, fields: Mapping[tuple[str, str], str]
 ) -> str | None:
     """A constant read straight off a STATIC FIELD (`HttpMethod.Get` on Ktor 3.x): the
     argument's `symbol` names the owner and the field, looked up in the declared table.
