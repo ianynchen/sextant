@@ -49,7 +49,7 @@ _FILLABLE = ("consumes", "produces")
 
 def validate_matches(catalog: Catalog) -> None:
     """Refuses a broken catalog before anything is read (the
-    `interface_implementation._validate_matches` precedent): every value
+    `interface_implementation.words_of` precedent): every value
     below reaches either a derived row's identity columns or a bound SQL
     parameter, where a typo is indistinguishable from an observation."""
     matches = catalog.matches

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.rules.client_keys import ClientKeys, client_keys_of
+from sextant.application.resolve.rules.client_keys import client_keys_of
 from sextant.application.resolve.shapes.identity_calls import MarkerCall, marker_call
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 
@@ -63,9 +63,6 @@ class SupertypeDerivedWords:
     # name, and that call is the evidence.
     binding_method: str | None
     delegating_bean: DelegatingBean | None
-    # The client side (spec 2026-10-25 §3d), read by `resolve/passes/rpc_hops.py`; this engine
-    # only checks it, so a malformed catalog is refused as it loads.
-    client: ClientKeys | None
 
 
 def words_of(catalog: Catalog) -> SupertypeDerivedWords:
@@ -97,13 +94,16 @@ def words_of(catalog: Catalog) -> SupertypeDerivedWords:
     service_supertype, served_by = (
         catalog_symbol(matches[key]) if key in matches else None for key in _OPTIONAL_TYPES
     )
+    # The client side (spec 2026-10-25 §3d) is read by `resolve/passes/rpc_hops.py`, for every
+    # catalog and from the catalog, so it is no field here: this call is its refusal alone, so
+    # that a malformed catalog stops as it loads.
+    client_keys_of(catalog)
     return SupertypeDerivedWords(
         marker=marker,
         service_supertype=service_supertype,
         served_by_annotation=served_by,
         binding_method=matches.get(_BINDING_METHOD),
         delegating_bean=_delegating_bean(catalog),
-        client=client_keys_of(catalog),
     )
 
 

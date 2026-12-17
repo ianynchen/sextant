@@ -68,3 +68,7 @@ def test_a_sentinel_that_is_not_attribute_to_value_is_refused(
 def test_a_sentinel_on_an_attribute_no_trigger_names_is_refused(shipped: dict[str, Catalog]):
     with pytest.raises(CatalogError, match="`disabled` names"):
         words_of(_with(shipped["spring-scheduling"], disabled={"initialDelay": "-"}))
+
+
+def test_a_sentinel_with_no_value_withdraws_nothing(shipped: dict[str, Catalog]):
+    assert words_of(_with(shipped["spring-scheduling"], disabled=None)).disabled == {}

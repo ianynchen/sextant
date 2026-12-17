@@ -14,7 +14,6 @@ from sextant.application.resolve.engines.supertype_derived.words import (
     marker_of,
     words_of,
 )
-from sextant.application.resolve.rules.client_keys import ClientKeys
 from sextant.application.resolve.shapes.identity_calls import MarkerCall
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
@@ -43,7 +42,6 @@ def test_a_catalog_naming_the_client_side_and_a_binding_method(shipped: dict[str
         served_by_annotation=None,
         binding_method="bindService",
         delegating_bean=None,
-        client=ClientKeys("io/grpc/stub/AbstractStub#", "io/grpc/stub/ClientCalls#"),
     )
 
 
@@ -56,7 +54,6 @@ def test_a_catalog_naming_a_wrapper_and_the_annotation_that_serves(shipped: dict
         delegating_bean=DelegatingBean(
             implements="io/quarkus/grpc/MutinyBean#", delegate_field="delegate"
         ),
-        client=None,
     )
 
 

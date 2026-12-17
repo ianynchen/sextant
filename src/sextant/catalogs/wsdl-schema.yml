@@ -42,7 +42,7 @@ matches:
     # because a WSDL input element names no root-operation KIND for a
     # `method` column to spell — the engine hardcodes NULL for this literal
     # role instead (D02 §2, amended: SOAP is verbless). The value on the
-    # right is therefore a placeholder that satisfies `_validate_matches`'s
+    # right is therefore a placeholder that satisfies `schema_operations.words_of`'s
     # non-empty-string rule and is never read for its content; it is written
     # as the role's own name so a reader sees what it is guarding rather than
     # mistaking it for a spelled-out method.

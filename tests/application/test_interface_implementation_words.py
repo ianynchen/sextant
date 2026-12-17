@@ -102,3 +102,24 @@ def test_a_missing_top_word_is_refused(shipped: dict[str, Catalog]):
 
     with pytest.raises(CatalogError, match="is missing handler_method"):
         words_of(catalog)
+
+
+@pytest.mark.parametrize(("word", "steps"), [("started_by", 0), ("channel_via", 2)])
+def test_a_registration_word_with_no_value_is_read_as_absent(
+    shipped: dict[str, Catalog], word: str, steps: int
+):
+    catalog = _registration(shipped["google-pubsub-subscriber"], **{word: None})
+
+    assert len(words_of(catalog).registration.started_by) == steps
+
+
+@pytest.mark.parametrize("owner", [7, True, [7], [None], {"a": "b"}])
+def test_a_started_by_owner_that_is_not_a_type_name_is_refused(
+    shipped: dict[str, Catalog], owner: object
+):
+    catalog = _registration(
+        shipped["google-pubsub-subscriber"], started_by=[{"owner": owner, "method": "build"}]
+    )
+
+    with pytest.raises((CatalogError, TypeError), match="name a type|catalog type name"):
+        words_of(catalog)

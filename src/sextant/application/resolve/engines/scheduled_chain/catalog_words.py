@@ -67,7 +67,7 @@ def validated(catalog: Catalog) -> tuple[dict[str, str], dict[str, Any], str, Sc
     """`kinds`, `literal_expression`, `default_group` and `default_schedule`, refused when
     malformed — each
     reaches a published column, where a typo is indistinguishable from an observation (the
-    `scheduled_work._validate_matches` precedent). The chain's own keys are the walk's to
+    `scheduled_work.words_of` precedent). The chain's own keys are the walk's to
     check (`walks`)."""
     matches = catalog.matches
     kinds = matches.get(KINDS)

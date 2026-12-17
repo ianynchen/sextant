@@ -147,8 +147,6 @@ def _declarations(
     invokes. `derive_endpoints.sql`'s own `handler-is-a-method` join is the
     same conjunct on the wire side.
     """
-    # A LIST or a scalar (§3.1). Plural names, so any consumer left comparing
-    # with `==` fails loudly instead of matching nothing.
     annotations = words.annotations
     containers = words.containers
     methods = {str(row["symbol"]) for row in workspace.query("method_symbols")}

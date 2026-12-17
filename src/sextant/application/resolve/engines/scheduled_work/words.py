@@ -19,9 +19,10 @@ class ScheduledWorkWords:
     """What one catalog of the style says. Every name of an annotation is the symbol the facts
     write."""
 
-    # The annotation that schedules one method.
+    # The annotation that schedules one method. A LIST or a scalar (§3.1). Plural names, so any
+    # consumer left comparing with `==` fails loudly instead of matching nothing.
     annotations: tuple[str, ...]
-    # The container javac folds repeats of it into.
+    # The container javac folds repeats of it into. A LIST or a scalar, as `annotations`.
     containers: tuple[str, ...]
     # Each attribute that names a trigger, with the framework's own word for its kind. The
     # attributes are the catalog author's own data.
