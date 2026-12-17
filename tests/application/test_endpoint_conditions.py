@@ -11,11 +11,11 @@ only in the fixture.
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 
 from sextant.application.resolve.passes.bean_conditions import (
     record_bean_conditions as record_endpoint_conditions,
 )
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.rules.condition_evidence import _holds, condition_expression_of
 from sextant.application.resolve.rules.condition_types import (
     FAILS,

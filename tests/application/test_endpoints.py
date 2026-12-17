@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 import yaml
 from fixture_module import FIXTURE_CAPABILITIES, write_fixture_module_fact_with
+from resolving import derive_endpoints
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.base.open_questions import reset_open_questions
+from sextant.application.resolve.base.run import Resolve, SkippedCatalog
 from sextant.application.resolve.passes.endpoint_attributes import record_endpoint_attributes
-from sextant.application.resolve.passes.endpoints import SkippedCatalog, derive_endpoints
 from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
 from sextant.application.resolve.shapes import request_body
 from sextant.domain.closed_sets import ConstructKind, OriginTier
@@ -9091,8 +9091,8 @@ def test_a_build_that_records_nothing_earns_a_question_rather_than_a_guess(tmp_p
         c for c in YamlCatalogSource(CATALOGS).load() if c.id in ("spring-stomp", "spring-rsocket")
     ]
     derive_endpoints(workspace, catalogs, capabilities={"annotation_args", "typed_signatures"})
-    reset_open_questions(workspace)
-    record_service_identity_gaps(workspace, catalogs)
+    workspace.derive("open_questions_reset")
+    record_service_identity_gaps(Resolve(workspace, catalogs))
     rows = workspace.query("endpoints")
     questions = workspace.query("open_questions")
     workspace.close()
@@ -9182,7 +9182,7 @@ def test_a_controller_in_a_webflux_module_derives_its_routes(tmp_path: Path):
 
     G-38 read `spring-mvc.yml`'s `detect.coordinates: [spring-webmvc]` and
     concluded a WebFlux module derives nothing. THIS catalog's coordinates are
-    read by nothing — `DEPENDENCY_GATED` holds two other styles, and it sets no
+    read by nothing — two other styles are `dependency_gated`, and it sets no
     `detect.required` — so the gate G-38 described has never existed and the row
     derives. (Style is not what decides it: `spring-stomp` and `spring-rsocket`
     are `annotation_driven` too and their coordinates ARE read, because they set
@@ -9615,17 +9615,13 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
     quarkus = request_body.body_parameter(
         signature,
         catalogs["quarkus-rest"],
-        owner="o",
         paths=frozenset({"/{id}"}),
-        index={},
         members={},
     )
     jakarta = request_body.body_parameter(
         signature,
         catalogs["jakarta-jaxrs"],
-        owner="o",
         paths=frozenset({"/{id}"}),
-        index={},
         members={},
     )
     assert quarkus is None, "quarkus-rest.yml should decline id as the body (path variable)"

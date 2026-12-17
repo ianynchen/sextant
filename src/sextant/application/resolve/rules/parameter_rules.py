@@ -108,14 +108,34 @@ class ParameterReading:
     marked: Mapping[int, Marker] = dataclass_field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class RouteReads:
+    """What every parameter of one row is read with: the row's path variables, whether a type
+    is a scalar, how sure the row's address is, and the fields of a class whose fields are
+    parameters (None where the shape model reads none)."""
+
+    variables: frozenset[str]
+    scalar: Callable[[Mapping[str, Any]], bool | None]
+    address: str = "resolved"
+    models: Callable[[str], Sequence[tuple[str, FieldName]] | None] | None = None
+
+
+@dataclass(frozen=True)
+class RecipeReads:
+    """How a recipe is followed: the bodies a recipe call runs, a body's declared parameters,
+    the markers of one of them, and the recipe calls among some markers."""
+
+    bodies: Callable[[Mapping[str, Any], tuple[str, int] | None], Sequence[str]]
+    parameters: Callable[[str], Sequence[Mapping[str, Any]] | None]
+    markers: Callable[[str, int], Sequence[Marker]]
+    recipe_calls: Callable[[Sequence[Marker]], Sequence[Mapping[str, Any]]]
+
+
 def read_parameters(
     rules: ParameterRules,
     parameters: Sequence[Mapping[str, Any]],
     markers: Callable[[int], Sequence[Marker]],
-    variables: frozenset[str],
-    scalar: Callable[[Mapping[str, Any]], bool | None],
-    address: str = "resolved",
-    models: Callable[[str], Sequence[tuple[str, FieldName]] | None] | None = None,
+    route: RouteReads,
 ) -> ParameterReading:
     """Each handler parameter as the framework reads it on one row (N3, N4; FastAPI's
     `analyze_param`, quoted in `scripts/probes/fastapi_rules.md` §4):
@@ -131,7 +151,7 @@ def read_parameters(
       read on the paths that are not;
     - **marked** with an entry's call: one row, `parameter_request_row`; where its type is a
       class (an `object`), the class's fields are the parameters (FastAPI's query, header and
-      cookie models, R25): one row each, `model_parameter_row`, where `models` reads the class's
+      cookie models, R25): one row each, `model_parameter_row`, where `route.models` reads the class's
       fields, else one row of the entry's kind naming nothing at `unresolved`; with another
       marker, none (the path's `Path`, the body's, a dependency);
     - **unmarked**: a path variable is the address's; else the `unmarked` entry where its type
@@ -163,8 +183,7 @@ def read_parameters(
         annotation_paths: list[Marker | None] = [*annotated.values()] or [None]
         pairs = list(product(default_paths, annotation_paths))
         readings = [
-            _reading(rules, parameter, default, annotation, variables, scalar, address, models)
-            for default, annotation in pairs
+            _reading(rules, parameter, default, annotation, route) for default, annotation in pairs
         ]
         kept = [reading for reading in readings if reading[0] is None]
         winning = [
@@ -198,21 +217,15 @@ class Dependant:
 def read_dependant(
     rules: ParameterRules,
     calls: Sequence[tuple[Mapping[str, Any], tuple[str, int] | None]],
-    bodies: Callable[[Mapping[str, Any], tuple[str, int] | None], Sequence[str]],
-    parameters: Callable[[str], Sequence[Mapping[str, Any]] | None],
-    markers: Callable[[str, int], Sequence[Marker]],
-    recipe_calls: Callable[[Sequence[Marker]], Sequence[Mapping[str, Any]]],
-    variables: frozenset[str],
-    scalar: Callable[[Mapping[str, Any]], bool | None],
-    address: str,
-    models: Callable[[str], Sequence[tuple[str, FieldName]] | None] | None = None,
+    recipes: RecipeReads,
+    route: RouteReads,
 ) -> Dependant:
     """The route's dependant flattened, as FastAPI flattens it (`get_flat_dependant`): each
     recipe call in `calls` (a handler parameter's marker, with that parameter, or a
-    `dependencies=` entry, with none) names the bodies that run (`bodies`); each body's own
-    parameters (`parameters`, the receiver aside) are read as a handler's are
+    `dependencies=` entry, with none) names the bodies that run (`recipes.bodies`); each body's own
+    parameters (the receiver aside) are read as a handler's are
     (`read_parameters`, on the same row's path variables and address), and each of those
-    parameters' own recipe calls (`recipe_calls` over `markers`) is read in turn. A body met
+    parameters' own recipe calls is read in turn. A body met
     twice is read once, so a recipe that depends on itself ends. What a refused reading of a
     recipe's parameter would say is not read: the route's own reading decides refusal."""
     rows: dict[tuple[str, str | None, str | None, str], None] = {}
@@ -220,24 +233,17 @@ def read_dependant(
     pending = list(calls)
     while pending:
         call, parameter = pending.pop(0)
-        for body in bodies(call, parameter):
+        for body in recipes.bodies(call, parameter):
             if body in ran:
                 continue
             ran[body] = None
-            declared = parameters(body) or ()
-            reading = read_parameters(
-                rules,
-                declared,
-                partial(markers, body),
-                variables,
-                scalar,
-                address,
-                models,
-            )
+            declared = recipes.parameters(body) or ()
+            reading = read_parameters(rules, declared, partial(recipes.markers, body), route)
             rows.update(dict.fromkeys(reading.rows))
             for position in range(len(declared)):
                 pending.extend(
-                    (site, (body, position)) for site in recipe_calls(markers(body, position))
+                    (site, (body, position))
+                    for site in recipes.recipe_calls(recipes.markers(body, position))
                 )
     return Dependant(rows=tuple(rows), recipes=tuple(ran))
 
@@ -252,14 +258,11 @@ def _reading(
     parameter: Mapping[str, Any],
     default: Marker | None,
     annotation: Marker | None,
-    variables: frozenset[str],
-    scalar: Callable[[Mapping[str, Any]], bool | None],
-    address: str,
-    models: Callable[[str], Sequence[tuple[str, FieldName]] | None] | None = None,
+    route: RouteReads,
 ) -> tuple[str | None, tuple[str, str] | None, list[tuple[str, str | None, str | None, str]]]:
     """One reading of one parameter (`read_parameters`): the refusal, else None; its marker
     call, None where it has none; its rows."""
-    variable = parameter.get("name") in variables
+    variable = parameter.get("name") in route.variables
     if annotation is not None and variable and parameter.get("declares_default") is True:
         return PATH_VARIABLE_DEFAULT, None, []
     if annotation is not None and default is not None:
@@ -270,7 +273,7 @@ def _reading(
         if (
             variable
             or unmarked is None
-            or (unmarked.get("scalar_only") is True and scalar(parameter["type"]) is not True)
+            or (unmarked.get("scalar_only") is True and route.scalar(parameter["type"]) is not True)
         ):
             return None, None, []
         requirement = (
@@ -281,7 +284,7 @@ def _reading(
         return (
             None,
             None,
-            [(str(unmarked["kind"]), str(parameter["name"]), requirement, address)],
+            [(str(unmarked["kind"]), str(parameter["name"]), requirement, route.address)],
         )
     call = _call_of(marker)
     if variable and call in rules.claims:
@@ -291,17 +294,17 @@ def _reading(
         return None, call, []
     # A parameter of a class's type names no one value: the framework reads the class's fields
     # as the parameters (FastAPI's query, header and cookie models, `_get_flat_fields_from_
-    # params`, R25), one row each, where the shape model reads them (`models`). Where it does
+    # params`, R25), one row each, where the shape model reads them (`route.models`). Where it does
     # not, one row of the entry's kind, its name and requirement not read, so the row never
     # names a parameter the request does not carry. So too for a type written as text naming
     # no type (a class defined in a function, polar's `SortingGetter`): it may be such a class.
-    kind = scalar(parameter["type"])
+    kind = route.scalar(parameter["type"])
     if (kind is False and parameter["type"].get("wire_type") == "object") or (
         kind is None and not names_a_type(str(parameter["type"].get("symbol")))
     ):
         fields = (
-            models(str(parameter["type"].get("symbol")))
-            if models is not None and kind is False
+            route.models(str(parameter["type"].get("symbol")))
+            if route.models is not None and kind is False
             else None
         )
         if fields:

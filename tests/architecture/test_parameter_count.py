@@ -35,19 +35,13 @@ WIDE: dict[str, int] = {
     "src/sextant/application/resolve/engines/fluent/rows.py::_write_variants": 11,
     "src/sextant/application/resolve/engines/fluent/row_parts.py::row_parts": 10,
     "src/sextant/application/resolve/engines/fluent/served_paths.py::served_path": 10,
-    "src/sextant/application/resolve/engines/supertype_derived/matching.py::_bound": 10,
-    "src/sextant/application/resolve/rules/parameter_rules.py::read_dependant": 10,
-    "src/sextant/application/resolve/shapes/mounts.py::MountReader.__init__": 10,
-    "src/sextant/application/resolve/shapes/shape_rows.py::rows_of": 10,
     "src/sextant/application/resolve/values/readers.py::producers_of": 10,
     "src/sextant/egress/export/manifest.py::write_manifest": 10,
     "src/sextant/api/analysis.py::_analyzed": 9,
     "src/sextant/api/analysis.py::_run_analyze": 9,
     "src/sextant/api/enrichment.py::enrich_outcome_of": 9,
-    "src/sextant/application/resolve/rules/effective_annotations.py::_resolve_method": 9,
     "src/sextant/application/resolve/engines/fluent/class_views.py::_owner_rows": 9,
     "src/sextant/application/resolve/engines/fluent/served_paths.py::accepted_path": 9,
-    "src/sextant/application/resolve/shapes/request_body.py::body_parameter": 9,
 }
 
 

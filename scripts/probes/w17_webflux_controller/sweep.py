@@ -45,7 +45,8 @@ sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.base.dependencies import DEPENDENCY_GATED
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines import ENGINES
 from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -310,7 +311,9 @@ def derived(
             else catalog(catalog_id)
             for catalog_id in HTTP_CATALOGS
         ]
-        skipped = derive_endpoints(workspace, loaded, capabilities=set(scanner.capabilities()))
+        skipped = derive_endpoints(
+            Resolve(workspace, loaded, capabilities=set(scanner.capabilities()))
+        )[0]
         rows = workspace.query("endpoints")
         workspace.close()
     return rows, skipped
@@ -378,9 +381,10 @@ def main() -> None:
         "| catalog | style | `detect.coordinates` | style is dependency-gated | `detect.required` | coordinate honoured |"
     )
     print("| --- | --- | --- | --- | --- | --- |")
+    gated_styles = {engine.style for engine in ENGINES if engine.dependency_gated}
     for catalog_id in HTTP_CATALOGS:
         loaded = catalog(catalog_id)
-        gated = loaded.style in DEPENDENCY_GATED
+        gated = loaded.style in gated_styles
         required = bool(getattr(loaded, "detect_required", False))
         honoured = "yes" if (gated or required) else "**no**"
         coordinates = ", ".join(f"`{c}`" for c in loaded.detect_coordinates) or "—"
@@ -388,7 +392,7 @@ def main() -> None:
             f"| `{catalog_id}` | `{loaded.style}` | {coordinates} | "
             f"{'yes' if gated else 'no'} | {'yes' if required else 'no'} | {honoured} |"
         )
-    print(f"\n- `DEPENDENCY_GATED` is `{sorted(DEPENDENCY_GATED)}`.\n")
+    print(f"\n- The dependency-gated styles are `{sorted(gated_styles)}`.\n")
 
     print("### 3. What a WebFlux-only build actually derives\n")
     print(

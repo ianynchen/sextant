@@ -25,11 +25,13 @@ from typing import Any
 
 import pytest
 from fixture_module import declared_parameters, write_fixture_module_fact
+from resolving import resolve_site, value_index
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve import values
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import LITERAL, UNRESOLVED, Answer
 from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.passes import prefix_installers
@@ -47,9 +49,7 @@ from sextant.application.resolve.values import (
     core,
     producer_paths,
     producers_of,
-    resolve_site,
     terms,
-    value_index,
 )
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -3477,7 +3477,7 @@ _PUBLISHED = ("endpoints", "endpoint_metadata", "shapes")
 
 
 def _shadow_rows(workspace: DuckDbWorkspace) -> list[dict[str, Any]]:
-    record_value_resolutions(workspace, [_ASKING], shadow=True)
+    record_value_resolutions(Resolve(workspace, [_ASKING], shadow=True))
     return [dict(row) for row in workspace.query("value_resolutions")]
 
 
@@ -3559,7 +3559,7 @@ def test_shadow_rows_do_not_survive_an_ordinary_analysis(walked):
     `reachability` shipped without its reset and doubled every row on a second analyze;
     this is the same defect, caught before it shipped."""
     assert _shadow_rows(walked)
-    record_value_resolutions(walked, [_ASKING], shadow=False)
+    record_value_resolutions(Resolve(walked, [_ASKING], shadow=False))
     assert walked.query("value_resolutions") == []
 
 
@@ -3568,23 +3568,16 @@ def test_shadow_mode_asks_about_a_position_no_catalog_names_and_records_nothing(
     calls writes no row at all. An empty table is the honest answer, not a defect — the
     same shape §3b names as its precedent (eight catalogs declared `metadata_from` on
     `orders-quarkus` and zero annotation walks ran)."""
-    record_value_resolutions(
-        walked,
-        [
-            Catalog(
-                id="asks-nothing",
-                style="single_call",
-                protocol="jms",
-                direction="outbound",
-                requires=(),
-                matches={
-                    "methods": [{"owner": "com.acme.nowhere.Absent", "method": "gone", "arg": 0}]
-                },
-                source=Path("asks-nothing.yml"),
-            )
-        ],
-        shadow=True,
+    asks_nothing = Catalog(
+        id="asks-nothing",
+        style="single_call",
+        protocol="jms",
+        direction="outbound",
+        requires=(),
+        matches={"methods": [{"owner": "com.acme.nowhere.Absent", "method": "gone", "arg": 0}]},
+        source=Path("asks-nothing.yml"),
     )
+    record_value_resolutions(Resolve(walked, [asks_nothing], shadow=True))
     assert walked.query("value_resolutions") == []
 
 
@@ -6007,7 +6000,9 @@ def test_a_compiler_null_check_is_not_a_hand_off(handoffs):
     checked = _symbol(_SETUP, "checkedSend", _TAKES_OPTIONS)
     owners = YamlCatalogSource(catalogs_dir()).not_hand_offs()
     assert _NULL_CHECK[0] in owners
-    ruled = resolve_site(handoffs, _at(handoffs, checked, 1), value_index(handoffs, owners))
+    ruled = resolve_site(
+        handoffs, _at(handoffs, checked, 1), value_index(handoffs, not_hand_offs=owners)
+    )
     assert _reasons(ruled) == ["external"]
     unruled = resolve_site(handoffs, _at(handoffs, checked, 1), value_index(handoffs))
     assert _reasons(unruled) == ["escapes"]
@@ -7550,9 +7545,7 @@ def test_a_value_read_through_a_helper_the_path_entered_on_two_calls_is_not_read
     found = [
         (answers["v"].kind, answers["v"].reason or answers["v"].value)
         for _, path in producer_paths(index, sites["register"], 0, frozenset(), functions=True)
-        for answers in values.resolve_positions(
-            workspace, {"v": (sites["note"], 0)}, index, within=path
-        )
+        for answers in values.resolve_positions(index, {"v": (sites["note"], 0)}, within=path)
     ]
     workspace.close()
 

@@ -49,10 +49,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import VIRTUAL
-from sextant.application.resolve.base.effective_calls import forget_bound_positions
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.base.value_index import Kept, ValueIndex, suffixes_kept
 from sextant.application.resolve.passes.call_edges import FunctionCalls, record_call_edges
 from sextant.application.resolve.passes.handed_on_values import (
@@ -74,13 +72,13 @@ from sextant.application.resolve.passes.receiver_paths import (
     wrapped,
 )
 from sextant.application.resolve.values import (
+    BINDING_LEAVES_OUT,
     NOT_READABLE,
     READ_CALLED_AT,
     READ_CALLEES,
     READ_CALLERS,
     READ_REACHED,
     bind_by_name,
-    reset_value_index,
     value_index,
 )
 from sextant.domain.symbols import ANY_TYPE, method_descriptor
@@ -92,24 +90,7 @@ _log = logging.getLogger(__name__)
 ROUNDS = 8
 
 
-def bind_receivers(workspace: Workspace) -> int:
-    """One round: `bound_receivers` rewritten whole from the walk over the edges
-    `call_edges` holds now. Returns how many call sites gained an owner they did not have
-    before this round."""
-    before: dict[tuple[str, int], set[str]] = {}
-    for row in workspace.query("bound_receivers"):
-        if row["owner"] is not None:
-            key = (str(row["caller"]), int(str(row["ordinal"])))
-            before.setdefault(key, set()).add(str(row["owner"]))
-    index = value_index(workspace)
-    walked = _walk(index, _context(workspace, index), None, {})
-    _write(workspace, index, walked, capped=False)
-    return sum(1 for key, one in walked.items() if one.owners - before.get(key, set()))
-
-
-def bind_until_settled(
-    workspace: Workspace, catalogs: Sequence[Catalog] = (), *, incremental: bool = True
-) -> tuple[int, ...]:
+def bind_until_settled(resolve: Resolve, *, incremental: bool = True) -> tuple[int, ...]:
     """The rounds (the module docstring), at most `ROUNDS`. `call_edges` must already hold
     the edges of every call the facts give an owner. Returns each round's count of sites
     that gained an owner; each round's count and time are logged at INFO, as a pipeline pass
@@ -117,12 +98,10 @@ def bind_until_settled(
     rebuilt from `call_edges` redrawn after every round — the reference the R25 rule is
     proved against; the table it leaves is the same."""
     if not incremental:
-        return _every_round_whole(workspace, catalogs)
+        return _every_round_whole(resolve)
     started = time.perf_counter()
-    index = value_index(
-        workspace, returns_arguments=_returns_arguments(catalogs), **_beans(catalogs)
-    )
-    context = _context(workspace, index, catalogs)
+    index = value_index(resolve, BINDING_LEAVES_OUT)
+    context = _context(resolve, index)
     walked: dict[tuple[str, int], Walked] = {}
     changed: frozenset[Any] | None = None
     counts: list[int] = []
@@ -145,29 +124,27 @@ def bind_until_settled(
             capped = True
             break
         index, changed = _with_new_callers(index, newly, before, walked)
-    _write(workspace, index, walked, capped)
+    _write(resolve, index, walked, capped)
     if any(counts):
         started = time.perf_counter()
-        record_call_edges(workspace, catalogs, _functions(walked))
+        record_call_edges(resolve.workspace, resolve.catalogs, _functions(walked))
         _log.info("record_call_edges after binding  %.1fs", time.perf_counter() - started)
     # Every index a later pass asks for is built from the edges as they now stand.
-    reset_value_index()
+    resolve.bindings_changed()
     return tuple(counts)
 
 
-def _every_round_whole(workspace: Workspace, catalogs: Sequence[Catalog]) -> tuple[int, ...]:
+def _every_round_whole(resolve: Resolve) -> tuple[int, ...]:
     counts: list[int] = []
     walked: dict[tuple[str, int], Walked] = {}
     for round_number in range(1, ROUNDS + 1):
         started = time.perf_counter()
         before = {key: one.reached for key, one in walked.items()}
-        index = value_index(
-            workspace, returns_arguments=_returns_arguments(catalogs), **_beans(catalogs)
-        )
-        walked = _walk(index, _context(workspace, index, catalogs), None, {})
+        index = value_index(resolve, BINDING_LEAVES_OUT)
+        walked = _walk(index, _context(resolve, index), None, {})
         newly = sum(1 for key, one in walked.items() if one.reached - before.get(key, frozenset()))
         counts.append(newly)
-        _write(workspace, index, walked, capped=round_number == ROUNDS and newly > 0)
+        _write(resolve, index, walked, capped=round_number == ROUNDS and newly > 0)
         _log.info(
             "bind_receivers round %d  %d newly bound  %.1fs (whole)",
             round_number,
@@ -176,29 +153,9 @@ def _every_round_whole(workspace: Workspace, catalogs: Sequence[Catalog]) -> tup
         )
         if newly == 0:
             break
-        record_call_edges(workspace, catalogs, _functions(walked))
-    reset_value_index()
+        record_call_edges(resolve.workspace, resolve.catalogs, _functions(walked))
+    resolve.bindings_changed()
     return tuple(counts)
-
-
-def _returns_arguments(catalogs: Sequence[Catalog]) -> tuple[dict[str, Any], ...]:
-    """The library calls the value models state hand back an argument (`Catalog
-    .returns_arguments`, the same on every catalog): a call of a wrapper one of them made runs
-    the function it wraps (design 2026-11-06-reading-decorators §3e)."""
-    return catalogs[0].returns_arguments if catalogs else ()
-
-
-def _beans(catalogs: Sequence[Catalog]) -> dict[str, Any]:
-    """The bean models and value annotations every catalog carries (`Catalog.bean_models`,
-    `Catalog.value_annotations`): a parameter a framework fills is read as it fills it, a
-    recipe a marker call names beside the callers (plan 2026-11-08 N5), as every other reader
-    of the index reads it. None and empty with no catalog."""
-    if not catalogs:
-        return {}
-    return {
-        "bean_models": catalogs[0].bean_models,
-        "value_annotations": catalogs[0].value_annotations,
-    }
 
 
 def _functions(walked: Mapping[tuple[str, int], Walked]) -> dict[tuple[str, int], FunctionCalls]:
@@ -208,10 +165,13 @@ def _functions(walked: Mapping[tuple[str, int], Walked]) -> dict[tuple[str, int]
     }
 
 
-def _context(workspace: Workspace, index: ValueIndex, catalogs: Sequence[Catalog] = ()) -> Context:
+def _context(resolve: Resolve, index: ValueIndex) -> Context:
+    workspace = resolve.workspace
     open_types = {ANY_TYPE} | ({index.dispatch.root} if index.dispatch is not None else set())
     return Context(
-        frozenset(handed_on_as_values(index, unread_sites(workspace), stated_calls_of(catalogs))),
+        frozenset(
+            handed_on_as_values(index, unread_sites(workspace), stated_calls_of(resolve.catalogs))
+        ),
         declared_unions(workspace, frozenset(open_types)),
         frozenset(
             method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
@@ -359,7 +319,7 @@ def _with_new_callers(
 
 
 def _write(
-    workspace: Workspace,
+    resolve: Resolve,
     index: ValueIndex,
     walked: Mapping[tuple[str, int], Walked],
     capped: bool,
@@ -383,7 +343,24 @@ def _write(
                 for end in found
             ]
         rows.extend(site_rows_of(caller, ordinal, list(dict.fromkeys(found)), one.functions))
-    workspace.derive("bound_receivers_reset")
+    resolve.workspace.derive("bound_receivers_reset")
     if rows:
-        workspace.derive("bound_receivers_insert", rows=rows)
-    forget_bound_positions(workspace)
+        resolve.workspace.derive("bound_receivers_insert", rows=rows)
+    resolve.bindings_changed()
+
+
+def _bind(resolve: Resolve) -> None:
+    bind_until_settled(resolve)
+
+
+PASS = Pass(
+    "bind_receivers",
+    _bind,
+    after=(
+        After(
+            "record_call_edges",
+            "a receiver is read through its callers, and an owner bound here can be the caller "
+            "another receiver needs: the edges are drawn first, and again after the binding",
+        ),
+    ),
+)

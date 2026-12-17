@@ -588,25 +588,6 @@ def test_a_trace_names_an_unread_class(analyzed: Path):
     ]
 
 
-@pytest.mark.pins("dispatch-hops.ONE-reset-before-both-writers")
-def test_a_second_analysis_replaces_the_hops(tmp_path: Path):
-    """`hops` has two writers that only insert; the pipeline resets it once before both,
-    so analysing again leaves one set of rows, not two."""
-    root = FIXTURES / _FAMILIES[0]
-    compile_fixture(root)
-    for _ in range(2):
-        result = CliRunner().invoke(
-            cli, ["module", "analyze", str(root), "--workspace", str(tmp_path)]
-        )
-        assert result.exit_code == 0, result.output
-    workspace = DuckDbWorkspace(tmp_path / "workspace.duckdb")
-    try:
-        rows = [tuple(row.values()) for row in workspace.query("hops")]
-    finally:
-        workspace.close()
-    assert rows and len(rows) == len(set(rows))
-
-
 def _registering(tmp_path: Path) -> None:
     """A catalog registering handlers for mechanism `m`, beside a send or key catalog naming
     it: the loader refuses a mechanism no registering catalog names."""

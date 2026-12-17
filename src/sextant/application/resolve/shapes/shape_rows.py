@@ -3,6 +3,8 @@
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
@@ -14,6 +16,18 @@ from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 
 
+@dataclass(frozen=True)
+class RowNotes:
+    """What `rows_of` learns of one shape's rows beside the rows, by each row's ordinal: the
+    rows an output option drops (`excluded_when`: True, or None where the option is written as
+    no literal), the rows written on output only (`output_fields`, task 9c), and the rows read
+    on input under another name than the published one, or under one not read."""
+
+    dropped: dict[int, bool | None] = dataclass_field(default_factory=dict)
+    output_only: set[int] = dataclass_field(default_factory=set)
+    renamed: set[int] = dataclass_field(default_factory=set)
+
+
 def rows_of(
     workspace: Workspace,
     rules: Rules,
@@ -22,18 +36,14 @@ def rows_of(
     enums: set[str],
     referenced: list[str],
     model: tuple[str, ModelNames | None] = ("", None),
-    dropped: dict[int, bool | None] | None = None,
-    output_only: set[int] | None = None,
-    renamed: set[int] | None = None,
+    notes: RowNotes | None = None,
 ) -> list[dict[str, object]]:
     """One projected row per field that reaches the wire, appending every shape
     the fields reference to `referenced`. `model` is the type the fields describe and the
-    shape model's call-read naming (N12), None where it has none. `dropped` receives the
-    ordinal of each row an output option drops (`excluded_when`): True, or None where the
-    option is written as no literal. `output_only` receives the ordinal of each row written on
-    output only (`output_fields`, task 9c), and `renamed` each row read on input under another
-    name than its published one, or under one not read."""
+    shape model's call-read naming (N12), None where it has none. `notes` receives what is
+    learnt beside the rows."""
     rows: list[dict[str, object]] = []
+    noted = notes or RowNotes()
     shape, names = model
     for field in declared:
         written_only = None
@@ -43,12 +53,9 @@ def rows_of(
         if written_only is not None and not names.is_private(field["name"]):  # type: ignore[union-attr]
             output, returns = written_only
             rows.append(
-                _output_row(
-                    workspace, rules, scope_prefixes, enums, referenced, field, output, returns
-                )
+                _output_row(rules, scope_prefixes, enums, referenced, field, output, returns)
             )
-            if output_only is not None:
-                output_only.add(len(rows) - 1)
+            noted.output_only.add(len(rows) - 1)
             continue
         # On no payload, whoever wrote it: a value bound to the type rather than
         # to an instance, or one the language declares as not serialized. Both
@@ -75,8 +82,8 @@ def rows_of(
             holder = owner_of(bare_descriptor(str(field["symbol"])))
             named = names.of(shape, holder or shape, field["name"], field.get("annotation_value"))
             wire_name = named.output
-            if renamed is not None and named.input != named.output:
-                renamed.add(len(rows))
+            if named.input != named.output:
+                noted.renamed.add(len(rows))
         # Rooted first: a field inside a declared envelope is described by what
         # the envelope holds, not by the envelope (D02 §2a).
         rooted = root_type(field["returns"], rules.wrappers)
@@ -89,8 +96,8 @@ def rows_of(
             scope_prefixes,
             field["symbol"],
         )
-        if named is not None and named.excluded is not False and dropped is not None:
-            dropped[len(rows)] = named.excluded
+        if named is not None and named.excluded is not False:
+            noted.dropped[len(rows)] = named.excluded
         rows.append(
             {
                 "wire_name": wire_name,
@@ -125,7 +132,6 @@ def rows_of(
 
 
 def _output_row(
-    workspace: Workspace,
     rules: Rules,
     scope_prefixes: list[tuple[str, bool]],
     enums: set[str],

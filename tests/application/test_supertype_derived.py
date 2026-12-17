@@ -22,9 +22,9 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog, CatalogError, CatalogSource
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -484,7 +484,7 @@ def test_the_bytecode_row_merges_with_the_descriptor_row(tmp_path: Path):
     construction, so D01's only join collapses them into one row — the
     descriptor's own `schema_operations` row and this style's own row never
     coexist at the same identity (`derive_call_endpoints.sql`'s
-    insert-if-absent). `supertype_derived` is NOT in `_RUNS_LAST`
+    insert-if-absent). `supertype_derived` does NOT run `LATE`
     (`resolve/passes/endpoints.py`), so it inserts FIRST; `schema_operations` is,
     so its own attempt at the identical identity is a no-op — the bytecode
     row's `handler` is what survives.
@@ -493,7 +493,7 @@ def test_the_bytecode_row_merges_with_the_descriptor_row(tmp_path: Path):
     a no-op, but the two STAMPS are not — `schema_operations` fills the
     descriptor's own `request_shape` and `response_shape` (and, riding the
     latter's `shape_id`, §1a's streaming word) onto the row that won,
-    precisely because it is in `_RUNS_LAST` and the stamps guard on `IS
+    precisely because it runs `LATE` and the stamps guard on `IS
     NULL`. Before this fix the merged row was strictly THINNER than the
     descriptor row alone would have been — handler present, both contracts
     and the streaming detail gone — which inverted the redundancy 2O design

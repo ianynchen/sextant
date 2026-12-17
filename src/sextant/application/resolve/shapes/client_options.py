@@ -5,9 +5,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
-from weakref import WeakKeyDictionary
 
-from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     INT,
@@ -44,13 +43,6 @@ Parts = Mapping[str, str | None]
 # `uri` the path. `tests/architecture/test_published_parts_are_complete.py` holds every part a
 # client model's setter declares to this set.
 PUBLISHED_PARTS = frozenset({"host", "port", "uri"})
-# One reader per declared ladder per workspace for one resolve, tied to the value index it
-# reads, as `client_base._BUILT` is: the calls that configure an options object are read off
-# the module once, and each options object's paths once, however many requests its client
-# sends.
-_READERS: "WeakKeyDictionary[Workspace, tuple[ValueIndex, dict[str, _Options]]]" = (
-    WeakKeyDictionary()
-)
 
 
 @dataclass(frozen=True)
@@ -69,7 +61,7 @@ class PathParts:
 
 
 def client_defaults(
-    workspace: Workspace,
+    resolve: Resolve,
     values: ValueIndex | None,
     client_value: Mapping[str, Any],
     declared: Mapping[str, Any],
@@ -87,7 +79,7 @@ def client_defaults(
     model's) where it is proven unset. A client not reached, a factory under an overload no rung
     declares, and an options object not read are every part unknown. Every part is present in every
     answer."""
-    reader = _options_reader(workspace, values, declared)
+    reader = _options_reader(resolve, values, declared)
     site, slot = (None, 0) if reader is None else reader.position(client_value)
     if reader is None or site is None:
         return (PathParts(_UNKNOWN),)
@@ -95,7 +87,7 @@ def client_defaults(
 
 
 def options_parts(
-    workspace: Workspace,
+    resolve: Resolve,
     values: ValueIndex | None,
     options_value: Mapping[str, Any],
     declared: Mapping[str, Any],
@@ -106,7 +98,7 @@ def options_parts(
     (Vert.x's `request(m, RequestOptions)`). Stamped as `client_base.client_base` says. A part
     proven unset is absent (the request then takes the client's), so no framework default is applied
     here; an object not read is every part unknown."""
-    reader = _options_reader(workspace, values, declared)
+    reader = _options_reader(resolve, values, declared)
     site, slot = (None, 0) if reader is None else reader.position(options_value)
     if reader is None or site is None:
         return (PathParts(_UNKNOWN),)
@@ -138,18 +130,22 @@ class _Read:
 
 
 def _options_reader(
-    workspace: Workspace, values: ValueIndex | None, declared: Mapping[str, Any]
+    resolve: Resolve, values: ValueIndex | None, declared: Mapping[str, Any]
 ) -> "_Options | None":
     if values is None or "setters" not in declared:
         return None
-    held = _READERS.get(workspace)
-    if held is None or held[0] is not values:
-        held = (values, {})
-        _READERS[workspace] = held
+    readers = resolve.kept(_readers)
     key = json.dumps(dict(declared), sort_keys=True, default=str)
-    if key not in held[1]:
-        held[1][key] = _Options(workspace, values, declared)
-    return held[1][key]
+    if key not in readers:
+        readers[key] = _Options(values, declared)
+    return readers[key]
+
+
+def _readers(resolve: Resolve) -> "dict[str, _Options]":
+    """One reader per declared ladder, for `Resolve.kept`: the calls that configure an options
+    object are read off the module once, and each options object's paths once, however many
+    requests its client sends."""
+    return {}
 
 
 class _Options:
@@ -157,11 +153,9 @@ class _Options:
 
     def __init__(
         self,
-        workspace: Workspace,
         values: ValueIndex,
         declared: Mapping[str, Any],
     ) -> None:
-        self._workspace = workspace
         self._values = values
         self._read: dict[tuple[str, int, int | str], tuple[tuple[_Read, Path], ...]] = {}
         self._rungs = [
@@ -281,8 +275,8 @@ class _Options:
 
     def paths_of(self, site: Mapping[str, Any], slot: int | str) -> tuple[tuple[_Read, Path], ...]:
         """What the setters made on the options object at `slot` of `site` set, ONE per path to
-        its construction (rule 4), with the path — read once per position per resolve
-        (`_READERS`): each path's chain of calls in run order, the last call to a part winning,
+        its construction (rule 4), with the path — read once per position per
+        resolve: each path's chain of calls in run order, the last call to a part winning,
         each setter's argument read on that path (`_value`). A path that ends anywhere but a
         chain rooted at a construction — `escapes`, an unrooted chain, a parameter nothing
         binds — is every part unknown (rule 2)."""
@@ -367,9 +361,7 @@ class _Options:
         if position is None:
             return None
         texts: set[str] = set()
-        for reached in resolve_positions(
-            self._workspace, {"value": position}, self._values, within=path
-        ):
+        for reached in resolve_positions(self._values, {"value": position}, within=path):
             answer = reached["value"]
             stated = answer.kind == LITERAL and answer.literal_kind in (STRING, INT)
             keyed = answer.kind == EXPRESSION and carries_expression(str(answer.value))

@@ -22,10 +22,10 @@ from pathlib import Path
 
 import pytest
 from fixture_module import write_fixture_module_fact
+from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.passes.endpoints import derive_endpoints
-from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.application.resolve.passes.pipeline import PASSES, ResolveReport
 from sextant.application.resolve.passes.roots import Root, RootIdentity, record_roots, roots_of
 from sextant.domain.closed_sets import ConstructKind, OriginTier, Protocol, RootKind
 from sextant.domain.factfile import write_fact_file
@@ -180,19 +180,14 @@ def test_the_root_pass_runs_below_the_reclassification_it_copies_from():
     states the whole reason), so the behavioural test above is unmeasurable
     as a near-miss and this one carries the marker.
 
-    A source-order assertion rather than a behavioural one because the rule
+    An assertion on the order rather than a behavioural one because the rule
     IS an order: `record_roots` copies three columns off `endpoints`, and
     `apply_protocol_hints` rewrites one of them on rows that already exist. A
-    copy taken above that line is a copy taken mid-write — the drift D01 §6
+    copy taken above that pass is a copy taken mid-write — the drift D01 §6
     forbids — and no property of either pass in isolation can catch it."""
-    source = (
-        Path(__file__).parents[2] / "src/sextant/application/resolve/passes/pipeline.py"
-    ).read_text(encoding="utf-8")
-    assert source.count("record_roots(workspace)") == 1
-    assert source.count("apply_protocol_hints(workspace, declared)") == 1
-    assert source.index("record_roots(workspace)") > source.index(
-        "apply_protocol_hints(workspace, declared)"
-    )
+    names = [one.name for one in PASSES]
+    assert names.count("record_roots") == names.count("apply_protocol_hints") == 1
+    assert names.index("record_roots") > names.index("apply_protocol_hints")
 
 
 def test_an_outbound_row_contributes_no_root(

@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.single_call.arguments import (
     producer_conforms,
     verb_from_answer,
@@ -40,7 +40,7 @@ from sextant.application.resolve.shapes.client_base import against_client_base
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.shapes.mount_places import weaker
-from sextant.application.resolve.values import RECEIVER, resolve_site
+from sextant.application.resolve.values import RECEIVER, resolve_site, shared_index
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import bare_descriptor, owner_of
 
@@ -83,8 +83,7 @@ def sent_to(
     site: dict[str, Any],
     method: dict[str, Any],
     declared: Any,
-    workspace: Workspace,
-    values: ValueIndex | None,
+    resolve: Resolve,
     inexact: bool = False,
 ) -> tuple[str | None, str | None, str]:
     """Where a call whose catalog declares `client_base` sends `destination`, the address
@@ -166,7 +165,13 @@ def sent_to(
             else {**argument, "captured_at": (site["caller"], site["ordinal"], slot)}
         )
     address, resolution = against_client_base(
-        workspace, values, client, declared, path, method.get(_REQUEST_URL), path_only
+        resolve,
+        shared_index(resolve),
+        client,
+        declared,
+        path,
+        method.get(_REQUEST_URL),
+        path_only,
     )
     if resolution == str(Resolution.RESOLVED) and not _channel_declared(method):
         peer, path, resolution = url_of({"kind": "string", "value": address})
@@ -591,9 +596,7 @@ def _channel_via_destinations(
         destinations = list(
             dict.fromkeys(
                 channel_of_answer(None if channel_slot is None else binding.slots.get(channel_slot))
-                for binding in resolve_site(
-                    per_run.workspace, matched.site, values, per_run.catalog.value_model
-                )
+                for binding in resolve_site(values, matched.site, per_run.catalog.value_model)
             )
         ) or [(None, None, "unresolved")]
     return Destinations(destinations)
@@ -747,7 +750,7 @@ def _walked_destinations(
                 or (verb_slot is not None and _is_narrowed(binding.slots.get(verb_slot))),
                 _inexact_but_whole(binding.slots.get(url_slot), read_answer),
             )
-            for binding in resolve_site(per_run.workspace, matched.site, values, ())
+            for binding in resolve_site(values, matched.site, ())
         )
     )
     # The walk may never take an answer away. Where it reached nothing the
@@ -773,7 +776,6 @@ def _walked_destinations(
                         found,
                         url_argument,
                         str(matched.site["caller"]),
-                        per_run.workspace,
                         values,
                         per_run.catalog.value_model or (),
                         inexact,

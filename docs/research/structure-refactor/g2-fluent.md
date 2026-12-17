@@ -254,7 +254,7 @@ uses). Layers, inner first:
     `fluent._class_dispatch` -> `catalog_words`; `fluent.HANDLER_THROUGH` is a
     re-import from `shapes/chains.py`, so name it from there.
   - `tests/architecture/test_published_parts_are_complete.py:19` works through the
-    `__init__` re-export; `fluent.run` callers (`endpoints.py:590`,
+    `__init__` re-export; `fluent.run` callers (`endpoints._ENGINES`,
     `test_fluent_registrations.py:183`, `test_call_engines` helpers) work through it too.
 - **`scripts/guard_check.py`: 70 edits on `_FLUENT` (69 guards; each anchor is found
   once today).** By target module: `rows` 26 (all in `_derive_captured`), `addresses` 17,
@@ -367,7 +367,7 @@ No rest.
 re-walked by `run` and by `gaps` (by design: one runs before the ledger reset, one
 after). No memo; `cached_value_index` keeps its own scope.
 
-Outside callers: `endpoints.py:599` (`supertype_derived.run`), `service_identity.py:60`
+Outside callers: `endpoints._ENGINES` (`supertype_derived.run`), `service_identity.py:60`
 (`supertype_derived.gaps`), `rpc_hops.py:47` (`CLIENT_KEYS`, `validate_client_keys`),
 `injected_client.py:79` (`_served`, a private name already crossing modules).
 

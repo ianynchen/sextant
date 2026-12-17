@@ -76,6 +76,8 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import Selector, ancestry_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 
@@ -98,7 +100,7 @@ class _ClassMatch:
     handlers: tuple[tuple[str, str], ...]
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """One row per `(address, declared dispatch override)` pair.
 
     `caller`/`peer` are NULL (this is the inbound side, and the declaration is
@@ -118,7 +120,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     _validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str, str]] = set()
-    for match in _matches(workspace, catalog):
+    for match in _matches(resolve.workspace, catalog):
         for address in match.addresses:
             for operation, handler in match.handlers:
                 key = (catalog.protocol, catalog.direction, operation, address)
@@ -126,7 +128,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
                     continue
                 seen.add(key)
                 rows.append(_row(catalog, operation, address, handler))
-    workspace.derive("call_endpoints", rows=rows)
+    resolve.workspace.derive("call_endpoints", rows=rows)
 
 
 def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
@@ -558,3 +560,6 @@ def _validate_selectors(catalog: Catalog, declared: Any, key: str, *, operation:
             f"no `parameters` is a selector the language does not have (GUIDELINES §8.1) — "
             f"got {declared!r} (2O design §3b)"
         )
+
+
+ENGINE = Engine(style="supertype_dispatch", derive=run)

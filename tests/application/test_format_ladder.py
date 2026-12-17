@@ -24,7 +24,6 @@ import pytest
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.open_questions import (
     record_open_questions,
-    reset_open_questions,
 )
 from sextant.application.resolve.passes.format import resolve_format
 from sextant.domain.closed_sets import OriginTier
@@ -263,7 +262,7 @@ def _catalog(
 def _run(workspace: DuckDbWorkspace, *catalogs: Catalog) -> list[dict]:
     """One resolve's worth of the two passes that touch the ledger, in the
     pipeline's own order: the reset, then the format pass."""
-    reset_open_questions(workspace)
+    workspace.derive("open_questions_reset")
     resolve_format(workspace, list(catalogs))
     return workspace.query("endpoints")
 
@@ -706,7 +705,7 @@ def test_two_media_types_meaning_one_format_are_not_a_conflict(tmp_path: Path):
 
 
 def test_the_ledger_is_emptied_once_per_resolve(tmp_path: Path):
-    """The reset is the pipeline's, not the pass's (2G design §6): two passes
+    """The first writer of the ledger states the reset, not this pass (2G design §6): two passes
     write these rows, so a resolve that asks fewer questions than the last
     one must not keep the last one's. Running the pair twice leaves exactly
     one row, never two."""
@@ -733,7 +732,7 @@ def test_a_question_kind_outside_the_closed_set_is_refused(tmp_path: Path):
     straight into a published artifact, where a typo is indistinguishable
     from a kind of question nobody implemented."""
     workspace = _workspace(tmp_path)
-    reset_open_questions(workspace)
+    workspace.derive("open_questions_reset")
 
     with pytest.raises(ValueError, match="payload_binding, format_conflict"):
         record_open_questions(

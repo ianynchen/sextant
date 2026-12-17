@@ -78,7 +78,7 @@ from sextant.domain.facts import Document, ModuleFact
 # `test_pipeline._resolved_fixture` runs the DETECTOR, so no module fact
 # reaches the workspace unless one is written here — and without one every
 # dependency-gated catalog is skipped as unanswerable, which since
-# `config_join` joined `DEPENDENCY_GATED` would silently delete this fixture's
+# `config_join` became `dependency_gated` would silently delete this fixture's
 # whole Spring Cloud Stream surface.
 #
 # Deliberately a SUBSET of what the POM declares, and the omission is the

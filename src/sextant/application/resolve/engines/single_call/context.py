@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
-from sextant.application.resolve.values import cached_value_index
+from sextant.application.resolve.values import shared_index
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ class SingleCallRun:
     once from the catalog and the workspace, the walk's index once it is built, and the
     rows the run derives. Built by `tables.start_run`, read by every step of the loop."""
 
-    workspace: Workspace
+    resolve: Resolve
     catalog: Catalog
     owners: tuple[str, ...]
     methods: list[dict[str, Any]]
@@ -62,27 +62,12 @@ class SingleCallRun:
     unowned_paths: frozenset[int]
     branched_paths: frozenset[int]
     positions: list[int]
-    # The walk's index, built on the FIRST `channel_via` row that reaches it and not
-    # before (Task 7's own measurement): building it eagerly charges every module that
-    # declares none of the framework — 0.16s on `mall-admin` — and most catalogs on most
-    # modules never take that branch. Named `values` because `index` in `start_run` is already
-    # the call-site index this engine has always had.
-    values: ValueIndex | None = None
 
     def value_index(self) -> ValueIndex:
-        """The walk's index, built by the first step that asks for it in this run."""
-        if self.values is None:
-            # Shared across the whole resolve (`cached_value_index`), not built
-            # per catalog. See the note in `interface_implementation`.
-            self.values = cached_value_index(
-                self.workspace,
-                self.catalog.not_hand_offs,
-                self.catalog.hand_off_effects,
-                self.catalog.bean_models,
-                self.catalog.value_annotations,
-                returns_arguments=self.catalog.returns_arguments,
-            )
-        return self.values
+        """The run's shared index, asked for by the first step that reads a value and never
+        before: building it charges every module that declares none of the framework 0.16s on
+        `mall-admin`, and most catalogs on most modules read no value."""
+        return shared_index(self.resolve)
 
 
 @dataclass(frozen=True)

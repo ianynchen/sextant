@@ -34,6 +34,7 @@ Cost per resolve (GUIDELINES §8.7): one read of `channel_bindings`, one
 `call_endpoints` insert — none of it per catalog.
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
@@ -43,7 +44,7 @@ _FED_BY = "fed_by"
 _READ_BY = "read_by"
 
 
-def mint_channel_rows(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def mint_channel_rows(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     """Mints one `endpoints` row per inbound feeder of a channel joined to each of the
     channel's resolved inbound readers, or one row with `handler` NULL for a feeder
     nobody reads. `catalogs` is the pass signature every pipeline pass shares and is not

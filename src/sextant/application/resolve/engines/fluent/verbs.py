@@ -165,12 +165,12 @@ def walked_verbs(
         if at is None or context.values is None
         else context.values.sites.get((str(at[0]), int(str(at[1]))))
     )
-    if site is None or at is None or context.workspace is None:
+    if site is None or at is None or context.values is None:
         return None, {}
     verbs: list[Any] = []
     under: dict[Any, list[tuple[tuple[str, str], ...]]] = {}
     for read, answers in resolve_positions_on_paths(
-        context.workspace, {"verb": (site, int(at[2]))}, context.values, within=context.path
+        context.values, {"verb": (site, int(at[2]))}, within=context.path
     ):
         answer = answers["verb"]
         if answer.kind == LITERAL and answer.literal_kind == STRING and not answer.inexact:

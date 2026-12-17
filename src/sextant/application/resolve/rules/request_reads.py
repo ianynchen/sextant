@@ -1,5 +1,6 @@
 """Reads the requirements a handler body's own reads state."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -135,7 +136,7 @@ def method_reads(catalog: Catalog) -> frozenset[tuple[str, str]]:
     )
 
 
-def request_reads(catalogs: list[Catalog]) -> list[dict[str, Any]]:
+def request_reads(catalogs: Sequence[Catalog]) -> list[dict[str, Any]]:
     """Every loaded catalog's `request_reads` entries, validated and converted to the
     descriptor forms the facts spell (`owner` a type descriptor, `via` — the producing
     call, written `{ owner, method }` — an `(owner descriptor, name)` pair), in catalog

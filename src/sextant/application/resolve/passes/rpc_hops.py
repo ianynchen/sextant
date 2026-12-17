@@ -40,10 +40,12 @@ callers declared in a stub class. The call sites and
 nest hosts are the per-load reads `supertype_derived` already makes.
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.passes.self_calls import served_handlers
 from sextant.application.resolve.rules.client_keys import (
     CLIENT_KEYS,
@@ -63,7 +65,7 @@ from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import owner_of
 
 
-def record_rpc_hops(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_rpc_hops(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     """Inserts into `hops` the hops of the one declared catalog that names a client stub.
     Inserts only: the pipeline resets the table once before both of its writers, this pass and
     `resolve/passes/dispatch_hops.py` (spec 2026-11-04 §3d item 7)."""
@@ -157,7 +159,7 @@ def _wire_methods(
     return named
 
 
-def _stub_catalog(catalogs: list[Catalog]) -> Catalog | None:
+def _stub_catalog(catalogs: Sequence[Catalog]) -> Catalog | None:
     """The one declared catalog naming the client side, or None. Refuses a second one:
     two could name two different stubs, and nothing here chooses between them."""
     carrying = [c for c in catalogs if any(key in c.matches for key in CLIENT_KEYS)]
@@ -199,3 +201,15 @@ def _reaches(start: str, target: str, parents: dict[str, list[str]]) -> bool:
                 seen.add(parent)
                 pending.append(parent)
     return False
+
+
+PASS = Pass(
+    "record_rpc_hops",
+    lambda run: record_rpc_hops(run.workspace, run.catalogs),
+    # `record_dispatch_hops` writes here too (spec 2026-11-04 §3d item 7).
+    empties=("hops",),
+    after=(
+        After("derive_endpoints", "a hop ends at the inbound row of the service the stub calls"),
+        After("bind_receivers", "it reads the final edges from a method to its stub call"),
+    ),
+)

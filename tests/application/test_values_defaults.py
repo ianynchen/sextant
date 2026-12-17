@@ -9,10 +9,11 @@ that path stays `not_readable`. `= None` is `absent` (R16). No JVM parameter has
 
 from pathlib import Path
 
+from resolving import resolve_site, value_index
 from test_receiver_binding import _resolved, _site
 
 from sextant.application.resolve.base.value_index import ABSENT, LITERAL, UNRESOLVED
-from sextant.application.resolve.values import NOT_READABLE, resolve_site, value_index
+from sextant.application.resolve.values import NOT_READABLE
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 _FETCH = (

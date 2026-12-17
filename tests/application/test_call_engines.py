@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from fixture_module import declared_parameters
+from resolving import chain_ends, derive_endpoint_shapes, derive_endpoints
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
@@ -21,13 +22,11 @@ from sextant.application.resolve.engines.single_call import destination as sc_de
 from sextant.application.resolve.engines.single_call import engine as sc_engine
 from sextant.application.resolve.engines.single_call import tables as sc_tables
 from sextant.application.resolve.passes.call_edges import record_call_edges
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
-from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_of_answer
 from sextant.application.resolve.shapes.chain_captures import resolve_captures
-from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
+from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -14740,12 +14739,12 @@ def test_an_inexact_template_answer_publishes_partial_and_the_exact_one_resolved
     # `with_authority` keeps `partial` for an inexact input where it would otherwise raise it.
     monkeypatch.setattr(call_urls, "authority_of", lambda *args: "svc")
     host = (None, "<host>/owners/{ownerId}", "partial")
-    assert with_authority(host, None, None, None, None, ()) == (
+    assert with_authority(host, None, None, None, ()) == (
         "svc",
         "/owners/{ownerId}",
         "resolved",
     )
-    assert with_authority(host, None, None, None, None, (), inexact=True) == (
+    assert with_authority(host, None, None, None, (), inexact=True) == (
         "svc",
         "/owners/{ownerId}",
         "partial",
@@ -14808,6 +14807,7 @@ def test_only_an_inexact_answer_an_exact_read_would_resolve_is_joinable():
 
 
 def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):
+    monkeypatch.setattr(sc_destination, "shared_index", lambda resolve: None)
     monkeypatch.setattr(
         sc_destination,
         "against_client_base",
@@ -14819,29 +14819,30 @@ def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
     declared = {"client_arg": CLIENT_IS_RECEIVER}
     destination = (None, "/u/{id}", "partial")
-    assert sc_destination.sent_to(destination, site, {}, declared, None, None, True) == (
+    assert sc_destination.sent_to(destination, site, {}, declared, None, True) == (
         "api.x",
         "/v1/u/{id}",
         "partial",
     )
-    assert sc_destination.sent_to(destination, site, {}, declared, None, None, False) == destination
+    assert sc_destination.sent_to(destination, site, {}, declared, None, False) == destination
 
 
 def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_partial(monkeypatch):
+    monkeypatch.setattr(sc_destination, "shared_index", lambda resolve: None)
     monkeypatch.setattr(
         sc_destination, "against_client_base", lambda *args: ("http://d.example/x", "resolved")
     )
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
     declared = {"client_arg": CLIENT_IS_RECEIVER}
     relative = (None, "/x", "partial")
-    assert sc_destination.sent_to(relative, site, {}, declared, None, None, True) == (
+    assert sc_destination.sent_to(relative, site, {}, declared, None, True) == (
         "d.example",
         "/x",
         "partial",
     )
     # Not inexact: a partial address is never joined; an exact one is, at resolved.
-    assert sc_destination.sent_to(relative, site, {}, declared, None, None) == relative
-    assert sc_destination.sent_to((None, "/x", "resolved"), site, {}, declared, None, None) == (
+    assert sc_destination.sent_to(relative, site, {}, declared, None) == relative
+    assert sc_destination.sent_to((None, "/x", "resolved"), site, {}, declared, None) == (
         "d.example",
         "/x",
         "resolved",

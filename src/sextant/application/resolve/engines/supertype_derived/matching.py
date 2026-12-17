@@ -1,12 +1,12 @@
 """Matches each implementer to the generated base it serves."""
 
 import json
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import SYMBOL
 from sextant.application.resolve.engines.supertype_derived.catalog_words import BINDING_METHOD
 from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
@@ -22,7 +22,7 @@ from sextant.application.resolve.shapes.identity_calls import (
     split_call,
 )
 from sextant.application.resolve.shapes.rooting import catalog_symbol
-from sextant.application.resolve.values import cached_value_index, resolve_site
+from sextant.application.resolve.values import resolve_site, shared_index
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_parameter_types,
@@ -66,7 +66,8 @@ class ClassMatch:
     contenders: tuple[str, ...] = ()
 
 
-def class_matches(workspace: Workspace, catalog: Catalog) -> list[ClassMatch]:
+def class_matches(resolve: Resolve, catalog: Catalog) -> list[ClassMatch]:
+    workspace = resolve.workspace
     marker = catalog.matches["supertype_marker"]
     service_owner, service_method = split_call(marker["service_name_call"])
     method_owner, method_method = split_call(marker["method_name_call"])
@@ -146,16 +147,11 @@ def class_matches(workspace: Workspace, catalog: Catalog) -> list[ClassMatch]:
             for match in matches
         }
         for implementer, supertype, outer in _bound(
-            workspace,
+            resolve,
             call_sites,
             binding,
             identities,
             known_by_bare,
-            catalog.not_hand_offs,
-            catalog.hand_off_effects,
-            catalog.bean_models,
-            catalog.value_annotations,
-            catalog.returns_arguments,
         ):
             # The serving annotation, where the catalog names one, is a conjunct of every
             # form (CP-52 row 7), this one included.
@@ -214,16 +210,11 @@ def class_matches(workspace: Workspace, catalog: Catalog) -> list[ClassMatch]:
 
 
 def _bound(
-    workspace: Workspace,
+    resolve: Resolve,
     call_sites: list[dict[str, Any]],
     method: str,
     identities: "_Identities",
     known_by_bare: dict[str, str],
-    not_hand_offs: Sequence[str] = (),
-    hand_off_effects: Sequence[Mapping[str, Any]] = (),
-    bean_models: Mapping[str, Mapping[str, Any]] | None = None,
-    value_annotations: Sequence[str] = (),
-    returns_arguments: Sequence[Mapping[str, Any]] = (),
 ) -> list[tuple[str, str, str]]:
     """`(implementer, the bind method's parameter type, marked outer)` for every class an
     instance of which reaches a static `method` call owned by a marked class, one entry per
@@ -238,7 +229,6 @@ def _bound(
     own `bindService()` handing over `this`, which the `extends` match already reads. So
     a module that only extends bases builds no walk fold here at all (§8.7)."""
     found: list[tuple[str, str, str]] = []
-    index = None
     for site in call_sites:
         if site["name"] != method or site["invoke_kind"] != "static":
             continue
@@ -250,16 +240,7 @@ def _bound(
         if caller is not None and outer_of(caller, identities.hosts) == outer:
             continue
         supertype = catalog_symbol(parameters[0])
-        if index is None:
-            index = cached_value_index(
-                workspace,
-                not_hand_offs,
-                hand_off_effects,
-                bean_models,
-                value_annotations,
-                returns_arguments=returns_arguments,
-            )
-        for binding in resolve_site(workspace, site, index):
+        for binding in resolve_site(shared_index(resolve), site):
             answer = binding.slots.get(0)
             if answer is None or answer.literal_kind != SYMBOL:
                 continue

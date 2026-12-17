@@ -33,9 +33,7 @@ nothing here.
 
 ## A separate pass, and where it sits
 
-`open_questions` is reset once, in the pipeline, AFTER `derive_endpoints` runs — the
-ledger-ownership discipline `service_identity.py` and `bind_parse_calls` already follow,
-so a write from inside the engine that used to merge would be erased by that reset.
+The two rows of a pair can come from two engines, so it runs when all of them have.
 
 It runs after `apply_protocol_hints` for a reason the roots pass already learned the hard
 way: that pass RECLASSIFIES `protocol` on rows other engines minted (the fixture moves two
@@ -47,6 +45,7 @@ import json
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.run import After, Pass
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import bare_descriptor
 
@@ -125,3 +124,13 @@ def record_self_exchange(workspace: Workspace) -> None:
             }
         )
     record_open_questions(workspace, rows)
+
+
+PASS = Pass(
+    "record_self_exchange",
+    lambda run: record_self_exchange(run.workspace),
+    after=(
+        After("apply_path_prefixes", "`path` is part of the identity it compares"),
+        After("apply_protocol_hints", "`protocol` is part of the identity it compares"),
+    ),
+)

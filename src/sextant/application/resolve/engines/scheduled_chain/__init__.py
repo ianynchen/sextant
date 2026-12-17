@@ -80,7 +80,7 @@ is a branch; `partial` otherwise. A chain whose job and kind are both unknown sa
 and is not derived.
 """
 
-from sextant.application.resolve.engines.scheduled_chain.engine import entries, run
+from sextant.application.resolve.engines.scheduled_chain.engine import ENGINE, entries, run
 
 # The names modules outside this package import (structure refactor, Global Constraints).
-__all__ = ["entries", "run"]
+__all__ = ["ENGINE", "entries", "run"]

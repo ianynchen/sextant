@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.config_join.bindings import (
     bean_name_questions,
     derive_bindings,
@@ -33,6 +34,14 @@ from sextant.application.resolve.engines.config_join.words import (
     MEDIA,
     NO_AGREED_VALUE,
     WIRING,
+)
+from sextant.application.resolve.engines.engine import (
+    CHANNEL_NAMES,
+    LATE,
+    STAMPS,
+    Engine,
+    Gaps,
+    Turn,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.rules.config import DEFAULT_PLACEHOLDERS
@@ -126,7 +135,7 @@ def derives_rows(catalog: Catalog) -> bool:
     return isinstance(address, dict) and ("key" in address or WIRING in address)
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """Runs whichever of D02 §2d's two vocabularies this catalog declares.
 
     Both blocks are optional and independent — a catalog may derive
@@ -135,6 +144,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     and produce nothing at all, which reads as "this framework configures
     nothing").
     """
+    workspace = resolve.workspace
     validate_matches(catalog)
     if ADDRESS in catalog.matches:
         if _binding_source(catalog) == ANNOTATION_VALUE and WIRING in catalog.matches[ADDRESS]:
@@ -158,17 +168,14 @@ def _binding_source(catalog: Catalog) -> str:
     return str(catalog.matches[ADDRESS]["binding"]["from"])
 
 
-def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     """The `channel_destination` open questions this catalog's unanswered
     channels earn — one per `(channel, handler)` whose destination
     configuration did not give.
 
-    **Why this is a `gaps` function and not a write inside `run`.** The ledger
-    is emptied ONCE per resolve, from the pipeline, and that reset runs AFTER
-    the engine loop (`resolve/passes/pipeline.py`, `resolve/base/open_questions.py`'s own
-    module docstring): a row written during `run` would be erased before
-    anything read it, silently. Every shipped writer sits after the reset, and
-    this one rides the same seam (`resolve/passes/service_identity.py`).
+    **Why this is a `gaps` function and not a write inside `run`.** What feeds
+    a channel (`channel_bindings`) is known when every engine has run, so it
+    rides the seam that runs then (`resolve/passes/service_identity.py`).
 
     Inert for a `media_from_config`-only catalog by construction: it has no
     address block.
@@ -193,6 +200,7 @@ def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
     `run` did, so a module that declares none of the catalog's annotations
     finds nothing here either.
     """
+    workspace = resolve.workspace
     validate_matches(catalog)
     # The third form's questions ride beside whichever address arm follows (spec
     # 2026-09-21 §7b): one per item some environment answers differently.
@@ -303,3 +311,24 @@ def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
             protocol=str(on["protocol"]),
             direction=str(on["direction"]),
         )
+
+
+def _turn(catalog: Catalog) -> Turn:
+    """The one style whose catalogs differ: the channel index writes names other engines read,
+    a catalog with a destination mints rows, and the rest only stamp."""
+    if writes_only_the_channel_edge(catalog):
+        return CHANNEL_NAMES
+    return LATE if derives_rows(catalog) else STAMPS
+
+
+ENGINE = Engine(
+    style="config_join",
+    derive=run,
+    turn=_turn,
+    mints_endpoints=derives_rows,
+    # `spring-cloud-stream.yml` matches methods that return a standard function interface,
+    # which ordinary code has too. `spring-kafka-media.yml` names its framework by its key and
+    # is gated all the same: it mints nothing, so it costs a media stamp and no row.
+    dependency_gated=True,
+    gaps=Gaps(gaps, gated=False),
+)

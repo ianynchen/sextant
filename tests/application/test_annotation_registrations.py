@@ -13,11 +13,12 @@ Hand-built facts in the shape javac writes (CP-59), read through the shipped
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.dispatch_registrations import record_dispatch_registrations
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -131,7 +132,7 @@ def _rows(tmp_path: Path, facts: list, catalog_id: str = "spring-events") -> lis
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         workspace.load_facts(tmp_path / "facts")
-        record_dispatch_registrations(workspace, [_catalog(catalog_id)])
+        record_dispatch_registrations(Resolve(workspace, [_catalog(catalog_id)]))
         rows = workspace.query("dispatch_registrations")
     finally:
         workspace.close()
@@ -497,7 +498,7 @@ def test_a_registration_fallback_other_than_payload_type_is_refused(tmp_path: Pa
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         with pytest.raises(CatalogError, match="payload_type"):
-            record_dispatch_registrations(workspace, [catalog])
+            record_dispatch_registrations(Resolve(workspace, [catalog]))
     finally:
         workspace.close()
 
@@ -522,7 +523,7 @@ def test_a_parameter_selector_that_is_not_a_list_of_names_is_refused(tmp_path: P
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         with pytest.raises(CatalogError, match="selected_by_parameter"):
-            record_dispatch_registrations(workspace, [catalog])
+            record_dispatch_registrations(Resolve(workspace, [catalog]))
     finally:
         workspace.close()
 

@@ -21,6 +21,7 @@ from click.testing import CliRunner
 from fixture_build import FIXTURES, compile_fixture
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.query.trace import trace_of
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.dispatch_registrations import record_dispatch_registrations
 from sextant.application.resolve.passes.roots import Root
 from sextant.cli.app import cli
@@ -272,6 +273,6 @@ def test_a_receive_handing_its_value_to_a_function_is_refused(analyzed: Path, tm
     workspace = DuckDbWorkspace(copy)
     try:
         with pytest.raises(CatalogError, match="`handler: lambda_arg`"):
-            record_dispatch_registrations(workspace, [lambda_arg])
+            record_dispatch_registrations(Resolve(workspace, [lambda_arg]))
     finally:
         workspace.close()

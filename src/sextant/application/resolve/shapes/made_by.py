@@ -33,6 +33,7 @@ from urllib.parse import urljoin, urlsplit
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     LITERAL,
@@ -48,8 +49,8 @@ from sextant.application.resolve.values import (
     CYCLE,
     RECEIVER,
     Path,
-    cached_value_index,
     producer_paths,
+    shared_index,
 )
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.config_keys import carries_expression
@@ -126,16 +127,17 @@ class _Base:
 _NOT_READ = _Base(None, _PARTIAL)
 
 
-def addressed_candidates(workspace: Workspace, catalog: Catalog) -> None:
+def addressed_candidates(resolve: Resolve, catalog: Catalog) -> None:
     """This catalog's candidate rows with the server address joined in (module docstring).
     Nothing for a catalog declaring no `made_by`."""
+    workspace = resolve.workspace
     made_by = validated_made_by(catalog)
     if made_by is None:
         return
     candidates = workspace.query("endpoint_candidates_of", catalog_id=catalog.id)
     if not candidates:
         return
-    bases = _bases_by_interface(workspace, catalog, made_by)
+    bases = _bases_by_interface(resolve, catalog, made_by)
     dispatch = workspace.once(dispatch_of)
     symbols = _type_symbols(workspace)
     rows: list[dict[str, Any]] = []
@@ -216,7 +218,7 @@ def _interface_of(candidate: Mapping[str, Any]) -> str | None:
 
 
 def _bases_by_interface(
-    workspace: Workspace, catalog: Catalog, made_by: Mapping[str, Any]
+    resolve: Resolve, catalog: Catalog, made_by: Mapping[str, Any]
 ) -> dict[str | None, tuple[_Base, ...]]:
     """Each interface a `made_by` call names, with every server address the objects those
     calls are made on carry. An interface no call names is absent.
@@ -228,14 +230,7 @@ def _bases_by_interface(
     read within that path (`resolve_positions(..., within=)`), so a helper
     `retrofit(base) = Retrofit.Builder().baseUrl(base).build()` called twice gives each
     `create` its own caller's base, never both: one object, one path, one address."""
-    index = cached_value_index(
-        workspace,
-        catalog.not_hand_offs,
-        catalog.hand_off_effects,
-        catalog.bean_models,
-        catalog.value_annotations,
-        returns_arguments=catalog.returns_arguments,
-    )
+    index = shared_index(resolve)
     owner = type_descriptor(str(made_by["owner"]))
     slot = int(made_by["class_arg"])
     # Where an object is made, as `ObjectKeys` reads it: a construction, or a call whose body
@@ -264,8 +259,8 @@ def _bases_by_interface(
                 continue
             found.append(((producer.caller, producer.ordinal), path, producer.inexact))
     made_at = {key for entries in makers.values() for key, _, _ in entries if key is not None}
-    captured = _captured_at(workspace, catalog, made_by, index, made_at)
-    reads = _Reads(workspace=workspace, values=index)
+    captured = _captured_at(resolve, catalog, made_by, index, made_at)
+    reads = _Reads(workspace=resolve.workspace, values=index)
     bases: dict[str | None, tuple[_Base, ...]] = {}
     for made_for, entries in makers.items():
         read: list[_Base] = []
@@ -280,7 +275,7 @@ def _bases_by_interface(
 
 
 def _captured_at(
-    workspace: Workspace,
+    resolve: Resolve,
     catalog: Catalog,
     made_by: Mapping[str, Any],
     index: ValueIndex,
@@ -310,7 +305,7 @@ def _captured_at(
         },
     )
     found: dict[tuple[str, int], list[tuple[Any, bool]]] = {}
-    for end in chain_ends(workspace, chain, frozenset({_BASE})):
+    for end in chain_ends(resolve, chain, frozenset({_BASE})):
         key = (str(end.root["caller"]), int(str(end.root["ordinal"])))
         if key in made_at:
             found.setdefault(key, []).append((end.captures.get(_BASE), end.inexact))

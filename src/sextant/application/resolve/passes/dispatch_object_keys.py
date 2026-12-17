@@ -4,8 +4,8 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.values import CYCLE, RECEIVER, cached_value_index, producer_paths
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.values import CYCLE, RECEIVER, producer_paths, shared_index
 from sextant.domain.symbols import descriptor_slots, parameter_types
 
 # The constructor name D00 §5 normalises every language's to: a construction makes an object.
@@ -69,15 +69,8 @@ class ObjectKeys:
     Cost (GUIDELINES §8.7): the resolve's one shared value index, one walk per site and
     position asked (and one more per null check passed through), each answer kept."""
 
-    def __init__(self, workspace: Workspace, catalog: Catalog) -> None:
-        self._index = cached_value_index(
-            workspace,
-            catalog.not_hand_offs,
-            catalog.hand_off_effects,
-            catalog.bean_models,
-            catalog.value_annotations,
-            returns_arguments=catalog.returns_arguments,
-        )
+    def __init__(self, resolve: Resolve, catalog: Catalog) -> None:
+        self._index = shared_index(resolve)
         self._made = self._index.unscanned | frozenset(
             (built, _CONSTRUCTOR) for built in self._index.constructed
         )

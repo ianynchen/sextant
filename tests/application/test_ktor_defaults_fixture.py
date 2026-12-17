@@ -28,11 +28,11 @@ from pathlib import Path
 import pytest
 import yaml
 from click.testing import CliRunner
+from resolving import derive_endpoints
 
 from fixture_build import FIXTURES, compile_fixture
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.cli.app import cli
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir

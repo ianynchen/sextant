@@ -76,8 +76,10 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.field_types import field_types_by_symbol
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, Gaps
 from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
-from sextant.application.resolve.rules.field_types import field_types_by_symbol
 from sextant.application.resolve.shapes.identity_calls import (
     calling_classes,
     delegated_outers,
@@ -112,7 +114,7 @@ class _FieldMatch:
     service_name: str | None
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """One outbound, service-level row per distinct identity `_matches`
     found, fenced entries already excluded. `handler`/`caller`/`peer` are all
     NULL: the injection names no calling method of its own (a field
@@ -121,7 +123,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     _validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
-    for match in _matches(workspace, catalog):
+    for match in _matches(resolve.workspace, catalog):
         path = match.service_name if match.service_name is not None else match.stub_type
         resolution = "resolved" if match.service_name is not None else "unresolved"
         key = (catalog.protocol, catalog.direction, path)
@@ -129,17 +131,17 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             continue
         seen.add(key)
         rows.append(_row(catalog, path, resolution))
-    workspace.derive("call_endpoints", rows=rows)
+    resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def gaps(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     """The `service_identity` open-question rows an unreadable injected
     stub's identity earns — the `supertype_derived.gaps` precedent, re-walking
     `_matches` rather than reading `endpoints` back."""
     _validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for match in _matches(workspace, catalog):
+    for match in _matches(resolve.workspace, catalog):
         if match.service_name is not None:
             continue
         if match.stub_type in seen:
@@ -409,3 +411,6 @@ def _validate_call(catalog: Catalog, declared: Any, key: str) -> None:
             f"loading catalog {catalog.source}: `identity_marker.{key}` must be "
             f"`{{owner, method}}`, got {declared!r} (2O design §1c, R11)"
         )
+
+
+ENGINE = Engine(style="injected_client", derive=run, gaps=Gaps(gaps, gated=False))

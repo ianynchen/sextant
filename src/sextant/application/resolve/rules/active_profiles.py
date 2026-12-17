@@ -1,7 +1,7 @@
 """Reads which profiles are active in each environment."""
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
@@ -165,7 +165,7 @@ def active_profiles(
 
 def active_by_environment(
     workspace: Workspace,
-    catalogs: list[Catalog],
+    catalogs: Sequence[Catalog],
     config: dict[str, dict[str, str | None]],
     environments: list[str],
 ) -> dict[str, ActiveProfiles]:
@@ -180,7 +180,7 @@ def active_by_environment(
     return active_profiles(config, profiles, environments, unfilled)
 
 
-def profiles_model(catalogs: list[Catalog]) -> Mapping[str, Any]:
+def profiles_model(catalogs: Sequence[Catalog]) -> Mapping[str, Any]:
     """The config model's `profiles` block: the first catalog carrying one, the family's
     base catalog."""
     return next(

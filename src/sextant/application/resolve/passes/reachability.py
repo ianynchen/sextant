@@ -31,6 +31,7 @@ answers that, and a reader wanting both joins on the symbol.
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.query.trace import traces_of
+from sextant.application.resolve.base.run import After, Pass
 
 
 def record_reachability(workspace: Workspace) -> None:
@@ -119,3 +120,13 @@ def record_reachability(workspace: Workspace) -> None:
 
 
 __all__ = ["record_reachability"]
+
+
+PASS = Pass(
+    "record_reachability",
+    lambda run: record_reachability(run.workspace),
+    after=(
+        After("bind_receivers", "the walk follows the final edges"),
+        After("record_roots", "the walk starts at the roots"),
+    ),
+)

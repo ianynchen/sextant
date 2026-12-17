@@ -93,7 +93,7 @@ which is the §5.1 failure of documenting a schema in one file and shipping it i
 **A capability with no consumer is a half-shipped feature (GUIDELINES §2), so name the
 consumers.** 9.13's `superclass` is read by `resolve/shapes/parse_binding.py`'s ancestry
 walk and by `error_advice`'s throwable-root walk; 9.14's `generic_interfaces` by
-`engines/derived_resource.py`. **9.15's `elements` has three consumers, all wired in 2O
+`engines/derived_resource/repositories.py`. **9.15's `elements` has three consumers, all wired in 2O
 Task 13** — `engines/combinator/constraints.py`'s `media_values` predicate (through
 `shapes/arguments.py::expanded_arguments`), `all_strings`
 (`shapes/arguments.py::all_string_channels`), and `shapes/arguments.py::channels_of`, the

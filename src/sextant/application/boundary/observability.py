@@ -51,7 +51,7 @@ _UNRECORDED = "catalog kinds unrecorded: manifest predates boundary vocabulary 1
 _CAUSE_UNRECORDED = "cause unrecorded, counted as a gap"
 
 # Why a catalog was skipped (`SkippedCatalog.cause`, written into `metadata.json`'s
-# `skipped_catalogs[]`): one value per gate `derive_endpoints_with_runs` asks, the second
+# `skipped_catalogs[]`): one value per gate `derive_endpoints` asks, the second
 # gate split by what it found. A closed set — the map reads it as data, never the message.
 SKIP_MISSING_CAPABILITY = "missing_capability"  # the extractor cannot read what it needs
 SKIP_FRAMEWORK_ABSENT = "framework_absent"  # none of `detect.coordinates` is in the set

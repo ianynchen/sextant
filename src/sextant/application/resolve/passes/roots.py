@@ -84,6 +84,7 @@ earlier one (`docs/open-issues.md` OI-22, closed by that catalog).
 from dataclasses import dataclass
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import After, Pass
 from sextant.domain.closed_sets import Direction, RootKind
 
 
@@ -292,3 +293,20 @@ def roots_of(workspace: Workspace) -> list[Root]:
         Root(handler=handler, kind=kind, identities=tuple(identities))
         for (handler, kind), identities in collapsed.items()
     ]
+
+
+PASS = Pass(
+    "record_roots",
+    lambda run: record_roots(run.workspace),
+    after=(
+        After(
+            "apply_path_prefixes",
+            "a root carries the address of its row, and that pass is the last to write `path`",
+        ),
+        After(
+            "apply_protocol_hints",
+            "a root carries the protocol its row ends with: copied earlier, one address is spelled "
+            "two ways in one workspace",
+        ),
+    ),
+)

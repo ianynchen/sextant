@@ -13,9 +13,11 @@ rows directly, because it is a rule over rows. The whole pipeline over real byte
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.dispatch_cases import (
     reachable_handlers,
     reached_by,
@@ -159,7 +161,7 @@ def _rows(
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         workspace.load_facts(tmp_path / "facts")
-        record_dispatch_registrations(workspace, [_handlers_catalog(catalog_id)])
+        record_dispatch_registrations(Resolve(workspace, [_handlers_catalog(catalog_id)]))
         return workspace.query("dispatch_registrations")
     finally:
         workspace.close()
@@ -352,7 +354,6 @@ def test_a_fluent_catalog_declaring_registrations_mints_no_endpoint_row(tmp_path
     and its chain ends become `dispatch_registrations` rows, written by their own pass: the
     endpoint loop leaves it out whole, so it is neither run nor reported skipped (a skip
     would say the module lacks a capability it needs for endpoints it never mints)."""
-    from sextant.application.resolve.passes.endpoints import derive_endpoints
 
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:

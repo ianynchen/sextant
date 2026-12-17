@@ -1,15 +1,15 @@
 """Reads the prefixes a module installs per controller package."""
 
 import re
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import LITERAL, STRING, Answer, ValueIndex
-from sextant.application.resolve.values import cached_value_index, resolve_positions
+from sextant.application.resolve.values import resolve_positions, shared_index
 from sextant.domain.paths import is_path_shaped
 from sextant.domain.symbols import bare_descriptor, dotted_package, names_a_type, owner_of
 
@@ -46,13 +46,8 @@ class Installed:
 
 
 def installed_prefixes(
-    workspace: Workspace,
+    resolve: Resolve,
     entry: dict[str, Any],
-    not_hand_offs: Sequence[str] = (),
-    hand_off_effects: Sequence[Mapping[str, Any]] = (),
-    bean_models: Mapping[str, Mapping[str, Any]] | None = None,
-    value_annotations: Sequence[str] = (),
-    returns_arguments: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[Installed, ...]:
     """Every entry the module declares in code, measured.
 
@@ -81,18 +76,11 @@ def installed_prefixes(
        asks for an annotation. A declaration that tests no annotation contributes nothing,
        because "every class this mapping serves" is not a set these facts can name.
     """
-    sites = effective_call_sites(workspace)
-    installers = _installer_sites(workspace, sites, entry["installer"])
+    sites = effective_call_sites(resolve.workspace)
+    installers = _installer_sites(resolve.workspace, sites, entry["installer"])
     if not installers:
         return ()
-    index = cached_value_index(
-        workspace,
-        not_hand_offs,
-        hand_off_effects,
-        bean_models,
-        value_annotations,
-        returns_arguments=returns_arguments,
-    )
+    index = shared_index(resolve)
     # WHICH MAP carries prefixes: the origin of every installer's argument 0.
     carries: set[tuple[str, int]] = set()
     for site in installers:
@@ -128,7 +116,7 @@ def installed_prefixes(
                 continue
             found.extend(
                 Installed(prefix=prefix, pattern=pattern, annotation=annotation)
-                for prefix, pattern in _paired(workspace, index, site, matcher)
+                for prefix, pattern in _paired(index, site, matcher)
             )
     return tuple(dict.fromkeys(found))
 
@@ -246,7 +234,6 @@ def _receiver_origins(index: ValueIndex, site: dict[str, Any]) -> frozenset[tupl
 
 
 def _paired(
-    workspace: Workspace,
     index: ValueIndex,
     entry_site: dict[str, Any],
     matcher_site: dict[str, Any],
@@ -274,7 +261,7 @@ def _paired(
     """
     pairs: list[tuple[str, str]] = []
     for answers in resolve_positions(
-        workspace, {_PREFIX: (entry_site, 0), _PATTERN: (matcher_site, 0)}, index
+        index, {_PREFIX: (entry_site, 0), _PATTERN: (matcher_site, 0)}
     ):
         prefix, pattern = _text(answers.get(_PREFIX)), _text(answers.get(_PATTERN))
         if prefix and pattern and is_path_shaped(prefix):

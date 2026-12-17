@@ -41,6 +41,7 @@ import dataclasses
 import json
 from pathlib import Path
 
+from resolving import derive_shapes
 from test_shapes import (
     _CATALOG,
     _MODULE,
@@ -52,7 +53,6 @@ from test_shapes import (
     _write,
 )
 
-from sextant.application.resolve.shapes.expansion import derive_shapes
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 TOTALS = "com/acme/orders/Totals#"
