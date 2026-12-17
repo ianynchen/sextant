@@ -52,7 +52,7 @@ class Producers:
         code reads through `await` (its producing call `awaited`, U8) is what awaiting it
         gives (`awaited`)."""
         reached = self._produced(method, value, trail, frames)
-        producers = self._index.producers.get((method, value), ())
+        producers = self._index.edges.producers.get((method, value), ())
         site = (method, min(producers)) if producers else None
         row = None if site is None else self._index.calls.sites.get(site)
         if not self._walk.declared_types or site is None or row is None or not row.get("awaited"):
@@ -62,7 +62,7 @@ class Producers:
             # read as an awaited call's result is; the receiver's own producer decides U9.
             reached = self._walk.resolve((SLOT, method, site[1], RECEIVER), trail, frames)
             held = row.get("receiver")
-            inner = () if held is None else self._index.producers.get((method, int(held)), ())
+            inner = () if held is None else self._index.edges.producers.get((method, int(held)), ())
             site = (method, min(inner)) if inner else None
         if site is not None and self._walk.returns.runs_coroutines(site):
             # The call runs `async def`s (U9): each already gives its written return, the
@@ -95,7 +95,7 @@ class Producers:
         nothing, so for it both checks below answer None and nothing else changes.
         """
         walk = self._walk
-        producers = self._index.producers.get((method, value), ())
+        producers = self._index.edges.producers.get((method, value), ())
         if producers:
             stopped = walk.identity.declared_producer((method, min(producers)))
             if stopped is not None:
@@ -112,7 +112,7 @@ class Producers:
                 stated_first = walk.stated.stated_value(made, stated_row, trail, frames)
                 if stated_first is not None:
                     return stated_first
-        for ordinal, callee in self._index.returns.get((method, value), ()):
+        for ordinal, callee in self._index.edges.returns.get((method, value), ()):
             row = self._index.calls.sites.get((method, ordinal))
             selfish = (
                 () if row is None else walk.returns.self_answers(row, callee, row.get("owner"))
@@ -465,7 +465,7 @@ class Producers:
         for candidate in candidates:
             source = candidate.get("source")
             ordinals = (
-                self._index.producers.get((method, int(str(source))), ())
+                self._index.edges.producers.get((method, int(str(source))), ())
                 if source is not None
                 else ()
             )

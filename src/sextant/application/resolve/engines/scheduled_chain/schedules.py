@@ -124,7 +124,7 @@ def _declared_kind(site: Mapping[str, Any], slot: int, context: Context) -> str 
     source = arguments[slot].get("source") if slot < len(arguments) else None
     if source is None:
         return None
-    ordinals = context.index.producers.get((str(site["caller"]), int(str(source))), ())
+    ordinals = context.index.edges.producers.get((str(site["caller"]), int(str(source))), ())
     if not ordinals:
         return None
     producer = context.index.calls.sites.get((str(site["caller"]), min(ordinals)))

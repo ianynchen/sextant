@@ -271,7 +271,6 @@ class Shapes:
     nested_parameters: dict[tuple[str, int], list[int]] = dataclass_field(default_factory=dict)
     value_types: dict[tuple[str, int], str] = dataclass_field(default_factory=dict)
     unread_receivers: dict[tuple[str, str], list[int]] = dataclass_field(default_factory=dict)
-    captured_as: dict[tuple[str, int, int], tuple[str, int]] = dataclass_field(default_factory=dict)
     lambda_types: set[str] = dataclass_field(default_factory=set)
     not_hand_offs: frozenset[str] = frozenset()
 
@@ -561,15 +560,14 @@ def _captures(arguments: Any) -> list[Mapping[str, Any]]:
 
 def bind_captures(
     sites: Mapping[tuple[str, int], Mapping[str, Any]],
-    returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]],
-    producers: dict[tuple[str, int], list[int]],
-    parameters: dict[str, tuple[str | None, ...]],
+    returned_values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]],
+    producers: Mapping[tuple[str, int], Sequence[int]],
+    parameters: Mapping[str, tuple[str | None, ...]],
     callers: dict[tuple[str, int], list[tuple[str, int, int]]],
-    shapes: Shapes,
     rules: CallRules,
-) -> None:
+) -> dict[tuple[str, int, int], tuple[str, int]]:
     """Binds each parameter of a lambda body that holds a captured value to the call that
-    captured it (`callers`), and records where each was captured (`shapes.captured_as`)."""
+    captured it (`callers`), and gives where each was captured (`ValueEdges.captured_as`)."""
     # **The seventh edge: a lambda's CAPTURE** (`OI-150`). A lambda body is a synthetic
     # method whose leading parameters are the values the enclosing method closed over, and
     # nothing in `value_edges` binds them — `callers` held no entry for any lambda body's
@@ -621,6 +619,7 @@ def bind_captures(
             and site.get("result") is not None
         ),
     ]
+    captured_as: dict[tuple[str, int, int], tuple[str, int]] = {}
     for method, arguments in made_in:
         for captured in _captures(arguments):
             # The entry names its body BARE, and every index here is keyed on full symbols.
@@ -643,7 +642,5 @@ def bind_captures(
                     # One function both handed to a call and returned is one capture.
                     if (method, maker, receiver + position) not in held:
                         held.append((method, maker, receiver + position))
-                    shapes.captured_as[(method, maker, receiver + position)] = (
-                        body,
-                        first + position,
-                    )
+                    captured_as[(method, maker, receiver + position)] = (body, first + position)
+    return captured_as

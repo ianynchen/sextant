@@ -7,13 +7,14 @@ from typing import Any, NamedTuple
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
-from sextant.application.resolve.base.index_records import CallSites
+from sextant.application.resolve.base.index_records import CallSites, ValueEdges
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import GUARDS, INIT
 from sextant.application.resolve.base.written_types import implementations, written_parameter_types
 from sextant.application.resolve.values.guards import covers, guards_of
 from sextant.application.resolve.values.index_tables import (
     Shapes,
+    bind_captures,
     record_hand_offs,
     record_store,
 )
@@ -63,18 +64,16 @@ def _final[K, V](table: Mapping[K, Sequence[V]]) -> dict[K, tuple[V, ...]]:
     return {key: tuple(value) for key, value in table.items()}
 
 
-class ValueEdges(NamedTuple):
-    """The `value_edges` the walk follows, by kind."""
-
-    producers: dict[tuple[str, int], list[int]]
-    returns: dict[tuple[str, int], list[tuple[int, str]]]
-    callers: dict[tuple[str, int], list[tuple[str, int, int]]]
-    writers: dict[str, list[tuple[str, int]]]
-
-
-def read_value_edges(workspace: Workspace, rules: CallRules) -> ValueEdges:
-    """`produced_by`, `returned_by`, `bound_to_parameter` (slot for slot alone) and
-    `written_by`, each by the key the walk asks with."""
+def read_value_edges(
+    workspace: Workspace,
+    sites: Mapping[tuple[str, int], Mapping[str, Any]],
+    parameters: Mapping[str, tuple[str | None, ...]],
+    returned_values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]],
+    rules: CallRules,
+) -> tuple[ValueEdges, dict[tuple[str, int], list[tuple[str, int, int]]]]:
+    """`produced_by`, `returned_by` and `written_by`, each by the key the walk asks with, and
+    the captures. With them, the callers of each parameter that no call edge is needed for:
+    `bound_to_parameter` (slot for slot alone), then the captures."""
     producers: dict[tuple[str, int], list[int]] = {}
     returns: dict[tuple[str, int], list[tuple[int, str]]] = {}
     callers: dict[tuple[str, int], list[tuple[str, int, int]]] = {}
@@ -111,7 +110,14 @@ def read_value_edges(workspace: Workspace, rules: CallRules) -> ValueEdges:
         # `read_from_binding` and `names_declaration` are read off the argument entry at
         # the slot instead — they carry no `to_index`, so neither can say which slot it
         # is about. The module docstring states the consequence.
-    return ValueEdges(producers, returns, callers, writers)
+    captured_as = bind_captures(sites, returned_values, producers, parameters, callers, rules)
+    edges = ValueEdges(
+        producers=_final(producers),
+        returns=_final(returns),
+        writers=_final(writers),
+        captured_as=captured_as,
+    )
+    return edges, callers
 
 
 class Declarations(NamedTuple):

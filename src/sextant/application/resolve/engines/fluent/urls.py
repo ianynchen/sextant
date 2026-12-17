@@ -499,10 +499,10 @@ def _class_field_values(
         symbol = f"{owner}{field}."
         # A value in the fact, or a call's result resolved in the frame that wrote it.
         written = (*index.constants.get(symbol, ()), *index.produced.get(symbol, ()))
-        if not written and symbol not in index.writers:
+        if not written and symbol not in index.edges.writers:
             continue
         body = f"{owner}{CLASS_BODY}"
-        if symbol in index.writers or any(
+        if symbol in index.edges.writers or any(
             writer is None or body not in str(writer) for writer, _ in written
         ):
             return [(None, False)]

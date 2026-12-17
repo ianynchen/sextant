@@ -273,7 +273,7 @@ class Objects:
                 # not told apart from the other objects' yet, so that end answers what the read
                 # answered before ruling 1, every write of the field — never `external`.
                 written, constants, produced = (
-                    self._index.writers.get(symbol, ()),
+                    self._index.edges.writers.get(symbol, ()),
                     self._index.constants.get(symbol, ()),
                     self._index.produced.get(symbol, ()),
                 )
@@ -526,7 +526,7 @@ def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, Writes]":
     """Every write of `symbol`, by the method that made it (None for a write naming no
     method), in the three shapes `binding_writes` answers."""
     groups: dict[str | None, tuple[list[Any], list[Any], list[Any]]] = {}
-    for method, ordinal in index.writers.get(symbol, ()):
+    for method, ordinal in index.edges.writers.get(symbol, ()):
         groups.setdefault(method, ([], [], []))[0].append((method, ordinal))
     for writer, entry in index.constants.get(symbol, ()):
         groups.setdefault(writer, ([], [], []))[1].append((writer, entry))

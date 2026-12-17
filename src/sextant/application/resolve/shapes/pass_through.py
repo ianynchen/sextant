@@ -341,7 +341,7 @@ class HandlerReader:
             return [found or Handler(outcome=UNREADABLE, unread=self._from_field(field, typed))]
         if argument.get("source") is not None:
             handlers = []
-            for ordinal in self._index.producers.get((method, int(argument["source"])), ()):
+            for ordinal in self._index.edges.producers.get((method, int(argument["source"])), ()):
                 made = self._index.calls.sites.get((method, ordinal))
                 if made is None:
                     continue
@@ -525,7 +525,7 @@ def handler_outcomes(
     # A parameter written into a field (`written_by`): a context stored there is read back by
     # a `getfield` no fact names, so the walk cannot follow it to a `next()`.
     stored: dict[tuple[str, int], list[str]] = {}
-    for field, writers in index.writers.items():
+    for field, writers in index.edges.writers.items():
         for writer in writers:
             stored.setdefault(writer, []).append(field)
     outcomes: dict[str, Outcome] = {}

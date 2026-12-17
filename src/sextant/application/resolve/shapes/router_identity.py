@@ -59,7 +59,7 @@ def named_module(index: ValueIndex, ended: Answer | None, variables: frozenset[s
         for variable in variables
         if (field := ended.value + variable + ".") in index.constants
         or field in index.produced
-        or field in index.writers
+        or field in index.edges.writers
     )
     return ended.value if next(written, None) is not None else None
 
@@ -149,7 +149,7 @@ def programs_of(workspace: Workspace, index: ValueIndex) -> dict[tuple[str, int]
         if program is None or source is None:
             continue
         writer = str(row["written_by"])
-        for ordinal in index.producers.get((writer, int(str(source))), ()):
+        for ordinal in index.edges.producers.get((writer, int(str(source))), ()):
             found.setdefault((writer, ordinal), program)
     return found
 

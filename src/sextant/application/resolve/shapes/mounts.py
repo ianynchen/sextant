@@ -63,7 +63,7 @@ the mount path per (mount, path) pair actually joined, cached; one read of each 
 every path, for its refusals. Nested mounts recurse once per level. A module with no mount
 reads nothing: every route serves at its root. Which executions reach no mount is decided
 from the mount paths already read and the callers that take a helper's router back
-(`ValueIndex.returns`, turned round once per reader): no read of its own. Where each route
+(`ValueEdges.returns`, turned round once per reader): no read of its own. Where each route
 made on nothing is served is one top-down read per reader (`ListTree`): one producer read
 per root and per (mount, prefix, parent) reached, each member read once; then a route asks one
 dict lookup. No query.
@@ -372,11 +372,11 @@ class MountReader:
         return False
 
     def _callers(self, method: str) -> tuple[tuple[str, int], ...]:
-        """The calls that run `method` and take what it hands back (`ValueIndex.returns`,
+        """The calls that run `method` and take what it hands back (`ValueEdges.returns`,
         turned round once per reader)."""
         if self._called_by is None:
             called_by: dict[str, list[tuple[str, int]]] = {}
-            for (caller, _), returned in self._index.returns.items():
+            for (caller, _), returned in self._index.edges.returns.items():
                 for ordinal, callee in returned:
                     called_by.setdefault(callee, []).append((caller, ordinal))
             self._called_by = {

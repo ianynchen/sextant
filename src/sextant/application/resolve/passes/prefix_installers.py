@@ -199,7 +199,7 @@ def _from_value(
         return frozenset()
     seen = seen | {here}
     found: set[tuple[str, int]] = set()
-    for _, callee in index.returns.get(here, ()):
+    for _, callee in index.edges.returns.get(here, ()):
         for _, returned in index.returned_values.get(callee, ()):
             found |= _origins(index, callee, returned, seen)
     # A value nothing deeper explains is its own origin: the frame it lives in and the id the
@@ -360,7 +360,7 @@ def _produced_by(
     if value is None:
         return []
     found = []
-    for ordinal in index.producers.get((caller, int(str(value))), ()):
+    for ordinal in index.edges.producers.get((caller, int(str(value))), ()):
         site = index.calls.sites.get((caller, ordinal))
         if site is not None and _declares(dict(site), declared):
             found.append(dict(site))

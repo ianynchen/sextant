@@ -438,14 +438,16 @@ def undecorated_maker(
     held = _stated_decorators(index, site, slot)[1]
     if held is None or held.get("source") is None or held.get("kind") == "lambda":
         return None
-    made = index.producers.get((method, int(str(held["source"]))))
+    made = index.edges.producers.get((method, int(str(held["source"]))))
     row = index.calls.sites.get((method, min(made))) if made else None
     if row is None:
         return None
     if row["name"] != CALL or row.get("owner") is not None:
         return row, row
     receiver = row.get("receiver")
-    makers = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
+    makers = (
+        index.edges.producers.get((method, int(str(receiver)))) if receiver is not None else None
+    )
     maker = index.calls.sites.get((method, min(makers))) if makers else None
     return None if maker is None else (row, maker)
 
@@ -460,12 +462,16 @@ def _stated_decorators(
     arguments = site["arguments"] or []
     held = arguments[slot] if 0 <= slot < len(arguments) else None
     while held is not None and held.get("source") is not None and held.get("kind") != "lambda":
-        made = index.producers.get((method, int(str(held["source"]))))
+        made = index.edges.producers.get((method, int(str(held["source"]))))
         row = index.calls.sites.get((method, min(made))) if made else None
         if row is None or row["name"] != CALL or row.get("owner") is not None:
             break
         receiver = row.get("receiver")
-        makers = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
+        makers = (
+            index.edges.producers.get((method, int(str(receiver))))
+            if receiver is not None
+            else None
+        )
         maker = index.calls.sites.get((method, min(makers))) if makers else None
         applied = None if maker is None else index.stated_of(maker)
         if maker is None or applied is None or applied[0] != RESULT_RETURNS:

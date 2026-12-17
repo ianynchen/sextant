@@ -197,7 +197,8 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
         held is not None
         and index is not None
         and any(
-            held.field in written for written in (index.constants, index.writers, index.produced)
+            held.field in written
+            for written in (index.constants, index.edges.writers, index.produced)
         )
     ):
         return True

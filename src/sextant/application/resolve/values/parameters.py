@@ -124,7 +124,10 @@ class Parameters:
                 return self._walk.bindings.open_filled(
                     method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
                 )
-            captured = self._index.captured_as.get((caller, ordinal, argument)) == (method, index)
+            captured = self._index.edges.captured_as.get((caller, ordinal, argument)) == (
+                method,
+                index,
+            )
             context = (CALLER_OF, method, CAPTURED) if captured else (CALLER_OF, method)
             step = Step(context, f"{caller}@{ordinal}")
             merged = combine(trail, (step,))

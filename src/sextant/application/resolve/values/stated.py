@@ -114,7 +114,7 @@ class StatedValues:
         # `functools/_Wrapper#__call__`), applying what a stated call made is read by it.
         if row["name"] != CALL or receiver is None:
             return None
-        made = self._index.producers.get((method, int(str(receiver))))
+        made = self._index.edges.producers.get((method, int(str(receiver))))
         maker = self._index.calls.sites.get((method, min(made))) if made else None
         applied = None if maker is None else self._index.stated_of(maker)
         if maker is None or applied is None or applied[0] != RESULT_RETURNS:

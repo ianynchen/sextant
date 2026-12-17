@@ -32,3 +32,23 @@ class CallSites:
     # the types a call through which runs an owner's method. Read when the index is built and
     # never later: the binding a later read sees can be another than the one the index holds.
     bound_owners: Mapping[tuple[str, int], str]
+
+
+@dataclass(frozen=True, slots=True)
+class ValueEdges:
+    """The `value_edges` the walk follows, by kind, and the captures. What binds a parameter
+    (`bound_to_parameter`) is `CallEdges.callers`, which a binding round changes."""
+
+    # `produced_by`: (method, value id) -> the ordinals of the sites that produced it.
+    producers: Mapping[tuple[str, int], tuple[int, ...]]
+    # `returned_by`: (method, value id) -> (site ordinal, callee) — read its returns.
+    returns: Mapping[tuple[str, int], tuple[tuple[int, str], ...]]
+    # `written_by`: a binding -> the method that wrote it and the PARAMETER it wrote from,
+    # one entry per writer. Several entries is several possible values, which §4 of spec
+    # 2026-10-18 rules is the exact answer where every writer is in this module rather than
+    # an ambiguity to hedge. Keyed on the binding symbol alone, which is what a `field`
+    # argument carries and all the walk has to ask with.
+    writers: Mapping[str, tuple[tuple[str, int], ...]]
+    # (capturing method, capture site ordinal, argument slot) -> (lambda body, its parameter):
+    # the capture fold's own mapping (OI-150/OI-266), read forwards (M6).
+    captured_as: Mapping[tuple[str, int, int], tuple[str, int]]

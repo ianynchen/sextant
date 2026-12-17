@@ -163,7 +163,7 @@ class _Uses:
             self._sites.setdefault(method, []).append((ordinal, site))
         self._stored = {
             (method, parameter)
-            for entries in index.writers.values()
+            for entries in index.edges.writers.values()
             for method, parameter in entries
         }
         # Each method's field writes of a written value (`self.items = [fn]`), with the field.
@@ -182,7 +182,7 @@ class _Uses:
         seen: set[tuple[str, int]],
         function: tuple[str, str],
     ) -> bool:
-        captured = self._index.captured_as.get((method, ordinal, slot))
+        captured = self._index.edges.captured_as.get((method, ordinal, slot))
         if captured is not None:
             return self._kept(*captured, seen, function) is True
         site = self._index.calls.sites.get((method, ordinal)) or {}

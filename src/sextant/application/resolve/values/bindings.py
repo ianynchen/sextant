@@ -110,7 +110,7 @@ class Bindings:
         written_ones = [
             one
             for one in namespace
-            if self._index.writers.get(one)
+            if self._index.edges.writers.get(one)
             or self._index.constants.get(one)
             or self._index.produced.get(one)
         ]
@@ -286,7 +286,7 @@ class Bindings:
         if own is not None:
             return self._own_writes(symbol, own, trail, frames)
         return self._walk.writes.binding_writes(
-            self._index.writers.get(symbol, ()),
+            self._index.edges.writers.get(symbol, ()),
             self._index.constants.get(symbol, ()),
             self._index.produced.get(symbol, ()),
             symbol,
@@ -306,7 +306,7 @@ class Bindings:
         first in that object's class's lookup order and no constructor of it writes the name
         over it (`_class_values`)."""
         written, constants, produced = (
-            self._index.writers.get(symbol, ()),
+            self._index.edges.writers.get(symbol, ()),
             self._index.constants.get(symbol, ()),
             self._index.produced.get(symbol, ()),
         )
@@ -341,7 +341,7 @@ class Bindings:
         type written on the parameter holds for every object the call builds or sets, so
         "nothing ties that object to this one" does not apply to it. `external` stands beside
         only where some dropped write gives no written class."""
-        written = self._index.writers.get(symbol, ())
+        written = self._index.edges.writers.get(symbol, ())
         constants = self._index.constants.get(symbol, ())
         produced = self._index.produced.get(symbol, ())
         kept_constants = tuple(
@@ -485,7 +485,7 @@ def _made(index: ValueIndex, method: str, value: int) -> Mapping[str, Any] | Non
     """The call in `method` that made value `value`: the call whose result it is, or the
     construction whose object it is (its own receiver)."""
     for ordinal in (
-        *index.producers.get((method, value), ()),
+        *index.edges.producers.get((method, value), ()),
         *index.calls.receivers.get((method, value), ()),
     ):
         site = index.calls.sites.get((method, ordinal))

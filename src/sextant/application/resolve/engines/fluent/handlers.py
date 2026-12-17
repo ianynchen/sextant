@@ -271,7 +271,7 @@ def decorator_stack(
             method, held = writes[0]
             continue
         source = held.get("source")
-        made = index.producers.get((method, int(str(source)))) if source is not None else None
+        made = index.edges.producers.get((method, int(str(source)))) if source is not None else None
         row = index.calls.sites.get((method, min(made))) if made else None
         if row is None:
             return _Stack(tuple(calls), blocked)
@@ -306,7 +306,7 @@ def making_call(
 ) -> Mapping[str, Any] | None:
     """The call in `method` that made what `row` is called on; None where none did."""
     receiver = row.get("receiver")
-    made = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
+    made = index.edges.producers.get((method, int(str(receiver)))) if receiver is not None else None
     return index.calls.sites.get((method, min(made))) if made else None
 
 
@@ -341,7 +341,7 @@ def _written(argument: Mapping[str, Any], index: "ValueIndex") -> bool:
     """Whether anything in the module writes the binding a `field` argument reads."""
     symbol = str(argument.get("symbol"))
     return bool(
-        index.writers.get(symbol) or index.constants.get(symbol) or index.produced.get(symbol)
+        index.edges.writers.get(symbol) or index.constants.get(symbol) or index.produced.get(symbol)
     )
 
 

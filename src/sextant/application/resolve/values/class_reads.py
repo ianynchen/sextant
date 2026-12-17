@@ -14,7 +14,7 @@ def class_body_only(index: ValueIndex, written_ones: list[str]) -> bool:
     for one in written_ones:
         body = f"{owner_of(one)}{CLASS_BODY}"
         writers = [
-            *(method for method, _ in index.writers.get(one, ())),
+            *(method for method, _ in index.edges.writers.get(one, ())),
             *(method for method, _ in index.produced.get(one, ())),
             *(method for method, _ in index.constants.get(one, ())),
         ]
@@ -41,7 +41,7 @@ def own_kept(
     return (
         tuple(
             at
-            for at, (by, _) in enumerate(index.writers.get(symbol, ()))
+            for at, (by, _) in enumerate(index.edges.writers.get(symbol, ()))
             if writes_on(index, by, own) is not None
         ),
         tuple(at for at, (by, _) in enumerate(index.constants.get(symbol, ())) if on_own(by)),

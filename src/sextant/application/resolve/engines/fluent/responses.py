@@ -141,7 +141,7 @@ def _constructed(
     source = entry.get("source")
     if index is None or entry.get("kind") != "unresolved" or source is None:
         return dict(entry)
-    made = index.producers.get((method, int(str(source))))
+    made = index.edges.producers.get((method, int(str(source))))
     site = index.calls.sites.get((method, min(made))) if made else None
     if site is None or site["name"] != _INIT or site.get("owner") is None:
         return dict(entry)

@@ -269,7 +269,7 @@ def _with_new_callers(
                     (str(edge["caller"]), int(str(edge["ordinal"])), slot)
                 )
     writing = (
-        {method for entries in index.writers.values() for method, _ in entries}
+        {method for entries in index.edges.writers.values() for method, _ in entries}
         | {str(writer) for entries in index.constants.values() for writer, _ in entries if writer}
         | {writer for entries in index.produced.values() for writer, _ in entries}
     )

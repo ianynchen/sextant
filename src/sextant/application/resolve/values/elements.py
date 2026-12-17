@@ -118,7 +118,7 @@ class Elements:
         direct = tuple(
             dict.fromkeys(position for position, kept, through in calls if kept and through is None)
         )
-        for maker in self._index.producers.get((method, int(str(source))), ()):
+        for maker in self._index.edges.producers.get((method, int(str(source))), ()):
             bound = (self._index.calls.sites.get((method, maker)) or {}).get("arguments") or []
             receiver = max(len(bound) - count, 0)
             for position in direct:
@@ -252,7 +252,7 @@ class Elements:
         source = argument.get("source")
         if source is None:
             return None
-        producers = self._index.producers.get((method, int(str(source))), ())
+        producers = self._index.edges.producers.get((method, int(str(source))), ())
         if not producers:
             return None
         site = self._index.calls.sites.get((method, min(producers)))

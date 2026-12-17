@@ -109,7 +109,7 @@ class Windows:
         two bodies is two paths, one per body, each recorded on the trail; they are never
         folded into one.
         """
-        produced = self._index.producers.get((method, value), ())
+        produced = self._index.edges.producers.get((method, value), ())
         constructed = construction(self._index, method, value)
         produced_at = min(produced) if produced else (-1 if constructed is None else constructed)
         return self._windowed(
@@ -451,7 +451,7 @@ class Windows:
         is no hand-off. A body that does anything is `escapes`, gathered or not: when the body
         runs is not known, so what it does cannot be placed in the window. A capture the fold
         does not map (a receiver `this`, a site with no body) is `escapes`."""
-        mapped = self._index.captured_as.get((method, ordinal, slot))
+        mapped = self._index.edges.captured_as.get((method, ordinal, slot))
         if mapped is None:
             return (((), ESCAPES),)
         touched = self._touched_in(*mapped)
@@ -611,7 +611,7 @@ def construction(index: ValueIndex, method: str, value: int) -> int | None:
     `channel_via` is hoisted onto a void sender or setter, it does: `OI-133` carries the
     demonstration and the measurement that closes it.
     """
-    if index.producers.get((method, value)):
+    if index.edges.producers.get((method, value)):
         return None
     ordinals = index.calls.receivers.get((method, value), ())
     if not ordinals:

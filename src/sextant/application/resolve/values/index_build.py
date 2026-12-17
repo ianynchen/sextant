@@ -10,7 +10,7 @@ from sextant.application.resolve.base.bean_injection import injected_parameters
 from sextant.application.resolve.base.beans import recipe_calls
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.base.index_records import CallSites
+from sextant.application.resolve.base.index_records import CallSites, ValueEdges
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.base.value_index import (
@@ -27,7 +27,6 @@ from sextant.application.resolve.values.index_reads import (
     CallEdges,
     Declarations,
     FieldWrites,
-    ValueEdges,
     read_call_edges,
     read_call_sites,
     read_declarations,
@@ -40,7 +39,6 @@ from sextant.application.resolve.values.index_reads import (
 from sextant.application.resolve.values.index_tables import (
     Shapes,
     bind_by_name,
-    bind_captures,
     changed_lists,
     class_receivers_of,
     descriptor_tables,
@@ -104,30 +102,21 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     # A module whose calls may name their arguments binds them by name (R2), from the edges
     # and the callees' parameter names below, never slot for slot.
     rules = dispatch.rules
-    value_edges = read_value_edges(workspace, rules)
     declared = read_declarations(workspace, rules)
     returned_values, returning = read_method_returns(workspace)
-    bind_captures(
-        sites,
-        returned_values,
-        value_edges.producers,
-        declared.parameters,
-        value_edges.callers,
-        shapes,
-        rules,
-    )
+    edges, callers = read_value_edges(workspace, sites, declared.parameters, returned_values, rules)
     writes = read_field_writes(workspace, rules)
     yielded_values = read_method_yields(workspace)
-    call_edges = read_call_edges(workspace, value_edges, writes)
+    call_edges = read_call_edges(workspace, edges, writes)
     calls = replace(
         calls,
         class_receivers=class_receivers_of(
-            sites, dispatch, value_edges.writers, writes.constants, writes.produced, rules
+            sites, dispatch, edges.writers, writes.constants, writes.produced, rules
         ),
     )
     if rules.arguments_by_name:
         bind_by_name(
-            value_edges.callers,
+            callers,
             call_edges.edges,
             sites,
             declared.call_parameters,
@@ -147,7 +136,8 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
         **_fact_tables(
             workspace,
             calls,
-            value_edges,
+            edges,
+            callers,
             declared,
             writes,
             call_edges,
@@ -189,7 +179,8 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
 def _fact_tables(
     workspace: Workspace,
     calls: CallSites,
-    value_edges: ValueEdges,
+    edges: ValueEdges,
+    callers: Mapping[tuple[str, int], Sequence[tuple[str, int, int]]],
     declared: Declarations,
     writes: FieldWrites,
     call_edges: CallEdges,
@@ -202,8 +193,6 @@ def _fact_tables(
 ) -> dict[str, Any]:
     """The index's tables read off the facts, each as the walk asks for it."""
     sites = calls.sites
-    producers, returns = value_edges.producers, value_edges.returns
-    callers, writers = value_edges.callers, value_edges.writers
     parameters, parameter_types = declared.parameters, declared.parameter_types
     call_parameters, instance_methods = declared.call_parameters, declared.instance_methods
     constants, produced = writes.constants, writes.produced
@@ -213,13 +202,11 @@ def _fact_tables(
     reached, called_at, callees = call_edges.reached, call_edges.called_at, call_edges.callees
     return {
         "calls": calls,
-        "producers": {key: tuple(value) for key, value in producers.items()},
-        "returns": {key: tuple(value) for key, value in returns.items()},
+        "edges": edges,
         "callers": {key: tuple(value) for key, value in callers.items()},
         "parameters": parameters,
         "constants": {key: tuple(value) for key, value in constants.items()},
         "produced": {key: tuple(value) for key, value in produced.items()},
-        "writers": {key: tuple(value) for key, value in writers.items()},
         "writers_under": {
             key: str(next(iter(tests)))
             for key, tests in parameter_tests.items()
@@ -246,7 +233,6 @@ def _fact_tables(
         "value_types": shapes.value_types,
         "parameter_types": parameter_types,
         "unread_receivers": {key: tuple(value) for key, value in shapes.unread_receivers.items()},
-        "captured_as": shapes.captured_as,
         "hands_on": hands_on(sites, returned_values),
         "changed_lists": (
             changed_lists(

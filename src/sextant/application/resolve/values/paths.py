@@ -221,7 +221,7 @@ class Path:
                 callee = step.label.rsplit(" returns ", 1)[0]
                 returned.setdefault(callee, []).extend(
                     (method, at)
-                    for at, by in index.returns.get((method, value), ())
+                    for at, by in index.edges.returns.get((method, value), ())
                     if by == callee
                 )
         return _ran_before_use(index, point, use, entering, returned, set())
@@ -324,7 +324,7 @@ def entered_trail(trail: "Trail", index: ValueIndex) -> "Trail":
             continue
         method, value = step.context[1], step.context[2]
         callee = step.label.rsplit(" returns ", 1)[0]
-        for ordinal, returned_by in index.returns.get((method, value), ()):
+        for ordinal, returned_by in index.edges.returns.get((method, value), ()):
             if returned_by != callee:
                 continue
             merged = combine(entered, (Step((CALLER_OF, callee), f"{method}@{ordinal}"),))

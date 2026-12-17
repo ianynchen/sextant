@@ -14,7 +14,7 @@ from sextant.application.resolve.base.argument_slots import UNFILLED, argument_s
 from sextant.application.resolve.base.beans import Injection, RecipeCalls
 from sextant.application.resolve.base.call_rules import JVM, CallRules
 from sextant.application.resolve.base.dispatch import Dispatch
-from sextant.application.resolve.base.index_records import CallSites
+from sextant.application.resolve.base.index_records import CallSites, ValueEdges
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 LITERAL = "literal"
@@ -323,10 +323,7 @@ class ValueIndex:
     """
 
     calls: CallSites
-    # `produced_by`: (method, value id) -> the ordinals of the sites that produced it.
-    producers: dict[tuple[str, int], tuple[int, ...]]
-    # `returned_by`: (method, value id) -> (site ordinal, callee) — read its returns.
-    returns: dict[tuple[str, int], tuple[tuple[int, str], ...]]
+    edges: ValueEdges
     # `bound_to_parameter`, indexed the way the walk asks it: BACKWARD, from a method's
     # parameter to the call sites that bind it. This is the edge that crosses a method
     # boundary and the one §1c's ruling is about.
@@ -358,12 +355,6 @@ class ValueIndex:
     # is a value id in THAT method's frame and means nothing anywhere else. `binding`
     # resolves it there, as it would the same entry at a call site in that method.
     produced: dict[str, tuple[tuple[str, Mapping[str, Any]], ...]]
-    # `written_by`: a binding -> the method that wrote it and the PARAMETER it wrote from,
-    # one entry per writer. Several entries is several possible values, which §4 of spec
-    # 2026-10-18 rules is the exact answer where every writer is in this module rather than
-    # an ambiguity to hedge. Keyed on the binding symbol alone, which is what a `field`
-    # argument carries and all the walk has to ask with.
-    writers: dict[str, tuple[tuple[str, int], ...]]
     # What each method hands back, one entry per return instruction, in the argument
     # grammar. A void return is dropped: it can only answer a site holding no value.
     returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]]
@@ -465,8 +456,6 @@ class ValueIndex:
     unread_receivers: Mapping[tuple[str, str], tuple[int, ...]] = dataclass_field(
         default_factory=dict
     )
-    # (capturing method, capture site ordinal, argument slot) -> (lambda body, its parameter):
-    # the capture fold's own mapping (OI-150/OI-266), read forwards (M6).
     # Each body's parameters that it CALLS with the first value it received itself
     # (`f(request, ...)`, or what a call on it gives: `log(f)(request)`), and whether the body
     # returns what the call gives: calling the body runs what that parameter holds
@@ -482,9 +471,6 @@ class ValueIndex:
     # ruling R10 of 2026-11-25): the value a write of one states is not the one value the
     # name holds. Read by the step that decides a test alone (`Answer.replaceable`).
     replaceable: frozenset[str] = frozenset()
-    captured_as: Mapping[tuple[str, int, int], tuple[str, int]] = dataclass_field(
-        default_factory=dict
-    )
     # The types a lambda or method reference in this module implements (the return type of a
     # `dynamic` site naming a body): `dispatch` lists no such body as a candidate, so a call
     # through one of these types reaches bodies `call_edges` does not name (M5).
