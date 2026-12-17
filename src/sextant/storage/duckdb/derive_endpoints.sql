@@ -59,7 +59,7 @@
 --                           `path_fallback*` pair is `$path_fallback`'s answer
 --                           FOR THIS ANNOTATION (`OI-5`), already resolved
 --                           against the catalog-level default by
---                           `annotation_driven/catalog_words.py::mapping_annotation`, so this
+--                           `rules/mapping_words.py::_mapped_annotation`, so this
 --                           file never asks which level declared it.
 --   $prefix_annotation   -- LIST of fqns for the type-level annotation carrying the
 --                           path prefix (§3.1: one annotation, several spellings)
@@ -134,7 +134,7 @@
 --                           publishing it, or an empty list for a word that
 --                           strips none ('construct_name') and for no word at
 --                           all. Which prefixes belong to which word is
---                           `annotation_driven/catalog_words.py::PATH_FALLBACKS`, measured
+--                           `annotation_driven/words.py::PATH_FALLBACKS`, measured
 --                           by CP-15 rows 4a-4b; the three CONDITIONS of the
 --                           strip are spelled below, where the construct's own
 --                           name is read. EMPTY for the three words that name
@@ -185,7 +185,7 @@
 --                           NULL where $qualifier_format states the whole
 --                           composition instead; the two are mutually
 --                           exclusive by contract (`annotation_driven/
---                           catalog_words.py::validate_naming`).
+--                           words.py::_check_qualifier`).
 --   $qualifier_format    -- 2I design §2, word 1: a whole composition of
 --                           scope and name that no single separator can
 --                           state. Today's one word is 'qname' —
@@ -202,7 +202,7 @@
 --                           because the wrapper carries a scheme, and §10
 --                           forbids this layer from naming one; which word
 --                           maps to which template is
---                           `annotation_driven/catalog_words.py::NAMESPACE_DEFAULTS`.
+--                           `annotation_driven/words.py::NAMESPACE_DEFAULTS`.
 --                           A framework whose spec DEFINES this default is
 --                           stating a fact about every class in it, so
 --                           deriving it is reading the framework rather than
@@ -224,8 +224,8 @@
 --                           another's is an opaque name with no segments to
 --                           join — and an engine that picked one would be
 --                           naming a framework in code.
---                           SINGLE-CHARACTER by contract (`annotation_driven/
---                           catalog_words.py::validate_naming` refuses anything else): the
+--                           SINGLE-CHARACTER by contract (`rules/
+--                           mapping_words.py::_path_separator` refuses anything else): the
 --                           dedupe below is `rtrim`/`ltrim`, which trim a SET
 --                           of characters, so a multi-character separator
 --                           would trim each of its characters individually.
@@ -253,7 +253,7 @@
 --                           per member, never two — and $path_fallback is
 --                           required beside both, since a member carries no
 --                           name attribute at all
---                           (`annotation_driven/catalog_words.py::validate_naming`).
+--                           (`annotation_driven/words.py::_check_members`).
 --   $declared_on         -- 2I design §4: the construct kind the enclosing
 --                           type must be for this catalog's rules to apply,
 --                           or NULL to apply them to any — which is every
@@ -490,7 +490,7 @@ annotations_effective AS (
 -- sources whose `iconst_N` indices ARE the order, then taking the first entry
 -- WITH A VALUE. So a method carrying two of these is served under the earlier
 -- one, and a vocabulary that could only name a SET would not say which. The
--- ordinal is attached in `annotation_driven/catalog_words.py::sibling_sources` because a
+-- ordinal is attached in `annotation_driven/engine.py::_sibling_rows` because a
 -- list's order is not a column, and `min_by` is "first present wins" said over
 -- one.
 --
@@ -768,7 +768,7 @@ gate_types AS (
 -- the rule every contract-interface framework follows, and it is why the word
 -- that carries it has a NEGATIVE test as well as a positive one.
 --
--- BOTH gate shapes, for the reason `validate_naming`'s own class-gate check
+-- BOTH gate shapes, for the reason `_check_members`' own class-gate check
 -- accepts both: a catalog may name its gate in `$type_annotation` or write it
 -- as a `mapping.annotations` entry found on a TYPE, and a word that read only
 -- one of them would derive NOTHING for a file using the other — silently,
@@ -950,7 +950,7 @@ exposed_members AS (
 -- THE MEMBER RULE (2I design §2, word 3). Where a catalog declares
 -- `$members`, a gated class exposes members that carry no annotation at all,
 -- and each becomes a declaration with an empty name — which `$path_fallback`
--- (required beside `$members` by `annotation_driven/catalog_words.py::validate_naming`)
+-- (required beside `$members` by `annotation_driven/words.py::_check_members`)
 -- then answers with the member's own name.
 --
 -- WHAT IS NOT A MEMBER, and why each exclusion is a fact rather than a taste.
@@ -993,7 +993,7 @@ exposed_members AS (
 -- TWO KNOWN SOFT SPOTS, for whoever writes the second `members` catalog:
 --
 --   (i) The load-time class-gate check (`annotation_driven/
---   catalog_words.py::validate_naming`) accepts ANY non-empty `mapping.annotations`, because
+--   words.py::_check_members`) accepts ANY non-empty `mapping.annotations`, because
 --   whether an annotation lands on a TYPE is a fact about the scanned code
 --   and not about the file. So a catalog whose annotations are all
 --   method-level declares `members` and is silently INERT — `gate_types`
@@ -1047,7 +1047,7 @@ member_declarations AS (
             AS requires_qualifier,
         -- The CATALOG-level word, and never a per-annotation one: this row
         -- exists precisely because the member carries no annotation to read an
-        -- override off (`OI-5`). `validate_naming` already refuses `$members`
+        -- override off (`OI-5`). `_check_members` already refuses `$members`
         -- declared without `$path_fallback`, so this is never NULL on a catalog
         -- that reaches here.
         cp.path_fallback AS path_fallback,
@@ -1237,7 +1237,7 @@ prefixes AS (
 -- `peers.peer` ahead of `prefixes.peer` — `peers` wins wherever it has a row,
 -- which is every catalog that declares its own `peer_annotation`; every other
 -- catalog's `peer_gates` is byte-identical to its `prefix_gates` (the default
--- in `annotation_driven/engine.py::params_for`), so `peers` joins the SAME
+-- in `rules/mapping_words.py::mapping_words`), so `peers` joins the SAME
 -- annotation row `prefixes` did and the two columns agree — the coalesce is
 -- inert for them.
 peers AS (
@@ -1419,7 +1419,7 @@ derived AS (
         -- brackets the scope and butts the name straight against the closing
         -- brace, and there is no separator value that spells a token with
         -- punctuation on BOTH sides of one half. The two are mutually
-        -- exclusive by contract (`annotation_driven/catalog_words.py::validate_naming`),
+        -- exclusive by contract (`annotation_driven/words.py::_check_qualifier`),
         -- so this reads as one rule with two spellings rather than two rules
         -- racing.
         --
@@ -1588,7 +1588,7 @@ derived AS (
         -- NULL for every catalog that declares none, which is every catalog
         -- written before this parameter: the first branch then reduces the
         -- expression to `coalesce(p.prefix, '')`, exactly what the seam below
-        -- read before. `annotation_driven/catalog_words.py::validate_naming` refuses a
+        -- read before. `annotation_driven/words.py::_check_naming` refuses a
         -- constant prefix declared without `$path_separator`, so the middle
         -- branch is reached only for a catalog that has one and whose
         -- type-level prefix is empty — the common case, since a framework

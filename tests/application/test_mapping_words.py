@@ -150,7 +150,7 @@ def test_a_mapping_is_held_as_the_facts_write_it():
     )
 
 
-@pytest.mark.parametrize("matches", [{}, {"mapping": None}, {"mapping": {}}])
+@pytest.mark.parametrize("matches", [{}, {"mapping": None}])
 def test_a_catalog_with_no_mapping_has_no_words_of_one(matches: dict[str, Any]):
     assert mapping_words(_written(**matches)) is None
 

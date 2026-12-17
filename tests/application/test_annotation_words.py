@@ -294,9 +294,12 @@ def test_the_words_are_held_as_the_facts_write_them():
 
 
 def test_a_catalog_that_only_corroborates_has_no_mapping():
-    catalog = _written({"corroborates": {"class_annotations": ["com.acme.Service"]}})
+    corroborates = {"class_annotations": ["com.acme.Service"]}
 
-    assert words_of(catalog).mapping is None
+    assert words_of(_written({"corroborates": corroborates})).mapping is None
+    # An empty block is a mapping that nobody finished.
+    with pytest.raises(KeyError, match="annotations"):
+        words_of(_written({"corroborates": corroborates, "mapping": {}}))
 
 
 @pytest.mark.parametrize(

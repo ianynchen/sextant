@@ -237,11 +237,11 @@ def type_gate_of(catalog: Catalog) -> tuple[str, ...] | None:
 
 
 def mapping_words(catalog: Catalog) -> MappingWords | None:
-    """`matches.mapping`, or None where the catalog declares none. A key it leaves out reads as
-    nothing: a pass asks for the few it reads, and what a derivation cannot do without the
-    engine demands."""
+    """`matches.mapping`, or None where the catalog declares none. An empty block is a mapping
+    that is not finished, and the engine refuses it. A key it leaves out reads as nothing: a pass
+    asks for the few it reads, and what a derivation cannot do without the engine demands."""
     mapping = catalog.matches.get("mapping")
-    if not mapping:
+    if mapping is None:
         return None
     prefix = mapping.get("prefix_annotation")
     peer = mapping.get("peer_annotation")

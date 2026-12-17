@@ -5,8 +5,9 @@ engine would run it, and never leaves a half-emptied table behind it. A pass tha
 `bind_receivers` makes the run read them again, because that pass drops what the run kept
 (`Resolve.bindings_changed`). The answer is the same: it comes from the catalogs alone.
 
-Which engines there are is `resolve/engines`'; this names no style, and `_engine_for` refuses a
-catalog of a style no engine has."""
+Which engines there are is `resolve/engines`', and `_engine_for` refuses a catalog of a style no
+engine has. One engine is named here: `annotation_driven` owns `metadata_from`, which a catalog of
+any style may write, so its reader is asked for every catalog."""
 
 from dataclasses import dataclass
 from typing import Any
