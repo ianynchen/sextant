@@ -9,8 +9,7 @@ from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_S
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch
 from sextant.application.resolve.base.value_index import Code
-from sextant.application.resolve.values.rows import named_type, nested_entries
-from sextant.application.resolve.values.terms import CALL
+from sextant.application.resolve.values.rows import named_type
 from sextant.domain.symbols import with_descriptor
 
 
@@ -177,82 +176,6 @@ def record_store(
     entry = json.loads(str(written)) if isinstance(written, str) else written
     if isinstance(entry, dict) and entry.get("source") is not None:
         stored.add((str(writer), int(str(entry["source"]))))
-
-
-def hands_on(
-    sites: Mapping[tuple[str, int], Mapping[str, Any]],
-    returned: Mapping[str, Sequence[tuple[int, Mapping[str, Any]]]],
-) -> dict[str, tuple[tuple[int, int, bool, tuple[int, int] | None], ...]]:
-    """`ValueIndex.hands_on`: per method, `(called, handed, returned, through)` for each of its
-    parameters it calls with another of its parameters as the first argument, written or
-    unpacked first (`f(request, *a)`, `f(*args)`); `returned` where what that call gives goes
-    into a value the method returns, as it is (`return f(request)`) or inside what it returns
-    (`return JsonResponse(f(request))`: the result of a call that took it), against one whose
-    result it only tests (`if allowed(request):`) or does not use (`log(request)`). `through`
-    is `(value, ordinal)` where the value called is what a call on the parameter gives
-    (`log(f)(request)`), read at that call: None where the parameter itself is called."""
-    found: dict[str, list[tuple[int, int, bool, tuple[int, int] | None]]] = {}
-    results: dict[str, set[Any]] = {}
-    for method, entries in returned.items():
-        for _, entry in entries:
-            for inner in (entry, *nested_entries(entry)):
-                if inner.get("source") is not None:
-                    results.setdefault(method, set()).add(int(str(inner["source"])))
-    # What goes into a returned value: the arguments of each call whose result does.
-    made: dict[tuple[str, int], list[int]] = {}
-    for (method, _), site in sites.items():
-        if method in results and site.get("result") is not None:
-            taken = [
-                int(str(inner["source"]))
-                for argument in site.get("arguments") or []
-                for inner in (argument, *nested_entries(argument))
-                if inner.get("source") is not None
-            ]
-            made.setdefault((method, int(str(site["result"]))), []).extend(taken)
-    for method, reached in results.items():
-        pending = list(reached)
-        while pending:
-            for taken_in in made.get((method, pending.pop()), ()):
-                if taken_in not in reached:
-                    reached.add(taken_in)
-                    pending.append(taken_in)
-    # The parameters each call takes, by the value it gives: `log(view)(request)` calls what
-    # a call on `view` gives.
-    taking: dict[tuple[str, int], list[int]] = {}
-    for (method, _), site in sites.items():
-        if site.get("result") is not None:
-            taking[(method, int(str(site["result"])))] = [
-                int(str(argument["value"]))
-                for argument in site.get("arguments") or []
-                if argument.get("kind") == "parameter" and argument.get("value") is not None
-            ]
-    for (method, ordinal), site in sites.items():
-        held = site.get("receiver_parameter")
-        arguments = site.get("arguments") or []
-        if site["name"] != CALL or not arguments:
-            continue
-        through = None
-        if held is None and site.get("receiver") is not None:
-            through = (int(str(site["receiver"])), ordinal)
-        if through is not None:
-            called = tuple(taking.get((method, through[0]), ()))
-        else:
-            called = () if held is None else (int(str(held)),)
-        if not called:
-            continue
-        given = site.get("result") is not None and int(str(site["result"])) in results.get(
-            method, ()
-        )
-        first = arguments[0]
-        if (
-            first.get("kind") == "parameter"
-            and first.get("value") is not None
-            and first.get("keyword") in (None, UNPACKED_SEQUENCE)
-        ):
-            found.setdefault(method, []).extend(
-                (position, int(str(first["value"])), given, through) for position in called
-            )
-    return {method: tuple(dict.fromkeys(held)) for method, held in found.items()}
 
 
 def _captures(arguments: Any) -> list[Mapping[str, Any]]:

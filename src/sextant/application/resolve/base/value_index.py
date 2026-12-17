@@ -434,13 +434,6 @@ class ValueIndex:
     # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
     # Its callers' own facts read a call to it as one that returns; it never does.
     never_return: frozenset[str] = frozenset()
-    # Each body's parameters that it CALLS with the first value it received itself
-    # (`f(request, ...)`, or what a call on it gives: `log(f)(request)`), and whether the body
-    # returns what the call gives: calling the body runs what that parameter holds
-    # (`Elements.runs_captured`).
-    hands_on: Mapping[str, tuple[tuple[int, int, bool, tuple[int, int] | None], ...]] = (
-        dataclass_field(default_factory=dict)
-    )
     # The fields a call that may change a list is made ON (`x.remove(v)`, `x.sort()`): a
     # written method, or a `__setitem__` / `__delitem__` call. A read the language makes
     # (`for v in x`, `x[0]`, `v in x`) is none.

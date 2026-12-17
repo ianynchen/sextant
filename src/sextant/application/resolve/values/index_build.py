@@ -30,7 +30,6 @@ from sextant.application.resolve.values.index_reads import (
 from sextant.application.resolve.values.index_tables import (
     changed_lists,
     class_receivers_of,
-    hands_on,
 )
 from sextant.application.resolve.values.paths import unresolved
 from sextant.application.resolve.values.rows import defining_body
@@ -76,7 +75,6 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
         **_catalog_tables(code),
         never_return=frozenset(bare_descriptor(method) for method, _ in calls.sites)
         - code.returned.returning,
-        hands_on=hands_on(calls.sites, code.returned.values),
         changed_lists=(
             changed_lists(
                 calls.sites,

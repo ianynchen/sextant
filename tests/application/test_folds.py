@@ -206,6 +206,7 @@ def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):
         "TypeReads",
         "_constructed",
         "_constructed_below",
+        "_hands_on",
         "_read_hand_offs",
     }
     for code, build in asked:

@@ -16,6 +16,7 @@ from sextant.application.resolve.base.value_index import (
     SYMBOL,
     UNRESOLVED,
     Answer,
+    Code,
     Reached,
     Step,
     Trail,
@@ -28,8 +29,9 @@ from sextant.application.resolve.values.paths import (
     through_element,
     unresolved,
 )
-from sextant.application.resolve.values.rows import called_function
+from sextant.application.resolve.values.rows import called_function, nested_entries
 from sextant.application.resolve.values.terms import (
+    CALL,
     ELEMENT_OF,
     HOLE,
     NON_ENUMERABLE,
@@ -47,6 +49,85 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def _hands_on(code: Code) -> dict[str, tuple[tuple[int, int, bool, tuple[int, int] | None], ...]]:
+    """Each body's parameters that it CALLS with the first value it received itself
+    (`f(request, ...)`, or what a call on it gives: `log(f)(request)`), and whether the body
+    returns what the call gives: calling the body runs what that parameter holds
+    (`Elements.runs_captured`).
+
+    Per method, `(called, handed, returned, through)` for each of its parameters it calls
+    with another of its parameters as the first argument, written or unpacked first
+    (`f(request, *a)`, `f(*args)`); `returned` where what that call gives goes into a value
+    the method returns, as it is (`return f(request)`) or inside what it returns
+    (`return JsonResponse(f(request))`: the result of a call that took it), against one whose
+    result it only tests (`if allowed(request):`) or does not use (`log(request)`). `through`
+    is `(value, ordinal)` where the value called is what a call on the parameter gives
+    (`log(f)(request)`), read at that call: None where the parameter itself is called."""
+    sites, returned = code.calls.sites, code.returned.values
+    found: dict[str, list[tuple[int, int, bool, tuple[int, int] | None]]] = {}
+    results: dict[str, set[Any]] = {}
+    for method, entries in returned.items():
+        for _, entry in entries:
+            for inner in (entry, *nested_entries(entry)):
+                if inner.get("source") is not None:
+                    results.setdefault(method, set()).add(int(str(inner["source"])))
+    # What goes into a returned value: the arguments of each call whose result does.
+    made: dict[tuple[str, int], list[int]] = {}
+    for (method, _), site in sites.items():
+        if method in results and site.get("result") is not None:
+            taken = [
+                int(str(inner["source"]))
+                for argument in site.get("arguments") or []
+                for inner in (argument, *nested_entries(argument))
+                if inner.get("source") is not None
+            ]
+            made.setdefault((method, int(str(site["result"]))), []).extend(taken)
+    for method, within in results.items():
+        pending = list(within)
+        while pending:
+            for taken_in in made.get((method, pending.pop()), ()):
+                if taken_in not in within:
+                    within.add(taken_in)
+                    pending.append(taken_in)
+    # The parameters each call takes, by the value it gives: `log(view)(request)` calls what
+    # a call on `view` gives.
+    taking: dict[tuple[str, int], list[int]] = {}
+    for (method, _), site in sites.items():
+        if site.get("result") is not None:
+            taking[(method, int(str(site["result"])))] = [
+                int(str(argument["value"]))
+                for argument in site.get("arguments") or []
+                if argument.get("kind") == "parameter" and argument.get("value") is not None
+            ]
+    for (method, ordinal), site in sites.items():
+        held = site.get("receiver_parameter")
+        arguments = site.get("arguments") or []
+        if site["name"] != CALL or not arguments:
+            continue
+        through = None
+        if held is None and site.get("receiver") is not None:
+            through = (int(str(site["receiver"])), ordinal)
+        if through is not None:
+            called = tuple(taking.get((method, through[0]), ()))
+        else:
+            called = () if held is None else (int(str(held)),)
+        if not called:
+            continue
+        given = site.get("result") is not None and int(str(site["result"])) in results.get(
+            method, ()
+        )
+        first = arguments[0]
+        if (
+            first.get("kind") == "parameter"
+            and first.get("value") is not None
+            and first.get("keyword") in (None, UNPACKED_SEQUENCE)
+        ):
+            found.setdefault(method, []).extend(
+                (position, int(str(first["value"])), given, through) for position in called
+            )
+    return {method: tuple(dict.fromkeys(held)) for method, held in found.items()}
+
+
 class Elements:
     """Reads the parts of a compound argument entry.
 
@@ -56,6 +137,7 @@ class Elements:
         self._walk = walk
         self._index = walk._index
         self._types = walk._index.code.fold(TypeReads)
+        self._hands_on = walk._index.code.fold(_hands_on)
         # The hole spellings of the template `joined` is assembling, one per operand. Held
         # on the walk rather than threaded through `product` because the text is built in a
         # comprehension whose shape the coherence rule owns.
@@ -71,7 +153,7 @@ class Elements:
     ) -> tuple[Reached, ...] | None:
         """The functions a call of the function value `argument` runs in its place: where its
         body calls a value it captured, handing on the first value it received
-        (`ValueIndex.hands_on`), calling it runs what was captured, read where the function
+        (`_hands_on`), calling it runs what was captured, read where the function
         was made, on this path — what a value model states of a library wrapper with
         `result_calls`, read here from the code. Each path notes the body it ran through.
         It stands for each captured value whose call gives a value that goes into what the
@@ -94,7 +176,7 @@ class Elements:
         given = 0 if self._index.rules.captures_follow_parameters else count
         calls = [
             (position, returned, through)
-            for position, passed, returned, through in self._index.hands_on.get(body, ())
+            for position, passed, returned, through in self._hands_on.get(body, ())
             if first <= position < first + count and passed == given
         ]
         handed = tuple(dict.fromkeys(position for position, kept, through in calls if kept))
