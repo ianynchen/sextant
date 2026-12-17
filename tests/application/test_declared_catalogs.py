@@ -149,6 +149,42 @@ def test_a_broken_word_leaves_every_table_of_the_last_run(
     assert [table for table, rows in before.items() if after.get(table) != rows] == []
 
 
+@pytest.mark.parametrize(
+    ("catalog_id", "needed"),
+    [
+        ("spring-mvc", "needs `mapping`, or `corroborates` where its one effect is a question"),
+        ("spring-kafka", "needs `mapping`, or `corroborates` where its one effect is a question"),
+        # What states registrations files no question: they are read from its mapping.
+        ("spring-events", "that declares `dispatch` needs `mapping`"),
+    ],
+)
+@pytest.mark.parametrize("unmet", [(), ("not_there",)])
+def test_an_annotation_catalog_with_no_mapping_leaves_every_table_of_the_last_run(
+    resolved: DuckDbWorkspace,
+    fixture_facts: Path,
+    shipped: list[Catalog],
+    capabilities: set[str],
+    catalog_id: str,
+    needed: str,
+    unmet: tuple[str, ...],
+):
+    """The word is misspelt, so nothing says what the catalog's annotations mean."""
+    original = next(catalog for catalog in shipped if catalog.id == catalog_id)
+    matches = {
+        ("maping" if word == "mapping" else word): said for word, said in original.matches.items()
+    }
+    broken = replace(original, id="broken", matches=matches, requires=(*original.requires, *unmet))
+    before = _tables(resolved)
+
+    with pytest.raises(CatalogError, match=re.escape(needed)) as refused:
+        pipeline.resolve(resolved, fixture_facts, _Catalogs(*shipped, broken), capabilities)
+
+    assert str(original.source) in str(refused.value)
+    after = _tables(resolved)
+    assert before["endpoints"] and before["open_questions"] and before["roots"]
+    assert [table for table, rows in before.items() if after.get(table) != rows] == []
+
+
 def test_a_broken_word_of_a_skipped_catalog_is_refused(
     resolved: DuckDbWorkspace, fixture_facts: Path, shipped: list[Catalog], capabilities: set[str]
 ):

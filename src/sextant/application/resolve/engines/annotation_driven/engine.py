@@ -17,7 +17,6 @@ from sextant.application.resolve.engines.annotation_driven.words import (
     PATH_FALLBACKS,
     AnnotationWords,
     Reply,
-    mapping_of,
     words_of,
 )
 from sextant.application.resolve.engines.engine import Engine, Gaps
@@ -87,7 +86,7 @@ def _derives(words: AnnotationWords) -> bool:
     """Whether this catalog derives rows at all — false for a corroboration-only
     catalog, which `stage` and `insert` both leave alone for the reason `stage`
     states."""
-    return words.corroborates is None or words.mapping is not None
+    return words.mapping is not None
 
 
 def params_for(workspace: Workspace, catalog: Catalog, words: AnnotationWords) -> dict[str, Any]:
@@ -103,7 +102,8 @@ def params_for(workspace: Workspace, catalog: Catalog, words: AnnotationWords) -
     statement declares that a row does not carry is the slow route
     `DuckDbWorkspace.derive` keeps for hand-built test rows, not one a
     production row may take."""
-    mapping = mapping_of(words)
+    mapping = words.mapping
+    assert mapping is not None  # `_derives`, which `stage` asks first
     flip = direction_flip(workspace, catalog, words.direction_rule)
     return {
         "catalog_id": catalog.id,

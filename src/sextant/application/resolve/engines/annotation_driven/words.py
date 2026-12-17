@@ -285,7 +285,8 @@ class AnnotationWords:
     `metadata_from` and `request_params` are not here: their passes read them from a catalog of
     any style (`metadata_words`, `request_params_of`)."""
 
-    # None for a catalog whose only effect is the questions of `corroborates`.
+    # None only for a catalog whose one effect is the questions of `corroborates`: `words_of`
+    # refuses every other one that has none.
     mapping: MappingWords | None
     # None: no type-level gate.
     type_gate: tuple[str, ...] | None
@@ -324,6 +325,19 @@ def words_of(catalog: Catalog) -> AnnotationWords:
         else:
             _check_naming(catalog, mapping, type_gate)
             demand(catalog, _DERIVING, _LISTS)
+    corroborates = _corroborates(catalog)
+    if mapping is None and (registers or corroborates is None):
+        # Nothing says what the catalog's annotations mean, so no pass that runs it has an answer.
+        raise CatalogError(
+            f"loading catalog {catalog.source}: `matches` is missing `mapping` — "
+            + (
+                "an `annotation_driven` catalog that declares `dispatch` needs `mapping`, which "
+                "its registrations are read from (spec 2026-11-05 §2)"
+                if registers
+                else "`annotation_driven` needs `mapping`, or `corroborates` where its one effect "
+                "is a question (2O design §1b)"
+            )
+        )
     # `record_request_requirements` reads it. Here for its refusal alone, so that a broken one
     # stops the run before a table is emptied.
     request_params_of(catalog)
@@ -334,19 +348,11 @@ def words_of(catalog: Catalog) -> AnnotationWords:
         type_gate=type_gate,
         declared_on=_declared_on(catalog),
         reply=_reply(catalog) if derives else None,
-        corroborates=_corroborates(catalog),
+        corroborates=corroborates,
         made_by=made_by_of(catalog) if derives else None,
         request_body=request_body_of(catalog),
         direction_rule=direction_rule(catalog),
     )
-
-
-def mapping_of(words: AnnotationWords) -> MappingWords:
-    """The mapping a catalog is run by. One that has neither it nor `corroborates` is broken, and
-    is met only where it runs."""
-    if words.mapping is None:
-        raise KeyError("mapping")
-    return words.mapping
 
 
 def _declared_on(catalog: Catalog) -> str | None:

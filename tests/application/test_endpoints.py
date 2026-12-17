@@ -4395,7 +4395,17 @@ def test_derive_endpoints_skips_and_reports_when_a_required_capability_is_missin
         protocol="http",
         direction="inbound",
         requires=("annotation_args",),
-        matches={},
+        # A whole mapping: a catalog with none is refused, not skipped.
+        matches={
+            "mapping": {
+                "annotations": [{"fqn": "com.acme.Get"}],
+                "prefix_annotation": None,
+                "path_from": ["value"],
+                "prefix_from": [],
+                "method_from": None,
+                "all_methods": [],
+            }
+        },
         source=Path("tests/needs-a-capability.yml"),
     )
 

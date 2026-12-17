@@ -9,7 +9,6 @@ from sextant.application.resolve.base.beans import erased_type_of, meta_annotate
 from sextant.application.resolve.engines.annotation_driven.words import (
     PAYLOAD_TYPE,
     AnnotationWords,
-    mapping_of,
 )
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
 from sextant.application.resolve.shapes.request_body import RequestBody, body_parameter
@@ -48,7 +47,8 @@ def registrations(
     Cost (GUIDELINES §8.7): one `effective_annotation_uses` per declaring catalog (the read
     the endpoint derivation makes per catalog) and one read of `method_declarations`; the
     parameter selector walks the parameters of the methods that read already returned."""
-    mapping = mapping_of(words)
+    mapping = words.mapping
+    assert mapping is not None  # `words_of` refuses a catalog of registrations with none
     if catalog.dispatch is None or "match" not in catalog.dispatch:
         raise CatalogError(
             f"loading catalog {catalog.source}: registrations are read only from a catalog "
