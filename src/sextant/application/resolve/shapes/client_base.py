@@ -75,14 +75,14 @@ from sextant.application.resolve.values import (
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import with_descriptor
 
-# The base each construction answers, kept by the run (`_bases_read`): `N` calls on one client
+# The base each construction answers, a fold of the index (`_bases_read`): `N` calls on one client
 # read its construction once. Keyed on the ladder declared (two catalogs may declare two) and
 # the construction's `(caller, ordinal)`.
 _Answers = dict[tuple[str, str, int], tuple[str | None, str | None]]
 
 
-def _bases_read(resolve: Resolve) -> _Answers:
-    """What `_Ladder` fills, for `Resolve.kept`: it lives as long as the run's value index."""
+def _bases_read(index: ValueIndex) -> _Answers:
+    """What `_Ladder` fills: it lives as long as the index."""
     return {}
 
 
@@ -146,7 +146,7 @@ def client_base(
     site = values.calls.sites.get((str(caller), int(str(ordinal))))
     if site is None:
         return None, NOT_READABLE
-    built = resolve.kept(_bases_read)
+    built = values.fold(_bases_read)
     return _Ladder(resolve.workspace, values, declared, built).base_of(site, slot, ())
 
 
