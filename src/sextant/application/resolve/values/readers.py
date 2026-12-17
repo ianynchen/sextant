@@ -83,7 +83,7 @@ def resolve_site(
     M-1 ruling taken to its end — the combination a per-position walk would have invented
     is not a row here.
     """
-    site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
+    site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
 
     def read(walk: Walk) -> list[tuple[Trail, dict[int | str, Answer]]]:
         combined: list[tuple[Trail, dict[int | str, Answer]]] = [((), {})]
@@ -190,7 +190,7 @@ def resolve_positions_on_paths(
             # Projected for the reason `resolve_site` states: a caller that hands in a raw
             # `call_sites` row for a bridge call is otherwise answered with the bridge's own
             # arguments.
-            site = index.sites.get((str(named["caller"]), int(str(named["ordinal"]))), named)
+            site = index.calls.sites.get((str(named["caller"]), int(str(named["ordinal"]))), named)
             reached = walk.at(site, slot)
             if twice:
                 reached = tuple(
@@ -303,7 +303,7 @@ def producers_of(
         read_sites=read_sites,
         deps=[],
     )
-    site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
+    site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
     found: list[Producer] = []
     for _, answer in walk.at(site, slot):
         if answer.kind == PRODUCED:
@@ -395,7 +395,7 @@ def producer_paths(
         shared=shared,
         deps=deps if deps is not None else ([] if reads is None else [reads]),
     )
-    site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
+    site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
     found: list[tuple[Producer, Path]] = []
     for trail, answer in walk.at(site, slot):
         if answer.kind == PRODUCED:
@@ -439,14 +439,14 @@ def undecorated_maker(
     if held is None or held.get("source") is None or held.get("kind") == "lambda":
         return None
     made = index.producers.get((method, int(str(held["source"]))))
-    row = index.sites.get((method, min(made))) if made else None
+    row = index.calls.sites.get((method, min(made))) if made else None
     if row is None:
         return None
     if row["name"] != CALL or row.get("owner") is not None:
         return row, row
     receiver = row.get("receiver")
     makers = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
-    maker = index.sites.get((method, min(makers))) if makers else None
+    maker = index.calls.sites.get((method, min(makers))) if makers else None
     return None if maker is None else (row, maker)
 
 
@@ -461,12 +461,12 @@ def _stated_decorators(
     held = arguments[slot] if 0 <= slot < len(arguments) else None
     while held is not None and held.get("source") is not None and held.get("kind") != "lambda":
         made = index.producers.get((method, int(str(held["source"]))))
-        row = index.sites.get((method, min(made))) if made else None
+        row = index.calls.sites.get((method, min(made))) if made else None
         if row is None or row["name"] != CALL or row.get("owner") is not None:
             break
         receiver = row.get("receiver")
         makers = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
-        maker = index.sites.get((method, min(makers))) if makers else None
+        maker = index.calls.sites.get((method, min(makers))) if makers else None
         applied = None if maker is None else index.stated_of(maker)
         if maker is None or applied is None or applied[0] != RESULT_RETURNS:
             break

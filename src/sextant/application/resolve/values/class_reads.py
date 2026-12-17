@@ -140,7 +140,7 @@ def built_as(index: ValueIndex, path: Trail, writer: str, classes: frozenset[str
     method = writer
     while True:
         call = chosen.get(method)
-        row = None if call is None else index.sites.get(call)
+        row = None if call is None else index.calls.sites.get(call)
         if call is None or row is None:
             return True
         if row["name"] == INIT and object_of(row) is not None:

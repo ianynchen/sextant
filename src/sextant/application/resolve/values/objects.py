@@ -92,7 +92,7 @@ class Objects:
         callee, (caller, ordinal) = frames[-1]
         if callee != reader or owner_of(bare_descriptor(callee)) != owner_of(symbol):
             return None
-        site = self._index.sites.get((caller, ordinal))
+        site = self._index.calls.sites.get((caller, ordinal))
         if site is None or site.get("invoke_kind") == "static":
             return None
         return (caller, ordinal)
@@ -171,7 +171,7 @@ class Objects:
         read_on = self.object_site(symbol, frames, reader)
         if read_on is None:
             return False
-        site = self._index.sites[read_on]
+        site = self._index.calls.sites[read_on]
         # Imported here: the walk's module imports this one.
         from sextant.application.resolve.values.readers import producer_paths
 
@@ -255,7 +255,7 @@ class Objects:
             # (final review, Important 1): the cut path may have led to one construction, so
             # every writer's value would be a guess published `resolved`.
             return only(trail, unresolved(NON_ENUMERABLE)) if cut else None
-        receiver = _receiver_of(self._index.sites[site], outer)
+        receiver = _receiver_of(self._index.calls.sites[site], outer)
         groups = _writes_by(self._index, symbol)
         calls = self._setter_calls_of(symbol, asking)
         reached: list[Reached] = []
@@ -291,7 +291,7 @@ class Objects:
                 # construction's `/app-api`.
                 reached.extend(self._walk.bindings.from_outside(symbol, on_object, frames))
                 continue
-            constructed = self._index.sites[built]
+            constructed = self._index.calls.sites[built]
             constructor = with_descriptor(
                 frames[-1][0],
                 method_descriptor(
@@ -434,7 +434,7 @@ class Objects:
         )
         walk.objects.base = len(frames)
         ends: list[End] = []
-        walked = walk.of_site(self._index.sites[site], RECEIVER, (), frames)
+        walked = walk.of_site(self._index.calls.sites[site], RECEIVER, (), frames)
         for crossed, answer in walked:
             entered = entered_trail(crossed, self._index)
             built: tuple[str, int] | None = None
@@ -495,7 +495,7 @@ class Objects:
         for writer in writing:
             self._walk.depends((READ_CALLED_AT, writer))
             for call in self._index.called_at.get(writer, ()):
-                if call in self._index.sites:
+                if call in self._index.calls.sites:
                     calls.append((writer, call, self._objects(symbol, call, (), asking)[0]))
         return tuple(calls), True
 

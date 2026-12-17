@@ -266,7 +266,7 @@ def argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any])
     source = argument.get("source")
     if kind == UNRESOLVED and source is not None:
         made = index.producers.get((method, int(str(source))), ())
-        row = index.sites.get((method, min(made))) if made else None
+        row = index.calls.sites.get((method, min(made))) if made else None
         if (
             row is not None
             and row["name"] == INIT

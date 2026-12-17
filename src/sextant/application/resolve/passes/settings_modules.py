@@ -203,7 +203,7 @@ def _environments(
         giver for module, givers in builds_on.items() if module not in tests for giver in givers
     }
     started: set[str] = set()
-    for row in index.sites.values() if blocks else ():
+    for row in index.calls.sites.values() if blocks else ():
         stated = index.environment_reads.get((str(row.get("owner")), str(row["name"])))
         if stated is None or stated[1] is None:
             continue
@@ -336,7 +336,7 @@ def _with_default(
     value = str(stated[0])
     if at is None or marks is None or not value.endswith(marks["close"]):
         return stated
-    site = index.sites.get((at[0], at[1]))
+    site = index.calls.sites.get((at[0], at[1]))
     written = None if site is None else (site["arguments"] or [])[at[2]]
     text: str | None = None
     if written is not None and written.get("kind") == "null":

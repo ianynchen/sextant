@@ -175,7 +175,7 @@ def _context(resolve: Resolve, index: ValueIndex) -> Context:
         declared_unions(workspace, frozenset(open_types)),
         frozenset(
             method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
-            for site in index.sites.values()
+            for site in index.calls.sites.values()
             if site.get("owner") is not None and site.get("name") is not None
         ),
         index.never_return,
@@ -192,7 +192,7 @@ def _walk(
     round's new edges, as reads), only those whose previous walk read one of them, or is not
     known not to."""
     walked: dict[tuple[str, int], Walked] = {}
-    for key, site in index.sites.items():
+    for key, site in index.calls.sites.items():
         wrapper = calls_a_library_wrapper(index, key, site)
         if not wrapper and (site.get("owner") is not None or site.get("invoke_kind") != VIRTUAL):
             continue
@@ -219,7 +219,7 @@ def _with_new_callers(
     edges: list[dict[str, object]] = []
     callees = {key: list(value) for key, value in index.callees.items()}
     for key in newly:
-        site = index.sites[key]
+        site = index.calls.sites[key]
         gained_here = walked[key].reached - before.get(key, frozenset())
         bodies = [
             callee
@@ -256,15 +256,15 @@ def _with_new_callers(
         bind_by_name(
             callers,
             edges,
-            index.sites,
+            index.calls.sites,
             index.call_parameters,
             index.instance_methods,
-            index.class_receivers,
+            index.calls.class_receivers,
         )
     else:
         for edge in edges:
-            arguments = index.sites[(str(edge["caller"]), int(str(edge["ordinal"])))]["arguments"]
-            for slot in range(len(arguments or [])):
+            site = index.calls.sites[(str(edge["caller"]), int(str(edge["ordinal"])))]
+            for slot in range(len(site["arguments"] or [])):
                 callers.setdefault((str(edge["callee"]), slot), []).append(
                     (str(edge["caller"]), int(str(edge["ordinal"])), slot)
                 )
@@ -330,7 +330,7 @@ def _write(
     for (caller, ordinal), one in sorted(walked.items()):
         found = list(one.found)
         if capped:
-            name = str(index.sites[(caller, ordinal)]["name"])
+            name = str(index.calls.sites[(caller, ordinal)]["name"])
             found = [
                 end
                 if end[1] is not None

@@ -1,12 +1,14 @@
 """Reads each fact query the value index is built from into its tables."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.call_rules import CallRules
-from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
+from sextant.application.resolve.base.index_records import CallSites
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import GUARDS, INIT
 from sextant.application.resolve.base.written_types import implementations, written_parameter_types
 from sextant.application.resolve.values.guards import covers, guards_of
@@ -19,18 +21,11 @@ from sextant.application.resolve.values.terms import CLASS_BODY
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 
-class CallSites(NamedTuple):
-    """The projected call sites (`effective_call_sites`), keyed by `(method, ordinal)`."""
-
-    sites: dict[tuple[str, int], Mapping[str, Any]]
-    receivers: dict[tuple[str, int], list[int]]
-    parameter_receivers: dict[tuple[str, int], list[int]]
-    calls: list[dict[str, Any]]
-
-
-def read_call_sites(workspace: Workspace, shapes: Shapes) -> CallSites:
-    """Each call site by `(method, ordinal)`, the calls made on each value and parameter, and
-    the hand-offs each records in `shapes`."""
+def read_call_sites(resolve: Resolve, shapes: Shapes) -> CallSites:
+    """Each call site by `(method, ordinal)`, the calls made on each value and parameter, the
+    owner the binding gave each, and the hand-offs each records in `shapes`. Its
+    `class_receivers` are still empty: they are read through the writes of the fields
+    (`class_receivers_of`)."""
     sites: dict[tuple[str, int], Mapping[str, Any]] = {}
     receivers: dict[tuple[str, int], list[int]] = {}
     # The PROJECTION, not the raw fact stream — the rows every engine reads (spec
@@ -39,8 +34,8 @@ def read_call_sites(workspace: Workspace, shapes: Shapes) -> CallSites:
     # bridge's receiver for the sibling's parameter 0; the module docstring has the
     # measurement and the invariant.
     parameter_receivers: dict[tuple[str, int], list[int]] = {}
-    calls = effective_call_sites(workspace)
-    for row in calls:
+    rows = effective_call_sites(resolve.workspace)
+    for row in rows:
         method, ordinal = str(row["caller"]), int(str(row["ordinal"]))
         sites[(method, ordinal)] = row
         if row["receiver"] is not None:
@@ -50,7 +45,22 @@ def read_call_sites(workspace: Workspace, shapes: Shapes) -> CallSites:
                 (method, int(str(row["receiver_parameter"]))), []
             ).append(ordinal)
         record_hand_offs(row, method, ordinal, shapes)
-    return CallSites(sites, receivers, parameter_receivers, calls)
+    return CallSites(
+        sites=sites,
+        receivers=_final(receivers),
+        parameter_receivers=_final(parameter_receivers),
+        rows=tuple(rows),
+        class_receivers=frozenset(),
+        bound_owners={
+            (str(rows[position]["caller"]), int(str(rows[position]["ordinal"]))): owner
+            for position, owner in settled_owners(resolve).items()
+        },
+    )
+
+
+def _final[K, V](table: Mapping[K, Sequence[V]]) -> dict[K, tuple[V, ...]]:
+    """`table` as a record holds it, in its own order."""
+    return {key: tuple(value) for key, value in table.items()}
 
 
 class ValueEdges(NamedTuple):

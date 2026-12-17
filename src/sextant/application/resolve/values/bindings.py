@@ -486,9 +486,9 @@ def _made(index: ValueIndex, method: str, value: int) -> Mapping[str, Any] | Non
     construction whose object it is (its own receiver)."""
     for ordinal in (
         *index.producers.get((method, value), ()),
-        *index.receivers.get((method, value), ()),
+        *index.calls.receivers.get((method, value), ()),
     ):
-        site = index.sites.get((method, ordinal))
+        site = index.calls.sites.get((method, ordinal))
         if site is not None and (
             site.get("result") == value
             or (site.get("name") == INIT and site.get("receiver") == value)

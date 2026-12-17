@@ -119,7 +119,7 @@ class Elements:
             dict.fromkeys(position for position, kept, through in calls if kept and through is None)
         )
         for maker in self._index.producers.get((method, int(str(source))), ()):
-            bound = (self._index.sites.get((method, maker)) or {}).get("arguments") or []
+            bound = (self._index.calls.sites.get((method, maker)) or {}).get("arguments") or []
             receiver = max(len(bound) - count, 0)
             for position in direct:
                 at = position - first
@@ -255,7 +255,7 @@ class Elements:
         producers = self._index.producers.get((method, int(str(source))), ())
         if not producers:
             return None
-        site = self._index.sites.get((method, min(producers)))
+        site = self._index.calls.sites.get((method, min(producers)))
         if site is None:
             return None
         operands = site["arguments"] or []

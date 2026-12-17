@@ -169,7 +169,7 @@ class _Options:
         # rule it out (item 2 review, C1). One pass over the call sites.
         self._configured_through_fields = frozenset(
             str(site["caller"])
-            for site in values.sites.values()
+            for site in values.calls.sites.values()
             if site.get("receiver_field") and str(site.get("owner")) in owners
         )
         # The calls that configure an options object, as the walk names one — `(owner, name,
@@ -178,7 +178,7 @@ class _Options:
         # one pass over the call sites (GUIDELINES §8.7).
         self._configuring = frozenset(
             (str(site["owner"]), str(site["name"]), str(site["descriptor"]))
-            for site in values.sites.values()
+            for site in values.calls.sites.values()
             if site.get("descriptor")
             and (
                 any(matches_call(site, setter) for setter in self._setters)
@@ -197,7 +197,7 @@ class _Options:
         if read_at is None:
             return None, 0
         caller, ordinal, slot = read_at
-        return self._values.sites.get((str(caller), int(str(ordinal)))), slot
+        return self._values.calls.sites.get((str(caller), int(str(ordinal)))), slot
 
     def defaults_of(
         self, site: Mapping[str, Any], slot: int | str, within: Path | None = None
@@ -221,7 +221,7 @@ class _Options:
             built = (
                 None
                 if producer.caller is None or producer.ordinal is None
-                else self._values.sites[(producer.caller, producer.ordinal)]
+                else self._values.calls.sites[(producer.caller, producer.ordinal)]
             )
             rung = (
                 None
@@ -288,7 +288,7 @@ class _Options:
                 continue
             parts: dict[str, str | None] = {}
             for caller, ordinal in producer.chain:
-                call = self._values.sites[(caller, ordinal)]
+                call = self._values.calls.sites[(caller, ordinal)]
                 setter = next((one for one in self._setters if matches_call(call, one)), None)
                 if setter is not None:
                     parts[str(setter.part)] = self._value(call, setter.value_arg, path)
@@ -307,7 +307,7 @@ class _Options:
         for caller, ordinal in chain:
             if caller in self._configured_through_fields:
                 return True
-            row = self._values.sites[(caller, ordinal)]
+            row = self._values.calls.sites[(caller, ordinal)]
             made = object_of(row)
             if made is not None and (caller, int(str(made))) in self._values.stored:
                 return True
@@ -320,7 +320,7 @@ class _Options:
         """Whether a chain's first call is an options type's NO-ARGUMENT constructor (rule 5):
         only then does a part no later call sets hold the framework's own default. A constructor
         handed anything (`new WebClientOptions(json)`, a copy) sets what it is handed."""
-        row = self._values.sites[root]
+        row = self._values.calls.sites[root]
         return (
             row.get("name") == "<init>"
             and row.get("descriptor") == "()V"
@@ -330,7 +330,7 @@ class _Options:
     def _counts(self, method: str, ordinal: int) -> bool:
         """Whether a call this reader gathered sets a part its rows publish (`PUBLISHED_PARTS`):
         a split on a call that sets none (`setSsl`) is no split for the several-splits rule."""
-        call = self._values.sites.get((method, ordinal))
+        call = self._values.calls.sites.get((method, ordinal))
         return call is not None and any(
             matches_call(call, setter) and setter.part in PUBLISHED_PARTS
             for setter in self._setters

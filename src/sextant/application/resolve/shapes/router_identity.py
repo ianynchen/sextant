@@ -82,7 +82,7 @@ def router_producers(
     it hands back the router it was called on, and the walk goes on through that receiver
     (coordinator ruling 2026-10-31: identity wins over the return type)."""
     found: set[tuple[str, str]] = set()
-    for site in index.sites.values():
+    for site in index.calls.sites.values():
         call = (str(site.get("owner")), str(site["name"]))
         descriptor = site.get("descriptor")
         if call in found or not descriptor or (*call, str(descriptor)) in configuring:

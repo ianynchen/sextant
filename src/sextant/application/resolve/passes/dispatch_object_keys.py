@@ -107,7 +107,7 @@ class ObjectKeys:
             if at in passed:
                 # Back at a null check this walk passed through: a cycle, adding no object.
                 continue
-            made = self._index.sites.get(at)
+            made = self._index.calls.sites.get(at)
             viewed = () if made is None else self._viewed(made)
             checked = () if made is None or viewed else self._checked_arguments(made)
             if made is None or not (viewed or checked):

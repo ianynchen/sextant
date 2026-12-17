@@ -204,7 +204,7 @@ def chain_ends(
         None
         if published is None
         else lambda method, ordinal: counts(
-            walk_index.sites.get((method, ordinal)),
+            walk_index.calls.sites.get((method, ordinal)),
             published,
             words,
         )
@@ -215,7 +215,7 @@ def chain_ends(
     # Built only where a hand-off is met (`values.HandOffs`).
     hand_offs = HandOffs(
         walk_index,
-        lambda: configuring_calls(words, walk_index.sites.values()) | _void_calls(walk_index),
+        lambda: configuring_calls(words, walk_index.calls.sites.values()) | _void_calls(walk_index),
         counting,
     )
     step_parts = frozenset(
@@ -410,7 +410,7 @@ def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
     root_names = {root.method for root in words.roots}
     rooted = False
     types: set[str] = set()
-    for site in index.sites.values():
+    for site in index.calls.sites.values():
         name = str(site["name"])
         if name in root_names and matching_root(dict(site), words.roots) is not None:
             rooted = True
@@ -436,7 +436,7 @@ def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
         return _RootlessWalk(frozenset(), frozenset())
     return _RootlessWalk(
         frozenset(declared - in_module),
-        configuring_calls(words, index.sites.values()),
+        configuring_calls(words, index.calls.sites.values()),
         frozenset(types),
     )
 
@@ -593,7 +593,7 @@ def _void_calls(index: ValueIndex) -> frozenset[tuple[str, str, str]]:
     its value."""
     return frozenset(
         (str(site["owner"]), str(site["name"]), str(site.get("descriptor")))
-        for site in index.sites.values()
+        for site in index.calls.sites.values()
         if site.get("result") is None and site["name"] != "<init>"
     )
 

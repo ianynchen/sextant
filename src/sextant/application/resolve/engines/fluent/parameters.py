@@ -165,7 +165,7 @@ def _dependency_calls(
         return ()
     positions: list[tuple[Mapping[str, Any], int, Path | None]] = []
     at = dependencies.get(CAPTURED_AT) if isinstance(dependencies, dict) else None
-    site = None if at is None else index.sites.get((str(at[0]), int(str(at[1]))))
+    site = None if at is None else index.calls.sites.get((str(at[0]), int(str(at[1]))))
     if site is not None and at is not None:
         positions.append((site, int(at[2]), context.path))
     reader = context.mounts or context.routers

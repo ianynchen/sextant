@@ -1339,7 +1339,7 @@ def _walked_parameter(tmp_path: Path):
     `f`'s parameter has its upward paths shared on the index."""
     workspace = _resolved(tmp_path, {"m.py": _ROUNDS})
     index = value_index(workspace)
-    site = index.sites[_site(workspace, "app/m#f(sig_dd69782a).", "go")]
+    site = index.calls.sites[_site(workspace, "app/m#f(sig_dd69782a).", "go")]
     producer_paths(index, site, RECEIVER, frozenset(), shared="rounds")
     return index
 
@@ -1386,7 +1386,7 @@ def test_a_round_walks_again_a_path_built_on_one_its_new_edges_change(tmp_path: 
     `f`'s. Each path carries the reads of every path it was built on."""
     workspace = _resolved(tmp_path, {"m.py": _CHAIN})
     index = value_index(workspace)
-    site = index.sites[_site(workspace, "app/m#k(sig_dd69782a).", "go")]
+    site = index.calls.sites[_site(workspace, "app/m#k(sig_dd69782a).", "go")]
     producer_paths(index, site, RECEIVER, frozenset(), shared="rounds")
     kept = suffixes_kept(
         index, frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})

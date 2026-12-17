@@ -614,7 +614,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="    site = index.sites.get((method, min(ordinals)))\n"
+                find="    site = index.calls.sites.get((method, min(ordinals)))\n"
                 '    return None if site is None or site.get("result") is not None '
                 "else min(ordinals)",
                 replace="    return min(ordinals)",
@@ -2064,7 +2064,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/rows.py",
-                find='            and (context.values.sites.get(at) or {}).get("loop_group") '
+                find='            and (context.values.calls.sites.get(at) or {}).get("loop_group") '
                 "is not None\n",
                 replace="            and False  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -12285,8 +12285,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/index_reads.py",
-                find="    calls = effective_call_sites(workspace)\n",
-                replace='    calls = workspace.query("call_sites")  # guard disabled by '
+                find="    rows = effective_call_sites(resolve.workspace)\n",
+                replace='    rows = resolve.workspace.query("call_sites")  # guard disabled by '
                 "scripts/guard_check.py\n",
             ),
         ),

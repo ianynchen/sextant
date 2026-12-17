@@ -14,6 +14,7 @@ from sextant.application.resolve.base.argument_slots import UNFILLED, argument_s
 from sextant.application.resolve.base.beans import Injection, RecipeCalls
 from sextant.application.resolve.base.call_rules import JVM, CallRules
 from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.base.index_records import CallSites
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 LITERAL = "literal"
@@ -321,11 +322,7 @@ class ValueIndex:
     as a parameter rather than hidden in a cache with no invalidation.
     """
 
-    # Every call site AS THE ENGINES SEE IT, by (method, ordinal) — the site's identity
-    # everywhere in D01, and `effective_call_sites` keeps both columns.
-    sites: dict[tuple[str, int], Mapping[str, Any]]
-    # (method, value id) -> the ordinals of calls made ON that value, for `escapes`.
-    receivers: dict[tuple[str, int], tuple[int, ...]]
+    calls: CallSites
     # `produced_by`: (method, value id) -> the ordinals of the sites that produced it.
     producers: dict[tuple[str, int], tuple[int, ...]]
     # `returned_by`: (method, value id) -> (site ordinal, callee) — read its returns.
@@ -397,9 +394,9 @@ class ValueIndex:
     # walk read of them (`Kept`'s `alike`).
     objects: Kept[Any, Any] = dataclass_field(default_factory=Kept, compare=False, repr=False)
     # Every type some call site here constructs (`owner` of an `<init>` site), read off
-    # `sites`. A receiver can be a construction of a type only where one is in this set, so a
-    # read of a field whose type nothing here builds is not walked for its objects at all:
-    # every end of that walk would be no construction.
+    # `CallSites.sites`. A receiver can be a construction of a type only where one is in this
+    # set, so a read of a field whose type nothing here builds is not walked for its objects at
+    # all: every end of that walk would be no construction.
     constructed: frozenset[str] = dataclass_field(init=False, compare=False, repr=False)
     # The names of the methods some `super().m()` here calls (a `special` site that is no
     # constructor): an override that calls its parent's method runs that method on its own
@@ -427,16 +424,11 @@ class ValueIndex:
     handed_parameters: Mapping[tuple[str, int], tuple[tuple[int, int], ...]] = dataclass_field(
         default_factory=dict
     )
-    # (method, parameter index) -> the ordinals of calls made ON that parameter
-    # (`receiver_parameter`): the calls a body the value was handed to makes on it.
     # (binding, writing method, parameter) -> the tests that parameter write runs under
     # (`field_writes.guards`), for a write every one of whose rows carries the same: a write
     # under none, or under tests that differ between its rows, is absent and read as one
     # under none.
     writers_under: Mapping[tuple[str, str, int], str] = dataclass_field(default_factory=dict)
-    parameter_receivers: Mapping[tuple[str, int], tuple[int, ...]] = dataclass_field(
-        default_factory=dict
-    )
     # (caller, ordinal) -> every body `call_edges` resolves the site to, in its own order. A
     # site with none is absent: code this module does not have.
     callees: Mapping[tuple[str, int], tuple[str, ...]] = dataclass_field(default_factory=dict)
@@ -536,10 +528,8 @@ class ValueIndex:
         default_factory=dict
     )
     # The methods and constructors that take a `self` the receiver fills (`modifiers.static`
-    # false), and the calls made through a class rather than an instance (`class_receivers_of`):
-    # such a call to such a method hands `self` as its first argument (`call_slots`).
+    # false): a call through a class (`CallSites.class_receivers`) hands it to them.
     instance_methods: frozenset[str] = frozenset()
-    class_receivers: frozenset[tuple[str, int]] = frozenset()
     # The functions written `async def` (`modifiers.async`, U9): a call of one already gives
     # its written return as the awaited value.
     coroutines: frozenset[str] = frozenset()
@@ -644,10 +634,9 @@ class ValueIndex:
         default_factory=Kept, compare=False, repr=False
     )
     # The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
-    # `CallIdentity._identity_matches`: the owner the receiver binding gives each call whose facts name
-    # none (`settled_owners`), by `(caller, ordinal)`, and the types a call through which runs
-    # an owner's method (`Dispatch.heirs`), by `(owner, name)`.
-    bound_owners: Mapping[tuple[str, int], str] = dataclass_field(default_factory=dict)
+    # `CallIdentity._identity_matches`: the types a call through which runs an owner's method
+    # (`Dispatch.heirs`), by `(owner, name)`, beside the owner the binding gave the call
+    # (`CallSites.bound_owners`).
     heirs: Callable[[str, str], Sequence[str]] = dataclass_field(
         default=lambda owner, name: (), compare=False, repr=False
     )
@@ -733,7 +722,7 @@ class ValueIndex:
         key = (caller, ordinal, callee)
         found = self.slots_memo.get(key)
         if found is None:
-            site = self.sites.get((caller, ordinal))
+            site = self.calls.sites.get((caller, ordinal))
             arguments = (site or {}).get("arguments") or []
             declared = self.call_parameters.get(callee)
             if not self.rules.arguments_by_name:
@@ -744,7 +733,8 @@ class ValueIndex:
                 found = call_slots(
                     arguments,
                     declared,
-                    (caller, ordinal) in self.class_receivers and callee in self.instance_methods,
+                    (caller, ordinal) in self.calls.class_receivers
+                    and callee in self.instance_methods,
                 )
             self.slots_memo[key] = found
         return found
@@ -766,7 +756,7 @@ class ValueIndex:
 
     def __post_init__(self) -> None:
         constructed = frozenset(
-            str(row.get("owner")) for row in self.sites.values() if row["name"] == "<init>"
+            str(row.get("owner")) for row in self.calls.sites.values() if row["name"] == "<init>"
         )
         object.__setattr__(self, "constructed", constructed)
         object.__setattr__(
@@ -774,7 +764,7 @@ class ValueIndex:
             "super_called",
             frozenset(
                 str(row["name"])
-                for row in self.sites.values()
+                for row in self.calls.sites.values()
                 if row.get("invoke_kind") == "special" and row["name"] != INIT
             ),
         )
@@ -783,7 +773,7 @@ class ValueIndex:
             "init_supers",
             {
                 str(owner_of(bare_descriptor(str(row["caller"])))): str(row["owner"])
-                for row in self.sites.values()
+                for row in self.calls.sites.values()
                 if row["name"] == INIT
                 and row.get("invoke_kind") == "special"
                 and row.get("owner") is not None

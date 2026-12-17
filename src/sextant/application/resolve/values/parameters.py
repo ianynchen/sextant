@@ -158,7 +158,7 @@ class Parameters:
         parameter, and where the call writes a `*` argument (its members are at no known
         place): the parameter is then not read, as before."""
         declared = self._index.call_parameters.get(method, ())
-        site = self._index.sites.get(call)
+        site = self._index.calls.sites.get(call)
         if index >= len(declared) or declared[index][1] != "var_positional" or site is None:
             return None
         arguments = site.get("arguments") or []
@@ -170,7 +170,7 @@ class Parameters:
             for slot, entry in enumerate(arguments)
             if entry.get("keyword") is None and slot not in taken
         ]
-        if call in self._index.class_receivers and method in self._index.instance_methods:
+        if call in self._index.calls.class_receivers and method in self._index.instance_methods:
             # `C.send(obj, ...)`: the first positional argument is the object (`call_slots`).
             left = left[1:]
         held = {"kind": "array", "symbol": TUPLE, "elements": [arguments[slot] for slot in left]}
@@ -190,7 +190,7 @@ class Parameters:
         held = self._index.parameter_values.get((method, index))
         if held is None or held.default is None or held.body is None:
             return only(trail, _unfilled(method, index))
-        site = self._index.sites.get(call)
+        site = self._index.calls.sites.get(call)
         declared = self._index.call_parameters.get(method, ())
         kind = declared[index][1] if index < len(declared) else None
         if site is None or unpacked_may_fill(site.get("arguments") or [], kind):

@@ -45,7 +45,7 @@ class CallIdentity:
         there before reading anything."""
         if not self._walk.declared and not self._walk.declared_sites:
             return None
-        row = self._index.sites.get(site)
+        row = self._index.calls.sites.get(site)
         if row is None:
             return None
         identity = (row.get("owner"), row["name"])
@@ -84,7 +84,7 @@ class CallIdentity:
         answers from whichever the asking reader understands, exactly as it did when the
         single reader skipped the form it could not use.
         """
-        row = self._index.sites.get(site)
+        row = self._index.calls.sites.get(site)
         if row is None:
             return ()
         arguments = row["arguments"] or []
@@ -98,7 +98,7 @@ class CallIdentity:
                 continue
             # The call match's rule (spec 2026-12-02 §4a): the owner the facts write, else the
             # one the binding gives, is the entry's owner or a type that inherits its method.
-            called = row["owner"] or self._index.bound_owners.get(site)
+            called = row["owner"] or self._index.calls.bound_owners.get(site)
             if (
                 owner is not None
                 and called != owner

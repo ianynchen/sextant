@@ -94,7 +94,7 @@ def narrowed_verbs(
             calls.extend(written)
         sets: list[tuple[str | None, ...]] = []
         for call in dict.fromkeys(calls):
-            named = index.sites.get(call)
+            named = index.calls.sites.get(call)
             entry = (
                 None
                 if named is None
@@ -163,7 +163,7 @@ def walked_verbs(
     site = (
         None
         if at is None or context.values is None
-        else context.values.sites.get((str(at[0]), int(str(at[1]))))
+        else context.values.calls.sites.get((str(at[0]), int(str(at[1]))))
     )
     if site is None or at is None or context.values is None:
         return None, {}

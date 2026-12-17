@@ -59,7 +59,7 @@ class ListTree:
             return None
         if self._tree is not None:
             return self._tree
-        index, sites = self._index, self._index.sites
+        index, sites = self._index, self._index.calls.sites
         tree: dict[tuple[str, int], list[tuple[Prefix, Path]]] = {}
         self._tree = tree
         # The registrations, and the constructions of a router object (a list may hold one,
@@ -102,20 +102,20 @@ class ListTree:
                 # The writes under a test the read came through: a list reached again through
                 # another of them is read again, for that write's condition.
                 under = joined.written_under()
-                if producer.caller is None and producer.made_by in sites:
-                    if producer.made_by in open_:
+                if producer.caller is None and (at := producer.made_by) is not None and at in sites:
+                    if at in open_:
                         continue
                     # A call into code that is not read, its result a member (ruled 2026-11-24,
                     # OI-550): a mount whose prefix is not read; the lists it takes are served
                     # behind the hole naming it.
-                    made = sites[producer.made_by]
+                    made = sites[at]
                     hole = hole_at(made, MountPath(None, None), "a call that is not read")
-                    taking = (producer.made_by, parent.text, parent.resolution, under)
+                    taking = (at, parent.text, parent.resolution, under)
                     if taking not in seen:
                         seen.add(taking)
                         behind = self._nesting.behind(parent, hole, MountPath(None, None), None)
                         for taken in range(len(made["arguments"] or [])):
-                            members(made, taken, behind, joined, open_ | {producer.made_by})
+                            members(made, taken, behind, joined, open_ | {at})
                     continue
                 if producer.caller is None:
                     module = named_module(index, producer.ended_at, variables)

@@ -207,7 +207,7 @@ def _metadata(
     lists, never one merged list. A path that ends at no form gives none."""
     if form.caller is None or form.ordinal is None or form.identity not in ANNOTATED_FORMS:
         return []
-    site = index.sites.get((form.caller, form.ordinal))
+    site = index.calls.sites.get((form.caller, form.ordinal))
     if site is None:
         return []
     arguments = site.get("arguments") or []
@@ -246,7 +246,7 @@ def call_ended_at(index: ValueIndex, producer: Producer) -> Mapping[str, Any] | 
     """The call a path ended at: a declared stop, or a library call whose body was not read
     (`Producer.made_by`). None for every other end."""
     if producer.caller is not None and producer.ordinal is not None:
-        return index.sites.get((producer.caller, producer.ordinal))
+        return index.calls.sites.get((producer.caller, producer.ordinal))
     if producer.reason == EXTERNAL and producer.made_by is not None:
-        return index.sites.get(producer.made_by)
+        return index.calls.sites.get(producer.made_by)
     return None

@@ -159,7 +159,7 @@ class _Uses:
         self._reads = reads or {}
         self._reading: set[str] = set()
         self._sites: dict[str, list[tuple[int, Mapping[str, Any]]]] = {}
-        for (method, ordinal), site in index.sites.items():
+        for (method, ordinal), site in index.calls.sites.items():
             self._sites.setdefault(method, []).append((ordinal, site))
         self._stored = {
             (method, parameter)
@@ -185,7 +185,7 @@ class _Uses:
         captured = self._index.captured_as.get((method, ordinal, slot))
         if captured is not None:
             return self._kept(*captured, seen, function) is True
-        site = self._index.sites.get((method, ordinal)) or {}
+        site = self._index.calls.sites.get((method, ordinal)) or {}
         if (str(site.get("owner")), str(site.get("name")), str(site.get("descriptor")), slot) in (
             self._stated
         ):
@@ -272,7 +272,7 @@ class _Uses:
         """Whether the result of the call at `(method, ordinal)` goes only to the function's
         own name (`f = dec(f)`, what `@dec` makes), so the name still holds the function, and
         every read of that name as a value is followed (`name_read`)."""
-        site = self._index.sites.get((method, ordinal)) or {}
+        site = self._index.calls.sites.get((method, ordinal)) or {}
         result = site.get("result")
         if result is None:
             return False
@@ -323,7 +323,7 @@ def _entries(
     """Every argument-grammar entry the index holds, nested ones too, with the method it is
     read in (a field write naming no method is read in none, `""`); for an argument at the
     top level, its site's ordinal and its slot; for a field write's own value, the field."""
-    for (method, ordinal), site in index.sites.items():
+    for (method, ordinal), site in index.calls.sites.items():
         for slot, argument in enumerate(site.get("arguments") or []):
             yield method, argument, (ordinal, slot), None
             for _, inner in list(_nested(method, argument))[1:]:

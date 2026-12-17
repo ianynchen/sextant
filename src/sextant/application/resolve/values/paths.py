@@ -377,7 +377,7 @@ def entered_position(
         argument = arguments[slot] if slot < len(arguments) else None
         if not isinstance(argument, Mapping) or argument.get("kind") != "parameter":
             break
-        entering = index.sites.get(outer)
+        entering = index.calls.sites.get(outer)
         if entering is None:
             break
         # The body's parameter, as the slot of the entering call that fills it (R2).

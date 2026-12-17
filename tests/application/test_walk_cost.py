@@ -16,12 +16,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from indexes import index_of
 
 import fixture_python
 from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.base.value_index import Answer, ValueIndex
+from sextant.application.resolve.base.value_index import Answer
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.values import core, terms
 from sextant.domain.factfile import write_fact_file
@@ -186,19 +187,7 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
 
     def fresh() -> core.Walk:
         walk = core.Walk(
-            ValueIndex(
-                sites={},
-                receivers={},
-                producers={},
-                returns={},
-                callers={},
-                parameters={},
-                constants={},
-                produced={},
-                writers={},
-                returned_values={},
-                reached=frozenset(),
-            ),
+            index_of(),
             deps=[],
         )
 
@@ -290,19 +279,7 @@ def test_a_window_cut_by_the_depth_cap_is_not_kept(monkeypatch):
     monkeypatch.setattr(core, "DEPTH_CAP", 3)
     following = {f"h{k}": f"h{k + 1}" for k in range(5)}
     walk = core.Walk(
-        ValueIndex(
-            sites={},
-            receivers={},
-            producers={},
-            returns={},
-            callers={},
-            parameters={},
-            constants={},
-            produced={},
-            writers={},
-            returned_values={},
-            reached=frozenset(),
-        ),
+        index_of(),
         deps=[],
     )
 
@@ -326,19 +303,7 @@ def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
     monkeypatch.setattr(core, "WALK_BUDGET", 50)
     following = {f"h{k}": f"h{k + 1}" for k in range(30)}
     walk = core.Walk(
-        ValueIndex(
-            sites={},
-            receivers={},
-            producers={},
-            returns={},
-            callers={},
-            parameters={},
-            constants={},
-            produced={},
-            writers={},
-            returned_values={},
-            reached=frozenset(),
-        ),
+        index_of(),
         deps=[],
     )
     read = [0]

@@ -55,7 +55,7 @@ def test_two_runs_share_nothing(tmp_path: Path):
 
 def test_the_owners_asked_for_before_the_binding_do_not_survive_it(tmp_path: Path):
     """The walk the binding runs on asks for the owners while `bound_receivers` is still
-    empty (`ValueIndex.bound_owners`): once the binding writes its rows and says so, the
+    empty (`CallSites.bound_owners`): once the binding writes its rows and says so, the
     owners are read again."""
     unowned = [
         CallSiteFact(
@@ -125,8 +125,8 @@ def test_the_index_asked_for_before_the_binding_does_not_survive_it(tmp_path: Pa
     record_call_edges(workspace)
     run = Resolve(workspace)
     site = _site(workspace, "app/b#f(sig_dd69782a).", "get")
-    assert site not in shared_index(run).bound_owners
+    assert site not in shared_index(run).calls.bound_owners
 
     bind_until_settled(run)
 
-    assert shared_index(run).bound_owners[site] == _SESSION
+    assert shared_index(run).calls.bound_owners[site] == _SESSION

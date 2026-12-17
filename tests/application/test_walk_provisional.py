@@ -16,6 +16,7 @@ stay green after it; the third is meaningful only once such answers are kept.
 from typing import Any
 
 import pytest
+from indexes import index_of
 
 from sextant.application.resolve.base.value_index import Answer, Kept, ValueIndex
 from sextant.application.resolve.values import CYCLE, core, terms
@@ -25,19 +26,7 @@ _LAYERS = [terms.SLOT, terms.PARAMETER]
 
 def _index() -> ValueIndex:
     """No reads at all: the graph below is the only thing the walk is asked about."""
-    return ValueIndex(
-        sites={},
-        receivers={},
-        producers={},
-        returns={},
-        callers={},
-        parameters={},
-        constants={},
-        produced={},
-        writers={},
-        returned_values={},
-        reached=frozenset(),
-    )
+    return index_of()
 
 
 class _Graph:

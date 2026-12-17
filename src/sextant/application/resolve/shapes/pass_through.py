@@ -217,14 +217,14 @@ class HandlerReader:
             )
         if isinstance(argument, dict) and argument.get("kind") == "instance":
             return self._object(str(argument.get("symbol")), None, constructed=True)
-        at = self._index.sites.get((site[0], site[1])) if site is not None else None
+        at = self._index.calls.sites.get((site[0], site[1])) if site is not None else None
         if at is None or site is None:
             where = site[0] if site is not None else "a registering method"
             return Handler(outcome=UNREADABLE, unread=self._unread_argument(where))
         handlers = []
         unmade = False
         for end in producers_of(self._index, at, site[2], self._declared):
-            made = self._index.sites.get((str(end.caller), int(end.ordinal or 0)))
+            made = self._index.calls.sites.get((str(end.caller), int(end.ordinal or 0)))
             if end.identity is None or made is None:
                 unmade = True
                 continue
@@ -320,7 +320,8 @@ class HandlerReader:
                 return [found]
             handed: list[Handler] = []
             for caller, ordinal, slot in self._index.callers.get((method, position), ()):
-                bound = (self._index.sites.get((caller, ordinal)) or {}).get("arguments") or ()
+                site = self._index.calls.sites.get((caller, ordinal)) or {}
+                bound = site.get("arguments") or ()
                 if 0 <= slot < len(bound):
                     handed.extend(self._declared_type(caller, bound[slot], seen))
             return handed or [
@@ -341,7 +342,7 @@ class HandlerReader:
         if argument.get("source") is not None:
             handlers = []
             for ordinal in self._index.producers.get((method, int(argument["source"])), ()):
-                made = self._index.sites.get((method, ordinal))
+                made = self._index.calls.sites.get((method, ordinal))
                 if made is None:
                     continue
                 descriptor = str(made["descriptor"])
@@ -504,7 +505,7 @@ def handler_outcomes(
     stop = frozenset(handlers)
     ended: set[tuple[str, int]] = set()
     by_method: dict[str, list[Mapping[str, Any]]] = {}
-    for (method, _), site in sorted(index.sites.items(), key=lambda item: item[0][1]):
+    for (method, _), site in sorted(index.calls.sites.items(), key=lambda item: item[0][1]):
         by_method.setdefault(method, []).append(site)
         if (str(site.get("owner")), str(site["name"])) in calls:
             # WHICH OBJECT the context is (`which_object`): a call made on it before `next()` —

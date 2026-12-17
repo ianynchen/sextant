@@ -322,7 +322,7 @@ def _stated_texts(
     site = (
         None
         if at is None or context.values is None
-        else context.values.sites.get((str(at[0]), int(str(at[1]))))
+        else context.values.calls.sites.get((str(at[0]), int(str(at[1]))))
     )
     if site is None or at is None or context.values is None:
         return None
@@ -351,7 +351,7 @@ def url_writes_of(
     site = (
         None
         if at is None or context.values is None
-        else context.values.sites.get((str(at[0]), int(str(at[1]))))
+        else context.values.calls.sites.get((str(at[0]), int(str(at[1]))))
     )
     if site is None or at is None or context.values is None:
         return {}
@@ -402,7 +402,11 @@ def class_paths(
     argument = captures.get("url")
     at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
-    site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
+    site = (
+        None
+        if at is None or index is None
+        else index.calls.sites.get((str(at[0]), int(str(at[1]))))
+    )
     if site is None or index is None:
         return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     assert isinstance(argument, dict) and at is not None

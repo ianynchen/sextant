@@ -23,8 +23,10 @@ it was worked out. Two things can lose one, and each rule below guards one of th
 
 import ast
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+
+import pytest
 
 import sextant.application.resolve
 from sextant.application.resolve.base import value_index, written_types
@@ -150,7 +152,10 @@ _READS_NOTHING_A_ROUND_CHANGES = frozenset(
 )
 
 # What a binding round changes, as the index names it, and the walk's way of recording a read.
-_ROUND_CHANGES = frozenset({"callers", "callees", "called_at", "reached", "depends", "depended"})
+# `call_edges` is the record that holds the four.
+_ROUND_CHANGES = frozenset(
+    {"call_edges", "callers", "callees", "called_at", "reached", "depends", "depended"}
+)
 
 # Each part of the call index a binding round changes, and the read kind a walk records for it
 # (`values.READ_*`).
@@ -544,23 +549,41 @@ def test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes():
 
 
 def _index_reads(function: ast.FunctionDef) -> Iterator[tuple[str, int]]:
-    """Each read of a part of the call index a round changes, on `self._index`, `index`, or a
-    local naming either, as `(field, line)`."""
-    names = {"index"} | {
-        target.id
-        for node in ast.walk(function)
-        if isinstance(node, ast.Assign) and _is_the_index(node.value, set())
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    }
+    """Each read of a part of the call index a round changes, on the index (`self._index`,
+    `index`, or a local naming either), on its `call_edges`, or on a local naming that record,
+    as `(field, line)`."""
+    names = {"index"} | _locals_naming(function, lambda value: _is_the_index(value, set()))
+    edges = _locals_naming(function, lambda value: _is_the_call_edges(value, names))
     for node in ast.walk(function):
         if (
             isinstance(node, ast.Attribute)
             and node.attr in _RECORDED_AS
             and isinstance(node.ctx, ast.Load)
-            and _is_the_index(node.value, names)
+            and (
+                _is_the_index(node.value, names)
+                or _is_the_call_edges(node.value, names)
+                or (isinstance(node.value, ast.Name) and node.value.id in edges)
+            )
         ):
             yield node.attr, node.lineno
+
+
+def _locals_naming(function: ast.FunctionDef, held: Callable[[ast.expr], bool]) -> set[str]:
+    return {
+        target.id
+        for node in ast.walk(function)
+        if isinstance(node, ast.Assign) and held(node.value)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+
+def _is_the_call_edges(node: ast.expr, names: set[str]) -> bool:
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr == "call_edges"
+        and _is_the_index(node.value, names)
+    )
 
 
 def _is_the_index(node: ast.expr, names: set[str]) -> bool:
@@ -589,6 +612,24 @@ def _recorded(function: ast.FunctionDef) -> Counter[str]:
         ):
             found[node.args[0].elts[0].id] += 1
     return found
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "return self._index.callers.get(key)",
+        "return self._index.call_edges.callers.get(key)",
+        "index = self._index\n        return index.call_edges.callers.get(key)",
+        "edges = self._index.call_edges\n        return edges.callers.get(key)",
+    ],
+)
+def test_a_read_of_the_call_index_is_found_however_it_is_written(body: str):
+    """A read with no record beside it, planted in each form the walk's code can write it."""
+    tree = ast.parse(f"class _Walk:\n    def planted(self, key):\n        {body}\n")
+    function = _functions({"values.core": tree})[("values.core", "_Walk.planted")]
+
+    assert [field for field, _ in _index_reads(function)] == ["callers"]
+    assert not _recorded(function)
 
 
 def test_every_read_of_the_call_index_in_a_walk_is_recorded():

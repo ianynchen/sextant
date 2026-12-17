@@ -652,7 +652,7 @@ def walked_with(
     if captured is None:
         return None
     caller, ordinal, slot = captured
-    site = values.sites.get((str(caller), int(str(ordinal))))
+    site = values.calls.sites.get((str(caller), int(str(ordinal))))
     if site is None:
         return None
     if within is not None:

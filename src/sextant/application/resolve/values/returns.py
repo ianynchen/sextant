@@ -261,7 +261,7 @@ class Returns:
         arguments (A12, `mapped`)."""
         if not self._walk.declared_types:
             return reached
-        row = self._index.sites.get(site)
+        row = self._index.calls.sites.get(site)
         if row is None or (
             not through_value and str(row["name"]) != method_name(bare_descriptor(callee))
         ):
@@ -429,7 +429,7 @@ class Returns:
             return None
         source = entry.get("source")
         ordinals = () if source is None else self._index.producers.get((method, int(source)), ())
-        site = None if not ordinals else self._index.sites.get((method, min(ordinals)))
+        site = None if not ordinals else self._index.calls.sites.get((method, min(ordinals)))
         if site is not None:
             self._walk.depends((READ_CALLEES, (method, min(ordinals))))
         callees = () if site is None else self._index.callees.get((method, min(ordinals)), ())
@@ -485,7 +485,7 @@ def _wrapped(index: ValueIndex, path: Trail) -> bool:
     for step in path:
         if step.context[0] != PASSED:
             continue
-        row = index.sites.get((str(step.context[1]), int(str(step.context[2]))))
+        row = index.calls.sites.get((str(step.context[1]), int(str(step.context[2]))))
         stated = None if row is None else index.stated_of(row)
         if stated is not None and stated[0] == RESULT_CALLS:
             return True

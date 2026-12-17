@@ -115,7 +115,7 @@ class StatedValues:
         if row["name"] != CALL or receiver is None:
             return None
         made = self._index.producers.get((method, int(str(receiver))))
-        maker = self._index.sites.get((method, min(made))) if made else None
+        maker = self._index.calls.sites.get((method, min(made))) if made else None
         applied = None if maker is None else self._index.stated_of(maker)
         if maker is None or applied is None or applied[0] != RESULT_RETURNS:
             return self._applied_elsewhere(site, row, trail, frames)
@@ -138,7 +138,7 @@ class StatedValues:
         reached: list[Reached] = []
         for path, answer in self._walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames):
             made = answer.made_by if answer.kind == UNRESOLVED else None
-            maker = None if made is None else self._index.sites.get(made)
+            maker = None if made is None else self._index.calls.sites.get(made)
             applied = None if maker is None else self._index.stated_of(maker)
             if made is None or applied is None or applied[0] != RESULT_RETURNS:
                 return None
@@ -311,7 +311,7 @@ class StatedValues:
             passed = passing(trail, site)
             if found[1][0] == RETURNS:
                 return marked(found, stated_slot(found, passed))
-            if row.get("receiver") is None and site in self._index.class_receivers:
+            if row.get("receiver") is None and site in self._index.calls.class_receivers:
                 if any(
                     full in self._index.instance_methods
                     for method in named.get((found[0], name), ())
@@ -341,7 +341,7 @@ class StatedValues:
             if owner is None and answer.kind == PRODUCED:
                 # The producer reader stopped at the construction that made the receiver
                 # (a declared stop): the class it constructs is the receiver's type.
-                maker = self._index.sites.get((answer.value.caller, answer.value.ordinal))
+                maker = self._index.calls.sites.get((answer.value.caller, answer.value.ordinal))
                 if maker is not None and maker["name"] == INIT and maker.get("owner"):
                     owner = str(maker["owner"])
             found = None if owner is None else entry_of(owner)

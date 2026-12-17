@@ -308,10 +308,10 @@ class Windows:
         inside = self._flow.inside(method, after, used_at)
         kind, key = held
         if kind == VALUE:
-            on = self._index.receivers.get((method, key), ())
+            on = self._index.calls.receivers.get((method, key), ())
             stored = (method, key) in self._index.stored
         else:
-            on = self._index.parameter_receivers.get((method, key), ())
+            on = self._index.calls.parameter_receivers.get((method, key), ())
             stored = (method, key) in self._index.stored_parameters
         events = self.handed_events(method, held, inside)
         for ordinal in on:
@@ -321,7 +321,7 @@ class Windows:
                 continue
             if (method, ordinal) in self._walk.read_sites:
                 continue
-            row = self._index.sites.get((method, ordinal))
+            row = self._index.calls.sites.get((method, ordinal))
             if row is None or overload_of(row) not in self._walk.configuring:
                 events.append((ordinal, (((), ESCAPES),), None))
                 continue
@@ -379,7 +379,7 @@ class Windows:
 
         Bodies that all do the same thing are one path; otherwise each path records which
         body it took (`HANDED_TO`), so two reads of one hand-off agree on the body."""
-        row = self._index.sites.get((method, ordinal))
+        row = self._index.calls.sites.get((method, ordinal))
         self._walk.depends((READ_CALLEES, (method, ordinal)))
         callees = self._index.callees.get((method, ordinal), ())
         # Rule 7 (ruled by the user 2026-11-02): a call a catalog states the effect of is not
@@ -512,7 +512,7 @@ class Windows:
           no type for either.
         """
         ancestors = self._walk.past_accessors
-        site = self._index.sites.get(site_key)
+        site = self._index.calls.sites.get(site_key)
         if ancestors is None or site is None or site.get("result") is None or site["arguments"]:
             return False
         descriptor = site.get("descriptor")
@@ -613,8 +613,8 @@ def construction(index: ValueIndex, method: str, value: int) -> int | None:
     """
     if index.producers.get((method, value)):
         return None
-    ordinals = index.receivers.get((method, value), ())
+    ordinals = index.calls.receivers.get((method, value), ())
     if not ordinals:
         return None
-    site = index.sites.get((method, min(ordinals)))
+    site = index.calls.sites.get((method, min(ordinals)))
     return None if site is None or site.get("result") is not None else min(ordinals)

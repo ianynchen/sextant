@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import pytest
+from indexes import index_of
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
@@ -311,19 +312,7 @@ def _index(sites, producers) -> ValueIndex:
     """A `ValueIndex` holding only the two reads `_matches_a_package` makes. Every other
     field is empty rather than plausible: a fold this test did not measure has no business
     answering anything."""
-    return ValueIndex(
-        sites=sites,
-        receivers={},
-        producers=producers,
-        returns={},
-        callers={},
-        parameters={},
-        constants={},
-        produced={},
-        writers={},
-        returned_values={},
-        reached=frozenset(),
-    )
+    return index_of(sites=sites, producers=producers)
 
 
 @pytest.mark.pins("endpoints.an-attached-entry-follows-its-row-by-ROW-ID")

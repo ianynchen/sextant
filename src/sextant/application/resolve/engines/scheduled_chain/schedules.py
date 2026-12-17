@@ -73,7 +73,7 @@ def schedules(captures: Mapping[str, Any], context: Context) -> list[Schedule]:
             if producer.reason in UNREAD_ENDS
         )
     for producer, path in chains:
-        sites = [context.index.sites[key] for key in producer.chain]
+        sites = [context.index.calls.sites[key] for key in producer.chain]
         if not producer.rooted:
             # A builder call was found and its root was not: the kind is the builder call's
             # own type, which is a `kinds` key by construction of the stop set.
@@ -127,7 +127,7 @@ def _declared_kind(site: Mapping[str, Any], slot: int, context: Context) -> str 
     ordinals = context.index.producers.get((str(site["caller"]), int(str(source))), ())
     if not ordinals:
         return None
-    producer = context.index.sites.get((str(site["caller"]), min(ordinals)))
+    producer = context.index.calls.sites.get((str(site["caller"]), min(ordinals)))
     if producer is None or not producer.get("descriptor"):
         return None
     return context.kinds.get(returned_type(str(producer["descriptor"])) or "")
@@ -220,7 +220,7 @@ def _reading_calls(
         if producer.caller is None or producer.ordinal is None:
             continue
         key = (producer.caller, producer.ordinal)
-        call = context.index.sites.get(key)
+        call = context.index.calls.sites.get(key)
         if call is None or key in seen:
             continue
         if not (call["arguments"] or []) and returned_type(

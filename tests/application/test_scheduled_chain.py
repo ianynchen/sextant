@@ -189,12 +189,12 @@ def test_a_passed_through_branch_stays_in_its_calling_context(analyzed: Path):
         index = value_index(workspace)
         [with_schedule] = [
             site
-            for (caller, _), site in index.sites.items()
+            for (caller, _), site in index.calls.sites.items()
             if "/RowScheduler#createJob(" in caller and site["name"] == "withSchedule"
         ]
         builders = {
             (str(site["owner"]), str(site["name"]))
-            for site in index.sites.values()
+            for site in index.calls.sites.values()
             if site["owner"] == CRON_BUILDER
         }
         producers = producers_of(index, with_schedule, 0, builders, along_receivers=True)

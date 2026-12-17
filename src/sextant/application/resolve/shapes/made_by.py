@@ -250,7 +250,7 @@ def _bases_by_interface(
     # The calls that make the objects, per interface, each with the path the walk took to it
     # and whether that path is exact. None where the path reaches no such call.
     makers: dict[str | None, list[tuple[tuple[str, int] | None, Path | None, bool]]] = {}
-    for site in index.sites.values():
+    for site in index.calls.sites.values():
         if str(site.get("owner")) != made_by.owner or str(site.get("name")) != made_by.method:
             continue
         arguments = site.get("arguments") or []
@@ -297,7 +297,7 @@ def _captured_at(
     root (`prefix_captures`). The argument is read later, on the path the object took."""
     roots: dict[tuple[str, str], dict[str, Any]] = {}
     for key in sorted(made_at):
-        site = index.sites.get(key)
+        site = index.calls.sites.get(key)
         if site is None:
             continue
         owner, name = str(site["owner"]), str(site["name"])

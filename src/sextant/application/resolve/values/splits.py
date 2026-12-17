@@ -224,7 +224,7 @@ class Flow:
 
     def loop_group(self, method: str, ordinal: int) -> int | None:
         """The `loop_group` of the call at `(method, ordinal)`, None where it is in no loop."""
-        row = self._index.sites.get((method, ordinal))
+        row = self._index.calls.sites.get((method, ordinal))
         group = None if row is None else row.get("loop_group")
         return None if group is None else int(str(group))
 

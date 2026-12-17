@@ -359,7 +359,7 @@ class Walk:
     def _compute(self, position: Position, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
         kind = position[0]
         if kind == SLOT:
-            site = self._index.sites.get((position[1], position[2]))
+            site = self._index.calls.sites.get((position[1], position[2]))
             if site is None:
                 return only(trail, unresolved(NOT_READABLE))
             return self.of_site(site, position[3], trail, frames)

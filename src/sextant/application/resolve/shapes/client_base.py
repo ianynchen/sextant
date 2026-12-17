@@ -143,7 +143,7 @@ def client_base(
     if read_at is None:
         return None, NOT_READABLE
     caller, ordinal, slot = read_at
-    site = values.sites.get((str(caller), int(str(ordinal))))
+    site = values.calls.sites.get((str(caller), int(str(ordinal))))
     if site is None:
         return None, NOT_READABLE
     built = resolve.kept(_bases_read)
@@ -238,7 +238,7 @@ class _Ladder:
     def _read_construction(
         self, built: tuple[str, int], seen: tuple[tuple[str, int], ...]
     ) -> tuple[str | None, str | None]:
-        site = self._values.sites[built]
+        site = self._values.calls.sites[built]
         rung = self._rung_of(site)
         if rung is None:
             # The declared owner and method under an overload no rung declares: the call is

@@ -560,7 +560,7 @@ def _captures(arguments: Any) -> list[Mapping[str, Any]]:
 
 
 def bind_captures(
-    sites: dict[tuple[str, int], Mapping[str, Any]],
+    sites: Mapping[tuple[str, int], Mapping[str, Any]],
     returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]],
     producers: dict[tuple[str, int], list[int]],
     parameters: dict[str, tuple[str | None, ...]],

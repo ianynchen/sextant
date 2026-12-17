@@ -142,7 +142,7 @@ def _constructed(
     if index is None or entry.get("kind") != "unresolved" or source is None:
         return dict(entry)
     made = index.producers.get((method, int(str(source))))
-    site = index.sites.get((method, min(made))) if made else None
+    site = index.calls.sites.get((method, min(made))) if made else None
     if site is None or site["name"] != _INIT or site.get("owner") is None:
         return dict(entry)
     return {**entry, "kind": "instance", "symbol": str(site["owner"])}
@@ -167,7 +167,11 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
         and context.values is not None
     ):
         at = argument.get(CAPTURED_AT)
-        site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+        site = (
+            context.values.calls.sites.get((str(at[0]), int(str(at[1]))))
+            if at is not None
+            else None
+        )
         if site is None or at is None:
             return argument
         dispatch = context.resolve.workspace.once(dispatch_of)
@@ -187,7 +191,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
     if not isinstance(argument, dict) or argument.get("kind") != "field" or context.values is None:
         return argument
     at = argument.get(CAPTURED_AT)
-    site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+    site = context.values.calls.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return argument
     named = {

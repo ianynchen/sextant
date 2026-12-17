@@ -327,7 +327,7 @@ class MountReader:
                             (replaced if replaces else found).append(prefix)
         if self._unmounted(path, made[1], reached, frozenset()):
             places = frozenset({((router_of(made, path), None),)})
-            maker = self._index.sites.get((made[1], made[2])) if made[0] == "call" else None
+            maker = self._index.calls.sites.get((made[1], made[2])) if made[0] == "call" else None
             if maker is not None and any(
                 rule.only_mounted
                 for rule, _, _ in self._router_holds.held_at(maker, path, frozenset()) or ()

@@ -206,7 +206,7 @@ def unread_triggers(context: Context) -> list[TriggerEntry]:
     the first `scheduleJob` the trigger is not what the code built, and the second job's
     trigger is unknown rather than the cron the first one ran on."""
     entries: list[TriggerEntry] = []
-    for key, consumer in sorted(context.index.sites.items()):
+    for key, consumer in sorted(context.index.calls.sites.items()):
         for pairing in context.rules.pairing:
             if not (
                 consumer["owner"] in pairing.owners
@@ -278,7 +278,7 @@ def _positions(
         positions[NAME] = name
         if group is not None:
             positions[GROUP] = group
-    root = None if schedule.literal is None else context.index.sites[schedule.literal]
+    root = None if schedule.literal is None else context.index.calls.sites[schedule.literal]
     slot = context.literal.arg
     if root is not None and slot < len(root["arguments"] or []):
         positions[VALUE] = (root, slot)

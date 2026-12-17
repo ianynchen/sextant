@@ -392,7 +392,7 @@ def _library_call(index: ValueIndex, name: str, made_by: tuple[str, int] | None)
     """The library call a `__call__`'s receiver path ended at, as `owner#name` (a decorator
     such as `click/decorators#pass_context`), for the detail; None for any other call, whose
     detail is as before."""
-    row = None if made_by is None or name != _CALL else index.sites.get(made_by)
+    row = None if made_by is None or name != _CALL else index.calls.sites.get(made_by)
     if row is None or row.get("owner") is None:
         return None
     return f"{row['owner']}{row['name']}"

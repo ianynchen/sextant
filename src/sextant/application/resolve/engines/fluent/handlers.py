@@ -35,7 +35,11 @@ def handler_paths_of(handler: Any, context: "DeriveContext") -> tuple[tuple[Prod
     argument = handler[0] if isinstance(handler, tuple) and handler else handler
     at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
-    site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
+    site = (
+        None
+        if at is None or index is None
+        else index.calls.sites.get((str(at[0]), int(str(at[1]))))
+    )
     if site is None or at is None or index is None:
         return ()
     return producer_paths(index, site, int(at[2]), frozenset(), functions=True)
@@ -124,7 +128,7 @@ def walked_handler(argument: Any, context: "DeriveContext") -> "Judged | None":
     if not isinstance(argument, dict) or argument.get("kind") == "lambda" or context.values is None:
         return None
     at = argument.get(CAPTURED_AT)
-    site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+    site = context.values.calls.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return None
     slot = int(at[2])
@@ -268,7 +272,7 @@ def decorator_stack(
             continue
         source = held.get("source")
         made = index.producers.get((method, int(str(source)))) if source is not None else None
-        row = index.sites.get((method, min(made))) if made else None
+        row = index.calls.sites.get((method, min(made))) if made else None
         if row is None:
             return _Stack(tuple(calls), blocked)
         position = handed_back(index, method, row)
@@ -303,7 +307,7 @@ def making_call(
     """The call in `method` that made what `row` is called on; None where none did."""
     receiver = row.get("receiver")
     made = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
-    return index.sites.get((method, min(made))) if made else None
+    return index.calls.sites.get((method, min(made))) if made else None
 
 
 def blocked_handler(stack: _Stack, context: "DeriveContext") -> "Judged | None":

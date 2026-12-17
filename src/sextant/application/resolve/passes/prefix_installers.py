@@ -212,7 +212,7 @@ def _from_parameter(
 ) -> frozenset[tuple[str, int]]:
     found: set[tuple[str, int]] = set()
     for caller, ordinal, argument in index.callers.get((method, position), ()):
-        site = index.sites.get((caller, ordinal))
+        site = index.calls.sites.get((caller, ordinal))
         arguments = (site or {}).get("arguments") or []
         if 0 <= argument < len(arguments):
             # The walk's own convention (`Parameters.parameter`): parameter N is the argument the
@@ -361,7 +361,7 @@ def _produced_by(
         return []
     found = []
     for ordinal in index.producers.get((caller, int(str(value))), ()):
-        site = index.sites.get((caller, ordinal))
+        site = index.calls.sites.get((caller, ordinal))
         if site is not None and _declares(dict(site), declared):
             found.append(dict(site))
     return found
