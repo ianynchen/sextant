@@ -4436,7 +4436,7 @@ GUARDS: dict[str, Guard] = {
         "values the field and `<init>` edges reach instead",
         edits=(
             Edit(
-                path="sextant/application/resolve/values/index_tables.py",
+                path="sextant/application/resolve/values/index_reads.py",
                 find="    for method, arguments in made_in:\n"
                 "        for captured in _captures(arguments):",
                 replace="    for method, arguments in made_in:\n"
@@ -4561,7 +4561,7 @@ GUARDS: dict[str, Guard] = {
         "lambda's captures — a topic, a path, a handler — is affected",
         edits=(
             Edit(
-                path="sextant/application/resolve/values/index_tables.py",
+                path="sextant/application/resolve/values/index_reads.py",
                 find="                receiver = max(len(bound) - count, 0)\n",
                 replace="                receiver = 0  # guard disabled by scripts/guard_check.py\n",
             ),

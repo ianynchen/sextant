@@ -135,8 +135,7 @@ from sextant.application.resolve.values.index_build import (
     shared_index,
     value_index,
 )
-from sextant.application.resolve.values.index_reads import writing_methods
-from sextant.application.resolve.values.index_tables import bind_by_name
+from sextant.application.resolve.values.index_reads import bind_by_name, writing_methods
 from sextant.application.resolve.values.paths import (
     Path,
     entered_position,

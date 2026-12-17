@@ -17,15 +17,13 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.values.hand_offs import stated_hands
 from sextant.application.resolve.values.index_reads import (
+    class_receivers_of,
     read_call_edges,
     read_call_sites,
     read_declarations,
     read_field_writes,
     read_method_returns,
     read_value_edges,
-)
-from sextant.application.resolve.values.index_tables import (
-    class_receivers_of,
 )
 from sextant.application.resolve.values.paths import unresolved
 from sextant.application.resolve.values.terms import (
