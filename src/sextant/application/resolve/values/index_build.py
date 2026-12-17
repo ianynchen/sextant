@@ -14,6 +14,7 @@ from sextant.application.resolve.base.index_records import (
     CallSites,
     Declarations,
     FieldWrites,
+    MethodReturns,
     ValueEdges,
 )
 from sextant.application.resolve.base.run import Resolve
@@ -106,8 +107,8 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     rules = dispatch.rules
     field_rows = workspace.query("fields")
     declared = read_declarations(workspace, field_rows, rules)
-    returned_values, returning = read_method_returns(workspace)
-    edges, callers = read_value_edges(workspace, sites, declared.parameters, returned_values, rules)
+    returned = read_method_returns(workspace)
+    edges, callers = read_value_edges(workspace, sites, declared.parameters, returned.values, rules)
     writes = read_field_writes(workspace, field_rows, rules)
     yielded_values = read_method_yields(workspace)
     call_edges = read_call_edges(workspace, edges, writes)
@@ -144,8 +145,7 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             writes,
             call_edges,
             shapes,
-            returned_values,
-            returning,
+            returned,
             unscanned,
             rules,
         ),
@@ -182,8 +182,7 @@ def _fact_tables(
     writes: FieldWrites,
     call_edges: CallEdges,
     shapes: Shapes,
-    returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]],
-    returning: set[str],
+    returned: MethodReturns,
     unscanned: frozenset[tuple[str, str]],
     rules: CallRules,
 ) -> dict[str, Any]:
@@ -196,7 +195,7 @@ def _fact_tables(
         "callers": {key: tuple(value) for key, value in callers.items()},
         "declared": declared,
         "writes": writes,
-        "returned_values": returned_values,
+        "returned": returned,
         "reached": reached,
         "unscanned": unscanned,
         "called_at": {key: tuple(value) for key, value in called_at.items()},
@@ -207,12 +206,13 @@ def _fact_tables(
         "handed": {key: tuple(value) for key, value in shapes.handed.items()},
         "handed_parameters": {key: tuple(value) for key, value in shapes.handed_parameters.items()},
         "callees": {key: tuple(value) for key, value in callees.items()},
-        "never_return": frozenset(bare_descriptor(method) for method, _ in sites) - returning,
+        "never_return": frozenset(bare_descriptor(method) for method, _ in sites)
+        - returned.returning,
         "nested": {key: tuple(value) for key, value in shapes.nested.items()},
         "nested_parameters": {key: tuple(value) for key, value in shapes.nested_parameters.items()},
         "value_types": shapes.value_types,
         "unread_receivers": {key: tuple(value) for key, value in shapes.unread_receivers.items()},
-        "hands_on": hands_on(sites, returned_values),
+        "hands_on": hands_on(sites, returned.values),
         "changed_lists": (
             changed_lists(
                 sites,

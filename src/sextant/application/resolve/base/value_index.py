@@ -18,6 +18,7 @@ from sextant.application.resolve.base.index_records import (
     CallSites,
     Declarations,
     FieldWrites,
+    MethodReturns,
     ValueEdges,
 )
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
@@ -331,6 +332,7 @@ class ValueIndex:
     edges: ValueEdges
     declared: Declarations
     writes: FieldWrites
+    returned: MethodReturns
     # `bound_to_parameter`, indexed the way the walk asks it: BACKWARD, from a method's
     # parameter to the call sites that bind it. This is the edge that crosses a method
     # boundary and the one §1c's ruling is about.
@@ -344,9 +346,6 @@ class ValueIndex:
     # the parameter. For a call that is the parameter's own index; for an instance lambda's
     # capture it is one past it, the site's first argument being the body's `this` (`OI-266`).
     callers: dict[tuple[str, int], tuple[tuple[str, int, int], ...]]
-    # What each method hands back, one entry per return instruction, in the argument
-    # grammar. A void return is dropped: it can only answer a site holding no value.
-    returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]]
     # The sites where a body was actually read. `call_edges` writes a row per site with a
     # NULL callee at the third-party boundary, and that boundary is what separates
     # `external` (we cannot see the producer) from `not_readable` (we can, and it names
@@ -565,7 +564,7 @@ class ValueIndex:
         default=lambda owner, name: (), compare=False, repr=False
     )
     # What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), by method, in
-    # `returned_values`' form: read only where a framework hands a parameter what a recipe
+    # `MethodReturns.values`' form: read only where a framework hands a parameter what a recipe
     # yields (`Parameters._recipe_runs`). Empty for a JVM module.
     yielded_values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]] = dataclass_field(
         default_factory=dict

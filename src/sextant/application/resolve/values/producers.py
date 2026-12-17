@@ -123,7 +123,7 @@ class Producers:
                 if merged is not None:
                     reached.extend((merged, answer) for answer in selfish)
                 continue
-            for return_ordinal, entry in self._index.returned_values.get(callee, ()):
+            for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                 step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
                 merged = combine(trail, (step,))
                 if merged is None:

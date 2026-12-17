@@ -172,7 +172,7 @@ class Flow:
     def returned_everywhere(self, method: str, held: tuple[str, int]) -> bool:
         """Whether every return of `method` hands back `held` — a value id, or a parameter."""
         kind, key = held
-        entries = self._index.returned_values.get(method, ())
+        entries = self._index.returned.values.get(method, ())
         return bool(entries) and all(
             (entry.get("source") == key and entry.get("kind") != "parameter")
             if kind == VALUE

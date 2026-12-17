@@ -126,7 +126,7 @@ class Returns:
             if bodies:
                 entered = False
                 for callee in bodies:
-                    for return_ordinal, entry in self._index.returned_values.get(callee, ()):
+                    for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                         step = Step(
                             (RETURN_OF, method, value), f"{callee} returns {return_ordinal}"
                         )
@@ -183,7 +183,7 @@ class Returns:
                     found = True
                     reached.extend((path, answer) for answer in selfish)
                     continue
-                for return_ordinal, entry in self._index.returned_values.get(callee, ()):
+                for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                     found = True
                     step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
                     merged = combine(path, (step,))

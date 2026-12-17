@@ -133,3 +133,15 @@ class FieldWrites:
     # under none, or under tests that differ between its rows, is absent and read as one
     # under none.
     writers_under: Mapping[tuple[str, str, int], str]
+
+
+@dataclass(frozen=True, slots=True)
+class MethodReturns:
+    """What the `method_returns` say each method hands back."""
+
+    # What each method hands back, one entry per return instruction, in the argument
+    # grammar. A void return is dropped: it can only answer a site holding no value.
+    values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]]
+    # The methods with a `method_return` fact at all, a void one too, by bare symbol
+    # (`ValueIndex.never_return`).
+    returning: frozenset[str]

@@ -113,7 +113,7 @@ def handler_response(
             ),
             True,
         )
-    returned = () if context.values is None else context.values.returned_values.get(handler, ())
+    returned = () if context.values is None else context.values.returned.values.get(handler, ())
     typed = [_constructed(handler, entry, context.values) for _, entry in returned]
     # A returned value of a `none_types` class (a `RedirectResponse`) is no response model, as
     # the annotation of one is: every value one gives no response; some one and some another

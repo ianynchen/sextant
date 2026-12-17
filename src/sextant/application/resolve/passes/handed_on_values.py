@@ -216,7 +216,7 @@ class _Uses:
             _holds(entry, parameter) for _, entry in self._written.get(body, ())
         ):
             return False
-        returned = [entry for _, entry in self._index.returned_values.get(body, ())]
+        returned = [entry for _, entry in self._index.returned.values.get(body, ())]
         if any(
             _holds(entry, parameter) and not _is_parameter(entry, parameter) for entry in returned
         ):
@@ -282,7 +282,7 @@ class _Uses:
             for _, other in self._sites.get(method, ())
             for argument in other.get("arguments") or []
         ) or any(
-            _holds_value(entry, result) for _, entry in self._index.returned_values.get(method, ())
+            _holds_value(entry, result) for _, entry in self._index.returned.values.get(method, ())
         ):
             return False
         named = [
@@ -328,7 +328,7 @@ def _entries(
             yield method, argument, (ordinal, slot), None
             for _, inner in list(_nested(method, argument))[1:]:
                 yield method, inner, None, None
-    for method, returns in index.returned_values.items():
+    for method, returns in index.returned.values.items():
         for _, entry in returns:
             for _, inner in _nested(method, entry):
                 yield method, inner, None, None

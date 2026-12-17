@@ -11,6 +11,7 @@ from sextant.application.resolve.base.index_records import (
     CallSites,
     Declarations,
     FieldWrites,
+    MethodReturns,
     ValueEdges,
 )
 from sextant.application.resolve.base.run import Resolve
@@ -237,9 +238,7 @@ def _declared_fields(
     return {key: value for key, value in declared_fields.items() if value}
 
 
-def read_method_returns(
-    workspace: Workspace,
-) -> tuple[dict[str, tuple[tuple[int, Mapping[str, Any]], ...]], set[str]]:
+def read_method_returns(workspace: Workspace) -> MethodReturns:
     """The values each method returns, by ordinal, and the methods that return at all."""
     returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]] = {}
     returning: set[str] = set()
@@ -258,7 +257,7 @@ def read_method_returns(
         returned_values[method] = returned_values.get(method, ()) + (
             (int(str(row["ordinal"])), entry),
         )
-    return returned_values, returning
+    return MethodReturns(values=returned_values, returning=frozenset(returning))
 
 
 def read_field_writes(

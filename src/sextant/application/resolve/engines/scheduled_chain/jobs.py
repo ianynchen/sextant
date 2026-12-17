@@ -98,7 +98,7 @@ def injected_jobs(site: Mapping[str, Any], slot: int, context: Context) -> list[
     if isinstance(bean, Unresolved) or bean.method is None:
         return []
     returned = {
-        entry.get("source") for _, entry in context.index.returned_values.get(bean.method, ())
+        entry.get("source") for _, entry in context.index.returned.values.get(bean.method, ())
     }
     return [
         job

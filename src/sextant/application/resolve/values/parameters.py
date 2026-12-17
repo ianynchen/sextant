@@ -211,7 +211,7 @@ class Parameters:
         module hands the value over. The recipe's own parameters are container-filled again,
         and a recipe that returns to a position already on the path ends as `cycle`."""
         reached: list[Reached] = []
-        for return_ordinal, entry in self._index.returned_values.get(recipe, ()):
+        for return_ordinal, entry in self._index.returned.values.get(recipe, ()):
             step = Step((FILLED_BY, method, index), f"{recipe} returns {return_ordinal}")
             merged = combine(trail, (step,))
             if merged is None:
@@ -293,7 +293,7 @@ class Parameters:
         frame with no frame pushed. One position per body, so it is read once and joined onto
         every parameter's path (R39); the framework runs a recipe once per request for every
         parameter it fills (`use_cache`), so two parameters of one execution agree on it."""
-        entries = self._index.yielded_values.get(body) or self._index.returned_values.get(body, ())
+        entries = self._index.yielded_values.get(body) or self._index.returned.values.get(body, ())
         reached: list[Reached] = []
         for return_ordinal, entry in entries:
             step = Step((FILLED_BY, body), f"{body} returns {return_ordinal}")

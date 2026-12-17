@@ -200,7 +200,7 @@ def _from_value(
     seen = seen | {here}
     found: set[tuple[str, int]] = set()
     for _, callee in index.edges.returns.get(here, ()):
-        for _, returned in index.returned_values.get(callee, ()):
+        for _, returned in index.returned.values.get(callee, ()):
             found |= _origins(index, callee, returned, seen)
     # A value nothing deeper explains is its own origin: the frame it lives in and the id the
     # extractor gave it. Two `put`s on one local map agree here; two maps never do.
