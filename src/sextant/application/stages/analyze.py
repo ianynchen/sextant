@@ -208,13 +208,6 @@ def analyze(
     module = model.modules[0]
     progress.finish("detect", f"modules: {len(model.modules)}")
 
-    # The detector's conclusions become facts here, before anything else is
-    # written — D00 §5's `module` kind, which nothing constructed until this
-    # phase needed the declared dependency coordinates in the workspace
-    # (2O design §2a, ruling R9). Rewritten whole on every run, like every
-    # other fact file.
-    _write_module_fact(fact_root, module)
-
     # Selected here, not by the caller: a scanner is chosen per language
     # (ARCHITECTURE §7) and the languages are not known until detection has
     # run. The registry is the composition root's; the moment is the pipeline's.
@@ -339,6 +332,12 @@ def analyze(
             *module.output_dirs,
             keep=frozenset(fact_root / record.target for record in scan_report.records),
         )
+    # The detector's conclusions become facts here — D00 §5's `module` kind (2O design §2a,
+    # ruling R9). Rewritten whole on every run, like every other fact file. After both
+    # retractions above, never before: its `origin_entry` is the module's name, which they
+    # read as a path, and from the folder above a project that has its folder's name that is
+    # the scanned directory itself.
+    _write_module_fact(fact_root, module)
     workspace.derive(
         "scan_reuse_insert",
         rows=[

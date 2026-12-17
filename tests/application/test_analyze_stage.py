@@ -136,6 +136,24 @@ def test_the_detectors_module_conclusions_are_written_as_a_fact(tmp_path: Path):
     assert document["origin_entry"] == "com.acme/orders-service"
 
 
+def test_the_module_fact_stays_when_the_project_has_the_name_of_its_folder(
+    tmp_path: Path, monkeypatch
+):
+    """`cd ~/code; sextant module analyze mealie`, where the project is named `mealie` too. The
+    module document's `origin_entry` is the project's name, and read as a path from there it is
+    the folder the scan is about to clean, so the clean-up took the module fact with it. A
+    module with no fact has no `lookup`, and a Python module was then read by the JVM's rules.
+    """
+    folder = tmp_path / "mealie"
+    folder.mkdir()
+    monkeypatch.chdir(tmp_path)
+    module = replace(_module(tmp_path), coordinates="mealie", output_dirs=(folder,))
+
+    for _ in range(2):
+        _analyzed(tmp_path, _RecordingDetector(module), False)
+        assert (tmp_path / "facts" / "module.jsonl").is_file()
+
+
 def test_the_module_fact_is_rewritten_whole_on_every_run(tmp_path: Path):
     """A fact file is written whole, never appended to — so a second analyze
     into the same workspace leaves one module fact, not two, and a dependency
