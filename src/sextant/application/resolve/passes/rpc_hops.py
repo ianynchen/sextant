@@ -46,6 +46,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import After, Pass
+from sextant.application.resolve.engines.supertype_derived.words import marker_of
 from sextant.application.resolve.passes.self_calls import served_handlers
 from sextant.application.resolve.rules.client_keys import (
     CLIENT_KEYS,
@@ -53,6 +54,7 @@ from sextant.application.resolve.rules.client_keys import (
     client_keys_of,
 )
 from sextant.application.resolve.shapes.identity_calls import (
+    MarkerCall,
     all_string_arguments,
     caller_outer_class,
     calling_classes,
@@ -60,7 +62,6 @@ from sextant.application.resolve.shapes.identity_calls import (
     nest_hosts,
     outer_of,
     parsed_call_sites,
-    split_call,
 )
 from sextant.domain.symbols import owner_of
 
@@ -79,13 +80,17 @@ def record_rpc_hops(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     stubs = _stub_classes(workspace, client.stub_supertype)
     if not stubs:
         return
-    marker = catalog.matches["supertype_marker"]
-    service_owner, service_method = split_call(marker["service_name_call"])
-    method_call = split_call(marker["method_name_call"])
+    marker = marker_of(catalog)
+    service_name_call, method_call = marker.service_name_call, marker.method_name_call
     call_sites = parsed_call_sites(workspace)
     hosts = nest_hosts(workspace)
-    marked = {outer_of(declaring, hosts) for declaring in calling_classes(call_sites, *method_call)}
-    service_names = first_string_arguments(call_sites, service_owner, service_method, 0)
+    marked = {
+        outer_of(declaring, hosts)
+        for declaring in calling_classes(call_sites, method_call.owner, method_call.method)
+    }
+    service_names = first_string_arguments(
+        call_sites, service_name_call.owner, service_name_call.method, 0
+    )
     sites_by_caller: dict[str, list[dict[str, Any]]] = {}
     for site in call_sites:
         sites_by_caller.setdefault(str(site["caller"]), []).append(site)
@@ -141,7 +146,7 @@ def _wire_methods(
     marked: set[str],
     hosts: dict[str, str],
     sites_by_caller: dict[str, list[dict[str, Any]]],
-    method_call: tuple[str, str],
+    method_call: MarkerCall,
 ) -> set[tuple[str, str]]:
     """Every (marked outer class, wire method) one stub method reaches: through a callee in
     that class's nest whose own body makes the `method_name_call` with a readable name."""
@@ -154,7 +159,9 @@ def _wire_methods(
         if declaring is None or (outer := outer_of(declaring, hosts)) not in marked:
             continue
         own_sites = sites_by_caller.get(str(callee), [])
-        for names in all_string_arguments(own_sites, *method_call, 1).values():
+        for names in all_string_arguments(
+            own_sites, method_call.owner, method_call.method, 1
+        ).values():
             named.update((outer, name) for name in names)
     return named
 

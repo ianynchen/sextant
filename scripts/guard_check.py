@@ -7368,7 +7368,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/supertype_derived/matching.py",
-                find='    bean = catalog.matches.get("delegating_bean")\n',
+                find="    bean = words.delegating_bean\n",
                 replace="    bean = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -7400,8 +7400,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/supertype_derived/matching.py",
-                find="        if not _reaches(supertype, catalog_symbol(self.service_supertype), "
-                "self.parents):\n            return None\n",
+                find="        if not _reaches(supertype, self.service_supertype, self.parents):\n"
+                "            return None\n",
                 replace="",
             ),
         ),

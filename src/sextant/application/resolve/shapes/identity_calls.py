@@ -57,11 +57,6 @@ def marker_call(declared: dict[str, Any]) -> MarkerCall:
     return MarkerCall(catalog_symbol(declared["owner"]), str(declared["method"]))
 
 
-def split_call(declared: dict[str, Any]) -> tuple[str, str]:
-    marker = marker_call(declared)
-    return marker.owner, marker.method
-
-
 def caller_outer_class(caller: str) -> str | None:
     """The type that DECLARES a call site's own caller method, bare (D00
     §5a) — `owner_of` already gives exactly this for a caller symbol,
