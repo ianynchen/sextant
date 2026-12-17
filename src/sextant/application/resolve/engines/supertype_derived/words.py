@@ -107,6 +107,12 @@ def words_of(catalog: Catalog) -> SupertypeDerivedWords:
     )
 
 
+def has_marker(catalog: Catalog) -> bool:
+    """Whether the catalog has a `supertype_marker` table. Asked by `resolve/passes/rpc_hops.py`,
+    which refuses a client side with none in its own words."""
+    return isinstance(catalog.matches.get("supertype_marker"), dict)
+
+
 def marker_of(catalog: Catalog) -> Marker:
     """The `supertype_marker` of a catalog, or the refusal of a broken one. Asked by
     `resolve/passes/rpc_hops.py` for the catalog that names the client side, which may be one

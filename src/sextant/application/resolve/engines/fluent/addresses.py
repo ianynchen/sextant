@@ -229,7 +229,7 @@ def _stated_part(captures: dict[str, Any], field: str, context: DeriveContext) -
     read = _part_text(argument)
     if read is not None:
         return read
-    walked = walked_with(argument, context, (), reader=_part_answer, within=context.path)
+    walked = walked_with(argument, context.values, (), reader=_part_answer, within=context.path)
     texts = {text for _, text, resolution in walked or () if resolution == "resolved" and text}
     return texts.pop() if len(texts) == 1 else None
 

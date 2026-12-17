@@ -233,7 +233,7 @@ def type_gate_of(catalog: Catalog) -> tuple[str, ...] | None:
     declared = catalog.matches.get("type_annotation")
     if declared is None:
         return None
-    return catalog_symbols(declared, f"{catalog.source}: type_annotation")
+    return catalog_symbols(declared, f"{catalog.source}: matches.type_annotation")
 
 
 def mapping_words(catalog: Catalog) -> MappingWords | None:
@@ -248,7 +248,7 @@ def mapping_words(catalog: Catalog) -> MappingWords | None:
     prefix_annotation = (
         None
         if prefix is None
-        else catalog_symbols(prefix, f"{catalog.source}: mapping.prefix_annotation")
+        else catalog_symbols(prefix, f"{catalog.source}: matches.mapping.prefix_annotation")
     )
     condition = mapping.get("custom_condition")
     return MappingWords(

@@ -19,7 +19,11 @@ from sextant.application.resolve.rules.mapping_words import (
 from sextant.application.resolve.rules.request_params import request_params_of
 from sextant.application.resolve.shapes.made_by import MadeBy, made_by_of
 from sextant.application.resolve.shapes.request_body import RequestBody, request_body_of
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import (
+    catalog_symbol,
+    catalog_symbols,
+    check_type_names,
+)
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import dotted_type
 
@@ -311,6 +315,8 @@ def words_of(catalog: Catalog) -> AnnotationWords:
     # address needs and write a word beside none of those that give it an effect. Its one name
     # fallback is one that no address has.
     registers = catalog.dispatch is not None and "key" in catalog.dispatch
+    if not registers:
+        check_type_names(catalog.matches, ("reply", "annotation"), f"{catalog.source}: matches")
     if mapping is not None:
         if registers:
             _check_registration(catalog, mapping)

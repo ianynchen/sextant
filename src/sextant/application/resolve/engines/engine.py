@@ -54,12 +54,6 @@ def never(catalog: Catalog, words: object) -> bool:
     return False
 
 
-def whole(catalog: Catalog) -> Catalog:
-    """The `read` of an engine that has no record of its words yet (SEXTANT-603): its words are
-    the catalog."""
-    return catalog
-
-
 @dataclass(frozen=True)
 class Gaps[W]:
     """The open questions of an engine's catalogs. They are asked after every engine has run,

@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbols, check_type_names
 
 _ANNOTATION = "annotation"
 _CONTAINER = "container"
@@ -40,6 +40,8 @@ def words_of(catalog: Catalog) -> ScheduledWorkWords:
     precedent, and the same reason: the values reach a published column, where a typo is
     indistinguishable from an observation."""
     matches = catalog.matches
+    for key in (_ANNOTATION, _CONTAINER):
+        check_type_names(matches, (key,), f"{catalog.source}: matches")
     missing = [key for key in _REQUIRED_MATCHES if key not in matches]
     if missing:
         raise CatalogError(

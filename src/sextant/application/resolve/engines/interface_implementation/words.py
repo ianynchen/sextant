@@ -9,7 +9,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.arguments import valid_via_arity
-from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbols, check_type_names
 
 _REQUIRED_MATCHES = ("interface", "handler_method", "registration")
 _REQUIRED_REGISTRATION = ("owner", "method", "channel_arg", "receiver_arg")
@@ -89,6 +89,7 @@ def words_of(catalog: Catalog) -> InterfaceImplementationWords:
 
 def _check(catalog: Catalog) -> None:
     matches = catalog.matches
+    check_type_names(matches, ("registration", "owner"), f"{catalog.source}: matches")
     missing = [key for key in _REQUIRED_MATCHES if key not in matches]
     if missing:
         raise CatalogError(

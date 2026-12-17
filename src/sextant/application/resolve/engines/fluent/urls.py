@@ -222,7 +222,9 @@ def url_arguments_of(
         # `<host>/owners` at `partial` while this arm published `path` NULL at `unresolved`.
         # Two engines, two answers about one piece of evidence, which is the disease the
         # shared walk was built to end (spec 2026-09-22 §0a).
-        assembled = walked_with(argument, context, (), reader=_assembled_text, within=context.path)
+        assembled = walked_with(
+            argument, context.values, (), reader=_assembled_text, within=context.path
+        )
         # **An inbound row states the test an arm was chosen under** (ruling R18 (b)): where the
         # module's conditions are read, a text read through a test not decided is served under
         # that test (`url_writes_of` names it, `existence_of` records it), so it is that arm's
@@ -253,7 +255,7 @@ def url_arguments_of(
             ):
                 unbranched = walked_with(
                     argument,
-                    context,
+                    context.values,
                     (),
                     reader=_assembled_text,
                     branches=False,

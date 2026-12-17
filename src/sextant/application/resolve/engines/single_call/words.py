@@ -28,7 +28,7 @@ from sextant.application.resolve.engines.single_call.word_checks import (
     validate_record_wrappers,
 )
 from sextant.application.resolve.shapes.arguments import Written, written_at
-from sextant.application.resolve.shapes.call_facts import (
+from sextant.application.resolve.shapes.call_words import (
     FieldSources,
     field_sources_of,
     type_carriers_of,
@@ -38,7 +38,7 @@ from sextant.application.resolve.shapes.client_base_key import (
     client_base_of,
     request_url_of,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbols, check_type_names
 from sextant.application.resolve.shapes.url_join import RequestUrl
 from sextant.domain.symbols import parameter_types
 
@@ -185,6 +185,7 @@ def words_of(catalog: Catalog) -> SingleCallWords:
         return SingleCallWords((), (), None, None, None, (), None)
     owners = catalog_symbols(matches["owner"], f"{catalog.source}: matches.owner")
     rows = list(matches["methods"])
+    check_type_names(matches, ("methods", IDENTITY, "annotation"), f"{catalog.source}: matches")
     validate_methods(rows, catalog)
     client_base = client_base_of(catalog)
     refuse_options_rung(client_base, catalog)

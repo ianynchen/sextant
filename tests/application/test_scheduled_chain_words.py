@@ -20,7 +20,7 @@ from sextant.application.resolve.engines.scheduled_chain.words import (
     ScheduledChainWords,
     words_of,
 )
-from sextant.application.resolve.shapes.call_facts import FieldSources
+from sextant.application.resolve.shapes.call_words import FieldSources
 from sextant.application.resolve.shapes.chain_entries import (
     NO_CHAIN,
     JoinFilter,

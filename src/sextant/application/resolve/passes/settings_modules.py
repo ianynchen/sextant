@@ -45,6 +45,7 @@ from sextant.application.resolve.rules.config import (
     TEST_TOOL_LANGUAGE,
     config_model_of,
     not_set,
+    settings_named,
 )
 from sextant.application.resolve.rules.registration_conditions import (
     NOT_EVALUATED,
@@ -71,7 +72,7 @@ def record_module_config(resolve: Resolve) -> None:
     drawn, which the walk reads."""
     workspace = resolve.workspace
     catalogs = resolve.catalogs
-    settings = _settings_named(catalogs)
+    settings = settings_named(catalogs)
     if not settings:
         return
     declared = {
@@ -215,22 +216,6 @@ def _environments(
         if written[0] in selectors and written[1] is not None:
             started.add(str(written[1]))
     return [m for m in modules if m not in tests and (m not in blocks or dotted_type(m) in started)]
-
-
-def _settings_named(catalogs: Sequence[Catalog]) -> set[str]:
-    """The settings whose holders are sources: what each catalog names with a word a
-    `from_module_holding` source of the module's config model gives."""
-    words = [
-        str(source[FROM_MODULE])
-        for source in config_model_of(catalogs).get("sources", [])
-        if FROM_MODULE in source
-    ]
-    return {
-        str(catalog.matches[word])
-        for catalog in catalogs
-        for word in words
-        if isinstance(catalog.matches.get(word), str)
-    }
 
 
 def _existence(

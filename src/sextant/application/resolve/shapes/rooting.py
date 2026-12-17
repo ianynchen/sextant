@@ -16,7 +16,7 @@ declares."""
 # implicit-reexport rule only recognises the same-name `import X as X` form,
 # and this module's own importers (unchanged by this task) reach the name
 # through `rooting`, not through `domain.symbols`.
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -106,6 +106,23 @@ def catalog_symbols(declared: object, where: str = "a catalog site") -> tuple[st
     raise CatalogError(
         f"{where} must name a type or a list of them, not {type(declared).__name__} ({declared!r})"
     )
+
+
+def check_type_names(declared: object, path: Sequence[str], where: str) -> None:
+    """Refuses a word that should name a type, or a list of them (§3.1), and does not, by its
+    place in the file: `path` leads to it below `declared`, through every entry of a list
+    (`matches.roots.[0].owner`). Nothing is refused where the file does not write the word, or
+    writes it with no value: several optional keys say "no such gate" that way
+    (`jakarta-jws-client.yml` writes `prefix_annotation:` bare), and a word that needs a value is
+    its reader's to demand."""
+    if not path:
+        if declared is not None:
+            catalog_symbols(declared, where)
+    elif isinstance(declared, list):
+        for index, entry in enumerate(declared):
+            check_type_names(entry, path, f"{where}.[{index}]")
+    elif isinstance(declared, dict):
+        check_type_names(declared.get(path[0]), path[1:], f"{where}.{path[0]}")
 
 
 def names_a_type(declared: object) -> bool:

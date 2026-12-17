@@ -6,7 +6,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.dispatch import Selector
-from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbols, check_type_names
 from sextant.domain.symbols import type_descriptor
 
 _REQUIRED_MATCHES = ("supertype", "address", "members", "dispatch", "bypassed_by")
@@ -78,6 +78,7 @@ def _check(catalog: Catalog) -> None:
     guard), and the `dispatch` parameter list is the sharpest of them: omitted, it would read
     as a name-only selector, which CP-9 row 18 measured publishing an address nothing serves."""
     matches = catalog.matches
+    check_type_names(matches, ("supertype",), f"{catalog.source}: matches")
     missing = [key for key in _REQUIRED_MATCHES if key not in matches]
     if missing:
         raise CatalogError(

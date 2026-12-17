@@ -6,7 +6,11 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.identity_calls import MarkerCall, marker_call
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import (
+    catalog_symbol,
+    catalog_symbols,
+    check_type_names,
+)
 
 _REQUIRED_MATCHES = ("field_annotation", "identity_marker")
 _REQUIRED_MARKER = ("service_name_call",)
@@ -61,6 +65,7 @@ def words_of(catalog: Catalog) -> InjectedClientWords:
 
 def _check(catalog: Catalog) -> None:
     matches = catalog.matches
+    check_type_names(matches, ("field_annotation",), f"{catalog.source}: matches")
     missing = [key for key in _REQUIRED_MATCHES if key not in matches]
     if missing:
         raise CatalogError(

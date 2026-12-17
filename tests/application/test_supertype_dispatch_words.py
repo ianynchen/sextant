@@ -76,9 +76,18 @@ def test_a_missing_word_is_refused(shipped: dict[str, Catalog], key: str):
         words_of(_with(shipped["javax-servlet"], **{key: ...}))
 
 
-@pytest.mark.parametrize("broken", [None, 7, {}])
-def test_a_supertype_that_is_no_name_is_refused(shipped: dict[str, Catalog], broken: Any):
-    with pytest.raises(CatalogError, match="`supertype` must be a dotted type name"):
+@pytest.mark.parametrize(
+    "broken, refusal",
+    [
+        (None, "`supertype` must be a dotted type name"),
+        (7, "matches.supertype must name a type or a list of them, not int"),
+        ({}, "matches.supertype must name a type or a list of them, not dict"),
+    ],
+)
+def test_a_supertype_that_is_no_name_is_refused(
+    shipped: dict[str, Catalog], broken: Any, refusal: str
+):
+    with pytest.raises(CatalogError, match=refusal):
         words_of(_with(shipped["javax-servlet"], supertype=broken))
 
 

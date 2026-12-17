@@ -46,7 +46,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import After, Pass
-from sextant.application.resolve.engines.supertype_derived.words import marker_of
+from sextant.application.resolve.engines.supertype_derived.words import has_marker, marker_of
 from sextant.application.resolve.passes.self_calls import served_handlers
 from sextant.application.resolve.rules.client_keys import (
     CLIENT_KEYS,
@@ -179,7 +179,7 @@ def _stub_catalog(catalogs: Sequence[Catalog]) -> tuple[Catalog, ClientKeys] | N
     if not carrying:
         return None
     catalog, client = carrying[0]
-    if not isinstance(catalog.matches.get("supertype_marker"), dict):
+    if not has_marker(catalog):
         raise CatalogError(
             f"loading catalog {catalog.source}: `{CLIENT_KEYS[0]}` needs the "
             f"`supertype_marker` that names the identity calls (spec 2026-10-25 §3d)"

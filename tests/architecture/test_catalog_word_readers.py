@@ -1,18 +1,21 @@
 """`Catalog.matches` is a dictionary with no type, so a word read in two modules is checked in
 one, or in none, and a change of it is a search through the code (SEXTANT-603).
 
-A ratchet: the modules of `application` and `api` that read it today are in `READERS`. A new
-one fails, and one that stops must leave the list. Part 3 of
-docs/superpowers/specs/2026-12-16-coupling-design.md gives each word one owner, which reads it
-into a typed record; then the list holds the owners, and `shadow`, which walks every word of
-every style on purpose.
+`OWNERS` are the modules of `application` and `api` that read it: each reads its words, refuses
+a broken one, and gives a typed record or a typed value, which every other module takes
+(`test_words_have_types.py`). The `words.py` of an engine owns the words of its style. The other
+owners hold what more than one style writes, or what a pass asks of any catalog. A module that
+needs a word takes it from its owner; a new entry here is a new owner of words nobody has.
+
+`shadow` owns none: it lists each argument position a catalog asks about, so it walks every word
+of every style on purpose.
 """
 
 import ast
 
 from ratchet import REPO
 
-READERS: set[str] = {
+OWNERS: set[str] = {
     "sextant.application.resolve.engines.annotation_driven.words",
     "sextant.application.resolve.engines.combinator.words",
     "sextant.application.resolve.engines.config_join.words",
@@ -28,13 +31,12 @@ READERS: set[str] = {
     "sextant.application.resolve.engines.supertype_derived.words",
     "sextant.application.resolve.engines.supertype_dispatch.words",
     "sextant.application.resolve.rules.client_keys",
+    "sextant.application.resolve.rules.config",
     "sextant.application.resolve.rules.mapping_words",
     "sextant.application.resolve.rules.request_params",
     "sextant.application.resolve.rules.request_reads",
-    "sextant.application.resolve.passes.rpc_hops",
-    "sextant.application.resolve.passes.settings_modules",
     "sextant.application.resolve.passes.shadow",
-    "sextant.application.resolve.shapes.call_facts",
+    "sextant.application.resolve.shapes.call_words",
     "sextant.application.resolve.shapes.chain_capture_rules",
     "sextant.application.resolve.shapes.chain_entries",
     "sextant.application.resolve.shapes.client_base_key",
@@ -58,7 +60,7 @@ def _reads_matches(source: str) -> bool:
     )
 
 
-def test_no_new_module_reads_the_catalog_dictionary():
+def test_only_the_owner_of_a_word_reads_the_catalog_dictionary():
     src = REPO / "src"
     found = {
         ".".join(path.relative_to(src).with_suffix("").parts).removesuffix(".__init__")
@@ -67,7 +69,7 @@ def test_no_new_module_reads_the_catalog_dictionary():
         if _reads_matches(path.read_text(encoding="utf-8"))
     }
 
-    assert found == READERS
+    assert found == OWNERS
 
 
 def test_a_read_is_found_wherever_it_is_written():

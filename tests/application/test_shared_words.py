@@ -32,7 +32,7 @@ from sextant.application.resolve.rules.request_reads import (
     request_reads_of,
 )
 from sextant.application.resolve.shapes import contracts
-from sextant.application.resolve.shapes.call_facts import field_sources_of, type_carriers_of
+from sextant.application.resolve.shapes.call_words import field_sources_of, type_carriers_of
 from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.application.resolve.shapes.inbound_routes import (
     WORDS,

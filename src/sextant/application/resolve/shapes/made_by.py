@@ -133,16 +133,6 @@ def made_by_of(catalog: Catalog) -> MadeBy | None:
 
 
 @dataclass(frozen=True)
-class _Reads:
-    """What the value walk reads a captured argument with (`arguments.walked_with`)."""
-
-    workspace: Workspace
-    values: ValueIndex
-    facts: Any = None
-    field_sources: Any = None
-
-
-@dataclass(frozen=True)
 class _Base:
     """One server address read for an interface: its text, and how sure the read is. None
     text is an address not read."""
@@ -281,7 +271,6 @@ def _bases_by_interface(
             found.append(((producer.caller, producer.ordinal), path, producer.inexact))
     made_at = {key for entries in makers.values() for key, _, _ in entries if key is not None}
     captured = _captured_at(resolve, catalog, made_by, index, made_at)
-    reads = _Reads(workspace=resolve.workspace, values=index)
     bases: dict[str | None, tuple[_Base, ...]] = {}
     for made_for, entries in makers.items():
         read: list[_Base] = []
@@ -290,7 +279,7 @@ def _bases_by_interface(
                 read.append(_NOT_READ)
                 continue
             for captured_base, unsure in captured.get(key) or ((None, False),):
-                read.extend(_bases_of(captured_base, reads, taken, inexact or unsure))
+                read.extend(_bases_of(captured_base, index, taken, inexact or unsure))
         bases[made_for] = tuple(dict.fromkeys(read or (_NOT_READ,)))
     return bases
 
@@ -331,7 +320,7 @@ def _captured_at(
 
 
 def _bases_of(
-    argument: Any, reads: _Reads, within: Path | None, inexact: bool
+    argument: Any, index: ValueIndex, within: Path | None, inexact: bool
 ) -> tuple[_Base, ...]:
     """The server addresses one captured `base` argument holds: its literal, else each value
     the value walk reaches for it within `within`, the path the object took (a parameter is
@@ -343,7 +332,7 @@ def _bases_of(
     literal = string_value(argument)
     if literal is not None:
         return (_Base(literal, cap),)
-    walked = walked_with(argument, reads, (), reader=_base_answer, within=within)
+    walked = walked_with(argument, index, (), reader=_base_answer, within=within)
     return tuple(
         _Base(text, weaker(resolution, cap)) if text is not None else _NOT_READ
         for _, text, resolution in walked or ((None, None, _PARTIAL),)

@@ -119,6 +119,22 @@ def config_model_of(catalogs: Sequence[Catalog]) -> Mapping[str, Any]:
     return next((c.config_model for c in catalogs if c.config_model), {})
 
 
+def settings_named(catalogs: Sequence[Catalog]) -> frozenset[str]:
+    """The settings whose holders are sources: what each catalog names with a word a
+    `from_module_holding` source of the module's config model gives."""
+    words = [
+        str(source[FROM_MODULE])
+        for source in config_model_of(catalogs).get("sources", [])
+        if FROM_MODULE in source
+    ]
+    return frozenset(
+        str(catalog.matches[word])
+        for catalog in catalogs
+        for word in words
+        if isinstance(catalog.matches.get(word), str)
+    )
+
+
 def scope_config_models(workspace: Workspace, catalogs: list[Catalog]) -> list[Catalog]:
     """`catalogs`, each model its module cannot use left out of it (plan 3 Task 4): a model
     belongs to a module whose own dependencies select its catalog, or to one whose build speaks

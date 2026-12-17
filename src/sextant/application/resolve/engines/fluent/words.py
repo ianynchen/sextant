@@ -19,12 +19,17 @@ from sextant.application.resolve.engines.fluent.parts import (
 from sextant.application.resolve.rules.parameter_rules import ParameterRules, parameter_rules
 from sextant.application.resolve.rules.request_params import CallParam, request_params_of
 from sextant.application.resolve.rules.request_reads import method_reads
-from sextant.application.resolve.shapes.call_facts import (
+from sextant.application.resolve.shapes.call_words import (
     FieldSources,
     field_sources_of,
     type_carriers_of,
 )
-from sextant.application.resolve.shapes.chain_entries import NO_CHAIN, ChainWords, chain_words
+from sextant.application.resolve.shapes.chain_entries import (
+    NO_CHAIN,
+    ChainWords,
+    chain_words,
+    check_chain_names,
+)
 from sextant.application.resolve.shapes.chain_words import (
     ARG_REFERENCE,
     HANDLER_THROUGH,
@@ -188,6 +193,7 @@ def words_of(catalog: Catalog) -> FluentWords:
         # So no word of a row, and no rule between two words, is asked of it; and nothing reads
         # the chain of one that declares no registration.
         return _chain_alone(chain_words(catalog) if catalog.dispatch_registrations else NO_CHAIN)
+    check_chain_names(catalog)
     chain = chain_words(catalog)
     _validate_directions(chain, catalog)
     _validate_url_channel_exclusivity(chain, catalog)

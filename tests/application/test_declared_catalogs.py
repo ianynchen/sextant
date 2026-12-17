@@ -1,8 +1,12 @@
 """Every catalog of a run is read before a table is emptied (`passes/declared_catalogs.py`): a
 broken file leaves the last resolve's rows as they were, whether or not its engine would run."""
 
-from collections.abc import Iterator
+import copy
+import re
+from collections.abc import Iterator, Mapping
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -36,6 +40,54 @@ def _broken(shipped: list[Catalog], **stated: object) -> Catalog:
             **stated,
         }
     )
+
+
+# Every word of `matches` that names a type or a list of them (D02 §2): the styles that have it,
+# and the path to it. A `[]` is each entry of a list.
+TYPE_NAMES = [
+    ("annotation_driven", "type_annotation"),
+    ("annotation_driven", "mapping.prefix_annotation"),
+    ("annotation_driven", "reply.annotation"),
+    ("config_join", "address_from_config.binding.suffix.[].when.implements"),
+    ("config_join", "address_from_config.binding.channels.[].annotation"),
+    ("derived_resource", "no_repository_bean"),
+    ("derived_resource", "resource_annotation"),
+    ("derived_resource", "member_annotation"),
+    ("error_advice", "handler_annotation"),
+    ("error_advice", "status_annotation"),
+    ("fluent", "roots.[].owner"),
+    ("fluent", "steps.[].owner"),
+    ("fluent", "supertype"),
+    ("injected_client", "field_annotation"),
+    ("interface_implementation", "interface"),
+    ("interface_implementation", "registration.owner"),
+    ("scheduled_chain", "roots.[].owner"),
+    ("scheduled_chain", "steps.[].owner"),
+    ("scheduled_work", "annotation"),
+    ("scheduled_work", "container"),
+    ("single_call", "owner"),
+    ("single_call", "methods.[].path_from_argument_type.annotation"),
+    ("supertype_dispatch", "supertype"),
+]
+
+
+def _places(holder: Any, path: list[str], label: str = "matches") -> Iterator[tuple[str, Any, str]]:
+    """Each place below `holder` that writes the word at `path`: its label, and the table and the
+    key that hold it."""
+    key, rest = path[0], path[1:]
+    if key == "[]":
+        for index, entry in enumerate(holder):
+            yield from _places(entry, rest, f"{label}.[{index}]")
+    elif isinstance(holder, Mapping) and key in holder:
+        if rest:
+            yield from _places(holder[key], rest, f"{label}.{key}")
+        else:
+            yield f"{label}.{key}", holder, key
+
+
+def _read(catalog: Catalog) -> None:
+    """The run has no workspace: to read a catalog asks nothing of the facts."""
+    declared_catalogs(Resolve(None, [catalog]))
 
 
 def _tables(workspace: DuckDbWorkspace) -> dict[str, list[str]]:
@@ -126,3 +178,54 @@ def test_every_shipped_catalog_is_read(shipped: list[Catalog]):
         "kotlinx-channels",
         "kotlinx-flows",
     }
+
+
+@pytest.mark.parametrize("style, word", TYPE_NAMES)
+def test_a_word_that_names_no_type_is_refused_by_its_place(
+    shipped: list[Catalog], style: str, word: str
+):
+    """In every shipped catalog an engine runs, at every place that writes the word."""
+    refused = 0
+    for original in shipped:
+        if original.style != style or (original.dispatch and "key" in original.dispatch):
+            continue
+        for at in range(len(list(_places(original.matches, word.split("."))))):
+            broken = replace(original, matches=copy.deepcopy(original.matches))
+            label, holder, key = list(_places(broken.matches, word.split(".")))[at]
+            if holder[key] is None:
+                continue
+            holder[key] = 7
+            text = f"{broken.source}: {label} must name a type or a list of them, not int (7)"
+            with pytest.raises(CatalogError, match=re.escape(text)):
+                _read(broken)
+            refused += 1
+    assert refused
+
+
+@pytest.mark.parametrize(
+    "catalog_id, word",
+    [
+        # A chain reads the supertype for a step that states it, and no step here does.
+        ("apache-httpclient", "supertype"),
+        # No engine of these styles reads them: a pass after the engines does, of any catalog.
+        ("aiohttp-server", "type_annotation"),
+        ("aiohttp", "type_annotation"),
+    ],
+)
+def test_a_word_the_engine_leaves_unread_is_checked(
+    shipped: list[Catalog], catalog_id: str, word: str
+):
+    original = next(catalog for catalog in shipped if catalog.id == catalog_id)
+    assert word not in original.matches
+    broken = replace(original, matches={**original.matches, word: 7})
+
+    with pytest.raises(CatalogError, match=f"matches.{word} must name a type or a list of them"):
+        _read(broken)
+
+
+def test_a_word_with_no_value_names_no_type_and_is_no_mistake(shipped: list[Catalog]):
+    """`prefix_annotation:` bare says that the catalog has no such annotation."""
+    original = next(catalog for catalog in shipped if catalog.id == "jakarta-jws-client")
+    assert original.matches["mapping"]["prefix_annotation"] is None
+
+    _read(original)

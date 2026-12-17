@@ -792,10 +792,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/urls.py",
-                find="        assembled = walked_with(argument, context, (), "
-                "reader=_assembled_text, within=context.path)",
-                replace="        assembled = walked_with(argument, context, (), "
-                "within=context.path)  # guard disabled",
+                find="            argument, context.values, (), reader=_assembled_text, "
+                "within=context.path\n",
+                replace="            argument, context.values, (), within=context.path"
+                "  # guard disabled\n",
             ),
         ),
     ),
@@ -2313,7 +2313,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/addresses.py",
-                find="    walked = walked_with(argument, context, (), reader=_part_answer, "
+                find="    walked = walked_with(argument, context.values, (), reader=_part_answer, "
                 "within=context.path)\n",
                 replace="    walked = None  # guard disabled by scripts/guard_check.py\n",
             ),

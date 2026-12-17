@@ -5,9 +5,17 @@ engine would run it, and never leaves a half-emptied table behind it. A pass tha
 `bind_receivers` makes the run read them again, because that pass drops what the run kept
 (`Resolve.bindings_changed`). The answer is the same: it comes from the catalogs alone.
 
+Each word is checked by its one owner, as it is read: `words_of` of the engine, or a shared
+reader. No list of keys stands here to be kept in step with them, and a value that names no type
+(`rooting.check_type_names`) or a word outside its closed set is refused in a catalog the run
+then skips too. Inside an engine such a check would come after the tables are emptied, and only
+where the module meets the catalog's capabilities: a typo in a skipped catalog would wait for the
+day the capability arrives.
+
 Which engines there are is `resolve/engines`', and `_engine_for` refuses a catalog of a style no
 engine has. One engine is named here: `annotation_driven` owns `metadata_from`, which a catalog of
-any style may write, so its reader is asked for every catalog."""
+any style may write, so its reader is asked for every catalog. So are the readers of `mapping` and
+`type_annotation`, which the passes after the engines ask of any style."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -17,8 +25,8 @@ from sextant.application.resolve import engines
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.annotation_driven import metadata_words
 from sextant.application.resolve.engines.engine import Engine
+from sextant.application.resolve.rules.mapping_words import mapping_words, type_gate_of
 from sextant.application.resolve.rules.request_reads import request_reads
-from sextant.application.resolve.shapes.rooting import catalog_symbols
 
 
 @dataclass(frozen=True)
@@ -40,14 +48,16 @@ def declared_catalogs(resolve: Resolve) -> tuple[Declared, ...]:
     # one and one with no style too.
     resolve.kept(request_reads)
     declared = tuple(_declared(catalog) for catalog in resolve.catalogs if catalog.style)
-    # For its refusal alone, for the same catalogs: `record_endpoint_attributes` reads it again.
+    # For their refusals alone, for the same catalogs: `record_endpoint_attributes` and
+    # `record_routing_conflicts` read them again.
     for catalog in resolve.catalogs:
         metadata_words(catalog)
+        mapping_words(catalog)
+        type_gate_of(catalog)
     return declared
 
 
 def _declared(catalog: Catalog) -> Declared:
-    _shape_checked(catalog)
     engine = _engine_for(catalog)
     words = engine.read(catalog)
     runs = not _reads_by_a_later_pass(catalog)
@@ -69,115 +79,6 @@ def _reads_by_a_later_pass(catalog: Catalog) -> bool:
     its one vocabulary. A catalog of KEY rows declares `dispatch: {mechanism}` alone (no
     `key`): its rows are endpoint rows, and it runs as any catalog of its style."""
     return catalog.dispatch is not None and "key" in catalog.dispatch
-
-
-# Every key §3.1 widened, as the path to it inside `matches`. A tuple element is
-# a nested mapping; a `[]` element is a LIST of mappings, each of which carries
-# the key. Written down here rather than derived, because the engines read them
-# through their own local names and there is nowhere else all twenty meet.
-_WIDENED_KEYS: tuple[tuple[str, ...], ...] = (
-    ("owner",),
-    ("interface",),
-    ("supertype",),
-    ("type_annotation",),
-    ("field_annotation",),
-    ("annotation",),
-    ("container",),
-    ("handler_annotation",),
-    ("status_annotation",),
-    ("no_repository_bean",),
-    ("resource_annotation",),
-    ("member_annotation",),
-    ("registration", "owner"),
-    ("mapping", "prefix_annotation"),
-    ("reply", "annotation"),
-    ("media_values", "owner"),
-    ("roots", "[]", "owner"),
-    ("steps", "[]", "owner"),
-    ("address_from_config", "binding", "suffix", "[]", "when", "implements"),
-    ("address_from_config", "binding", "channels", "[]", "annotation"),
-    # W12's twenty-first. Added a wave after the other twenty and MISSED here,
-    # which cost exactly what this list exists to prevent: a malformed value at
-    # this key raised from inside the engine, after `endpoints_reset`, and took
-    # the previous run's rows with it. It also kept the key out of
-    # `test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling`,
-    # which iterates this tuple — so the SOAP half of W12 had no coverage in the
-    # suite at all, only in a probe, and `scripts/check.sh` runs no probes.
-    ("methods", "[]", "path_from_argument_type", "annotation"),
-)
-
-
-def _at(holder: object, path: tuple[str, ...]) -> list[tuple[str, object]]:
-    """Every `(label, value)` a widened key's path reaches, or nothing where the
-    catalog does not declare it. A `[]` step fans out over a list of mappings, so
-    `roots[].owner` yields one pair per root."""
-    if not path:
-        return []
-    key, rest = path[0], path[1:]
-    if key == "[]":
-        if not isinstance(holder, list):
-            return []
-        found = []
-        for index, element in enumerate(holder):
-            found += [(f"[{index}].{label}", value) for label, value in _at(element, rest)]
-        return found
-    if not isinstance(holder, dict) or key not in holder:
-        return []
-    if not rest:
-        return [(key, holder[key])]
-    return [(f"{key}.{label}", value) for label, value in _at(holder[key], rest)]
-
-
-def _shape_checked(catalog: Catalog) -> None:
-    """Refuses a catalog whose declared shape the derivation cannot honour. Two rules today: the
-    widened type-name keys, and §3.5's `class_level` vocabulary.
-
-    Both are here for the same reason, and it is the reason this function was
-    renamed from `_owner_form_checked`. A check that lives inside an ENGINE runs
-    after `endpoints_reset` — and worse, runs only when the catalog's
-    capabilities are met, so a typo in a skipped catalog is not caught at all
-    until the day the capability arrives. Shape is knowable without running
-    anything, so it is checked before anything is written.
-
-    Here, in the pre-flight, for the reason this module's docstring states: each
-    conversion otherwise happens inside an engine, which runs once the table has
-    already been emptied — so a malformed key raised there left every previous
-    run's endpoint gone and no new rows written. A broken file half-emptying the
-    table is exactly what resolving every style up front exists to prevent.
-
-    ALL of §3.1's widened keys, not `matches.owner` alone. The first version
-    checked that one key and its docstring said the failure class was closed;
-    it was reachable at all nineteen others, and reproducing it took setting
-    `registration.owner` to `7` in `google-pubsub-subscriber.yml` — the refusal
-    fired from inside `interface_implementation` with the previous run's rows
-    already gone.
-
-    Keys NOT listed are the ones §3.1 did not widen: their refusal still comes
-    from `type_descriptor` at the read site, and a pre-flight for a form nothing
-    may write is a check with no consumer (OI-53).
-    """
-    matches = getattr(catalog, "matches", None)
-    mapping = matches.get("mapping") if isinstance(matches, dict) else None
-    if isinstance(mapping, dict) and "class_level" in mapping:
-        declared = mapping["class_level"]
-        if declared not in ("prefix", "sibling"):
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `mapping.class_level: {declared!r}` is not "
-                f"one of ['prefix', 'sibling'] (F2 §3.5). `prefix` composes a class-level "
-                f"address with each method's; `sibling` lets a method that names its own "
-                f"destination stand alone. A typo falls through to the default and composes "
-                f"silently, which is the failure the conjunct exists to stop."
-            )
-    for path in _WIDENED_KEYS:
-        for label, declared in _at(matches, path):
-            # An explicit `None` is "this catalog declares no such gate", which
-            # several optional keys spell by writing the key with no value —
-            # `jakarta-jws-client.yml` writes `prefix_annotation:` bare. The
-            # engines already read that as absence; refusing it here would
-            # refuse shipped catalogs for saying nothing.
-            if declared is None:
-                continue
-            catalog_symbols(declared, f"{catalog.source}: matches.{label}")
 
 
 def _wire_identity_checked(catalog: Catalog, engine: Engine[Any], words: object) -> None:

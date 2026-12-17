@@ -29,7 +29,7 @@ from sextant.application.resolve.engines.config_join.word_checks import (
     validate_indexed,
     validate_media,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbols, check_type_names
 
 # The vocabulary's own default separators (D02 §2d): `selected_by` names a
 # LIST of bindings, and one entry may itself COMPOSE several functions into
@@ -309,6 +309,8 @@ class ConfigJoinWords:
 
 def words_of(catalog: Catalog) -> ConfigJoinWords:
     matches = catalog.matches
+    for path in (("suffix", "when", "implements"), (CHANNELS, "annotation")):
+        check_type_names(matches, (ADDRESS, "binding", *path), f"{catalog.source}: matches")
     if ADDRESS not in matches and MEDIA not in matches and INDEXED not in matches:
         raise CatalogError(
             f"loading catalog {catalog.source}: `matches` declares none of "

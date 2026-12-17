@@ -38,6 +38,7 @@ from sextant.application.resolve.shapes.class_paths import ClassLabel, class_lab
 from sextant.application.resolve.shapes.rooting import (
     RouterObject,
     catalog_symbols,
+    check_type_names,
     router_object_of,
 )
 from sextant.domain.symbols import parameter_types
@@ -285,6 +286,14 @@ def chain_words(catalog: Catalog, more_steps: Sequence[Mapping[str, Any]] = ()) 
         ),
         catalog,
     )
+
+
+def check_chain_names(catalog: Catalog) -> None:
+    """Refuses a type name of the chain's words that is none, by its place in the file, also one
+    the chain does not use. For a catalog an engine runs: `chain_words` is asked of a catalog of
+    registrations too, and refuses a broken owner there by its word."""
+    for path in (("roots", "owner"), ("steps", "owner"), ("supertype",)):
+        check_type_names(catalog.matches, path, f"{catalog.source}: matches")
 
 
 def checked(words: ChainWords, catalog: Catalog) -> ChainWords:

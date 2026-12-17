@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.rooting import catalog_symbols, check_type_names
 from sextant.domain.symbols import type_descriptor
 
 _REQUIRED_MATCHES = (
@@ -144,6 +144,8 @@ def _check(catalog: Catalog) -> None:
     engine is reached.
     """
     matches = catalog.matches
+    for key in ("resource_annotation", "member_annotation", "no_repository_bean"):
+        check_type_names(matches, (key,), f"{catalog.source}: matches")
     missing = [key for key in _REQUIRED_MATCHES if key not in matches]
     if missing:
         raise CatalogError(

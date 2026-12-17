@@ -60,9 +60,9 @@ from sextant.application.resolve.shapes.call_facts import (
     bound_call_site_index,
     declared_parameters_of,
     field_facts,
-    field_sources_of,
     supertype_reference_by_type,
 )
+from sextant.application.resolve.shapes.call_words import field_sources_of
 from sextant.application.resolve.shapes.chain_capture_rules import VIA_KEYS
 from sextant.application.resolve.shapes.chain_captures import (
     prefix_captures,

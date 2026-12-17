@@ -17,7 +17,7 @@ from sextant.application.resolve.engines.single_call.words import (
     words_of,
 )
 from sextant.application.resolve.shapes.arguments import Written
-from sextant.application.resolve.shapes.call_facts import FieldSources
+from sextant.application.resolve.shapes.call_words import FieldSources
 from sextant.application.resolve.shapes.url_join import RequestUrl
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir

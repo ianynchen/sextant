@@ -8641,6 +8641,56 @@ def test_a_prefix_annotation_written_as_a_list_gates_on_every_spelling(tmp_path:
     }
 
 
+# Every key §3.1 widened, as the path to it inside `matches`. A tuple element is a nested
+# mapping; a `[]` element is a LIST of mappings, each of which carries the key. Written down
+# here, where the one test of all of them stands: each key has one owner that checks it, and no
+# module holds them together.
+_WIDENED_KEYS: tuple[tuple[str, ...], ...] = (
+    ("owner",),
+    ("interface",),
+    ("supertype",),
+    ("type_annotation",),
+    ("field_annotation",),
+    ("annotation",),
+    ("container",),
+    ("handler_annotation",),
+    ("status_annotation",),
+    ("no_repository_bean",),
+    ("resource_annotation",),
+    ("member_annotation",),
+    ("registration", "owner"),
+    ("mapping", "prefix_annotation"),
+    ("reply", "annotation"),
+    ("media_values", "owner"),
+    ("roots", "[]", "owner"),
+    ("steps", "[]", "owner"),
+    ("address_from_config", "binding", "suffix", "[]", "when", "implements"),
+    ("address_from_config", "binding", "channels", "[]", "annotation"),
+    ("methods", "[]", "path_from_argument_type", "annotation"),
+)
+
+
+def _at(holder: object, path: tuple[str, ...]) -> list[tuple[str, object]]:
+    """Every `(label, value)` a widened key's path reaches, or nothing where the
+    catalog does not declare it. A `[]` step fans out over a list of mappings, so
+    `roots[].owner` yields one pair per root."""
+    if not path:
+        return []
+    key, rest = path[0], path[1:]
+    if key == "[]":
+        if not isinstance(holder, list):
+            return []
+        found = []
+        for index, element in enumerate(holder):
+            found += [(f"[{index}].{label}", value) for label, value in _at(element, rest)]
+        return found
+    if not isinstance(holder, dict) or key not in holder:
+        return []
+    if not rest:
+        return [(key, holder[key])]
+    return [(f"{key}.{label}", value) for label, value in _at(holder[key], rest)]
+
+
 def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
     tmp_path: Path, fixture_facts: Path
 ):
@@ -8658,12 +8708,9 @@ def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
     reads one element, or reads the first, matches nothing — and the fixture is
     resolved twice. The endpoint rows must be identical.
 
-    `_WIDENED_KEYS` is `declared_catalogs.py`'s own list, the same one the pre-flight
-    walks, so a key added there without a consumer that iterates lands here
-    automatically rather than needing this test to be remembered.
+    A new key that takes a list of types joins `_WIDENED_KEYS` by hand: no module holds
+    the keys together, so nothing but this test asks all of them one question.
     """
-    from sextant.application.resolve.passes.declared_catalogs import _WIDENED_KEYS, _at
-
     # A DISTINCT absent name per occurrence. One shared name made two `fluent`
     # steps that previously had distinct owners collide, and `_validate_steps`
     # refused the catalog — its overlap rule working exactly as intended, and
@@ -8719,7 +8766,7 @@ def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
 
     # The test is worthless if it rewrote nothing — which is what a renamed key
     # would silently produce.
-    # 19 of the 20 keys in `_WIDENED_KEYS`, measured: `media_values.owner` is
+    # 20 of the 21 keys in `_WIDENED_KEYS`, measured: `media_values.owner` is
     # declared by NO shipped catalog and so cannot be reached from here — the one
     # key whose consumer this test does not drive (OI-55). The floor is on
     # occurrences, not keys, and is deliberately well under the ~55 the shipped

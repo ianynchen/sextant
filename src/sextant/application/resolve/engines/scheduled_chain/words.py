@@ -16,12 +16,13 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
     Pairing,
     Schedule,
 )
-from sextant.application.resolve.shapes.call_facts import FieldSources, field_sources_of
+from sextant.application.resolve.shapes.call_words import FieldSources, field_sources_of
 from sextant.application.resolve.shapes.chain_entries import (
     NO_CHAIN,
     ChainWords,
     JoinFilter,
     chain_words,
+    check_chain_names,
     checked,
     roots_of,
     steps_of,
@@ -71,6 +72,7 @@ def words_of(catalog: Catalog) -> ScheduledChainWords | None:
     `chain_words` itself, so the words of a job and a schedule are not demanded of it."""
     if catalog.dispatch is not None and "key" in catalog.dispatch:
         return None
+    check_chain_names(catalog)
     kinds, literal, default_group, default_schedule = _schedule_words(catalog)
     rules = _job_rules(catalog)
     chain, job_chain = _walks(catalog, rules.pairing)

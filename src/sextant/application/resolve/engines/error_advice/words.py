@@ -4,7 +4,11 @@ on, or the refusal of a catalog whose words cannot be honoured."""
 from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
+from sextant.application.resolve.shapes.rooting import (
+    catalog_symbol,
+    catalog_symbols,
+    check_type_names,
+)
 
 _HANDLER_ANNOTATION = "handler_annotation"
 _ADVICE_ANNOTATIONS = "advice_annotations"
@@ -107,6 +111,8 @@ def words_of(catalog: Catalog) -> ErrorAdviceWords:
 
 def _check(catalog: Catalog) -> None:
     matches = catalog.matches
+    for key in (_HANDLER_ANNOTATION, _STATUS_ANNOTATION):
+        check_type_names(matches, (key,), f"{catalog.source}: matches")
     missing = [key for key in _REQUIRED_MATCHES if key not in matches]
     if missing:
         raise CatalogError(
