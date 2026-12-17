@@ -24,7 +24,6 @@ WIDE: dict[str, int] = {
     "src/sextant/application/resolve/values/readers.py::producer_paths": 17,
     "src/sextant/egress/render/document.py::assemble_module_document": 15,
     "src/sextant/egress/render/document.py::render_module_document": 15,
-    "src/sextant/application/resolve/engines/fluent/identities.py::kept_row": 14,
     "src/sextant/application/resolve/values/index_build.py::_fact_tables": 13,
     "src/sextant/application/stages/analyze.py::analyze": 13,
     "src/sextant/egress/export/index.py::write_index": 13,

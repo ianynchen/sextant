@@ -281,22 +281,7 @@ def _derive_row(reads: RowReads, address: RowAddress, context: "DeriveContext") 
             columns.method_kind,
             address.path_kind,
         )
-    merged, kept = kept_row(
-        context,
-        direction=address.direction,
-        columns=columns,
-        verb=address.verb,
-        path=address.path,
-        peer=address.peer,
-        path_kind=address.path_kind,
-        row_request_shape=parts.request_shape,
-        entries=parts.entries,
-        resolution=parts.resolution,
-        alternatives=reads.alternatives,
-        ranked=parts.ranked,
-        source=reads.source,
-        read=reads.read,
-    )
+    merged, kept = kept_row(reads, address, parts, context)
     if merged:
         return
     metadata: list[dict[str, Any]] = [] if parts.ranked else context.metadata
