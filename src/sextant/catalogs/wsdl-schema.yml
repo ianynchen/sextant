@@ -36,7 +36,7 @@ matches:
     # a root declared by some other schema format is some other protocol's
     # operation, not a soap one.
     schema_format: wsdl
-    # A GATE, not a method table (schema_operations.py's own comment beside
+    # A GATE, not a method table (schema_operations/engine.py's own comment beside
     # its `operations.get` call). Every other catalog owning this style maps
     # a role to the `method` column value it derives; `"operation"` cannot,
     # because a WSDL input element names no root-operation KIND for a

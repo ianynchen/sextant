@@ -32,7 +32,7 @@ READERS: set[str] = {
     "sextant.application.resolve.engines.interface_implementation.words",
     "sextant.application.resolve.engines.scheduled_chain.catalog_words",
     "sextant.application.resolve.engines.scheduled_work.words",
-    "sextant.application.resolve.engines.schema_operations",
+    "sextant.application.resolve.engines.schema_operations.words",
     "sextant.application.resolve.engines.single_call.tables",
     "sextant.application.resolve.engines.supertype_derived.catalog_words",
     "sextant.application.resolve.engines.supertype_derived.matching",

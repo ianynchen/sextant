@@ -452,7 +452,7 @@ def _assembled_fields_table(
 def streaming_entry(descriptor_json: object) -> DetailEntry | None:
     """gRPC's `unary | server-streaming | client-streaming | bidi` (2O design
     §1a), when the descriptor carries one — a typed 2M Detail line, not a new
-    `endpoints` column, `schema_operations.py`'s own ruling for exactly this
+    `endpoints` column, `schema_operations/engine.py`'s own ruling for exactly this
     reason. `_grpc_operation_row` writes the word under a `streaming` key
     beside `response_shape`'s own `shape_id`, a key no other schema format's
     descriptor ever carries, so a bare presence check is the whole rule:

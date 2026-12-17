@@ -37,7 +37,7 @@ matches:
     # a root declared by some other schema format is some other protocol's
     # operation, not a grpc one.
     schema_format: protobuf
-    # A GATE, not a method table (`schema_operations.py`'s own comment beside
+    # A GATE, not a method table (`schema_operations/engine.py`'s own comment beside
     # its `operations.get` call — `wsdl-schema.yml`'s identical entry, same
     # reason). `"operation"` cannot spell a `method` column value, because a
     # gRPC service method names no root-operation KIND: the engine hardcodes
