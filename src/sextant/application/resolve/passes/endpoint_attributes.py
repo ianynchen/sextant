@@ -60,6 +60,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.engines.annotation_driven import metadata_from
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
+from sextant.application.resolve.rules.mapping_words import mapping_words, type_gate_of
 from sextant.domain.closed_sets import Direction
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
@@ -137,7 +138,9 @@ def _from_annotation_attributes(
     ]
     if not mine:
         return []
-    annotations = effective_annotation_uses(workspace, catalog)
+    annotations = effective_annotation_uses(
+        workspace, catalog, mapping_words(catalog), type_gate_of(catalog)
+    )
     out: list[dict[str, Any]] = []
     # One lookup per handler (GUIDELINES §8.7): a verbless mapping is one handler and
     # eight rows, and every one of them reads the same two declarations.

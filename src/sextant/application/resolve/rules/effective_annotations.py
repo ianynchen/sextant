@@ -34,7 +34,7 @@ Left alone; a future phase widens that lookup the same way this one widens
 """
 
 import json
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -292,7 +292,7 @@ def inherited_rows(
     superclass_rows: list[dict[str, Any]],
     method_rows: list[dict[str, Any]],
     mapping_fqns: set[str],
-    prefix_fqns: list[str] | None,
+    prefix_fqns: Collection[str] | None,
     *,
     inherit_unoverridden: bool = False,
     abstract_types: Iterable[str] = (),
@@ -393,7 +393,7 @@ def inherited_rows_over(
     hierarchy: TypeHierarchy,
     annotation_rows: list[dict[str, Any]],
     mapping_fqns: set[str],
-    prefix_fqns: list[str] | None,
+    prefix_fqns: Collection[str] | None,
     sibling_fqns: frozenset[str] = frozenset(),
     inherit_unoverridden: bool = False,
 ) -> list[dict[str, Any]]:
@@ -761,7 +761,7 @@ def _resolve_prefix(
     interfaces_of: dict[str, list[str]],
     supertype_of: dict[str, str],
     annotations_by_target: dict[str, list[tuple[str, dict[str, Any]]]],
-    prefix_fqns: list[str],
+    prefix_fqns: Collection[str],
     visited: set[str],
 ) -> tuple[str, dict[str, Any]] | None:
     """The type-level twin of `_MappedHierarchy`: walks the same

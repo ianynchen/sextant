@@ -12,28 +12,16 @@ from sextant.application.resolve.rules.effective_annotations import (
     inherited_rows_over,
     type_hierarchy,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
+from sextant.application.resolve.rules.mapping_words import MappingWords
+from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import bare_descriptor
-
-# The `mapping.annotations` entry key naming the container annotation whose
-# `value` array holds uses of that annotation (`OI-36`). Read in Python only —
-# the folded uses reach the query as ordinary synthetic annotation rows, so
-# there is no container in the SQL at all.
-#
-# Usually javac's, and not necessarily: CP-17 rows 2a/2b, 3a/3b and 6a/6b
-# measured `@PulsarListeners`, an author-written container for an annotation
-# that is NOT `@Repeatable`, whose post-processor registers the union of the
-# direct use and every member. The class file is the same shape either way, so
-# this reads them the same way and asks whose it is nowhere.
-CONTAINER = "container"
 
 
 def synthetic_annotations(
     workspace: Workspace,
     catalog: Catalog,
-    mapping_fqns: set[str],
-    prefix_fqns: list[str] | None,
-    type_annotation_fqns: list[str] | None,
+    mapping: MappingWords,
+    type_gate: tuple[str, ...] | None,
 ) -> list[dict[str, Any]]:
     """The bound-parameter form `derive_endpoints.sql`'s `annotations_effective`
     CTE expects (D02 §2, §3): every row `folded_rows`, `composed_mapping_rows`
@@ -98,9 +86,10 @@ def synthetic_annotations(
     # Decoded once per load and shared (`Workspace.once`): every row below is
     # read from the shared list, and the lists built from it are new lists.
     annotation_rows = workspace.once(_annotation_rows)
-    folded = folded_rows(annotation_rows, _containers(catalog))
+    folded = folded_rows(annotation_rows, _containers(mapping))
     annotation_rows = [*annotation_rows, *folded]
     scanned_targets = {str(row["symbol"]) for row in workspace.query("interface_symbols")}
+    mapping_fqns = {one.fqn for one in mapping.annotations}
     # The type-level GATE composes exactly as a method-level mapping does
     # (`A-C7`), so it seeds the same closure rather than a second one. Spring's
     # own handler test is `AnnotatedElementUtils.hasAnnotation(beanType,
@@ -117,17 +106,17 @@ def synthetic_annotations(
     composed = composed_mapping_rows(
         annotation_rows,
         scanned_targets,
-        mapping_fqns | (set(type_annotation_fqns) if type_annotation_fqns is not None else set()),
+        mapping_fqns | set(type_gate or ()),
     )
-    run_inheritance = type_annotation_fqns is not None
+    run_inheritance = type_gate is not None
     inherited = (
         inherited_rows_over(
             workspace.once(_type_hierarchy),
             [*annotation_rows, *composed],
             mapping_fqns,
-            prefix_fqns,
-            sibling_fqns=_inherited_sibling_fqns(catalog),
-            inherit_unoverridden=catalog.matches["mapping"].get("inherit_unoverridden") is True,
+            mapping.prefix_annotation,
+            sibling_fqns=_inherited_sibling_fqns(catalog, mapping),
+            inherit_unoverridden=mapping.inherit_unoverridden,
         )
         if run_inheritance
         else []
@@ -160,43 +149,39 @@ def synthetic_annotations(
     ]
 
 
-def _inherited_sibling_fqns(catalog: Catalog) -> frozenset[str]:
+def _inherited_sibling_fqns(catalog: Catalog, mapping: MappingWords) -> frozenset[str]:
     """The catalog's declared SIBLINGS — every annotation its sibling lists and
     its `protocol_hint.hint_annotations` name — for the walk to carry with an
     inherited mapping, all or nothing (spec 2026-09-18 §3b word 3); and EMPTY
     unless the catalog opts in with `mapping.inherit_siblings: all_or_nothing`
-    (`_INHERIT_SIBLINGS`), which leaves the walk mapping-only for every other
+    (`mapping_words._INHERIT_SIBLINGS`), which leaves the walk mapping-only for every other
     catalog — a sibling list alone says where a name lives, not how the
     framework inherits. `hint_annotations` counts as a sibling here because
     §3.6's own-check is "any JAX-RS annotation", and `quarkus-rest.yml` writes
     the key; the hint pass itself reads raw facts only (`OI-92`)."""
-    mapping = catalog.matches["mapping"]
-    if mapping.get("inherit_siblings") is None:
+    if not mapping.inherit_siblings:
         return frozenset()
     return frozenset(
-        catalog_symbol(str(source["annotation"]))
-        for key in ("path_from_siblings", "produces_from_siblings", "consumes_from_siblings")
-        for source in (mapping.get(key) or [])
+        source.annotation
+        for source in (
+            *mapping.path_from_siblings,
+            *mapping.produces_from_siblings,
+            *mapping.consumes_from_siblings,
+        )
     ) | frozenset(
         catalog_symbol(name) for name in (catalog.protocol_hint.get("hint_annotations") or [])
     )
 
 
-def _containers(catalog: Catalog) -> dict[str, str]:
+def _containers(mapping: MappingWords) -> dict[str, str]:
     """Container fqn -> the member fqn it folds, for every `mapping.annotations`
     entry that declares one (`OI-36`).
 
     Empty for every catalog that declares none, which is every catalog written
     before the word — and `folded_rows` then reads no annotation row at all, so
-    the pass costs nothing where nothing asked for it. Both sides are converted
-    to the `annotations` view's own symbol form here, once, so nothing
-    downstream compares a catalog spelling against a fact spelling.
+    the pass costs nothing where nothing asked for it.
     """
-    return {
-        catalog_symbol(entry[CONTAINER]): catalog_symbol(entry["fqn"])
-        for entry in catalog.matches["mapping"]["annotations"]
-        if entry.get(CONTAINER) is not None
-    }
+    return {one.container: one.fqn for one in mapping.annotations if one.container is not None}
 
 
 def _annotation_rows(workspace: Workspace) -> list[dict[str, Any]]:
@@ -275,7 +260,10 @@ def _method_declaration_rows(workspace: Workspace) -> list[dict[str, object]]:
 
 
 def effective_annotation_uses(
-    workspace: Workspace, catalog: Catalog
+    workspace: Workspace,
+    catalog: Catalog,
+    mapping: MappingWords | None,
+    type_gate: tuple[str, ...] | None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Every annotation use one catalog's endpoint derivation actually MATCHED
     ON, keyed by bare target — the `annotations` view widened by exactly the
@@ -304,25 +292,9 @@ def effective_annotation_uses(
         }
         for row in workspace.query("annotations")
     ]
-    mapping = catalog.matches.get("mapping")
-    synthetic: list[dict[str, Any]] = []
-    if mapping is not None:
-        type_annotation = catalog.matches.get("type_annotation")
-        synthetic = synthetic_annotations(
-            workspace,
-            catalog,
-            {catalog_symbol(m["fqn"]) for m in mapping["annotations"]},
-            None
-            if mapping["prefix_annotation"] is None
-            else list(
-                catalog_symbols(
-                    mapping["prefix_annotation"], f"{catalog.source}: mapping.prefix_annotation"
-                )
-            ),
-            None
-            if type_annotation is None
-            else list(catalog_symbols(type_annotation, f"{catalog.source}: type_annotation")),
-        )
+    synthetic = (
+        [] if mapping is None else synthetic_annotations(workspace, catalog, mapping, type_gate)
+    )
     uses: dict[str, list[dict[str, Any]]] = {}
     for row in (
         *real,

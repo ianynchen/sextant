@@ -117,6 +117,7 @@ from sextant.application.resolve.base.conditions import (
 )
 from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.passes.media_types import mime_list
+from sextant.application.resolve.rules.mapping_words import mapping_words
 from sextant.domain.closed_sets import Protocol
 from sextant.domain.symbols import type_descriptor
 
@@ -408,14 +409,11 @@ def _media_siblings(catalog: Catalog) -> frozenset[str]:
     """The catalog's `mapping.produces_from_siblings` annotations as symbols —
     the method-level media declaration evidence 3 yields to. Empty for a
     catalog that declares none (every non-JAX-RS-shaped one), which leaves
-    evidence 3 reading presence alone, as before. Read here rather than
-    validated: `annotation_driven.catalog_words.sibling_sources` already refused a
-    malformed list at load."""
-    mapping = catalog.matches.get("mapping") or {}
-    return frozenset(
-        type_descriptor(str(source["annotation"]))
-        for source in (mapping.get("produces_from_siblings") or [])
-    )
+    evidence 3 reading presence alone, as before."""
+    mapping = mapping_words(catalog)
+    if mapping is None:
+        return frozenset()
+    return frozenset(source.annotation for source in mapping.produces_from_siblings)
 
 
 def _checked(

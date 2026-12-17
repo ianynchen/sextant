@@ -26,6 +26,7 @@ from sextant.application.resolve.engines.engine import Engine, Gaps, whole
 from sextant.application.resolve.rules.effective_uses import (
     synthetic_annotations,
 )
+from sextant.application.resolve.rules.mapping_words import mapping_words, type_gate_of
 from sextant.application.resolve.shapes.inbound_routes import verbless_serves_of
 from sextant.application.resolve.shapes.made_by import addressed_candidates, made_by_of
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
@@ -143,6 +144,8 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         if peer_annotation is None
         else list(catalog_symbols(peer_annotation, f"{catalog.source}: mapping.peer_annotation"))
     )
+    words = mapping_words(catalog)
+    assert words is not None
     mapping_annotations = [mapping_annotation(mapping, m) for m in mapping["annotations"]]
     return {
         "protocol": catalog.protocol,
@@ -327,9 +330,8 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         "synthetic_annotations": synthetic_annotations(
             workspace,
             catalog,
-            {str(m["fqn"]) for m in mapping_annotations},
-            prefix_fqns,
-            type_annotation_fqns,
+            words,
+            type_gate_of(catalog),
         ),
     }
 

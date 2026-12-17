@@ -4,9 +4,10 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.engines.annotation_driven.direction import direction_rule
-from sextant.application.resolve.rules.effective_uses import CONTAINER
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import Direction
+
+CONTAINER = "container"
 
 # The sources a declared name may fall back to when the annotation carries
 # none (2H design §1, form 1). A closed vocabulary rather than a boolean, so

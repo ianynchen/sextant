@@ -9,6 +9,7 @@ from sextant.application.resolve.base.beans import erased_type_of, meta_annotate
 from sextant.application.resolve.rules.effective_uses import (
     effective_annotation_uses,
 )
+from sextant.application.resolve.rules.mapping_words import mapping_words, type_gate_of
 from sextant.application.resolve.shapes.request_body import (
     RequestBody,
     body_parameter,
@@ -78,8 +79,11 @@ def registrations(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]
     methods = {
         bare_descriptor(str(row["symbol"])): row for row in workspace.query("method_declarations")
     }
+    uses_of = effective_annotation_uses(
+        workspace, catalog, mapping_words(catalog), type_gate_of(catalog)
+    )
     selected: list[tuple[dict[str, Any], list[str | None] | None]] = []
-    for target, uses in sorted(effective_annotation_uses(workspace, catalog).items()):
+    for target, uses in sorted(uses_of.items()):
         declaration = methods.get(target)
         use = next((use for use in uses if use["annotation"] in fqns), None)
         if declaration is None or use is None:

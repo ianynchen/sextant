@@ -29,16 +29,16 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.passes.routing_conflicts import discriminators_of
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
+from sextant.application.resolve.rules.mapping_words import mapping_words, type_gate_of
 from sextant.application.resolve.rules.parameter_annotations import name_of, requirement_of
 from sextant.application.resolve.rules.request_params import (
     CALL_STYLES,
-    KINDS,
     request_params_of,
 )
 from sextant.application.resolve.rules.request_reads import METHOD_READ, Read, request_reads, scan
@@ -286,9 +286,10 @@ def _from_mapping_attributes(
     it (`_expression`, CP-25 row 13); a header expression naming `Accept` or
     `Content-Type` is skipped (A4, CP-25 row 4: the framework routes those two into
     produces/consumes and never registers them as header conditions)."""
-    attrs = _request_requirement_attrs(catalog)
-    if not attrs:
+    mapping = mapping_words(catalog)
+    if mapping is None or not mapping.request_requirement_attrs:
         return []
+    attrs = mapping.request_requirement_attrs
     mine = [
         endpoint
         for endpoint in endpoints
@@ -296,8 +297,7 @@ def _from_mapping_attributes(
     ]
     if not mine:
         return []
-    annotations = effective_annotation_uses(workspace, catalog)
-    mapping = {**catalog.matches["mapping"], "discriminators": sorted(attrs)}
+    annotations = effective_annotation_uses(workspace, catalog, mapping, type_gate_of(catalog))
     out: list[dict[str, Any]] = []
     # One read per handler (GUIDELINES §8.7): a verbless mapping is one handler and eight
     # rows.
@@ -305,7 +305,7 @@ def _from_mapping_attributes(
     for endpoint in mine:
         handler = bare_descriptor(str(endpoint["handler"]))
         if handler not in expressions_of:
-            expressions_of[handler] = discriminators_of(mapping, annotations, handler)
+            expressions_of[handler] = discriminators_of(mapping, attrs, annotations, handler)
         for attribute, expressions in expressions_of[handler]:
             kind = attrs[attribute]
             for expression in expressions:
@@ -353,27 +353,6 @@ def _expression(expression: str) -> tuple[str, str | None, str] | None:
     if not negated:
         return name, value, "required"
     return name, None, "absent" if value is None else "optional"
-
-
-def _request_requirement_attrs(catalog: Catalog) -> dict[str, str]:
-    """The catalog's `mapping.request_requirement_attrs` — attribute name → `kind` — or
-    empty where the mapping declares none. Closed vocabulary, refused naming the file, as
-    `request_params` is."""
-    mapping = catalog.matches.get("mapping")
-    if not isinstance(mapping, dict) or "request_requirement_attrs" not in mapping:
-        return {}
-    declared = mapping["request_requirement_attrs"]
-    where = f"loading catalog {catalog.source}: `mapping.request_requirement_attrs`"
-    if not isinstance(declared, dict):
-        raise CatalogError(f"{where} must be a mapping of attribute name to kind, got {declared!r}")
-    attrs: dict[str, str] = {}
-    for attribute, kind in declared.items():
-        if not isinstance(attribute, str) or not attribute:
-            raise CatalogError(f"{where} keys are attribute names, got {attribute!r}")
-        if kind not in KINDS:
-            raise CatalogError(f"{where} `kind` must be one of {sorted(KINDS)}, got {kind!r}")
-        attrs[attribute] = str(kind)
-    return attrs
 
 
 # The two header names `HeadersRequestCondition.parseExpressions` drops (A4, CP-25 row 4),
