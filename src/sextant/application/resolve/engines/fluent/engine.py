@@ -206,7 +206,7 @@ def run(resolve: Resolve, catalog: Catalog, words: FluentWords) -> None:
     registrations: list[tuple[dict[str, Any], Existence]] = []
     if catalog.direction == "inbound":
         # A test on a value the code fixes is decided on the row's path (ruling R2).
-        conditions = conditions_of(workspace, Tests(walk_index) if walk_index is not None else None)
+        conditions = conditions_of(workspace, Tests(walk_index))
         # Nothing to state where no call runs under a test, unless the routes of a root are
         # served under the root setting's own condition (`MountReader`, ruling R3).
         if (

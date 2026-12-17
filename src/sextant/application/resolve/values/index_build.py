@@ -206,8 +206,8 @@ def _catalog_tables(
     model: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     """The index's tables the catalogs state, and the module's config model."""
-    workspace, rules = resolve.workspace, code.rules
-    dispatch = workspace.once(dispatch_of)
+    workspace, rules, dispatch = resolve.workspace, code.rules, code.dispatch
+    assert dispatch is not None
     return {
         "stated": frozenset(
             (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))

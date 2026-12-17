@@ -414,7 +414,7 @@ def read_call_edges(
     """The call edges that name a callee, the callees of each call site, and the calls of each
     writing method. The callers of each parameter are `callers`, those that need no call edge
     (`read_value_edges`), and after them, where arguments are bound by name, those each edge
-    binds (R2)."""
+    binds (R2): these are added to the `callers` handed in."""
     rows = [row for row in code.workspace.query("call_edges") if row["callee"] is not None]
     if code.rules.arguments_by_name:
         bind_by_name(callers, rows, code)
