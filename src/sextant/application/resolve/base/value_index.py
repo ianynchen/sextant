@@ -11,6 +11,7 @@ from dataclasses import field as dataclass_field
 from typing import Any
 
 from sextant.application.resolve.base.beans import Injection, RecipeCalls
+from sextant.application.resolve.base.call_rules import JVM, CallRules
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
@@ -522,12 +523,11 @@ class ValueIndex:
     # from its receiver returns (`Returns.bound_returns`), and which type a binding nothing
     # writes names (`class_reads.named_type_in`). None, neither is asked and the walk reads as before.
     dispatch: Dispatch | None = dataclass_field(default=None, compare=False, repr=False)
-    # **Arguments are bound to parameters by NAME as well as by position** (ruling R2, spec
-    # 2026-11-06 §3a) where the module's calls may name them: a keyword argument fills the
-    # callee's parameter of that name, positional ones fill parameters in order. True for a
-    # module whose lookup rule is `c3`; every JVM argument is positional, slot for slot, so
-    # there the slot IS the parameter and nothing below is consulted.
-    by_name: bool = False
+    # What the module's language lets a call do, one question each (`CallRules`): how
+    # arguments are bound (ruling R2: by NAME as well as by position where a call may name
+    # them, slot for slot on the JVM, where the slot IS the parameter and nothing below is
+    # consulted), and the rest. The JVM's where an index is built by hand with no dispatch.
+    rules: CallRules = JVM
     # Every method's and constructor's parameters as a call fills them, `(name, kind)` in
     # order (D00 §5a `Parameter.kind`), by symbol: what `argument_slots` binds by. A
     # constructor is here as a method is — `Svc(Session())` fills `Svc.__init__`'s `s`.
@@ -735,7 +735,7 @@ class ValueIndex:
             site = self.sites.get((caller, ordinal))
             arguments = (site or {}).get("arguments") or []
             declared = self.call_parameters.get(callee)
-            if not self.by_name:
+            if not self.rules.arguments_by_name:
                 found = tuple(range(len(arguments)))
             elif declared is None:
                 found = ()
@@ -751,14 +751,14 @@ class ValueIndex:
     def argument_slot(self, caller: str, ordinal: int, callee: str, parameter: int) -> int:
         """`argument_slots` for one parameter: `UNFILLED` past the end."""
         slots = self.argument_slots(caller, ordinal, callee)
-        if not self.by_name and parameter >= len(slots):
+        if not self.rules.arguments_by_name and parameter >= len(slots):
             return parameter
         return slots[parameter] if 0 <= parameter < len(slots) else UNFILLED
 
     def parameter_of(self, caller: str, ordinal: int, callee: str, slot: int) -> int | None:
         """The parameter of `callee` the argument at `slot` of that call fills, or None
         where it fills none that can be named (an extra keyword, a `**` mapping)."""
-        if not self.by_name:
+        if not self.rules.arguments_by_name:
             return slot
         slots = self.argument_slots(caller, ordinal, callee)
         return slots.index(slot) if slot in slots else None

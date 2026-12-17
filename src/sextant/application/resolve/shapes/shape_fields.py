@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.call_rules import lookup_of, rules_of
 from sextant.application.resolve.base.dispatch import ancestry_of
 from sextant.application.resolve.shapes.model_class_facts import library_bodies
 from sextant.application.resolve.shapes.shape_rules import Rules
@@ -125,9 +126,9 @@ class Fields:
 
     def _described(self) -> tuple[set[str], bool]:
         """The library classes whose header read their body, and whether every written parent
-        is a base (the module fact's `c3` lookup, as `dispatch_of` reads it)."""
-        rules = {str(row["lookup"]) for row in self.workspace.query("lookup_rules")}
-        return set(self.workspace.once(library_bodies)), rules == {"c3"}
+        is a base (`CallRules.type_headers`, the module fact's lookup as `dispatch_of` reads it)."""
+        rules = rules_of(lookup_of(self.workspace))
+        return set(self.workspace.once(library_bodies)), rules.type_headers
 
     def _declared(
         self,

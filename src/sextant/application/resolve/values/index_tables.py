@@ -8,6 +8,7 @@ from dataclasses import field as dataclass_field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
 from sextant.application.resolve.base.value_index import (
     INIT,
@@ -149,11 +150,15 @@ def class_receivers_of(
     writers: Mapping[str, Any],
     constants: Mapping[str, Sequence[tuple[str | None, Mapping[str, Any]]]],
     produced: Mapping[str, Any],
+    rules: CallRules,
 ) -> frozenset[tuple[str, int]]:
     """The calls made through a CLASS rather than an instance: a `static` call naming an
     owner (to an instance method only where the class is the owner — a module function is
     `static` itself), and a `virtual` one whose receiver is a name that is a class on every
-    write (`named_type`): an import used as a value, or one bound to classes on branches."""
+    write (`named_type`): an import used as a value, or one bound to classes on branches.
+    None where the module's calls are not made through a class (`classes_receive_calls`)."""
+    if not rules.classes_receive_calls:
+        return frozenset()
 
     def names_classes(field: str) -> bool:
         if writers.get(field) or produced.get(field):
@@ -565,7 +570,7 @@ def bind_captures(
     parameters: dict[str, tuple[str | None, ...]],
     callers: dict[tuple[str, int], list[tuple[str, int, int]]],
     shapes: Shapes,
-    by_name: bool,
+    rules: CallRules,
 ) -> None:
     """Binds each parameter of a lambda body that holds a captured value to the call that
     captured it (`callers`), and records where each was captured (`shapes.captured_as`)."""
@@ -614,7 +619,7 @@ def bind_captures(
                 ],
             )
             for (method, _), site in sites.items()
-            if by_name
+            if rules.captures_follow_parameters
             and site.get("invoke_kind") == DYNAMIC
             and site.get("implementation")
             and site.get("result") is not None
@@ -636,7 +641,7 @@ def bind_captures(
                 receiver = max(len(bound) - count, 0)
                 # A body called by its written signature (Python) holds what it captured
                 # AFTER its written parameters, which keep their places (D00 §5 `captures`).
-                first = len(parameters.get(body, ())) if by_name else 0
+                first = len(parameters.get(body, ())) if rules.captures_follow_parameters else 0
                 for position in range(min(count, len(bound))):
                     held = callers.setdefault((body, first + position), [])
                     # One function both handed to a call and returned is one capture.

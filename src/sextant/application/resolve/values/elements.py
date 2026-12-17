@@ -85,8 +85,12 @@ class Elements:
         # Where the captured values sit, and which parameter is the first the body is GIVEN
         # (D00 §5 `captures`): after the written ones in a body called by its signature,
         # before the given ones in a JVM lambda body.
-        first = len(self._index.parameters.get(body, ())) if self._index.by_name else 0
-        given = 0 if self._index.by_name else count
+        first = (
+            len(self._index.parameters.get(body, ()))
+            if self._index.rules.captures_follow_parameters
+            else 0
+        )
+        given = 0 if self._index.rules.captures_follow_parameters else count
         calls = [
             (position, returned, through)
             for position, passed, returned, through in self._index.hands_on.get(body, ())

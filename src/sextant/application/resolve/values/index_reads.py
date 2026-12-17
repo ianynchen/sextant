@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.value_index import GUARDS, INIT
 from sextant.application.resolve.base.written_types import implementations, written_parameter_types
@@ -61,7 +62,7 @@ class ValueEdges(NamedTuple):
     writers: dict[str, list[tuple[str, int]]]
 
 
-def read_value_edges(workspace: Workspace, by_name: bool) -> ValueEdges:
+def read_value_edges(workspace: Workspace, rules: CallRules) -> ValueEdges:
     """`produced_by`, `returned_by`, `bound_to_parameter` (slot for slot alone) and
     `written_by`, each by the key the walk asks with."""
     producers: dict[tuple[str, int], list[int]] = {}
@@ -84,7 +85,7 @@ def read_value_edges(workspace: Workspace, by_name: bool) -> ValueEdges:
             returns.setdefault(value, []).append(
                 (int(str(edge["to_ordinal"])), str(edge["to_symbol"]))
             )
-        elif kind == "bound_to_parameter" and not by_name:
+        elif kind == "bound_to_parameter" and not rules.arguments_by_name:
             parameter = (str(edge["to_symbol"]), int(str(edge["to_index"])))
             callers.setdefault(parameter, []).append(
                 (method, int(str(edge["to_ordinal"])), parameter[1])
@@ -116,7 +117,7 @@ class Declarations(NamedTuple):
     declared_returns: dict[str, Mapping[str, Any] | None]
 
 
-def read_declarations(workspace: Workspace, by_name: bool) -> Declarations:
+def read_declarations(workspace: Workspace, rules: CallRules) -> Declarations:
     """Each body's parameters, their written types and defaults, and its written return."""
     parameters: dict[str, tuple[str | None, ...]] = {}
     parameter_types: dict[str, tuple[str | None, ...]] = {}
@@ -133,7 +134,7 @@ def read_declarations(workspace: Workspace, by_name: bool) -> Declarations:
             coroutines.add(str(row["symbol"]))
     declared_parameters: dict[tuple[str, int], Mapping[str, Any]] = {}
     evaluated: dict[tuple[str, int], tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]] = {}
-    if by_name:
+    if rules.written_types:
         declared_parameters.update(written_parameter_types(workspace.query("method_declarations")))
         declared_parameters.update(
             written_parameter_types(workspace.query("constructor_declarations"))
@@ -171,7 +172,7 @@ def read_declarations(workspace: Workspace, by_name: bool) -> Declarations:
         parsed = json.loads(str(declared)) if isinstance(declared, str) else declared
         if not isinstance(parsed, dict):
             continue
-        if by_name:
+        if rules.written_types:
             bare = bare_descriptor(str(row["symbol"]))
             written = parsed.get("returns")
             written = written if isinstance(written, dict) else None
@@ -241,7 +242,7 @@ class FieldWrites(NamedTuple):
     parameter_tests: dict[tuple[str, str, int], set[str | None]]
 
 
-def read_field_writes(workspace: Workspace, by_name: bool) -> FieldWrites:
+def read_field_writes(workspace: Workspace, rules: CallRules) -> FieldWrites:
     """The constants and call results written into each binding, by a method that can run,
     and the constructor writes made on every object."""
     # Every method something in this module calls, which the dead-write test below reads.
@@ -317,7 +318,7 @@ def read_field_writes(workspace: Workspace, by_name: bool) -> FieldWrites:
         # configuration default it is (`settings_fields`). A JVM class initializer writes
         # static fields alone, so this never applies there.
         if (
-            by_name
+            rules.attributes_by_name
             and CLASS_BODY in str(row.get("written_by"))
             and bare_descriptor(str(row["field"])) in instance_fields
         ):
@@ -406,15 +407,15 @@ def read_call_edges(
 
 
 def read_declared_fields(
-    workspace: Workspace, field_rows: list[dict[str, object]], by_name: bool
+    workspace: Workspace, field_rows: list[dict[str, object]], rules: CallRules
 ) -> tuple[frozenset[str], dict[str, Mapping[str, Any] | None]]:
     """The static fields, and the type each field or property is written to hold."""
     static_fields = frozenset(
         bare_descriptor(str(row["symbol"])) for row in field_rows if row["static"]
     )
     declared_fields: dict[str, Mapping[str, Any] | None] = {}
-    method_rows = workspace.query("method_fields") if by_name else []
-    for row in [*field_rows, *method_rows] if by_name else ():
+    method_rows = workspace.query("method_fields") if rules.written_types else []
+    for row in [*field_rows, *method_rows] if rules.written_types else ():
         written = row.get("returns")
         written = json.loads(str(written)) if isinstance(written, str) else written
         written = written if isinstance(written, dict) else None

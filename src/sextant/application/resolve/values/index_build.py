@@ -7,6 +7,7 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.bean_injection import injected_parameters
 from sextant.application.resolve.base.beans import recipe_calls
+from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import settled_owners
 from sextant.application.resolve.base.run import Resolve
@@ -102,9 +103,9 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     dispatch = workspace.once(dispatch_of)
     # A module whose calls may name their arguments binds them by name (R2), from the edges
     # and the callees' parameter names below, never slot for slot.
-    by_name = dispatch.lookup == "c3"
-    value_edges = read_value_edges(workspace, by_name)
-    declared = read_declarations(workspace, by_name)
+    rules = dispatch.rules
+    value_edges = read_value_edges(workspace, rules)
+    declared = read_declarations(workspace, rules)
     returned_values, returning = read_method_returns(workspace)
     bind_captures(
         sites,
@@ -113,17 +114,15 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
         declared.parameters,
         value_edges.callers,
         shapes,
-        by_name,
+        rules,
     )
-    writes = read_field_writes(workspace, by_name)
+    writes = read_field_writes(workspace, rules)
     yielded_values = read_method_yields(workspace)
     call_edges = read_call_edges(workspace, value_edges, writes)
-    class_receivers = (
-        class_receivers_of(sites, dispatch, value_edges.writers, writes.constants, writes.produced)
-        if by_name
-        else frozenset()
+    class_receivers = class_receivers_of(
+        sites, dispatch, value_edges.writers, writes.constants, writes.produced, rules
     )
-    if by_name:
+    if rules.arguments_by_name:
         bind_by_name(
             value_edges.callers,
             call_edges.edges,
@@ -132,7 +131,7 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             declared.instance_methods,
             class_receivers,
         )
-    static_fields, declared_fields = read_declared_fields(workspace, writes.field_rows, by_name)
+    static_fields, declared_fields = read_declared_fields(workspace, writes.field_rows, rules)
     reached = call_edges.reached
     unscanned = frozenset(
         (str(row.get("owner")), str(row["name"]))
@@ -155,7 +154,7 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             returning,
             static_fields,
             unscanned,
-            by_name,
+            rules,
         ),
         **_catalog_tables(
             resolve,
@@ -166,24 +165,24 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             shapes,
             dispatch,
             calls,
-            by_name,
+            rules,
             declared,
             class_receivers,
             model,
         ),
         declared_returns={key: value for key, value in declared.declared_returns.items() if value},
         declared_fields={key: value for key, value in declared_fields.items() if value},
-        class_parameters=class_parameters(workspace) if by_name else {},
+        class_parameters=class_parameters(workspace) if rules.type_headers else {},
         declared_parameters=declared.declared_parameters,
-        generic_bases=generic_bases(workspace) if by_name else {},
+        generic_bases=generic_bases(workspace) if rules.type_headers else {},
         parameter_values={
             key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
             for key, values in declared.evaluated.items()
         },
         yielded_values=yielded_values,
-        named_functions=named_functions(dispatch) if by_name else {},
+        named_functions=named_functions(dispatch) if rules.attributes_by_name else {},
         recipes=recipe_calls(bean_models),
-        **(descriptor_tables(workspace) if by_name else {}),
+        **(descriptor_tables(workspace) if rules.type_headers else {}),
     )
 
 
@@ -200,7 +199,7 @@ def _fact_tables(
     returning: set[str],
     static_fields: frozenset[str],
     unscanned: frozenset[tuple[str, str]],
-    by_name: bool,
+    rules: CallRules,
 ) -> dict[str, Any]:
     """The index's tables read off the facts, each as the walk asks for it."""
     sites, receivers = call_sites.sites, call_sites.receivers
@@ -257,7 +256,7 @@ def _fact_tables(
             changed_lists(
                 sites, constants, callees, call_parameters, class_receivers, instance_methods
             )
-            if by_name
+            if rules.lists_change_in_place
             else frozenset()
         ),
         "replaceable": frozenset(replaceable),
@@ -275,7 +274,7 @@ def _catalog_tables(
     shapes: Shapes,
     dispatch: Dispatch,
     calls: list[dict[str, Any]],
-    by_name: bool,
+    rules: CallRules,
     declared: Declarations,
     class_receivers: frozenset[tuple[str, int]],
     model: Mapping[str, Any] | None,
@@ -299,7 +298,7 @@ def _catalog_tables(
             for position, owner in settled_owners(resolve).items()
         },
         "heirs": lru_cache(maxsize=None)(dispatch.heirs),
-        "by_name": by_name,
+        "rules": rules,
         "call_parameters": call_parameters,
         "instance_methods": frozenset(instance_methods),
         "coroutines": frozenset(coroutines),
@@ -338,7 +337,7 @@ def _catalog_tables(
         "placeholders": None if model is None else dict(model["placeholders"]),
         "settings_fields": (
             {}
-            if model is None or not by_name
+            if model is None or not rules.settings_objects
             else {
                 field: (
                     unresolved(NOT_READABLE)

@@ -185,7 +185,7 @@ def namespace_of(index: ValueIndex, symbol: str) -> tuple[tuple[str, ...], bool]
     read resolves to, and a module-level name has no other class. Everywhere else, the
     symbol alone."""
     dispatch = index.dispatch
-    if dispatch is None or dispatch.lookup != "c3":
+    if dispatch is None or not index.rules.attributes_by_name:
         return (symbol,), False
     cached = index.namespaces.get(symbol)
     if cached is not None:
@@ -220,7 +220,7 @@ def bound_functions(index: ValueIndex, symbol: str) -> tuple[str, ...]:
     owner, name = owner_and_name(bare)
     if (
         dispatch is None
-        or dispatch.lookup != "c3"
+        or not index.rules.attributes_by_name
         or not (owner in dispatch.ancestors or owner in dispatch.subtypes)
     ):
         return found.get((owner, name), ())
@@ -261,10 +261,9 @@ def own_object(index: ValueIndex, symbol: str, reader: str) -> frozenset[str] | 
     else:
         found = _own_classes(index, reader)
         index.own_objects[reader] = found
-    dispatch = index.dispatch
     if (
         found is None
-        or (symbol in index.static_fields and (dispatch is None or dispatch.lookup != "c3"))
+        or (symbol in index.static_fields and not index.rules.attributes_by_name)
         or owner_of(bare_descriptor(symbol)) != owner_of(bare_descriptor(reader))
     ):
         return None
@@ -280,7 +279,7 @@ def _own_classes(index: ValueIndex, reader: str) -> frozenset[str] | None:
     owner, name = owner_of(bare), method_name(bare)
     if (
         dispatch is not None
-        and dispatch.lookup == "c3"
+        and index.rules.attributes_by_name
         and "$" in name
         and reader not in index.instance_methods
     ):

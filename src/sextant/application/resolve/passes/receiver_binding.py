@@ -252,7 +252,7 @@ def _with_new_callers(
                     }
                 )
     callers = {key: list(value) for key, value in index.callers.items()}
-    if index.by_name:
+    if index.rules.arguments_by_name:
         bind_by_name(
             callers,
             edges,
