@@ -469,7 +469,7 @@ def write_path(
     symbol: str, writer: str | None, entry: Mapping[str, Any], stated: str | None = None
 ) -> "Path | None":
     """The path of a reader that takes the write `entry` of `symbol` straight off
-    `ValueIndex.constants`: the write under its tests (`Path.written_under`), None where it
+    `FieldWrites.constants`: the write under its tests (`Path.written_under`), None where it
     runs under none. `stated` is one more record of tests, in the facts' own spelling, that
     the reader states the value is taken under (a root setting's value is the root where the
     setting has that value); it is named first, as the outermost."""

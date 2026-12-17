@@ -57,8 +57,8 @@ def named_module(index: ValueIndex, ended: Answer | None, variables: frozenset[s
     written = (
         field
         for variable in variables
-        if (field := ended.value + variable + ".") in index.constants
-        or field in index.produced
+        if (field := ended.value + variable + ".") in index.writes.constants
+        or field in index.writes.produced
         or field in index.edges.writers
     )
     return ended.value if next(written, None) is not None else None

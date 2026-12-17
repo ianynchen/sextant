@@ -274,8 +274,8 @@ class Objects:
                 # answered before ruling 1, every write of the field — never `external`.
                 written, constants, produced = (
                     self._index.edges.writers.get(symbol, ()),
-                    self._index.constants.get(symbol, ()),
-                    self._index.produced.get(symbol, ()),
+                    self._index.writes.constants.get(symbol, ()),
+                    self._index.writes.produced.get(symbol, ()),
                 )
                 reached.extend(
                     self._walk.writes.binding_writes(
@@ -528,9 +528,9 @@ def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, Writes]":
     groups: dict[str | None, tuple[list[Any], list[Any], list[Any]]] = {}
     for method, ordinal in index.edges.writers.get(symbol, ()):
         groups.setdefault(method, ([], [], []))[0].append((method, ordinal))
-    for writer, entry in index.constants.get(symbol, ()):
+    for writer, entry in index.writes.constants.get(symbol, ()):
         groups.setdefault(writer, ([], [], []))[1].append((writer, entry))
-    for method, entry in index.produced.get(symbol, ()):
+    for method, entry in index.writes.produced.get(symbol, ()):
         groups.setdefault(method, ([], [], []))[2].append((method, entry))
     return {
         writer: (tuple(written), tuple(constants), tuple(produced))

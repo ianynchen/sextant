@@ -111,8 +111,8 @@ class Bindings:
             one
             for one in namespace
             if self._index.edges.writers.get(one)
-            or self._index.constants.get(one)
-            or self._index.produced.get(one)
+            or self._index.writes.constants.get(one)
+            or self._index.writes.produced.get(one)
         ]
         # **A declared attribute is its declaration's type where no write says more**
         # (OI-324 part 2), for the type reader: `client: HttpClient` in a class body (PEP 526),
@@ -287,8 +287,8 @@ class Bindings:
             return self._own_writes(symbol, own, trail, frames)
         return self._walk.writes.binding_writes(
             self._index.edges.writers.get(symbol, ()),
-            self._index.constants.get(symbol, ()),
-            self._index.produced.get(symbol, ()),
+            self._index.writes.constants.get(symbol, ()),
+            self._index.writes.produced.get(symbol, ()),
             symbol,
             trail,
             frames,
@@ -307,8 +307,8 @@ class Bindings:
         over it (`_class_values`)."""
         written, constants, produced = (
             self._index.edges.writers.get(symbol, ()),
-            self._index.constants.get(symbol, ()),
-            self._index.produced.get(symbol, ()),
+            self._index.writes.constants.get(symbol, ()),
+            self._index.writes.produced.get(symbol, ()),
         )
         kept_written, kept_constants, kept_produced = own_kept(self._index, symbol, own)
         return self._walk.writes.binding_writes(
@@ -342,8 +342,8 @@ class Bindings:
         "nothing ties that object to this one" does not apply to it. `external` stands beside
         only where some dropped write gives no written class."""
         written = self._index.edges.writers.get(symbol, ())
-        constants = self._index.constants.get(symbol, ())
-        produced = self._index.produced.get(symbol, ())
+        constants = self._index.writes.constants.get(symbol, ())
+        produced = self._index.writes.produced.get(symbol, ())
         kept_constants = tuple(
             (writer, entry) for writer, entry in constants if constructs(writer, symbol)
         )
@@ -454,7 +454,7 @@ def _wrapped_return(index: ValueIndex, written_ones: list[str]) -> Mapping[str, 
     where the writes disagree or reach no function."""
     found: list[Mapping[str, Any] | None] = []
     for one in written_ones:
-        for method, entry in index.produced.get(one, ()):
+        for method, entry in index.writes.produced.get(one, ()):
             current: Mapping[str, Any] | None = entry
             answer: Mapping[str, Any] | None = None
             for _ in range(WRAPPING_DEPTH):

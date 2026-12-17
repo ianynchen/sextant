@@ -309,10 +309,10 @@ class Windows:
         kind, key = held
         if kind == VALUE:
             on = self._index.calls.receivers.get((method, key), ())
-            stored = (method, key) in self._index.stored
+            stored = (method, key) in self._index.writes.stored
         else:
             on = self._index.calls.parameter_receivers.get((method, key), ())
-            stored = (method, key) in self._index.stored_parameters
+            stored = (method, key) in self._index.writes.stored_parameters
         events = self.handed_events(method, held, inside)
         for ordinal in on:
             if not inside(ordinal):

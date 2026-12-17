@@ -14,7 +14,12 @@ from sextant.application.resolve.base.argument_slots import UNFILLED, argument_s
 from sextant.application.resolve.base.beans import Injection, RecipeCalls
 from sextant.application.resolve.base.call_rules import JVM, CallRules
 from sextant.application.resolve.base.dispatch import Dispatch
-from sextant.application.resolve.base.index_records import CallSites, Declarations, ValueEdges
+from sextant.application.resolve.base.index_records import (
+    CallSites,
+    Declarations,
+    FieldWrites,
+    ValueEdges,
+)
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 LITERAL = "literal"
@@ -325,6 +330,7 @@ class ValueIndex:
     calls: CallSites
     edges: ValueEdges
     declared: Declarations
+    writes: FieldWrites
     # `bound_to_parameter`, indexed the way the walk asks it: BACKWARD, from a method's
     # parameter to the call sites that bind it. This is the edge that crosses a method
     # boundary and the one §1c's ruling is about.
@@ -338,18 +344,6 @@ class ValueIndex:
     # the parameter. For a call that is the parameter's own index; for an instance lambda's
     # capture it is one past it, the site's first argument being the body's `this` (`OI-266`).
     callers: dict[tuple[str, int], tuple[tuple[str, int, int], ...]]
-    # `field_writes.value`: a binding -> every CONSTANT written into it, as argument-grammar
-    # entries (`OI-138` cause 2), each with the method that wrote it where the fact names
-    # one. Separate from `writers` below because there is no crossing to make: the value is
-    # in the fact, and `binding` answers with it rather than resolving a parameter in
-    # another method's frame. The writer is kept for one question only: whether the write
-    # is a constructor's, which every instance gets (`binding`'s unseen-object rule).
-    constants: dict[str, tuple[tuple[str | None, Mapping[str, Any]], ...]]
-    # `field_writes.value` again, for a write whose value is a CALL'S RESULT (CP-33 rows 6-7,
-    # 2026-10-26): a binding -> (the writing method, the entry), because the entry's `source`
-    # is a value id in THAT method's frame and means nothing anywhere else. `binding`
-    # resolves it there, as it would the same entry at a call site in that method.
-    produced: dict[str, tuple[tuple[str, Mapping[str, Any]], ...]]
     # What each method hands back, one entry per return instruction, in the argument
     # grammar. A void return is dropped: it can only answer a site holding no value.
     returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]]
@@ -407,11 +401,6 @@ class ValueIndex:
     handed_parameters: Mapping[tuple[str, int], tuple[tuple[int, int], ...]] = dataclass_field(
         default_factory=dict
     )
-    # (binding, writing method, parameter) -> the tests that parameter write runs under
-    # (`field_writes.guards`), for a write every one of whose rows carries the same: a write
-    # under none, or under tests that differ between its rows, is absent and read as one
-    # under none.
-    writers_under: Mapping[tuple[str, str, int], str] = dataclass_field(default_factory=dict)
     # (caller, ordinal) -> every body `call_edges` resolves the site to, in its own order. A
     # site with none is absent: code this module does not have.
     callees: Mapping[tuple[str, int], tuple[str, ...]] = dataclass_field(default_factory=dict)
@@ -419,15 +408,6 @@ class ValueIndex:
     # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
     # Its callers' own facts read a call to it as one that returns; it never does.
     never_return: frozenset[str] = frozenset()
-    # `(writer, value id)` and `(writer, parameter index)` for every field write of that value
-    # (`field_writes.value.source`, `field_writes.from_parameter`): once in a field, anything
-    # can change it.
-    stored: frozenset[tuple[str, int]] = frozenset()
-    stored_parameters: frozenset[tuple[str, int]] = frozenset()
-    # (field, the class whose constructor writes it) for each write a constructor makes under
-    # no test of its own body: an object that constructor runs on holds its own value, which
-    # a class attribute of the same name never answers (`class_reads._class_values`).
-    init_writes: frozenset[tuple[str, str | None]] = frozenset()
     # (method, value id) and (method, parameter index) -> the ordinals of calls the value
     # reaches BELOW the top level of an argument — an array element, a merge candidate (fix
     # round 1, M3). Such a call cannot be followed per element, so it ends the path.
@@ -456,10 +436,6 @@ class ValueIndex:
     # written method, or a `__setitem__` / `__delitem__` call. A read the language makes
     # (`for v in x`, `x[0]`, `v in x`) is none.
     changed_lists: frozenset[str] = frozenset()
-    # The names a star import of their module can replace (D00 §5 `field_write.replaceable`,
-    # ruling R10 of 2026-11-25): the value a write of one states is not the one value the
-    # name holds. Read by the step that decides a test alone (`Answer.replaceable`).
-    replaceable: frozenset[str] = frozenset()
     # The types a lambda or method reference in this module implements (the return type of a
     # `dynamic` site naming a body): `dispatch` lists no such body as a candidate, so a call
     # through one of these types reaches bodies `call_edges` does not name (M5).

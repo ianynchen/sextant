@@ -97,3 +97,39 @@ class Declarations:
     # The fields the facts mark `static`, as bare descriptors: one value for every reader,
     # so `binding`'s unseen-object rule (OI-222) never applies to them.
     static_fields: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class FieldWrites:
+    """What the `field_writes` say each binding is written with, and how."""
+
+    # `field_writes.value`: a binding -> every CONSTANT written into it, as argument-grammar
+    # entries (`OI-138` cause 2), each with the method that wrote it where the fact names
+    # one. Separate from `ValueEdges.writers` because there is no crossing to make: the value
+    # is in the fact, and `binding` answers with it rather than resolving a parameter in
+    # another method's frame. The writer is kept for one question only: whether the write
+    # is a constructor's, which every instance gets (`binding`'s unseen-object rule).
+    constants: Mapping[str, tuple[tuple[str | None, Mapping[str, Any]], ...]]
+    # `field_writes.value` again, for a write whose value is a CALL'S RESULT (CP-33 rows 6-7,
+    # 2026-10-26): a binding -> (the writing method, the entry), because the entry's `source`
+    # is a value id in THAT method's frame and means nothing anywhere else. `binding`
+    # resolves it there, as it would the same entry at a call site in that method.
+    produced: Mapping[str, tuple[tuple[str, Mapping[str, Any]], ...]]
+    # `(writer, value id)` and `(writer, parameter index)` for every field write of that value
+    # (`field_writes.value.source`, `field_writes.from_parameter`): once in a field, anything
+    # can change it.
+    stored: frozenset[tuple[str, int]]
+    stored_parameters: frozenset[tuple[str, int]]
+    # The names a star import of their module can replace (D00 §5 `field_write.replaceable`,
+    # ruling R10 of 2026-11-25): the value a write of one states is not the one value the
+    # name holds. Read by the step that decides a test alone (`Answer.replaceable`).
+    replaceable: frozenset[str]
+    # (field, the class whose constructor writes it) for each write a constructor makes under
+    # no test of its own body: an object that constructor runs on holds its own value, which
+    # a class attribute of the same name never answers (`class_reads._class_values`).
+    init_writes: frozenset[tuple[str, str | None]]
+    # (binding, writing method, parameter) -> the tests that parameter write runs under
+    # (`field_writes.guards`), for a write every one of whose rows carries the same: a write
+    # under none, or under tests that differ between its rows, is absent and read as one
+    # under none.
+    writers_under: Mapping[tuple[str, str, int], str]

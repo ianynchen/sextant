@@ -448,7 +448,7 @@ def class_paths(
         (template, type_, inexact) for template in templates for type_, inexact in types.items()
     ):
         field = class_field(template)
-        text, labelled = class_path(type_, template, case, rules, index.constants, below)
+        text, labelled = class_path(type_, template, case, rules, index.writes.constants, below)
         labelled = labelled or "{label}" not in template
         if field is not None:
             # The path is a field of the class (`url = "/api/"`): one reading per value the
@@ -498,7 +498,7 @@ def _class_field_values(
     for owner in order:
         symbol = f"{owner}{field}."
         # A value in the fact, or a call's result resolved in the frame that wrote it.
-        written = (*index.constants.get(symbol, ()), *index.produced.get(symbol, ()))
+        written = (*index.writes.constants.get(symbol, ()), *index.writes.produced.get(symbol, ()))
         if not written and symbol not in index.edges.writers:
             continue
         body = f"{owner}{CLASS_BODY}"

@@ -135,7 +135,7 @@ def record_module_config(resolve: Resolve) -> None:
             # star import gives): the walk reads the added members alone, at no known place.
             lists = [
                 entry.get("elements") or []
-                for _, entry in index.constants.get(symbol, ())
+                for _, entry in index.writes.constants.get(symbol, ())
                 if entry.get("kind") == "array"
             ]
             spread = bool(lists) and all(
@@ -183,7 +183,7 @@ def _environments(
     builds_on: dict[str, set[str]] = {}
     for module in modules:
         for name, (symbol, _, _) in held[module].items():
-            for _, entry in index.constants.get(symbol, ()):
+            for _, entry in index.writes.constants.get(symbol, ()):
                 source = bare_descriptor(str(entry.get("symbol") or ""))
                 giver = owner_of(source) if entry.get("kind") == "field" else None
                 if giver in modules and giver != module and member_name(source) == name:

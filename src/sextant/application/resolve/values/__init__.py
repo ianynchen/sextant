@@ -98,7 +98,7 @@ A reader tracing the index's inputs finds four, and this is why.
 **The sixth edge, `written_by`, is a binding's writer** (spec 2026-10-18, D00 §5's
 `field_write`). `value_edges` carries a write from a PARAMETER; a write from a constant or a
 call's result carries its value in the fact itself and is read straight off `field_writes`
-(`ValueIndex.constants` and `.produced`), because there is no parameter for an edge to land
+(`FieldWrites.constants` and `.produced`), because there is no parameter for an edge to land
 on. `Bindings.binding` is the one place that follows any of them, and a binding with no reported
 write ends at `no_writer` — `terms.NO_WRITER` says what that does and does not mean.
 
@@ -134,6 +134,7 @@ from sextant.application.resolve.values.index_build import (
     shared_index,
     value_index,
 )
+from sextant.application.resolve.values.index_reads import writing_methods
 from sextant.application.resolve.values.index_tables import bind_by_name
 from sextant.application.resolve.values.paths import (
     Path,
@@ -223,4 +224,5 @@ __all__ = [
     "undecorated_maker",
     "value_index",
     "write_path",
+    "writing_methods",
 ]

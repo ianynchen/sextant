@@ -79,6 +79,7 @@ class BindingWrites:
         paths whose object can be of one of those classes (`built_as`)."""
         reached: list[Reached] = []
         members = 0
+        guarded = self._index.writes.writers_under
 
         def on_own(found: "Sequence[Reached]", writer: str) -> "list[Reached]":
             classes = None if own_classes is None else writes_on(self._index, writer, own_classes)
@@ -104,10 +105,7 @@ class BindingWrites:
             if not sets:
                 under = [
                     *((by, held.get(GUARDS)) for by, held in (*constants, *produced)),
-                    *(
-                        (method, self._index.writers_under.get((symbol, method, index)))
-                        for method, index in written
-                    ),
+                    *((method, guarded.get((symbol, method, index))) for method, index in written),
                 ]
                 arms = {
                     (by, str(guard.get("test")), bool(guard.get("holds")))
@@ -124,7 +122,7 @@ class BindingWrites:
                 } | {
                     method
                     for method, index in written
-                    if self._index.writers_under.get((symbol, method, index)) is None
+                    if guarded.get((symbol, method, index)) is None
                 }
                 sets.append((arms, plain))
             return sets[0]
@@ -147,7 +145,7 @@ class BindingWrites:
             *(
                 (method, {"kind": "parameter", "value": index, GUARDS: under})
                 for method, index in written
-                if (under := self._index.writers_under.get((symbol, method, index))) is not None
+                if (under := guarded.get((symbol, method, index))) is not None
             ),
         )
 
@@ -308,7 +306,7 @@ class BindingWrites:
             # A parameter written under a test of its own body is read where the test goes
             # that way: a test decided the other way gives nothing on its path, one not
             # decided is named on it, as a write of a value is (`ran`, `trail_under`).
-            under = self._index.writers_under.get((symbol, method, index))
+            under = guarded.get((symbol, method, index))
             parameter = {"kind": "parameter", "value": index}
             for ran, undecided in (
                 [(trail, ())]
@@ -371,7 +369,7 @@ class BindingWrites:
         if not reached and (constants or produced):
             # Every write is under a test decided false: nothing writes the name here.
             return only(trail, unresolved(NO_WRITER))
-        if symbol in self._index.replaceable:
+        if symbol in self._index.writes.replaceable:
             # A star import can replace the name: the mark the decide step reads (`truth_of`).
             reached = [(path, replace(answer, replaceable=True)) for path, answer in reached]
         return self._walk.identity.distinct(reached)
@@ -478,5 +476,5 @@ def _names_a_list(index: ValueIndex, symbol: str, seen: set[str]) -> bool:
             and entry.get("symbol") is not None
             and _names_a_list(index, str(entry["symbol"]), seen)
         )
-        for _, entry in index.constants.get(symbol, ())
+        for _, entry in index.writes.constants.get(symbol, ())
     )

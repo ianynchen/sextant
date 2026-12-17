@@ -416,9 +416,9 @@ class Returns:
         T]`, a factory's `singleton(key)(f)` returning such a `d`), applied to the function or
         to another such call: the function's own declaration still describes the name's
         call."""
-        if self._index.edges.writers.get(decorated) or self._index.constants.get(decorated):
+        if self._index.edges.writers.get(decorated) or self._index.writes.constants.get(decorated):
             return False
-        produced = self._index.produced.get(decorated, ())
+        produced = self._index.writes.produced.get(decorated, ())
         return bool(produced) and all(
             self._kept_return(writer, entry) is not None for writer, entry in produced
         )
@@ -512,9 +512,9 @@ def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
         if (type_, name) in index.header_methods:
             return type_, name
         attribute = f"{type_}{name}."
-        if index.edges.writers.get(attribute) or index.produced.get(attribute):
+        if index.edges.writers.get(attribute) or index.writes.produced.get(attribute):
             return None
-        held = index.constants.get(attribute, ())
+        held = index.writes.constants.get(attribute, ())
         if not held:
             continue
         functions = {str(entry.get("symbol")) for _, entry in held}

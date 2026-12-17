@@ -299,7 +299,7 @@ class _Options:
 
     def _stored(self, chain: tuple[tuple[str, int], ...]) -> bool:
         """Whether the object a chain built may be held in a field, where anything can change it
-        (`ValueIndex.stored`, `stored_parameters`: "once in a field, anything can change it"):
+        (`FieldWrites.stored`, `stored_parameters`: "once in a field, anything can change it"):
         the value a construction made or a call of the chain handed back was stored, or a
         parameter a call of the chain is made on was; or a method of the chain configures an object
         of the options type through a field (`_configured_through_fields`), which may be this
@@ -309,10 +309,10 @@ class _Options:
                 return True
             row = self._values.calls.sites[(caller, ordinal)]
             made = object_of(row)
-            if made is not None and (caller, int(str(made))) in self._values.stored:
+            if made is not None and (caller, int(str(made))) in self._values.writes.stored:
                 return True
             on = row.get("receiver_parameter")
-            if on is not None and (caller, int(str(on))) in self._values.stored_parameters:
+            if on is not None and (caller, int(str(on))) in self._values.writes.stored_parameters:
                 return True
         return False
 

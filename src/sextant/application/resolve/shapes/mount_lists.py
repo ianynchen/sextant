@@ -161,7 +161,7 @@ class ListTree:
         # One read per root and per tests of its write: two settings modules that name one
         # root give its routes one condition.
         rooted: set[tuple[str, Any]] = set()
-        for symbol, writes in sorted(index.constants.items()):
+        for symbol, writes in sorted(index.writes.constants.items()):
             if setting is None or not symbol.endswith(f"#{setting}."):
                 continue
             for writer, written in writes:

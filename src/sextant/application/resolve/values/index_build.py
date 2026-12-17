@@ -10,7 +10,12 @@ from sextant.application.resolve.base.bean_injection import injected_parameters
 from sextant.application.resolve.base.beans import recipe_calls
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.base.index_records import CallSites, Declarations, ValueEdges
+from sextant.application.resolve.base.index_records import (
+    CallSites,
+    Declarations,
+    FieldWrites,
+    ValueEdges,
+)
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.base.value_index import (
@@ -25,7 +30,6 @@ from sextant.application.resolve.base.written_types import (
 )
 from sextant.application.resolve.values.index_reads import (
     CallEdges,
-    FieldWrites,
     read_call_edges,
     read_call_sites,
     read_declarations,
@@ -185,23 +189,13 @@ def _fact_tables(
 ) -> dict[str, Any]:
     """The index's tables read off the facts, each as the walk asks for it."""
     sites = calls.sites
-    constants, produced = writes.constants, writes.produced
-    stored, stored_parameters = writes.stored, writes.stored_parameters
-    replaceable, init_writes = writes.replaceable, writes.init_writes
-    parameter_tests = writes.parameter_tests
     reached, called_at, callees = call_edges.reached, call_edges.called_at, call_edges.callees
     return {
         "calls": calls,
         "edges": edges,
         "callers": {key: tuple(value) for key, value in callers.items()},
         "declared": declared,
-        "constants": {key: tuple(value) for key, value in constants.items()},
-        "produced": {key: tuple(value) for key, value in produced.items()},
-        "writers_under": {
-            key: str(next(iter(tests)))
-            for key, tests in parameter_tests.items()
-            if len(tests) == 1 and None not in tests
-        },
+        "writes": writes,
         "returned_values": returned_values,
         "reached": reached,
         "unscanned": unscanned,
@@ -214,9 +208,6 @@ def _fact_tables(
         "handed_parameters": {key: tuple(value) for key, value in shapes.handed_parameters.items()},
         "callees": {key: tuple(value) for key, value in callees.items()},
         "never_return": frozenset(bare_descriptor(method) for method, _ in sites) - returning,
-        "stored": frozenset(stored),
-        "stored_parameters": frozenset(stored_parameters),
-        "init_writes": frozenset(init_writes),
         "nested": {key: tuple(value) for key, value in shapes.nested.items()},
         "nested_parameters": {key: tuple(value) for key, value in shapes.nested_parameters.items()},
         "value_types": shapes.value_types,
@@ -225,7 +216,7 @@ def _fact_tables(
         "changed_lists": (
             changed_lists(
                 sites,
-                constants,
+                writes.constants,
                 callees,
                 declared.call_parameters,
                 calls.class_receivers,
@@ -234,7 +225,6 @@ def _fact_tables(
             if rules.lists_change_in_place
             else frozenset()
         ),
-        "replaceable": frozenset(replaceable),
         "lambda_types": frozenset(shapes.lambda_types),
         "not_hand_offs": shapes.not_hand_offs,
     }

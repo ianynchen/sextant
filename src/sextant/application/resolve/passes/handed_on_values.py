@@ -168,7 +168,7 @@ class _Uses:
         }
         # Each method's field writes of a written value (`self.items = [fn]`), with the field.
         self._written: dict[str, list[tuple[str, Mapping[str, Any]]]] = {}
-        for held in (index.constants, index.produced):
+        for held in (index.writes.constants, index.writes.produced):
             for field, writes in held.items():
                 for writer, entry in writes:
                     if writer:
@@ -332,7 +332,7 @@ def _entries(
         for _, entry in returns:
             for _, inner in _nested(method, entry):
                 yield method, inner, None, None
-    for field, writes in index.constants.items():
+    for field, writes in index.writes.constants.items():
         for writer, entry in writes:
             for at, (_, inner) in enumerate(_nested(writer or "", entry)):
                 yield writer or "", inner, None, (field if at == 0 else None)

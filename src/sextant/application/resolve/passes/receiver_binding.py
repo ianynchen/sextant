@@ -80,6 +80,7 @@ from sextant.application.resolve.values import (
     READ_REACHED,
     bind_by_name,
     value_index,
+    writing_methods,
 )
 from sextant.domain.symbols import ANY_TYPE, method_descriptor
 
@@ -268,11 +269,7 @@ def _with_new_callers(
                 callers.setdefault((str(edge["callee"]), slot), []).append(
                     (str(edge["caller"]), int(str(edge["ordinal"])), slot)
                 )
-    writing = (
-        {method for entries in index.edges.writers.values() for method, _ in entries}
-        | {str(writer) for entries in index.constants.values() for writer, _ in entries if writer}
-        | {writer for entries in index.produced.values() for writer, _ in entries}
-    )
+    writing = writing_methods(index.edges, index.writes)
     called_at = {key: list(value) for key, value in index.called_at.items()}
     for edge in edges:
         if edge["callee"] in writing:

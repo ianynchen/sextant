@@ -380,7 +380,7 @@ class StatedValues:
             )
         if element is not None and written.get("kind") == "field" and written.get("symbol"):
             symbol = str(written["symbol"])
-            writes = self._index.constants.get(symbol, ())
+            writes = self._index.writes.constants.get(symbol, ())
             if writes and all(by is not None and is_tuple(entry) for by, entry in writes):
                 reached: list[Reached] = []
                 for by, entry in writes:

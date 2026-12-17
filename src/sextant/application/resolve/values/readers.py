@@ -535,7 +535,8 @@ class Tests:
         if self._written is None:
             index = self._walk._index
             self._written = {
-                bare_descriptor(symbol): symbol for symbol in (*index.constants, *index.produced)
+                bare_descriptor(symbol): symbol
+                for symbol in (*index.writes.constants, *index.writes.produced)
             }
         return self._written.get(name)
 

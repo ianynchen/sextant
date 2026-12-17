@@ -263,7 +263,7 @@ def decorator_stack(
             reaches = symbol is not None and (bound is None or _names_function(bound, str(symbol)))
             return _Stack(tuple(calls), blocked, reaches)
         if kind == "field" and bound is None and symbol is not None:
-            writes = index.produced.get(str(symbol), ())
+            writes = index.writes.produced.get(str(symbol), ())
             if len(writes) != 1:
                 reaches = not writes and any(_names_function(str(symbol), f) for f in functions)
                 return _Stack(tuple(calls), blocked, reaches)
@@ -341,7 +341,9 @@ def _written(argument: Mapping[str, Any], index: "ValueIndex") -> bool:
     """Whether anything in the module writes the binding a `field` argument reads."""
     symbol = str(argument.get("symbol"))
     return bool(
-        index.edges.writers.get(symbol) or index.constants.get(symbol) or index.produced.get(symbol)
+        index.edges.writers.get(symbol)
+        or index.writes.constants.get(symbol)
+        or index.writes.produced.get(symbol)
     )
 
 

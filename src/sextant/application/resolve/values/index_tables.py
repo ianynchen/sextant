@@ -435,7 +435,7 @@ def changed_lists(
 def record_store(
     row: Mapping[str, Any], stored: set[tuple[str, int]], stored_parameters: set[tuple[str, int]]
 ) -> None:
-    """One `field_writes` row into `ValueIndex.stored` / `.stored_parameters`: the writer and
+    """One `field_writes` row into `FieldWrites.stored` / `.stored_parameters`: the writer and
     the value id or parameter it stored. A row naming no writer stores nothing anyone can
     place."""
     writer = row.get("written_by")

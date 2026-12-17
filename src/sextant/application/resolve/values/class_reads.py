@@ -15,8 +15,8 @@ def class_body_only(index: ValueIndex, written_ones: list[str]) -> bool:
         body = f"{owner_of(one)}{CLASS_BODY}"
         writers = [
             *(method for method, _ in index.edges.writers.get(one, ())),
-            *(method for method, _ in index.produced.get(one, ())),
-            *(method for method, _ in index.constants.get(one, ())),
+            *(method for method, _ in index.writes.produced.get(one, ())),
+            *(method for method, _ in index.writes.constants.get(one, ())),
         ]
         if any(
             writer is None or not bare_descriptor(writer).startswith(body) for writer in writers
@@ -44,8 +44,10 @@ def own_kept(
             for at, (by, _) in enumerate(index.edges.writers.get(symbol, ()))
             if writes_on(index, by, own) is not None
         ),
-        tuple(at for at, (by, _) in enumerate(index.constants.get(symbol, ())) if on_own(by)),
-        tuple(at for at, (by, _) in enumerate(index.produced.get(symbol, ())) if on_own(by)),
+        tuple(
+            at for at, (by, _) in enumerate(index.writes.constants.get(symbol, ())) if on_own(by)
+        ),
+        tuple(at for at, (by, _) in enumerate(index.writes.produced.get(symbol, ())) if on_own(by)),
     )
 
 
@@ -65,8 +67,8 @@ def _class_values(index: ValueIndex, name: str, own: frozenset[str]) -> frozense
             continue
         for each in dispatch.lookup_order(type_):
             written = (
-                *index.constants.get(each + name, ()),
-                *index.produced.get(each + name, ()),
+                *index.writes.constants.get(each + name, ()),
+                *index.writes.produced.get(each + name, ()),
             )
             if any(by is not None and CLASS_BODY in by for by, _ in written):
                 looked_up.add(each)
@@ -82,7 +84,7 @@ def _shadowed(index: ValueIndex, type_: str, name: str) -> bool:
     current: str | None = _constructor_of(index, type_)
     while current is not None and current not in seen:
         seen.add(current)
-        if (current + name, current) in index.init_writes:
+        if (current + name, current) in index.writes.init_writes:
             return True
         parent = index.init_supers.get(current)
         current = None if parent is None else _constructor_of(index, parent)

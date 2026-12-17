@@ -7,7 +7,12 @@ from typing import Any, NamedTuple
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
-from sextant.application.resolve.base.index_records import CallSites, Declarations, ValueEdges
+from sextant.application.resolve.base.index_records import (
+    CallSites,
+    Declarations,
+    FieldWrites,
+    ValueEdges,
+)
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import GUARDS, INIT
 from sextant.application.resolve.base.written_types import implementations, written_parameter_types
@@ -256,18 +261,6 @@ def read_method_returns(
     return returned_values, returning
 
 
-class FieldWrites(NamedTuple):
-    """What the `field_writes` say each binding is written with, and how."""
-
-    constants: dict[str, list[tuple[str | None, Mapping[str, Any]]]]
-    produced: dict[str, list[tuple[str, Mapping[str, Any]]]]
-    stored: set[tuple[str, int]]
-    stored_parameters: set[tuple[str, int]]
-    replaceable: set[str]
-    init_writes: set[tuple[str, str | None]]
-    parameter_tests: dict[tuple[str, str, int], set[str | None]]
-
-
 def read_field_writes(
     workspace: Workspace, field_rows: Sequence[Mapping[str, object]], rules: CallRules
 ) -> FieldWrites:
@@ -370,13 +363,17 @@ def read_field_writes(
     # A constructor that writes a name in both arms of one test writes it on every object.
     init_writes.update(key for key, tests in init_tests.items() if covers(tests))
     return FieldWrites(
-        constants,
-        produced,
-        stored,
-        stored_parameters,
-        replaceable,
-        init_writes,
-        parameter_tests,
+        constants=_final(constants),
+        produced=_final(produced),
+        stored=frozenset(stored),
+        stored_parameters=frozenset(stored_parameters),
+        replaceable=frozenset(replaceable),
+        init_writes=frozenset(init_writes),
+        writers_under={
+            key: str(next(iter(tests)))
+            for key, tests in parameter_tests.items()
+            if len(tests) == 1 and None not in tests
+        },
     )
 
 
@@ -405,20 +402,23 @@ class CallEdges(NamedTuple):
     callees: dict[tuple[str, int], list[str]]
 
 
+def writing_methods(edges: ValueEdges, writes: FieldWrites) -> set[str]:
+    """The methods that write a field, whose calls `CallEdges.called_at` holds."""
+    return (
+        {method for entries in edges.writers.values() for method, _ in entries}
+        | {str(writer) for entries in writes.constants.values() for writer, _ in entries if writer}
+        | {writer for entries in writes.produced.values() for writer, _ in entries}
+    )
+
+
 def read_call_edges(
     workspace: Workspace, value_edges: ValueEdges, writes: FieldWrites
 ) -> CallEdges:
     """The call edges that name a callee, the callees of each call site, and the calls of each
     writing method."""
-    writers = value_edges.writers
-    constants, produced = writes.constants, writes.produced
     edges = [row for row in workspace.query("call_edges") if row["callee"] is not None]
     reached = frozenset((str(row["caller"]), int(str(row["ordinal"]))) for row in edges)
-    writing = (
-        {method for entries in writers.values() for method, _ in entries}
-        | {str(writer) for entries in constants.values() for writer, _ in entries if writer}
-        | {writer for entries in produced.values() for writer, _ in entries}
-    )
+    writing = writing_methods(value_edges, writes)
     called_at: dict[str, list[tuple[str, int]]] = {}
     callees: dict[tuple[str, int], list[str]] = {}
     for row in edges:
