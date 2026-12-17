@@ -28,7 +28,6 @@ from sextant.application.resolve.values.index_reads import (
     read_value_edges,
 )
 from sextant.application.resolve.values.index_tables import (
-    changed_lists,
     class_receivers_of,
 )
 from sextant.application.resolve.values.paths import unresolved
@@ -68,25 +67,13 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     stated = _stated(resolve, leaves_out)
     code, callers = _read_code(resolve, stated)
     call_edges = read_call_edges(code, callers)
-    calls, declared, rules = code.calls, code.declared, code.rules
+    calls, declared = code.calls, code.declared
     return ValueIndex(
         code,
         call_edges,
         **_catalog_tables(code),
         never_return=frozenset(bare_descriptor(method) for method, _ in calls.sites)
         - code.returned.returning,
-        changed_lists=(
-            changed_lists(
-                calls.sites,
-                code.writes.constants,
-                call_edges.callees,
-                declared.call_parameters,
-                calls.class_receivers,
-                declared.instance_methods,
-            )
-            if rules.lists_change_in_place
-            else frozenset()
-        ),
         parameter_values={
             key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
             for key, values in declared.evaluated.items()

@@ -166,6 +166,11 @@ _READ_UNRECORDED = {
         "the calls whose body is not read, a walk's stops as a whole; a binding round that "
         "reaches a body changes no row (OI-624)"
     ),
+    ("values.writes", "_changed_lists"): (
+        "the fields a call that may change a list is made on, read whole by the walk's "
+        "reader of a binding's writes; the record of the read is the binding round's "
+        "correction (part 4, Task 6)"
+    ),
 }
 
 

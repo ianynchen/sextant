@@ -434,10 +434,6 @@ class ValueIndex:
     # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
     # Its callers' own facts read a call to it as one that returns; it never does.
     never_return: frozenset[str] = frozenset()
-    # The fields a call that may change a list is made ON (`x.remove(v)`, `x.sort()`): a
-    # written method, or a `__setitem__` / `__delitem__` call. A read the language makes
-    # (`for v in x`, `x[0]`, `v in x`) is none.
-    changed_lists: frozenset[str] = frozenset()
     # The hand-offs a catalog states the effect of (`Catalog.hand_off_effects`, spec
     # 2026-11-02 rule 7), as `(owner, name, descriptor, slot)` in the site's own spelling. A
     # value handed to one is not `escapes`: the statement says which part of it the call
