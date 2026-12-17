@@ -3,11 +3,10 @@
 import re
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.rooting import catalog_symbol
+from sextant.application.resolve.rules.request_params import AnnotatedParam
 
 
-def name_of(parameter: dict[str, Any], args: dict[str, Any], entry: dict[str, Any]) -> str | None:
+def name_of(parameter: dict[str, Any], args: dict[str, Any], entry: AnnotatedParam) -> str | None:
     """The first of `name_attrs` written as a non-empty string literal, else the
     parameter's declared name, else None — a parameter compiled without names whose
     annotation wrote none binds something it does not name (§5b).
@@ -20,15 +19,15 @@ def name_of(parameter: dict[str, Any], args: dict[str, Any], entry: dict[str, An
     spellings coincide (`tenant`; a header's `Tenant`, header names comparing
     case-insensitively — the framework's own `CaseInsensitiveMutableHttpHeaders`, the
     same row) the declared name stands."""
-    for attribute in entry["name_attrs"]:
+    for attribute in entry.name_attrs:
         written = args.get(attribute)
         if isinstance(written, str) and written:
             return written
     declared = parameter.get("name")
     if not (isinstance(declared, str) and declared):
         return None
-    spelling = entry.get("fallback_spelling")
-    if spelling is not None and _respelled(declared, _fallback(declared, spelling), entry["kind"]):
+    spelling = entry.fallback_spelling
+    if spelling is not None and _respelled(declared, _fallback(declared, spelling), entry.kind):
         return None
     return declared
 
@@ -140,7 +139,7 @@ def _separate_camel_case(name: str, lower_case: bool, separator: str) -> str:
 def requirement_of(
     parameter: dict[str, Any],
     args: dict[str, Any],
-    entry: dict[str, Any],
+    entry: AnnotatedParam,
     erased: str,
     nullable: frozenset[str],
 ) -> str:
@@ -164,124 +163,16 @@ def requirement_of(
       parameter all the same;
     - the parameter `declares_default` (a declared default, R1).
     """
-    if entry["requirement"] == "optional":
+    if entry.requirement == "optional":
         return "optional"
-    required_attr = entry.get("required_attr")
-    if required_attr is not None and args.get(required_attr) is False:
+    if entry.required_attr is not None and args.get(entry.required_attr) is False:
         return "optional"
-    default_attr = entry.get("default_attr")
-    if default_attr is not None and default_attr in args:
+    if entry.default_attr is not None and entry.default_attr in args:
         return "optional"
-    if erased in entry["optional_types"]:
+    if erased in entry.optional_types:
         return "optional"
     if any(use["annotation"] in nullable for use in parameter.get("annotations", [])):
         return "optional"
     if parameter.get("declares_default") is True:
         return "optional"
     return "required"
-
-
-def request_params(catalog: Catalog) -> dict[str, dict[str, Any]]:
-    """The catalog's `request_params` entries keyed by annotation descriptor, or
-    empty where it declares none. Validated here, at the pass's first use, the way
-    `request_body`'s block is where `shapes/request_body.py` reads it: a closed
-    vocabulary, because a misspelt key read as absent turns the rule the author wrote
-    into a different one silently — `requried_attr` would make every
-    `required = false` parameter `required`."""
-    declared = catalog.matches.get("request_params")
-    # A chain catalog's entries name a CALL, not an annotation (`request_param_calls`), and
-    # its engine reads them off the decorators a handler passed: nothing here applies.
-    if declared is None or catalog.style in _CALL_STYLES:
-        return {}
-    where = f"loading catalog {catalog.source}: `request_params`"
-    if not isinstance(declared, list):
-        raise CatalogError(f"{where} must be a list of entries, got {declared!r}")
-    entries: dict[str, dict[str, Any]] = {}
-    for entry in declared:
-        if not isinstance(entry, dict) or not set(entry) <= _REQUEST_PARAMS_KEYS:
-            raise CatalogError(
-                f"{where} entries carry only {'/'.join(sorted(_REQUEST_PARAMS_KEYS))}, "
-                f"got {entry!r}"
-            )
-        for key in ("annotation", "kind", "name_attrs", "requirement"):
-            if key not in entry:
-                raise CatalogError(f"{where} entry lacks `{key}`: {entry!r}")
-        if entry["kind"] not in KINDS:
-            raise CatalogError(
-                f"{where} `kind` must be one of {sorted(KINDS)}, got {entry['kind']!r}"
-            )
-        if entry["requirement"] not in _REQUIREMENTS:
-            raise CatalogError(
-                f"{where} `requirement` must be one of {sorted(_REQUIREMENTS)}, "
-                f"got {entry['requirement']!r}"
-            )
-        if not isinstance(entry["name_attrs"], list) or not all(
-            isinstance(attribute, str) for attribute in entry["name_attrs"]
-        ):
-            raise CatalogError(f"{where} `name_attrs` must be a list of attribute names: {entry!r}")
-        skip_variables = entry.get("skip_path_variables", False)
-        if not isinstance(skip_variables, bool):
-            raise CatalogError(f"{where} `skip_path_variables` must be true or false: {entry!r}")
-        if "fallback_spelling" in entry and entry["fallback_spelling"] not in _FALLBACK_SPELLINGS:
-            raise CatalogError(
-                f"{where} `fallback_spelling` must be one of {sorted(_FALLBACK_SPELLINGS)}, "
-                f"got {entry['fallback_spelling']!r}"
-            )
-        # The two type lists, converted once to the descriptor form the facts spell
-        # (`catalog_symbol`), and always present so the readers above index them.
-        read = dict(entry)
-        read["skip_path_variables"] = skip_variables
-        for key in ("optional_types", "skip_types"):
-            declared_types = entry.get(key, [])
-            if not isinstance(declared_types, list):
-                raise CatalogError(f"{where} `{key}` must be a list of type names: {entry!r}")
-            read[key] = frozenset(catalog_symbol(str(name)) for name in declared_types)
-        entries[catalog_symbol(str(entry["annotation"]))] = read
-    return entries
-
-
-# Every key a `request_params` entry may carry (spec 2026-09-19 §5b). `required_attr`,
-# `default_attr` are the binder's two attributes (Spring declares both, Micronaut only the
-# second); `default_annotation` is JAX-RS's separate `@DefaultValue`, informational.
-# `optional_types` names the binder's optional-value container and `skip_types` the
-# whole-map bindings §5b skips — both TYPE names, so both live on the catalog: this
-# module names no language's types (`tests/architecture/test_language_confinement.py`).
-# `skip_path_variables: true` is for an annotation whose read serves path and query
-# parameters alike (reactive routes' `@Param`): a name that is one of the row's own path
-# variables is a path parameter, not a query, and gets no row. `fallback_spelling` names
-# the binder's SECOND spelling of an unwritten name — the one it retries with when the
-# parameter's own name finds nothing (CP-25 row 18): a declared name the fallback respells
-# is a name with two accepted spellings, and the row names nothing rather than one of them.
-_REQUEST_PARAMS_KEYS = frozenset(
-    {
-        "annotation",
-        "kind",
-        "name_attrs",
-        "requirement",
-        "required_attr",
-        "default_attr",
-        "default_annotation",
-        "optional_types",
-        "skip_types",
-        "skip_path_variables",
-        "fallback_spelling",
-    }
-)
-# `hyphenated` is `NameUtils.hyphenate(name)`; `hyphenated-capitalized` is
-# `hyphenate(capitalize(name), false)`, the header binder's override (CP-25 row 18).
-_FALLBACK_SPELLINGS = frozenset({"hyphenated", "hyphenated-capitalized"})
-
-
-# D01 §3's inbound `kind` set: `param` only for an API that cannot tell query from form
-# (Spring's `@RequestParam`), said on the entry.
-KINDS = frozenset({"header", "query", "cookie", "param"})
-
-
-# `absent` is a route-tree word (§5c), never an annotation's: an annotation binds a value
-# and cannot demand its absence.
-_REQUIREMENTS = frozenset({"binder", "optional"})
-
-
-# The styles whose `request_params` entries name a call (design 2026-11-06-reading-decorators
-# §3d, approved): a decorator's own arguments say what the parameter is.
-_CALL_STYLES = frozenset({"fluent"})

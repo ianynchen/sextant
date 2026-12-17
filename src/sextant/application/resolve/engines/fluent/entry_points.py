@@ -11,10 +11,8 @@ from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import entry_handlers
 from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS
 from sextant.application.resolve.engines.fluent.routers import mounts_of
-from sextant.application.resolve.rules.request_param_calls import (
-    request_param_calls,
-    request_param_rows,
-)
+from sextant.application.resolve.rules.request_param_calls import request_param_rows
+from sextant.application.resolve.rules.request_params import request_params_of
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
@@ -80,7 +78,7 @@ def run_entry_points(
         method_symbols=method_symbols,
         programs=programs_of(resolve.workspace, index),
     )
-    params = request_param_calls(catalog)
+    calls = {} if (params := request_params_of(catalog)) is None else params.calls
     # Each handler's own parameter names (`request_param_rows`): a string a parameter
     # decorator writes that is one of them names the parameter, not an input anyone types.
     declared = resolve.workspace.once(declared_parameters_of)
@@ -142,7 +140,7 @@ def run_entry_points(
                 roots.setdefault((handler, path))
                 for maker in decorators:
                     row = index.sites[maker]
-                    entry = params.get((str(row.get("owner")), str(row["name"])))
+                    entry = calls.get((str(row.get("owner")), str(row["name"])))
                     if entry is None:
                         continue
                     for kind, name, requirement, resolution in request_param_rows(

@@ -6,7 +6,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.rules.parameter_annotations import KINDS
+from sextant.application.resolve.rules.request_params import KINDS
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 
 # A `request_reads` entry may also read a field of a form body, where the API names the form

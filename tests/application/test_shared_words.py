@@ -16,6 +16,15 @@ from sextant.application.resolve.passes.declared_catalogs import declared_catalo
 from sextant.application.resolve.passes.request_requirements import record_request_requirements
 from sextant.application.resolve.rules import request_reads as request_reads_module
 from sextant.application.resolve.rules.client_keys import ClientKeys, client_keys_of
+from sextant.application.resolve.rules.request_params import (
+    AnnotatedParam,
+    CallParam,
+    RequestParams,
+    Spelling,
+    UnmarkedParam,
+    WrittenAs,
+    request_params_of,
+)
 from sextant.application.resolve.rules.request_reads import (
     RequestRead,
     Then,
@@ -31,6 +40,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     verbless_serves_of,
 )
 from sextant.application.resolve.shapes.made_by import made_by_of
+from sextant.application.resolve.shapes.marker_keys import RequiredWhen
 from sextant.application.resolve.shapes.mount_rules import mount_rules_of
 from sextant.application.resolve.shapes.pass_through import pass_through_of
 from sextant.application.resolve.shapes.request_body import RequestBody, request_body_of
@@ -197,6 +207,20 @@ def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
             lambda catalog: pass_through_of(catalog).handler_methods,
             (frozenset(), NO_NAMES, frozenset(), NO_NAMES),
         ),
+        *[
+            (
+                "request_params",
+                {},
+                lambda catalog, style=style: request_params_of(replace(catalog, style=style)),
+                (
+                    None,
+                    None,
+                    RequestParams(annotated={}, calls={}, unmarked=None),
+                    Refused("`request_params` must be a list of entries"),
+                ),
+            )
+            for style in ("fluent", "annotation_driven")
+        ],
         (
             "request_reads",
             {},
@@ -222,6 +246,127 @@ def test_absent_null_and_empty_read_as_today(
             continue
         with pytest.raises(answer.error, match=answer.text):
             read(catalog)
+
+
+ANNOTATED = {
+    "annotation": "com.acme.Query",
+    "kind": "query",
+    "name_attrs": ["value", "name"],
+    "requirement": "binder",
+}
+
+
+def test_an_annotated_parameter_is_held_as_the_facts_write_it():
+    whole = {
+        **ANNOTATED,
+        "annotation": "com.acme.Header",
+        "kind": "header",
+        "required_attr": "required",
+        "default_attr": "defaultValue",
+        "default_annotation": "com.acme.Default",
+        "optional_types": ["java.util.Optional"],
+        "skip_types": ["java.util.Map"],
+        "skip_path_variables": True,
+        "fallback_spelling": "hyphenated",
+    }
+    catalog = replace(_written(request_params=[ANNOTATED, whole]), style="annotation_driven")
+
+    assert request_params_of(catalog) == RequestParams(
+        annotated={
+            "com/acme/Query#": AnnotatedParam(
+                kind="query",
+                name_attrs=("value", "name"),
+                requirement="binder",
+                required_attr=None,
+                default_attr=None,
+                optional_types=frozenset(),
+                skip_types=frozenset(),
+                skip_path_variables=False,
+                fallback_spelling=None,
+            ),
+            "com/acme/Header#": AnnotatedParam(
+                kind="header",
+                name_attrs=("value", "name"),
+                requirement="binder",
+                required_attr="required",
+                default_attr="defaultValue",
+                optional_types=frozenset({"java/util/Optional#"}),
+                skip_types=frozenset({"java/util/Map#"}),
+                skip_path_variables=True,
+                fallback_spelling="hyphenated",
+            ),
+        },
+        calls={},
+        unmarked=None,
+    )
+
+
+def test_a_parameter_a_call_marks_is_held_as_the_facts_write_it():
+    plain = {
+        "owner": "com.acme.params",
+        "method": "Query",
+        "kind": "query",
+        "name_arg": 0,
+        "requirement": "required",
+    }
+    whole = {
+        **plain,
+        "method": "Header",
+        "kind": "header",
+        "required_arg": {"keyword": "required"},
+        "default_arg": [1, {"keyword": "default"}],
+        "flag_arg": 0,
+        "optional_when": {"arg": {"keyword": "nargs"}, "equals": -1},
+        "required_when": {"arg": 1, "equals_field": "builtins.Ellipsis"},
+        "annotated_default": "parameter",
+        "spelling": {"replace": {"_": "-"}, "unless": {"arg": 2, "equals": False}},
+    }
+    unmarked = {"unmarked": True, "kind": "query", "requirement": "required", "scalar_only": True}
+
+    assert request_params_of(_written(request_params=[plain, whole, unmarked])) == RequestParams(
+        annotated={},
+        calls={
+            ("com/acme/params#", "Query"): CallParam(
+                kind="query",
+                name_arg=0,
+                requirement="required",
+                required_arg=None,
+                default_arg=(),
+                flag_arg=None,
+                optional_when=None,
+                required_when=None,
+                annotated_default=False,
+                spelling=None,
+            ),
+            ("com/acme/params#", "Header"): CallParam(
+                kind="header",
+                name_arg=0,
+                requirement="required",
+                required_arg={"keyword": "required"},
+                default_arg=(1, {"keyword": "default"}),
+                flag_arg=0,
+                optional_when=WrittenAs({"keyword": "nargs"}, -1),
+                required_when=RequiredWhen(1, "builtins#Ellipsis."),
+                annotated_default=True,
+                spelling=Spelling({"_": "-"}, WrittenAs(2, False)),
+            ),
+        },
+        unmarked=UnmarkedParam("query", "required", scalar_only=True),
+    )
+
+
+def test_the_parameters_of_a_chain_catalog_are_not_read_for_annotations(tmp_path: Path):
+    """The pass leaves them to the engine, which reads an inbound catalog's alone: an outbound
+    one is not refused for an entry in the form of another style."""
+    client = {"owner": "com.acme.Client", "method": "<init>"}
+    written = _written(roots=[client], request_params=[ANNOTATED])
+    catalog = replace(written, direction="outbound")
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    for table in ("endpoint_metadata", "route_requirements"):
+        workspace.derive(f"{table}_reset")
+    record_request_requirements(Resolve(workspace, [catalog]))
+    derive_endpoints(workspace, [catalog], capabilities=set())
+    workspace.close()
 
 
 READ: dict[str, Any] = {"method": "param", "arity": 1, "name_arg": 0, "kind": "query"}

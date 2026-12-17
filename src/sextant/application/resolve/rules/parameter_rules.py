@@ -11,9 +11,13 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.rules.request_param_calls import (
     OPTIONAL_VALUE_KINDS,
     literal,
-    request_param_calls,
     requirement_of_call,
-    unmarked_request_param,
+)
+from sextant.application.resolve.rules.request_params import (
+    CallParam,
+    Spelling,
+    UnmarkedParam,
+    request_params_of,
 )
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.inbound_routes import (
@@ -21,7 +25,6 @@ from sextant.application.resolve.shapes.inbound_routes import (
     PATH_VARIABLE_DEFAULT,
     PATH_VARIABLE_MARKED,
 )
-from sextant.application.resolve.shapes.marker_keys import PARAMETER_DEFAULT
 from sextant.application.resolve.shapes.model_naming import FieldName
 from sextant.application.resolve.shapes.request_body import RequestBody, request_body_of
 from sextant.application.resolve.values.parameter_markers import Marker
@@ -40,8 +43,8 @@ class ParameterRules:
     the markers that claim a parameter for something other than the path (`claims`: the
     entries' and `marker_calls`), which a path variable cannot carry; and its body rule."""
 
-    entries: Mapping[tuple[str, str], Mapping[str, Any]]
-    unmarked: Mapping[str, Any] | None
+    entries: Mapping[tuple[str, str], CallParam]
+    unmarked: UnmarkedParam | None
     markers: frozenset[tuple[str, str]]
     claims: frozenset[tuple[str, str]]
     # None for a catalog with no `request_body`: no parameter is the body.
@@ -51,17 +54,17 @@ class ParameterRules:
 def parameter_rules(catalog: Catalog) -> ParameterRules | None:
     """The catalog's `ParameterRules`, checked at the run's start; None where it declares no
     `request_params`."""
-    if catalog.matches.get("request_params") is None:
+    params = request_params_of(catalog)
+    if params is None:
         return None
-    entries = request_param_calls(catalog)
     body = request_body_of(catalog)
     marks_body: frozenset[tuple[str, str]] = frozenset() if body is None else body.marker_calls
     binds: frozenset[tuple[str, str]] = frozenset() if body is None else body.bound_by_calls
     return ParameterRules(
-        entries=entries,
-        unmarked=unmarked_request_param(catalog),
-        markers=frozenset(entries) | marks_body | binds,
-        claims=frozenset(entries) | marks_body,
+        entries=params.calls,
+        unmarked=params.unmarked,
+        markers=frozenset(params.calls) | marks_body | binds,
+        claims=frozenset(params.calls) | marks_body,
         body=body,
     )
 
@@ -245,18 +248,16 @@ def _reading(
         if (
             variable
             or unmarked is None
-            or (unmarked.get("scalar_only") is True and route.scalar(parameter["type"]) is not True)
+            or (unmarked.scalar_only and route.scalar(parameter["type"]) is not True)
         ):
             return None, None, []
         requirement = (
-            "optional"
-            if parameter.get("declares_default") is True
-            else str(unmarked["requirement"])
+            "optional" if parameter.get("declares_default") is True else unmarked.requirement
         )
         return (
             None,
             None,
-            [(str(unmarked["kind"]), str(parameter["name"]), requirement, route.address)],
+            [(unmarked.kind, str(parameter["name"]), requirement, route.address)],
         )
     call = _call_of(marker)
     if variable and call in rules.claims:
@@ -281,12 +282,12 @@ def _reading(
         )
         if fields:
             return None, call, [model_parameter_row(entry, marker, *one) for one in fields]
-        return None, call, [(str(entry["kind"]), None, None, "unresolved")]
+        return None, call, [(entry.kind, None, None, "unresolved")]
     return None, call, [parameter_request_row(entry, marker, parameter)]
 
 
 def parameter_request_row(
-    entry: Mapping[str, Any], marker: Marker, parameter: Mapping[str, Any]
+    entry: CallParam, marker: Marker, parameter: Mapping[str, Any]
 ) -> tuple[str, str | None, str | None, str]:
     """`(kind, name, requirement, resolution)` of one parameter an entry's marker call marks (N3):
 
@@ -299,25 +300,25 @@ def parameter_request_row(
       a marker that is the default, `request_param_rows`' order with `required_when` before
       `default_arg`: `required` where that argument is written as the named static field."""
     arguments = list(marker.site.get("arguments") or [])
-    written = arg_at(arguments, entry.get("name_arg"))
+    written = arg_at(arguments, entry.name_arg)
     name: str | None
     if written is not None:
         name = literal(written, "string")
     else:
-        name = _spelled(str(parameter["name"]), entry.get("spelling"), arguments)
+        name = _spelled(str(parameter["name"]), entry.spelling, arguments)
     if (
         marker.where == "annotation"
-        and entry.get("annotated_default") == PARAMETER_DEFAULT
+        and entry.annotated_default
         and parameter.get("declares_default") is True
     ):
         requirement: str | None = "optional"
     else:
         requirement = requirement_of_call(entry, arguments)
-    return (str(entry["kind"]), name, requirement, "resolved" if name is not None else "unresolved")
+    return (entry.kind, name, requirement, "resolved" if name is not None else "unresolved")
 
 
 def model_parameter_row(
-    entry: Mapping[str, Any], marker: Marker, declared: str, named: FieldName
+    entry: CallParam, marker: Marker, declared: str, named: FieldName
 ) -> tuple[str, str | None, str | None, str]:
     """`(kind, name, requirement, resolution)` of one field of a model an entry's marker call
     marks (R25; FastAPI 0.162.0 `_get_param_aliases`, `scripts/probes/fastapi_param_models.md`):
@@ -329,27 +330,25 @@ def model_parameter_row(
     - **the resolution** is the input name's (`FieldName.input_resolution`)."""
     name = named.input
     if name is not None and name == declared:
-        name = _spelled(declared, entry.get("spelling"), list(marker.site.get("arguments") or []))
+        name = _spelled(declared, entry.spelling, list(marker.site.get("arguments") or []))
     requirement = None if named.required is None else ("required" if named.required else "optional")
     resolution = named.input_resolution if name is not None else "unresolved"
-    return (str(entry["kind"]), name, requirement, resolution)
+    return (entry.kind, name, requirement, resolution)
 
 
-def _spelled(
-    name: str, spelling: Mapping[str, Any] | None, arguments: list[dict[str, Any]]
-) -> str | None:
+def _spelled(name: str, spelling: Spelling | None, arguments: list[dict[str, Any]]) -> str | None:
     """A parameter's own name as an entry's `spelling` writes it on the wire (N3)."""
     if spelling is None:
         return name
-    unless = spelling.get("unless")
+    unless = spelling.unless
     if unless is not None:
-        written = arg_at(arguments, unless["arg"])
+        written = arg_at(arguments, unless.arg)
         if written is not None:
             value = written.get("value") if written.get("kind") in OPTIONAL_VALUE_KINDS else None
             if value is None:
                 return None
-            if type(value) is type(unless["equals"]) and value == unless["equals"]:
+            if type(value) is type(unless.equals) and value == unless.equals:
                 return name
-    for old, new in spelling["replace"].items():
+    for old, new in spelling.replace.items():
         name = name.replace(old, new)
     return name

@@ -35,11 +35,11 @@ from sextant.application.resolve.base.effective_calls import effective_call_site
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.passes.routing_conflicts import discriminators_of
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
-from sextant.application.resolve.rules.parameter_annotations import (
+from sextant.application.resolve.rules.parameter_annotations import name_of, requirement_of
+from sextant.application.resolve.rules.request_params import (
+    CALL_STYLES,
     KINDS,
-    name_of,
-    request_params,
-    requirement_of,
+    request_params_of,
 )
 from sextant.application.resolve.rules.request_reads import METHOD_READ, Read, request_reads, scan
 from sextant.application.resolve.shapes.rooting import catalog_symbol
@@ -206,8 +206,9 @@ def _from_parameters(
     what `requirement_of` reads. A parameter of one of the entry's `skip_types` — the
     whole-map bindings that name nothing — is skipped, and a parameter the scanner could
     not type is a miss rather than a claim."""
-    entries = request_params(catalog)
-    if not entries:
+    # Entries that name a call are their engine's: it reads them off the calls a handler passed.
+    params = None if catalog.style in CALL_STYLES else request_params_of(catalog)
+    if params is None or not params.annotated:
         return []
     out: list[dict[str, Any]] = []
     for endpoint in endpoints:
@@ -222,8 +223,8 @@ def _from_parameters(
             if not erased:
                 continue
             for use in parameter.get("annotations", []):
-                entry = entries.get(use["annotation"])
-                if entry is None or erased in entry["skip_types"]:
+                entry = params.annotated.get(use["annotation"])
+                if entry is None or erased in entry.skip_types:
                     continue
                 # A use with NO `args` key is one the scanner did not read — D00 §5a's
                 # `unresolved: depth_limit`, where an empty `args` would be
@@ -237,12 +238,12 @@ def _from_parameters(
                 # A name that is one of the row's own path variables is bound from the
                 # path — Vert.x's `getParam` serves both alike (CP-25 row 12) — and is
                 # not a query parameter; the entry says so with `skip_path_variables`.
-                if entry["skip_path_variables"] and name in variables:
+                if entry.skip_path_variables and name in variables:
                     continue
                 out.append(
                     _entry(
                         endpoint,
-                        kind=entry["kind"],
+                        kind=entry.kind,
                         name=name,
                         value=None,
                         requirement=requirement_of(parameter, args, entry, erased, nullable),
