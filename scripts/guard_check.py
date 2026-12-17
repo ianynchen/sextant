@@ -2052,7 +2052,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/rows.py",
-                find="        if columns.doubt is not None and verb is None:\n",
+                find="        if columns.doubt is not None and address.verb is None:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2681,8 +2681,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/rows.py",
-                find="    variants = answering.alternatives or (answering,)\n",
-                replace="    variants = (answering,)  # guard disabled by scripts/guard_check.py\n",
+                find="    variants = reads.answering.alternatives or (reads.answering,)\n",
+                replace="    variants = (reads.answering,)  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

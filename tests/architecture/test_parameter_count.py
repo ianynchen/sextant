@@ -30,7 +30,6 @@ WIDE: dict[str, int] = {
     "src/sextant/application/resolve/values/index_build.py::_catalog_tables": 12,
     "src/sextant/application/stages/enrich.py::validate_and_finish": 12,
     "src/sextant/egress/render/metadata.py::write_metadata": 12,
-    "src/sextant/application/resolve/engines/fluent/rows.py::_write_variants": 11,
     "src/sextant/application/resolve/values/readers.py::producers_of": 10,
     "src/sextant/egress/export/manifest.py::write_manifest": 10,
     "src/sextant/api/analysis.py::_analyzed": 9,

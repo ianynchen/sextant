@@ -20,7 +20,7 @@ from sextant.application.resolve.engines.fluent.parts import ORDER
 from sextant.application.resolve.engines.fluent.request_flow import wrapper_methods
 from sextant.application.resolve.engines.fluent.responses import handler_response
 from sextant.application.resolve.engines.fluent.route_order import order_of, placed
-from sextant.application.resolve.engines.fluent.row_parts import RowReads, row_parts
+from sextant.application.resolve.engines.fluent.row_parts import RowParts, RowReads, row_parts
 from sextant.application.resolve.engines.fluent.served_paths import accepted_path, served_path
 from sextant.application.resolve.engines.fluent.side_rows import (
     edge,
@@ -288,16 +288,7 @@ def _derive_row(reads: RowReads, address: RowAddress, context: "DeriveContext") 
     # After the dedup (`identities.kept_row`'s `return`) on purpose: a row the key already saw
     # writes no second copy of its own metadata either.
     metadata.extend(parts.entries)
-    if not _write_edges(
-        context,
-        address.direction,
-        columns,
-        reads.last_handler,
-        reads.read,
-        reads.source,
-        address.path,
-        parts.resolution,
-    ):
+    if not _write_edges(reads, address, parts.resolution, context):
         return
     row = {
         "protocol": context.catalog.protocol,
@@ -323,34 +314,17 @@ def _derive_row(reads: RowReads, address: RowAddress, context: "DeriveContext") 
         "path_kind": address.path_kind if address.path is not None else None,
         "method_kind": columns.method_kind,
     }
-    _file_unread_columns(context, address.direction, columns, address.verb, address.path, row)
-    _write_variants(
-        reads.captures,
-        context,
-        answering=reads.answering,
-        columns=columns,
-        row=row,
-        read_resolution=parts.read_resolution,
-        ranked=parts.ranked,
-        metadata=metadata,
-        prefix=address.prefix,
-        alternatives=reads.alternatives,
-        kept=kept,
-    )
+    _file_unread_columns(columns, address, row, context)
+    _write_variants(reads, parts, row, metadata, address.prefix, kept, context)
 
 
 def _write_edges(
-    context: "DeriveContext",
-    direction: str,
-    columns: ChainColumns,
-    last_handler: str | None,
-    read: str | None,
-    source: str | None,
-    path: str | None,
-    resolution: str,
+    reads: RowReads, address: RowAddress, resolution: str, context: "DeriveContext"
 ) -> bool:
     """Writes the channel edges one row's chain names; False where the chain's `fed_by` edge
     stands in for an inbound row, which then derives nothing."""
+    columns, read, source = reads.columns, reads.read, reads.source
+    direction, path = address.direction, address.path
     if source is not None:
         # Finding 4: the channel-sourced chain reached a wire — the source
         # channel's wire end is this row, an outbound `fed_by`.
@@ -366,9 +340,9 @@ def _write_edges(
     # after the handler overwrote (`OI-115`'s shape). Only a handler the
     # chain could name and a link it could read: an unread handler is no
     # reader, and an unreadable link is a channel nobody can name.
-    if direction == "inbound" and read is not None and last_handler is not None:
+    if direction == "inbound" and read is not None and reads.last_handler is not None:
         context.bindings.append(
-            edge(_READ_BY, read, last_handler, context, direction, protocol=None)
+            edge(_READ_BY, read, reads.last_handler, context, direction, protocol=None)
         )
     if columns.link is not None and direction == "inbound" and columns.link_after_handler:
         # Finding 3: a link AFTER the handler is the handler's OUTPUT channel
@@ -397,19 +371,14 @@ def _write_edges(
 
 
 def _file_unread_columns(
-    context: "DeriveContext",
-    direction: str,
-    columns: ChainColumns,
-    verb: str | None,
-    path: str | None,
-    row: dict[str, Any],
+    columns: ChainColumns, address: RowAddress, row: dict[str, Any], context: "DeriveContext"
 ) -> None:
     """Files why a column of one inbound row was not read, where nothing on the row says it."""
     # A column not read says why where nothing on the row does (`not_read`, ruled
     # 2026-11-25): the doubt of an any-method row, and a path not read of a registration
     # in a loop, whose values no rule lists.
-    if direction == "inbound" and context.not_read is not None:
-        if columns.doubt is not None and verb is None:
+    if address.direction == "inbound" and context.not_read is not None:
+        if columns.doubt is not None and address.verb is None:
             file_not_read(
                 context.not_read,
                 row,
@@ -420,7 +389,7 @@ def _file_unread_columns(
             )
         at = registered_at(columns.end)
         if (
-            path is None
+            address.path is None
             and context.values is not None
             and (context.values.sites.get(at) or {}).get("loop_group") is not None
         ):
@@ -435,18 +404,13 @@ def _file_unread_columns(
 
 
 def _write_variants(
-    captures: dict[str, Any],
-    context: "DeriveContext",
-    *,
-    answering: "Judged",
-    columns: ChainColumns,
+    reads: RowReads,
+    parts: RowParts,
     row: dict[str, Any],
-    read_resolution: str,
-    ranked: bool,
     metadata: list[dict[str, Any]],
     prefix: Prefix,
-    alternatives: Existence | None,
     kept: Kept | None,
+    context: "DeriveContext",
 ) -> None:
     """Writes one row per body the row's handler dispatch can run, held back for `settle`
     where the row is ranked."""
@@ -454,31 +418,33 @@ def _write_variants(
     # several handlers on one route already are: one row per answering body, each judged
     # on its own, `narrowed` among them (`settle`). The route's metadata goes with the
     # first, since every one is the same registration.
-    variants = answering.alternatives or (answering,)
+    variants = reads.answering.alternatives or (reads.answering,)
     for position, variant in enumerate(variants):
         variant_row = row
         if len(variants) > 1:
-            variant_resolution = read_resolution
+            variant_resolution = parts.read_resolution
             if variant.outcome == UNREADABLE and variant_resolution == str(Resolution.RESOLVED):
                 variant_resolution = str(Resolution.PARTIAL)
             variant_row = {**row, "handler": variant.symbol, "resolution": variant_resolution}
-            if columns.from_handler and context.response_fallback is not None:
+            if reads.columns.from_handler and context.response_fallback is not None:
                 # A response read from the handler is each body's own.
                 own = handler_response(variant, context.response_fallback, context)
                 variant_row["response_shape"] = own.shape
                 if not own.whole and variant_resolution == str(Resolution.RESOLVED):
                     variant_row["resolution"] = str(Resolution.PARTIAL)
         variant_unread = variant.unread if variant.outcome == UNREADABLE else None
-        registered(context, [variant_row], alternatives)
-        if ranked and context.candidates is not None:
+        registered(context, [variant_row], reads.alternatives)
+        if parts.ranked and context.candidates is not None:
             context.candidates.append(
                 Candidate(
                     row=variant_row,
                     metadata=metadata if position == 0 else [],
-                    registered=registered_at(columns.end),
+                    registered=registered_at(reads.columns.end),
                     unread=variant_unread,
                     places=placed(
-                        prefix, registered_at(columns.end), order_of(captures.get(ORDER))
+                        prefix,
+                        registered_at(reads.columns.end),
+                        order_of(reads.captures.get(ORDER)),
                     ),
                 )
             )
