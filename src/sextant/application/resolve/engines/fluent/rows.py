@@ -20,7 +20,7 @@ from sextant.application.resolve.engines.fluent.parts import ORDER
 from sextant.application.resolve.engines.fluent.request_flow import wrapper_methods
 from sextant.application.resolve.engines.fluent.responses import handler_response
 from sextant.application.resolve.engines.fluent.route_order import order_of, placed
-from sextant.application.resolve.engines.fluent.row_parts import row_parts
+from sextant.application.resolve.engines.fluent.row_parts import RowReads, row_parts
 from sextant.application.resolve.engines.fluent.served_paths import accepted_path, served_path
 from sextant.application.resolve.engines.fluent.side_rows import (
     edge,
@@ -252,45 +252,23 @@ def _derive_rows(
         served = served_path(address, columns, captures, context)
         if served is None:
             continue
-        _derive_row(
-            captures,
-            context,
+        reads = RowReads(
+            columns=columns,
+            captures=captures,
             answering=answering,
             last_handler=last_handler,
             read=read,
             source=source,
-            columns=columns,
-            address=served,
             alternatives=alternatives,
         )
+        _derive_row(reads, served, context)
 
 
-def _derive_row(
-    captures: dict[str, Any],
-    context: "DeriveContext",
-    *,
-    answering: "Judged",
-    last_handler: str | None,
-    read: str | None,
-    source: str | None,
-    columns: ChainColumns,
-    address: RowAddress,
-    alternatives: Existence | None,
-) -> None:
+def _derive_row(reads: RowReads, address: RowAddress, context: "DeriveContext") -> None:
     """One row of the chain, on the path the framework serves it at: merged into an earlier row
     of its identity, or written with its edges and its metadata."""
-    parts = row_parts(
-        columns,
-        captures,
-        context,
-        address.direction,
-        answering,
-        address.verb,
-        address.path,
-        address.resolution,
-        address.query,
-        address.prefix,
-    )
+    columns = reads.columns
+    parts = row_parts(reads, address, context)
     if parts is None:
         return
     # Every row not held back writes the `roots` rows of its recipes (N11), a merged one too.
@@ -314,10 +292,10 @@ def _derive_row(
         row_request_shape=parts.request_shape,
         entries=parts.entries,
         resolution=parts.resolution,
-        alternatives=alternatives,
+        alternatives=reads.alternatives,
         ranked=parts.ranked,
-        source=source,
-        read=read,
+        source=reads.source,
+        read=reads.read,
     )
     if merged:
         return
@@ -329,9 +307,9 @@ def _derive_row(
         context,
         address.direction,
         columns,
-        last_handler,
-        read,
-        source,
+        reads.last_handler,
+        reads.read,
+        reads.source,
         address.path,
         parts.resolution,
     ):
@@ -362,16 +340,16 @@ def _derive_row(
     }
     _file_unread_columns(context, address.direction, columns, address.verb, address.path, row)
     _write_variants(
-        captures,
+        reads.captures,
         context,
-        answering=answering,
+        answering=reads.answering,
         columns=columns,
         row=row,
         read_resolution=parts.read_resolution,
         ranked=parts.ranked,
         metadata=metadata,
         prefix=address.prefix,
-        alternatives=alternatives,
+        alternatives=reads.alternatives,
         kept=kept,
     )
 
