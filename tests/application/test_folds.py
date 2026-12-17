@@ -19,11 +19,11 @@ from sextant.application.resolve.base.value_index import Code, ValueIndex
 from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.values import (
     BINDING_LEAVES_OUT,
-    hand_offs,
     resolve_site,
     value_index,
 )
 from sextant.application.resolve.values import parameter_markers as markers
+from sextant.application.resolve.values.hand_offs import _read_hand_offs
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 
@@ -88,10 +88,10 @@ def test_an_index_builds_no_table_that_nobody_asked_for(tmp_path: Path, librarie
     assert (index._folds, index.code._folds) == ({}, {})
 
     assert resolve_site(index, text)[0].slots[0].value == "/a"
-    assert hand_offs._read_hand_offs not in index.code._folds
+    assert _read_hand_offs not in index.code._folds
 
     resolve_site(index, value)
-    assert hand_offs._read_hand_offs in index.code._folds
+    assert _read_hand_offs in index.code._folds
 
 
 def test_a_round_keeps_the_folds_of_the_code_and_drops_those_of_the_index():

@@ -54,21 +54,18 @@ if TYPE_CHECKING:
 
 
 def _changed_lists(index: ValueIndex) -> frozenset[str]:
-    """The fields a call that may change a list is made ON (`x.remove(v)`, `x.sort()`): a
-    written method, or a `__setitem__` / `__delitem__` call. A read the language makes
-    (`for v in x`, `x[0]`, `v in x`) is none. Empty where the module's lists do not change in
-    place (`CallRules.lists_change_in_place`). A fold of the index: a binding round changes
-    the bodies a call enters.
-
-    The fields whose list is not exactly known from its writes, because a call is made ON the
-    field that the facts do not state as a write: a written method, or a store or a delete of
-    an element. A read the language makes is none. A list handed to a call is still read (ruled 2026-11-23): the walk reads a field's writes and
-    tracks no hand-over of a field. Where the body the call enters is read and makes such a
-    call on the parameter the field fills, there or in a body it hands that parameter on to,
-    the field is changed too (`keep(VERBS)`, `def keep(v): v.append(x)`, OI-510). A field
-    written as another name's list (`VERBS = BASE`) is that list, so a call that changes it
-    through the second name changes the first too (`VERBS.remove(v)`: `BASE` is changed,
-    OI-516)."""
+    """The fields whose list is not exactly known from its writes, because a call is made ON
+    the field (`x.remove(v)`, `x.sort()`) that the facts do not state as a write: a written
+    method, or a store or a delete of an element (`__setitem__` / `__delitem__`). A read the
+    language makes (`for v in x`, `x[0]`, `v in x`) is none. A list handed to a call is still
+    read (ruled 2026-11-23): the walk reads a field's writes and tracks no hand-over of a
+    field. Where the body the call enters is read and makes such a call on the parameter the
+    field fills, there or in a body it hands that parameter on to, the field is changed too
+    (`keep(VERBS)`, `def keep(v): v.append(x)`, OI-510). A field written as another name's
+    list (`VERBS = BASE`) is that list, so a call that changes it through the second name
+    changes the first too (`VERBS.remove(v)`: `BASE` is changed, OI-516). Empty where the
+    module's lists do not change in place (`CallRules.lists_change_in_place`). A fold of the
+    index: a binding round changes the bodies a call enters."""
     if not index.rules.lists_change_in_place:
         return frozenset()
     sites, constants = index.calls.sites, index.writes.constants

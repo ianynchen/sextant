@@ -23,7 +23,7 @@ it was worked out. Two things can lose one, and each rule below guards one of th
 
 import ast
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -159,18 +159,17 @@ _RECORDED_AS = {
     "reached": "READ_REACHED",
 }
 
-# Folds of the index a walk asks that read the call index and record no read, and why. Each
-# is read whole when the walk's collaborator is built, never at a position.
-_READ_UNRECORDED = {
-    ("base.value_index", "_unscanned"): (
-        "the calls whose body is not read, a walk's stops as a whole; a binding round that "
-        "reaches a body changes no row (OI-624)"
-    ),
-    ("values.writes", "_changed_lists"): (
-        "the fields a call that may change a list is made on, read whole by the walk's "
-        "reader of a binding's writes; the record of the read is the binding round's "
-        "correction (part 4, Task 6)"
-    ),
+# Folds of the index a walk asks that read the call index and record no read: each part they
+# read, with how many reads go unrecorded, and why. Each is read whole when the walk's
+# collaborator is built, never at a position. Any other read in them is checked as any read is.
+_READ_UNRECORDED: dict[tuple[str, str], dict[str, int]] = {
+    # The calls whose body is not read, a walk's stops as a whole; a binding round that reaches
+    # a body changes no row (OI-624).
+    ("base.value_index", "_unscanned"): {"reached": 1},
+    # The fields a call that may change a list is made on, read whole by the walk's reader of a
+    # binding's writes; the record of the read is the binding round's correction (part 4,
+    # Task 6).
+    ("values.writes", "_changed_lists"): {"callees": 1},
 }
 
 
@@ -762,12 +761,27 @@ def test_every_read_of_the_call_index_in_a_walk_is_recorded():
     (M4-1): a round that changes it then walks again every position and site that read it.
     Counted per read, so a function reading one part in two places cannot lose one record
     behind the other."""
-    trees = _trees()
+    assert _unrecorded_reads(_trees(), _READ_UNRECORDED) == []
+
+
+def test_each_read_left_unrecorded_is_still_an_unrecorded_read_from_the_walk():
+    """An entry of `_READ_UNRECORDED` names a function the walk reaches that reads each part it
+    names as often as it says, and records fewer: an entry whose read is now recorded, or gone,
+    fails, so none outlives the read it excuses."""
+    assert _excuses_not_needed(_trees(), _READ_UNRECORDED) == []
+
+
+def _unrecorded_reads(
+    trees: dict[str, ast.Module], excused: Mapping[tuple[str, str], Mapping[str, int]]
+) -> list[str]:
+    """Each function the walk reaches that reads a part of the call index more often than it
+    records it, less the reads `excused` names."""
     functions = _functions(trees)
     missing = []
-    for key in sorted(_reached_from_the_walk(trees, functions) - _READ_UNRECORDED.keys()):
+    for key in sorted(_reached_from_the_walk(trees, functions)):
         function = functions[key]
         reads = Counter(field for field, _ in _index_reads(function))
+        reads.subtract(excused.get(key, {}))
         recorded = _recorded(function)
         for field, count in sorted(reads.items()):
             if recorded[_RECORDED_AS[field]] < count:
@@ -775,20 +789,74 @@ def test_every_read_of_the_call_index_in_a_walk_is_recorded():
                     f"{key[0]}.{key[1]} reads {field} {count} times, records "
                     f"{recorded[_RECORDED_AS[field]]}"
                 )
+    return missing
 
-    assert missing == []
 
-
-def test_each_read_left_unrecorded_is_still_a_read_from_the_walk():
-    """An entry of `_READ_UNRECORDED` names a function the walk reaches that reads the call
-    index, so none outlives the read it excuses."""
-    trees = _trees()
+def _excuses_not_needed(
+    trees: dict[str, ast.Module], excused: Mapping[tuple[str, str], Mapping[str, int]]
+) -> list[str]:
+    """Each read `excused` names that the walk does not reach, or that its function no longer
+    makes as often, or records."""
     functions = _functions(trees)
     reached = _reached_from_the_walk(trees, functions)
+    stale = []
+    for key, fields in sorted(excused.items()):
+        if key not in reached:
+            stale.append(f"{key[0]}.{key[1]} is not reached from the walk")
+            continue
+        reads = Counter(field for field, _ in _index_reads(functions[key]))
+        recorded = _recorded(functions[key])
+        for field, count in sorted(fields.items()):
+            if reads[field] < count or recorded[_RECORDED_AS[field]] >= reads[field]:
+                stale.append(
+                    f"{key[0]}.{key[1]} reads {field} {reads[field]} times, records "
+                    f"{recorded[_RECORDED_AS[field]]}, excused {count}"
+                )
+    return stale
 
-    assert {
-        key for key in _READ_UNRECORDED if key in reached and any(_index_reads(functions[key]))
-    } == (_READ_UNRECORDED.keys())
+
+_PLANTED_FOLD = (
+    "class _Walk:\n"
+    "    def read(self):\n"
+    "        return _fold(self._index, self)\n\n"
+    "def _fold(index, walk):\n"
+    "{body}"
+)
+
+
+def test_a_read_past_the_one_excused_is_found(monkeypatch):
+    """An entry excuses its count of reads, not the function: a second read of the same part,
+    or a read of another, is still a read with no record."""
+    tree = ast.parse(
+        _PLANTED_FOLD.format(
+            body="    index.call_edges.callees\n"
+            "    index.call_edges.callees\n"
+            "    return index.call_edges.callers\n"
+        )
+    )
+    monkeypatch.setitem(_MODULES, "values.planted", "values/planted.py")
+    trees = {"values.planted": tree}
+
+    assert _unrecorded_reads(trees, {("values.planted", "_fold"): {"callees": 1}}) == [
+        "values.planted._fold reads callees 1 times, records 0",
+        "values.planted._fold reads callers 1 times, records 0",
+    ]
+
+
+def test_an_excused_read_that_is_now_recorded_is_found(monkeypatch):
+    """An entry whose read the function now records is no longer needed, and kept it would
+    hide the loss of that record later."""
+    tree = ast.parse(
+        _PLANTED_FOLD.format(
+            body="    walk.depends((READ_CALLEES, None))\n    return index.call_edges.callees\n"
+        )
+    )
+    monkeypatch.setitem(_MODULES, "values.planted", "values/planted.py")
+    trees = {"values.planted": tree}
+
+    assert _excuses_not_needed(trees, {("values.planted", "_fold"): {"callees": 1}}) == [
+        "values.planted._fold reads callees 1 times, records 1, excused 1"
+    ]
 
 
 def _bound_in(function: ast.FunctionDef | ast.Lambda) -> set[str]:

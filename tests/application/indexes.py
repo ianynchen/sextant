@@ -20,10 +20,17 @@ from sextant.application.resolve.base.value_index import Code, ValueIndex
 _EMPTY: Mapping[Any, Any] = {Mapping: {}, frozenset: frozenset(), tuple: ()}
 
 
+# The fact queries the folds of the code ask. A derived table is no fact, and the workspace's
+# own `once` refuses a fold that reads one.
+_FACT_QUERIES = frozenset({"superclasses", "method_yields"})
+
+
 class _NoFacts:
-    """What a table asks a workspace for (`Code.fold`), and every query empty."""
+    """What a table asks a workspace for (`Code.fold`), and every fact query empty."""
 
     def query(self, name: str, **params: object) -> list[dict[str, object]]:
+        if name not in _FACT_QUERIES:
+            raise ValueError(f"not a query over facts: {name}")
         return []
 
     def once[T](self, build: Callable[[Any], T]) -> T:
