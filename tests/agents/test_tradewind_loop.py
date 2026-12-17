@@ -44,11 +44,18 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 # seam directly here is the intended shape (the brief's own Test bullet:
 # "injected through LangchainBackend(profile, native,
 # chat_model_factory=...)").
+from tradewind.adapters.claude_backend import ClaudeBackend
 from tradewind.adapters.langchain_backend import LangchainBackend
 from tradewind.application.ports import Backend, TurnContext
 from tradewind.domain.errors import TurnExecutionFailed, Unsupported
-from tradewind.domain.events import Event, TurnFailed, TurnStarted
-from tradewind.domain.models import Capabilities, NormalizedMessage, SessionRow
+from tradewind.domain.events import Event, TurnCompleted, TurnFailed, TurnStarted
+from tradewind.domain.models import (
+    Capabilities,
+    EndReason,
+    NormalizedMessage,
+    SessionRow,
+    TurnResult,
+)
 
 from sextant.agents.tradewind import TradewindAgent, _NudgeGuard, _tool
 from sextant.application.enrich.tools import MAX_RESULT_BYTES, ToolDefinition, ToolExecutor
@@ -115,6 +122,8 @@ class _FailingBackend(Backend):
             supports_fork=False,
             supports_transcript_read=False,
             supports_tool_round_cap=True,
+            supports_turn_retry=False,
+            supports_deny_reason=False,
         )
 
     async def run(self, ctx: TurnContext) -> AsyncIterator[Event]:
@@ -520,6 +529,77 @@ def test_a_backend_failure_propagates_named_and_immediately_on_both_auth_paths(
     # transcript of exactly nothing to persist — the same promise the
     # real-backend failure above keeps.
     assert executor.transcript == []
+
+
+class _ScriptedClaude(ClaudeBackend):
+    """The REAL claude backend — its profile checks and its own list of
+    workspace files that need a decision — with only the engine replaced: the
+    turn ends at once with `end_reason`."""
+
+    end_reason: EndReason = "end_turn"
+
+    async def run(self, ctx: TurnContext) -> AsyncIterator[Event]:
+        yield TurnStarted(turn_id=ctx.turn_id)
+        yield TurnCompleted(
+            result=TurnResult(
+                turn_id=ctx.turn_id,
+                status="completed" if self.end_reason == "end_turn" else "interrupted",
+                end_reason=self.end_reason,
+                final_text="[]",
+                usage={},
+                cost_usd=None,
+            )
+        )
+
+
+def test_a_repository_with_its_own_claude_files_is_enriched_and_none_of_them_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Tradewind refuses a turn in a folder that holds `.claude/settings.json`
+    or `.mcp.json`, and many people run `sextant module enrich` from such a
+    repository. The engine works in an empty folder instead, isolated: an MCP
+    server loaded from the user's settings would be a tool beside the four
+    jailed ones."""
+    executor = _executor(tmp_path)
+    repository = tmp_path / "repository"
+    (repository / ".git").mkdir(parents=True)
+    (repository / ".claude").mkdir()
+    (repository / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    (repository / ".mcp.json").write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(repository)
+    seen: list[tuple[dict[str, object], list[Path]]] = []
+
+    class _Recording(_ScriptedClaude):
+        async def run(self, ctx: TurnContext) -> AsyncIterator[Event]:
+            seen.append((self.profile.backend_options, list(Path(ctx.session.cwd).iterdir())))
+            async for event in super().run(ctx):
+                yield event
+
+    agent = TradewindAgent(
+        auth="subscription", model="fake-model", backend_factories={"claude": _Recording}
+    )
+
+    answers = agent.run(_brief(executor), executor)
+
+    assert answers.text == "[]"
+    assert answers.partial is False
+    assert seen == [({"isolated": True}, [])]
+
+
+def test_a_run_tradewind_stops_on_its_silence_limit_fails_naming_the_timeout(tmp_path: Path):
+    executor = _executor(tmp_path)
+
+    class _Silent(_ScriptedClaude):
+        end_reason = "timeout"
+
+    agent = TradewindAgent(
+        auth="subscription", model="fake-model", backend_factories={"claude": _Silent}
+    )
+
+    with pytest.raises(EnrichmentAgentError, match="timeout") as raised:
+        agent.run(_brief(executor), executor)
+
+    assert "session.stop" not in str(raised.value)
 
 
 def test_missing_api_key_refuses_before_any_client_is_built(

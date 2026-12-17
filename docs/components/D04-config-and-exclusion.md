@@ -392,9 +392,12 @@ component that understands their format (§Dependencies, [README.md](../../READM
 `anthropic` is importable nowhere (it remains installed only as Tradewind's own transitive
 dependency). Two auth modes, selected explicitly by `--auth`, never guessed:
 `subscription` (the default) runs Tradewind's claude backend — the machine's logged-in
-Claude Code, whose engine disables its own built-in dev tools so only the four jailed tools
-below exist, and which APPENDS the enrichment instructions to its preset persona rather
-than replacing it — and `api-key` runs the langchain backend, where
+Claude Code, whose engine disables its own built-in dev tools and, isolated in an empty
+working folder, loads none of the user's or the repository's Claude Code settings, hooks or
+MCP servers, so only the four jailed tools below exist (an API key or a provider switch in the
+environment or in those settings is not used either: this mode needs the login), and which
+APPENDS the enrichment instructions to its preset persona rather than replacing it — and
+`api-key` runs the langchain backend, where
 **`ANTHROPIC_API_KEY` is read from the environment alone** — never a flag, never a config
 file — and its absence refuses loudly, naming the variable, before any client is built.
 The api-key path persists Tradewind's session mirror to

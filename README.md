@@ -56,7 +56,7 @@ repository — either installer works, because the one git-pinned dependency
 pip install "sextant @ git+https://github.com/ianynchen/sextant.git"   # or: uv add …
 ```
 
-Installing reaches GitHub for Sextant and for Tradewind's own commit-sha pin, so an
+Installing reaches GitHub for Sextant and for Tradewind's own release tag, so an
 air-gapped installer needs both mirrored. The JVM extractor jar is built by Gradle into
 the package (`extractor-jvm`) and is deliberately not force-included in the wheel, so a
 package built before the jar exists installs fine and then refuses at the first analyze,
@@ -274,7 +274,9 @@ uv run sextant module enrich <module-path> --model <provider's model id>
   `auth` are not — `sextant.api.enrich`'s own parameters carry those two.
 - **`--auth`** selects how the model is reached: `subscription` (the default — Tradewind's
   claude backend, the machine's logged-in Claude Code; its engine's own dev tools are
-  disabled, so only the four jailed tools exist) or `api-key` (Tradewind's langchain
+  disabled and none of your Claude Code settings, hooks or MCP servers load, so only the
+  four jailed tools exist. It needs that login: an API key or a provider switch in your
+  environment or your Claude Code settings is not used) or `api-key` (Tradewind's langchain
   backend). On the api-key path **`ANTHROPIC_API_KEY` comes from the environment alone** —
   never a flag, never a config file — and its absence is refused, naming the variable,
   before any client is built. The api-key path persists Tradewind's session mirror to
