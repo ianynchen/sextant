@@ -30,6 +30,7 @@ that merely names it.
 from dataclasses import dataclass
 from typing import Any
 
+from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.shapes.rooting import catalog_symbol
@@ -50,6 +51,22 @@ class MarkerCall:
     owner: str
     # The bare method name `call_sites.name` carries.
     method: str
+
+
+def check_marker_call(catalog: Catalog, declared: object, place: str, section: str) -> None:
+    """Refuses a marker whose shape `marker_call` cannot honour — `owner`/`method` both present
+    and both strings. `place` is where the catalog writes it, and `section` the one of the 2O
+    design that states its block."""
+    valid = (
+        isinstance(declared, dict)
+        and isinstance(declared.get("owner"), str)
+        and isinstance(declared.get("method"), str)
+    )
+    if not valid:
+        raise CatalogError(
+            f"loading catalog {catalog.source}: `{place}` must be "
+            f"`{{owner, method}}`, got {declared!r} (2O design {section}, R11)"
+        )
 
 
 def marker_call(declared: dict[str, Any]) -> MarkerCall:

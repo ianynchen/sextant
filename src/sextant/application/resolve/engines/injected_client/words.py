@@ -2,10 +2,13 @@
 runs on, or the refusal of a catalog whose words cannot be honoured."""
 
 from dataclasses import dataclass
-from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.identity_calls import MarkerCall, marker_call
+from sextant.application.resolve.shapes.identity_calls import (
+    MarkerCall,
+    check_marker_call,
+    marker_call,
+)
 from sextant.application.resolve.shapes.rooting import (
     catalog_symbol,
     catalog_symbols,
@@ -87,7 +90,7 @@ def _check(catalog: Catalog) -> None:
         )
     for key in _REQUIRED_MARKER:
         if key in marker:
-            _check_call(catalog, marker[key], key)
+            check_marker_call(catalog, marker[key], f"identity_marker.{key}", "§1c")
     if "served_by_annotation" in matches and not isinstance(matches["served_by_annotation"], str):
         raise CatalogError(
             f"loading catalog {catalog.source}: `matches.served_by_annotation` must name one "
@@ -100,20 +103,3 @@ def _check(catalog: Catalog) -> None:
                 f"loading catalog {catalog.source}: `matches.interface_client` must be "
                 f"`{{implements}}`, got {rule!r} (spec 2026-10-25 §3b)"
             )
-
-
-def _check_call(catalog: Catalog, declared: Any, key: str) -> None:
-    """Refuses a marker whose shape the read cannot honour — the
-    `supertype_derived.words` precedent, and the same reason:
-    `test_catalogs_use_one_fqn_notation` refuses any catalog value carrying
-    `#`, which is reserved for the SCIP symbol form the fact stream uses."""
-    valid = (
-        isinstance(declared, dict)
-        and isinstance(declared.get("owner"), str)
-        and isinstance(declared.get("method"), str)
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `identity_marker.{key}` must be "
-            f"`{{owner, method}}`, got {declared!r} (2O design §1c, R11)"
-        )

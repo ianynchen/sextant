@@ -3,11 +3,14 @@ runs on, or the refusal of a catalog whose words cannot be honoured, before any 
 matched — the `interface_implementation` precedent."""
 
 from dataclasses import dataclass
-from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.rules.client_keys import client_keys_of
-from sextant.application.resolve.shapes.identity_calls import MarkerCall, marker_call
+from sextant.application.resolve.shapes.identity_calls import (
+    MarkerCall,
+    check_marker_call,
+    marker_call,
+)
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 
 _REQUIRED_MATCHES = ("supertype_marker", "members")
@@ -130,7 +133,7 @@ def marker_of(catalog: Catalog) -> Marker:
             f"each an `{{owner, method}}` marker (2O design §1b, R11)"
         )
     for key in _REQUIRED_MARKER:
-        _check_call(catalog, marker[key], key)
+        check_marker_call(catalog, marker[key], f"supertype_marker.{key}", "§1b")
     service_name_call, method_name_call = (marker_call(marker[key]) for key in _REQUIRED_MARKER)
     return Marker(service_name_call, method_name_call)
 
@@ -148,22 +151,3 @@ def _delegating_bean(catalog: Catalog) -> DelegatingBean | None:
             f"`{{implements, delegate_field}}`, got {bean!r} (spec 2026-10-25 §3b)"
         )
     return DelegatingBean(catalog_symbol(bean["implements"]), bean["delegate_field"])
-
-
-def _check_call(catalog: Catalog, declared: Any, key: str) -> None:
-    """Refuses a marker whose shape the read cannot honour — `owner`/`method`
-    both present and both strings. `test_catalogs_use_one_fqn_notation`
-    (`tests/architecture`) is why this is `{owner, method}` rather than a
-    single `Owner.Fqn#method` string: every catalog value is refused if it
-    carries a `#`, which is reserved for the SCIP symbol form the fact stream
-    itself uses."""
-    valid = (
-        isinstance(declared, dict)
-        and isinstance(declared.get("owner"), str)
-        and isinstance(declared.get("method"), str)
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `supertype_marker.{key}` must be "
-            f"`{{owner, method}}`, got {declared!r} (2O design §1b, R11)"
-        )
