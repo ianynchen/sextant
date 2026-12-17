@@ -2,19 +2,19 @@
 and what each serves."""
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Selector, selector_of
-from sextant.application.resolve.engines.derived_resource.catalog_words import (
+from sextant.application.resolve.engines.derived_resource.words import (
     DEFAULT_STRATEGY,
+    DerivedResourceWords,
+    DerivedRoute,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
-from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.pluralize import pluralize
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -25,7 +25,7 @@ from sextant.domain.symbols import (
     type_descriptor,
 )
 
-# The type variables a CRUD method of the catalog is written with (`catalog_words.CRUD_METHOD`).
+# The type variables a CRUD method of the catalog is written with (`words.CRUD_METHOD`).
 _TYPE_VARIABLES = ("T", "ID")
 
 
@@ -39,12 +39,12 @@ class Repository:
     # the pluralized uncapitalized entity simple name.
     collection: str
     # The entries of the catalog's route table that it serves.
-    routes: list[dict[str, Any]]
+    routes: list[DerivedRoute]
     # `{search path: query method symbol}`, one per exported query method.
     queries: dict[str, str]
 
 
-def exposed_repositories(workspace: Workspace, catalog: Catalog) -> list[Repository]:
+def exposed_repositories(workspace: Workspace, words: DerivedResourceWords) -> list[Repository]:
     """Every interface the module declares that the configured detection
     strategy exposes, in symbol order (NFR-1).
 
@@ -55,28 +55,16 @@ def exposed_repositories(workspace: Workspace, catalog: Catalog) -> list[Reposit
     row below it, and an unanswered precondition produces no rows (GUIDELINES
     §8). COVERAGE carries the row so the silence is documented.
     """
-    flags = _strategy(workspace, catalog)
+    flags = _strategy(workspace, words)
     if flags is None:
         return []
-    matches = catalog.matches
-    contracts = {
-        type_descriptor(fqn): frozenset(str(method) for method in crud)
-        for fqn, crud in dict(matches["repositories"]).items()
-    }
-    # LISTS or scalars (§3.1). Plural names, so a consumer left doing a single
-    # dict lookup fails loudly rather than looking up a tuple and finding nothing.
-    no_repository_beans = catalog_symbols(
-        matches["no_repository_bean"], f"{catalog.source}: no_repository_bean"
-    )
-    resource_annotations = catalog_symbols(
-        matches["resource_annotation"], f"{catalog.source}: resource_annotation"
-    )
-    member_annotations = catalog_symbols(
-        matches["member_annotation"], f"{catalog.source}: member_annotation"
-    )
-    path_attribute = str(matches["path_attribute"])
-    exported_attribute = str(matches["exported_attribute"])
-    crud_methods = {str(name) for name in matches["crud_methods"]}
+    contracts = words.repositories
+    no_repository_beans = words.no_repository_beans
+    resource_annotations = words.resource_annotations
+    member_annotations = words.member_annotations
+    path_attribute = words.path_attribute
+    exported_attribute = words.exported_attribute
+    crud_methods = words.crud_methods
 
     declarations = _interface_declarations(workspace)
     annotations = _annotations(workspace)
@@ -124,9 +112,9 @@ def exposed_repositories(workspace: Workspace, catalog: Catalog) -> list[Reposit
                 collection=collection,
                 routes=[
                     route
-                    for route in matches["routes"]
+                    for route in words.routes
                     if _serves(
-                        [str(method) for method in route["needs"]],
+                        route.needs,
                         licensed,
                         descriptor,
                         inherited,
@@ -184,7 +172,7 @@ def _collection(
 def _reach(
     descriptor: str,
     declarations: "dict[str, _Declaration]",
-    contracts: dict[str, frozenset[str]],
+    contracts: Mapping[str, frozenset[str]],
     seen: frozenset[str] = frozenset(),
 ) -> tuple[frozenset[str], tuple[str, ...]]:
     """The CRUD methods of the contracts `descriptor` reaches, and the type
@@ -233,7 +221,7 @@ def _selector(method: str, types: dict[str, str]) -> Selector:
 
 
 def _serves(
-    needs: list[str],
+    needs: tuple[str, ...],
     licensed: frozenset[str],
     descriptor: str,
     inherited: "Callable[[str], list[_Method]]",
@@ -275,7 +263,7 @@ def _serves(
 
 def _inherited_methods(
     declarations: "dict[str, _Declaration]",
-    contracts: dict[str, frozenset[str]],
+    contracts: Mapping[str, frozenset[str]],
     methods: "dict[str, list[_Method]]",
     descriptor: str,
     fragments: frozenset[str] = frozenset(),
@@ -365,7 +353,7 @@ def _inherited_methods(
 
 def _queries(
     exposed_methods: "list[_Method]",
-    crud_methods: set[str],
+    crud_methods: frozenset[str],
     path_attribute: str,
     exported_attribute: str,
 ) -> dict[str, str]:
@@ -424,7 +412,7 @@ def _queries(
 # --- configuration --------------------------------------------------------
 
 
-def _strategy(workspace: Workspace, catalog: Catalog) -> frozenset[str] | None:
+def _strategy(workspace: Workspace, words: DerivedResourceWords) -> frozenset[str] | None:
     """The configured detection strategy's own flags, or None when
     configuration did not name one answer.
 
@@ -434,9 +422,8 @@ def _strategy(workspace: Workspace, catalog: Catalog) -> frozenset[str] | None:
     interpret is exactly the case where guessing "probably the default" would
     publish a route set the module does not serve.
     """
-    declared = catalog.matches["detection_strategy"]
-    strategies = dict(declared["strategies"])
-    key = str(declared["key"])
+    strategies = words.detection_strategy.strategies
+    key = words.detection_strategy.key
     config = config_values(workspace)
     # Absent and disagreeing are different answers here, unlike everywhere
     # `agreed_value_of` alone is enough: a key no environment declares IS the
@@ -447,7 +434,7 @@ def _strategy(workspace: Workspace, catalog: Catalog) -> frozenset[str] | None:
     if configured is None:
         return None
     flags = strategies.get(configured.strip().lower())
-    return None if flags is None else frozenset(str(flag) for flag in flags)
+    return flags
 
 
 # --- the facts ------------------------------------------------------------

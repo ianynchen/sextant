@@ -29,7 +29,7 @@ from resolving import derive_endpoints
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import derived_resource
-from sextant.application.resolve.engines.derived_resource.catalog_words import validate_matches
+from sextant.application.resolve.engines.derived_resource.words import words_of
 from sextant.application.resolve.engines.engine import LATE
 from sextant.application.resolve.passes.environment_divergence import record_environment_divergence
 from sextant.domain.closed_sets import ConstructKind, OriginTier
@@ -1469,7 +1469,7 @@ def test_the_shipped_catalog_declares_a_gate_and_a_framework_default(tmp_path: P
     assert catalog.detect_coordinates
     assert catalog.default_produces == ("application/hal+json",)
     assert catalog.media_formats == {"application/hal+json": "json"}
-    validate_matches(catalog)
+    words_of(catalog)
 
 
 def test_no_shipped_route_claims_every_contract_serves_it(tmp_path: Path):
@@ -1515,7 +1515,7 @@ def test_a_needs_entry_no_contract_has_is_refused_at_load(needs: object, refused
         {"method": "DELETE", "item": True, "needs": needs},
     ]
     with pytest.raises(CatalogError, match=refused):
-        validate_matches(_catalog(matches=matches))
+        words_of(_catalog(matches=matches))
 
 
 def test_a_misspelled_type_variable_is_refused_at_load():
@@ -1524,7 +1524,7 @@ def test_a_misspelled_type_variable_is_refused_at_load():
     matches["repositories"] = {"com.acme.Contract": ["deleteById(Id)"]}
     matches["routes"] = [{"method": "DELETE", "item": True, "needs": ["deleteById(Id)"]}]
     with pytest.raises(CatalogError, match="deleteById.Id"):
-        validate_matches(_catalog(matches=matches))
+        words_of(_catalog(matches=matches))
 
 
 def test_a_route_without_needs_is_refused_at_load():
@@ -1533,7 +1533,7 @@ def test_a_route_without_needs_is_refused_at_load():
     matches = dict(_catalog().matches)
     matches["routes"] = [{"method": "GET", "item": False}]
     with pytest.raises(CatalogError, match="names no `needs:`"):
-        validate_matches(_catalog(matches=matches))
+        words_of(_catalog(matches=matches))
 
 
 # --- `A-M13` (principles sweep §3.3): an interface's methods are inherited ---
