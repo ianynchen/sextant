@@ -8,13 +8,14 @@ from pathlib import Path
 from unittest.mock import patch
 from weakref import ref
 
+import pytest
 import test_fastapi_routes
 from indexes import index_of
 from test_fastapi_routes import _resolved
 
 from fixture_python import FIXTURES
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.base.value_index import Code, ValueIndex
 from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.values import parameter_markers as markers
 from sextant.application.resolve.values import value_index
@@ -157,3 +158,24 @@ def test_the_markers_are_asked_while_they_are_built(tmp_path: Path, libraries):
     assert len(read) == len(index.parameter_values) == 2
     assert [len(found[key]) for key in named.values()] == [1, 1]
     assert markers.markers_of(index, held, named["outer"], []) == found[named["outer"]]
+
+
+def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):
+    """The binding writes the derived tables again between two asks, so a table of the `Code`
+    that read one would hold another binding than its records. `Workspace.once` refuses such a
+    read, and builds again each table a resolve asked for."""
+    asked: dict[tuple[Code, object], None] = {}
+    fold = Code.fold
+
+    def recorded(self, build):
+        asked[self, build] = None
+        return fold(self, build)
+
+    with patch.object(Code, "fold", recorded):
+        _orders(tmp_path, libraries)
+
+    assert {build.__name__ for _, build in asked} == {"ClassReads", "TypeReads"}
+    for code, build in asked:
+        code.workspace.once(lambda _, code=code, build=build: build(code))
+    with pytest.raises(ValueError, match="not a query over facts"):
+        code.workspace.once(lambda _: code.workspace.query("bound_receivers"))
