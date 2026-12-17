@@ -26,8 +26,8 @@ from sextant.application.resolve.engines.engine import Engine, Gaps, whole
 from sextant.application.resolve.rules.effective_uses import (
     synthetic_annotations,
 )
-from sextant.application.resolve.shapes import made_by
 from sextant.application.resolve.shapes.inbound_routes import verbless_serves_of
+from sextant.application.resolve.shapes.made_by import addressed_candidates, made_by_of
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
@@ -78,9 +78,10 @@ def insert(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     if not _derives(catalog):
         return
     # Android outbound spec M8: an annotation-declared client's rows take the server address
-    # of the object that made the client, before the guard below compares them. Nothing for
-    # a catalog declaring no `made_by`.
-    made_by.addressed_candidates(resolve, catalog)
+    # of the object that made the client, before the guard below compares them.
+    made_by = made_by_of(catalog)
+    if made_by is not None:
+        addressed_candidates(resolve, catalog, made_by)
     resolve.workspace.derive("endpoints_insert", catalog_id=catalog.id)
     # Optional (D02 §2, amended): a catalog with no `reply` block declares no
     # second-row rule at all — the HTTP catalogs, which never see @SendTo.

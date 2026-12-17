@@ -15,6 +15,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     path_join_of,
     verbless_serves_of,
 )
+from sextant.application.resolve.shapes.made_by import made_by_of
 from sextant.application.resolve.shapes.mount_rules import mount_rules_of
 from sextant.application.resolve.shapes.pass_through import pass_through_of
 
@@ -117,6 +118,17 @@ ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
             ((), Refused("not iterable", TypeError), (), ()),
         ),
         (
+            "made_by",
+            {},
+            made_by_of,
+            (
+                None,
+                None,
+                Refused("list indices must be integers", TypeError),
+                Refused("steps", KeyError),
+            ),
+        ),
+        (
             "passes_on",
             {},
             pass_through_of,
@@ -175,3 +187,15 @@ def test_only_a_fluent_catalog_joins_by_another_rule_than_the_leading_slash():
 
     with pytest.raises(CatalogError, match="the only value is `leading_slash`"):
         path_join_of(replace(routes, style="combinator"))
+
+
+def test_two_steps_of_the_object_that_nothing_tells_apart_are_refused_as_the_file_is_read():
+    """Before, only a module that made such an object was told."""
+    step = {"owner": "com.acme.Builder", "method": "baseUrl", "captures": {"base": "arg0"}}
+    made = {"owner": "com.acme.Retrofit", "method": "create", "class_arg": 0}
+
+    read = made_by_of(_written(made_by={**made, "steps": [step]}))
+    assert read is not None
+    assert [each.method for each in read.chain.steps] == ["baseUrl"]
+    with pytest.raises(CatalogError, match="steps named `baseUrl` need distinct"):
+        made_by_of(_written(made_by={**made, "steps": [step, step]}))

@@ -45,6 +45,7 @@ from sextant.application.resolve.shapes.arguments import string_value, walked_wi
 from sextant.application.resolve.shapes.call_urls import split_url
 from sextant.application.resolve.shapes.chain_entries import (
     NO_CHAIN,
+    ChainWords,
     checked,
     roots_of,
     steps_of,
@@ -69,7 +70,7 @@ from sextant.domain.symbols import (
     without_type_marker,
 )
 
-MADE_BY = "made_by"
+_MADE_BY = "made_by"
 # The one capture a `made_by` step may declare: the server address the object is made with.
 _BASE = "base"
 _PARTIAL = str(Resolution.PARTIAL)
@@ -81,7 +82,21 @@ _SCHEMES = ("http", "https")
 _CONSTRUCTOR = "<init>"
 
 
-def validated_made_by(catalog: Catalog) -> Mapping[str, Any] | None:
+@dataclass(frozen=True)
+class MadeBy:
+    """`matches.made_by`: the call that makes the client object, and the steps folded into the
+    object that call is made on."""
+
+    owner: str
+    method: str
+    # The argument of the call that holds the interface's class literal.
+    class_arg: int
+    # The steps alone, checked as one chain's. Where its roots are is what the module says: the
+    # calls that made the objects (`_captured_at`).
+    chain: ChainWords
+
+
+def made_by_of(catalog: Catalog) -> MadeBy | None:
     """`matches.made_by`, its steps checked, or None where the catalog declares none.
 
     The catalog load is the one rule for the word itself (`entry_identities.check_made_by`): an
@@ -92,10 +107,10 @@ def validated_made_by(catalog: Catalog) -> Mapping[str, Any] | None:
     captures `base` and nothing else: a step capturing anything else would load and be read
     by nothing."""
     # A mapping: the catalog load refuses any other (`entry_identities.check_made_by`).
-    declared: Mapping[str, Any] | None = catalog.matches.get(MADE_BY)
+    declared: Mapping[str, Any] | None = catalog.matches.get(_MADE_BY)
     if declared is None:
         return None
-    where = f"loading catalog {catalog.source}: `{MADE_BY}`"
+    where = f"loading catalog {catalog.source}: `{_MADE_BY}`"
     steps = declared["steps"]
     if not isinstance(steps, list) or not steps:
         raise CatalogError(f"{where}'s `steps` must be a non-empty list of steps")
@@ -109,7 +124,12 @@ def validated_made_by(catalog: Catalog) -> Mapping[str, Any] | None:
             raise CatalogError(
                 f"{where}'s steps each capture `{_BASE}` and nothing else, got {step!r}"
             )
-    return declared
+    return MadeBy(
+        owner=type_descriptor(str(declared["owner"])),
+        method=declared["method"],
+        class_arg=int(declared["class_arg"]),
+        chain=checked(replace(NO_CHAIN, steps=steps_of(steps, catalog)), catalog),
+    )
 
 
 @dataclass(frozen=True)
@@ -134,13 +154,9 @@ class _Base:
 _NOT_READ = _Base(None, _PARTIAL)
 
 
-def addressed_candidates(resolve: Resolve, catalog: Catalog) -> None:
-    """This catalog's candidate rows with the server address joined in (module docstring).
-    Nothing for a catalog declaring no `made_by`."""
+def addressed_candidates(resolve: Resolve, catalog: Catalog, made_by: MadeBy) -> None:
+    """This catalog's candidate rows with the server address joined in (module docstring)."""
     workspace = resolve.workspace
-    made_by = validated_made_by(catalog)
-    if made_by is None:
-        return
     candidates = workspace.query("endpoint_candidates_of", catalog_id=catalog.id)
     if not candidates:
         return
@@ -225,7 +241,7 @@ def _interface_of(candidate: Mapping[str, Any]) -> str | None:
 
 
 def _bases_by_interface(
-    resolve: Resolve, catalog: Catalog, made_by: Mapping[str, Any]
+    resolve: Resolve, catalog: Catalog, made_by: MadeBy
 ) -> dict[str | None, tuple[_Base, ...]]:
     """Each interface a `made_by` call names, with every server address the objects those
     calls are made on carry. An interface no call names is absent.
@@ -238,8 +254,6 @@ def _bases_by_interface(
     `retrofit(base) = Retrofit.Builder().baseUrl(base).build()` called twice gives each
     `create` its own caller's base, never both: one object, one path, one address."""
     index = shared_index(resolve)
-    owner = type_descriptor(str(made_by["owner"]))
-    slot = int(made_by["class_arg"])
     # Where an object is made, as `ObjectKeys` reads it: a construction, or a call whose body
     # is not here.
     made = index.unscanned | frozenset((built, _CONSTRUCTOR) for built in index.constructed)
@@ -247,10 +261,10 @@ def _bases_by_interface(
     # and whether that path is exact. None where the path reaches no such call.
     makers: dict[str | None, list[tuple[tuple[str, int] | None, Path | None, bool]]] = {}
     for site in index.sites.values():
-        if str(site.get("owner")) != owner or str(site.get("name")) != made_by["method"]:
+        if str(site.get("owner")) != made_by.owner or str(site.get("name")) != made_by.method:
             continue
         arguments = site.get("arguments") or []
-        argument = arguments[slot] if slot < len(arguments) else None
+        argument = arguments[made_by.class_arg] if made_by.class_arg < len(arguments) else None
         # A class argument the call does not state as a literal names no interface this
         # module can tell: the interfaces it makes keep the rows of every other call.
         if not isinstance(argument, dict) or argument.get("kind") != "class":
@@ -284,7 +298,7 @@ def _bases_by_interface(
 def _captured_at(
     resolve: Resolve,
     catalog: Catalog,
-    made_by: Mapping[str, Any],
+    made_by: MadeBy,
     index: ValueIndex,
     made_at: set[tuple[str, int]],
 ) -> dict[tuple[str, int], tuple[tuple[Any, bool], ...]]:
@@ -303,14 +317,10 @@ def _captured_at(
         roots[(owner, name)] = {"owner": without_type_marker(owner), "method": name}
     if not roots:
         return {}
-    words = checked(
-        replace(
-            NO_CHAIN,
-            roots=roots_of(roots.values(), catalog),
-            steps=steps_of(made_by["steps"], catalog),
-            terminals=terminals_of(sorted({name for _, name in roots}), catalog),
-        ),
-        catalog,
+    words = replace(
+        made_by.chain,
+        roots=roots_of(roots.values(), catalog),
+        terminals=terminals_of(sorted({name for _, name in roots}), catalog),
     )
     found: dict[tuple[str, int], list[tuple[Any, bool]]] = {}
     for end in chain_ends(resolve, catalog, words, frozenset({_BASE})):
