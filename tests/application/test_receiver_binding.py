@@ -1349,7 +1349,7 @@ def test_a_round_keeps_the_upward_paths_its_new_edges_cannot_change(tmp_path: Pa
     paths upward are kept for the next round, not walked again."""
     index = _walked_parameter(tmp_path)
     kept = suffixes_kept(
-        index.fold(suffixes), frozenset({(READ_CALLERS, _PREFIX + "app/m#h(sig_dd69782a).")})
+        suffixes(index), frozenset({(READ_CALLERS, _PREFIX + "app/m#h(sig_dd69782a).")})
     ).held
 
     assert any(key[1][1] == _PREFIX + "app/m#f(sig_dd69782a)." for key in kept)
@@ -1360,10 +1360,10 @@ def test_a_round_walks_again_the_upward_paths_its_new_edges_can_change(tmp_path:
     and every path built on them, are dropped and walked again."""
     index = _walked_parameter(tmp_path)
     kept = suffixes_kept(
-        index.fold(suffixes), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
+        suffixes(index), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
     ).held
 
-    assert index.fold(suffixes).held
+    assert suffixes(index).held
     assert not any(key[1][1] == _PREFIX + "app/m#f(sig_dd69782a)." for key in kept)
 
 
@@ -1389,10 +1389,10 @@ def test_a_round_walks_again_a_path_built_on_one_its_new_edges_change(tmp_path: 
     site = index.calls.sites[_site(workspace, "app/m#k(sig_dd69782a).", "go")]
     producer_paths(index, site, RECEIVER, frozenset(), shared="rounds")
     kept = suffixes_kept(
-        index.fold(suffixes), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
+        suffixes(index), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
     ).held
 
-    assert any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in index.fold(suffixes).held)
+    assert any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in suffixes(index).held)
     assert not any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in kept)
 
 

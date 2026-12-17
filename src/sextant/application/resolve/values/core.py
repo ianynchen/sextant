@@ -103,6 +103,11 @@ def suffixes(index: ValueIndex) -> Kept[Any, tuple[Reached, ...]]:
     binding round keeps the ones its new edges cannot change (`suffixes_kept`): each is kept
     with what it read that a round can change (`Kept`), the callers of a method, the callees
     of a site, whether a site reached a body, the calls of a writer."""
+    return index.fold(_no_suffixes, carried=suffixes_kept)
+
+
+def _no_suffixes(index: ValueIndex) -> Kept[Any, tuple[Reached, ...]]:
+    """What `suffixes` starts from on an index no round made."""
     return Kept()
 
 
@@ -154,7 +159,7 @@ class Walk:
         # every walk of one reader over one index shares them. None, they are this walk's own.
         self._shared = shared
         self._suffixes: Kept[Any, tuple[Reached, ...]] = (
-            index.fold(suffixes, carried=suffixes_kept) if shared is not None else Kept()
+            suffixes(index) if shared is not None else Kept()
         )
         # What the positions being worked out read that a binding round can change, innermost
         # last (`depends`): each finished position hands its reads to the one that asked. A

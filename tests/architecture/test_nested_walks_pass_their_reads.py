@@ -29,7 +29,7 @@ from pathlib import Path
 import pytest
 
 import sextant.application.resolve
-from sextant.application.resolve.base import value_index, written_types
+from sextant.application.resolve.base import declared_types, value_index, written_types
 
 _RESOLVE = Path(sextant.application.resolve.__file__).parent
 _WALK_CLASSES = frozenset({"_Walk", "Walk"})
@@ -89,11 +89,11 @@ def _key(path: Path) -> str:
 # The modules a walk runs in: every module under `application/resolve/` that defines a method
 # taking the walk (today `values`, whose `_Walk` it is), every module of the `value_walk`
 # package the walk is split into, its index and written-type readers (`base.value_index`,
-# `base.written_types`).
+# `base.written_types`, and `base.declared_types`, which reads what `written_types` holds).
 _MODULES = {
     **{
         _key(Path(str(module.__file__))): str(module.__file__)
-        for module in (value_index, written_types)
+        for module in (value_index, written_types, declared_types)
     },
     **{
         _key(path): str(path)
@@ -129,8 +129,8 @@ _NOT_A_CACHE = {
         "(`values._read_together`)"
     ),
     "_folds": (
-        "the tables readers build (`fold`): one of the `Code` reads nothing a round changes, and "
-        "one of the index ends with its round, or says how the next one takes it"
+        "`fold`'s own record of the tables readers built, by builder, and no answer: an answer "
+        "written into a table is written to `fold(...)` (`_attribute_of`), which is checked"
     ),
 }
 
@@ -414,7 +414,7 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
 def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]]:
     """Each container an attribute holds that a function writes, as `(class, function, the
     function, attribute)`: an item stored, or a call that changes it, on `self.x`,
-    `self._index.x` or `index.x`, or on a local naming one."""
+    `self._index.x`, `index.x` or a table `fold` hands out, or on a local naming one."""
     changing = {"add", "update", "append", "extend", "setdefault", "discard", "pop", "clear"}
     for owner in tree.body:
         members = owner.body if isinstance(owner, ast.ClassDef) else [owner]
@@ -425,9 +425,10 @@ def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]
             aliases = {
                 target.id: attribute
                 for node in ast.walk(function)
-                if isinstance(node, ast.Assign)
+                if isinstance(node, ast.Assign | ast.AnnAssign)
+                and node.value is not None
                 and (attribute := _attribute_of(node.value, {})) is not None
-                for target in node.targets
+                for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
                 if isinstance(target, ast.Name)
             }
             for node in ast.walk(function):
@@ -448,9 +449,12 @@ def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]
 
 
 def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
-    """The attribute `node` is, on `self`, `self._index` or `index`, or a local naming one."""
+    """The attribute `node` is, on `self`, `self._index` or `index`, or a local naming one; a
+    table of the index or of its `Code`, and what that table holds, is `fold(builder)`."""
     if isinstance(node, ast.Subscript):
         return _attribute_of(node.value, aliases)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        return f"fold({ast.unparse(node.args[0])})" if node.func.attr == "fold" else None
     if isinstance(node, ast.Name):
         return aliases.get(node.id)
     if not isinstance(node, ast.Attribute):
@@ -458,6 +462,9 @@ def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
     base = node.value
     if isinstance(base, ast.Name) and base.id in ("self", "index"):
         return node.attr
+    within = _attribute_of(base, aliases)
+    if within is not None and within.startswith("fold("):
+        return within
     if (
         isinstance(base, ast.Attribute)
         and base.attr == "_index"
@@ -553,6 +560,26 @@ def test_every_cache_a_walk_reads_keeps_its_answers_with_their_reads():
                 found.append(f"{module}.{cls + '.' if cls else ''}{name} writes {held}")
 
     assert found == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "memo = self._index.fold(_t)\n        memo[k] = self._walk.depended(k)",
+        "memo: dict = self._index.fold(_t)\n        memo[k] = self._walk.depended(k)",
+        "self._index.fold(_t)[k] = self._walk.depended(k)",
+        "self._index.fold(_t).setdefault(k, self._walk.depended(k))",
+        "self._index.fold(_t).found[k] = self._walk.depended(k)",
+        "memo = self._index.code.fold(_t)\n        memo[k] = self._walk.depended(k)",
+        "index = self._index\n        index.fold(_t)[k] = self._walk.depended(k)",
+    ],
+)
+def test_a_cache_kept_in_a_fold_is_found_however_it_is_written(body: str):
+    """An answer stored in a table `fold` hands out, planted in each form the walk's code can
+    write it: the next asker would take it without its reads."""
+    tree = ast.parse(f"class Bindings:\n    def planted(self, k):\n        {body}\n")
+
+    assert [held for *_, held in _written(tree)] == ["fold(_t)"]
 
 
 def test_only_kept_reads_what_it_holds():

@@ -583,8 +583,10 @@ class ValueIndex:
         carried: Callable[[T, frozenset[Any]], T] | None = None,
     ) -> T:
         """`Code.fold` for a table that reads the call edges. A binding round drops it, or, with
-        `carried`, gives the next index `carried(value, changed)` (`after_round`). It holds the
-        records it reads, never this index, whose memory is free when the round drops it."""
+        `carried`, gives the next index `carried(value, changed)` (`after_round`). The first ask
+        sets `carried`, so a carried table has one function that asks for it
+        (`values.core.suffixes`). It holds the records it reads, never this index, whose memory
+        is free when the round drops it."""
         if build not in self._folds:
             self._folds[build] = (build(self), carried)
         found: T = self._folds[build][0]
