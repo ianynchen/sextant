@@ -34,6 +34,7 @@ from sextant.application.resolve.shapes.call_facts import (
     call_site_index,
     declared_parameters_of,
     field_facts,
+    field_sources_of,
     supertype_reference_by_type,
     type_carriers_of,
 )
@@ -90,7 +91,7 @@ def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
     # Read once per run, the same `rules_of`/`enum_symbols` precedent (2F
     # design §4) — None for a catalog declaring no `field_sources` block, in
     # which case no address argument ever consults the field ladder.
-    field_sources = field_facts(workspace, catalog)
+    field_sources = field_facts(workspace, field_sources_of(catalog))
     # `OI-77`. Read once per run beside `field_sources`, and separately from it: a catalog
     # with no `field_sources` block gets `None` above, and a payload handed through from
     # the caller's signature has nothing to do with the field ladder.

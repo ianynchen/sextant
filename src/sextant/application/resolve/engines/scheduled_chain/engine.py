@@ -22,7 +22,7 @@ from sextant.application.resolve.engines.scheduled_chain.model import (
 )
 from sextant.application.resolve.engines.scheduled_chain.rows import entries_of, unread_triggers
 from sextant.application.resolve.rules.config import config_model_of, placeholder_rule
-from sextant.application.resolve.shapes.call_facts import field_facts
+from sextant.application.resolve.shapes.call_facts import field_facts, field_sources_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
 from sextant.application.resolve.values import shared_index
@@ -63,7 +63,7 @@ def entries(resolve: Resolve, catalog: Catalog) -> list[TriggerEntry]:
         default_group=default_group,
         default_schedule=default_schedule,
         opener=opener,
-        field_sources=field_facts(workspace, catalog),
+        field_sources=field_facts(workspace, field_sources_of(catalog)),
         # Every call identity the module makes, for naming the call a walk to the
         # expression stopped at (`source_of`); the kinds' owners, for the call that built a
         # schedule (`schedules`). Both read off the index the resolve already built.

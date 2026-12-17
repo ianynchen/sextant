@@ -60,6 +60,7 @@ from sextant.application.resolve.shapes.call_facts import (
     bound_call_site_index,
     declared_parameters_of,
     field_facts,
+    field_sources_of,
     supertype_reference_by_type,
 )
 from sextant.application.resolve.shapes.chain_capture_rules import VIA_KEYS
@@ -171,7 +172,7 @@ def chain_ends(
     field_sources: FieldFacts | None = None
     if resolves_beans:
         beans = bean_table(workspace, catalog, known_channels(workspace))
-        field_sources = field_facts(workspace, catalog)
+        field_sources = field_facts(workspace, field_sources_of(catalog))
     # §4's `method_annotation`: the constructing method's own annotations, read
     # through the shared index only where a root declares the word.
     annotations = (

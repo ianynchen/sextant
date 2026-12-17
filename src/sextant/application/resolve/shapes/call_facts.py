@@ -119,6 +119,44 @@ class FieldSources:
     getter_prefixes: tuple[str, ...]
 
 
+def field_sources_of(catalog: Catalog) -> FieldSources | None:
+    """`matches.field_sources`, or None where the catalog declares no block at all — the gate: a
+    catalog that never names which annotations carry configuration never consults the ladder,
+    and every row it derives is exactly what it was before 2F.
+
+    Absence is the ONLY gate (fix round 1): a `field_sources: {}` that is
+    present but empty is a block that declares nothing it must declare, and it
+    is refused exactly as any other malformed one is. `if not declared`
+    would have read the two as the same thing and turned a broken file into a
+    silent no-op — which is the one outcome `ports/catalogs.py`'s own
+    discipline exists to prevent. A block naming no annotation, or naming one as
+    something other than a dotted type, would make the whole ladder a silent
+    no-op, which is indistinguishable from the gate."""
+    declared = catalog.matches.get("field_sources")
+    if declared is None:
+        return None
+    valid = (
+        isinstance(declared, dict)
+        and isinstance(declared.get("value_annotation"), str)
+        and isinstance(declared.get("properties_annotation"), str)
+        and isinstance(declared.get("prefix_from"), str)
+        and isinstance(declared.get("getter_prefixes", []), list)
+        and all(isinstance(prefix, str) for prefix in declared.get("getter_prefixes", []))
+    )
+    if not valid:
+        raise CatalogError(
+            f"loading catalog {catalog.source}: `field_sources` must be "
+            f"`{{value_annotation, properties_annotation, prefix_from, "
+            f"getter_prefixes?}}` with dotted type names and string keys, got {declared!r}"
+        )
+    return FieldSources(
+        value_annotation=catalog_symbol(declared["value_annotation"]),
+        properties_annotation=catalog_symbol(declared["properties_annotation"]),
+        prefix_from=str(declared["prefix_from"]),
+        getter_prefixes=tuple(declared.get("getter_prefixes", [])),
+    )
+
+
 @dataclass(frozen=True)
 class FieldFacts:
     """The workspace facts the field ladder joins through, read ONCE per
@@ -233,22 +271,11 @@ def field_declarations(workspace: Workspace) -> FieldDeclarations:
     )
 
 
-def field_facts(workspace: Workspace, catalog: Catalog) -> FieldFacts | None:
-    """The field ladder's own facts for one catalog, or None where the
-    catalog declares no `field_sources` block at all — the gate: a catalog
-    that never names which annotations carry configuration never consults the
-    ladder, and every row it derives is exactly what it was before 2F.
-
-    Absence is the ONLY gate (fix round 1): a `field_sources: {}` that is
-    present but empty is a block that declares nothing it must declare, and it
-    is refused below exactly as any other malformed one is. `if not declared`
-    would have read the two as the same thing and turned a broken file into a
-    silent no-op — which is the one outcome `ports/catalogs.py`'s own
-    discipline exists to prevent."""
-    declared = catalog.matches.get("field_sources")
-    if declared is None:
+def field_facts(workspace: Workspace, sources: FieldSources | None) -> FieldFacts | None:
+    """The field ladder's own facts for the sources one catalog names, or None where it names
+    none (`field_sources_of`)."""
+    if sources is None:
         return None
-    sources = _field_sources(declared, catalog)
     value_expressions: dict[str, str] = {}
     prefixes: dict[str, str] = {}
     for row in workspace.query("annotations"):
@@ -324,34 +351,6 @@ def declared_parameters_of(workspace: Workspace) -> dict[str, tuple[dict[str, An
         signature = cast(dict[str, Any], row["signature"] or {})
         found[str(row["symbol"])] = tuple(signature.get("parameters") or [])
     return found
-
-
-def _field_sources(declared: Any, catalog: Catalog) -> FieldSources:
-    """Refuses a malformed `field_sources` block at run start, the
-    `validate_methods`/`_validate_steps` discipline (`ports/catalogs.py`: an
-    unchecked value does not stay in the file) — a block naming no annotation,
-    or naming one as something other than a dotted type, would make the whole
-    ladder a silent no-op, which is indistinguishable from the gate above."""
-    valid = (
-        isinstance(declared, dict)
-        and isinstance(declared.get("value_annotation"), str)
-        and isinstance(declared.get("properties_annotation"), str)
-        and isinstance(declared.get("prefix_from"), str)
-        and isinstance(declared.get("getter_prefixes", []), list)
-        and all(isinstance(prefix, str) for prefix in declared.get("getter_prefixes", []))
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `field_sources` must be "
-            f"`{{value_annotation, properties_annotation, prefix_from, "
-            f"getter_prefixes?}}` with dotted type names and string keys, got {declared!r}"
-        )
-    return FieldSources(
-        value_annotation=catalog_symbol(declared["value_annotation"]),
-        properties_annotation=catalog_symbol(declared["properties_annotation"]),
-        prefix_from=str(declared["prefix_from"]),
-        getter_prefixes=tuple(declared.get("getter_prefixes", [])),
-    )
 
 
 @dataclass(frozen=True)

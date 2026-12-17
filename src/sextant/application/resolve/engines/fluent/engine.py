@@ -55,6 +55,7 @@ from sextant.application.resolve.shapes.call_facts import (
     bound_call_site_index,
     declared_parameters_of,
     field_facts,
+    field_sources_of,
     supertype_reference_by_type,
     type_carriers_of,
 )
@@ -149,7 +150,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     # Read once per run, the same `rules_of`/`enum_symbols` precedent —
     # None for a catalog declaring no `field_sources` block, which is exactly
     # what keeps such a catalog's rows what they were before 2F.
-    field_sources = field_facts(workspace, catalog)
+    field_sources = field_facts(workspace, field_sources_of(catalog))
     by_caller = bound_call_site_index(resolve).by_caller
     # The method symbols a `handler` capture joins a lambda's bare body name to
     # (spec 2026-09-21 §3c), read where the walk reads them (`chain_ends`) and
