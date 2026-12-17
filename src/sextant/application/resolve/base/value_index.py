@@ -5,7 +5,7 @@ kept). The walk and the builder of the index stay in `values/`; `index_records.p
 records the index holds, `argument_slots.py` the rule that binds a call's arguments to its
 callee's parameters, and `written_types.py` reads written types over the `Code`."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
@@ -487,13 +487,6 @@ class ValueIndex:
     # `parameter_markers` reads. Empty for a JVM module, whose parameters write neither.
     parameter_values: Mapping[tuple[str, int], ParameterValues] = dataclass_field(
         default_factory=dict
-    )
-    # The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
-    # `CallIdentity._identity_matches`: the types a call through which runs an owner's method
-    # (`Dispatch.heirs`), by `(owner, name)`, beside the owner the binding gave the call
-    # (`CallSites.bound_owners`).
-    heirs: Callable[[str, str], Sequence[str]] = dataclass_field(
-        default=lambda owner, name: (), compare=False, repr=False
     )
     # What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), by method, in
     # `MethodReturns.values`' form: read only where a framework hands a parameter what a recipe

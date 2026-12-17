@@ -1,7 +1,6 @@
 """Builds the value index of one resolve."""
 
 from dataclasses import replace
-from functools import lru_cache
 from typing import Any
 
 from sextant.application.resolve.base.bean_injection import injected_parameters
@@ -149,7 +148,6 @@ def _catalog_tables(code: Code) -> dict[str, Any]:
             if stated.bean_models
             else {}
         ),
-        "heirs": lru_cache(maxsize=None)(dispatch.heirs),
         "stated_returns": {
             (str(entry["owner"]), str(entry["method"])): (str(entry["form"]), int(entry["arg"]))
             for entry in returns_arguments

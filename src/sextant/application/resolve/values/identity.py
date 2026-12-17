@@ -1,7 +1,8 @@
 """Matches a call against the identities the reader stops at."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.base.value_index import (
@@ -10,6 +11,7 @@ from sextant.application.resolve.base.value_index import (
     SYMBOL,
     YIELDS,
     Answer,
+    Code,
     Reached,
     Trail,
 )
@@ -27,6 +29,16 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def _heirs(code: Code) -> Callable[[str, str], Sequence[str]]:
+    """The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
+    `CallIdentity._identity_matches`: the types a call through which runs an owner's method
+    (`Dispatch.heirs`), by `(owner, name)`, beside the owner the binding gave the call
+    (`CallSites.bound_owners`). No type without a dispatch."""
+    if code.dispatch is None:
+        return lambda owner, name: ()
+    return lru_cache(maxsize=None)(code.dispatch.heirs)
+
+
 class CallIdentity:
     """Matches a call against the identities the reader stops at.
 
@@ -35,6 +47,7 @@ class CallIdentity:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._heirs = walk._index.code.fold(_heirs)
 
     def declared_producer(self, site: tuple[str, int]) -> Answer | None:
         """The path's end where `site` is a call the producer reader declared, else None.
@@ -102,7 +115,7 @@ class CallIdentity:
             if (
                 owner is not None
                 and called != owner
-                and called not in self._index.heirs(owner, row["name"])
+                and called not in self._heirs(owner, row["name"])
             ):
                 continue
             if arity is not None and len(arguments) != arity:

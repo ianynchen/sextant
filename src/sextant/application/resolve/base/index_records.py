@@ -29,7 +29,7 @@ class CallSites:
     class_receivers: frozenset[tuple[str, int]]
     # The call match's rule for "this call is that method" (spec 2026-12-02 §4a), read by
     # `CallIdentity._identity_matches`: the owner the receiver binding gives each call whose
-    # facts name none (`settled_owners`), by `(caller, ordinal)`; beside it `ValueIndex.heirs`,
+    # facts name none (`settled_owners`), by `(caller, ordinal)`; beside it `identity._heirs`,
     # the types a call through which runs an owner's method. Read when the index is built and
     # never later: the binding a later read sees can be another than the one the index holds.
     bound_owners: Mapping[tuple[str, int], str]
