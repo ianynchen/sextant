@@ -59,7 +59,9 @@ def _index(tmp_path: Path):
 
 
 def _records_of(index) -> list[object]:
-    held = (getattr(index, field.name) for field in dataclasses.fields(index))
+    held = (
+        getattr(one, field.name) for one in (index, index.code) for field in dataclasses.fields(one)
+    )
     return [one for one in held if type(one) in _RECORDS]
 
 
