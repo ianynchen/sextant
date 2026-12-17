@@ -104,7 +104,7 @@ def writes_on(index: ValueIndex, writer: str | None, own: frozenset[str]) -> fro
     """The classes of `own` an object `writer` runs on can be: all of `own` where the
     writer is no method of an object (a class body, a module), and None where it is a
     method of a class none of whose objects is one of `own`."""
-    if writer is None or writer not in index.instance_methods:
+    if writer is None or writer not in index.declared.instance_methods:
         return own
     classes = own & _class_and_below(index, writer)
     return classes or None
@@ -158,7 +158,7 @@ def built_as(index: ValueIndex, path: Trail, writer: str, classes: frozenset[str
             and row.get("receiver") is None
             and row.get("receiver_parameter") is None
             and row.get("receiver_field") is None
-            and call[0] in index.instance_methods
+            and call[0] in index.declared.instance_methods
         ):
             classes = classes & _class_and_below(index, call[0])
             if not classes:
@@ -263,7 +263,7 @@ def own_object(index: ValueIndex, symbol: str, reader: str) -> frozenset[str] | 
         index.own_objects[reader] = found
     if (
         found is None
-        or (symbol in index.static_fields and not index.rules.attributes_by_name)
+        or (symbol in index.declared.static_fields and not index.rules.attributes_by_name)
         or owner_of(bare_descriptor(symbol)) != owner_of(bare_descriptor(reader))
     ):
         return None
@@ -281,14 +281,14 @@ def _own_classes(index: ValueIndex, reader: str) -> frozenset[str] | None:
         dispatch is not None
         and index.rules.attributes_by_name
         and "$" in name
-        and reader not in index.instance_methods
+        and reader not in index.declared.instance_methods
     ):
-        outer = defining_body(reader, index.parameters.keys())
+        outer = defining_body(reader, index.declared.parameters.keys())
         return None if outer is None else _own_classes(index, outer)
     if (
         dispatch is None
         or owner is None
-        or reader not in index.instance_methods
+        or reader not in index.declared.instance_methods
         or name not in dispatch.declared_names.get(owner, ())
     ):
         return None

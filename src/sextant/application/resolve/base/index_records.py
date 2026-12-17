@@ -52,3 +52,48 @@ class ValueEdges:
     # (capturing method, capture site ordinal, argument slot) -> (lambda body, its parameter):
     # the capture fold's own mapping (OI-150/OI-266), read forwards (M6).
     captured_as: Mapping[tuple[str, int, int], tuple[str, int]]
+
+
+@dataclass(frozen=True, slots=True)
+class Declarations:
+    """What the declarations of the methods, the constructors and the fields state."""
+
+    # Every method's declared PARAMETER NAMES, by symbol — what a hole in a template is
+    # named after (`joined`). The compiler records them (`local_variable_names`), the
+    # signature carries them, and a position with no recorded name is `None` rather than a
+    # guess: a jar compiled without them is a real case and an invented `arg0` would read as
+    # a name the author wrote.
+    parameters: Mapping[str, tuple[str | None, ...]]
+    # Every method's declared parameter types, as erased symbols (`Parameter.erased_symbol`),
+    # positionally — the type a parameter value has (M1, M4).
+    parameter_types: Mapping[str, tuple[str | None, ...]]
+    # Every method's and constructor's parameters as a call fills them, `(name, kind)` in
+    # order (D00 §5a `Parameter.kind`), by symbol: what `Code.argument_slots` binds by. A
+    # constructor is here as a method is — `Svc(Session())` fills `Svc.__init__`'s `s`.
+    call_parameters: Mapping[str, tuple[tuple[str | None, str | None], ...]]
+    # The methods and constructors that take a `self` the receiver fills (`modifiers.static`
+    # false): a call through a class (`CallSites.class_receivers`) hands it to them.
+    instance_methods: frozenset[str]
+    # The functions written `async def` (`modifiers.async`, U9): a call of one already gives
+    # its written return as the awaited value.
+    coroutines: frozenset[str]
+    # Each parameter's written type, `(method, index)` (D00 §5 numbering), for a `c3` module:
+    # the type reader answers with it on a path the parameter's callers leave open
+    # (`Bindings.open_filled`).
+    declared_parameters: Mapping[tuple[str, int], Mapping[str, Any]]
+    # Each parameter that writes a `default` or an `annotation_value`, `(method, index)` (D00
+    # §5a, N1), as `(default, annotation_value)`: what `ValueIndex.parameter_values` is made
+    # of. Empty for a JVM module, whose parameters write neither.
+    evaluated: Mapping[tuple[str, int], tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]]
+    # The return type each method of a `c3` module declares (`signature.returns`), by bare
+    # descriptor, as the fact writes it; a method two facts declare differently has none.
+    # Read only by the type reader (`Returns.declared_answers`). Empty for a JVM module, whose
+    # calls the facts own.
+    declared_returns: Mapping[str, Mapping[str, Any]]
+    # The type each field of a `c3` module declares (a class-level annotation, `client:
+    # HttpClient`, or a module-level one), by bare field symbol, as the fact writes it
+    # (`signature.returns`). Read only by the type reader (`Bindings._declared_field`).
+    declared_fields: Mapping[str, Mapping[str, Any]]
+    # The fields the facts mark `static`, as bare descriptors: one value for every reader,
+    # so `binding`'s unseen-object rule (OI-222) never applies to them.
+    static_fields: frozenset[str]

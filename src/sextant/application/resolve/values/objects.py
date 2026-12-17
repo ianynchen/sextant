@@ -87,7 +87,7 @@ class Objects:
         is never placed."""
         if self.base is not None and len(frames) <= self.base:
             self.reads.append((LAST, frames[-1] if frames else None))
-        if not frames or reader is None or symbol in self._index.static_fields:
+        if not frames or reader is None or symbol in self._index.declared.static_fields:
             return None
         callee, (caller, ordinal) = frames[-1]
         if callee != reader or owner_of(bare_descriptor(callee)) != owner_of(symbol):

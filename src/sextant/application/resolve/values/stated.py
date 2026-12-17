@@ -313,7 +313,7 @@ class StatedValues:
                 return marked(found, stated_slot(found, passed))
             if row.get("receiver") is None and site in self._index.calls.class_receivers:
                 if any(
-                    full in self._index.instance_methods
+                    full in self._index.declared.instance_methods
                     for method in named.get((found[0], name), ())
                     for full in dispatch.bodies.get(method, ())
                 ):

@@ -562,7 +562,7 @@ def _type_of(index: ValueIndex, method: str, held: tuple[str, int]) -> str | Non
     kind, key = held
     if kind == VALUE:
         return index.value_types.get((method, key))
-    declared = index.parameter_types.get(method, ())
+    declared = index.declared.parameter_types.get(method, ())
     erased = declared[key] if key < len(declared) else None
     return None if erased is None else slot_of_type(erased)
 

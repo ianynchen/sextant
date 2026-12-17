@@ -101,7 +101,7 @@ def _read_recipe(
 def _parameter_type(index: ValueIndex, parameter: tuple[str, int] | None) -> tuple["Reached", ...]:
     """`empty_recipe: parameter_type`'s recipe: each class `parameter` is written to hold, as
     the class object; `not_readable` where the rule is not declared or no class is written."""
-    written = None if parameter is None else index.declared_parameters.get(parameter)
+    written = None if parameter is None else index.declared.declared_parameters.get(parameter)
     classes = (
         declared_classes(written, index.dispatch)
         if written is not None and index.recipes.empty == PARAMETER_TYPE

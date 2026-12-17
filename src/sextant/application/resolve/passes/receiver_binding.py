@@ -257,8 +257,8 @@ def _with_new_callers(
             callers,
             edges,
             index.calls.sites,
-            index.call_parameters,
-            index.instance_methods,
+            index.declared.call_parameters,
+            index.declared.instance_methods,
             index.calls.class_receivers,
         )
     else:

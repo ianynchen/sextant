@@ -10,7 +10,7 @@ from sextant.application.resolve.base.bean_injection import injected_parameters
 from sextant.application.resolve.base.beans import recipe_calls
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.base.index_records import CallSites, ValueEdges
+from sextant.application.resolve.base.index_records import CallSites, Declarations, ValueEdges
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.base.value_index import (
@@ -25,12 +25,10 @@ from sextant.application.resolve.base.written_types import (
 )
 from sextant.application.resolve.values.index_reads import (
     CallEdges,
-    Declarations,
     FieldWrites,
     read_call_edges,
     read_call_sites,
     read_declarations,
-    read_declared_fields,
     read_field_writes,
     read_method_returns,
     read_method_yields,
@@ -102,10 +100,11 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     # A module whose calls may name their arguments binds them by name (R2), from the edges
     # and the callees' parameter names below, never slot for slot.
     rules = dispatch.rules
-    declared = read_declarations(workspace, rules)
+    field_rows = workspace.query("fields")
+    declared = read_declarations(workspace, field_rows, rules)
     returned_values, returning = read_method_returns(workspace)
     edges, callers = read_value_edges(workspace, sites, declared.parameters, returned_values, rules)
-    writes = read_field_writes(workspace, rules)
+    writes = read_field_writes(workspace, field_rows, rules)
     yielded_values = read_method_yields(workspace)
     call_edges = read_call_edges(workspace, edges, writes)
     calls = replace(
@@ -123,7 +122,6 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             declared.instance_methods,
             calls.class_receivers,
         )
-    static_fields, declared_fields = read_declared_fields(workspace, writes.field_rows, rules)
     reached = call_edges.reached
     unscanned = frozenset(
         (str(row.get("owner")), str(row["name"]))
@@ -144,7 +142,6 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             shapes,
             returned_values,
             returning,
-            static_fields,
             unscanned,
             rules,
         ),
@@ -157,13 +154,9 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             shapes,
             dispatch,
             rules,
-            declared,
             model,
         ),
-        declared_returns={key: value for key, value in declared.declared_returns.items() if value},
-        declared_fields={key: value for key, value in declared_fields.items() if value},
         class_parameters=class_parameters(workspace) if rules.type_headers else {},
-        declared_parameters=declared.declared_parameters,
         generic_bases=generic_bases(workspace) if rules.type_headers else {},
         parameter_values={
             key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
@@ -187,14 +180,11 @@ def _fact_tables(
     shapes: Shapes,
     returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]],
     returning: set[str],
-    static_fields: frozenset[str],
     unscanned: frozenset[tuple[str, str]],
     rules: CallRules,
 ) -> dict[str, Any]:
     """The index's tables read off the facts, each as the walk asks for it."""
     sites = calls.sites
-    parameters, parameter_types = declared.parameters, declared.parameter_types
-    call_parameters, instance_methods = declared.call_parameters, declared.instance_methods
     constants, produced = writes.constants, writes.produced
     stored, stored_parameters = writes.stored, writes.stored_parameters
     replaceable, init_writes = writes.replaceable, writes.init_writes
@@ -204,7 +194,7 @@ def _fact_tables(
         "calls": calls,
         "edges": edges,
         "callers": {key: tuple(value) for key, value in callers.items()},
-        "parameters": parameters,
+        "declared": declared,
         "constants": {key: tuple(value) for key, value in constants.items()},
         "produced": {key: tuple(value) for key, value in produced.items()},
         "writers_under": {
@@ -214,7 +204,6 @@ def _fact_tables(
         },
         "returned_values": returned_values,
         "reached": reached,
-        "static_fields": static_fields,
         "unscanned": unscanned,
         "called_at": {key: tuple(value) for key, value in called_at.items()},
         "superclasses": {
@@ -231,7 +220,6 @@ def _fact_tables(
         "nested": {key: tuple(value) for key, value in shapes.nested.items()},
         "nested_parameters": {key: tuple(value) for key, value in shapes.nested_parameters.items()},
         "value_types": shapes.value_types,
-        "parameter_types": parameter_types,
         "unread_receivers": {key: tuple(value) for key, value in shapes.unread_receivers.items()},
         "hands_on": hands_on(sites, returned_values),
         "changed_lists": (
@@ -239,9 +227,9 @@ def _fact_tables(
                 sites,
                 constants,
                 callees,
-                call_parameters,
+                declared.call_parameters,
                 calls.class_receivers,
-                instance_methods,
+                declared.instance_methods,
             )
             if rules.lists_change_in_place
             else frozenset()
@@ -261,13 +249,10 @@ def _catalog_tables(
     shapes: Shapes,
     dispatch: Dispatch,
     rules: CallRules,
-    declared: Declarations,
     model: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     """The index's tables the catalogs state, and the module's config model."""
     workspace = resolve.workspace
-    call_parameters, instance_methods = declared.call_parameters, declared.instance_methods
-    coroutines = declared.coroutines
     return {
         "stated": frozenset(
             (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))
@@ -280,9 +265,6 @@ def _catalog_tables(
         "dispatch": dispatch,
         "heirs": lru_cache(maxsize=None)(dispatch.heirs),
         "rules": rules,
-        "call_parameters": call_parameters,
-        "instance_methods": frozenset(instance_methods),
-        "coroutines": frozenset(coroutines),
         "stated_returns": {
             (str(entry["owner"]), str(entry["method"])): (str(entry["form"]), int(entry["arg"]))
             for entry in returns_arguments

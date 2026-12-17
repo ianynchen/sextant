@@ -4699,7 +4699,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/objects.py",
-                find="        if not frames or reader is None or symbol in self._index.static_fields:\n",
+                find="        if not frames or reader is None or symbol in self._index.declared.static_fields:\n",
                 replace="        if not frames or reader is None:  # guard disabled\n",
             ),
         ),

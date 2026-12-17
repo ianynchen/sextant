@@ -196,7 +196,7 @@ class Bindings:
         per open path: the caller paths are not multiplied (the path cap counts them)."""
         if not self._walk.declared_types:
             return reached
-        written = self._index.declared_parameters.get((method, index))
+        written = self._index.declared.declared_parameters.get((method, index))
         if written is None:
             return reached
         if not any(answer.kind == UNRESOLVED and answer.reason != ESCAPES for _, answer in reached):
@@ -234,12 +234,12 @@ class Bindings:
         as itself (`class_body_only`, review R2-2) and only a class known to define `__get__`
         (`descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
         else every class is held to `plain_attribute`."""
-        if not self._walk.declared_types or not self._index.declared_fields:
+        if not self._walk.declared_types or not self._index.declared.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
         declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
         for one in namespace:
-            written = self._index.declared_fields.get(one)
+            written = self._index.declared.declared_fields.get(one)
             if written is None or member_name(one) in declared_names.get(owner_of(one) or "", ()):
                 # A decorated name's type (`f = dec(f)`, U4) answers its call
                 # (`declared_answers`), not a read of it: a `@property` reads its getter.
@@ -353,7 +353,7 @@ class Bindings:
         open_drop = len(kept_constants) < len(constants) or len(kept_produced) < len(produced)
         declared: dict[Answer, None] = {}
         for method, index in written:
-            given = self._index.declared_parameters.get((method, index))
+            given = self._index.declared.declared_parameters.get((method, index))
             classes = (
                 declared_classes_of(self._index, given)
                 if self._walk.declared_types and given is not None

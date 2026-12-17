@@ -86,7 +86,7 @@ class Elements:
         # (D00 §5 `captures`): after the written ones in a body called by its signature,
         # before the given ones in a JVM lambda body.
         first = (
-            len(self._index.parameters.get(body, ()))
+            len(self._index.declared.parameters.get(body, ()))
             if self._index.rules.captures_follow_parameters
             else 0
         )
@@ -533,7 +533,7 @@ def _named_hole(index: ValueIndex, operand: Mapping[str, Any], method: str) -> s
     """
     if operand.get("kind") != PARAMETER or operand.get("value") is None:
         return HOLE
-    declared = index.parameters.get(method, ())
+    declared = index.declared.parameters.get(method, ())
     position = int(str(operand["value"]))
     if position >= len(declared) or declared[position] is None:
         return HOLE

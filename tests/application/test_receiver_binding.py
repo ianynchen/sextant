@@ -1803,8 +1803,8 @@ def test_an_implemented_symbols_parameters_come_from_its_implementation(tmp_path
         "app/a#handle(sig_dd69782a).",
     ]
     index = value_index(workspace)
-    init = next(s for s in index.call_parameters if "app/a/Mower#<init>(" in s)
-    assert [name for name, _ in index.call_parameters[init]] == ["f", "mode"]
+    init = next(s for s in index.declared.call_parameters if "app/a/Mower#<init>(" in s)
+    assert [name for name, _ in index.declared.call_parameters[init]] == ["f", "mode"]
     assert index.parameter_values[(init, 0)].default["kind"] == "null"
     workspace.close()
 

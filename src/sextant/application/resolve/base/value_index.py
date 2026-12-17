@@ -14,7 +14,7 @@ from sextant.application.resolve.base.argument_slots import UNFILLED, argument_s
 from sextant.application.resolve.base.beans import Injection, RecipeCalls
 from sextant.application.resolve.base.call_rules import JVM, CallRules
 from sextant.application.resolve.base.dispatch import Dispatch
-from sextant.application.resolve.base.index_records import CallSites, ValueEdges
+from sextant.application.resolve.base.index_records import CallSites, Declarations, ValueEdges
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 LITERAL = "literal"
@@ -324,6 +324,7 @@ class ValueIndex:
 
     calls: CallSites
     edges: ValueEdges
+    declared: Declarations
     # `bound_to_parameter`, indexed the way the walk asks it: BACKWARD, from a method's
     # parameter to the call sites that bind it. This is the edge that crosses a method
     # boundary and the one §1c's ruling is about.
@@ -337,12 +338,6 @@ class ValueIndex:
     # the parameter. For a call that is the parameter's own index; for an instance lambda's
     # capture it is one past it, the site's first argument being the body's `this` (`OI-266`).
     callers: dict[tuple[str, int], tuple[tuple[str, int, int], ...]]
-    # Every method's declared PARAMETER NAMES, by symbol — what a hole in a template is
-    # named after (`joined`). The compiler records them (`local_variable_names`), the
-    # signature carries them, and a position with no recorded name is `None` rather than a
-    # guess: a jar compiled without them is a real case and an invented `arg0` would read as
-    # a name the author wrote.
-    parameters: dict[str, tuple[str | None, ...]]
     # `field_writes.value`: a binding -> every CONSTANT written into it, as argument-grammar
     # entries (`OI-138` cause 2), each with the method that wrote it where the fact names
     # one. Separate from `writers` below because there is no crossing to make: the value is
@@ -363,9 +358,6 @@ class ValueIndex:
     # `external` (we cannot see the producer) from `not_readable` (we can, and it names
     # no value) — a distinction §1d exists to make and the edge query cannot.
     reached: frozenset[tuple[str, int]]
-    # The fields the facts mark `static`, as bare descriptors: one value for every reader,
-    # so `binding`'s unseen-object rule (OI-222) never applies to them.
-    static_fields: frozenset[str] = frozenset()
     # The `(owner, method)` of every call whose body was not scanned — a library call. The
     # unseen-object rule declares them to the producer reader, so an object a library call
     # HANDS BACK (`List.get`, a mapper) ends at that call rather than at `external`: only an
@@ -446,9 +438,6 @@ class ValueIndex:
     # A value id's own type as the facts state it, in the JVM's spelling: what the call that
     # produced it is declared to return, or the type a construction built (M1).
     value_types: Mapping[tuple[str, int], str] = dataclass_field(default_factory=dict)
-    # Every method's declared parameter types, as erased symbols (`Parameter.erased_symbol`),
-    # positionally — the type a parameter value has (M1, M4).
-    parameter_types: Mapping[str, tuple[str | None, ...]] = dataclass_field(default_factory=dict)
     # (method, owner type) -> the ordinals of instance calls whose receiver the facts cannot
     # name (no `receiver`, `receiver_parameter` or `receiver_field`): a value merged on a branch
     # — a parameter reassigned with a default — loses its id as a receiver (M4), so such a call
@@ -507,18 +496,6 @@ class ValueIndex:
     # them, slot for slot on the JVM, where the slot IS the parameter and nothing below is
     # consulted), and the rest. The JVM's where an index is built by hand with no dispatch.
     rules: CallRules = JVM
-    # Every method's and constructor's parameters as a call fills them, `(name, kind)` in
-    # order (D00 §5a `Parameter.kind`), by symbol: what `argument_slots` binds by. A
-    # constructor is here as a method is — `Svc(Session())` fills `Svc.__init__`'s `s`.
-    call_parameters: Mapping[str, tuple[tuple[str | None, str | None], ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # The methods and constructors that take a `self` the receiver fills (`modifiers.static`
-    # false): a call through a class (`CallSites.class_receivers`) hands it to them.
-    instance_methods: frozenset[str] = frozenset()
-    # The functions written `async def` (`modifiers.async`, U9): a call of one already gives
-    # its written return as the awaited value.
-    coroutines: frozenset[str] = frozenset()
     # What a stated library call does with one of its arguments (`Catalog.returns_arguments`,
     # design 2026-11-06-reading-decorators §3d/§3e), `(owner, name)` -> `(form, position)`:
     # `returns`, `result_returns` or `result_calls` of its argument at that position. Read by
@@ -554,15 +531,6 @@ class ValueIndex:
     # key expression, or `not_readable` where a name rule is no literal. Read by `Producers.value`
     # before any write of the field (plan 3 Task 5, R24).
     settings_fields: Mapping[str, "Answer"] = dataclass_field(default_factory=dict)
-    # The return type each method of a `c3` module declares (`signature.returns`), by bare
-    # descriptor, as the fact writes it; a method two facts declare differently has none.
-    # Read only by the type reader (`Returns.declared_answers`). Empty for a JVM module, whose
-    # calls the facts own.
-    declared_returns: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
-    # The type each field of a `c3` module declares (a class-level annotation, `client:
-    # HttpClient`, or a module-level one), by bare field symbol, as the fact writes it
-    # (`signature.returns`). Read only by the type reader (`Bindings._declared_field`).
-    declared_fields: Mapping[str, Mapping[str, Any]] = dataclass_field(default_factory=dict)
     # For a `c3` module (task 9c re-review N1, Python's attribute lookup): each class that
     # declares `__get__`, a module class's or a header-read library class's, to what its
     # `__get__` is written to return and whether its constructor takes a callable; the module
@@ -595,12 +563,6 @@ class ValueIndex:
     # (`class ProductRepository(RepositoryBase[Product])`), across files
     # (`written_types._mapping`).
     class_parameters: Mapping[str, tuple[str, ...]] = dataclass_field(default_factory=dict)
-    # Each parameter's written type, `(method, index)` (D00 §5 numbering), for a `c3` module:
-    # the type reader answers with it on a path the parameter's callers leave open
-    # (`Bindings.open_filled`).
-    declared_parameters: Mapping[tuple[str, int], Mapping[str, Any]] = dataclass_field(
-        default_factory=dict
-    )
     generic_bases: Mapping[str, tuple[Mapping[str, Any], ...]] = dataclass_field(
         default_factory=dict
     )
@@ -710,7 +672,7 @@ class ValueIndex:
         if found is None:
             site = self.calls.sites.get((caller, ordinal))
             arguments = (site or {}).get("arguments") or []
-            declared = self.call_parameters.get(callee)
+            declared = self.declared.call_parameters.get(callee)
             if not self.rules.arguments_by_name:
                 found = tuple(range(len(arguments)))
             elif declared is None:
@@ -720,7 +682,7 @@ class ValueIndex:
                     arguments,
                     declared,
                     (caller, ordinal) in self.calls.class_receivers
-                    and callee in self.instance_methods,
+                    and callee in self.declared.instance_methods,
                 )
             self.slots_memo[key] = found
         return found

@@ -71,7 +71,9 @@ class Returns:
         """Whether every callee of the call `site` is written `async def` (U9)."""
         self._walk.depends((READ_CALLEES, site))
         callees = self._index.callees.get(site, ())
-        return bool(callees) and all(callee in self._index.coroutines for callee in callees)
+        return bool(callees) and all(
+            callee in self._index.declared.coroutines for callee in callees
+        )
 
     def awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
         """What `await` gives on `answer`, from written signatures only (U8): what the
@@ -220,12 +222,15 @@ class Returns:
         Empty where the method does not declare `Self`, or nothing named the class."""
         if not self._walk.declared_types or owner is None:
             return ()
-        written = self._index.declared_returns.get(bare_descriptor(callee))
+        written = self._index.declared.declared_returns.get(bare_descriptor(callee))
         if written is None or written.get("symbol") != SELF:
             return ()
         if str(row["name"]) != method_name(bare_descriptor(callee)):
             return ()
-        if f"{owner_of(bare_descriptor(callee))}{row['name']}." in self._index.static_fields:
+        if (
+            f"{owner_of(bare_descriptor(callee))}{row['name']}."
+            in self._index.declared.static_fields
+        ):
             return ()
         named = str(owner)
         if (
@@ -339,7 +344,7 @@ class Returns:
         if not self._walk.declared_types or dispatch is None:
             return ()
         name = str(row["name"])
-        written = None if body is None else self._index.declared_returns.get(body)
+        written = None if body is None else self._index.declared.declared_returns.get(body)
         if written is not None and body is not None and owner is not None:
             written = mapped(self._index, written, owner, owner_of(body), arguments)
         if written is not None and callee is not None:
@@ -347,7 +352,7 @@ class Returns:
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
             if declaring is not None:
-                written = self._index.declared_returns.get(
+                written = self._index.declared.declared_returns.get(
                     method_descriptor(declaring, name, str(row["descriptor"]))
                 )
             else:
@@ -374,13 +379,13 @@ class Returns:
             # `__await__`'s generator returns, its last argument (U8, `awaited`).
             written = held[-1]
         decorated = f"{owner_of(body)}{name}."
-        if decorated in self._index.static_fields and not self._keeps_type(decorated):
+        if decorated in self._index.declared.static_fields and not self._keeps_type(decorated):
             # A decorated name holds what its decorators made (`f = dec(f)`, design
             # 2026-11-06-reading-decorators §3e): its call is that value's, which the
             # function's own declaration does not describe. The type the decorators' written
             # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
             # call is that type's `__call__`.
-            held = self._index.declared_fields.get(decorated)
+            held = self._index.declared.declared_fields.get(decorated)
             if held is None or name == CALL:
                 return ()
             return tuple(
@@ -424,7 +429,9 @@ class Returns:
         keeps one gives, where its written signature gives the same. None for anything
         else."""
         if entry.get("kind") == "lambda":
-            return self._index.declared_returns.get(bare_descriptor(str(entry.get("symbol"))))
+            return self._index.declared.declared_returns.get(
+                bare_descriptor(str(entry.get("symbol")))
+            )
         if entry.get("kind") != UNRESOLVED:
             return None
         source = entry.get("source")
@@ -444,8 +451,8 @@ class Returns:
             return None
         taken = TypeRef(symbol=CALLABLE_TYPE, arguments=[TypeRef.model_validate(given)])
         for callee in callees:
-            written = self._index.declared_returns.get(bare_descriptor(callee))
-            parameter = self._index.declared_parameters.get((callee, 0))
+            written = self._index.declared.declared_returns.get(bare_descriptor(callee))
+            parameter = self._index.declared.declared_parameters.get((callee, 0))
             if written is None or parameter is None:
                 return None
             solved = {

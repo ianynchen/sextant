@@ -276,7 +276,7 @@ def argument_type(index: "ValueIndex", method: str, argument: Mapping[str, Any])
             return TypeRef(symbol=str(row["owner"]))
         return None
     if kind == "lambda" and isinstance(symbol, str):
-        returned = index.declared_returns.get(bare_descriptor(symbol))
+        returned = index.declared.declared_returns.get(bare_descriptor(symbol))
         if returned is None:
             return None
         return TypeRef(symbol=CALLABLE_TYPE, arguments=[TypeRef.model_validate(returned)])
@@ -391,7 +391,7 @@ def narrower_classes(
 
 def admits_no_none(index: ValueIndex, callee: str) -> bool:
     """Whether `callee` writes a return type that holds no `None` (not `X | None`)."""
-    written = index.declared_returns.get(bare_descriptor(callee))
+    written = index.declared.declared_returns.get(bare_descriptor(callee))
     # The scanner writes `X | None` and `Optional[X]` as `X` marked `nullable`.
     if not isinstance(written, Mapping) or written.get("nullable"):
         return False
@@ -412,14 +412,14 @@ def solved(
     argument's type is what it is written as here (`argument_type`)."""
     if is_type_descriptor(str(written.get("symbol"))) and not written.get("arguments"):
         return written
-    parameters = index.call_parameters.get(callee)
+    parameters = index.declared.call_parameters.get(callee)
     arguments = row.get("arguments") or []
     if not parameters or not arguments:
         return written
     written_parameters: list[TypeRef] = []
     actual: list[TypeRef] = []
     for position, slot in enumerate(parameter_slots(arguments, parameters)):
-        declared = index.declared_parameters.get((callee, position))
+        declared = index.declared.declared_parameters.get((callee, position))
         typed = (
             None if slot == UNFILLED else argument_type(index, str(row["caller"]), arguments[slot])
         )
