@@ -159,6 +159,11 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A Python project analyzed from the folder above it keeps its module fact.** Where the folder has
+  the project's name (`cd ~/code; sextant module analyze mealie`) and the code is at the top of the
+  repository, the clean-up of old fact files also removed the module's own fact. The code was then
+  read by Java's lookup rule, with no word about it: mealie gave 275 endpoints, not 309. Analyze such
+  a project again.
 - **`module enrich --auth subscription` gives the model the four jailed tools and nothing else.** Before,
   the Claude engine also loaded your Claude Code settings: every MCP server of your account, your
   machine and the repository was a tool the model could call, their hooks ran, and the git status
