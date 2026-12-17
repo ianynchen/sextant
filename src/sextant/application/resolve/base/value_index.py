@@ -1,7 +1,8 @@
 """The value walk's data (`values/`): what a slot holds on one path (`Answer`, with the
 vocabulary of §1b and §1d), the crossings a path makes (`Step`), and the index the walk reads
-(`ValueIndex`, with `Kept`, the one way an answer is kept). The walk and the builder of the
-index stay in `values/`; `argument_slots.py` has the rule that binds a call's arguments to its
+(`ValueIndex`, over the `Code` no binding round changes, with `Kept`, the one way an answer is
+kept). The walk and the builder of the index stay in `values/`; `index_records.py` has the
+records the index holds, `argument_slots.py` the rule that binds a call's arguments to its
 callee's parameters, and `written_types.py` reads written types over this index."""
 
 from collections.abc import Callable, Mapping, Sequence
@@ -10,9 +11,10 @@ from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from typing import Any
 
+from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.argument_slots import UNFILLED, argument_slot, call_slots
 from sextant.application.resolve.base.beans import Injection, RecipeCalls
-from sextant.application.resolve.base.call_rules import JVM, CallRules
+from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.index_records import (
     CallEdges,
@@ -316,6 +318,75 @@ class Kept[K, V]:
                 self.provisional.pop(key, None)
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class Code:
+    """What was read from the facts and the catalogs: the records that no round of the
+    receiver binding changes, so every round's index holds the one `Code`."""
+
+    calls: CallSites
+    edges: ValueEdges
+    declared: Declarations
+    writes: FieldWrites
+    returned: MethodReturns
+    # Which method a call can run (`resolve/base/dispatch.py`), for the two questions the facts of
+    # one file leave to the resolver (spec 2026-11-06 §3b): what a call whose owner is bound
+    # from its receiver returns (`Returns.bound_returns`), and which type a binding nothing
+    # writes names (`class_reads.named_type_in`). None, neither is asked and the walk reads as before.
+    dispatch: Dispatch | None
+    # What the module's language lets a call do, one question each (`CallRules`): how
+    # arguments are bound (ruling R2: by NAME as well as by position where a call may name
+    # them, slot for slot on the JVM, where the slot IS the parameter and no
+    # `Declarations.call_parameters` is consulted), and the rest. The JVM's where an index is
+    # built by hand with no dispatch.
+    rules: CallRules
+    # What the records were read from, for a table that needs a fact no record holds.
+    workspace: Workspace
+    # `argument_slots`' answers, per (caller, ordinal, callee), for as long as this lives.
+    _slots: dict[tuple[str, int, str], tuple[int, ...]] = dataclass_field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    def argument_slots(self, caller: str, ordinal: int, callee: str) -> tuple[int, ...]:
+        """For each of `callee`'s parameters, the argument slot of the call at
+        `(caller, ordinal)` that fills it, or `UNFILLED` where none can be said to (R2,
+        `parameter_slots`), and for every parameter of a callee whose parameters are not
+        known. Slot for slot where arguments are not bound by name."""
+        key = (caller, ordinal, callee)
+        found = self._slots.get(key)
+        if found is None:
+            site = self.calls.sites.get((caller, ordinal))
+            arguments = (site or {}).get("arguments") or []
+            declared = self.declared.call_parameters.get(callee)
+            if not self.rules.arguments_by_name:
+                found = tuple(range(len(arguments)))
+            elif declared is None:
+                found = ()
+            else:
+                found = call_slots(
+                    arguments,
+                    declared,
+                    (caller, ordinal) in self.calls.class_receivers
+                    and callee in self.declared.instance_methods,
+                )
+            self._slots[key] = found
+        return found
+
+    def argument_slot(self, caller: str, ordinal: int, callee: str, parameter: int) -> int:
+        """`argument_slots` for one parameter: `UNFILLED` past the end."""
+        slots = self.argument_slots(caller, ordinal, callee)
+        if not self.rules.arguments_by_name and parameter >= len(slots):
+            return parameter
+        return slots[parameter] if 0 <= parameter < len(slots) else UNFILLED
+
+    def parameter_of(self, caller: str, ordinal: int, callee: str, slot: int) -> int | None:
+        """The parameter of `callee` the argument at `slot` of that call fills, or None
+        where it fills none that can be named (an extra keyword, a `**` mapping)."""
+        if not self.rules.arguments_by_name:
+            return slot
+        slots = self.argument_slots(caller, ordinal, callee)
+        return slots.index(slot) if slot in slots else None
+
+
 @dataclass(frozen=True)
 class ValueIndex:
     """The six reads the walk needs, folded once (GUIDELINES §8.7: cost is a design
@@ -329,12 +400,17 @@ class ValueIndex:
     as a parameter rather than hidden in a cache with no invalidation.
     """
 
-    calls: CallSites
-    edges: ValueEdges
-    declared: Declarations
-    writes: FieldWrites
-    returned: MethodReturns
+    # What no round of the receiver binding changes, and the one record that a round does.
+    code: Code
     call_edges: CallEdges
+    # What `code` holds, by the same names.
+    calls: CallSites = dataclass_field(init=False, compare=False, repr=False)
+    edges: ValueEdges = dataclass_field(init=False, compare=False, repr=False)
+    declared: Declarations = dataclass_field(init=False, compare=False, repr=False)
+    writes: FieldWrites = dataclass_field(init=False, compare=False, repr=False)
+    returned: MethodReturns = dataclass_field(init=False, compare=False, repr=False)
+    dispatch: Dispatch | None = dataclass_field(init=False, compare=False, repr=False)
+    rules: CallRules = dataclass_field(init=False, compare=False, repr=False)
     # The `(owner, method)` of every call whose body was not scanned — a library call. The
     # unseen-object rule declares them to the producer reader, so an object a library call
     # HANDS BACK (`List.get`, a mapper) ends at that call rather than at `external`: only an
@@ -436,16 +512,6 @@ class ValueIndex:
     # `Injection` (`bean_injection.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read
     # from every bean model. `parameter` reads it before `callers`.
     injected: Mapping[tuple[str, int], Injection] = dataclass_field(default_factory=dict)
-    # Which method a call can run (`resolve/base/dispatch.py`), for the two questions the facts of
-    # one file leave to the resolver (spec 2026-11-06 §3b): what a call whose owner is bound
-    # from its receiver returns (`Returns.bound_returns`), and which type a binding nothing
-    # writes names (`class_reads.named_type_in`). None, neither is asked and the walk reads as before.
-    dispatch: Dispatch | None = dataclass_field(default=None, compare=False, repr=False)
-    # What the module's language lets a call do, one question each (`CallRules`): how
-    # arguments are bound (ruling R2: by NAME as well as by position where a call may name
-    # them, slot for slot on the JVM, where the slot IS the parameter and nothing below is
-    # consulted), and the rest. The JVM's where an index is built by hand with no dispatch.
-    rules: CallRules = JVM
     # What a stated library call does with one of its arguments (`Catalog.returns_arguments`,
     # design 2026-11-06-reading-decorators §3d/§3e), `(owner, name)` -> `(form, position)`:
     # `returns`, `result_returns` or `result_calls` of its argument at that position. Read by
@@ -562,8 +628,6 @@ class ValueIndex:
     mappings: dict[str, dict[str, dict[str, Mapping[str, Any]]] | None] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
-    # `argument_slots`' answers, per (caller, ordinal, callee), for as long as this lives.
-    slots_memo: dict[Any, Any] = dataclass_field(default_factory=dict, compare=False, repr=False)
     # **Each parameter's and each binding's paths upward, once** (ruling R39, OI-324 part 2
     # round 2): `(reader, position, frames)` -> the paths from that position to where they end,
     # each with its answer, computed on the empty path and joined onto every path that reaches
@@ -612,47 +676,9 @@ class ValueIndex:
         written = argument_slot(row["arguments"] or [], own[1])
         return (unwritten, own[1]) if written is None else own
 
-    def argument_slots(self, caller: str, ordinal: int, callee: str) -> tuple[int, ...]:
-        """For each of `callee`'s parameters, the argument slot of the call at
-        `(caller, ordinal)` that fills it, or `UNFILLED` where none can be said to (R2,
-        `parameter_slots`), and for every parameter of a callee whose parameters are not
-        known. Slot for slot where arguments are not bound by name."""
-        key = (caller, ordinal, callee)
-        found = self.slots_memo.get(key)
-        if found is None:
-            site = self.calls.sites.get((caller, ordinal))
-            arguments = (site or {}).get("arguments") or []
-            declared = self.declared.call_parameters.get(callee)
-            if not self.rules.arguments_by_name:
-                found = tuple(range(len(arguments)))
-            elif declared is None:
-                found = ()
-            else:
-                found = call_slots(
-                    arguments,
-                    declared,
-                    (caller, ordinal) in self.calls.class_receivers
-                    and callee in self.declared.instance_methods,
-                )
-            self.slots_memo[key] = found
-        return found
-
-    def argument_slot(self, caller: str, ordinal: int, callee: str, parameter: int) -> int:
-        """`argument_slots` for one parameter: `UNFILLED` past the end."""
-        slots = self.argument_slots(caller, ordinal, callee)
-        if not self.rules.arguments_by_name and parameter >= len(slots):
-            return parameter
-        return slots[parameter] if 0 <= parameter < len(slots) else UNFILLED
-
-    def parameter_of(self, caller: str, ordinal: int, callee: str, slot: int) -> int | None:
-        """The parameter of `callee` the argument at `slot` of that call fills, or None
-        where it fills none that can be named (an extra keyword, a `**` mapping)."""
-        if not self.rules.arguments_by_name:
-            return slot
-        slots = self.argument_slots(caller, ordinal, callee)
-        return slots.index(slot) if slot in slots else None
-
     def __post_init__(self) -> None:
+        for name in ("calls", "edges", "declared", "writes", "returned", "dispatch", "rules"):
+            object.__setattr__(self, name, getattr(self.code, name))
         constructed = frozenset(
             str(row.get("owner")) for row in self.calls.sites.values() if row["name"] == "<init>"
         )

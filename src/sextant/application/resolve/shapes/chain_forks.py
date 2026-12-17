@@ -109,7 +109,7 @@ def read_through(site: dict[str, Any], path: Path, context: ChainContext) -> dic
         outer, outer_slot = position
         if outer is site:
             continue
-        # `outer_slot` is the index of a WRITTEN argument (`ValueIndex.argument_slots`), not a
+        # `outer_slot` is the index of a WRITTEN argument (`Code.argument_slots`), not a
         # catalog's position, so it is read as an index.
         outer_arguments = outer["arguments"] or []
         held = outer_arguments[outer_slot] if 0 <= outer_slot < len(outer_arguments) else None

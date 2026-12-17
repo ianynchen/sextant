@@ -5,24 +5,15 @@ from dataclasses import replace
 from functools import lru_cache
 from typing import Any
 
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.bean_injection import injected_parameters
 from sextant.application.resolve.base.beans import recipe_calls
-from sextant.application.resolve.base.call_rules import CallRules
-from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
-from sextant.application.resolve.base.index_records import (
-    CallEdges,
-    CallSites,
-    Declarations,
-    FieldWrites,
-    MethodReturns,
-    ValueEdges,
-)
+from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     Answer,
+    Code,
     ParameterValues,
     ValueIndex,
 )
@@ -98,46 +89,14 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     returns_arguments = stated("returns_arguments")
     workspace = resolve.workspace
     shapes = Shapes(not_hand_offs=frozenset(stated("not_hand_offs")))
-    calls = read_call_sites(resolve, shapes)
-    sites = calls.sites
-    dispatch = workspace.once(dispatch_of)
-    # A module whose calls may name their arguments binds them by name (R2), from the edges
-    # and the callees' parameter names below, never slot for slot.
-    rules = dispatch.rules
-    field_rows = workspace.query("fields")
-    declared = read_declarations(workspace, field_rows, rules)
-    returned = read_method_returns(workspace)
-    edges, callers = read_value_edges(workspace, sites, declared.parameters, returned.values, rules)
-    writes = read_field_writes(workspace, field_rows, rules)
-    yielded_values = read_method_yields(workspace)
-    calls = replace(
-        calls,
-        class_receivers=class_receivers_of(
-            sites, dispatch, edges.writers, writes.constants, writes.produced, rules
-        ),
-    )
-    call_edges = read_call_edges(workspace, callers, calls, edges, declared, writes, rules)
-    reached = call_edges.reached
-    unscanned = frozenset(
-        (str(row.get("owner")), str(row["name"]))
-        for key, row in sites.items()
-        if key not in reached and row.get("owner") is not None
-    )
+    code, callers = _read_code(resolve, shapes)
+    call_edges = read_call_edges(code, callers)
+    calls, declared, rules = code.calls, code.declared, code.rules
     # The module's config model, as `config.with_config_model` hands it over (plan 3 Task 5).
     model = next((entry for entry in returns_arguments if entry["form"] == CONFIG_MODEL_FORM), None)
     return ValueIndex(
-        **_fact_tables(
-            workspace,
-            calls,
-            edges,
-            declared,
-            writes,
-            call_edges,
-            shapes,
-            returned,
-            unscanned,
-            rules,
-        ),
+        code,
+        call_edges,
         **_catalog_tables(
             resolve,
             stated("hand_off_effects"),
@@ -145,62 +104,26 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             stated("value_annotations"),
             returns_arguments,
             shapes,
-            dispatch,
-            rules,
+            code,
             model,
         ),
-        class_parameters=class_parameters(workspace) if rules.type_headers else {},
-        generic_bases=generic_bases(workspace) if rules.type_headers else {},
-        parameter_values={
-            key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
-            for key, values in declared.evaluated.items()
-        },
-        yielded_values=yielded_values,
-        named_functions=named_functions(dispatch) if rules.attributes_by_name else {},
-        recipes=recipe_calls(bean_models),
-        **(descriptor_tables(workspace) if rules.type_headers else {}),
-    )
-
-
-def _fact_tables(
-    workspace: Workspace,
-    calls: CallSites,
-    edges: ValueEdges,
-    declared: Declarations,
-    writes: FieldWrites,
-    call_edges: CallEdges,
-    shapes: Shapes,
-    returned: MethodReturns,
-    unscanned: frozenset[tuple[str, str]],
-    rules: CallRules,
-) -> dict[str, Any]:
-    """The index's tables read off the facts, each as the walk asks for it."""
-    sites = calls.sites
-    return {
-        "calls": calls,
-        "edges": edges,
-        "declared": declared,
-        "writes": writes,
-        "returned": returned,
-        "call_edges": call_edges,
-        "unscanned": unscanned,
-        "superclasses": {
+        **_hand_off_tables(shapes),
+        unscanned=frozenset(
+            (str(row.get("owner")), str(row["name"]))
+            for key, row in calls.sites.items()
+            if key not in call_edges.reached and row.get("owner") is not None
+        ),
+        superclasses={
             bare_descriptor(str(row["symbol"])): bare_descriptor(str(row["superclass"]))
             for row in workspace.query("superclasses")
         },
-        "handed": {key: tuple(value) for key, value in shapes.handed.items()},
-        "handed_parameters": {key: tuple(value) for key, value in shapes.handed_parameters.items()},
-        "never_return": frozenset(bare_descriptor(method) for method, _ in sites)
-        - returned.returning,
-        "nested": {key: tuple(value) for key, value in shapes.nested.items()},
-        "nested_parameters": {key: tuple(value) for key, value in shapes.nested_parameters.items()},
-        "value_types": shapes.value_types,
-        "unread_receivers": {key: tuple(value) for key, value in shapes.unread_receivers.items()},
-        "hands_on": hands_on(sites, returned.values),
-        "changed_lists": (
+        never_return=frozenset(bare_descriptor(method) for method, _ in calls.sites)
+        - code.returned.returning,
+        hands_on=hands_on(calls.sites, code.returned.values),
+        changed_lists=(
             changed_lists(
-                sites,
-                writes.constants,
+                calls.sites,
+                code.writes.constants,
                 call_edges.callees,
                 declared.call_parameters,
                 calls.class_receivers,
@@ -209,6 +132,64 @@ def _fact_tables(
             if rules.lists_change_in_place
             else frozenset()
         ),
+        class_parameters=class_parameters(workspace) if rules.type_headers else {},
+        generic_bases=generic_bases(workspace) if rules.type_headers else {},
+        parameter_values={
+            key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
+            for key, values in declared.evaluated.items()
+        },
+        yielded_values=read_method_yields(workspace),
+        named_functions=named_functions(workspace.once(dispatch_of))
+        if rules.attributes_by_name
+        else {},
+        recipes=recipe_calls(bean_models),
+        **(descriptor_tables(workspace) if rules.type_headers else {}),
+    )
+
+
+def _read_code(
+    resolve: Resolve, shapes: Shapes
+) -> tuple[Code, dict[tuple[str, int], list[tuple[str, int, int]]]]:
+    """The records read off the facts, and the callers of each parameter that need no call edge
+    (`read_value_edges`), which `read_call_edges` completes."""
+    workspace = resolve.workspace
+    dispatch = workspace.once(dispatch_of)
+    # A module whose calls may name their arguments binds them by name (R2), from the edges
+    # and the callees' parameter names, never slot for slot.
+    rules = dispatch.rules
+    calls = read_call_sites(resolve, shapes)
+    field_rows = workspace.query("fields")
+    declared = read_declarations(workspace, field_rows, rules)
+    returned = read_method_returns(workspace)
+    edges, callers = read_value_edges(
+        workspace, calls.sites, declared.parameters, returned.values, rules
+    )
+    writes = read_field_writes(workspace, field_rows, rules)
+    receivers = class_receivers_of(
+        calls.sites, dispatch, edges.writers, writes.constants, writes.produced, rules
+    )
+    code = Code(
+        calls=replace(calls, class_receivers=receivers),
+        edges=edges,
+        declared=declared,
+        writes=writes,
+        returned=returned,
+        dispatch=dispatch,
+        rules=rules,
+        workspace=workspace,
+    )
+    return code, callers
+
+
+def _hand_off_tables(shapes: Shapes) -> dict[str, Any]:
+    """The index's hand-off tables, which `record_hand_offs` gathered in `shapes`."""
+    return {
+        "handed": {key: tuple(value) for key, value in shapes.handed.items()},
+        "handed_parameters": {key: tuple(value) for key, value in shapes.handed_parameters.items()},
+        "nested": {key: tuple(value) for key, value in shapes.nested.items()},
+        "nested_parameters": {key: tuple(value) for key, value in shapes.nested_parameters.items()},
+        "value_types": shapes.value_types,
+        "unread_receivers": {key: tuple(value) for key, value in shapes.unread_receivers.items()},
         "lambda_types": frozenset(shapes.lambda_types),
         "not_hand_offs": shapes.not_hand_offs,
     }
@@ -221,12 +202,12 @@ def _catalog_tables(
     value_annotations: Sequence[str],
     returns_arguments: Sequence[Mapping[str, Any]],
     shapes: Shapes,
-    dispatch: Dispatch,
-    rules: CallRules,
+    code: Code,
     model: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     """The index's tables the catalogs state, and the module's config model."""
-    workspace = resolve.workspace
+    workspace, rules = resolve.workspace, code.rules
+    dispatch = workspace.once(dispatch_of)
     return {
         "stated": frozenset(
             (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))
@@ -236,9 +217,7 @@ def _catalog_tables(
         "injected": (
             injected_parameters(workspace, bean_models, value_annotations) if bean_models else {}
         ),
-        "dispatch": dispatch,
         "heirs": lru_cache(maxsize=None)(dispatch.heirs),
-        "rules": rules,
         "stated_returns": {
             (str(entry["owner"]), str(entry["method"])): (str(entry["form"]), int(entry["arg"]))
             for entry in returns_arguments

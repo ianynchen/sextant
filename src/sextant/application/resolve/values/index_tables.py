@@ -11,7 +11,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.base.value_index import INIT
+from sextant.application.resolve.base.value_index import INIT, Code
 from sextant.application.resolve.base.written_types import GET, implementations
 from sextant.application.resolve.values.rows import named_type, owner_and_name
 from sextant.application.resolve.values.terms import (
@@ -184,10 +184,7 @@ def class_receivers_of(
 def bind_by_name(
     callers: dict[tuple[str, int], list[tuple[str, int, int]]],
     edges: Sequence[Mapping[str, Any]],
-    sites: Mapping[tuple[str, int], Mapping[str, Any]],
-    parameters: Mapping[str, tuple[tuple[str | None, str | None], ...]],
-    instance_methods: AbstractSet[str],
-    class_receivers: AbstractSet[tuple[str, int]],
+    code: Code,
 ) -> None:
     """`bound_to_parameter` where arguments are bound by name (R2): each edge's callee's
     parameters, each with the argument slot `parameter_slots` says fills it, or `UNFILLED`
@@ -203,14 +200,15 @@ def bind_by_name(
         if (caller, ordinal, callee) in seen:
             continue
         seen.add((caller, ordinal, callee))
-        declared = parameters.get(callee)
-        site = sites.get((caller, ordinal))
+        declared = code.declared.call_parameters.get(callee)
+        site = code.calls.sites.get((caller, ordinal))
         if declared is None or site is None:
             continue
         slots = call_slots(
             site.get("arguments") or [],
             declared,
-            (caller, ordinal) in class_receivers and callee in instance_methods,
+            (caller, ordinal) in code.calls.class_receivers
+            and callee in code.declared.instance_methods,
         )
         for position, slot in enumerate(slots):
             callers.setdefault((callee, position), []).append((caller, ordinal, slot))

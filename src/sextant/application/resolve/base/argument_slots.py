@@ -4,7 +4,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-# A parameter no argument of a call can be said to fill (`ValueIndex.argument_slots`).
+# A parameter no argument of a call can be said to fill (`Code.argument_slots`).
 UNFILLED = -1
 # The `keyword` D00 §5 writes on an argument unpacked from a mapping (`f(**options)`) and
 # from a sequence (`f(*items)`).

@@ -256,14 +256,7 @@ def _with_new_callers(
                 )
     callers = {key: list(value) for key, value in known.callers.items()}
     if index.rules.arguments_by_name:
-        bind_by_name(
-            callers,
-            edges,
-            index.calls.sites,
-            index.declared.call_parameters,
-            index.declared.instance_methods,
-            index.calls.class_receivers,
-        )
+        bind_by_name(callers, edges, index.code)
     else:
         for edge in edges:
             site = index.calls.sites[(str(edge["caller"]), int(str(edge["ordinal"])))]
@@ -271,7 +264,7 @@ def _with_new_callers(
                 callers.setdefault((str(edge["callee"]), slot), []).append(
                     (str(edge["caller"]), int(str(edge["ordinal"])), slot)
                 )
-    writing = writing_methods(index.edges, index.writes)
+    writing = writing_methods(index.code)
     called_at = {key: list(value) for key, value in known.called_at.items()}
     for edge in edges:
         if edge["callee"] in writing:

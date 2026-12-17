@@ -4934,11 +4934,11 @@ GUARDS: dict[str, Guard] = {
                 path="sextant/application/resolve/values/parameters.py",
                 find="        frame = self._walk.objects.frame_in(frames, method)\n"
                 "        if frame is not None:\n"
-                "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
+                "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
                 replace="        frame = None if method in self._walk.stop_at_parameters_of else "
                 "self._walk.objects.frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
-                "            slot = self._index.argument_slot(frame[0], frame[1], method, index)\n",
+                "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
             ),
         ),
     ),

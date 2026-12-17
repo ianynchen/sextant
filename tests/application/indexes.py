@@ -2,33 +2,42 @@
 
 Its own module, for the reason `fixture_module.py` states."""
 
-import dataclasses
+from collections.abc import Mapping
 from typing import Any, get_origin, get_type_hints
 
-from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.base.call_rules import JVM
+from sextant.application.resolve.base.index_records import (
+    CallEdges,
+    CallSites,
+    Declarations,
+    FieldWrites,
+    MethodReturns,
+    ValueEdges,
+)
+from sextant.application.resolve.base.value_index import Code, ValueIndex
+
+_EMPTY: Mapping[Any, Any] = {Mapping: {}, frozenset: frozenset(), tuple: ()}
 
 
 def index_of(**tables: Any) -> ValueIndex:
     """An index holding `tables`, each by its name in its record, and every other table empty
-    rather than plausible: a table the test did not state has no business answering."""
+    rather than plausible: a table the test did not state has no business answering. A JVM
+    module's, with no dispatch and no workspace."""
 
-    def filled(kind: Any) -> Any:
-        hints = get_type_hints(kind)
-        return kind(
-            **{
-                field.name: filled(hints[field.name])
-                if dataclasses.is_dataclass(hints[field.name])
-                else tables.pop(field.name, _EMPTY.get(get_origin(hints[field.name]), {}))
-                for field in dataclasses.fields(kind)
-                if field.init
-                and field.default is dataclasses.MISSING
-                and field.default_factory is dataclasses.MISSING
-            }
-        )
+    def record[T](kind: type[T]) -> T:
+        empty = {name: _EMPTY[get_origin(hint)] for name, hint in get_type_hints(kind).items()}
+        return kind(**{name: tables.pop(name, table) for name, table in empty.items()})
 
-    index: ValueIndex = filled(ValueIndex)
-    assert not tables, f"no such table: {sorted(tables)}"
+    code = Code(
+        calls=record(CallSites),
+        edges=record(ValueEdges),
+        declared=record(Declarations),
+        writes=record(FieldWrites),
+        returned=record(MethodReturns),
+        dispatch=None,
+        rules=JVM,
+        workspace=None,  # type: ignore[arg-type]
+    )
+    index = ValueIndex(code, record(CallEdges))
+    assert not tables, f"no record has the tables {sorted(tables)}"
     return index
-
-
-_EMPTY: dict[Any, Any] = {frozenset: frozenset(), tuple: ()}

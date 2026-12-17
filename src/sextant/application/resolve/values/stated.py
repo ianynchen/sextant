@@ -241,7 +241,7 @@ class StatedValues:
         `returns_receiver` and `returns_new` alone; None where no path's receiver reaches a stated type. Python modules only (`lookup` `c3`): the JVM's order is not
         searched here."""
         dispatch = self._index.dispatch
-        if dispatch is None or not dispatch.rules.c3_order:
+        if dispatch is None or not self._index.rules.c3_order:
             return None
         if row.get("receiver") is None and row.get("owner") is None:
             return None

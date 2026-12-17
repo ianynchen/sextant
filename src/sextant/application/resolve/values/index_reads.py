@@ -16,7 +16,7 @@ from sextant.application.resolve.base.index_records import (
     ValueEdges,
 )
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.base.value_index import GUARDS, INIT
+from sextant.application.resolve.base.value_index import GUARDS, INIT, Code
 from sextant.application.resolve.base.written_types import implementations, written_parameter_types
 from sextant.application.resolve.values.guards import covers, guards_of
 from sextant.application.resolve.values.index_tables import (
@@ -394,39 +394,31 @@ def read_method_yields(
     return yielded_values
 
 
-def writing_methods(edges: ValueEdges, writes: FieldWrites) -> set[str]:
+def writing_methods(code: Code) -> set[str]:
     """The methods that write a field, whose calls `CallEdges.called_at` holds."""
     return (
-        {method for entries in edges.writers.values() for method, _ in entries}
-        | {str(writer) for entries in writes.constants.values() for writer, _ in entries if writer}
-        | {writer for entries in writes.produced.values() for writer, _ in entries}
+        {method for entries in code.edges.writers.values() for method, _ in entries}
+        | {
+            str(writer)
+            for entries in code.writes.constants.values()
+            for writer, _ in entries
+            if writer
+        }
+        | {writer for entries in code.writes.produced.values() for writer, _ in entries}
     )
 
 
 def read_call_edges(
-    workspace: Workspace,
-    callers: dict[tuple[str, int], list[tuple[str, int, int]]],
-    calls: CallSites,
-    edges: ValueEdges,
-    declared: Declarations,
-    writes: FieldWrites,
-    rules: CallRules,
+    code: Code, callers: dict[tuple[str, int], list[tuple[str, int, int]]]
 ) -> CallEdges:
     """The call edges that name a callee, the callees of each call site, and the calls of each
     writing method. The callers of each parameter are `callers`, those that need no call edge
     (`read_value_edges`), and after them, where arguments are bound by name, those each edge
     binds (R2)."""
-    rows = [row for row in workspace.query("call_edges") if row["callee"] is not None]
-    if rules.arguments_by_name:
-        bind_by_name(
-            callers,
-            rows,
-            calls.sites,
-            declared.call_parameters,
-            declared.instance_methods,
-            calls.class_receivers,
-        )
-    writing = writing_methods(edges, writes)
+    rows = [row for row in code.workspace.query("call_edges") if row["callee"] is not None]
+    if code.rules.arguments_by_name:
+        bind_by_name(callers, rows, code)
+    writing = writing_methods(code)
     called_at: dict[str, list[tuple[str, int]]] = {}
     callees: dict[tuple[str, int], list[str]] = {}
     for row in rows:

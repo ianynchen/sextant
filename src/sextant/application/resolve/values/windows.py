@@ -438,7 +438,7 @@ class Windows:
         """`entered_window` for the parameter of `callee` the argument at `slot` fills (R2:
         by name where the module's calls name arguments); `escapes` where it fills none that
         can be named, since then what the callee does with it is not read."""
-        parameter = self._index.parameter_of(method, ordinal, callee, slot)
+        parameter = self._index.code.parameter_of(method, ordinal, callee, slot)
         if parameter is None:
             return (((), ESCAPES),)
         return self._walk.entered_window(callee, parameter)

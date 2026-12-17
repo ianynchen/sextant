@@ -195,7 +195,7 @@ class _Uses:
         if not callees or (method, ordinal) in self._unread:
             return False
         for callee in callees:
-            parameter = self._index.parameter_of(method, ordinal, callee, slot)
+            parameter = self._index.code.parameter_of(method, ordinal, callee, slot)
             kept = False if parameter is None else self._kept(callee, parameter, seen, function)
             if kept == _RETURNED:
                 if not self._names_itself(method, ordinal, function):

@@ -1,14 +1,17 @@
-"""The records the value index holds (`resolve/base/index_records.py`)."""
+"""The value index (`resolve/base/value_index.py`) and the records it holds
+(`resolve/base/index_records.py`)."""
 
 import dataclasses
 from collections.abc import Mapping
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from test_receiver_binding import _A, _SESSION, _resolved
 
 from sextant.application.resolve.base import index_records
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.values import value_index
 
 _RECORDS = {
@@ -77,6 +80,24 @@ def test_no_record_can_be_changed(tmp_path: Path):
                 assert changeable == [], where
             with pytest.raises(dataclasses.FrozenInstanceError):
                 setattr(record, field.name, value)
+
+
+def test_every_binding_round_holds_the_one_code(tmp_path: Path):
+    """A round changes the call edges alone: what was read from the facts is the same object
+    in the index of every round, so a table built from it is built once."""
+    run = Resolve(_resolved(tmp_path, _FILES))
+    walk, indexes = receiver_binding._walk, []
+
+    def recorded(index, *args):
+        indexes.append(index)
+        return walk(index, *args)
+
+    with patch.object(receiver_binding, "_walk", recorded):
+        receiver_binding.bind_until_settled(run)
+
+    assert len(indexes) > 1
+    assert len({id(index.code) for index in indexes}) == 1
+    assert len({id(index.call_edges) for index in indexes}) == len(indexes)
 
 
 def test_the_bound_owners_are_those_of_the_index_s_start(tmp_path: Path):

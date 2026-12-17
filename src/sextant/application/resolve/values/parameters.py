@@ -78,7 +78,7 @@ class Parameters:
         """
         frame = self._walk.objects.frame_in(frames, method)
         if frame is not None:
-            slot = self._index.argument_slot(frame[0], frame[1], method, index)
+            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:
                 rest = self._rest(method, index, frame, trail, frames)
                 if rest is not None:
@@ -167,7 +167,7 @@ class Parameters:
         arguments = site.get("arguments") or []
         if any(entry.get("keyword") == UNPACKED_SEQUENCE for entry in arguments):
             return None
-        taken = set(self._index.argument_slots(call[0], call[1], method))
+        taken = set(self._index.code.argument_slots(call[0], call[1], method))
         left = [
             slot
             for slot, entry in enumerate(arguments)

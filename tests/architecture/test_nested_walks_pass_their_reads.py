@@ -138,7 +138,7 @@ _NOT_A_CACHE = {
 # so they need no `Kept`. Checked by `test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes`.
 _READS_NOTHING_A_ROUND_CHANGES = frozenset(
     {
-        "slots_memo",
+        "_slots",
         "declared_memo",
         "mappings",
         "namespaces",
@@ -329,7 +329,7 @@ def test_a_collaborator_built_with_the_walk_is_checked_as_walk_code(monkeypatch)
         '    def __init__(self, walk: "_Walk") -> None:\n'
         "        self._walk = walk\n\n"
         "    def read(self):\n"
-        "        return self._index.callers\n"
+        "        return self._index.call_edges.callers\n"
     )
     monkeypatch.setitem(_MODULES, "values.part", "values/part.py")
     trees = {"values.part": tree}
@@ -549,9 +549,9 @@ def test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes():
 
 
 def _index_reads(function: ast.FunctionDef) -> Iterator[tuple[str, int]]:
-    """Each read of a part of the call index a round changes, on the index (`self._index`,
-    `index`, or a local naming either), on its `call_edges`, or on a local naming that record,
-    as `(field, line)`."""
+    """Each read of a part of the call index a round changes, on the `call_edges` of the index
+    (`self._index`, `index`, or a local naming either) or on a local naming that record, as
+    `(field, line)`."""
     names = {"index"} | _locals_naming(function, lambda value: _is_the_index(value, set()))
     edges = _locals_naming(function, lambda value: _is_the_call_edges(value, names))
     for node in ast.walk(function):
@@ -560,8 +560,7 @@ def _index_reads(function: ast.FunctionDef) -> Iterator[tuple[str, int]]:
             and node.attr in _RECORDED_AS
             and isinstance(node.ctx, ast.Load)
             and (
-                _is_the_index(node.value, names)
-                or _is_the_call_edges(node.value, names)
+                _is_the_call_edges(node.value, names)
                 or (isinstance(node.value, ast.Name) and node.value.id in edges)
             )
         ):
@@ -617,7 +616,6 @@ def _recorded(function: ast.FunctionDef) -> Counter[str]:
 @pytest.mark.parametrize(
     "body",
     [
-        "return self._index.callers.get(key)",
         "return self._index.call_edges.callers.get(key)",
         "index = self._index\n        return index.call_edges.callers.get(key)",
         "edges = self._index.call_edges\n        return edges.callers.get(key)",

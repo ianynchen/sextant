@@ -381,7 +381,7 @@ def entered_position(
         if entering is None:
             break
         # The body's parameter, as the slot of the entering call that fills it (R2).
-        filled = index.argument_slot(
+        filled = index.code.argument_slot(
             outer[0], outer[1], str(site["caller"]), int(argument["value"])
         )
         if filled == UNFILLED:
