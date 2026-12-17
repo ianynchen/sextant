@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.base.value_index import (
@@ -14,6 +15,7 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.hand_offs import HandOffs, hand_offs
 from sextant.application.resolve.values.paths import (
     combine,
     entered_through,
@@ -58,6 +60,11 @@ class Windows:
         self._touched: Kept[tuple[str, int], str | None] = Kept()
         # Rule 9's split and proof, shared with the forward chain walk (`Flow`).
         self._flow = Flow(self._index)
+
+    @cached_property
+    def _hand_offs(self) -> HandOffs:
+        """Asked at the first value whose window is read: most walks end at a literal before."""
+        return hand_offs(self._index.code)
 
     def through(
         self, method: str, value: int, used_at: int | None, trail: Trail, frames: "Frames"
@@ -282,7 +289,7 @@ class Windows:
 
         The object reader (`which_object`) reads no window: no call changes which construction
         an object IS."""
-        if self._walk.which_object or _type_of(self._index, method, held) in UNCHANGEABLE:
+        if self._walk.which_object or self._type_of(method, held) in UNCHANGEABLE:
             return (((), ()),)
         return self._flow.paths(
             method,
@@ -346,14 +353,16 @@ class Windows:
         of it, as the paths it takes (`_handed_to`)."""
         kind, key = held
         if kind == VALUE:
-            handed = self._index.handed.get((method, key), ())
-            nested = self._index.nested.get((method, key), ())
+            handed = self._hand_offs.handed.get((method, key), ())
+            nested = self._hand_offs.nested.get((method, key), ())
         else:
-            handed = self._index.handed_parameters.get((method, key), ())
-            nested = self._index.nested_parameters.get((method, key), ())
-        held_type = _type_of(self._index, method, held)
+            handed = self._hand_offs.handed_parameters.get((method, key), ())
+            nested = self._hand_offs.nested_parameters.get((method, key), ())
+        held_type = self._type_of(method, held)
         unread = (
-            () if held_type is None else self._index.unread_receivers.get((method, held_type), ())
+            ()
+            if held_type is None
+            else self._hand_offs.unread_receivers.get((method, held_type), ())
         )
         events: list[Event] = []
         # A call reaching the value below the top level of an argument (M3), and a call on a
@@ -405,7 +414,7 @@ class Windows:
             return self._captured(method, ordinal, slot)
         if row is None or not callees:
             return (((), ESCAPES),)
-        if str(row.get("owner")) in self._index.lambda_types:
+        if str(row.get("owner")) in self._hand_offs.lambda_types:
             return (((), ESCAPES),)
         # A stated call inside the entered body records the call that ENTERED it (review 2,
         # C1): each call of one helper is its own execution, so a reader of what that stated
@@ -554,17 +563,16 @@ class Windows:
             return None
         return value
 
-
-def _type_of(index: ValueIndex, method: str, held: tuple[str, int]) -> str | None:
-    """`held`'s own type, in a descriptor's spelling, where the facts state it: what its
-    producer is declared to return or the type a construction built, or a parameter's
-    declared type."""
-    kind, key = held
-    if kind == VALUE:
-        return index.value_types.get((method, key))
-    declared = index.declared.parameter_types.get(method, ())
-    erased = declared[key] if key < len(declared) else None
-    return None if erased is None else slot_of_type(erased)
+    def _type_of(self, method: str, held: tuple[str, int]) -> str | None:
+        """`held`'s own type, in a descriptor's spelling, where the facts state it: what its
+        producer is declared to return or the type a construction built, or a parameter's
+        declared type."""
+        kind, key = held
+        if kind == VALUE:
+            return self._hand_offs.value_types.get((method, key))
+        declared = self._index.declared.parameter_types.get(method, ())
+        erased = declared[key] if key < len(declared) else None
+        return None if erased is None else slot_of_type(erased)
 
 
 def construction(index: ValueIndex, method: str, value: int) -> int | None:

@@ -397,7 +397,7 @@ def _forked(
         and inside(int(site["ordinal"]))
     ]
     # A hand-off of the value after the use in its loop is one more such call (review 3
-    # re-review 3, N-2), read by the same `HandOffs` paths and the same `Flow.inside` test.
+    # re-review 3, N-2), read by the same `HandOffReader` paths and the same `Flow.inside` test.
     events += [
         (int(site["ordinal"]), outcomes, None)
         for site, outcomes in handed

@@ -17,6 +17,7 @@ from sextant.application.resolve.base.value_index import (
     ParameterValues,
     ValueIndex,
 )
+from sextant.application.resolve.values.hand_offs import stated_hands
 from sextant.application.resolve.values.index_reads import (
     read_call_edges,
     read_call_sites,
@@ -27,11 +28,9 @@ from sextant.application.resolve.values.index_reads import (
     read_value_edges,
 )
 from sextant.application.resolve.values.index_tables import (
-    Shapes,
     changed_lists,
     class_receivers_of,
     hands_on,
-    stated_hands,
 )
 from sextant.application.resolve.values.paths import unresolved
 from sextant.application.resolve.values.rows import defining_body
@@ -68,15 +67,13 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     `leaves_out` names. A reader that wants all of them asks for `shared_index`."""
     workspace = resolve.workspace
     stated = _stated(resolve, leaves_out)
-    shapes = Shapes(not_hand_offs=stated.not_hand_offs)
-    code, callers = _read_code(resolve, stated, shapes)
+    code, callers = _read_code(resolve, stated)
     call_edges = read_call_edges(code, callers)
     calls, declared, rules = code.calls, code.declared, code.rules
     return ValueIndex(
         code,
         call_edges,
-        **_catalog_tables(code, shapes),
-        **_hand_off_tables(shapes),
+        **_catalog_tables(code),
         unscanned=frozenset(
             (str(row.get("owner")), str(row["name"]))
             for key, row in calls.sites.items()
@@ -127,7 +124,7 @@ def _stated(resolve: Resolve, leaves_out: frozenset[str]) -> Stated:
 
 
 def _read_code(
-    resolve: Resolve, stated: Stated, shapes: Shapes
+    resolve: Resolve, stated: Stated
 ) -> tuple[Code, dict[tuple[str, int], list[tuple[str, int, int]]]]:
     """The records read off the facts, and the callers of each parameter that need no call edge
     (`read_value_edges`), which `read_call_edges` completes."""
@@ -136,7 +133,7 @@ def _read_code(
     # A module whose calls may name their arguments binds them by name (R2), from the edges
     # and the callees' parameter names, never slot for slot.
     rules = dispatch.rules
-    calls = read_call_sites(resolve, shapes)
+    calls = read_call_sites(resolve)
     field_rows = workspace.query("fields")
     declared = read_declarations(workspace, field_rows, rules)
     returned = read_method_returns(workspace)
@@ -161,20 +158,7 @@ def _read_code(
     return code, callers
 
 
-def _hand_off_tables(shapes: Shapes) -> dict[str, Any]:
-    """The index's hand-off tables, which `record_hand_offs` gathered in `shapes`."""
-    return {
-        "handed": {key: tuple(value) for key, value in shapes.handed.items()},
-        "handed_parameters": {key: tuple(value) for key, value in shapes.handed_parameters.items()},
-        "nested": {key: tuple(value) for key, value in shapes.nested.items()},
-        "nested_parameters": {key: tuple(value) for key, value in shapes.nested_parameters.items()},
-        "value_types": shapes.value_types,
-        "unread_receivers": {key: tuple(value) for key, value in shapes.unread_receivers.items()},
-        "lambda_types": frozenset(shapes.lambda_types),
-    }
-
-
-def _catalog_tables(code: Code, shapes: Shapes) -> dict[str, Any]:
+def _catalog_tables(code: Code) -> dict[str, Any]:
     """The index's tables the catalogs state, and the module's config model."""
     workspace, rules, dispatch, stated = code.workspace, code.rules, code.dispatch, code.stated
     assert dispatch is not None
@@ -186,7 +170,7 @@ def _catalog_tables(code: Code, shapes: Shapes) -> dict[str, Any]:
             (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))
             for e in stated.hand_off_effects
         ),
-        "stated_hands": stated_hands(workspace, stated.hand_off_effects, shapes.lambda_types),
+        "stated_hands": stated_hands(code),
         "injected": (
             injected_parameters(workspace, stated.bean_models, stated.value_annotations)
             if stated.bean_models

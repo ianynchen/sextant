@@ -447,39 +447,10 @@ class ValueIndex:
     constructed_below: Mapping[str, frozenset[str]] = dataclass_field(
         init=False, compare=False, repr=False
     )
-    # **Where a value is HANDED to another method** (spec 2026-11-02 rules 1-3, `Windows.window`),
-    # read off the projected rows, so a slot here is the callee's parameter (the module
-    # docstring's invariant): (method, value id) -> `(ordinal, slot)` of every argument whose
-    # `source` is the value, and (method, parameter index) -> the same for an argument of kind
-    # `parameter`. A slot the site's own descriptor types as one a callee cannot change
-    # (`UNCHANGEABLE`) is left out: it is not a hand-off.
-    handed: Mapping[tuple[str, int], tuple[tuple[int, int], ...]] = dataclass_field(
-        default_factory=dict
-    )
-    handed_parameters: Mapping[tuple[str, int], tuple[tuple[int, int], ...]] = dataclass_field(
-        default_factory=dict
-    )
     # The bodies this workspace read that have NO normal return (review 3, m2): a method with
     # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
     # Its callers' own facts read a call to it as one that returns; it never does.
     never_return: frozenset[str] = frozenset()
-    # (method, value id) and (method, parameter index) -> the ordinals of calls the value
-    # reaches BELOW the top level of an argument — an array element, a merge candidate (fix
-    # round 1, M3). Such a call cannot be followed per element, so it ends the path.
-    nested: Mapping[tuple[str, int], tuple[int, ...]] = dataclass_field(default_factory=dict)
-    nested_parameters: Mapping[tuple[str, int], tuple[int, ...]] = dataclass_field(
-        default_factory=dict
-    )
-    # A value id's own type as the facts state it, in the JVM's spelling: what the call that
-    # produced it is declared to return, or the type a construction built (M1).
-    value_types: Mapping[tuple[str, int], str] = dataclass_field(default_factory=dict)
-    # (method, owner type) -> the ordinals of instance calls whose receiver the facts cannot
-    # name (no `receiver`, `receiver_parameter` or `receiver_field`): a value merged on a branch
-    # — a parameter reassigned with a default — loses its id as a receiver (M4), so such a call
-    # on the held value's own type may be a call on it.
-    unread_receivers: Mapping[tuple[str, str], tuple[int, ...]] = dataclass_field(
-        default_factory=dict
-    )
     # Each body's parameters that it CALLS with the first value it received itself
     # (`f(request, ...)`, or what a call on it gives: `log(f)(request)`), and whether the body
     # returns what the call gives: calling the body runs what that parameter holds
@@ -491,10 +462,6 @@ class ValueIndex:
     # written method, or a `__setitem__` / `__delitem__` call. A read the language makes
     # (`for v in x`, `x[0]`, `v in x`) is none.
     changed_lists: frozenset[str] = frozenset()
-    # The types a lambda or method reference in this module implements (the return type of a
-    # `dynamic` site naming a body): `dispatch` lists no such body as a candidate, so a call
-    # through one of these types reaches bodies `call_edges` does not name (M5).
-    lambda_types: frozenset[str] = frozenset()
     # The hand-offs a catalog states the effect of (`Catalog.hand_off_effects`, spec
     # 2026-11-02 rule 7), as `(owner, name, descriptor, slot)` in the site's own spelling. A
     # value handed to one is not `escapes`: the statement says which part of it the call

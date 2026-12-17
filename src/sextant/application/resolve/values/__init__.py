@@ -143,7 +143,7 @@ from sextant.application.resolve.values.paths import (
     write_path,
 )
 from sextant.application.resolve.values.readers import (
-    HandOffs,
+    HandOffReader,
     Tests,
     decorators_passed,
     producer_paths,
@@ -199,7 +199,7 @@ __all__ = [
     "Binding",
     "Counting",
     "Flow",
-    "HandOffs",
+    "HandOffReader",
     "Path",
     "Producer",
     "Tests",

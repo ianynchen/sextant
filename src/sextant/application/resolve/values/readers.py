@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import replace
+from functools import cached_property
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
@@ -18,6 +19,7 @@ from sextant.application.resolve.values.core import Walk
 from sextant.application.resolve.values.guards import (
     truth_of,
 )
+from sextant.application.resolve.values.hand_offs import HandOffs, hand_offs
 from sextant.application.resolve.values.paths import (
     Path,
     combine,
@@ -556,7 +558,7 @@ class Tests:
         )
 
 
-class HandOffs:
+class HandOffReader:
     """What is done to a value OTHER than calls made on it (spec 2026-11-02 rules 1-3), as the
     value walk reads it (`Windows.handed_events`), for a reader that walks the calls made on it
     itself: the forward chain walk (`shapes.chain_walk`, review 3 re-review 2, C-2). One rule, not a
@@ -581,17 +583,21 @@ class HandOffs:
         self._counting = counting
         self._walk: Walk | None = None
 
+    @cached_property
+    def _hand_offs(self) -> HandOffs:
+        return hand_offs(self._index.code)
+
     def of(self, method: str, value: int, after: int) -> "list[tuple[int, tuple[Window, ...]]]":
         """Each thing done to `value` in `method` after the ordinal `after`, other than a call on
         it, in ordinal order: `(ordinal, outcomes)`, each outcome one path's choices and the
         configuring calls it gathered, `(method, ordinal)` in run order, or the reason it
         ended. Nothing for a value no hand-off can change (rule 3)."""
         key = (method, value)
-        held_type = self._index.value_types.get(key)
+        held_type = self._hand_offs.value_types.get(key)
         if (
-            not self._index.handed.get(key)
-            and not self._index.nested.get(key)
-            and (held_type is None or not self._index.unread_receivers.get((method, held_type)))
+            not self._hand_offs.handed.get(key)
+            and not self._hand_offs.nested.get(key)
+            and (held_type is None or not self._hand_offs.unread_receivers.get((method, held_type)))
         ) or held_type in UNCHANGEABLE:
             return []
         if self._walk is None:

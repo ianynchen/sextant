@@ -3,30 +3,15 @@
 import json
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
-from dataclasses import field as dataclass_field
 from typing import Any
 
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
 from sextant.application.resolve.base.call_rules import CallRules
-from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
+from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch
 from sextant.application.resolve.base.value_index import Code
-from sextant.application.resolve.values.rows import named_type
-from sextant.application.resolve.values.terms import (
-    CALL,
-    PARAMETER,
-    UNCHANGEABLE,
-)
-from sextant.domain.symbols import (
-    bare_descriptor,
-    descriptor_slots,
-    method_descriptor,
-    returned_slot,
-    returned_type,
-    slot_of_type,
-    with_descriptor,
-)
+from sextant.application.resolve.values.rows import named_type, nested_entries
+from sextant.application.resolve.values.terms import CALL
+from sextant.domain.symbols import with_descriptor
 
 
 def class_receivers_of(
@@ -101,148 +86,6 @@ def bind_by_name(
         )
         for position, slot in enumerate(slots):
             callers.setdefault((callee, position), []).append((caller, ordinal, slot))
-
-
-def stated_hands(
-    workspace: Workspace,
-    hand_off_effects: Sequence[Mapping[str, Any]],
-    lambda_types: AbstractSet[str],
-) -> dict[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None]:
-    """`ValueIndex.stated_hands`: for each stated hand-off whose entry says the call hands the
-    value on (`hands_to`), every body this module has of each named interface method, with
-    the parameter the value lands on — found as the JVM would dispatch it, per in-module
-    subtype of the interface (`Dispatch.resolve`). None where one cannot be listed: a subtype
-    whose method resolves to no body read here, or a type a lambda in the module implements
-    (whose body `dispatch` does not list, fix round 1 M5). Built only where an entry names a
-    `hands_to`, so a source stating none reads no dispatch here (§8.7)."""
-    found: dict[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None] = {}
-    named = [e for e in hand_off_effects if e.get("hands_to")]
-    if not named:
-        return found
-    dispatch = workspace.once(dispatch_of)
-    for effect in named:
-        bodies: list[tuple[str, int]] = []
-        listed = True
-        for handed in effect["hands_to"]:
-            owner, name, descriptor = (
-                str(handed["owner"]),
-                str(handed["method"]),
-                str(handed["descriptor"]),
-            )
-            if owner in lambda_types:
-                listed = False
-            for subtype in dispatch.subtypes.get(bare_descriptor(owner), ()):
-                declaring, _ = dispatch.resolve(subtype, name, descriptor)
-                read = (
-                    ()
-                    if declaring is None
-                    else dispatch.bodies.get(method_descriptor(declaring, name, descriptor), ())
-                )
-                if not read:
-                    listed = False
-                bodies.extend((body, int(handed["arg"])) for body in read)
-        key = (str(effect["owner"]), str(effect["method"]), str(effect["descriptor"]))
-        found[(*key, int(effect["arg"]))] = tuple(dict.fromkeys(bodies)) if listed else None
-    return found
-
-
-@dataclass
-class Shapes:
-    """What `record_hand_offs` gathers from the projected rows, one pass, for `ValueIndex`."""
-
-    handed: dict[tuple[str, int], list[tuple[int, int]]] = dataclass_field(default_factory=dict)
-    handed_parameters: dict[tuple[str, int], list[tuple[int, int]]] = dataclass_field(
-        default_factory=dict
-    )
-    nested: dict[tuple[str, int], list[int]] = dataclass_field(default_factory=dict)
-    nested_parameters: dict[tuple[str, int], list[int]] = dataclass_field(default_factory=dict)
-    value_types: dict[tuple[str, int], str] = dataclass_field(default_factory=dict)
-    unread_receivers: dict[tuple[str, str], list[int]] = dataclass_field(default_factory=dict)
-    lambda_types: set[str] = dataclass_field(default_factory=set)
-    not_hand_offs: frozenset[str] = frozenset()
-
-
-def record_hand_offs(row: Mapping[str, Any], method: str, ordinal: int, shapes: Shapes) -> None:
-    """One projected site's contribution to the hand-off maps `ValueIndex` describes.
-
-    A top-level argument naming a value (`source`) or a parameter is a hand-off to the
-    callee's parameter at that slot. The parameter's type is read off THIS row's descriptor,
-    which the projection keeps in step with its argument list (a bridge row carries the
-    sibling's descriptor beside the sibling's slots), so slot *i* is descriptor parameter *i*.
-    A slot the descriptor does not reach is kept as a hand-off: nothing says it cannot be
-    changed. A `lambda` argument's `source` is the lambda object, not a value a reader asks
-    about, and is left out.
-
-    A value or parameter BELOW the top level — an element of an `array`, a candidate of a
-    `merge` — is a `nested` hand-off: whatever the callee does with it cannot be followed per
-    element."""
-    descriptor = row.get("descriptor")
-    if row.get("result") is not None and descriptor:
-        shapes.value_types[(method, int(str(row["result"])))] = returned_slot(str(descriptor))
-    owner = str(row.get("owner"))
-    if row["name"] == "<init>" and row.get("receiver") is not None:
-        shapes.value_types.setdefault((method, int(str(row["receiver"]))), slot_of_type(owner))
-    if row.get("invoke_kind") == "dynamic" and row.get("implementation") and descriptor:
-        implemented = returned_type(str(descriptor))
-        if implemented is not None:
-            shapes.lambda_types.add(implemented)
-    if (
-        row.get("invoke_kind") not in ("static", "dynamic")
-        and row["name"] != "<init>"
-        and row.get("receiver") is None
-        and row.get("receiver_parameter") is None
-        and row.get("receiver_field") is None
-    ):
-        shapes.unread_receivers.setdefault((method, slot_of_type(owner)), []).append(ordinal)
-    # The user's ruling of 2026-11-02: a call to an owner the catalogs declare in
-    # `not_hand_offs` (a compiler's null checks) takes the value without handing it off.
-    if owner in shapes.not_hand_offs or owner + str(row["name"]) in shapes.not_hand_offs:
-        return
-    arguments = row["arguments"] or []
-    slots: tuple[str, ...] | None = None
-    for slot, argument in enumerate(arguments):
-        for inner in _nested_entries(argument):
-            if inner.get("source") is not None and inner.get("kind") != "lambda":
-                shapes.nested.setdefault((method, int(str(inner["source"]))), []).append(ordinal)
-            elif inner.get("kind") == PARAMETER and inner.get("value") is not None:
-                shapes.nested_parameters.setdefault((method, int(str(inner["value"]))), []).append(
-                    ordinal
-                )
-        if argument.get("kind") == "lambda":
-            continue
-        source = argument.get("source")
-        parameter = argument.get("value") if argument.get("kind") == PARAMETER else None
-        if source is None and parameter is None:
-            continue
-        if slots is None:
-            slots = descriptor_slots(str(descriptor))[0] if descriptor else ()
-        if slot < len(slots) and slots[slot] in UNCHANGEABLE:
-            continue
-        if source is not None:
-            shapes.handed.setdefault((method, int(str(source))), []).append((ordinal, slot))
-        else:
-            shapes.handed_parameters.setdefault((method, int(str(parameter))), []).append(
-                (ordinal, slot)
-            )
-
-
-def _nested_entries(argument: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    """Every argument-grammar entry BELOW `argument` itself — array elements, merge
-    candidates, at any depth."""
-    found: list[Mapping[str, Any]] = []
-
-    def walk(value: Any) -> None:
-        if isinstance(value, dict):
-            found.append(value)
-            for inner in value.values():
-                walk(inner)
-        elif isinstance(value, list):
-            for inner in value:
-                walk(inner)
-
-    for inner in argument.values():
-        walk(inner)
-    return found
 
 
 def changed_lists(
@@ -352,7 +195,7 @@ def hands_on(
     results: dict[str, set[Any]] = {}
     for method, entries in returned.items():
         for _, entry in entries:
-            for inner in (entry, *_nested_entries(entry)):
+            for inner in (entry, *nested_entries(entry)):
                 if inner.get("source") is not None:
                     results.setdefault(method, set()).add(int(str(inner["source"])))
     # What goes into a returned value: the arguments of each call whose result does.
@@ -362,7 +205,7 @@ def hands_on(
             taken = [
                 int(str(inner["source"]))
                 for argument in site.get("arguments") or []
-                for inner in (argument, *_nested_entries(argument))
+                for inner in (argument, *nested_entries(argument))
                 if inner.get("source") is not None
             ]
             made.setdefault((method, int(str(site["result"]))), []).extend(taken)

@@ -475,9 +475,9 @@ def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
     return None
 
 
-def _folds_of_the_code(trees: dict[str, ast.Module]) -> dict[str, ast.ClassDef]:
-    """The classes a module of `trees` asks the `Code` for (`walk._index.code.fold(ClassReads)`).
-    Each is built from the `Code` alone, which holds nothing a binding round changes, so the
+def _folds_of_the_code(trees: dict[str, ast.Module]) -> dict[str, ast.ClassDef | ast.FunctionDef]:
+    """The classes and functions a module of `trees` asks the `Code` for
+    (`walk._index.code.fold(ClassReads)`). Each is built from the `Code` alone, which holds nothing a binding round changes, so the
     answers it keeps need no reads beside them."""
     asked = {
         argument.id
@@ -491,11 +491,11 @@ def _folds_of_the_code(trees: dict[str, ast.Module]) -> dict[str, ast.ClassDef]:
         node.name: node
         for tree in trees.values()
         for node in tree.body
-        if isinstance(node, ast.ClassDef) and node.name in asked
+        if isinstance(node, ast.ClassDef | ast.FunctionDef) and node.name in asked
     }
 
 
-def _reaches_past_the_code(fold: ast.ClassDef) -> list[str]:
+def _reaches_past_the_code(fold: ast.ClassDef | ast.FunctionDef) -> list[str]:
     """What `fold` names that can lead it to the call edges: the index, a walk or a resolve as
     the type of a parameter or of a value, or a part of the call index."""
     return [
@@ -524,7 +524,7 @@ def test_a_fold_of_the_code_never_takes_the_index():
     call edges."""
     folds = _folds_of_the_code(_trees())
 
-    assert {"ClassReads", "TypeReads"} <= set(folds)
+    assert {"ClassReads", "TypeReads", "_read_hand_offs"} <= set(folds)
     assert [one for fold in folds.values() for one in _reaches_past_the_code(fold)] == []
 
 
@@ -543,6 +543,14 @@ def test_a_fold_of_the_code_that_takes_the_index_is_found(method: str):
     )
 
     assert _reaches_past_the_code(_folds_of_the_code({"values.planted": tree})["Reads"]) != []
+
+
+def test_a_function_folded_over_the_code_that_takes_the_index_is_found():
+    tree = ast.parse(
+        "def _read(index): return index.call_edges\n\ndef ask(code):\n    return code.fold(_read)\n"
+    )
+
+    assert _reaches_past_the_code(_folds_of_the_code({"values.planted": tree})["_read"]) != []
 
 
 def test_every_cache_a_walk_reads_keeps_its_answers_with_their_reads():

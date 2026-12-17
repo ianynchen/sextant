@@ -11085,7 +11085,7 @@ GUARDS: dict[str, Guard] = {
     ),
     "chains.a-HAND-OFF-of-the-chains-value-is-read-as-the-value-walk-reads-it": Guard(
         what="the forward chain walk reads a hand-off of the chain's value by rules 1 and 2, "
-        "through the value walk's own code (`values.HandOffs`; review 3 re-review 2, C-2)",
+        "through the value walk's own code (`values.HandOffReader`; review 3 re-review 2, C-2)",
         why='`setB(b){ b.setUri("/b") }`, then `b = get("/a"); setB(b); execute(b.build())` '
         "publishes `/a` `resolved`, which no run sends",
         edits=(
@@ -11436,7 +11436,7 @@ GUARDS: dict[str, Guard] = {
         "request a row with nothing read",
         edits=(
             Edit(
-                path="sextant/application/resolve/values/index_tables.py",
+                path="sextant/application/resolve/values/hand_offs.py",
                 find='    if owner in shapes.not_hand_offs or owner + str(row["name"]) in shapes.not_hand_offs:\n',
                 replace="    if owner in shapes.not_hand_offs:  # guard disabled\n",
             ),
@@ -11741,7 +11741,7 @@ GUARDS: dict[str, Guard] = {
         "`escapes`, a miss on every logged value the callee cannot change",
         edits=(
             Edit(
-                path="sextant/application/resolve/values/index_tables.py",
+                path="sextant/application/resolve/values/hand_offs.py",
                 find="        if slot < len(slots) and slots[slot] in UNCHANGEABLE:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -11798,7 +11798,7 @@ GUARDS: dict[str, Guard] = {
         "the walk follows resolves",
         edits=(
             Edit(
-                path="sextant/application/resolve/values/index_tables.py",
+                path="sextant/application/resolve/values/hand_offs.py",
                 find='    if owner in shapes.not_hand_offs or owner + str(row["name"]) in shapes.not_hand_offs:\n',
                 replace='    if owner + str(row["name"]) in shapes.not_hand_offs:  # guard disabled\n',
             ),
@@ -12228,7 +12228,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="        if self._walk.which_object or _type_of(self._index, method, held) in UNCHANGEABLE:\n",
+                find="        if self._walk.which_object or self._type_of(method, held) in UNCHANGEABLE:\n",
                 replace="        if self._walk.which_object:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12241,12 +12241,12 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            nested = self._index.nested.get((method, key), ())\n",
+                find="            nested = self._hand_offs.nested.get((method, key), ())\n",
                 replace="            nested = ()  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            nested = self._index.nested_parameters.get((method, key), ())\n",
+                find="            nested = self._hand_offs.nested_parameters.get((method, key), ())\n",
                 replace="            nested = ()  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12259,8 +12259,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            () if held_type is None else self._index.unread_receivers.get("
-                "(method, held_type), ())\n",
+                find="            ()\n"
+                "            if held_type is None\n"
+                "            else self._hand_offs.unread_receivers.get((method, held_type), ())\n",
                 replace="            ()  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12273,7 +12274,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find='        if str(row.get("owner")) in self._index.lambda_types:\n',
+                find='        if str(row.get("owner")) in self._hand_offs.lambda_types:\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

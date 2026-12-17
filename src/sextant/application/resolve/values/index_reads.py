@@ -20,21 +20,18 @@ from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import GUARDS, INIT, Code
 from sextant.application.resolve.values.guards import covers, guards_of
 from sextant.application.resolve.values.index_tables import (
-    Shapes,
     bind_by_name,
     bind_captures,
-    record_hand_offs,
     record_store,
 )
 from sextant.application.resolve.values.terms import CLASS_BODY
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 
-def read_call_sites(resolve: Resolve, shapes: Shapes) -> CallSites:
-    """Each call site by `(method, ordinal)`, the calls made on each value and parameter, the
-    owner the binding gave each, and the hand-offs each records in `shapes`. Its
-    `class_receivers` are still empty: they are read through the writes of the fields
-    (`class_receivers_of`)."""
+def read_call_sites(resolve: Resolve) -> CallSites:
+    """Each call site by `(method, ordinal)`, the calls made on each value and parameter, and the
+    owner the binding gave each. Its `class_receivers` are still empty: they are read through
+    the writes of the fields (`class_receivers_of`)."""
     sites: dict[tuple[str, int], Mapping[str, Any]] = {}
     receivers: dict[tuple[str, int], list[int]] = {}
     # The PROJECTION, not the raw fact stream — the rows every engine reads (spec
@@ -53,7 +50,6 @@ def read_call_sites(resolve: Resolve, shapes: Shapes) -> CallSites:
             parameter_receivers.setdefault(
                 (method, int(str(row["receiver_parameter"]))), []
             ).append(ordinal)
-        record_hand_offs(row, method, ordinal, shapes)
     return CallSites(
         sites=sites,
         receivers=_final(receivers),

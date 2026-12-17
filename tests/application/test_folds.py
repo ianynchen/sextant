@@ -17,8 +17,13 @@ from fixture_python import FIXTURES
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import Code, ValueIndex
 from sextant.application.resolve.passes import receiver_binding
+from sextant.application.resolve.values import (
+    BINDING_LEAVES_OUT,
+    hand_offs,
+    resolve_site,
+    value_index,
+)
 from sextant.application.resolve.values import parameter_markers as markers
-from sextant.application.resolve.values import value_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 
@@ -65,6 +70,28 @@ def test_a_fold_is_built_once_for_each_index():
     other.fold(table)
 
     assert asked == [index, index.code, other]
+
+
+def test_an_index_builds_no_table_that_nobody_asked_for(tmp_path: Path, libraries):
+    """A table is built at the first ask. The index alone has none, and the walk of a written
+    text does not read the hand-offs, one pass over every call site: the walk of a value does,
+    because a call the value is handed to may change it. `BINDING_LEAVES_OUT`: with a catalog
+    that states `hands_to`, the builder itself still asks for the hand-offs."""
+    program = {
+        "main.py": "def keep(v):\n    return v\n"
+        "def run():\n    keep('/a')\n    made = open('b')\n    keep(made)\n"
+    }
+    run = Resolve(_resolved(tmp_path, libraries, program), YamlCatalogSource(catalogs_dir()).load())
+    index = value_index(run, BINDING_LEAVES_OUT)
+    text, value = (site for site in index.calls.rows if site["name"] == "keep")
+
+    assert (index._folds, index.code._folds) == ({}, {})
+
+    assert resolve_site(index, text)[0].slots[0].value == "/a"
+    assert hand_offs._read_hand_offs not in index.code._folds
+
+    resolve_site(index, value)
+    assert hand_offs._read_hand_offs in index.code._folds
 
 
 def test_a_round_keeps_the_folds_of_the_code_and_drops_those_of_the_index():
@@ -174,7 +201,11 @@ def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):
     with patch.object(Code, "fold", recorded):
         _orders(tmp_path, libraries)
 
-    assert {build.__name__ for _, build in asked} == {"ClassReads", "TypeReads"}
+    assert {build.__name__ for _, build in asked} == {
+        "ClassReads",
+        "TypeReads",
+        "_read_hand_offs",
+    }
     for code, build in asked:
         code.workspace.once(lambda _, code=code, build=build: build(code))
     with pytest.raises(ValueError, match="not a query over facts"):

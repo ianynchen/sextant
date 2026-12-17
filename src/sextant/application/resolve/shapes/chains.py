@@ -98,7 +98,7 @@ from sextant.application.resolve.values import (
     NON_ENUMERABLE,
     RECEIVER,
     Flow,
-    HandOffs,
+    HandOffReader,
     producer_paths,
     shared_index,
 )
@@ -212,8 +212,8 @@ def chain_ends(
     # Rules 1 and 2 in the forward walk (review 3 re-review 2, C-2), read by the value walk's
     # own code. Inside a body the chain's value is handed to, a call configures it as it does in
     # the chain's own method: it is void, or it returns the object it was called on (`walk`).
-    # Built only where a hand-off is met (`values.HandOffs`).
-    hand_offs = HandOffs(
+    # Built only where a hand-off is met (`values.HandOffReader`).
+    hand_offs = HandOffReader(
         walk_index,
         lambda: configuring_calls(words, walk_index.calls.sites.values()) | _void_calls(walk_index),
         counting,

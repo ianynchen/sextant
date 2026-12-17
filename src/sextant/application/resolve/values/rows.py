@@ -120,6 +120,25 @@ def is_tuple(entry: Mapping[str, Any]) -> bool:
     return entry.get("kind") == "array" and entry.get("symbol") == TUPLE
 
 
+def nested_entries(argument: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Every argument-grammar entry BELOW `argument` itself — array elements, merge
+    candidates, at any depth."""
+    found: list[Mapping[str, Any]] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            found.append(value)
+            for inner in value.values():
+                walk(inner)
+        elif isinstance(value, list):
+            for inner in value:
+                walk(inner)
+
+    for inner in argument.values():
+        walk(inner)
+    return found
+
+
 def slots_of(site: Mapping[str, Any]) -> list[int | str]:
     """Which positions this site HAS. The arguments by index, and the receiver where the
     facts name one — `receiver` is the value id it came from and `receiver_parameter` the
