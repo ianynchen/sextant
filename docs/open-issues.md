@@ -614,6 +614,8 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-621 | [SEXTANT-615](https://app.plane.so/portolan/browse/SEXTANT-615/) | The receiver binding's index is built without `not_hand_offs` and `hand_off_effects`; with them no row changes (48 fixtures, 13 Python pins) |
 | OI-622 | [SEXTANT-616](https://app.plane.so/portolan/browse/SEXTANT-616/) | The first `--auth api-key` enrichment of a module can stall on the host name lookup (Tradewind 0.19.1; 106 s measured on one Mac) — **closed 2026-12-16** (Tradewind 0.19.2 asks no name server: 1.1 s) |
 | OI-623 | [SEXTANT-617](https://app.plane.so/portolan/browse/SEXTANT-617/) | A catalog value of the wrong form can stop the run with a plain Python error (`TypeError`, `KeyError`) that names no file and no key, or be ignored with no message; only in a catalog that a user writes wrong |
+| OI-624 | [SEXTANT-618](https://app.plane.so/portolan/browse/SEXTANT-618/) | The receiver binding keeps its list of unread library calls from the first round; one pair too many on 2 of 8 Python repositories, no row changes |
+| OI-625 | [SEXTANT-619](https://app.plane.so/portolan/browse/SEXTANT-619/) | The binding's reference mode (`incremental=False`, tests only) does not settle in 8 rounds on healthchecks, mealie and zulip; the endpoints are the same in both modes |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |
