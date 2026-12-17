@@ -177,7 +177,7 @@ class Terminals:
 
     names: frozenset[str]
     # Those of `names` the catalog writes as the name alone: what a consumer that pairs the
-    # built value itself gives a join of its own (`scheduled_chain.catalog_words.walks`).
+    # built value itself gives a join of its own (`scheduled_chain.words._walks`).
     bare: tuple[str, ...]
     # A bare `true` (None here) joins to any row carrying the argument link; an
     # `{owner, method}` mapping instead narrows the join to that one declared

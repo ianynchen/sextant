@@ -279,7 +279,7 @@ def _positions(
         if group is not None:
             positions[GROUP] = group
     root = None if schedule.literal is None else context.index.sites[schedule.literal]
-    slot = int(context.literal["arg"])
+    slot = context.literal.arg
     if root is not None and slot < len(root["arguments"] or []):
         positions[VALUE] = (root, slot)
     if job is not None and context.rules.class_arg < len(job.root["arguments"] or []):
@@ -301,7 +301,7 @@ def _on_paths(
     paths = resolve_positions(context.index, positions, within=anchor) if positions else [{}]
     if not paths:
         return _apart(end, schedule, job, context)
-    slot = int(context.literal["arg"])
+    slot = context.literal.arg
     found: list[_Found] = []
     for answers in paths:
         expression, resolution, source = schedule.expression, schedule.resolution, schedule.source
@@ -335,7 +335,7 @@ def _apart(
     NULL for that reason is named in `untied`**: the code does state it, so the row must not
     read as though it did not."""
     positions, root = _positions(end, schedule, job, context)
-    slot = int(context.literal["arg"])
+    slot = context.literal.arg
     expression, resolution, source = schedule.expression, schedule.resolution, schedule.source
     cron_varies = False
     if root is not None:

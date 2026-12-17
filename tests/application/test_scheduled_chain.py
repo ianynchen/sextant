@@ -16,12 +16,11 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from resolving import derive_endpoints, value_index
+from resolving import derive_endpoints, run_engine, value_index
 
 from fixture_build import FIXTURES, compile_fixture
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import scheduled_chain
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
@@ -78,7 +77,7 @@ def _entries_in(analyzed: Path, method: str) -> list[dict]:
     catalogs = _catalogs()
     workspace = DuckDbWorkspace(analyzed)
     try:
-        entries = scheduled_chain.entries(Resolve(workspace, catalogs), _quartz(catalogs))
+        entries = run_engine(scheduled_chain.entries, workspace, _quartz(catalogs), catalogs)
     finally:
         workspace.close()
     return [entry.row for entry in entries if f"/{method}(" in entry.caller]
