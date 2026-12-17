@@ -14,13 +14,7 @@ from sextant.application.resolve.base.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.base.written_types import (
-    SELF,
-    declared_classes_of,
-    descriptor_of,
-    narrower_classes,
-    plain_attribute,
-)
+from sextant.application.resolve.base.written_types import SELF, TypeReads
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.paths import only, unresolved
 from sextant.application.resolve.values.rows import constructs, owner_and_name
@@ -47,6 +41,7 @@ class Bindings:
         self._walk = walk
         self._index = walk._index
         self._classes = walk._index.code.fold(ClassReads)
+        self._types = walk._index.code.fold(TypeReads)
 
     def binding(
         self,
@@ -148,11 +143,11 @@ class Bindings:
         if beyond:
             reached.append((trail, unresolved(EXTERNAL)))
         if (
-            self._index.descriptors
-            and owner_of(bare_descriptor(symbol)) not in self._index.module_types
+            self._types.descriptors
+            and owner_of(bare_descriptor(symbol)) not in self._types.module_types
             and self._classes.class_body_only(written_ones)
         ):
-            reached = _through_descriptors(self._index, written_ones, reached)
+            reached = _through_descriptors(self._index, self._types, written_ones, reached)
         if declared:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
@@ -168,7 +163,7 @@ class Bindings:
                     if answer.kind == UNRESOLVED
                     else [
                         (path, one)
-                        for one in narrower_classes(self._index, answer, declared, subclasses=False)
+                        for one in self._types.narrower_classes(answer, declared, subclasses=False)
                     ]
                     or [(path, answer)]
                 )
@@ -205,7 +200,7 @@ class Bindings:
                 class_object=of_class,
                 arguments=given,
             )
-            for member, of_class, given in declared_classes_of(self._index, written)
+            for member, of_class, given in self._types.declared_classes_of(written)
         )
         if not declared:
             return reached
@@ -239,13 +234,13 @@ class Bindings:
                 # A decorated name's type (`f = dec(f)`, U4) answers its call
                 # (`declared_answers`), not a read of it: a `@property` reads its getter.
                 continue
-            members = declared_classes_of(self._index, written)
+            members = self._types.declared_classes_of(written)
             # A class object read off an attribute is the class: its own `__get__` runs only
             # for an object of it.
             if not members or not all(
                 of_class
-                or plain_attribute(self._index, member)
-                or (on_instance and descriptor_of(self._index, member) is None)
+                or self._types.plain_attribute(member)
+                or (on_instance and self._types.descriptor_of(member) is None)
                 for member, of_class, _ in members
             ):
                 return ()
@@ -350,7 +345,7 @@ class Bindings:
         for method, index in written:
             given = self._index.declared.declared_parameters.get((method, index))
             classes = (
-                declared_classes_of(self._index, given)
+                self._types.declared_classes_of(given)
                 if self._walk.declared_types and given is not None
                 else ()
             )
@@ -384,7 +379,7 @@ class Bindings:
 
 
 def _through_descriptors(
-    index: ValueIndex, written_ones: list[str], reached: list[Reached]
+    index: ValueIndex, types: TypeReads, written_ones: list[str], reached: list[Reached]
 ) -> list[Reached]:
     """A class attribute's answers read as Python's attribute lookup reads them (task 9c
     re-review N1): an object whose class (by its ancestors, nearest first) declares
@@ -403,7 +398,7 @@ def _through_descriptors(
             and isinstance(answer.value, str)
             else None
         )
-        descriptor = None if held is None else descriptor_of(index, held)
+        descriptor = None if held is None else types.descriptor_of(held)
         if descriptor is None:
             found.append((path, answer))
             continue
@@ -412,12 +407,12 @@ def _through_descriptors(
             # `__get__` hands back the descriptor object itself.
             found.append((path, answer))
             continue
-        classes = () if written is None else declared_classes_of(index, written)
+        classes = () if written is None else types.declared_classes_of(written)
         if not classes and takes_callable and written is not None:
-            wrapped = _wrapped_return(index, written_ones)
-            classes = () if wrapped is None else declared_classes_of(index, wrapped)
+            wrapped = _wrapped_return(index, types, written_ones)
+            classes = () if wrapped is None else types.declared_classes_of(wrapped)
         if any(
-            not of_class and descriptor_of(index, one) is not None for one, of_class, _ in classes
+            not of_class and types.descriptor_of(one) is not None for one, of_class, _ in classes
         ):
             # What `__get__` gives is a descriptor in turn, whose own read is another
             # lookup's: not this value.
@@ -442,7 +437,9 @@ def _through_descriptors(
     return found
 
 
-def _wrapped_return(index: ValueIndex, written_ones: list[str]) -> Mapping[str, Any] | None:
+def _wrapped_return(
+    index: ValueIndex, types: TypeReads, written_ones: list[str]
+) -> Mapping[str, Any] | None:
     """What the function a decorator wraps is written to return: through each call-result
     write of the attribute, the first positional argument of the call that made it, and of
     any call that made that argument (a decorator below it), to the function itself. None
@@ -456,7 +453,7 @@ def _wrapped_return(index: ValueIndex, written_ones: list[str]) -> Mapping[str, 
                 if current is None:
                     break
                 if current.get("kind") == "lambda" and current.get("symbol") is not None:
-                    answer = index.function_returns.get(
+                    answer = types.function_returns.get(
                         owner_and_name(bare_descriptor(str(current["symbol"])))
                     )
                     break

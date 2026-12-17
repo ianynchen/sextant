@@ -6,6 +6,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.base.written_types import TypeReads
 from sextant.domain.symbols import bare_descriptor, member_name, method_name, owner_of
 
 
@@ -154,6 +155,7 @@ class _Uses:
         reads: Mapping[str, list[_Read]] | None = None,
     ) -> None:
         self._index = index
+        self._module_types = index.code.fold(TypeReads).module_types
         self._unread = unread
         self._stated = stated
         self._reads = reads or {}
@@ -236,7 +238,7 @@ class _Uses:
         whose own reads are. A name of a class is never: its reads through a subclass or an
         object are spelled otherwise or not written at all (`r.handler` on a local object is
         an `unresolved` entry with no source), so they cannot all be found."""
-        if owner_of(field) not in self._index.module_types:
+        if owner_of(field) not in self._module_types:
             return False
         # A name already being read on this question (`f = dec(f)` read again through `f`).
         if field in names or field in self._reading:

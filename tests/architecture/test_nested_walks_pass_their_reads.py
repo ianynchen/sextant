@@ -143,8 +143,6 @@ _NOT_A_CACHE = {
 _READS_NOTHING_A_ROUND_CHANGES = frozenset(
     {
         "_slots",
-        "declared_memo",
-        "mappings",
         "_groups",
         "_chains",
     }
@@ -523,7 +521,7 @@ def test_a_fold_of_the_code_never_takes_the_index():
     call edges."""
     folds = _folds_of_the_code(_trees())
 
-    assert "ClassReads" in folds
+    assert {"ClassReads", "TypeReads"} <= set(folds)
     assert [one for fold in folds.values() for one in _reaches_past_the_code(fold)] == []
 
 

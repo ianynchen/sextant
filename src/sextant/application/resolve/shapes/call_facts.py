@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.declared_types import implementations
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import object_of
-from sextant.application.resolve.base.written_types import implementations
 from sextant.application.resolve.shapes.call_words import FieldSources
 from sextant.application.resolve.shapes.shape_rules import Rules
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, parameter_types

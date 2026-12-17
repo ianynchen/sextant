@@ -3,7 +3,7 @@ vocabulary of §1b and §1d), the crossings a path makes (`Step`), and the index
 (`ValueIndex`, over the `Code` no binding round changes, with `Kept`, the one way an answer is
 kept). The walk and the builder of the index stay in `values/`; `index_records.py` has the
 records the index holds, `argument_slots.py` the rule that binds a call's arguments to its
-callee's parameters, and `written_types.py` reads written types over this index."""
+callee's parameters, and `written_types.py` reads written types over the `Code`."""
 
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
@@ -174,7 +174,7 @@ class Answer:
     # and `Client`, each a written type as JSON text, set by the type reader on a `declared`
     # answer and on what a method of such a class is written to give, so a method of the
     # class reads its type variables through them (`_VT` is `Client`,
-    # `written_types.mapped`). Part of what the answer is: a `dict` of clients and a `dict` of
+    # `TypeReads.mapped`). Part of what the answer is: a `dict` of clients and a `dict` of
     # texts are two values.
     arguments: tuple[str, ...] = ()
     # **The `absent` value is the code's `null` (`None`)**, D00 §5's `null` kind: set only
@@ -557,41 +557,6 @@ class ValueIndex:
     # key expression, or `not_readable` where a name rule is no literal. Read by `Producers.value`
     # before any write of the field (plan 3 Task 5, R24).
     settings_fields: Mapping[str, "Answer"] = dataclass_field(default_factory=dict)
-    # For a `c3` module (task 9c re-review N1, Python's attribute lookup): each class that
-    # declares `__get__`, a module class's or a header-read library class's, to what its
-    # `__get__` is written to return and whether its constructor takes a callable; the module
-    # types, whose attributes no descriptor reads; and each function's written return by
-    # `(owner, name)`, a library class's off its type header too. Read by
-    # `bindings._through_descriptors`.
-    descriptors: Mapping[str, tuple[Mapping[str, Any] | None, bool]] = dataclass_field(
-        default_factory=dict
-    )
-    module_types: frozenset[str] = frozenset()
-    function_returns: Mapping[tuple[str, str], Mapping[str, Any]] = dataclass_field(
-        default_factory=dict
-    )
-    # Each library method's overloads its type header lists, `(owner, name)`, as written:
-    # each `(parameters, returns)`, the receiver taken, each parameter as the `method` symbol
-    # fact writes it (`written_types.overload`, A12).
-    header_overloads: Mapping[
-        tuple[str, str], tuple[tuple[tuple[Any, ...], Mapping[str, Any] | None], ...]
-    ] = dataclass_field(default_factory=dict)
-    # Each method a library class's type header lists, `(owner, name)`, its body read or not:
-    # a method the class defines, which a stated entry on an ancestor does not reach past
-    # (`StatedValues._stated_on_ancestor`, OI-521).
-    header_methods: frozenset[tuple[str, str]] = frozenset()
-    # The library classes whose type header read their body (`methods` written, even empty):
-    # what they declare is known, `__get__` among it (`written_types.plain_attribute`).
-    header_bodies: frozenset[str] = frozenset()
-    # Each class's type parameters by name, in order (D00 §5a `type_parameters`), and its
-    # written parents with their type arguments (`supertype`, `generic_interfaces`), by bare
-    # class symbol, for a `c3` module: what a generic class's parameters are on a subclass
-    # (`class ProductRepository(RepositoryBase[Product])`), across files
-    # (`written_types._mapping`).
-    class_parameters: Mapping[str, tuple[str, ...]] = dataclass_field(default_factory=dict)
-    generic_bases: Mapping[str, tuple[Mapping[str, Any], ...]] = dataclass_field(
-        default_factory=dict
-    )
     # Each parameter that writes a `default` or an `annotation_value`, `(method, index)` (D00
     # §5a, N1): what an unfilled argument passes (`Parameters._default`) and what
     # `parameter_markers` reads. Empty for a JVM module, whose parameters write neither.
@@ -628,10 +593,6 @@ class ValueIndex:
     recipes_read: Kept[Any, tuple["Reached", ...]] = dataclass_field(
         default_factory=Kept, compare=False, repr=False
     )
-    # `written_types._mapping`'s answers, per class, for as long as this lives.
-    mappings: dict[str, dict[str, dict[str, Mapping[str, Any]]] | None] = dataclass_field(
-        default_factory=dict, compare=False, repr=False
-    )
     # **Each parameter's and each binding's paths upward, once** (ruling R39, OI-324 part 2
     # round 2): `(reader, position, frames)` -> the paths from that position to where they end,
     # each with its answer, computed on the empty path and joined onto every path that reaches
@@ -641,11 +602,6 @@ class ValueIndex:
     # of a site, whether a site reached a body, the calls of a writer.
     suffixes: Kept[Any, tuple["Reached", ...]] = dataclass_field(
         default_factory=Kept, compare=False, repr=False
-    )
-    # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
-    # beside its answer, so an identity is never read for another), for as long as this lives.
-    declared_memo: dict[int, tuple[Any, tuple[tuple[str, bool, tuple[str, ...]], ...]]] = (
-        dataclass_field(default_factory=dict, compare=False, repr=False)
     )
     # `fold`'s tables, by what builds them, each with its `carried`.
     _folds: dict[Callable[["ValueIndex"], Any], tuple[Any, Callable[..., Any] | None]] = (

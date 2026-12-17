@@ -18,7 +18,7 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.values.bindings import Bindings
 from sextant.application.resolve.values.decided import Decided
-from sextant.application.resolve.values.elements import Elements, aggregate
+from sextant.application.resolve.values.elements import Elements
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.merges import Merges
 from sextant.application.resolve.values.objects import Objects
@@ -563,7 +563,7 @@ class Walk:
             )
         if kind == "array":
             if self.declared_types and self.which_object and argument.get("elements"):
-                return aggregate(self._index, argument, method, trail)
+                return self.elements.aggregate(argument, method, trail)
             return self.elements.elements(argument, method, origin, trail, frames)
         if kind == "merge":
             return self.merges.merged(argument, method, origin, trail, frames)

@@ -6,6 +6,7 @@ from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.call_rules import CallRules
+from sextant.application.resolve.base.declared_types import implementations, written_parameter_types
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.base.index_records import (
     CallEdges,
@@ -17,7 +18,6 @@ from sextant.application.resolve.base.index_records import (
 )
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import GUARDS, INIT, Code
-from sextant.application.resolve.base.written_types import implementations, written_parameter_types
 from sextant.application.resolve.values.guards import covers, guards_of
 from sextant.application.resolve.values.index_tables import (
     Shapes,

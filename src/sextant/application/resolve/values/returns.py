@@ -18,15 +18,9 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.base.written_types import (
     AWAIT,
     SELF,
-    admits_no_none,
+    TypeReads,
     bound_owner,
-    declared_classes_of,
-    is_awaitable,
-    mapped,
-    narrower_classes,
-    overload,
     same_type,
-    solved,
     substituted,
 )
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
@@ -66,6 +60,7 @@ class Returns:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._types = walk._index.code.fold(TypeReads)
 
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""
@@ -86,7 +81,7 @@ class Returns:
         owner = bound_owner(answer)
         if answer.kind != LITERAL or owner is None or answer.class_object:
             return (answer,)
-        if is_awaitable(self._index, owner) is not True:
+        if self._types.is_awaitable(owner) is not True:
             return (answer,)
         return self.declared_answers(
             {**row, "name": AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
@@ -301,7 +296,7 @@ class Returns:
                 # gives (`for p in self.prices` over `Sequence[Price]`) and the function's
                 # written return: where the return names subclasses of it (a `TypeIs` test
                 # chose them, `-> SeatPrice | None`), those are the result (fix round 2).
-                narrower = narrower_classes(self._index, answer, written())
+                narrower = self._types.narrower_classes(answer, written())
                 if narrower:
                     found.extend((path, one) for one in narrower)
                     continue
@@ -309,7 +304,7 @@ class Returns:
                 answer.kind == ABSENT
                 and answer.null
                 and an_arm_of_a_write(path, callee)
-                and admits_no_none(self._index, callee)
+                and self._types.admits_no_none(callee)
             ):
                 found.append((path, answer))
                 continue
@@ -346,9 +341,9 @@ class Returns:
         name = str(row["name"])
         written = None if body is None else self._index.declared.declared_returns.get(body)
         if written is not None and body is not None and owner is not None:
-            written = mapped(self._index, written, owner, owner_of(body), arguments)
+            written = self._types.mapped(written, owner, owner_of(body), arguments)
         if written is not None and callee is not None:
-            written = solved(self._index, written, row, callee)
+            written = self._types.solved(written, row, callee)
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
             if declaring is not None:
@@ -358,16 +353,16 @@ class Returns:
             else:
                 # No body read: the return a library's type header writes (ruled 2026-12-02,
                 # a written return is the result's type).
-                listed = _listed(self._index, owner, name)
+                listed = _listed(self._index, self._types, owner, name)
                 if listed is None:
                     return ()
                 declaring, name = listed
-                written = self._index.function_returns.get(listed) or overload(
-                    self._index, listed, row
+                written = self._types.function_returns.get(listed) or self._types.overload(
+                    listed, row
                 )
             body = method_descriptor(declaring, name, str(row["descriptor"]))
             if written is not None:
-                written = mapped(self._index, written, owner, declaring, arguments)
+                written = self._types.mapped(written, owner, declaring, arguments)
         if written is None or body is None:
             return ()
         held = written.get("arguments") or []
@@ -390,7 +385,7 @@ class Returns:
                 return ()
             return tuple(
                 one
-                for member, of_class, given in declared_classes_of(self._index, held)
+                for member, of_class, given in self._types.declared_classes_of(held)
                 if not of_class
                 for one in self.declared_answers(
                     {**row, "name": CALL}, member, None, arguments=given
@@ -405,7 +400,7 @@ class Returns:
                 class_object=of_class,
                 arguments=given,
             )
-            for member, of_class, given in declared_classes_of(self._index, written)
+            for member, of_class, given in self._types.declared_classes_of(written)
         )
 
     def _keeps_type(self, decorated: str) -> bool:
@@ -503,7 +498,7 @@ def _wrapped(index: ValueIndex, path: Trail) -> bool:
     return False
 
 
-def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
+def _listed(index: ValueIndex, types: TypeReads, owner: str, name: str) -> tuple[str, str] | None:
     """The function a call of `name` on `owner` runs where no body of it is read: the
     first type in `owner`'s lookup order whose header lists `name`, or whose class
     attribute `name` holds one function (`b = a`: the attribute is that function). None
@@ -511,7 +506,7 @@ def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
     assert index.dispatch is not None
     order, _ = index.dispatch.order_through_headers(owner)
     for type_ in order:
-        if (type_, name) in index.header_methods:
+        if (type_, name) in types.header_methods:
             return type_, name
         attribute = f"{type_}{name}."
         if index.edges.writers.get(attribute) or index.writes.produced.get(attribute):

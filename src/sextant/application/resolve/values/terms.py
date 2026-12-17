@@ -348,11 +348,6 @@ NAMED_AFTER = {"static": "<clinit>", "new": "<init>"}
 LAMBDA = "lambda$"
 
 
-# The written types that name a callable (D00 §5a), which a descriptor's constructor takes
-# where it wraps a function (task 9c re-review N1).
-CALLABLES = frozenset({"typing/Callable#", "collections/abc/Callable#"})
-
-
 Position = tuple[Any, ...]
 # One path through the `escapes` window (`Windows.window`): the choices it made at hand-offs
 # with several callees, and either the configuring calls it gathered — `(method, ordinal)`, in

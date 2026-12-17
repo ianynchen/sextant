@@ -11,12 +11,10 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.base.value_index import INIT, Code
-from sextant.application.resolve.base.written_types import GET, implementations
+from sextant.application.resolve.base.value_index import Code
 from sextant.application.resolve.values.rows import named_type
 from sextant.application.resolve.values.terms import (
     CALL,
-    CALLABLES,
     PARAMETER,
     UNCHANGEABLE,
 )
@@ -24,111 +22,11 @@ from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
     method_descriptor,
-    method_name,
-    owner_of,
     returned_slot,
     returned_type,
     slot_of_type,
     with_descriptor,
 )
-
-
-def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
-    """`ValueIndex.descriptors`, `module_types`, `function_returns` (task 9c re-review N1) and
-    `header_methods`,
-    from the module's method facts and the library classes whose header read their body."""
-    gets: dict[str, Mapping[str, Any] | None] = {}
-    conflicting: set[str] = set()
-    callables: set[str] = set()
-    returns: dict[tuple[str, str], Mapping[str, Any] | None] = {}
-
-    def method(owner: str, name: str, written: Any, parameters: list[Any]) -> None:
-        written = json.loads(written) if isinstance(written, str) else written
-        # Written more than once with different returns (overloads): which one runs is not
-        # read here, so none is taken.
-        stated = written if isinstance(written, dict) else None
-        returns[(owner, name)] = (
-            None if (owner, name) in returns and returns[(owner, name)] != stated else stated
-        )
-        if name == GET:
-            # Declared more than once with different returns (overloads that differ by
-            # access, review R2-1): which one a read runs is not read here, so none is taken.
-            # An implementation written with no return beside its overloads says nothing.
-            given = written if isinstance(written, dict) else None
-            if owner not in gets:
-                gets[owner] = given
-            elif given is not None and gets[owner] is not None and gets[owner] != given:
-                conflicting.add(owner)
-            elif gets[owner] is None:
-                gets[owner] = given
-        if name == INIT and any(
-            isinstance(one, dict) and one.get("symbol") in CALLABLES for one in parameters
-        ):
-            callables.add(owner)
-
-    for row in workspace.query("method_declarations"):
-        bare = bare_descriptor(str(row["symbol"]))
-        owner = owner_of(bare)
-        signature = row["signature"]
-        signature = json.loads(signature) if isinstance(signature, str) else signature or {}
-        if owner is None or not isinstance(signature, dict):
-            continue
-        method(
-            owner,
-            method_name(bare),
-            signature.get("returns"),
-            [one.get("type") for one in signature.get("parameters") or []],
-        )
-    for row in implementations(workspace.query("constructor_declarations")):
-        bare = bare_descriptor(str(row["symbol"]))
-        owner = owner_of(bare)
-        signature = row["signature"]
-        signature = json.loads(signature) if isinstance(signature, str) else signature or {}
-        if owner is not None and isinstance(signature, dict):
-            method(
-                owner,
-                INIT,
-                None,
-                [one.get("type") for one in signature.get("parameters") or []],
-            )
-    header_methods: set[tuple[str, str]] = set()
-    header_bodies: set[str] = set()
-    overloads: dict[tuple[str, str], list[tuple[tuple[Any, ...], Mapping[str, Any] | None]]] = {}
-    for row in workspace.query("type_header_bodies"):
-        owner = bare_descriptor(str(row["symbol"]))
-        raw = row["methods"]
-        listed = json.loads(raw) if isinstance(raw, str) else raw
-        if not isinstance(listed, list):
-            continue
-        header_bodies.add(owner)
-        for entry in listed:
-            header_methods.add((owner, str(entry["name"])))
-            given = entry.get("returns")
-            overloads.setdefault((owner, str(entry["name"])), []).append(
-                (
-                    tuple(entry.get("parameters") or []),
-                    given if isinstance(given, Mapping) else None,
-                )
-            )
-            method(
-                owner,
-                str(entry["name"]),
-                entry.get("returns"),
-                [one.get("type") for one in entry.get("parameters") or []],
-            )
-    return {
-        "descriptors": {
-            owner: (None if owner in conflicting else written, owner in callables)
-            for owner, written in gets.items()
-        },
-        "module_types": frozenset(
-            bare_descriptor(str(row["symbol"])) for row in workspace.query("module_types")
-        ),
-        "function_returns": {key: written for key, written in returns.items() if written},
-        "header_methods": frozenset(header_methods),
-        "header_overloads": {key: tuple(found) for key, found in overloads.items()},
-        "header_bodies": frozenset(header_bodies),
-    }
 
 
 def class_receivers_of(

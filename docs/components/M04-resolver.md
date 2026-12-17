@@ -256,7 +256,7 @@ workspace knows (a class of the module or a type header): `Any`, the root type, 
 variable left unfilled, an alias another file assigns or a re-export path is no answer. A
 type variable of the class that declares the method is filled through the receiver's class:
 its written parents' type arguments (`supertype`, `generic_interfaces`) map each generic
-ancestor's `type_parameters`, up every parent (`written_types._mapping`); two parents giving one
+ancestor's `type_parameters`, up every parent (`TypeReads._mapping`); two parents giving one
 class two different arguments fill nothing. A call syntax makes (`__call__`, `__getitem__`,
 `__iter__`, `__next__`, `__aiter__`, `__anext__`) on a declared value is read as on any value
 (A11, ruled 2026-12-02: the written type is the type): the facts keep `type[X]` in the
@@ -299,7 +299,7 @@ read: the call is that type's `__call__`, its written return filled by the type'
 (`Returns.declared_answers`, U4); no type there, no return (`-> Callable[..., Any]`, an untyped
 decorator); a function's own type variables are filled by the call's arguments as they
 are written there (an object built, a class the same file binds, a function as `Callable[R]`, a
-list display of one class; another file's class named fills nothing; `written_types.solved`, A5) by the one rule the scanner fills a library call's by
+list display of one class; another file's class named fills nothing; `TypeReads.solved`, A5) by the one rule the scanner fills a library call's by
 (`domain/type_solving.py`); a call of a function value (R29) takes the written return of the
 `def` it reaches, except where a value model's `result_calls` wrapper stands for it
 (`contextmanager`'s call gives the manager; `returns._wrapped`, A4); and a `merge` with no root

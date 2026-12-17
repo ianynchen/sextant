@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.declared_types import written_parameter_types
 from sextant.application.resolve.base.dispatch import VIRTUAL
 from sextant.application.resolve.base.value_index import ABSENT, ValueIndex
-from sextant.application.resolve.base.written_types import bound_owner, written_parameter_types
+from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.passes.handed_on_values import function_of
 from sextant.application.resolve.passes.receiver_ends import NONE_ON_A_BRANCH, Found, Walked
 from sextant.application.resolve.values import (

@@ -17,10 +17,6 @@ from sextant.application.resolve.base.value_index import (
     ParameterValues,
     ValueIndex,
 )
-from sextant.application.resolve.base.written_types import (
-    class_parameters,
-    generic_bases,
-)
 from sextant.application.resolve.values.index_reads import (
     read_call_edges,
     read_call_sites,
@@ -34,7 +30,6 @@ from sextant.application.resolve.values.index_tables import (
     Shapes,
     changed_lists,
     class_receivers_of,
-    descriptor_tables,
     hands_on,
     stated_hands,
 )
@@ -131,15 +126,12 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             if rules.lists_change_in_place
             else frozenset()
         ),
-        class_parameters=class_parameters(workspace) if rules.type_headers else {},
-        generic_bases=generic_bases(workspace) if rules.type_headers else {},
         parameter_values={
             key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
             for key, values in declared.evaluated.items()
         },
         yielded_values=read_method_yields(workspace),
         recipes=recipe_calls(bean_models),
-        **(descriptor_tables(workspace) if rules.type_headers else {}),
     )
 
 

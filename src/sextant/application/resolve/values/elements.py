@@ -21,7 +21,7 @@ from sextant.application.resolve.base.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.base.written_types import argument_type, declared_classes_of
+from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.paths import (
     combine,
     only,
@@ -55,6 +55,7 @@ class Elements:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._types = walk._index.code.fold(TypeReads)
         # The hole spellings of the template `joined` is assembling, one per operand. Held
         # on the walk rather than threaded through `product` because the text is built in a
         # comprehension whose shape the coherence rule owns.
@@ -419,6 +420,35 @@ class Elements:
             return only(trail, unresolved(NOT_READABLE))
         return self._walk.entry(members[element], method, origin, trail, frames)
 
+    def aggregate(
+        self, argument: Mapping[str, Any], method: str, trail: Trail
+    ) -> tuple[Reached, ...]:
+        """For the receiver's type reader, a written list or tuple is ONE object, of its own
+        class (`builtins/tuple#`), with its element type where every element is of one class
+        (`argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
+        `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
+        values of it for the value readers alone (`elements`)."""
+        typed = self._types.argument_type(method, argument)
+        written = (
+            typed.model_dump(exclude_none=True)
+            if typed is not None
+            else {"symbol": argument.get("symbol")}
+        )
+        answers = tuple(
+            (
+                trail,
+                Answer(
+                    kind=LITERAL,
+                    value=member,
+                    literal_kind=SYMBOL,
+                    class_object=of_class,
+                    arguments=given,
+                ),
+            )
+            for member, of_class, given in self._types.declared_classes_of(written)
+        )
+        return answers or only(trail, unresolved(NOT_READABLE))
+
 
 def _fills(answer: Answer) -> bool:
     """Whether a concatenation hole takes this answer's text: a string literal, or an
@@ -426,36 +456,6 @@ def _fills(answer: Answer) -> bool:
     if answer.kind == LITERAL:
         return answer.literal_kind == STRING
     return answer.kind == EXPRESSION and carries_expression(str(answer.value))
-
-
-def aggregate(
-    index: ValueIndex, argument: Mapping[str, Any], method: str, trail: Trail
-) -> tuple[Reached, ...]:
-    """For the receiver's type reader, a written list or tuple is ONE object, of its own
-    class (`builtins/tuple#`), with its element type where every element is of one class
-    (`argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
-    `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
-    values of it for the value readers alone (`elements`)."""
-    typed = argument_type(index, method, argument)
-    written = (
-        typed.model_dump(exclude_none=True)
-        if typed is not None
-        else {"symbol": argument.get("symbol")}
-    )
-    answers = tuple(
-        (
-            trail,
-            Answer(
-                kind=LITERAL,
-                value=member,
-                literal_kind=SYMBOL,
-                class_object=of_class,
-                arguments=given,
-            ),
-        )
-        for member, of_class, given in declared_classes_of(index, written)
-    )
-    return answers or only(trail, unresolved(NOT_READABLE))
 
 
 def enumerated(
