@@ -7,7 +7,7 @@ callee's parameters, and `written_types.py` reads written types over this index.
 
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from typing import Any
 
@@ -318,10 +318,15 @@ class Kept[K, V]:
                 self.provisional.pop(key, None)
 
 
-@dataclass(frozen=True, slots=True, eq=False)
+@dataclass(frozen=True, slots=True, weakref_slot=True, eq=False)
 class Code:
-    """What was read from the facts and the catalogs: the records that no round of the
-    receiver binding changes, so every round's index holds the one `Code`."""
+    """What no round of the receiver binding changes, so every round's index holds the one
+    `Code`: the records read from the facts and the catalogs, and of the derived tables
+    what was read when the index was built (`edges`, `writes` and `CallSites.bound_owners`).
+
+    A table built from it (`fold`) reads these records, `dispatch`, the catalogs' statements
+    and fact queries, never a derived table: the binding writes those again, so a fold asked
+    late would read another binding than the records hold."""
 
     calls: CallSites
     edges: ValueEdges
@@ -345,6 +350,19 @@ class Code:
     _slots: dict[tuple[str, int, str], tuple[int, ...]] = dataclass_field(
         default_factory=dict, init=False, repr=False
     )
+    # `fold`'s tables, by what builds them.
+    _folds: dict[Callable[["Code"], Any], Any] = dataclass_field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    def fold[T](self, build: Callable[["Code"], T]) -> T:
+        """`build(self)`, built at the first ask and kept as long as this is. It holds the
+        records it reads, never this `Code`: a circle keeps both in memory until the garbage
+        collector runs."""
+        if build not in self._folds:
+            self._folds[build] = build(self)
+        found: T = self._folds[build]
+        return found
 
     def argument_slots(self, caller: str, ordinal: int, callee: str) -> tuple[int, ...]:
         """For each of `callee`'s parameters, the argument slot of the call at
@@ -663,6 +681,36 @@ class ValueIndex:
     types_below: dict[str, frozenset[str]] = dataclass_field(
         default_factory=dict, compare=False, repr=False
     )
+
+    # `fold`'s tables, by what builds them, each with its `carried`.
+    _folds: dict[Callable[["ValueIndex"], Any], tuple[Any, Callable[..., Any] | None]] = (
+        dataclass_field(default_factory=dict, init=False, compare=False, repr=False)
+    )
+
+    def fold[T](
+        self,
+        build: Callable[["ValueIndex"], T],
+        carried: Callable[[T, frozenset[Any]], T] | None = None,
+    ) -> T:
+        """`Code.fold` for a table that reads the call edges. A binding round drops it, or, with
+        `carried`, gives the next index `carried(value, changed)` (`after_round`). It holds the
+        records it reads, never this index, whose memory is free when the round drops it."""
+        if build not in self._folds:
+            self._folds[build] = (build(self), carried)
+        found: T = self._folds[build][0]
+        return found
+
+    def after_round(self, call_edges: CallEdges, changed: frozenset[Any]) -> "ValueIndex":
+        """The index of the next binding round: the same `code`, the round's `call_edges`, and
+        the folds that say how they are carried. `changed` is what the round changed, as a walk
+        records reading it (`Kept`)."""
+        after = replace(self, call_edges=call_edges)
+        after._folds.update(
+            (build, (carried(value, changed), carried))
+            for build, (value, carried) in self._folds.items()
+            if carried is not None
+        )
+        return after
 
     def stated_of(self, row: Mapping[str, Any]) -> tuple[str, int] | None:
         """What a value model states the call `row` does with one of its arguments

@@ -298,8 +298,7 @@ def _with_new_callers(
         | {(READ_REACHED, site) for site in new.reached - known.reached}
     )
     patched = replace(
-        index,
-        call_edges=new,
+        index.after_round(new, changed),
         objects=Kept(),
         suffixes=suffixes_kept(index, changed),
         markers=[],

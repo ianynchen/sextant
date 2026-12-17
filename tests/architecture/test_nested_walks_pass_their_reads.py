@@ -128,6 +128,10 @@ _NOT_A_CACHE = {
         "the own-object reads a walk made, a record the resolve's next walk is built from "
         "(`values._read_together`)"
     ),
+    "_folds": (
+        "the tables readers build (`fold`): one of the `Code` reads nothing a round changes, and "
+        "one of the index ends with its round, or says how the next one takes it"
+    ),
     "markers": (
         "`parameter_markers`' whole answer, for readers outside a walk; a walk takes a "
         "parameter's markers from `markers_kept` (`_Walk._recipe_paths`)"

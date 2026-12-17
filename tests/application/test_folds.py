@@ -1,0 +1,120 @@
+"""`Code.fold` and `ValueIndex.fold` (`resolve/base/value_index.py`): a table a reader builds at
+its first ask, and what a round of the receiver binding does to it."""
+
+import gc
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from unittest.mock import patch
+from weakref import ref
+
+import test_fastapi_routes
+from indexes import index_of
+from test_fastapi_routes import _resolved
+
+from fixture_python import FIXTURES
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.passes import receiver_binding
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
+from sextant.resources import catalogs_dir
+
+libraries = test_fastapi_routes.libraries
+
+
+@contextmanager
+def _made() -> Iterator[tuple[list[ref], list[ref]]]:
+    """Weak references to every index made inside, and to the `Code` of each, in order."""
+    indexes: list[ref] = []
+    codes: list[ref] = []
+    built = ValueIndex.__init__
+
+    def recorded(self, *args, **named):
+        built(self, *args, **named)
+        indexes.append(ref(self))
+        codes.append(ref(self.code))
+
+    with patch.object(ValueIndex, "__init__", recorded):
+        yield indexes, codes
+
+
+def _alive(made: list[ref]) -> list[int]:
+    return [at for at, one in enumerate(made) if one() is not None]
+
+
+def _orders(tmp_path: Path, libraries) -> Resolve:
+    """A run over `fixtures/orders-fastapi`, resolved once, with the shipped catalogs."""
+    source = FIXTURES / "orders-fastapi" / "app"
+    files = {one.name: one.read_text(encoding="utf-8") for one in source.glob("*.py")}
+    return Resolve(_resolved(tmp_path, libraries, files), YamlCatalogSource(catalogs_dir()).load())
+
+
+def test_a_fold_is_built_once_for_each_index():
+    index, other = index_of(), index_of()
+    asked: list[object] = []
+
+    def table(held):
+        asked.append(held)
+        return [held]
+
+    assert index.fold(table) is index.fold(table)
+    assert index.code.fold(table) is index.code.fold(table)
+    other.fold(table)
+
+    assert asked == [index, index.code, other]
+
+
+def test_a_round_keeps_the_folds_of_the_code_and_drops_those_of_the_index():
+    index = index_of()
+    of_the_code, of_the_index = index.code.fold(lambda code: []), index.fold(_table)
+
+    after = index.after_round(index.call_edges, frozenset({"read"}))
+
+    assert after.code is index.code
+    assert list(after.code._folds.values()) == [of_the_code]
+    assert after.fold(_table) is not of_the_index
+
+
+def _table(index: ValueIndex) -> list[object]:
+    return []
+
+
+def test_a_round_carries_a_fold_that_says_how():
+    """`carried` gets the table and what the round changed, and gives the next index's: in the
+    round after that one too."""
+    index = index_of()
+
+    def carried(table: list[object], changed: frozenset[object]) -> list[object]:
+        return [*table, changed]
+
+    index.fold(_table, carried=carried)
+    second = index.after_round(index.call_edges, frozenset({1}))
+    third = second.after_round(index.call_edges, frozenset({2}))
+
+    assert index.fold(_table) == []
+    assert second.fold(_table) == [frozenset({1})]
+    assert third.fold(_table) == [frozenset({1}), frozenset({2})]
+
+
+def test_an_index_is_free_when_it_is_dropped(tmp_path: Path, libraries):
+    """`analyze` raises the thresholds of the garbage collector, so an index in a reference
+    circle stays in memory for as long as the collector does not run. With it off, the index
+    of a round is gone when the next round starts, and nothing is left of the last one when
+    the binding is over."""
+    run = _orders(tmp_path, libraries)
+    walk, at_start = receiver_binding._walk, []
+
+    def walked(*args):
+        at_start.append(len(_alive(indexes)))
+        return walk(*args)
+
+    gc.collect()
+    gc.disable()
+    try:
+        with _made() as (indexes, codes), patch.object(receiver_binding, "_walk", walked):
+            receiver_binding.bind_until_settled(run)
+    finally:
+        gc.enable()
+
+    assert at_start == [1, 1]
+    assert (_alive(indexes), _alive(codes)) == ([], [])

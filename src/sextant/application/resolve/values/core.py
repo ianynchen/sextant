@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from typing import Any
+from weakref import proxy
 
 from sextant.application.resolve.base.value_index import (
     ABSENT,
@@ -208,18 +209,22 @@ class Walk:
         # `(callee, parameter)`: entering one again while it is read is `cycle`. An answer
         # holding a `cycle` is not kept, for `_open`'s reason above.
         self._windows: Kept[tuple[str, int], tuple[Window, ...]] = Kept()
-        self.identity = CallIdentity(self)
-        self.decided = Decided(self)
-        self.windows = Windows(self)
-        self.elements = Elements(self)
-        self.merges = Merges(self)
-        self.stated = StatedValues(self)
-        self.returns = Returns(self)
-        self.producers = Producers(self)
-        self.parameters = Parameters(self)
-        self.writes = BindingWrites(self)
-        self.bindings = Bindings(self)
-        self.objects = Objects(self, asking, together)
+        # The parts of the walk reach it through a weak reference: it owns them, so it lives
+        # longer. A strong one is a circle, which keeps the walk, and the index it reads, in
+        # memory until the garbage collector runs (`analyze` raises the collector's thresholds).
+        walk: Walk = proxy(self)
+        self.identity = CallIdentity(walk)
+        self.decided = Decided(walk)
+        self.windows = Windows(walk)
+        self.elements = Elements(walk)
+        self.merges = Merges(walk)
+        self.stated = StatedValues(walk)
+        self.returns = Returns(walk)
+        self.producers = Producers(walk)
+        self.parameters = Parameters(walk)
+        self.writes = BindingWrites(walk)
+        self.bindings = Bindings(walk)
+        self.objects = Objects(walk, asking, together)
 
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
