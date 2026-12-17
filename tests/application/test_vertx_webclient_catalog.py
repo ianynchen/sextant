@@ -7,6 +7,7 @@ call (`scripts/probes/cp56_vertx_web.md`, rows 317-322): every call `invokeinter
 results dropped (row 322).
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -1163,4 +1164,6 @@ def test_an_unset_default_names_a_part_and_the_frameworks_value_of_it(unset: obj
     declared = dict(_vertx_webclient().matches["client_base"])
     assert declared["unset"] == {"host": "localhost", "port": 80}
     with pytest.raises(CatalogError, match="`unset`"):
-        client_base_of({"client_base": {**declared, "unset": unset}}, "vertx-web")
+        client_base_of(
+            replace(_vertx_webclient(), matches={"client_base": {**declared, "unset": unset}})
+        )

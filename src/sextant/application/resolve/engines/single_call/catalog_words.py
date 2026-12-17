@@ -1,11 +1,14 @@
 """Reads the catalog's rows, refused when malformed."""
 
-from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.arguments import valid_via_arity
-from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, request_url_of
+from sextant.application.resolve.shapes.client_base_key import (
+    CLIENT_IS_RECEIVER,
+    ClientBase,
+    request_url_of,
+)
 from sextant.application.resolve.shapes.rooting import catalog_symbol, names_a_type
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import parameter_types
@@ -78,15 +81,13 @@ _ADDRESS_SEPARATOR = "address_separator"
 DESCRIPTOR = "descriptor"
 
 
-def refuse_options_rung(declared: Mapping[str, Any] | None, catalog: Catalog) -> None:
+def refuse_options_rung(declared: ClientBase | None, catalog: Catalog) -> None:
     """Refuses an options-object `client_base` (`setters`, `fill_authority`), whatever its
     `client_arg`: this style reads a block ladder's base and joins it with
     `against_client_base`, and its call has no chain whose root a client could be the receiver
     of. A block ladder naming `client_arg: receiver` is already refused by `client_base_of`,
     which reads a block ladder's client at an argument index only."""
-    if declared is None:
-        return
-    if "setters" in declared:
+    if declared is not None and declared.setters:
         raise CatalogError(
             f"loading catalog {catalog.source}: `client_base` is an options-object rung or "
             f"names `client_arg: {CLIENT_IS_RECEIVER}`, which only the `fluent` style reads "
@@ -94,7 +95,9 @@ def refuse_options_rung(declared: Mapping[str, Any] | None, catalog: Catalog) ->
         )
 
 
-def validate_client_rows(rows: list[dict[str, Any]], declared: Any, catalog: Catalog) -> None:
+def validate_client_rows(
+    rows: list[dict[str, Any]], declared: ClientBase | None, catalog: Catalog
+) -> None:
     """Refuses a broken `request_url` or `address_parts` before any call site is matched, the
     `validate_methods` discipline: `request_url` through the client base's own reader, which
     also refuses it on a catalog with no base to join; `address_parts` as a non-empty list of

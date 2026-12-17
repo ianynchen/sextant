@@ -63,7 +63,7 @@ def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
     # Spec 2026-10-26 §3g item 2: the client's base, read by the one reader `fluent` reads it
     # through, and None for every catalog declaring no `client_base` — whose rows are then
     # exactly what they were.
-    client_base = client_base_of(matches, catalog.source)
+    client_base = client_base_of(catalog)
     refuse_options_rung(client_base, catalog)
     validate_client_rows(methods, client_base, catalog)
     # Read once per run, beside `validate_methods`, because it is checked

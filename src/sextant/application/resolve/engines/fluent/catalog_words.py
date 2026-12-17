@@ -24,6 +24,7 @@ from sextant.application.resolve.shapes.chain_words import (
     HANDLER_THROUGH,
     valid_verb_list,
 )
+from sextant.application.resolve.shapes.client_base_key import ClientBase
 from sextant.application.resolve.shapes.inbound_routes import CONCATENATE
 from sextant.application.resolve.shapes.member_values import member_table, names_members
 from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
@@ -321,11 +322,11 @@ def validate_route_captures(chain: ChainWords, catalog: Catalog) -> None:
 
 
 def validate_options_capture(
-    chain: ChainWords, client_base: Mapping[str, Any] | None, catalog: Catalog
+    chain: ChainWords, client_base: ClientBase | None, catalog: Catalog
 ) -> None:
     """Refuses an `options` capture in a catalog whose `client_base` declares no `setters`:
     the options object is read by them, and with none it would load and read nothing."""
-    if client_base is not None and "setters" in client_base:
+    if client_base is not None and client_base.setters:
         return
     for entry in chain.entries:
         if OPTIONS in entry.captures:

@@ -312,22 +312,22 @@ def test_ktor_block_rungs_are_unchanged():
     `url` setter, Ktor's join, and no options-rung word anywhere in what they load."""
     for catalog_id in ("ktor-client", "ktor-websocket-client", "ktor-sse-client"):
         catalog = next(c for c in YamlCatalogSource(CATALOGS_DIR).load() if c.id == catalog_id)
-        declared = client_base_of(catalog.matches, catalog.source)
+        declared = client_base_of(catalog)
         assert declared is not None
-        assert all("block_arg" in rung and "options_arg" not in rung for rung in declared["ladder"])
-        assert declared["join"] == REPLACE_LAST_SEGMENT
-        assert "setters" not in declared and declared["setter"]["method"] == "url"
+        assert all(
+            rung.block_arg is not None and rung.options_arg is None for rung in declared.ladder
+        )
+        assert declared.join == REPLACE_LAST_SEGMENT
+        assert not declared.setters and declared.setter.method == "url"
 
 
 def test_the_shared_reader_refuses_the_retired_word_for_every_style():
     """`client_base_of` is what `fluent` and `single_call` both call, so the retired
     `relative_to_client_base` is refused once, for every style declaring the key."""
     with pytest.raises(CatalogError, match="relative_to_client_base"):
-        client_base_of({"relative_to_client_base": True}, "tests/any.yml")
-    assert client_base_of({}, "tests/any.yml") is None
-    assert client_base_of({"client_base": _LADDER}, "tests/any.yml")["join"] == (
-        REPLACE_LAST_SEGMENT
-    )
+        client_base_of(_fluent_catalog({"relative_to_client_base": True}))
+    assert client_base_of(_fluent_catalog({})) is None
+    assert client_base_of(_fluent_catalog({"client_base": _LADDER})).join == (REPLACE_LAST_SEGMENT)
 
 
 # --- The base read through the ladder (Task 10) -----------------------------------------
@@ -567,7 +567,7 @@ def _why(tmp_path: Path, facts: list, caller: str) -> tuple[str | None, str | No
         and row["owner"] == "io/ktor/client/statement/HttpStatement#"
     )
     client = {**statement["arguments"][1], "captured_at": (caller, statement["ordinal"], 1)}
-    declared = _ktor_client().matches["client_base"]
+    declared = client_base_of(_ktor_client())
     run = Resolve(workspace)
     answer = client_base(run, shared_index(run), client, declared)
     workspace.close()

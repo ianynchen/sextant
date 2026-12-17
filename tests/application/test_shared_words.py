@@ -10,6 +10,7 @@ import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.call_facts import field_sources_of, type_carriers_of
+from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.application.resolve.shapes.inbound_routes import (
     WORDS,
     path_join_of,
@@ -116,6 +117,17 @@ ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
             {},
             type_carriers_of,
             ((), Refused("not iterable", TypeError), (), ()),
+        ),
+        (
+            "client_base",
+            {},
+            client_base_of,
+            (
+                None,
+                None,
+                Refused("`client_base` is a mapping of"),
+                Refused("`client_base` declares"),
+            ),
         ),
         (
             "made_by",

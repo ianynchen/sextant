@@ -162,7 +162,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     # `referenced` accumulator is one.
     referenced: list[str] = []
     walk_index = shared_index(resolve)
-    client_base = client_base_of(matches, catalog.source)
+    client_base = client_base_of(catalog)
     validate_options_capture(chain, client_base, catalog)
     response_fallback = response_fallback_of(matches, catalog, workspace)
     if catalog.root_kind is not None:
@@ -359,7 +359,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
         held = context
         if end.path is not None:
             held = replace(held, path=end.path)
-        if client_base is not None and client_base["client_arg"] == CLIENT_IS_RECEIVER:
+        if client_base is not None and client_base.client_arg == CLIENT_IS_RECEIVER:
             held = replace(held, root=end.root)
         derive(end, held)
 

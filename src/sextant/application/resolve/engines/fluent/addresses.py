@@ -123,7 +123,7 @@ def composed_address(
         # step says, and no client base is joined to it. The path is the address's own.
         if captures.get(DESTINATION) == UNREAD_DESTINATION:
             return [(None, read[1], read[2])]
-        if context.client_base is not None and context.client_base["join"] == FILL_AUTHORITY:
+        if context.client_base is not None and context.client_base.join == FILL_AUTHORITY:
             found = []
             for filled, exact in _with_client_defaults(read, captures, context):
                 peer, path, resolution = _with_stated_authority(
@@ -296,11 +296,11 @@ def _with_client_defaults(
         return [(captures, True)]
     client = _client_of(captures, context)
     # A client the chain holds no executing call for is not reached: its defaults are unknown.
-    if client is None:
+    if client is None or context.client_base is None:
         return [(None, True)]
     readings: list[tuple[dict[str, Any] | None, bool]] = []
     for defaults in client_defaults(
-        context.resolve, context.values, client, context.client_base or {}, context.path
+        context.resolve, context.values, client, context.client_base, context.path
     ):
         texts = [defaults.parts.get(part) for part in missing]
         if any(text is None for text in texts):
@@ -421,7 +421,7 @@ def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, An
     calls, whose clients would be two)."""
     if context.client_base is None:
         return None
-    if context.client_base["client_arg"] == CLIENT_IS_RECEIVER:
+    if context.client_base.client_arg == CLIENT_IS_RECEIVER:
         # The client the root call is made ON (`client.get(…)`), read where the root reads it.
         root = context.root
         if root is None:
@@ -430,7 +430,7 @@ def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, An
     executing = captures.get(EXECUTED_BY)
     if executing is None:
         return None
-    slot = int(context.client_base["client_arg"])
+    slot = int(context.client_base.client_arg)
     return captured_at(arg_at(executing["arguments"], slot), executing, slot)
 
 

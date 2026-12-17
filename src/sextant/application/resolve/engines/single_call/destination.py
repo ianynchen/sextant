@@ -37,7 +37,7 @@ from sextant.application.resolve.shapes.arguments import (
 from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts, parameter_index
 from sextant.application.resolve.shapes.call_urls import url_of, url_of_answer, with_authority
 from sextant.application.resolve.shapes.client_base import against_client_base
-from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
+from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, ClientBase
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.shapes.mount_places import weaker
 from sextant.application.resolve.values import RECEIVER, resolve_site, shared_index
@@ -82,7 +82,7 @@ def sent_to(
     destination: tuple[str | None, str | None, str],
     site: dict[str, Any],
     method: dict[str, Any],
-    declared: Any,
+    declared: ClientBase | None,
     resolve: Resolve,
     inexact: bool = False,
 ) -> tuple[str | None, str | None, str]:
@@ -148,7 +148,7 @@ def sent_to(
     if declared is None:
         return destination if not path_only else (None, path, resolution)
     client: dict[str, Any] | None
-    if declared["client_arg"] == CLIENT_IS_RECEIVER:
+    if declared.client_arg == CLIENT_IS_RECEIVER:
         # The client is the call's receiver (`client.get("/x")`); a call made on no value (a
         # module function) has no client, so a relative address it states joins nothing.
         client = (
@@ -157,7 +157,7 @@ def sent_to(
             else {"captured_at": (site["caller"], site["ordinal"], RECEIVER)}
         )
     else:
-        slot = int(declared["client_arg"])
+        slot = int(declared.client_arg)
         argument = arg_at(arguments, slot)
         client = (
             None

@@ -57,6 +57,7 @@ READERS: set[str] = {
     "sextant.application.resolve.shapes.call_facts",
     "sextant.application.resolve.shapes.chain_capture_rules",
     "sextant.application.resolve.shapes.chain_entries",
+    "sextant.application.resolve.shapes.client_base_key",
     "sextant.application.resolve.shapes.inbound_routes",
     "sextant.application.resolve.shapes.pass_through",
     "sextant.application.resolve.shapes.request_body",

@@ -8,6 +8,7 @@ bytecode, so each behaviour is isolated and fast."""
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14818,7 +14819,7 @@ def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):
         ),
     )
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
-    declared = {"client_arg": CLIENT_IS_RECEIVER}
+    declared = SimpleNamespace(client_arg=CLIENT_IS_RECEIVER)
     destination = (None, "/u/{id}", "partial")
     assert sc_destination.sent_to(destination, site, {}, declared, None, True) == (
         "api.x",
@@ -14834,7 +14835,7 @@ def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_part
         sc_destination, "against_client_base", lambda *args: ("http://d.example/x", "resolved")
     )
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
-    declared = {"client_arg": CLIENT_IS_RECEIVER}
+    declared = SimpleNamespace(client_arg=CLIENT_IS_RECEIVER)
     relative = (None, "/x", "partial")
     assert sc_destination.sent_to(relative, site, {}, declared, None, True) == (
         "d.example",

@@ -33,6 +33,7 @@ merges the two (`ingress/catalogs/model_attachment.with_client_model`).
 
 import json
 from collections.abc import Mapping
+from dataclasses import asdict, replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
@@ -49,10 +50,12 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.shapes.arguments import carries_expression
 from sextant.application.resolve.shapes.call_facts import call_site_index
 from sextant.application.resolve.shapes.client_base_key import (
-    BASE_ARG,
-    DEFAULT_PORTS,
     FROM_RECEIVER,
     READ_AT,
+    ClientBase,
+    MaySetBase,
+    Rung,
+    Setter,
     matches_call,
 )
 from sextant.application.resolve.shapes.member_values import static_field_value
@@ -71,7 +74,7 @@ from sextant.application.resolve.values import (
     resolve_positions,
 )
 from sextant.domain.closed_sets import Resolution
-from sextant.domain.symbols import type_descriptor, with_descriptor
+from sextant.domain.symbols import with_descriptor
 
 # The base each construction answers, kept by the run (`_bases_read`): `N` calls on one client
 # read its construction once. Keyed on the ladder declared (two catalogs may declare two) and
@@ -88,7 +91,7 @@ def client_base(
     resolve: Resolve,
     values: ValueIndex | None,
     client_value: Mapping[str, Any],
-    declared: Mapping[str, Any],
+    declared: ClientBase,
 ) -> tuple[str | None, str | None]:
     """The base the client in `client_value` sends a relative address to, as `(base,
     None)`, or `(None, reason)` where it cannot be read.
@@ -155,54 +158,33 @@ class _Ladder:
         self,
         workspace: Workspace,
         values: ValueIndex,
-        declared: Mapping[str, Any],
+        declared: ClientBase,
         built: _Answers,
     ) -> None:
         self._built = built
-        self._ladder_key = json.dumps(dict(declared), sort_keys=True, default=str)
+        self._ladder_key = json.dumps(asdict(declared), sort_keys=True, default=str)
         self._values = values
         self._by_caller = workspace.once(call_site_index).by_caller
-        self._rungs = [
-            {**rung, "owner": type_descriptor(str(rung["owner"]))} for rung in declared["ladder"]
-        ]
         # A call through a module type that inherits a rung's method runs that method
         # (`Dispatch.heirs`): `Api(base_url=...)` with `Api(httpx.Client)` (OI-525).
         dispatch = values.dispatch
-        self._rungs += [
-            {**rung, "owner": heir}
-            for rung in self._rungs
-            if dispatch is not None
-            for heir in dispatch.heirs(rung["owner"], str(rung["method"]))
+        self._rungs = [
+            *declared.ladder,
+            *(
+                replace(rung, owner=heir)
+                for rung in declared.ladder
+                if dispatch is not None
+                for heir in dispatch.heirs(rung.owner, rung.method)
+            ),
         ]
-        setter = declared.get("setter")
-        self._setter = (
-            None if setter is None else {**setter, "owner": type_descriptor(str(setter["owner"]))}
-        )
-        self._may_set = [
-            {
-                **entry,
-                "owner": type_descriptor(str(entry["owner"])),
-                **(
-                    {
-                        "fields": {
-                            (
-                                type_descriptor(str(entry["field"]["owner"])),
-                                str(entry["field"]["name"]),
-                            ): "declared"
-                        }
-                    }
-                    if "field" in entry
-                    else {}
-                ),
-            }
-            for entry in declared.get("may_set_base", ())
-        ]
-        self._stops = frozenset((rung["owner"], str(rung["method"])) for rung in self._rungs)
+        self._setter = declared.setter
+        self._may_set = declared.may_set_base
+        self._stops = frozenset((rung.owner, rung.method) for rung in self._rungs)
         # An argument rung's base is fixed when the client is built: the question is only
         # WHICH construction built it, so a call made on the client in between (`aclose()`,
         # another request) does not make it another client (`which_object`, the object
         # reader's switch). A block ladder keeps the window it always had.
-        self._by_argument = any(BASE_ARG in rung for rung in self._rungs)
+        self._by_argument = any(rung.base_arg is not None for rung in self._rungs)
 
     def base_of(
         self, site: Mapping[str, Any], slot: int | str, seen: tuple[tuple[str, int], ...]
@@ -263,26 +245,25 @@ class _Ladder:
             # The declared owner and method under an overload no rung declares: the call is
             # reached, and what its block means is not measured.
             return None, NOT_READABLE
-        if BASE_ARG in rung:
+        if rung.base_arg is not None:
             return self._argument_base(site, rung)
         base, reason = self._block_base(site, rung)
         if reason is not None:
             return None, reason
         if base is not None:
             return base, None
-        if rung.get("parent") == FROM_RECEIVER:
+        if rung.parent == FROM_RECEIVER:
             return self.base_of(site, RECEIVER, seen)
         # No declared setter was reached. Not "no base": absence cannot be proven from the
         # bytecode, so the base is unread, as for an unreached construction.
         return None, NOT_READABLE
 
-    def _block_base(
-        self, site: Mapping[str, Any], rung: Mapping[str, Any]
-    ) -> tuple[str | None, str | None]:
+    def _block_base(self, site: Mapping[str, Any], rung: Rung) -> tuple[str | None, str | None]:
         """What `rung`'s block at `site` sets the base to: `(base, None)`, `(None, None)`
         where it sets none, or `(None, reason)` where it cannot be read."""
         arguments = site["arguments"] or []
-        position = int(rung["block_arg"])
+        position = rung.block_arg
+        assert position is not None
         block = arguments[position] if position < len(arguments) else None
         if not isinstance(block, Mapping) or block.get("kind") != "lambda":
             return None, NOT_READABLE
@@ -303,7 +284,7 @@ class _Ladder:
             if _hands_to_supplied_code(inner, receiver):
                 return None, NOT_READABLE
             nested = self._rung_of(inner)
-            if nested is None or nested.get("parent") is not None:
+            if nested is None or nested.parent is not None:
                 continue
             set_there, reason = self._block_base(inner, nested)
             if reason is not None:
@@ -312,15 +293,13 @@ class _Ladder:
                 base = set_there
         return base, None
 
-    def _argument_base(
-        self, site: Mapping[str, Any], rung: Mapping[str, Any]
-    ) -> tuple[str | None, str | None]:
+    def _argument_base(self, site: Mapping[str, Any], rung: Rung) -> tuple[str | None, str | None]:
         """The base an argument rung's construction at `site` is handed (`base_arg`): an
         absolute address or a configuration expression, read as a setter's value is. A
         construction handed none has no base — httpx then refuses a relative address
         (`UnsupportedProtocol`, probe "base_url") — so no join is made, as where a base is
         handed and not read."""
-        slot = argument_slot(site["arguments"] or [], rung[BASE_ARG])
+        slot = argument_slot(site["arguments"] or [], rung.base_arg)
         if slot is None or slot == UNPACKED_SLOT:
             return None, NOT_READABLE
         address, reason = self._setter_value(site, slot)
@@ -335,7 +314,7 @@ class _Ladder:
         literal, or the one value every path of the walk agrees on there."""
         if slot is None:
             assert self._setter is not None
-            slot = int(self._setter["value_arg"])
+            slot = self._setter.value_arg
         answers = [
             reached["value"] for reached in resolve_positions(self._values, {"value": (site, slot)})
         ]
@@ -357,7 +336,7 @@ class _Ladder:
             return None, NON_ENUMERABLE
         return distinct[0], None
 
-    def _rung_of(self, site: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    def _rung_of(self, site: Mapping[str, Any]) -> Rung | None:
         return next((rung for rung in self._rungs if matches_call(site, rung)), None)
 
     def _hands_off(self, site: Mapping[str, Any], receiver: int) -> bool:
@@ -385,7 +364,7 @@ class _Ladder:
         setter = () if self._setter is None else (self._setter,)
         if any(_same_name(site, call) for call in (*self._rungs, *setter)):
             return True
-        if self._setter is not None and site.get("owner") == self._setter["owner"]:
+        if self._setter is not None and site.get("owner") == self._setter.owner:
             return True
         return any(_listed(site, entry) for entry in self._may_set)
 
@@ -423,32 +402,31 @@ def _hands_receiver(site: Mapping[str, Any], receiver: int) -> bool:
     )
 
 
-def _same_name(site: Mapping[str, Any], call: Mapping[str, Any]) -> bool:
-    return bool(site.get("owner") == call["owner"] and site.get("name") == call["method"])
+def _same_name(site: Mapping[str, Any], call: Rung | Setter) -> bool:
+    return bool(site.get("owner") == call.owner and site.get("name") == call.method)
 
 
-def _listed(site: Mapping[str, Any], entry: Mapping[str, Any]) -> bool:
+def _listed(site: Mapping[str, Any], entry: MaySetBase) -> bool:
     """`site` is the `may_set_base` entry's call: its owner, and its method, descriptor and
     field argument where the entry names them."""
-    if site.get("owner") != entry["owner"]:
+    if site.get("owner") != entry.owner:
         return False
-    if "method" in entry and site.get("name") != entry["method"]:
+    if entry.method is not None and site.get("name") != entry.method:
         return False
-    if "descriptor" in entry and site.get("descriptor") != entry["descriptor"]:
+    if entry.descriptor is not None and site.get("descriptor") != entry.descriptor:
         return False
-    if "fields" not in entry:
+    if entry.arg is None or entry.field is None:
         return True
     arguments = site["arguments"] or []
-    position = int(entry["arg"])
-    argument = arguments[position] if position < len(arguments) else None
-    return static_field_value(argument, entry["fields"]) is not None
+    argument = arguments[entry.arg] if entry.arg < len(arguments) else None
+    return static_field_value(argument, {entry.field: "declared"}) is not None
 
 
 def against_client_base(
     resolve: Resolve,
     values: ValueIndex | None,
     client_value: Mapping[str, Any] | None,
-    declared: Mapping[str, Any],
+    declared: ClientBase,
     address: str,
     request: Mapping[str, Any] | None = None,
     path_only: bool = False,
@@ -486,9 +464,9 @@ def against_client_base(
         else join_url(
             base,
             address,
-            str(declared["join"]),
+            declared.join,
             request,
-            declared.get(DEFAULT_PORTS),
+            declared.default_ports,
             path_only,
         )
     )

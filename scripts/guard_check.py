@@ -10021,7 +10021,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/client_options.py",
-                find='                    for read, options_path in self.paths_of(built, int(rung["options_arg"]))\n',
+                find="                    for read, options_path in self.paths_of(built, rung.options_arg)\n",
                 replace="                    for read, options_path in ()  # guard disabled\n",
             ),
         ),
@@ -10155,12 +10155,12 @@ GUARDS: dict[str, Guard] = {
     ),
     "single_call.an-options-rung-is-refused": Guard(
         what="`single_call` refuses an options-object `client_base` at load",
-        why="its reader assumes a block ladder's `setter` and `may_set_base` and would fail "
-        "with a KeyError, naming no file",
+        why="its reader reads the base in a rung's block, which an options rung does not have, "
+        "and would fail with an AssertionError, naming no file",
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/catalog_words.py",
-                find='    if "setters" in declared:\n        raise CatalogError(\n',
+                find="    if declared is not None and declared.setters:\n        raise CatalogError(\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n"
                 "        raise CatalogError(\n",
             ),
@@ -10239,8 +10239,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/client_base_key.py",
-                find='        and ("descriptor" not in call or site.get("descriptor") == '
-                'call["descriptor"])\n',
+                find='        and (call.descriptor is None or site.get("descriptor") == '
+                "call.descriptor)\n",
                 replace="        and True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -10300,7 +10300,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/client_base.py",
-                find='        if self._setter is not None and site.get("owner") == self._setter["owner"]:\n',
+                find='        if self._setter is not None and site.get("owner") == self._setter.owner:\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
