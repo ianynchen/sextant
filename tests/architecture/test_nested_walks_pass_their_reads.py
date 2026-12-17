@@ -538,7 +538,18 @@ def test_a_fold_of_the_code_never_takes_the_index():
     call edges."""
     folds = _folds_of_the_code(_trees())
 
-    assert {"ClassReads", "TypeReads", "_read_hand_offs"} <= set(folds)
+    assert {
+        "ClassReads",
+        "TypeReads",
+        "_constructed",
+        "_constructed_below",
+        "_hands_on",
+        "_heirs",
+        "_never_return",
+        "_parameter_values",
+        "_read_hand_offs",
+        "_yielded_values",
+    } <= set(folds)
     assert [one for fold in folds.values() for one in _reaches_past_the_code(fold)] == []
 
 
