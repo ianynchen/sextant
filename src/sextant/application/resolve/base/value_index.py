@@ -430,10 +430,6 @@ class ValueIndex:
     returned: MethodReturns = dataclass_field(init=False, compare=False, repr=False)
     dispatch: Dispatch | None = dataclass_field(init=False, compare=False, repr=False)
     rules: CallRules = dataclass_field(init=False, compare=False, repr=False)
-    # The bodies this workspace read that have NO normal return (review 3, m2): a method with
-    # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
-    # Its callers' own facts read a call to it as one that returns; it never does.
-    never_return: frozenset[str] = frozenset()
     # The hand-offs a catalog states the effect of (`Catalog.hand_off_effects`, spec
     # 2026-11-02 rule 7), as `(owner, name, descriptor, slot)` in the site's own spelling. A
     # value handed to one is not `escapes`: the statement says which part of it the call

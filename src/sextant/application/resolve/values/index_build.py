@@ -39,7 +39,6 @@ from sextant.application.resolve.values.terms import (
     NOT_READABLE,
     RETURNS_NEW,
 )
-from sextant.domain.symbols import bare_descriptor
 
 # What the receiver binding's index is built without: these two came for the readers of a
 # value, after the binding, and the binding was not given them. So in its walk every call that
@@ -67,13 +66,11 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     stated = _stated(resolve, leaves_out)
     code, callers = _read_code(resolve, stated)
     call_edges = read_call_edges(code, callers)
-    calls, declared = code.calls, code.declared
+    declared = code.declared
     return ValueIndex(
         code,
         call_edges,
         **_catalog_tables(code),
-        never_return=frozenset(bare_descriptor(method) for method, _ in calls.sites)
-        - code.returned.returning,
         parameter_values={
             key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
             for key, values in declared.evaluated.items()

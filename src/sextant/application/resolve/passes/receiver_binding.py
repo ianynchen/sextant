@@ -79,6 +79,7 @@ from sextant.application.resolve.values import (
     READ_CALLERS,
     READ_REACHED,
     bind_by_name,
+    never_return,
     value_index,
     writing_methods,
 )
@@ -179,7 +180,7 @@ def _context(resolve: Resolve, index: ValueIndex) -> Context:
             for site in index.calls.sites.values()
             if site.get("owner") is not None and site.get("name") is not None
         ),
-        index.never_return,
+        never_return(index.code),
     )
 
 

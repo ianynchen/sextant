@@ -11592,7 +11592,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/control_flow.py",
-                find="    return target in index.never_return\n",
+                find="    return target in no_return\n",
                 replace="    return False  # guard disabled\n",
             ),
         ),

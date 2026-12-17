@@ -144,7 +144,7 @@ class MethodReturns:
     # grammar. A void return is dropped: it can only answer a site holding no value.
     values: Mapping[str, tuple[tuple[int, Mapping[str, Any]], ...]]
     # The methods with a `method_return` fact at all, a void one too, by bare symbol
-    # (`ValueIndex.never_return`).
+    # (`values.control_flow.never_return`).
     returning: frozenset[str]
 
 

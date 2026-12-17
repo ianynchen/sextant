@@ -1,7 +1,22 @@
 """Orders the calls of one body on every path."""
 
-from sextant.application.resolve.base.value_index import ValueIndex
-from sextant.domain.symbols import method_descriptor
+from collections.abc import Set as AbstractSet
+
+from sextant.application.resolve.base.value_index import Code, ValueIndex
+from sextant.domain.symbols import bare_descriptor, method_descriptor
+
+
+def never_return(code: Code) -> frozenset[str]:
+    """The bodies this workspace read that have NO normal return (review 3, m2): a method with
+    call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
+    Its callers' own facts read a call to it as one that returns; it never does."""
+    return code.fold(_never_return)
+
+
+def _never_return(code: Code) -> frozenset[str]:
+    return frozenset(bare_descriptor(method) for method, _ in code.calls.sites) - (
+        code.returned.returning
+    )
 
 
 def dominators(index: ValueIndex, method: str, ordinal: int) -> frozenset[int] | None:
@@ -36,15 +51,18 @@ def post_dominators(index: ValueIndex, method: str, ordinal: int) -> list[int] |
     return chain
 
 
-def never_returns(index: ValueIndex, method: str, ordinal: int) -> bool:
+def never_returns(
+    index: ValueIndex, method: str, ordinal: int, no_return: AbstractSet[str]
+) -> bool:
     """Whether the call at `(method, ordinal)` names a body this workspace read that has no
-    normal return (review 3, m2): its static target, as the call site spells it. A virtual
-    call whose override does return is read the same way, which errs towards `partial`."""
+    normal return (review 3, m2), one of `no_return` (`never_return`): its static target, as
+    the call site spells it. A virtual call whose override does return is read the same way,
+    which errs towards `partial`."""
     row = index.calls.sites.get((method, ordinal))
     if row is None or not row.get("name") or not row.get("descriptor") or row["owner"] is None:
         return False
     target = method_descriptor(str(row["owner"]), str(row["name"]), str(row["descriptor"]))
-    return target in index.never_return
+    return target in no_return
 
 
 def reaches_return(index: ValueIndex, method: str, ordinal: int) -> bool:

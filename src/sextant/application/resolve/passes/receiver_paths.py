@@ -54,7 +54,7 @@ class Context:
     handed_on: frozenset[tuple[str, str]]
     unions: Mapping[tuple[str, int], _Union]
     # The methods, bare, that some call site in the module names, and those with no normal
-    # return (`ValueIndex.never_return`): a parameter of one is called, though no edge may
+    # return (`values.never_return`): a parameter of one is called, though no edge may
     # reach it.
     named: frozenset[str] = frozenset()
     never_return: frozenset[str] = frozenset()

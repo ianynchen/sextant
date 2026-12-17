@@ -127,6 +127,7 @@ costs 0.16 s on `mall-admin`, more than walking every position in that corpus pu
 build their own, each without the words its constant names (`index_build.value_index`).
 """
 
+from sextant.application.resolve.values.control_flow import never_return
 from sextant.application.resolve.values.core import Walk
 from sextant.application.resolve.values.index_build import (
     BINDING_LEAVES_OUT,
@@ -212,6 +213,7 @@ __all__ = [
     "entered_position",
     "held_at_end",
     "inexact",
+    "never_return",
     "producer_paths",
     "producers_of",
     "read_through_hand_off",
