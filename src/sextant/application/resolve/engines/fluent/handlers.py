@@ -4,13 +4,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.dispatch import dispatch_of
-from sextant.application.resolve.base.value_index import (
-    UNPACKED_SLOT,
-    Answer,
-    ValueIndex,
-    argument_slot,
-)
+from sextant.application.resolve.base.value_index import Answer, ValueIndex
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT

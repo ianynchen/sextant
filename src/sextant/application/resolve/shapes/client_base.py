@@ -36,15 +36,14 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     LITERAL,
     STRING,
-    UNPACKED_SLOT,
     UNRESOLVED,
     ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.shapes.arguments import carries_expression
 from sextant.application.resolve.shapes.call_facts import call_site_index

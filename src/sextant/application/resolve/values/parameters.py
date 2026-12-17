@@ -2,12 +2,11 @@
 
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE
 from sextant.application.resolve.base.beans import Ambiguous, ProvidedBy
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
-    UNFILLED,
-    UNPACKED_SEQUENCE,
     UNRESOLVED,
     Answer,
     Reached,

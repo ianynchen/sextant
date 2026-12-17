@@ -5,14 +5,9 @@ from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_MAPPING, UNPACKED_SEQUENCE
 from sextant.application.resolve.base.dispatch import Dispatch
-from sextant.application.resolve.base.value_index import (
-    LITERAL,
-    SYMBOL,
-    UNPACKED_MAPPING,
-    UNPACKED_SEQUENCE,
-    Answer,
-)
+from sextant.application.resolve.base.value_index import LITERAL, SYMBOL, Answer
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values.terms import (
     END_OF_BODY,

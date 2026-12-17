@@ -4,10 +4,11 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import handed_back, handler_symbol
 from sextant.application.resolve.engines.fluent.parts import ORDER, URL_IS

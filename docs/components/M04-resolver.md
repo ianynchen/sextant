@@ -355,7 +355,7 @@ same reasons on fewer path rows.
 positional parameters in order and the rest go to `*args`; a keyword fills the positional or
 keyword-only parameter of its name and the rest go to `**kwargs`; after a `*` argument no
 later positional's place is known, and a `**` argument may fill any parameter left
-(`value_index.parameter_slots`), the one calling rule: the scanner writes arguments as written
+(`argument_slots.parameter_slots`), the one calling rule: the scanner writes arguments as written
 (R27). **A call that fills no argument for a parameter passes its `default`** (Python's
 rule, plan 2026-11-08-python-fastapi-inbound Task 4, rulings R15 and R16), on that caller's
 path: the parameter's `default` (D00 §5a) is resolved in the frame of the body that runs the
@@ -415,7 +415,7 @@ pass's own walks see no recipe: they stop at calls, so a recipe is no part of wh
 Dagger's and Spring's `injected` recipes are read before callers, as before. A constructor is bound by its `__init__`'s parameters, as any callee. A method called
 through its class — a `static` call on a class, or a call whose receiver is a name that is a
 class (`Base.__init__(self, x)`, `H.use(h, x)`) — to a method that takes `self` is handed
-`self` as its first positional argument (`value_index.call_slots`); a classmethod or staticmethod
+`self` as its first positional argument (`argument_slots.call_slots`); a classmethod or staticmethod
 takes none. A parameter no edge binds is `external` only where no call in the module names its
 method; a method that never returns normally has no body the edges reach, and its parameter is
 `not_readable`, saying so. Every JVM argument is positional, slot for slot.

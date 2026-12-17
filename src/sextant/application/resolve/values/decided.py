@@ -4,10 +4,10 @@ import json
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNFILLED
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     GUARDS,
-    UNFILLED,
     Answer,
     Step,
     Trail,

@@ -5,6 +5,7 @@ from dataclasses import replace
 from itertools import product
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SEQUENCE
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     ADDRESS,
@@ -13,7 +14,6 @@ from sextant.application.resolve.base.value_index import (
     LITERAL,
     STRING,
     SYMBOL,
-    UNPACKED_SEQUENCE,
     UNRESOLVED,
     Answer,
     Reached,

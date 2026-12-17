@@ -7,15 +7,10 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.base.value_index import (
-    LITERAL,
-    SYMBOL,
-    UNPACKED_SLOT,
-    Answer,
-    argument_slot,
-)
+from sextant.application.resolve.base.value_index import LITERAL, SYMBOL, Answer
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.engines.fluent.handlers import blocked_handler, decorator_stack
 from sextant.application.resolve.engines.fluent.parts import PATH_TAIL

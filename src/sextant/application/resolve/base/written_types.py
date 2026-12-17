@@ -10,18 +10,20 @@ from functools import lru_cache
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import (
+    UNFILLED,
+    UNPACKED_MAPPING,
+    UNPACKED_SEQUENCE,
+    parameter_slots,
+)
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.value_index import (
     INIT,
     LITERAL,
     SYMBOL,
-    UNFILLED,
-    UNPACKED_MAPPING,
-    UNPACKED_SEQUENCE,
     UNRESOLVED,
     Answer,
     ValueIndex,
-    parameter_slots,
 )
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import (

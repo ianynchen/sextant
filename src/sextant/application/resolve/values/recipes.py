@@ -3,17 +3,16 @@
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.beans import PARAMETER_TYPE
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     INIT,
     LITERAL,
     SYMBOL,
-    UNPACKED_SLOT,
     Answer,
     Reached,
     ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.base.written_types import bound_owner, declared_classes
 from sextant.application.resolve.values.paths import unresolved

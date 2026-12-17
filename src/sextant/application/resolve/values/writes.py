@@ -5,13 +5,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SEQUENCE
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     GUARDS,
     INIT,
     LITERAL,
     SYMBOL,
-    UNPACKED_SEQUENCE,
     Answer,
     Reached,
     Step,

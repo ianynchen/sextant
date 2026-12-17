@@ -5,15 +5,14 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
-    UNPACKED_SLOT,
     UNRESOLVED,
     Answer,
     Trail,
     ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.values.core import Walk
 from sextant.application.resolve.values.guards import (

@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNFILLED
 from sextant.application.resolve.base.value_index import (
     GUARDS,
-    UNFILLED,
     UNRESOLVED,
     Answer,
     Reached,

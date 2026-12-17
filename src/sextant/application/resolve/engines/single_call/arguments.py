@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.base.value_index import UNPACKED_SLOT, argument_slot
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.engines.single_call.words import MethodRow
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import CallFacts, linked_constructor
@@ -205,7 +205,7 @@ def _conforms(got: str, want: str, conformance: list[dict[str, Any]]) -> bool:
 
 def written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
     """The written argument a catalog's `*_arg` reference names at `site`, the index the walk's
-    slots are keyed by (`value_index.argument_slot`: a position counts positional arguments, a
+    slots are keyed by (`argument_slots.argument_slot`: a position counts positional arguments, a
     keyword form is read by name), or None where the call writes none or an unpacked value may
     be it."""
     if reference is None:

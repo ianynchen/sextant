@@ -19,7 +19,7 @@ from sextant.domain.symbols import type_descriptor
 _KEYS = {"client_arg", "ladder", "setter", "join", "may_set_base"}
 # THE ARGUMENT RUNG (plan 3 ruling R8): a client handed its base as an argument of the call
 # that builds it — `httpx.Client(base_url="…")` — rather than set inside a block. The rung
-# names that argument (`base_arg`, an argument reference, `value_index.argument_slot`), and a
+# names that argument (`base_arg`, an argument reference, `argument_slots.argument_slot`), and a
 # ladder of argument rungs has no block to hold a setter, so `setter` and `may_set_base`
 # are not declared.
 _BASE_ARG = "base_arg"
@@ -86,7 +86,7 @@ class Rung:
     descriptor: str | None
     # The argument holding the block the base is set in.
     block_arg: int | None
-    # The argument that is the base, an argument reference (`value_index.argument_slot`).
+    # The argument that is the base, an argument reference (`argument_slots.argument_slot`).
     base_arg: Any
     # The argument holding the options object.
     options_arg: int | None

@@ -4,18 +4,17 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     INIT,
     LITERAL,
     STRING,
     SYMBOL,
-    UNPACKED_SLOT,
     UNRESOLVED,
     Answer,
     Reached,
     Trail,
-    argument_slot,
 )
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values.paths import only, passing, unresolved

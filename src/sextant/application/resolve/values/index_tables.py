@@ -8,14 +8,10 @@ from dataclasses import field as dataclass_field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
-from sextant.application.resolve.base.value_index import (
-    INIT,
-    UNFILLED,
-    UNPACKED_SEQUENCE,
-    call_slots,
-)
+from sextant.application.resolve.base.value_index import INIT
 from sextant.application.resolve.base.written_types import GET, implementations
 from sextant.application.resolve.values.rows import named_type, owner_and_name
 from sextant.application.resolve.values.terms import (

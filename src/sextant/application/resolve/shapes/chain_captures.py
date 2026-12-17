@@ -7,7 +7,7 @@ same link is followed BACKWARD".
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.resolve.base.value_index import UNPACKED_SLOT, argument_slot
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, string_value
 from sextant.application.resolve.shapes.chain_context import ChainContext
 from sextant.application.resolve.shapes.chain_entries import Root, Step

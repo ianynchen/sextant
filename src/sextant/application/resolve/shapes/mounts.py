@@ -80,7 +80,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.mount_holds import RouterHolds
 from sextant.application.resolve.shapes.mount_lists import ListTree

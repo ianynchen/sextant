@@ -17,14 +17,16 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from sextant.application.resolve.base.argument_slots import (
+    UNPACKED_DETAIL,
+    UNPACKED_SLOT,
+    argument_slot,
+)
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     STRING,
-    UNPACKED_DETAIL,
-    UNPACKED_SLOT,
     Answer,
     ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.shapes.call_facts import (
     CallFacts,
@@ -46,7 +48,7 @@ __all__ = ["carries_expression"]
 
 @dataclass(frozen=True)
 class Written:
-    """A position a catalog writes: an argument reference (`value_index.argument_slot`), or None
+    """A position a catalog writes: an argument reference (`argument_slots.argument_slot`), or None
     where the key stands with no value (`url_arg:`, `path_arg:`). That is not an absent key: the
     catalog says that the call has an address, so no configured one is read and no route is a
     catch-all for want of one, and names no argument that holds it, so the address is unread."""
@@ -71,7 +73,7 @@ def arg_at(arguments: list[dict[str, Any]], index: Any) -> dict[str, Any] | None
 
     `index` is a catalog's argument reference (design 2026-11-06-reading-decorators §3a):
     a position, which counts the positional arguments only, or a keyword form
-    (`value_index.argument_slot`). Where an unpacked `*`/`**` value may be the argument, the
+    (`argument_slots.argument_slot`). Where an unpacked `*`/`**` value may be the argument, the
     answer is an `unresolved` argument with no `source`, which every reader reads as
     `not_readable`, its `detail` saying why."""
     if index is None:

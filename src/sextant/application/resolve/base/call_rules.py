@@ -49,8 +49,28 @@ class CallRules:
     settings_objects: bool
 
 
-JVM = CallRules(False, False, False, False, False, False, False, False, False)
-PYTHON = CallRules(True, True, True, True, True, True, True, True, True)
+JVM = CallRules(
+    c3_order=False,
+    arguments_by_name=False,
+    classes_receive_calls=False,
+    captures_follow_parameters=False,
+    attributes_by_name=False,
+    lists_change_in_place=False,
+    written_types=False,
+    type_headers=False,
+    settings_objects=False,
+)
+PYTHON = CallRules(
+    c3_order=True,
+    arguments_by_name=True,
+    classes_receive_calls=True,
+    captures_follow_parameters=True,
+    attributes_by_name=True,
+    lists_change_in_place=True,
+    written_types=True,
+    type_headers=True,
+    settings_objects=True,
+)
 
 
 def lookup_of(workspace: Workspace) -> Lookup:
