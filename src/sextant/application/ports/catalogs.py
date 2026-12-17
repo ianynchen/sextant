@@ -147,7 +147,7 @@ class Catalog:
     # of them — every catalog before Task 8, and the invented catalogs tests
     # construct by hand — still loads. **All four are read today**:
     # `wrappers` by `resolve/shapes/shape_rules.py`'s `rules_of` and
-    # `engines/error_advice.py:230`, and `nullability`, `serialization` and
+    # `engines/error_advice/engine.py`, and `nullability`, `serialization` and
     # `known_types` by the same `rules_of`. *This comment read
     # "only Task 9's wrapper unwrapping reads `wrappers` today, the rest wait on
     # Tasks 10 and 11" until the 2O documentation sweep (`A-Mi10`); the wait

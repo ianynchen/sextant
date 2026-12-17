@@ -55,50 +55,17 @@ argument as a handled exception.
 import json
 from typing import Any, cast
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, never, whole
+from sextant.application.resolve.engines.engine import Engine, never
+from sextant.application.resolve.engines.error_advice.words import ErrorAdviceWords, words_of
 from sextant.application.resolve.rules.effective_annotations import composed_mapping_rows
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols, root_type
+from sextant.application.resolve.shapes.rooting import root_type
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
 
-_HANDLER_ANNOTATION = "handler_annotation"
-_ADVICE_ANNOTATIONS = "advice_annotations"
-_CONTROLLER_ANNOTATIONS = "controller_annotations"
-_SCOPE_FROM = "scope_from"
-_STATUS_ANNOTATION = "status_annotation"
-_STATUS_FROM = "status_from"
-_EXCEPTION_ROOTS = "exception_roots"
-_REQUIRED_MATCHES = (
-    _HANDLER_ANNOTATION,
-    _ADVICE_ANNOTATIONS,
-    _CONTROLLER_ANNOTATIONS,
-    _SCOPE_FROM,
-    _EXCEPTION_ROOTS,
-)
-# `status_annotation`/`status_from` are OPTIONAL, and the two are declared together or not
-# at all — the `qualifier_from`/`format` discipline, for the same reason: half a rule states
-# a mechanism nobody can complete.
-#
-# **A protocol without a status concept declares none** (W47). `@ResponseStatus` sets an
-# HTTP response code, and a STOMP error handler answers over a broker where there is no
-# such thing — so `spring-stomp-advice.yml` names no status annotation, and every row it
-# derives records `status` NULL. Requiring the pair forced a catalog either to invent a
-# rule the framework does not apply (§8.1 rule 4: an `@ResponseStatus` on a
-# `@MessageExceptionHandler` changes nothing Spring does) or to leave the surface
-# uncatalogued. Neither is an answer, so the key became optional.
-_OPTIONAL_PAIR = (_STATUS_ANNOTATION, _STATUS_FROM)
-_LIST_MATCHES = (
-    _ADVICE_ANNOTATIONS,
-    _CONTROLLER_ANNOTATIONS,
-    _SCOPE_FROM,
-    _STATUS_FROM,
-    _EXCEPTION_ROOTS,
-)
 
-
-def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: ErrorAdviceWords) -> None:
     """One row per `(handler, exception)` pair.
 
     A handler naming three exception types is three rows: each is a distinct,
@@ -107,8 +74,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     error handler with no exception is a claim about nothing.
     """
     workspace = resolve.workspace
-    _validate_matches(catalog)
-    rules = _Rules.of(workspace, catalog)
+    rules = _Rules.of(workspace, catalog, words)
     rows: list[dict[str, Any]] = []
     for method in sorted(rules.handlers):
         owner = owner_of(bare_descriptor(method))
@@ -186,24 +152,14 @@ class _Rules:
         self._wrappers = wrappers
 
     @classmethod
-    def of(cls, workspace: Workspace, catalog: Catalog) -> "_Rules":
-        matches = catalog.matches
-        rows = _annotation_universe(workspace, catalog)
-        # LISTS or scalars (§3.1). The asymmetry §3.1 names as the proof this was
-        # accident rather than design lived in THIS file: the advice and controller
-        # keys below already took plural lists while these two took one string.
-        handler_fqns = catalog_symbols(
-            matches[_HANDLER_ANNOTATION], f"{catalog.source}: {_HANDLER_ANNOTATION}"
-        )
-        status_fqns = (
-            catalog_symbols(matches[_STATUS_ANNOTATION], f"{catalog.source}: {_STATUS_ANNOTATION}")
-            if _STATUS_ANNOTATION in matches
-            else ()
-        )
-        advice = {catalog_symbol(fqn) for fqn in matches[_ADVICE_ANNOTATIONS]}
-        controllers = {catalog_symbol(fqn) for fqn in matches[_CONTROLLER_ANNOTATIONS]}
-        scope_keys = [str(key) for key in matches[_SCOPE_FROM]]
-        status_keys = [str(key) for key in matches.get(_STATUS_FROM, ())]
+    def of(cls, workspace: Workspace, catalog: Catalog, words: ErrorAdviceWords) -> "_Rules":
+        rows = _annotation_universe(workspace, words)
+        handler_fqns = words.handler_annotations
+        status_fqns = words.status.annotations if words.status else ()
+        advice = set(words.advice_annotations)
+        controllers = set(words.controller_annotations)
+        scope_keys = list(words.scope_from)
+        status_keys = list(words.status.keys) if words.status else []
 
         methods = {str(row["symbol"]) for row in workspace.query("method_symbols")}
         handlers = {
@@ -252,7 +208,7 @@ class _Rules:
             containers=containers,
             statuses=statuses,
             signatures=signatures,
-            exception_types=_exception_types(workspace, matches[_EXCEPTION_ROOTS]),
+            exception_types=_exception_types(workspace, words.exception_roots),
             wrappers=list(catalog.wrappers),
         )
 
@@ -338,7 +294,7 @@ class _Rules:
         ]
 
 
-def _annotation_universe(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def _annotation_universe(workspace: Workspace, words: ErrorAdviceWords) -> list[dict[str, Any]]:
     """Every annotation this module declares, plus the composition pre-pass's
     synthesized rows for module-local composed annotations, `args` decoded.
 
@@ -349,7 +305,6 @@ def _annotation_universe(workspace: Workspace, catalog: Catalog) -> list[dict[st
     mapping — so sharing the function would mean sharing a parameter list that
     means something different on each side.
     """
-    matches = catalog.matches
     rows = [
         {
             "target": str(row["target"]),
@@ -365,15 +320,11 @@ def _annotation_universe(workspace: Workspace, catalog: Catalog) -> list[dict[st
         for row in workspace.query(query)
     ]
     scanned = {str(row["symbol"]) for row in workspace.query("interface_symbols")}
-    seeds = {
-        catalog_symbol(fqn)
-        for key in (_ADVICE_ANNOTATIONS, _CONTROLLER_ANNOTATIONS)
-        for fqn in matches[key]
-    }
+    seeds = {*words.advice_annotations, *words.controller_annotations}
     return [*rows, *composed_mapping_rows(rows, scanned, seeds)]
 
 
-def _exception_types(workspace: Workspace, roots: object) -> set[str]:
+def _exception_types(workspace: Workspace, roots: tuple[str, ...]) -> set[str]:
     """Every type this workspace can PROVE is a throwable: the catalog's own
     declared roots, plus every scanned class whose `superclass` chain reaches
     one.
@@ -390,7 +341,7 @@ def _exception_types(workspace: Workspace, roots: object) -> set[str]:
     facts — `extends` a class from an unscanned jar — simply stops, and the
     class is not proven. That is the under-report COVERAGE names.
     """
-    proven = {catalog_symbol(root) for root in roots} if isinstance(roots, list) else set()
+    proven = set(roots)
     edges = {
         bare_descriptor(str(row["symbol"])): bare_descriptor(str(row["superclass"]))
         for row in workspace.query("superclasses")
@@ -457,39 +408,4 @@ def _status(raw: object, keys: list[str]) -> str | None:
     return None
 
 
-def _validate_matches(catalog: Catalog) -> None:
-    """Refuses a broken catalog before any declaration is read — the
-    `injected_client._validate_matches` precedent."""
-    matches = catalog.matches
-    missing = [key for key in _REQUIRED_MATCHES if key not in matches]
-    if missing:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` is missing "
-            f"{', '.join(missing)} — `error_advice` needs "
-            f"{', '.join(_REQUIRED_MATCHES)} (2O design §4b)"
-        )
-    declared_pair = [key for key in _OPTIONAL_PAIR if key in matches]
-    if len(declared_pair) == 1:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `{declared_pair[0]}` is declared without "
-            f"`{next(k for k in _OPTIONAL_PAIR if k != declared_pair[0])}` — a status "
-            f"annotation with no attribute to read it from, or the reverse, is half a rule "
-            f"(2O design §4b)"
-        )
-    for key in _LIST_MATCHES:
-        if key in _OPTIONAL_PAIR and key not in matches:
-            continue
-        declared = matches[key]
-        valid = (
-            isinstance(declared, list)
-            and bool(declared)
-            and all(isinstance(entry, str) for entry in declared)
-        )
-        if not valid:
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `{key}` must be a non-empty list of "
-                f"strings, got {declared!r} (2O design §4b)"
-            )
-
-
-ENGINE = Engine(style="error_advice", read=whole, derive=run, mints_endpoints=never)
+ENGINE = Engine(style="error_advice", read=words_of, derive=run, mints_endpoints=never)

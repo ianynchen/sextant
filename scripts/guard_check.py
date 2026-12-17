@@ -181,7 +181,7 @@ _VERTX_WEB_CLIENT_MODEL = "sextant/catalogs/client-models/vertx-web.yml"
 _SCHEDULED_WORK = "sextant/application/resolve/engines/scheduled_work.py"
 _RESOLVED_SCHEDULES = "sextant/application/resolve/passes/resolved_schedules.py"
 _CONFIG = "sextant/application/resolve/rules/config.py"
-_ERROR_ADVICE = "sextant/application/resolve/engines/error_advice.py"
+_ERROR_ADVICE = "sextant/application/resolve/engines/error_advice/engine.py"
 _PATH_PREFIX = "sextant/application/resolve/passes/path_prefix.py"
 _SPRING_BOOT_SERVER_MODEL = "sextant/catalogs/server-models/spring-boot.yml"
 _MAVEN_REACTOR = "sextant/ingress/detect/maven_reactor.py"
@@ -3913,7 +3913,7 @@ GUARDS: dict[str, Guard] = {
         "library's class-level annotations",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/error_advice.py",
+                path="sextant/application/resolve/engines/error_advice/engine.py",
                 find='        for query in ("annotations", "type_header_annotations")',
                 replace='        for query in ("annotations",)  # guard disabled',
             ),
