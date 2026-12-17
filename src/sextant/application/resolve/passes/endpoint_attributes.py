@@ -89,7 +89,7 @@ from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 _REDACTOR = Redactor.from_rules()
 
 # The one form of value this pass refuses to answer for, spelled as
-# `engines/scheduled_work.py` spells it and for its reason: a property placeholder is
+# `engines/scheduled_work/engine.py` spells it and for its reason: a property placeholder is
 # resolved by the framework at startup out of configuration a repository cannot see
 # (GUIDELINES §8.2), so the value is carried VERBATIM and the row says `unresolved`
 # rather than guessing what was deployed.

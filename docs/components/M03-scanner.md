@@ -97,7 +97,7 @@ walk and by `error_advice`'s throwable-root walk; 9.14's `generic_interfaces` by
 Task 13** — `engines/combinator/constraints.py`'s `media_values` predicate (through
 `shapes/arguments.py::expanded_arguments`), `all_strings`
 (`shapes/arguments.py::all_string_channels`), and `shapes/arguments.py::channels_of`, the
-array-aware sibling of `channel_of`. **9.16 has exactly one**: `engines/scheduled_work.py`'s
+array-aware sibling of `channel_of`. **9.16 has exactly one**: `engines/scheduled_work/engine.py`'s
 `_folded`, which reads a repeatable container's array of annotations so that a method
 carrying two `@Scheduled` yields both schedules. **No consumer reads a nested annotation's
 own ATTRIBUTE as an address**, and that is a refusal rather than an omission: giving
