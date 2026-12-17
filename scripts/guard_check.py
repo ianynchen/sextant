@@ -3003,8 +3003,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/chain_entries.py",
-                find="        collects=_validated_collects(step, catalog),\n",
-                replace="        collects=None,  # guard disabled by scripts/guard_check.py\n",
+                find='        or ("name" in declared and not (isinstance(name, str) and name))\n'
+                "    ):\n",
+                replace='        or ("name" in declared and not (isinstance(name, str) and name))\n'
+                "    ) and False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

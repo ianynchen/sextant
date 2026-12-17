@@ -5354,7 +5354,7 @@ def test_every_shipped_catalog_still_loads_and_derives(tmp_path: Path):
     """The other half of the check above: the refusal must be a rule the
     shipped files already keep, not a rule that breaks them. Every catalog
     Sextant ships is run against a workspace with no facts at all, so what is
-    being proved is loading and validation — including `validate_steps` and
+    being proved is loading and validation — including `_validate_steps` and
     the capture check — rather than any derivation. Every capability any
     catalog declares is granted, because a catalog gated out never reaches
     its engine and so would never be validated at all.
