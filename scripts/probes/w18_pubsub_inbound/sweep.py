@@ -48,6 +48,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -195,7 +196,9 @@ def derived(calls: list[tuple[str, str, int]]) -> list[dict]:
         write_fact_file(root / "facts" / "Puller.jsonl", document, facts)
         workspace = DuckDbWorkspace(root / "ws.duckdb")
         workspace.load_facts(root / "facts")
-        derive_endpoints(workspace, [catalog()], capabilities={"call_site", "string_constants"})
+        derive_endpoints(
+            Resolve(workspace, [catalog()], capabilities={"call_site", "string_constants"})
+        )
         rows = workspace.query("endpoints")
         workspace.close()
     return rows

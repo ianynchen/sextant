@@ -353,7 +353,6 @@ def _bound_methods(argument: Mapping[str, Any], context: "DeriveContext") -> tup
     if (
         argument.get("kind") != "field"
         or context.values is None
-        or context.workspace is None
         or _written(argument, context.values)
     ):
         return ()
@@ -361,7 +360,7 @@ def _bound_methods(argument: Mapping[str, Any], context: "DeriveContext") -> tup
     owner, name = owner_of(symbol), member_name(symbol)
     if owner is None:
         return ()
-    dispatch = context.workspace.once(dispatch_of)
+    dispatch = context.resolve.workspace.once(dispatch_of)
     by_type: dict[str, list[str]] = {}
     for bare, full in context.method_symbols.items():
         if method_name(bare) == name and (declaring := owner_of(bare)) is not None:

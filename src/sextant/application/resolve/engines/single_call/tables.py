@@ -4,7 +4,6 @@ from itertools import chain
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import (
     bound_positions,
@@ -12,6 +11,7 @@ from sextant.application.resolve.base.effective_calls import (
     effective_call_sites,
     open_positions,
 )
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.single_call.arguments import wrappers_of
 from sextant.application.resolve.engines.single_call.catalog_words import (
     IDENTITY,
@@ -42,9 +42,10 @@ from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 
 
-def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
+def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
     """The tables one run reads at every call site, each read once, after the refusals of a
     malformed catalog."""
+    workspace = resolve.workspace
     matches = catalog.matches
     # A catalog may name ONE library under several names (§3.1): `JmsTemplate`
     # and the `JmsOperations` interface a codebase more often declares its field
@@ -159,15 +160,15 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
     # (plan 3 ruling R9, `bound_positions`) is read as a call on that owner:
     # `self.session.post(…)` on a field the scanner wrote no type for. Each catalog reads the
     # site on its own owner (B1); two of one catalog's owners read it once, on the first.
-    bound = bound_positions(workspace)
+    bound = bound_positions(resolve)
     bound_owner: dict[int, str] = {}
     for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited}))):
         for position in bound.get(owner, ()):
             bound_owner.setdefault(position, owner)
     # A site one of whose paths names no owner: the row is not known on every path (B1). One
     # path that names several owners runs one of them, not known which (ruling R16).
-    unowned_paths = open_positions(workspace) if bound_owner else frozenset()
-    branched_paths = branched_positions(workspace) if bound_owner else frozenset()
+    unowned_paths = open_positions(resolve) if bound_owner else frozenset()
+    branched_paths = branched_positions(resolve) if bound_owner else frozenset()
     positions = sorted(
         chain(
             chain.from_iterable(
@@ -178,7 +179,7 @@ def start_run(workspace: Workspace, catalog: Catalog) -> SingleCallRun:
         )
     )
     return SingleCallRun(
-        workspace=workspace,
+        resolve=resolve,
         catalog=catalog,
         owners=owners,
         methods=methods,

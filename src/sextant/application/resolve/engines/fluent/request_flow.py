@@ -249,13 +249,12 @@ def _compared_texts(
     """The written texts the value a read in `body` is compared with holds
     (`call_site.compared_to`), read by the value walk on `path`, the path the walk took to the
     handler: each decorator call's own list. None where any of it is not read as a text."""
-    if value is None or context.workspace is None or context.values is None:
+    if value is None or context.values is None:
         return None
     texts: list[str] = []
     for _, answers in resolve_positions_on_paths(
-        context.workspace,
-        {"value": (held_at_end(body, value[1]), 0)},
         context.values,
+        {"value": (held_at_end(body, value[1]), 0)},
         within=path,
     ):
         answer = answers["value"]

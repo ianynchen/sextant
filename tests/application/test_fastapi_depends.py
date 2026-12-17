@@ -25,6 +25,7 @@ from test_fastapi_request_params import _params
 from test_fastapi_routes import _bare, _resolved
 
 from sextant.application.ports.catalogs import CatalogError
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
@@ -485,7 +486,9 @@ def test_a_malformed_recipe_model_is_refused(tmp_path: Path, written, replaced, 
 def _bound_whole(workspace) -> None:
     """Binding run again with every round walking every site over a rebuilt index (the
     reference the incremental rounds are proved against)."""
-    bind_until_settled(workspace, YamlCatalogSource(catalogs_dir()).load(), incremental=False)
+    bind_until_settled(
+        Resolve(workspace, YamlCatalogSource(catalogs_dir()).load()), incremental=False
+    )
 
 
 def test_a_handler_also_called_directly_keeps_the_callers_path_round_by_round(

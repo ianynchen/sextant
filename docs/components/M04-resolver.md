@@ -41,7 +41,15 @@ pipeline that computed it so an agent never finds it absent or describing a prev
 
 ## Behaviour
 
-Six passes, in order. Each reads what the previous produced.
+Six parts, in order. Each reads what the previous produced.
+
+In the code they are the passes of `PASSES` (`resolve/passes/pipeline.py`), in the order they
+run. A pass is a `Pass` (`resolve/base/run.py`) that the module of the pass states in a constant:
+its name in the log, the function it runs on the `Resolve`, the tables more than one writer
+fills that must be empty before it, and the passes it must follow, each with the reason. The
+runner asks nothing else. `tests/application/test_pass_contract.py` holds it: every pass is
+listed, each one stands below those it follows, and a second resolve of one workspace leaves no
+row of the first.
 
 ### 1. Load
 
@@ -172,7 +180,7 @@ answer per function of the name. Every other reader keeps a function value as a 
 (ruled 2026-09-22), and an f-string (`concat`) is never one (R19b). The bodies reach
 `call_edges` from the binder in memory and are stored in no other table (ruling R31): nothing
 redraws `call_edges` after binding, which `tests/architecture/test_call_edges_drawn_last.py`
-holds (two callers, the pipeline's first draw and the binder's, the binder's last).
+holds (two callers, the pass that draws them first and the binder, the binder's last).
 
 **A library call a value model states hands back an argument** (`returns_argument`, D02 §1f,
 design 2026-11-06-reading-decorators §3d/§3e, task 9b). The walk reads it where a value's
@@ -450,11 +458,15 @@ W27) — merging them asserted that the thing called is the thing served — and
 endpoint records its protocol, wire identity, handler and/or caller, and the **type
 references** of its request and response — not yet their contents.
 
-**One style runs last, because it depends on pass 2's own output.** `config_join`
+**The order of the catalogs is the engines' to state** (`engines/engine.py`, `Turn`): the
+channel names first, then every engine that reads what the code states, then the rows of a
+framework rule, a schema or a configuration key, then the catalogs that only stamp rows.
+Within a turn, inbound before outbound and then the file name.
+
+**One style needs pass 2's own output.** `config_join`
 ([D02](D02-catalog-schema.md) §2d) joins a bean's own name to the configuration key that
 names its destination, so it cannot run until `resolved_config` exists — pass 2, not a
-scanner capability, is what gates it (a PIPELINE-declared capability, D02 §1). Within the
-outbound/inbound ordering above, every `config_join` catalog runs after every other style.
+scanner capability, is what gates it (a PIPELINE-declared capability, D02 §1).
 
 **A base address may also climb to configuration.** Where a catalog declares
 `field_sources` ([D02](D02-catalog-schema.md) §2j), an outbound engine reads a DECLARED

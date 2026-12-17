@@ -267,8 +267,10 @@ and make the port mean two things.
 
 ## 7. Extension points
 
-Each is a Protocol in `application/ports`. Adding an implementation requires a new file
-and one registry line, and changes no existing test.
+Each is a Protocol in `application/ports`, but for `Engine`. Adding an implementation requires
+a new file and one registry line, and changes no existing test. `Engine` is a record in
+`application/resolve/engines/engine.py`: its functions take the run (`resolve/base/run.py`),
+and no outer group implements one, so it is no port.
 
 | Port | Contract | Defined in |
 |---|---|---|
@@ -277,7 +279,7 @@ and one registry line, and changes no existing test.
 | `Scanner` | Given a module, emit facts. Declares `accepts`, `capabilities`, `rank`. | [M03](components/M03-scanner.md) |
 | `CatalogSource` | Yield every catalog it holds. A port rather than a directory because §6 of [D02](components/D02-catalog-schema.md) loads the built-in set and a repository's own together and privileges neither — so the layer that interprets catalogs never learns where they came from. | [D02](components/D02-catalog-schema.md) |
 | `ArtifactReader` | Given files of one kind, emit facts, marking whether the build consumes them. | [M03](components/M03-scanner.md) |
-| `Engine` | Given catalogs and facts, materialise endpoints. Declares required capabilities. | [D02](components/D02-catalog-schema.md), [M04](components/M04-resolver.md) |
+| `Engine` | Given a catalog and the run, materialise endpoints. States its style, its turn, its gate and its questions in one constant. | [D02](components/D02-catalog-schema.md), [M04](components/M04-resolver.md) |
 | `Overlay` | Given files and a lookup, emit validated claims with a rank. | [M01](components/M01-overlay.md) |
 | `Projection` | Given a graph scope, produce a view model. | [M07](components/M07-renderer.md) |
 | `Renderer` | Given a view model, produce output. Adds no information. | [M07](components/M07-renderer.md) |

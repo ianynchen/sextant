@@ -86,6 +86,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.engines import annotation_driven
 from sextant.application.resolve.passes.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.rules.effective_annotations import synthesis_target
@@ -119,13 +120,14 @@ _CONSTANT = "enum"
 _LAMBDA = "lambda"
 
 
-def record_dispatch_registrations(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_dispatch_registrations(resolve: Resolve) -> None:
     """Replaces `dispatch_registrations` whole, from every catalog declaring
     `dispatch_registrations`."""
+    workspace = resolve.workspace
     workspace.derive("dispatch_registrations_reset")
     declaring = [
         catalog
-        for catalog in catalogs
+        for catalog in resolve.catalogs
         if catalog.dispatch_registrations
         or catalog.dispatch_implementations
         or catalog.dispatch_receives
@@ -139,7 +141,7 @@ def record_dispatch_registrations(workspace: Workspace, catalogs: list[Catalog])
     seen: set[tuple[Any, ...]] = set()
     for catalog in declaring:
         for row in (
-            *_rows_of(workspace, catalog),
+            *_rows_of(resolve, catalog),
             *_standalone_rows(workspace, catalog),
             *(
                 annotation_driven.registrations(workspace, catalog)
@@ -147,7 +149,7 @@ def record_dispatch_registrations(workspace: Workspace, catalogs: list[Catalog])
                 else ()
             ),
             *_implementation_rows(workspace, catalog),
-            *_receive_rows(workspace, catalog),
+            *_receive_rows(resolve, catalog),
         ):
             row = row | {"mechanism": dispatch_mechanism(catalog)}
             key = tuple(row.values())
@@ -183,8 +185,9 @@ def _reads_annotations(catalog: Catalog) -> bool:
     )
 
 
-def _rows_of(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, Any]]:
+def _rows_of(resolve: Resolve, catalog: Catalog) -> Iterator[dict[str, Any]]:
     """One catalog's registrations, group by group, in the walk's order."""
+    workspace = resolve.workspace
     registrations = catalog.dispatch_registrations
     if not registrations:
         return
@@ -200,7 +203,7 @@ def _rows_of(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, Any]]
     ):
         return
     method_symbols = workspace.once(_handler_symbols)
-    for end in chain_ends(workspace, catalog):
+    for end in chain_ends(resolve, catalog):
         group = f"{end.root['caller']}#{end.root['ordinal']}"
         # A builder built with no registration on it (an immutable builder whose
         # registrations' results were dropped) is a group with nothing to write.
@@ -306,7 +309,7 @@ def _implementation_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dic
             }
 
 
-def _receive_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, Any]]:
+def _receive_rows(resolve: Resolve, catalog: Catalog) -> Iterator[dict[str, Any]]:
     """The registrations made by taking from a channel object (`dispatch_receives`, spec
     2026-11-05 §1, §3): each call site of a declared receive is a group of its own,
     `<caller>#<ordinal>`, at position 0, keyed by each object the position its `object` names
@@ -318,8 +321,8 @@ def _receive_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, 
     if not catalog.dispatch_receives:
         return
     match = _match_of(catalog)
-    objects = ObjectKeys(workspace, catalog)
-    for site, receive in declared_call_sites(workspace, catalog.dispatch_receives):
+    objects = ObjectKeys(resolve, catalog)
+    for site, receive in declared_call_sites(resolve.workspace, catalog.dispatch_receives):
         # The object the call takes from: its receiver, or the argument a static helper is
         # handed the channel at (`object: argN`).
         slot: int | str = (
@@ -336,7 +339,7 @@ def _receive_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, 
                     f"`handler_method` saying which method of which argument handles the "
                     f"value (spec 2026-11-05 §2)"
                 )
-            handler = _function_handler(workspace, site, receive)
+            handler = _function_handler(resolve.workspace, site, receive)
         group = f"{site['caller']}#{site['ordinal']}"
         made: list[str | None] = [key for key in objects.of(site, slot) if key is not None]
         for key in made or [None]:
@@ -538,3 +541,10 @@ def _check_steps(catalog: Catalog) -> None:
                 f"entries say how to read it on its {len(owners)} owner(s); each owner needs "
                 f"exactly one (spec 2026-11-04 §3b)"
             )
+
+
+PASS = Pass(
+    "record_dispatch_registrations",
+    record_dispatch_registrations,
+    after=(After("bind_receivers", "a registration is a call matched by its owner"),),
+)

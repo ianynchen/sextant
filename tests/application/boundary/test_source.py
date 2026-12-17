@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from resolving import derive_endpoints
 
 from sextant.application.boundary.source import (
     ROW_KEYS,
@@ -24,7 +25,6 @@ from sextant.application.boundary.source import (
 )
 from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.resolve.passes.bean_conditions import record_bean_conditions
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.request_requirements import record_request_requirements
 from sextant.application.resolve.rules.config import resolve_config
 from sextant.cli.app import cli

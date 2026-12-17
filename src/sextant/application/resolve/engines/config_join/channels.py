@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.field_types import field_types_by_symbol
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row, protocol_of
 from sextant.application.resolve.engines.config_join.words import (
     ADDRESS,
@@ -17,7 +18,6 @@ from sextant.application.resolve.engines.config_join.words import (
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.rules.config import DEFAULT_PLACEHOLDERS
 from sextant.application.resolve.rules.effective_annotations import folded_rows
-from sextant.application.resolve.rules.field_types import field_types_by_symbol
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
 # The two ends of the channel edge this engine touches (spec 2026-09-21 §3b): it WRITES

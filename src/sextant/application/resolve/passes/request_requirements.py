@@ -26,11 +26,13 @@ declares `request_requirement_attrs` and owns an inbound row (two shipped), the 
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.passes.routing_conflicts import discriminators_of
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
 from sextant.application.resolve.rules.parameter_annotations import (
@@ -59,7 +61,7 @@ from sextant.domain.symbols import bare_descriptor
 _REDACTOR = Redactor.from_rules()
 
 
-def record_request_requirements(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_request_requirements(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     endpoints = [row for row in workspace.query("endpoints") if row["direction"] == "inbound"]
     rows: list[dict[str, Any]] = []
     rows.extend(_from_stash(workspace, endpoints))
@@ -176,7 +178,7 @@ class _Signatures:
         return self._parsed[handler]
 
 
-def _nullable_spellings(catalogs: list[Catalog]) -> frozenset[str]:
+def _nullable_spellings(catalogs: Sequence[Catalog]) -> frozenset[str]:
     """Every `nullability.nullable` spelling any loaded catalog's shape model declares
     (D02 §2e), in descriptor form — the union, because a catalog with no shape model
     carries an empty block and a `Nullable` spelling is a `Nullable` spelling whichever
@@ -379,7 +381,7 @@ _NEGOTIATION_HEADERS = frozenset({"accept", "content-type"})
 
 
 def _from_reads(
-    workspace: Workspace, endpoints: list[dict[str, object]], catalogs: list[Catalog]
+    workspace: Workspace, endpoints: list[dict[str, object]], catalogs: Sequence[Catalog]
 ) -> list[dict[str, Any]]:
     """§5d, `request_reads`: what each inbound row's HANDLER BODY reads off the request,
     one row per read. The entries of every loaded catalog are unioned and matched against
@@ -436,3 +438,15 @@ def _from_reads(
                 )
             )
     return out
+
+
+PASS = Pass(
+    "record_request_requirements",
+    lambda run: record_request_requirements(run.workspace, run.catalogs),
+    after=(
+        After(
+            "apply_protocol_hints",
+            "an entry names its row by columns that pass rewrites, `protocol` among them",
+        ),
+    ),
+)

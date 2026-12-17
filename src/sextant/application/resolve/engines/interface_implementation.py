@@ -28,16 +28,17 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.base.open_questions import record_open_questions
-from sextant.application.resolve.base.value_index import ValueIndex
-from sextant.application.resolve.rules.implemented_interfaces import implemented_interfaces
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.shapes.arguments import (
     arg_at,
     channel_of_answer,
     valid_via_arity,
 )
 from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.application.resolve.values import cached_value_index, resolve_site
+from sextant.application.resolve.values import resolve_site, shared_index
 from sextant.domain.symbols import (
     bare_descriptor,
     method_name,
@@ -52,7 +53,7 @@ _REGISTRATION_ACTIVATION = "registration_activation"
 _REQUIRED_REGISTRATION = ("owner", "method", "channel_arg", "receiver_arg")
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """Derives one row per resolved channel tuple, per registration call
     site — the same `call_endpoints` insert-if-absent every style uses
     (D02 §5). Rows are verbless (`method` always NULL) and carry no shape
@@ -62,6 +63,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     more. `caller`/`peer` are always NULL — the row's own method is a
     `handler` (inbound only, D02 §2's `interface_implementation` example) and a destination is never
     split into a peer (§2d)."""
+    workspace = resolve.workspace
     _validate_matches(catalog)
     matches = catalog.matches
     # A LIST or a scalar (§3.1): the handler interface may be reachable under
@@ -103,31 +105,18 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     # registrations of the SAME handler on the SAME channel still collapse,
     # exactly as every other style's own wire-identity dedup does.
     seen: set[tuple[str, str, str, str]] = set()
-    # The walk's five-query fold, built AT MOST ONCE per run and only where a registration
-    # was actually found (spec §3b's own guard shape: on `orders-quarkus` eight catalogs
-    # declared `metadata_from` and zero walks ran). It costs 0.16 s on `mall-admin` —
-    # more than walking every position in that corpus put together — so building it above
-    # this loop would charge every module that declares none of this catalog's framework.
-    index: ValueIndex | None = None
     # `call_sites` is already ordered `caller, ordinal` (NFR-1); filtering it
     # in place, rather than grouping by owner first, keeps that order.
     for site in call_sites:
         if not accepts_registration(site, owners, method_name):
             continue
         caller = str(site["caller"])
-        # `cached_value_index`, not `value_index`: the fold is shared across every
-        # engine and catalog in one resolve. Yesterday's measurement that justified
-        # sharing it landed in `fluent` alone and was not carried here — the same
-        # cross-engine miss `OI-143` records for the url reader, in the same file pair.
-        if index is None:
-            index = cached_value_index(
-                workspace,
-                catalog.not_hand_offs,
-                catalog.hand_off_effects,
-                catalog.bean_models,
-                catalog.value_annotations,
-                returns_arguments=catalog.returns_arguments,
-            )
+        # The walk's index, asked for only where a registration was found (spec §3b's own
+        # guard shape: on `orders-quarkus` eight catalogs declared `metadata_from` and zero
+        # walks ran). It costs 0.16 s on `mall-admin`, more than walking every position in
+        # that corpus put together, so asking above this loop would charge every module that
+        # declares none of this catalog's framework.
+        index = shared_index(resolve)
         # **The backward walk, in place of this engine's own copy of `single_call`'s
         # `channel_of`-then-`linked_channels`** (spec §2b, Task 7). The ladder it replaces
         # was two rungs, each capped at one hop: the literal at the declared position, then
@@ -148,7 +137,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
         # the walk's own, which is deterministic (NFR-1).
         destinations = _distinct(
             channel_of_answer(binding.slots.get(channel_arg))
-            for binding in resolve_site(workspace, site, index, catalog.value_model)
+            for binding in resolve_site(index, site, catalog.value_model)
         ) or [(None, None, "unresolved")]
         arguments = site["arguments"]
         # The activation conjunct, before the handler is resolved: an unstarted
@@ -615,3 +604,6 @@ def _completes(
                 return True
             frontier.append(other.get("result"))
     return False
+
+
+ENGINE = Engine(style="interface_implementation", derive=run)

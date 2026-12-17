@@ -54,11 +54,13 @@ appears below.
 """
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.passes.media_types import mime_list
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.contracts import shape_roots_of
@@ -123,10 +125,10 @@ _MEDIA_COLUMNS = ("consumes", "produces")
 _MATCH_COLUMNS = ("row_id",)
 
 
-def resolve_format(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def resolve_format(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     """Stamps `(format, format_resolution)` on every endpoint row.
 
-    Runs unconditionally and last (`resolve/passes/pipeline.py`). Reads only catalog
+    Runs unconditionally, after every pass that binds a payload. Reads only catalog
     vocabulary, the row's own columns, `resolved_config`, and the shape
     evidence Task 5's declared shapes carry; writes only the two endpoint
     columns and the `format_conflict` half of `open_questions`.
@@ -379,7 +381,7 @@ def _default_candidates(
 # --- catalog vocabulary ---------------------------------------------------
 
 
-def _merged(catalogs: list[Catalog], block: str) -> dict[str, str]:
+def _merged(catalogs: Sequence[Catalog], block: str) -> dict[str, str]:
     """One vocabulary block, unioned across every catalog that declares it.
 
     Unioned rather than scoped per catalog because these tables are about the
@@ -425,7 +427,7 @@ def _media_block(catalog: Catalog) -> dict[str, Any]:
 
 
 def _serializer_candidates(
-    workspace: Workspace, catalogs: list[Catalog]
+    workspace: Workspace, catalogs: Sequence[Catalog]
 ) -> dict[tuple[str, str], list[dict[str, str]]]:
     """Rung 3's vocabulary, resolved once: `(protocol, direction)` -> the
     candidates the module's configuration actually produced.
@@ -464,7 +466,7 @@ def _serializer_candidates(
     return found
 
 
-def _present_default_marker(workspace: Workspace, catalogs: list[Catalog]) -> str | None:
+def _present_default_marker(workspace: Workspace, catalogs: Sequence[Catalog]) -> str | None:
     """Rung 5's presence test: the first declared marker the module answers,
     or `None`.
 
@@ -517,7 +519,7 @@ def _present_default_marker(workspace: Workspace, catalogs: list[Catalog]) -> st
     return None
 
 
-def _marker_forms(catalogs: list[Catalog]) -> tuple[list[str], list[str]]:
+def _marker_forms(catalogs: Sequence[Catalog]) -> tuple[list[str], list[str]]:
     """Rung 5's markers split by form — package families, classpath
     coordinates — each sorted-distinct.
 
@@ -666,3 +668,17 @@ def _question(endpoint: dict[str, Any], answer: _Answer) -> dict[str, Any]:
         "candidates": json.dumps(answer.candidates, sort_keys=True, separators=(",", ":")),
         "evidence": answer.trail,
     }
+
+
+PASS = Pass(
+    "resolve_format",
+    lambda run: resolve_format(run.workspace, run.catalogs),
+    after=(
+        After("derive_endpoint_shapes", "the ladder reads the payload columns that pass binds"),
+        After(
+            "bind_parse_calls",
+            "a bound parse of a type with a schema gives the format of that schema (rung 4)",
+        ),
+        After("apply_protocol_hints", "rung 1 reads `protocol`"),
+    ),
+)

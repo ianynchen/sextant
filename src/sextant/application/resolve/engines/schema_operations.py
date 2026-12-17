@@ -72,7 +72,7 @@ format's descriptor ever writes — `unary`, `server-streaming`,
 and that is what makes the descriptor half survive a merge. 2O design §1b's
 `supertype_derived` derives the SAME wire identity from the generated class's
 own bytecode, with the handler symbol and both payload columns NULL, and it
-runs first (it is not in `_RUNS_LAST`) — so this engine's own insert at that
+runs first (its turn is not `LATE`) — so this engine's own insert at that
 identity is a no-op under `derive_call_endpoints.sql`'s insert-if-absent
 guard, and only a stamp can carry the request contract, the response contract
 and the streaming word onto the row that survived. Without them a gRPC
@@ -90,7 +90,7 @@ design §3), neither of them new:
 
 * the INSERT goes through the same insert-if-absent guard every call-site
   style uses (`derive_call_endpoints.sql`), and this style runs after every
-  annotation engine (`resolve/passes/endpoints.py`'s `_RUNS_LAST`) — so an operation
+  annotation engine (`engine.LATE`) — so an operation
   an annotation already derived keeps THAT row, with the handler symbol only
   the annotation knows;
 * the STAMP then fills `response_shape` on every matching identity that still
@@ -106,13 +106,14 @@ import json
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, late
 from sextant.domain.closed_sets import Resolution
 
 _OPERATIONS = "schema_operations"
 
 
-def run(workspace: Workspace, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """Derives this catalog's root operations, then stamps their declared
     response shapes.
 
@@ -121,6 +122,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
     are the same four columns, so building them apart would be two things to
     keep in step.
     """
+    workspace = resolve.workspace
     _validate_matches(catalog)
     declared = catalog.matches[_OPERATIONS]
     schema_format = str(declared["schema_format"])
@@ -245,7 +247,7 @@ def run(workspace: Workspace, catalog: Catalog) -> None:
             # without these two stamps the merged row would publish LESS than
             # the descriptor alone would have — losing both contracts and the
             # streaming word that rides `response_shape`'s `shape_id`. The
-            # stamps are exactly why this style is in `_RUNS_LAST`; the rows
+            # stamps are exactly why this style's turn is `LATE`; the rows
             # this pass minted itself already carry both columns, so their own
             # `IS NULL` guards make the stamp a no-op there, which is the
             # first-writer discipline working rather than being bypassed.
@@ -508,3 +510,8 @@ def _validate_matches(catalog: Catalog) -> None:
             f"non-empty mapping of operation root to the `method` column value it "
             f"derives (D01's root-operation identity), got {operations!r}"
         )
+
+
+# `late`: it stamps a declared response shape onto rows other engines minted, and where an
+# annotation states the same operation, that row names the code serving it and must stand.
+ENGINE = Engine(style="schema_operations", derive=run, turn=late)

@@ -170,7 +170,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
         site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         if site is None or at is None:
             return argument
-        dispatch = context.workspace.once(dispatch_of) if context.workspace is not None else None
+        dispatch = context.resolve.workspace.once(dispatch_of)
         known = context.carrier_rules.rules.known_types
 
         def is_class(symbol: str) -> bool:
@@ -184,12 +184,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
             if reference is None
             else {**argument, "kind": TYPE_FORM, "reference": reference}
         )
-    if (
-        not isinstance(argument, dict)
-        or argument.get("kind") != "field"
-        or context.workspace is None
-        or context.values is None
-    ):
+    if not isinstance(argument, dict) or argument.get("kind") != "field" or context.values is None:
         return argument
     at = argument.get(CAPTURED_AT)
     site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
@@ -200,7 +195,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
         if answers["type"].kind == LITERAL and answers["type"].literal_kind == SYMBOL
         else None
         for answers in resolve_positions(
-            context.workspace, {"type": (site, int(at[2]))}, context.values, within=context.path
+            context.values, {"type": (site, int(at[2]))}, within=context.path
         )
     }
     if len(named) != 1:

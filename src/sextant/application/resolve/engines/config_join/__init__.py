@@ -38,7 +38,7 @@ Three jobs, two of them here:
 `gaps` is not a fourth job and derives nothing: it is the `channel_destination`
 hand-off an `annotation_value` catalog files for a name configuration never
 answered, and it rides the `service_identity` seam rather than `run` because
-the ledger is reset AFTER the engine loop (`resolve/passes/pipeline.py`).
+what feeds a channel is known when every engine has run.
 
 The channel edge is data since spec 2026-09-21 §3b: `run` also writes one
 `read_by` row per indexed channel to `channel_bindings` (`derive_channels`),
@@ -54,6 +54,7 @@ protocol — is catalog data. No framework name appears in this module.
 
 from sextant.application.resolve.engines.config_join.channels import channel_index
 from sextant.application.resolve.engines.config_join.engine import (
+    ENGINE,
     derives_rows,
     gaps,
     run,
@@ -61,4 +62,4 @@ from sextant.application.resolve.engines.config_join.engine import (
 )
 
 # The names modules outside this package import (structure refactor, Global Constraints).
-__all__ = ["channel_index", "derives_rows", "gaps", "run", "writes_only_the_channel_edge"]
+__all__ = ["ENGINE", "channel_index", "derives_rows", "gaps", "run", "writes_only_the_channel_edge"]

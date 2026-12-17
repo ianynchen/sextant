@@ -10,11 +10,11 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import resolve_site
 from test_fastapi_routes import _resolved as _resolved_with
 from test_receiver_binding import _A, _CLIENT, _PREFIX, _SESSION, _bound, _edges, _resolved, _site
 
 from sextant.application.ports.detector import LibraryRoot
-from sextant.application.resolve.values import resolve_site
 from sextant.domain.symbols import bare_descriptor
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir

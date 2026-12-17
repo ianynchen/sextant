@@ -1,7 +1,7 @@
 """Points each endpoint at the shapes its payloads expand to."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
@@ -12,6 +12,7 @@ from sextant.application.resolve.base.conditions import (
     holds,
     member_annotations_by_type,
 )
+from sextant.application.resolve.base.run import After, Outcome, Pass, Resolve
 from sextant.application.resolve.shapes.expansion import ExpandedShapes, derive_shapes
 from sextant.application.resolve.shapes.parse_binding import parse_request_roots
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
@@ -26,9 +27,7 @@ from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import Rules, rules_of
 
 
-def derive_endpoint_shapes(
-    workspace: Workspace, catalogs: list[Catalog], capabilities: set[str]
-) -> ExpandedShapes:
+def derive_endpoint_shapes(resolve: Resolve) -> ExpandedShapes:
     """Expands the payloads every derived endpoint declares, and points each
     endpoint at the shapes it got (D01 §3 Contracts).
 
@@ -38,6 +37,7 @@ def derive_endpoint_shapes(
     than re-derived in SQL — the same reason expansion itself is computed
     here.
     """
+    workspace = resolve.workspace
     # Emptied once, here, for the reason derive_endpoints empties its own
     # table: both halves of the shape derivation are insert-if-absent, so that
     # a type two catalogs reach is one shape rather than two, which makes the
@@ -45,7 +45,7 @@ def derive_endpoint_shapes(
     # in which every catalog is skipped leaves empty tables rather than the
     # previous run's answers.
     workspace.derive("shapes_reset")
-    _check_conditional_wrappers(catalogs)
+    _check_conditional_wrappers(resolve.catalogs)
     endpoints = workspace.query("endpoints")
     settled: dict[str, dict[str, str]] = {}
     unexpanded: list[str] = []
@@ -58,15 +58,15 @@ def derive_endpoint_shapes(
     # the same owner — inbound before outbound only for a stable, named tie-
     # break (filename), same as `derive_endpoints` uses for its own ordering.
     ordered = sorted(
-        catalogs, key=lambda catalog: (catalog.direction != "inbound", str(catalog.source))
+        resolve.catalogs, key=lambda catalog: (catalog.direction != "inbound", str(catalog.source))
     )
-    parsed = _parse_request_roots(workspace, catalogs)
+    parsed = _parse_request_roots(workspace, resolve.catalogs)
     for catalog in ordered:
         # Gated exactly as derive_endpoints gates it: a catalog skipped there
         # produced no endpoints and must contribute no shapes either. The skip
         # is already reported once, as a SkippedCatalog; a second channel here
         # would be the same gap said twice.
-        if missing_capabilities(catalog, capabilities):
+        if missing_capabilities(catalog, resolve.capabilities):
             continue
         rules = rules_of(catalog)
         enums = enum_symbols(workspace)
@@ -86,7 +86,7 @@ def derive_endpoint_shapes(
         # Deduped in the order the endpoints reached them, which is the order
         # the shape rows are written and the report names gaps (NFR-1).
         roots = list(dict.fromkeys(referenced))
-        unexpanded.extend(derive_shapes(workspace, catalog, roots, directions).unexpanded_types)
+        unexpanded.extend(derive_shapes(resolve, catalog, roots, directions).unexpanded_types)
         for owner, columns in found.items():
             settled.setdefault(owner, {}).update(columns)
 
@@ -110,7 +110,7 @@ def derive_endpoint_shapes(
     return ExpandedShapes(unexpanded_types=tuple(dict.fromkeys(unexpanded)))
 
 
-def _check_conditional_wrappers(catalogs: list[Catalog]) -> None:
+def _check_conditional_wrappers(catalogs: Sequence[Catalog]) -> None:
     """Refuses a `wrappers[].when` entry whose `type` some OTHER catalog's
     UNCONDITIONAL `wrappers` also names (spec 2026-09-18 §5a) — the sort-order
     hazard `spring-kafka.yml`'s own `wrappers` comment already describes for
@@ -246,9 +246,7 @@ def _contracts_of(
         body = body_type(
             signature,
             catalog,
-            owner=owner,
             paths=paths.get(owner, frozenset()),
-            index=index,
             members=members,
         )
         # Once per owner, for both columns (spec §5a): the request and the
@@ -293,7 +291,7 @@ def _directed(
     directions[written].update(roots)
 
 
-def _parse_request_roots(workspace: Workspace, catalogs: list[Catalog]) -> set[str]:
+def _parse_request_roots(workspace: Workspace, catalogs: Sequence[Catalog]) -> set[str]:
     """`parse_binding.parse_request_roots`, read only where a catalog's shape model drops a
     field from output alone (`excluded_when`): no other rule reads a shape's direction."""
     if not any(
@@ -333,3 +331,15 @@ def _roots_in(node: object) -> list[str]:
                 roots.extend(_roots_in(field.get("type")))
         node = node.get("item")
     return roots
+
+
+PASS = Pass(
+    "derive_endpoint_shapes",
+    lambda run: Outcome(unexpanded_types=derive_endpoint_shapes(run).unexpanded_types),
+    after=(
+        After(
+            "derive_endpoints",
+            "the payload types are read from the signature of the handler on each row",
+        ),
+    ),
+)

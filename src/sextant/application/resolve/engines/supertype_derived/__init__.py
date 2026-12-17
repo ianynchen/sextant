@@ -110,7 +110,7 @@ declares, exactly as an `extends` match is against its base. A class nothing bin
 nothing. The `ImplBase` path does not ask this, because frameworks register a
 `BindableService` bean with no call in the module's code at all (OI-252)."""
 
-from sextant.application.resolve.engines.supertype_derived.engine import gaps, run
+from sextant.application.resolve.engines.supertype_derived.engine import ENGINE, gaps, run
 
 # The names modules outside this package import (structure refactor, Global Constraints).
-__all__ = ["gaps", "run"]
+__all__ = ["ENGINE", "gaps", "run"]

@@ -68,6 +68,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dependencies import declared_coordinates
 from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.run import Pass
 from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
 from sextant.application.resolve.values import CYCLE, EXTERNAL
 
@@ -174,7 +175,7 @@ def placeholder_rule(model: Mapping[str, Any]) -> tuple[dict[str, str], str]:
     return placeholders, str(model.get("key_matching", "exact"))
 
 
-def resolve_config(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def resolve_config(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     """M04 pass 2 (2F design §2): one row per key per environment, for every
     catalog-declared `config_model` — collected from every catalog carrying
     one, since D02 §2i's model is "a new top-level, optional catalog block,
@@ -795,3 +796,9 @@ def environment_lookup(
         return index.get(keyed(ref_key), (None, Unresolved(EXTERNAL, not_set(ref_key))))
 
     return lookup
+
+
+PASS = Pass(
+    "resolve_config",
+    lambda run: resolve_config(run.workspace, run.catalogs),
+)

@@ -3,9 +3,7 @@
 environment.
 
 **A separate pass, not written from inside `derive_endpoints`**, for the reason
-`resolve/passes/service_identity.py` states for its own three engines: `open_questions`
-is reset once, in the pipeline, AFTER `derive_endpoints` runs, so a write from
-inside an engine's `run` would be erased by that later reset.
+`resolve/passes/service_identity.py` states: a question is asked when every engine has run.
 
 **Why the question rather than a row per environment.** One repository is one
 resource; a prefix that differs between environments does not make it two. The
@@ -16,22 +14,14 @@ with. `config_join`'s cross-environment rule, applied by analogy exactly as the
 design asks.
 """
 
-from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.capabilities import missing_capabilities
 from sextant.application.resolve.base.dependencies import unmet_dependency
 from sextant.application.resolve.base.open_questions import record_open_questions
-from sextant.application.resolve.engines import derived_resource
-
-# Keyed by STYLE, like `service_identity.py`'s own registry: which catalog ids
-# exist is a property of the catalog directory, and a pass that named one would
-# have to be edited every time a family gained a file.
-_GAP_ENGINES = {"derived_resource": derived_resource.gaps}
+from sextant.application.resolve.base.run import After, Pass, Resolve
+from sextant.application.resolve.engines import engine_of
 
 
-def record_environment_divergence(
-    workspace: Workspace, catalogs: list[Catalog], capabilities: set[str]
-) -> None:
+def record_environment_divergence(resolve: Resolve) -> None:
     """Files one question per derived resource whose base path configuration
     did not settle on a single value.
 
@@ -57,10 +47,19 @@ def record_environment_divergence(
     """
     rows = [
         row
-        for catalog in catalogs
-        if catalog.style in _GAP_ENGINES
-        and not missing_capabilities(catalog, capabilities)
-        and unmet_dependency(workspace, catalog) is None
-        for row in _GAP_ENGINES[catalog.style](workspace, catalog)
+        for catalog in resolve.catalogs
+        if (engine := engine_of(catalog.style)) is not None
+        and engine.gaps is not None
+        and engine.gaps.gated
+        and not missing_capabilities(catalog, resolve.capabilities)
+        and unmet_dependency(resolve.workspace, catalog, engine.dependency_gated) is None
+        for row in engine.gaps.ask(resolve, catalog)
     ]
-    record_open_questions(workspace, rows)
+    record_open_questions(resolve.workspace, rows)
+
+
+PASS = Pass(
+    "record_environment_divergence",
+    record_environment_divergence,
+    after=(After("derive_endpoints", "it files in `open_questions`, which that pass empties"),),
+)

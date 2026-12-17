@@ -12,8 +12,8 @@ from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.ports.artifacts import ReadRequest, group_files_by_reader
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
+from sextant.application.resolve.base.run import SkippedCatalog
 from sextant.application.resolve.engines import fluent, single_call
-from sextant.application.resolve.passes.endpoints import SkippedCatalog
 from sextant.application.resolve.passes.pipeline import ResolveReport, resolve
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.application.resolve.rules import effective_uses
@@ -1152,7 +1152,7 @@ def test_resolve_finds_every_fixture_endpoint_exactly_once_when_run_end_to_end(
     # trailing it alphabetically — and `spring-integration` heads even that
     # since spec 2026-09-21 §3a: a catalog that only writes the channel edge's
     # read end runs before every engine that reads it
-    # (`_WRITES_ONLY_THE_CHANNEL_EDGE`), skipped or not.
+    # (`engine.CHANNEL_NAMES`), skipped or not.
     # `spring-cloud-gateway-properties` (spec 2026-09-21 §7b) is the fourth: a
     # `config_join` file gated by its style, on a fixture that declares no Gateway —
     # sorted among the runs-last group by filename, ahead of `spring-data-rest`.
@@ -3970,8 +3970,8 @@ def test_the_format_ladder_answers_every_live_row(
     # is a RECOVERY, not a new question: `RawPubSubSubscribers#withNamedReceiver` builds a
     # `Subscriber` it returns without `startAsync()`, and `interface_implementation` has
     # filed that question (`OI-64`) since commit 6fdb30f — inside `derive_endpoints`, which
-    # ran BEFORE `reset_open_questions`, so the reset erased the row every run and this
-    # set never saw it. The reset now runs above the engines.
+    # ran BEFORE the question table was emptied, so the reset erased the row every run and
+    # this set never saw it. The reset now runs above the engines.
     assert {str(row["question"]) for row in workspace.query("open_questions")} == {
         "payload_binding",
         "registration_activation",

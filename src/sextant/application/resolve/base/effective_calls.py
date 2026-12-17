@@ -23,10 +23,10 @@ against a bridge names a body no caller reads. This module is the ONE projection
 
 from dataclasses import dataclass
 from typing import Any
-from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import VIRTUAL, dispatch_of
+from sextant.application.resolve.base.run import Resolve
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -506,16 +506,14 @@ def _through_bridge(site: dict[str, Any], bridge: _Bridge) -> dict[str, Any] | N
 
 
 # The owners a settled receiver binding gives each call the facts left unowned, the calls one
-# of whose paths names none, the calls one of whose paths names several, and the calls settled
-# on one owner, per workspace for one load: keyed weakly on the workspace and tied to the
-# load's call-site list, so a reload builds it again.
+# of whose paths names none, the calls settled on one owner, and the calls one of whose paths
+# names several.
 _Bound = tuple[dict[str, list[int]], frozenset[int], dict[int, str], frozenset[int]]
-_BOUND: "WeakKeyDictionary[Workspace, tuple[object, _Bound]]" = WeakKeyDictionary()
 _RESOLVED = "resolved"
 _NARROWED = "narrowed"
 
 
-def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
+def bound_positions(resolve: Resolve) -> dict[str, list[int]]:
     """The positions in `effective_call_sites` of the calls whose facts name no owner
     (`self.session.post(…)` on a field the scanner wrote no type for), by the owner
     `bound_receivers` binds them to (plan 3 ruling R9): a site is listed under EACH owner a
@@ -525,41 +523,38 @@ def bound_positions(workspace: Workspace) -> dict[str, list[int]]:
 
     Read by the engines after the binding has settled (`pipeline`: `bind_until_settled` runs
     before them), and also inside the binding, by `value_index` (`ValueIndex.bound_owners`)
-    while `bound_receivers` is still being written: each binding round rewrites the table and
-    drops this answer (`forget_bound_positions`). That is why it is not one of
-    `effective_call_sites`' projections: that list is folded from facts alone
-    (`Workspace.once`). A JVM module's facts name every owner, so its table, and this map,
+    while `bound_receivers` is still being written: a write of the table drops this answer
+    (`Resolve.bindings_changed`). That is why it is not one of `effective_call_sites`'
+    projections: that list is folded from facts alone (`Workspace.once`). A JVM module's facts name every owner, so its table, and this map,
     are empty."""
-    return _bound(workspace)[0]
+    return resolve.kept(_bound)[0]
 
 
-def open_positions(workspace: Workspace) -> frozenset[int]:
+def open_positions(resolve: Resolve) -> frozenset[int]:
     """The positions of `bound_positions`' calls one of whose binding paths names no owner (an
     `external`, `escapes` or `not_readable` path): the owner is not known on every path."""
-    return _bound(workspace)[1]
+    return resolve.kept(_bound)[1]
 
 
-def branched_positions(workspace: Workspace) -> frozenset[int]:
+def branched_positions(resolve: Resolve) -> frozenset[int]:
     """The positions of `bound_positions`' calls one of whose binding paths names two or more
     owners: a branch the walk does not split (`if flag: self.s = A()` / `else: self.s = B()`),
     so ONE path may run either (ruling R16), or one of whose paths ends at a `None` read
     through a test not decided beside an owner (ruling R18 (c)). Owners on different caller
     paths are not this: each caller is its own path (rule 1)."""
-    return _bound(workspace)[3]
+    return resolve.kept(_bound)[3]
 
 
-def settled_owners(workspace: Workspace) -> dict[int, str]:
+def settled_owners(resolve: Resolve) -> dict[int, str]:
     """The one owner of each of `bound_positions`' positions whose every binding path names
     that owner, at `resolved`: the reading of a call as made on ONE type, for a reader that
     holds one owner per site (plan 3 ruling R9)."""
-    return _bound(workspace)[2]
+    return resolve.kept(_bound)[2]
 
 
-def _bound(workspace: Workspace) -> _Bound:
+def _bound(resolve: Resolve) -> _Bound:
+    workspace = resolve.workspace
     sites = effective_call_sites(workspace)
-    held = _BOUND.get(workspace)
-    if held is not None and held[0] is sites:
-        return held[1]
     owners: dict[tuple[str, int], set[str]] = {}
     unnamed: set[tuple[str, int]] = set()
     nones: set[tuple[str, int]] = set()
@@ -598,13 +593,4 @@ def _bound(workspace: Workspace) -> _Bound:
                 branched.add(position)
             if len(named) == 1 and key not in loose:
                 settled[position] = named[0]
-    answer = (found, frozenset(opened), settled, frozenset(branched))
-    _BOUND[workspace] = (sites, answer)
-    return answer
-
-
-def forget_bound_positions(workspace: Workspace) -> None:
-    """Drops `bound_positions`' answer for `workspace`: `bound_receivers` was rewritten. The
-    value index asks for it while the binding runs (`ValueIndex.bound_owners`), when the
-    table is not yet settled."""
-    _BOUND.pop(workspace, None)
+    return found, frozenset(opened), settled, frozenset(branched)

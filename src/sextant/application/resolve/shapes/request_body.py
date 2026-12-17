@@ -69,9 +69,7 @@ def body_parameter(
     signature: dict[str, Any],
     catalog: Catalog,
     *,
-    owner: str,
     paths: frozenset[str],
-    index: dict[str, list[tuple[str, dict[str, Any]]]],
     members: dict[str, set[str]],
     calls: Mapping[int, tuple[str, str]] | None = None,
     scalars: Mapping[int, bool | None] | None = None,
@@ -88,7 +86,7 @@ def body_parameter(
     is invisible to it, so it is invisible here. A catalog declaring none of
     the three contributes no request shapes.
 
-    `owner`, `paths`, `index` and `members` are what the rule reads beside the
+    `paths` and `members` are what the rule reads beside the
     signature — the row's composed paths for the `path_variable` implicit
     binding, the per-type member annotations for `container` — handed in
     rather than looked up so the caller builds them once (GUIDELINES §8.7).

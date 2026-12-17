@@ -40,6 +40,7 @@ matches only a served identity of its own protocol.
 """
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import After, Pass
 
 # OI-198: the other protocols' self-calls are re-checked under this rule as their own item.
 # Each protocol maps to the separator between the identity an outbound row names and the
@@ -140,3 +141,16 @@ def record_self_calls(workspace: Workspace) -> None:
     workspace.derive("self_call_endpoints_drop", rows=rows)
     # The entries bound to a dropped row go with it (Ruling 7).
     workspace.derive("endpoint_rows_follow")
+
+
+PASS = Pass(
+    "record_self_calls",
+    lambda run: record_self_calls(run.workspace),
+    after=(
+        After(
+            "derive_endpoints",
+            "a call of a service this module serves is a hop and no outbound row (spec 2026-10-25 "
+            "§3c): both ends are rows the engines wrote",
+        ),
+    ),
+)

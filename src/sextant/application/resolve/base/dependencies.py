@@ -53,54 +53,6 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.domain.symbols import type_descriptor
 
-# The styles whose framework rule is conditional on the dependency being
-# declared (module docstring). Membership is a property of the STYLE, never a
-# request a catalog file makes — the same rule `endpoints._RUNS_LAST` follows,
-# and for the same reason: a catalog that could opt out of its own gate is not
-# gated.
-#
-# **The test for membership**, applied to all thirteen engine styles and stated
-# here because the answer decides real output (`A-C5`, principles sweep §3.2):
-# can this style's match be satisfied by code that names the framework NOWHERE?
-#
-#   * `annotation_driven`, `single_call`, `fluent`, `injected_client`,
-#     `interface_implementation`, `supertype_dispatch`, `supertype_derived`,
-#     `combinator`, `scheduled_work` and `error_advice` all key on a
-#     framework-owned fully-qualified name — an annotation only that framework
-#     defines, a call on a type only it ships, a supertype or an interface only
-#     it declares. The dependency is implied by the match itself, and gating on
-#     the coordinate as well would only subtract rows the evidence already
-#     earned. Worse, on Maven — where a coordinate reaching the classpath as
-#     another artifact's own transitive is not recorded — it would subtract
-#     them from every module reaching the framework through a starter. (The
-#     last two are the NON-WIRE styles 2O Task 8 added; they were absent from
-#     this enumeration when it counted eleven, and the answer for both is the
-#     same as for the eight above.)
-#   * `schema_operations` reads a `.proto`, `.graphql` or WSDL file in the
-#     repository. The schema is the evidence, and it is first-party; a build
-#     coordinate is not what makes its operations real.
-#   * `derived_resource` is the original case: an interface extending a generic
-#     repository contract mentions no HTTP anywhere, so the framework's
-#     presence is the only thing that turns it into an API.
-#   * `config_join` is the second, and is why this set grew. Its candidate scan
-#     (`engines/config_join/bindings.py::_candidates`) reads EVERY declared method and
-#     filters on the return TYPE — and the types `spring-cloud-stream.yml`
-#     filters on are the three standard function interfaces the PLATFORM ships,
-#     not the framework, so ordinary code satisfies them constantly. With no
-#     configuration present `_selected_entries` binds every candidate, so the
-#     whole match reduced to "this method returns a function", and three
-#     utility methods on a plain class asserted four Kafka boundaries on a
-#     module with no Spring Cloud Stream at all.
-#
-# `spring-kafka-media`, the other shipped `config_join` catalog, matches on a
-# `spring.kafka.*` configuration key and so does name its framework — but
-# membership is a property of the STYLE (above), so it is gated too. The cost
-# is bounded and stated: it stamps carried media onto rows other engines
-# derived and can mint nothing, so a Maven module inheriting spring-kafka
-# transitively loses a media DECORATION and keeps every row, visibly, through
-# the same SKIPPED channel.
-DEPENDENCY_GATED = frozenset({"derived_resource", "config_join"})
-
 # The caveat rides BOTH messages, and on this one it is the load-bearing half
 # (fix round 3, I-2): a coordinate absent from the recorded set is not proven
 # absent from the classpath, so this message would otherwise read as a
@@ -136,17 +88,20 @@ _NOT_RECORDED = (
 )
 
 
-def unmet_dependency(workspace: Workspace, catalog: Catalog) -> str | None:
+def unmet_dependency(workspace: Workspace, catalog: Catalog, style_gated: bool) -> str | None:
     """`dependency_gate`'s reason alone, for the callers that only ask whether the
     gate holds."""
-    unmet = dependency_gate(workspace, catalog)
+    unmet = dependency_gate(workspace, catalog, style_gated)
     return None if unmet is None else unmet[1]
 
 
-def dependency_gate(workspace: Workspace, catalog: Catalog) -> tuple[str, str] | None:
+def dependency_gate(
+    workspace: Workspace, catalog: Catalog, style_gated: bool
+) -> tuple[str, str] | None:
     """What a dependency-gated catalog required of the module's build and did
     not get, as `(cause, reason)`, or `None` when the gate is satisfied or does
-    not apply. `cause` is one of `observability`'s `SKIP_` constants —
+    not apply: neither the engine is gated (`style_gated`, `Engine.dependency_gated`)
+    nor the catalog (`detect.required`). `cause` is one of `observability`'s `SKIP_` constants —
     `framework_absent` where a dependency set was recorded and holds none of the
     coordinates (whichever set it was: `dependency_source` says which, and the
     reason states it), `dependencies_unrecorded` where none was — so a reader
@@ -167,7 +122,7 @@ def dependency_gate(workspace: Workspace, catalog: Catalog) -> tuple[str, str] |
     # catalog's evidence enough to name its framework", and `spring-stomp` /
     # `spring-rsocket` are the first pair where the proxy fails: they share
     # `@MessageMapping`, so neither can be told from the other by evidence at all.
-    if catalog.style not in DEPENDENCY_GATED and not catalog.detect_required:
+    if not style_gated and not catalog.detect_required:
         return None
     if not catalog.detect_coordinates:
         raise CatalogError(

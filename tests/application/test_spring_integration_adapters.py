@@ -11,12 +11,12 @@ descriptors are the ones CP-27 and CP-28 recorded, because the catalogs match by
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 from test_call_engines import _MODULE, CATALOGS_DIR, FLUENT_CAPABILITIES, _call, _document
 from test_fluent_registrations import BODY, _body_symbol, _lambda
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact, CallTarget
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource

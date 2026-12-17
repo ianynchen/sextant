@@ -14,9 +14,9 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.resolved_schedules import (
     record_resolved_schedules,
     redact_schedule_value,

@@ -12,6 +12,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.shapes.model_fields import ModelNames
 from sextant.application.resolve.shapes.model_naming import FieldName, weaker
 from sextant.application.resolve.shapes.nullability import scope_prefixes_of
@@ -21,9 +22,9 @@ from sextant.application.resolve.shapes.shape_fields import (
     declared_shapes,
     enum_symbols,
 )
-from sextant.application.resolve.shapes.shape_rows import declared_rows_of, rows_of
+from sextant.application.resolve.shapes.shape_rows import RowNotes, declared_rows_of, rows_of
 from sextant.application.resolve.shapes.shape_rules import Rules, rules_of
-from sextant.application.resolve.values import cached_value_index
+from sextant.application.resolve.values import shared_index
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 
@@ -38,7 +39,7 @@ class ExpandedShapes:
 
 
 def derive_shapes(
-    workspace: Workspace,
+    resolve: Resolve,
     catalog: Catalog,
     roots: Sequence[str],
     directions: tuple[AbstractSet[str], AbstractSet[str]] | None = None,
@@ -55,9 +56,10 @@ def derive_shapes(
     another shape, never an inlining, so `Node { Node parent; }` needs no depth
     counter — only the discipline that each shape is expanded once.
     """
+    workspace = resolve.workspace
     rules = rules_of(catalog)
     scope_prefixes = scope_prefixes_of(workspace, rules)
-    names = _model_names(workspace, catalog, rules)
+    names = _model_names(resolve, catalog, rules)
     declared = Fields(workspace=workspace)
     accessors = Accessors(workspace=workspace, rules=rules)
     descriptors = declared_shapes(workspace)
@@ -119,8 +121,7 @@ def derive_shapes(
         # closed too. Making the accessor half report open would leave the two halves
         # disagreeing about one question.
         from_accessors = False
-        # The ordinals of fields read on input under a name other than the one published.
-        renamed: set[int] = set()
+        notes = RowNotes(dropped.setdefault(shape_id, {}), output_only.setdefault(shape_id, set()))
         if descriptor is not None:
             rows = declared_rows_of(descriptor, referenced)
         else:
@@ -132,9 +133,7 @@ def derive_shapes(
                 enums,
                 referenced,
                 (base, names),
-                dropped.setdefault(shape_id, {}),
-                output_only.setdefault(shape_id, set()),
-                renamed,
+                notes,
             )
             if not rows:
                 from_accessors = bool(accessors.of(base))
@@ -169,7 +168,7 @@ def derive_shapes(
             # A field read under another name than the published one, or one not read, leaves
             # the shape's INPUT field set described under names a request does not use (N13 B
             # keeps one shape, under output names): a shape input reaches is open.
-            input_opens = input_opens or bool(renamed)
+            input_opens = input_opens or bool(notes.renamed)
             if output_opens or input_opens:
                 hooked[shape_id] = (output_opens, input_opens)
         shapes.append(
@@ -313,21 +312,14 @@ def _without_excluded(
     return kept_shapes, kept_fields
 
 
-def _model_names(workspace: Workspace, catalog: Catalog, rules: "Rules") -> ModelNames | None:
+def _model_names(resolve: Resolve, catalog: Catalog, rules: "Rules") -> ModelNames | None:
     """The catalog's shape model's call-read naming (N12), None where it has none: each field's
     value is read through the walk's index, the one the engines built
-    (`index_build.cached_value_index`)."""
+    (`index_build.shared_index`)."""
     if rules.naming is None:
         return None
-    index = cached_value_index(
-        workspace,
-        catalog.not_hand_offs,
-        catalog.hand_off_effects,
-        catalog.bean_models,
-        catalog.value_annotations,
-        returns_arguments=catalog.returns_arguments,
-    )
-    return ModelNames(workspace, rules.naming, index)
+    index = shared_index(resolve)
+    return ModelNames(resolve.workspace, rules.naming, index)
 
 
 @dataclass
@@ -366,10 +358,10 @@ class ModelFields:
         ]
 
 
-def model_fields(workspace: Workspace, catalog: Catalog) -> ModelFields | None:
+def model_fields(resolve: Resolve, catalog: Catalog) -> ModelFields | None:
     """`ModelFields` for the catalog's shape model, None where it reads no names off calls."""
-    names = _model_names(workspace, catalog, rules_of(catalog))
-    return None if names is None else ModelFields(names, Fields(workspace=workspace))
+    names = _model_names(resolve, catalog, rules_of(catalog))
+    return None if names is None else ModelFields(names, Fields(workspace=resolve.workspace))
 
 
 def _origin_tiers(workspace: Workspace) -> dict[str, str]:

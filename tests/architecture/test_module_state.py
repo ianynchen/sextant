@@ -9,22 +9,16 @@ pure function, which no run can change.
 Not seen: a change through another name (`kept = _KEPT; kept[k] = v`), and a value kept in an
 attribute of an object the module holds.
 
-A ratchet: today's are in `STATE`, all caches of one run. Part 2 of
-docs/superpowers/specs/2026-12-16-coupling-design.md gives them to the run, and the list is
-empty then.
+`STATE` is the list of the known ones. It is empty since part 2 of
+docs/superpowers/specs/2026-12-16-coupling-design.md: what a run works out once is kept by the
+run (`resolve/base/run.py`).
 """
 
 import ast
 
 from ratchet import REPO
 
-STATE: set[str] = {
-    "sextant.application.resolve.base.effective_calls._BOUND",
-    "sextant.application.resolve.shapes.call_facts._BOUND_INDEX",
-    "sextant.application.resolve.shapes.client_base._BUILT",
-    "sextant.application.resolve.shapes.client_options._READERS",
-    "sextant.application.resolve.values.index_build._INDEX_BY_WORKSPACE",
-}
+STATE: set[str] = set()
 
 _CHANGES = frozenset(
     [

@@ -9,11 +9,11 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.passes.call_edges import record_call_edges
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.shapes.made_by import validated_made_by
 from sextant.domain.closed_sets import ConstructKind, OriginTier

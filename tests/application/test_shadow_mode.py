@@ -39,6 +39,7 @@ from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.ports.scanner import ScanReport, ScanRequest
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.passes.shadow import (
@@ -767,7 +768,7 @@ def test_the_recorder_resolves_through_EVERY_sources_identities(tmp_path: Path):
         knowing = _sourced(
             [{"owner": "com/acme/Name#", "method": "of", "arg": 0, "by": "p.md"}], "theirs"
         )
-        assert record_value_resolutions(workspace, [asking, knowing], shadow=True) == 1
+        assert record_value_resolutions(Resolve(workspace, [asking, knowing], shadow=True)) == 1
         [row] = workspace.query("value_resolutions")
     finally:
         workspace.close()

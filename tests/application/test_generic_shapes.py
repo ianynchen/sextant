@@ -23,6 +23,7 @@ and a visible one.
 import json
 from pathlib import Path
 
+from resolving import derive_shapes
 from test_shapes import (  # noqa: F401
     _CATALOG,
     _MODULE,
@@ -33,10 +34,7 @@ from test_shapes import (  # noqa: F401
     _write,
 )
 
-from sextant.application.resolve.shapes.expansion import (
-    bindings_of,
-    derive_shapes,
-)
+from sextant.application.resolve.shapes.expansion import bindings_of
 from sextant.application.resolve.shapes.shape_rows import parameterised_id
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.facts import Document

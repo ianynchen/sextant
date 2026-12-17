@@ -21,11 +21,10 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoint_shapes, derive_endpoints, run_engine
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.engines import schema_operations
-from sextant.application.resolve.passes.endpoints import derive_endpoints
-from sextant.application.resolve.shapes import derive_endpoint_shapes
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -294,7 +293,7 @@ def _run(workspace: DuckDbWorkspace, catalog: Catalog, *existing: dict[str, obje
     workspace.derive("endpoints_reset")
     if existing:
         workspace.derive("call_endpoints", rows=list(existing))
-    schema_operations.run(workspace, catalog)
+    run_engine(schema_operations.run, workspace, catalog)
 
 
 def _rows(workspace: DuckDbWorkspace) -> list[dict[str, object]]:
@@ -551,7 +550,7 @@ def test_the_style_runs_after_the_annotation_engines_when_a_resolve_orders_them(
     Every other agreement test above seeds the pre-existing row by hand, which
     states what the guard does but not that this style ever meets a written
     table. Ordering is what connects the two, and a catalog file cannot ask
-    for it: the position is a property of the style (`_RUNS_LAST`), so the
+    for it: the position is a property of the style (`engine.LATE`), so the
     only honest way to assert it is to hand the loop both catalogs and read
     which row survived.
 
@@ -680,7 +679,7 @@ def test_a_catalog_declaring_no_operations_block_is_refused_by_file(tmp_path: Pa
     )
 
     with pytest.raises(CatalogError, match="schema_operations"):
-        schema_operations.run(workspace, catalog)
+        run_engine(schema_operations.run, workspace, catalog)
     workspace.close()
 
 
@@ -711,7 +710,7 @@ def test_a_broken_operations_block_is_refused_before_anything_is_read(
     )
 
     with pytest.raises(CatalogError, match=expected):
-        schema_operations.run(workspace, catalog)
+        run_engine(schema_operations.run, workspace, catalog)
     workspace.close()
 
 

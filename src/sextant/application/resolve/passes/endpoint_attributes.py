@@ -52,10 +52,12 @@ two). The annotation lookup is built once per handler, so a verbless mapping's
 eight rows are one lookup.
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.engines.annotation_driven import metadata_from
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
 from sextant.domain.closed_sets import Direction
@@ -90,7 +92,7 @@ _REDACTOR = Redactor.from_rules()
 _PLACEHOLDER = "${"
 
 
-def record_endpoint_attributes(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_endpoint_attributes(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     """Spec 2026-09-22 §1f. One `endpoint_metadata` row per attribute value a
     `metadata_from` entry names, against the inbound endpoints its own catalog minted.
 
@@ -303,3 +305,15 @@ def _entry(endpoint: dict[str, object], *, kind: str, value: str) -> dict[str, A
         "evidence": "compiler",
         "requirement": None,
     }
+
+
+PASS = Pass(
+    "record_endpoint_attributes",
+    lambda run: record_endpoint_attributes(run.workspace, run.catalogs),
+    after=(
+        After(
+            "apply_protocol_hints",
+            "an entry names its row by columns that pass rewrites, `protocol` among them",
+        ),
+    ),
+)

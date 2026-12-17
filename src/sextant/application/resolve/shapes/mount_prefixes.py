@@ -5,7 +5,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     LITERAL,
@@ -109,12 +108,10 @@ class MountPrefixes:
 
     def __init__(
         self,
-        workspace: Workspace,
         index: ValueIndex,
         rules: MountRules,
         refuses_unrooted: bool,
     ) -> None:
-        self._workspace = workspace
         self._index = index
         self._rules = rules
         self._refuses_unrooted = refuses_unrooted
@@ -134,9 +131,7 @@ class MountPrefixes:
                 if at.unread and at.pattern and "pattern" in mount.rule.refuses:
                     found.append((way, UNREAD_PREFIX, PATTERN_MOUNT_PATH))
                 continue
-            for answers in resolve_positions(
-                self._workspace, {"prefix": at.prefix}, self._index, within=at.within
-            ):
+            for answers in resolve_positions(self._index, {"prefix": at.prefix}, within=at.within):
                 text = text_of(answers["prefix"])
                 if text is None:
                     if at.pattern and "pattern" in mount.rule.refuses:
@@ -167,9 +162,7 @@ class MountPrefixes:
         elif at.prefix is None:
             found.append(Prefix("", str(Resolution.RESOLVED)))
         else:
-            read = resolve_positions_on_paths(
-                self._workspace, {"prefix": at.prefix}, self._index, within=path
-            )
+            read = resolve_positions_on_paths(self._index, {"prefix": at.prefix}, within=path)
             for on, answers in read:
                 found.extend(
                     replace(prefix, chosen_on=frozenset({on}))
@@ -201,9 +194,7 @@ class MountPrefixes:
         found: list[Prefix] = []
         if host[1] < 0:
             return [replace(prefix, host=(None, str(Resolution.UNRESOLVED)))]
-        for on, answers in resolve_positions_on_paths(
-            self._workspace, {"host": host}, self._index, within=path
-        ):
+        for on, answers in resolve_positions_on_paths(self._index, {"host": host}, within=path):
             answer = answers["host"]
             text = text_of(answer)
             if text is None:

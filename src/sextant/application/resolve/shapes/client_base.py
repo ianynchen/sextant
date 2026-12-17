@@ -34,9 +34,9 @@ merges the two (`ingress/catalogs/model_attachment.with_client_model`).
 import json
 from collections.abc import Mapping
 from typing import Any
-from weakref import WeakKeyDictionary
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     LITERAL,
@@ -73,17 +73,19 @@ from sextant.application.resolve.values import (
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import type_descriptor, with_descriptor
 
-# The base each construction answers, per workspace for one resolve: `N` calls on one client
-# read its construction once. Keyed on the workspace weakly, as `index_build._INDEX_BY_WORKSPACE`
-# is, and tied to the value index it was computed against — a new resolve builds a new index,
-# so a stale entry is never read. Inside, keyed on the ladder declared (two catalogs may
-# declare two) and the construction's `(caller, ordinal)`.
+# The base each construction answers, kept by the run (`_bases_read`): `N` calls on one client
+# read its construction once. Keyed on the ladder declared (two catalogs may declare two) and
+# the construction's `(caller, ordinal)`.
 _Answers = dict[tuple[str, str, int], tuple[str | None, str | None]]
-_BUILT: "WeakKeyDictionary[Workspace, tuple[ValueIndex, _Answers]]" = WeakKeyDictionary()
+
+
+def _bases_read(resolve: Resolve) -> _Answers:
+    """What `_Ladder` fills, for `Resolve.kept`: it lives as long as the run's value index."""
+    return {}
 
 
 def client_base(
-    workspace: Workspace,
+    resolve: Resolve,
     values: ValueIndex | None,
     client_value: Mapping[str, Any],
     declared: Mapping[str, Any],
@@ -142,11 +144,8 @@ def client_base(
     site = values.sites.get((str(caller), int(str(ordinal))))
     if site is None:
         return None, NOT_READABLE
-    held = _BUILT.get(workspace)
-    if held is None or held[0] is not values:
-        held = (values, {})
-        _BUILT[workspace] = held
-    return _Ladder(workspace, values, declared, held[1]).base_of(site, slot, ())
+    built = resolve.kept(_bases_read)
+    return _Ladder(resolve.workspace, values, declared, built).base_of(site, slot, ())
 
 
 class _Ladder:
@@ -159,7 +158,6 @@ class _Ladder:
         declared: Mapping[str, Any],
         built: _Answers,
     ) -> None:
-        self._workspace = workspace
         self._built = built
         self._ladder_key = json.dumps(dict(declared), sort_keys=True, default=str)
         self._values = values
@@ -245,7 +243,7 @@ class _Ladder:
         self, built: tuple[str, int], seen: tuple[tuple[str, int], ...]
     ) -> tuple[str | None, str | None]:
         """The base of the client one declared call built, read once per construction per
-        resolve (`_BUILT`). A `cycle` answer depends on the path that met it, so it is not
+        resolve. A `cycle` answer depends on the path that met it, so it is not
         kept."""
         key = (self._ladder_key, *built)
         held = self._built.get(key)
@@ -339,8 +337,7 @@ class _Ladder:
             assert self._setter is not None
             slot = int(self._setter["value_arg"])
         answers = [
-            reached["value"]
-            for reached in resolve_positions(self._workspace, {"value": (site, slot)}, self._values)
+            reached["value"] for reached in resolve_positions(self._values, {"value": (site, slot)})
         ]
         texts: list[str] = []
         for answer in answers:
@@ -448,7 +445,7 @@ def _listed(site: Mapping[str, Any], entry: Mapping[str, Any]) -> bool:
 
 
 def against_client_base(
-    workspace: Workspace | None,
+    resolve: Resolve,
     values: ValueIndex | None,
     client_value: Mapping[str, Any] | None,
     declared: Mapping[str, Any],
@@ -479,8 +476,8 @@ def against_client_base(
     if not path_only and has_host(address):
         return address, str(Resolution.RESOLVED)
     base = None
-    if client_value is not None and workspace is not None:
-        base, _ = client_base(workspace, values, client_value, declared)
+    if client_value is not None:
+        base, _ = client_base(resolve, values, client_value, declared)
     if base is not None and carries_expression(base):
         return base + address, str(Resolution.PARTIAL)
     joined = (

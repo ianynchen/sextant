@@ -121,18 +121,17 @@ wrong). `resolve/passes/shadow.py` is the other caller and is a RECORDER rather 
 it runs the walk over every position a catalog asks about, writes what it WOULD resolve
 into `value_resolutions`, and publishes nothing.
 
-**A caller resolving many sites builds `value_index` ONCE and threads it** — the condition
-attached to Task 4's no-cap ruling (`docs/research/2026-09-23-value-walk-measurement.md`
-§6.2). `resolve_site` rebuilds the whole fold whenever it is handed none, which
-costs 0.16 s on `mall-admin` — more than walking every position in that corpus put
-together — so an engine resolving its 52 asked sites without one would pay about 8 s for
-work that takes under a millisecond.
+**A run has one index, and every reader of a value asks for it** (`shared_index`): the fold
+costs 0.16 s on `mall-admin`, more than walking every position in that corpus put together
+(`docs/research/2026-09-23-value-walk-measurement.md` §6.2). The binding and the shadow run
+build their own, each without the words its constant names (`index_build.value_index`).
 """
 
 from sextant.application.resolve.values.core import Walk
 from sextant.application.resolve.values.index_build import (
-    cached_value_index,
-    reset_value_index,
+    BINDING_LEAVES_OUT,
+    SHADOW_LEAVES_OUT,
+    shared_index,
     value_index,
 )
 from sextant.application.resolve.values.index_tables import bind_by_name
@@ -179,6 +178,7 @@ from sextant.application.resolve.values.terms import (
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = [
+    "BINDING_LEAVES_OUT",
     "CLASS_BODY",
     "CYCLE",
     "ESCAPES",
@@ -194,6 +194,7 @@ __all__ = [
     "READ_REACHED",
     "REASONS",
     "RECEIVER",
+    "SHADOW_LEAVES_OUT",
     "Binding",
     "Counting",
     "Flow",
@@ -204,7 +205,6 @@ __all__ = [
     "Walk",
     "argument_reference",
     "bind_by_name",
-    "cached_value_index",
     "called_function",
     "counts_split",
     "decorators_passed",
@@ -215,10 +215,10 @@ __all__ = [
     "producers_of",
     "read_through_hand_off",
     "recipe_bodies",
-    "reset_value_index",
     "resolve_positions",
     "resolve_positions_on_paths",
     "resolve_site",
+    "shared_index",
     "split_sites",
     "undecorated_maker",
     "value_index",

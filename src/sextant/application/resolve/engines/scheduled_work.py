@@ -42,11 +42,12 @@ being published as the schedule itself.
 """
 
 import json
-from collections.abc import Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, never
 from sextant.application.resolve.rules.config import config_model_of, placeholder_rule
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
@@ -57,7 +58,7 @@ _DISABLED = "disabled"
 _REQUIRED_MATCHES = (_ANNOTATION, _CONTAINER, _TRIGGERS)
 
 
-def run(workspace: Workspace, catalog: Catalog, catalogs: Sequence[Catalog] | None = None) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """One row per trigger attribute each claimed declaration writes.
 
     Rows are emitted in a deterministic order — declaration target, then the
@@ -74,12 +75,10 @@ def run(workspace: Workspace, catalog: Catalog, catalogs: Sequence[Catalog] | No
     # catalog of the resolve (the choice `resolve/passes/resolved_schedules.py` makes), not this
     # catalog's alone, which declares none; with no model declared anywhere it reads as the
     # default opener. A caller handing one catalog gets that catalog's model.
-    opener = placeholder_rule(config_model_of(catalogs if catalogs is not None else [catalog]))[0][
-        "open"
-    ]
+    opener = placeholder_rule(config_model_of(resolve.catalogs))[0]["open"]
     disabled = _validate_disabled(catalog, triggers)
     rows: list[dict[str, Any]] = []
-    for target, args in _declarations(workspace, catalog):
+    for target, args in _declarations(resolve.workspace, catalog):
         for attribute in sorted(triggers):
             if attribute not in args:
                 continue
@@ -128,7 +127,7 @@ def run(workspace: Workspace, catalog: Catalog, catalogs: Sequence[Catalog] | No
                     "refused": None,
                 }
             )
-    workspace.derive("scheduled_work_insert", rows=rows)
+    resolve.workspace.derive("scheduled_work_insert", rows=rows)
 
 
 def _declarations(workspace: Workspace, catalog: Catalog) -> list[tuple[str, dict[str, Any]]]:
@@ -293,3 +292,6 @@ def _validate_disabled(catalog: Catalog, triggers: dict[str, object]) -> dict[st
             f"withdraws nothing at all"
         )
     return dict(disabled)
+
+
+ENGINE = Engine(style="scheduled_work", derive=run, mints_endpoints=never)

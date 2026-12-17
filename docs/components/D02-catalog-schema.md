@@ -686,7 +686,7 @@ calls, and each only checks and throws — and the JDK's own null checks
 `nonNull`; measured with `javap`), never the class's `equals`, `hashCode`, `hash`,
 `toString` or `compare`, which call the value's own methods. `by` is required, as for `identified_by`. The loader
 reads it into `Catalog.not_hand_offs` (every catalog of a source carries the same tuple) and
-each engine hands it to `index_build.cached_value_index`.
+the run's value index reads it off the first (`index_build.shared_index`).
 
 **`hand_off_effects` — what a declared call does to a value handed to it** (spec
 2026-11-02 rule 7, ruled by the user that day: "predict the framework's behavior exactly,
@@ -710,7 +710,7 @@ argument written `argN`:
 An entry with neither `binds` nor `refuses` states that the call changes nothing of the
 value. The loader refuses any other key, an `arg` not written `argN`, a malformed `hands_to`,
 and a `refuses` outside the set, naming the file, and reads the entries into `Catalog.hand_off_effects` (every catalog of
-a source carries the same tuple); each engine hands them to `index_build.cached_value_index`. The
+a source carries the same tuple); the run's value index reads them off the first (`index_build.shared_index`). The
 value walk reads a hand-off one entry states as a step of its path (`Path.stated`), never
 `escapes`: the parts the call does not bind are as they were. A reader of the part it binds
 applies the statement on that path — the Quartz reader marks a pairing call `refused`
@@ -984,8 +984,11 @@ it; the user ruled it framework-specific, and it is gone.)
 
 **Sixteen sections follow, and they are NOT sixteen engines** — §5.3 requires this
 document to say which is which rather than let a reader count headings. **Fourteen have an
-engine**, each registered in `application/resolve/passes/endpoints.py`'s `_ENGINES`, which is the list
-a catalog's `style:` is resolved against and the only place the answer lives. The other two
+engine**, each a module of `application/resolve/engines/` that binds an `ENGINE`, listed in
+`engines/__init__.py`'s `ENGINES`, which is what a catalog's `style:` is resolved against and
+the only place the answer lives. The constant (`engines/engine.py`) states all that is true of
+the style: its turn, whether its catalogs mint endpoint rows, whether it is gated on the
+module's build, and the questions it files. The other two
 are:
 
 - **`protocol_hint` is a resolve PASS, not an engine** — no catalog declares it, and one
@@ -993,7 +996,7 @@ are:
   the pipeline.
 - **`filesystem` is SPECIFIED HERE AND NOT IMPLEMENTED.** No engine exists, no shipped
   catalog declares it, and a catalog that did would abort the resolve by name
-  (`_engine_for`, called for every catalog before `endpoints_reset` runs, so nothing is
+  (`endpoints._engine_for`, called for every catalog before `endpoints_reset` runs, so nothing is
   half-emptied behind it). It is the design
   for the first non-JVM route shape and is written down so a later phase inherits the
   reasoning; nothing in it describes behaviour that runs today. Its section says so again
@@ -4315,8 +4318,8 @@ never in a built-in.
 destination configuration did not give, carrying `candidates: [{channel, handler}]` and a
 trail naming the reason — no key template was declared, or a key was built and
 `resolved_config` holds no value every environment agrees on. It is a `gaps` function rather
-than a write inside `run` because the ledger is emptied once per resolve, from the pipeline,
-AFTER the engine loop ([M04](M04-resolver.md)); it rides the same seam
+than a write inside `run` because what feeds a channel (`channel_bindings`) is known when every
+engine has run ([M04](M04-resolver.md)); it rides the same seam
 `supertype_derived`/`injected_client`/`annotation_driven` use. Inert for a `bean_name`
 catalog — whose unresolved bindings already answer for themselves with a row — and for a
 `media_from_config`-only one.
@@ -4670,7 +4673,7 @@ effect on the loop is the `read_by` end of the channel edge — an annotation-va
 no `key` (so it mints no row), no media block (so it stamps nothing) — has nothing to
 order after the observing engines and one thing to order before them: the channel names
 the bean fold's name rung reads, in the same loop (`writes_only_the_channel_edge`, read by
-`resolve/passes/endpoints.py`). `spring-integration.yml` is exactly this shape. A channels catalog
+the style's `ENGINE` as `CHANNEL_NAMES`). `spring-integration.yml` is exactly this shape. A channels catalog
 that ALSO declares a `key` or a `wiring` keeps the style's last turn — its rows must — and its
 names reach no engine that ran before it. `smallrye-reactive-messaging.yml` is the shipped
 instance, and it costs nothing: a wired channel writes no `read_by` edge, so no engine reads
@@ -5636,7 +5639,7 @@ handler could tighten it.
 ### `filesystem`
 
 > **SPECIFIED HERE, NOT YET USED.** There is no `filesystem` engine in
-> `application/resolve/passes/endpoints.py`'s `_ENGINES`, no shipped catalog declares this style,
+> `application/resolve/engines/__init__.py`'s `ENGINES`, no shipped catalog declares this style,
 > and a catalog that declared it would raise `CatalogError` from `_engine_for` at the top of
 > `derive_endpoints` — before any table is touched, so the run aborts rather than degrading.
 > Everything

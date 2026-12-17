@@ -120,12 +120,14 @@ condition), and its verdicts settle in rounds over (condition, environment) pair
 """
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.conditions import annotation_index, enclosing_type_of
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
+from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.passes.condition_routes import class_routes_of
 from sextant.application.resolve.passes.presence_verdicts import presence_key, presence_verdicts
 from sextant.application.resolve.passes.route_facts import (
@@ -161,7 +163,7 @@ INHERITED = "inherited"
 NO_HEIR = "no bean of this module runs this inherited body"
 
 
-def record_bean_conditions(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_bean_conditions(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     vocabularies = _bean_models(catalogs)
     if not vocabularies:
         return
@@ -294,7 +296,7 @@ def _inherited_rows(
     return rows
 
 
-def _bean_models(catalogs: list[Catalog]) -> list[dict[str, Any]]:
+def _bean_models(catalogs: Sequence[Catalog]) -> list[dict[str, Any]]:
     """The distinct bean models the catalogs name that carry a `conditions` block, once each
     however many catalogs name one — keyed by the model's own `id`, which is its file's."""
     models: dict[str, dict[str, Any]] = {}
@@ -424,3 +426,17 @@ def _config_by_environment(workspace: Workspace) -> dict[str, dict[str, str | No
             continue
         bucket[key] = None if value is None else str(value)
     return config
+
+
+PASS = Pass(
+    "record_bean_conditions",
+    lambda run: record_bean_conditions(run.workspace, run.catalogs),
+    empties=("bean_conditions",),
+    after=(
+        After("record_module_config", "a condition is decided per environment"),
+        After(
+            "bind_receivers",
+            "what a factory constructs is read from the final edges and `type_hierarchy`",
+        ),
+    ),
+)

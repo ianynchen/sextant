@@ -340,8 +340,8 @@ def test_a_stub_method_that_never_reaches_the_client_call_api_gets_no_hop(
 
 def test_the_pass_only_inserts(tmp_path: Path) -> None:
     """`hops` has two writers (spec 2026-11-04 §3d item 7), so neither clears it: a row
-    the other wrote survives this pass. The pipeline resets the table once before both, which
-    `test_dispatch_hops.py::test_a_second_analysis_replaces_the_hops` pins."""
+    the other wrote survives this pass. The table is emptied once before both, which
+    `test_pass_contract.py::test_a_resolve_leaves_no_row_it_did_not_write` pins."""
     workspace = _workspace(
         tmp_path,
         facts=_GREETER_FACTS,

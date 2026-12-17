@@ -179,7 +179,7 @@ are always NULL: a functional handler's payloads live inside its body, not in
 its signature.
 """
 
-from sextant.application.resolve.engines.combinator.engine import run
+from sextant.application.resolve.engines.combinator.engine import ENGINE, run
 
 # The names modules outside this package import (structure refactor, Global Constraints).
-__all__ = ["run"]
+__all__ = ["ENGINE", "run"]

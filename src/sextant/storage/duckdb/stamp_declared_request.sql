@@ -28,7 +28,7 @@
 -- wire identity that has no request payload of its own. The gRPC case is
 -- exactly the second: `supertype_derived` (2O design §1b) mints the identity
 -- first with the handler symbol and NULL payload columns, `schema_operations`
--- runs last (`resolve/passes/endpoints.py`'s `_RUNS_LAST`), its own insert is a
+-- runs last (`engines/engine.py`'s `LATE`), its own insert is a
 -- no-op against `derive_call_endpoints.sql`'s insert-if-absent guard, and
 -- these two stamps are what carry the descriptor's half onto the row that
 -- survived. Without them the merged row would be strictly THINNER than the

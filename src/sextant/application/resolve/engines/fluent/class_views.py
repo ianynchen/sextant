@@ -67,13 +67,13 @@ def class_view(
         return None
     at = placed.get(CAPTURED_AT)
     index = context.values
-    if at is None or index is None or context.workspace is None or context.class_dispatch is None:
+    if at is None or index is None or context.class_dispatch is None:
         return None
     site = index.sites.get((str(at[0]), int(str(at[1]))))
     if site is None:
         return None
-    dispatch = context.workspace.once(dispatch_of)
-    members = context.workspace.once(_class_members)[0]
+    dispatch = context.resolve.workspace.once(dispatch_of)
+    members = context.resolve.workspace.once(_class_members)[0]
     # The handler value, read as a call of it is (Django calls the view): a class below the
     # catalog's `supertype` (`X.as_view()` is `X`, a value model's `returns_receiver`) answers
     # by its methods.
@@ -181,7 +181,6 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
     `__init__`): the class may change which routes a registration gives, in a way a catalog
     cannot state, so no row of it is surer than `partial` (ruled 2026-11-29; the role of
     `bypassed_by` for the object the routes are registered on)."""
-    assert context.workspace is not None
     # The catalog's `router_object` whose name the module writes (`sites.site = OwnSite()`)
     # holds an object the module made: its registrations are no surer, by whichever call.
     # shortcut: any write counts, a plain object of the library class too; read the written
@@ -194,11 +193,11 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
         and any(held[0] in written for written in (index.constants, index.writers, index.produced))
     ):
         return True
-    owner = site.get("owner") or context.workspace.once(bound_owners).get(site_key(site))
-    dispatch = context.workspace.once(dispatch_of)
+    owner = site.get("owner") or context.resolve.kept(bound_owners).get(site_key(site))
+    dispatch = context.resolve.workspace.once(dispatch_of)
     if owner is None or owner not in dispatch.scanned:
         return False
-    members, _, fields = context.workspace.once(_class_members)
+    members, _, fields = context.resolve.workspace.once(_class_members)
     # The class body itself is a method of the facts, and no method of the class. A field the
     # class body writes changes the object as a method does (`routes = [...]`).
     written = {type_ for type_, name in members if name != CLASS_BODY.rstrip("(")} | {
@@ -307,10 +306,10 @@ def _class_rows(
     written (the capture's `absent`), so the table is its own: every entry is a row, the
     handler named where the class's methods were read, and the class not read leaves no row
     unsure."""
-    assert context.workspace is not None and context.class_dispatch is not None
+    assert context.class_dispatch is not None
     assert context.values is not None
-    dispatch = context.workspace.once(dispatch_of)
-    members, read, fields = context.workspace.once(_class_members)
+    dispatch = context.resolve.workspace.once(dispatch_of)
+    members, read, fields = context.resolve.workspace.once(_class_members)
     table = context.class_dispatch
     order, unread = dispatch.order_through_headers(owner)
     if unread is None:
@@ -423,10 +422,10 @@ def _member_routes(
     is not written), and whether a part was not read (the row is `partial`: its methods are
     then none, or its path part the hole)."""
     table = context.class_dispatch
-    assert table is not None and context.workspace is not None
+    assert table is not None
     if not table.members:
         return []
-    decorated = context.workspace.once(_decorated_members)
+    decorated = context.resolve.workspace.once(_decorated_members)
     found: list[tuple[str, tuple[str | None, ...], bool, str, bool]] = []
     seen: set[str] = set()
     for type_ in order:

@@ -10,11 +10,11 @@ results dropped (row 322).
 from pathlib import Path
 
 import pytest
+from resolving import chain_ends
 from test_call_engines import _MODULE, CATALOGS_DIR, _resolve_fluent, _resolve_fluent_walked
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.domain.facts import (
     CallArgument,

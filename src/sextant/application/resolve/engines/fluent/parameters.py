@@ -10,6 +10,8 @@ from sextant.application.resolve.engines.fluent.responses import subtype_of
 from sextant.application.resolve.rules.parameter_rules import (
     ParameterReading,
     ParameterRules,
+    RecipeReads,
+    RouteReads,
     read_dependant,
     read_parameters,
 )
@@ -57,8 +59,8 @@ def row_parameters(
     router's and include's it is served through, `MountReader.dependencies_of` on `prefix`).
     Their own parameters join the row's, recursively (`parameter_rules.read_dependant`),
     and the bodies that run are returned for the row's `roots` (N11)."""
-    workspace, index = context.workspace, context.values
-    if workspace is None or index is None:
+    workspace, index = context.resolve.workspace, context.values
+    if index is None:
         return None, None, [], ()
     declared = workspace.once(declared_parameters_of)
     parameters = declared.get(handler)
@@ -77,15 +79,14 @@ def row_parameters(
         )
 
     variables = path_variables(frozenset() if path is None else frozenset({path}))
-    models = None if context.model_fields is None else context.model_fields.of
-    reading = read_parameters(
-        rules,
-        parameters,
-        lambda position: markers.get((handler, position), ()),
+    route = RouteReads(
         variables,
         kind_of,
         weaker(str(Resolution.RESOLVED), address),
-        models,
+        None if context.model_fields is None else context.model_fields.of,
+    )
+    reading = read_parameters(
+        rules, parameters, lambda position: markers.get((handler, position), ()), route
     )
     if reading.refused is not None:
         return reading.refused, None, [], ()
@@ -102,14 +103,13 @@ def row_parameters(
         dependant = read_dependant(
             rules,
             calls,
-            lambda call, parameter: recipe_bodies(index, call, parameter),
-            declared.get,
-            lambda method, position: markers.get((method, position), ()),
-            lambda found: recipe_sites(found, recipe_calls),
-            variables,
-            kind_of,
-            weaker(str(Resolution.RESOLVED), address),
-            models,
+            RecipeReads(
+                bodies=lambda call, parameter: recipe_bodies(index, call, parameter),
+                parameters=declared.get,
+                markers=lambda method, position: markers.get((method, position), ()),
+                recipe_calls=lambda found: recipe_sites(found, recipe_calls),
+            ),
+            route,
         )
         rows.extend(row for row in dependant.rows if row not in reading.rows)
         recipes = dependant.recipes
@@ -117,9 +117,7 @@ def row_parameters(
     body = body_type(
         {"parameters": list(parameters)},
         context.catalog,
-        owner=handler,
         paths=frozenset() if path is None else frozenset({path}),
-        index={},
         members={},
         calls=reading.calls,
         scalars={
@@ -214,9 +212,7 @@ def _embeds_one(
         body_calls_of(markers["calls"])
     ):
         return False
-    if context.workspace is None:
-        return False
-    ancestors = context.workspace.once(dispatch_of).ancestors
+    ancestors = context.resolve.workspace.once(dispatch_of).ancestors
     models = frozenset(catalog_symbol(name) for name in markers["unless_subtype_of"])
     return not subtype_of(str(parameter["type"].get("symbol")), models, ancestors)
 

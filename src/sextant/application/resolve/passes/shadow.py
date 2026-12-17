@@ -167,11 +167,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import After, Outcome, Pass, Resolve
 from sextant.application.resolve.base.value_index import UNRESOLVED
 from sextant.application.resolve.shapes.rooting import catalog_symbols, names_a_type
-from sextant.application.resolve.values import resolve_site, value_index
+from sextant.application.resolve.values import SHADOW_LEAVES_OUT, resolve_site, value_index
 
 # `outcome`, and the two words are the review question rather than the walk's vocabulary
 # (§1b's answer kinds are carried beside them, in `answer_kind`). A reviewer reading this
@@ -489,9 +489,7 @@ def _every_identity(catalogs: Sequence[Catalog]) -> list[dict[str, Any]]:
     return found
 
 
-def record_value_resolutions(
-    workspace: Workspace, catalogs: Sequence[Catalog], *, shadow: bool
-) -> int:
+def record_value_resolutions(resolve: Resolve) -> int:
     """Spec §7a. Writes what the walk WOULD resolve at every position a catalog asks
     about, and publishes nothing. Returns how many rows it wrote, so a `--shadow` run can
     SAY so: a flag that silently did not arrive leaves an empty table, and a reviewer
@@ -507,10 +505,11 @@ def record_value_resolutions(
     the index fold, not the catalogs, not a single site. That is what makes an ordinary
     analysis byte-identical to one built before this pass existed.
     """
+    workspace = resolve.workspace
     workspace.derive("value_resolutions_reset")
-    if not shadow:
+    if not resolve.shadow:
         return 0
-    asks = [ask for catalog in catalogs for ask in asks_of(catalog)]
+    asks = [ask for catalog in resolve.catalogs for ask in asks_of(catalog)]
     asked = positions_asked(effective_call_sites(workspace), asks)
     if not asked:
         return 0
@@ -527,7 +526,7 @@ def record_value_resolutions(
     # table is one list object shared by all of that source's catalogs, so the union is at
     # most as long as the sources' tables put together, and it is deduplicated on what an
     # entry matches on, exactly as the loader deduplicates within one source.
-    identities = _every_identity(catalogs)
+    identities = _every_identity(resolve.catalogs)
     # Grouped by SITE, because `resolve_site` is the entry point every migrated engine
     # calls (§1b: one entry point, not two) and it resolves a site's slots TOGETHER — a
     # binding is the site's slots as one path reaches them, and resolving two asked slots
@@ -535,20 +534,14 @@ def record_value_resolutions(
     by_site: dict[tuple[str, int], list[Position]] = {}
     for position in asked:
         by_site.setdefault((position.caller, position.ordinal), []).append(position)
-    index = value_index(
-        workspace,
-        catalogs[0].not_hand_offs if catalogs else (),
-        catalogs[0].hand_off_effects if catalogs else (),
-        catalogs[0].bean_models if catalogs else None,
-        catalogs[0].value_annotations if catalogs else (),
-    )
+    index = value_index(resolve, SHADOW_LEAVES_OUT)
     rows: list[dict[str, object]] = []
     # Sorted so two runs over one workspace write one order whatever the catalogs' own
     # was (NFR-1); the bindings within a site arrive in the walk's own deterministic
     # order, and the asked slots within a binding in catalog-then-slot order.
     for site_key, positions in sorted(by_site.items()):
         site = index.sites[site_key]
-        for binding in resolve_site(workspace, site, index, identities):
+        for binding in resolve_site(index, site, identities):
             for position in sorted(positions, key=lambda p: (p.catalog, p.slot)):
                 answer = binding.slots.get(position.slot)
                 if answer is None:
@@ -576,7 +569,19 @@ def record_value_resolutions(
     return len(rows)
 
 
+PASS = Pass(
+    "record_value_resolutions",
+    lambda run: Outcome(value_resolutions=record_value_resolutions(run)),
+    after=(
+        After(
+            "record_reachability",
+            "it is last, so that no pass can read what it writes (spec 2026-09-22 §7a)",
+        ),
+    ),
+)
+
 __all__ = [
+    "PASS",
     "UNRESOLVED_OUTCOME",
     "WOULD_RESOLVE",
     "Ask",

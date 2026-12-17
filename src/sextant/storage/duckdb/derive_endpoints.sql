@@ -1772,7 +1772,7 @@ derived AS (
         -- than a value. The comment stops being true the day an
         -- annotation-derived row can read `resolved_config` — today only
         -- `resolve/rules/agreed_config.py::config_values` and
-        -- `resolve/engines/derived_resource.py:578` read it at all.
+        -- `engines/derived_resource` read it at all.
         --
         -- Tested against `path`, not `composed`: the two are the same string
         -- for every expression-bearing address (the canonical gate hands one

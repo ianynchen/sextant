@@ -34,7 +34,7 @@ from sextant.application.ports.scanner import (
     select_scanner,
 )
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.passes.endpoints import SkippedCatalog
+from sextant.application.resolve.base.run import SkippedCatalog
 from sextant.application.resolve.passes.pipeline import ResolveReport, report_of, resolve
 from sextant.application.stages.named_config_files import named_config_files
 from sextant.domain.closed_sets import OriginTier

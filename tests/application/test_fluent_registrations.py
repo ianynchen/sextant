@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 import yaml
+from resolving import chain_ends, derive_endpoints, run_engine
 from test_call_engines import (
     _MODULE,
     FIELD_SOURCES,
@@ -33,8 +34,6 @@ from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.engines.fluent import addresses, urls
-from sextant.application.resolve.passes.endpoints import derive_endpoints
-from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -182,7 +181,7 @@ def _run(
     workspace.derive("channel_bindings_reset")
     if readers:
         workspace.derive("channel_bindings_insert", rows=readers)
-    fluent.run(workspace, catalog)
+    run_engine(fluent.run, workspace, catalog)
     return workspace
 
 
@@ -3850,7 +3849,7 @@ def test_an_inexact_relative_url_is_joined_to_the_client_base_and_stays_partial(
     monkeypatch.setattr(
         addresses, "against_client_base", lambda *args: ("http://svc.example/x", "resolved")
     )
-    context = SimpleNamespace(client_base={"join": "base"}, workspace=None, values=None)
+    context = SimpleNamespace(client_base={"join": "base"}, resolve=None, values=None)
     relative = (None, "/x", "resolved")
     assert addresses._against_client_base(relative, {}, context) == (
         "svc.example",
@@ -3920,7 +3919,7 @@ def test_an_inexact_template_with_an_unread_host_takes_no_peer_from_the_client_b
     monkeypatch.setattr(
         addresses, "against_client_base", lambda *args: ("http://svc.example/x", "resolved")
     )
-    context = SimpleNamespace(client_base={"join": "base"}, workspace=None, values=None)
+    context = SimpleNamespace(client_base={"join": "base"}, resolve=None, values=None)
     unread_host = {"kind": "expression", "value": "{}/x", "inexact": True}
     named_hole = {"kind": "expression", "value": "/owners/{ownerId}", "inexact": True}
 
@@ -3941,7 +3940,7 @@ def test_a_host_read_later_does_not_raise_an_inexact_template_to_resolved(monkey
 
     monkeypatch.setattr(call_urls, "authority_of", lambda *args: "customers-service")
     address = (None, "<host>/owners/{ownerId}", "partial")
-    exact = call_urls.with_authority(address, {}, None, None, None, ())
-    inexact = call_urls.with_authority(address, {}, None, None, None, (), True)
+    exact = call_urls.with_authority(address, {}, None, None, ())
+    inexact = call_urls.with_authority(address, {}, None, None, (), True)
     assert exact == ("customers-service", "/owners/{ownerId}", "resolved")
     assert inexact == ("customers-service", "/owners/{ownerId}", "partial")

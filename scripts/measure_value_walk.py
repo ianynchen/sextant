@@ -158,6 +158,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import UNRESOLVED, ValueIndex
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
@@ -302,7 +303,7 @@ def measure(
     asks = [ask for catalog in catalogs for ask in asks_of(catalog)]
     positions = every_position(sites) if all_slots else positions_asked(sites, asks)
     started = time.perf_counter()
-    index = value_index(workspace)
+    index = value_index(Resolve(workspace))
     index_seconds = time.perf_counter() - started
 
     by_site: dict[tuple[str, int], list[Position]] = {}
@@ -351,7 +352,7 @@ def measure(
                 }
             )
         started = time.perf_counter()
-        bindings = resolve_site(workspace, site, index)
+        bindings = resolve_site(index, site)
         result.site_rows.append(
             {
                 "caller": caller,

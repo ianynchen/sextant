@@ -38,8 +38,8 @@ divergent prefix (CP-38's own scope note, and §5 of the spec measured all six p
 
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.passes.configured_prefix import (
     composed,
     framework_versions,
@@ -63,7 +63,7 @@ from sextant.domain.paths import canonical_http_path
 _MATCH_COLUMNS = ("row_id",)
 
 
-def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def apply_path_prefixes(resolve: Resolve) -> None:
     """Prefixes every inbound row the module's own server declares a prefix for.
 
     Reads the server model (hoisted onto every catalog, so the first non-empty one is the
@@ -81,7 +81,8 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
     Past the gate it walks two positions per entry site — one site in `ruoyi`, two in the
     fixture — and nothing is walked per row.
     """
-    model = next((catalog.server_model for catalog in catalogs if catalog.server_model), [])
+    workspace = resolve.workspace
+    model = next((catalog.server_model for catalog in resolve.catalogs if catalog.server_model), [])
     if not model:
         return
     config = _per_environment(workspace)
@@ -104,13 +105,8 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
             # it is read from the call sites and not from `resolved_config` — and it carries
             # no version range, for the reason the shipped file states beside it.
             declared = installed_prefixes(
-                workspace,
+                resolve,
                 entry,
-                catalogs[0].not_hand_offs if catalogs else (),
-                catalogs[0].hand_off_effects if catalogs else (),
-                catalogs[0].bean_models if catalogs else None,
-                catalogs[0].value_annotations if catalogs else (),
-                catalogs[0].returns_arguments if catalogs else (),
             )
             if declared:
                 for protocol in entry["protocols"]:
@@ -135,7 +131,7 @@ def apply_path_prefixes(workspace: Workspace, catalogs: list[Catalog]) -> None:
                 prefixes.setdefault((dispatcher, protocol), prefix)
     # Which dispatcher serves each catalog's rows; a catalog naming none takes no configured
     # prefix, because Spring Boot's keys do not configure what serves it.
-    dispatchers = {catalog.id: catalog.dispatcher for catalog in catalogs}
+    dispatchers = {catalog.id: catalog.dispatcher for catalog in resolve.catalogs}
     if config and stack is None:
         ask_web_stack(workspace, model, config, versions, dispatchers)
     elif config:
@@ -192,3 +188,13 @@ def _per_environment(workspace: Workspace) -> dict[str, dict[str, str | None]]:
         value = row["value"]
         environments[str(row["environment"])] = None if value is None else str(value)
     return values
+
+
+PASS = Pass(
+    "apply_path_prefixes",
+    apply_path_prefixes,
+    after=(
+        After("derive_endpoints", "every row exists (spec 2026-10-18 §3, `OI-148`)"),
+        After("record_key_handlers", "a key row has its handlers before its address is read"),
+    ),
+)

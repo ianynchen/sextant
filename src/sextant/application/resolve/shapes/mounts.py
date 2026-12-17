@@ -80,8 +80,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.mount_holds import RouterHolds
@@ -115,16 +113,14 @@ class MountReader:
 
     def __init__(
         self,
-        workspace: Workspace,
         index: ValueIndex,
         rules: MountRules,
         declared: frozenset[tuple[str, str]],
         mounts: Sequence[Mount],
         refuses_unrooted: bool,
-        configuring: frozenset[tuple[str, str, str]] = frozenset(),
-        programs: Mapping[tuple[str, int], str] | None = None,
-        dispatch: Dispatch | None = None,
-        owners: Mapping[tuple[str, int], str] | None = None,
+        configuring: frozenset[tuple[str, str, str]],
+        programs: Mapping[tuple[str, int], str] | None,
+        router_holds: RouterHolds,
     ) -> None:
         self._index = index
         self._rules = rules
@@ -141,10 +137,9 @@ class MountReader:
         self._configuring = configuring
         self._producers: dict[tuple[str, int, int | str], tuple[tuple[Producer, Path], ...]] = {}
         self._called_by: dict[str, tuple[tuple[str, int], ...]] | None = None
-        # The four collaborators, built once per reader, so each memo they hold is this
-        # reader's.
-        self._prefix_reads = MountPrefixes(workspace, index, rules, refuses_unrooted)
-        self._router_holds = RouterHolds(workspace, index, rules, dispatch, owners)
+        # The collaborators, one of each per reader, so each memo they hold is this reader's.
+        self._prefix_reads = MountPrefixes(index, rules, refuses_unrooted)
+        self._router_holds = router_holds
         self._nesting = Nesting(rules, programs)
         self._lists = ListTree(
             index, rules, declared, self._mounts, self._prefix_reads, self._nesting

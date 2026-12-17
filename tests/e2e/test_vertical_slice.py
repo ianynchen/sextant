@@ -1726,7 +1726,7 @@ def test_format_field_number_and_open_questions_reach_the_rendered_document(full
     # — the identities this module both serves and calls, which used to be merged into a
     # single row that asked nothing. Seven since A2 Task 8: `ApacheOrdersClient#list`
     # calls `GET /v1/orders`, which `OrderController` serves. One `registration_activation`
-    # since spec 2026-09-19 §4a moved `reset_open_questions` ABOVE `derive_endpoints`: the
+    # since spec 2026-09-19 §4a moved the questions reset ABOVE `derive_endpoints`: the
     # `OI-64` question `interface_implementation` files for `RawPubSubSubscribers#
     # withNamedReceiver` (a `Subscriber` built and returned, never `startAsync()`ed) had been
     # written inside the engines and erased by the reset that followed them, every run.

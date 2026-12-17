@@ -53,11 +53,13 @@ is the right way round: a detector's first duty is not to invent findings.
 """
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
 from sextant.domain.closed_sets import Direction
 from sextant.domain.symbols import bare_descriptor, owner_of, type_descriptor
@@ -68,7 +70,7 @@ from sextant.domain.symbols import bare_descriptor, owner_of, type_descriptor
 _CONFLICT = "conflict"
 
 
-def record_routing_conflicts(workspace: Workspace, catalogs: list[Catalog]) -> None:
+def record_routing_conflicts(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     """Files one question per address two different handlers claim, where the catalog
     that derived them says the framework refuses that.
 
@@ -286,3 +288,17 @@ def _declares_a_custom_condition(workspace: Workspace, catalog: Catalog) -> bool
     return any(
         bare_descriptor(str(row["superclass"])) == wanted for row in workspace.query("superclasses")
     )
+
+
+PASS = Pass(
+    "record_routing_conflicts",
+    lambda run: record_routing_conflicts(run.workspace, run.catalogs),
+    after=(
+        After("apply_path_prefixes", "`path` is part of the identity it compares"),
+        After(
+            "apply_protocol_hints",
+            "`protocol` is part of the identity it compares: a route moved to `sse` is compared with "
+            "no plain one, an under-report (NFR-2)",
+        ),
+    ),
+)

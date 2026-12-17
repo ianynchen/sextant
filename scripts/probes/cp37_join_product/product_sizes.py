@@ -37,6 +37,7 @@ sys.path.insert(0, str(REPO / "src"))
 from measure_value_walk import CATALOGS, _workspace, corpora
 
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.shadow import asks_of, positions_asked
 from sextant.application.resolve.values import core, elements, index_build
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -91,7 +92,7 @@ def main(argv: list[str]) -> int:
                 continue
             sites = effective_call_sites(workspace)
             asks = [ask for catalog in catalogs for ask in asks_of(catalog)]
-            index = index_build.value_index(workspace)
+            index = index_build.value_index(Resolve(workspace))
             for position in set(positions_asked(sites, asks)):
                 site = index.sites.get((position.caller, position.ordinal))
                 if site is not None:

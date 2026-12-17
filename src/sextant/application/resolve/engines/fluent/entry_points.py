@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import entry_handlers
@@ -36,7 +36,7 @@ from sextant.domain.symbols import bare_descriptor, method_name
 
 
 def run_entry_points(
-    workspace: Workspace,
+    resolve: Resolve,
     catalog: Catalog,
     matches: Mapping[str, Any],
     mount_rules: MountRules | None,
@@ -76,12 +76,12 @@ def run_entry_points(
             if (fallback := validated_word_fallback(root.get("path_fallback"), where)) is not None
         ),
         method_symbols=method_symbols,
-        programs=programs_of(workspace, index),
+        programs=programs_of(resolve.workspace, index),
     )
     params = request_param_calls(catalog)
     # Each handler's own parameter names (`request_param_rows`): a string a parameter
     # decorator writes that is one of them names the parameter, not an input anyone types.
-    declared = workspace.once(declared_parameters_of)
+    declared = resolve.workspace.once(declared_parameters_of)
 
     def parameter_names(handler: str) -> frozenset[str] | None:
         """The handler's parameter names; None where it takes `**kwargs`, which may receive
@@ -93,16 +93,16 @@ def run_entry_points(
             str(parameter["name"]) for parameter in parameters if parameter.get("name") is not None
         )
 
-    ends = list(chain_ends(workspace, catalog, PUBLISHED_PARTS))
+    ends = list(chain_ends(resolve, catalog, PUBLISHED_PARTS))
     mounts: MountReader | None = None
     mounted: dict[tuple[str, int], Mount] = {}
     if mount_rules is not None:
         mounts, mounted, _ = mounts_of(
-            ends, mount_rules, index, workspace, refuses_unrooted, catalog, entry_points
+            ends, mount_rules, index, resolve, refuses_unrooted, catalog, entry_points
         )
     roots: dict[tuple[str | None, str | None], None] = {}
     metadata: list[dict[str, Any]] = []
-    borrowed = {str(row["symbol"]) for row in workspace.query("header_symbols")}
+    borrowed = {str(row["symbol"]) for row in resolve.workspace.query("header_symbols")}
     for end in ends:
         terminal = end.terminal
         if terminal is None or site_key(end.root) in mounted or site_key(terminal) in mounted:
@@ -130,12 +130,12 @@ def run_entry_points(
             # `with_appcontext`): the command is registered, and which function runs is not
             # read. Its row keeps its path with no handler, and no parameter row, since no
             # decorator can be linked to a function nothing names.
-            for path in _entry_paths(end, None, mounts, entry_points, workspace, index):
+            for path in _entry_paths(end, None, mounts, entry_points, index):
                 roots.setdefault((None, path))
             continue
         decorators = decorators_passed(index, site, int(at[2]))
         for handler in handlers:
-            for path in _entry_paths(end, handler, mounts, entry_points, workspace, index):
+            for path in _entry_paths(end, handler, mounts, entry_points, index):
                 roots.setdefault((handler, path))
                 for maker in decorators:
                     row = index.sites[maker]
@@ -175,9 +175,9 @@ def run_entry_points(
         )
     ]
     if rows:
-        workspace.derive("roots_insert", rows=rows)
+        resolve.workspace.derive("roots_insert", rows=rows)
     if metadata:
-        workspace.derive("endpoint_metadata_insert", rows=metadata)
+        resolve.workspace.derive("endpoint_metadata_insert", rows=metadata)
 
 
 def _entry_paths(
@@ -185,14 +185,13 @@ def _entry_paths(
     handler: str | None,
     mounts: MountReader | None,
     entry_points: EntryPoints,
-    workspace: Workspace,
     index: ValueIndex,
 ) -> tuple[str | None, ...]:
     """Every command path `end` registers `handler` at: its own word (the `url` capture, else
     `path_fallback` over the handler's name) behind each prefix its router is served under,
     words joined by one space, the outermost word the program's name. NULL where the
     command's own word was not read."""
-    words = _own_words(end, handler, entry_points, workspace, index)
+    words = _own_words(end, handler, entry_points, index)
     prefixes = mounts.of_route(end.root, end.path) if mounts is not None else (ROOT,)
     terminal = end.terminal
     program = (
@@ -233,7 +232,6 @@ def _own_words(
     end: ChainEnd,
     handler: str | None,
     entry_points: EntryPoints,
-    workspace: Workspace,
     index: ValueIndex,
 ) -> tuple[str | None, ...]:
     """A command's own word(s): each string the root's `url` capture reads on the chain's
@@ -251,9 +249,7 @@ def _own_words(
     if site is None or at is None:
         return (None,)
     words: list[str | None] = []
-    for answers in resolve_positions(
-        workspace, {"url": (site, int(at[2]))}, index, within=end.path
-    ):
+    for answers in resolve_positions(index, {"url": (site, int(at[2]))}, within=end.path):
         answer = answers["url"]
         word = (
             str(answer.value)

@@ -7,9 +7,9 @@ framework: the calls below are whatever the code wrote."""
 
 from pathlib import Path
 
+from resolving import value_index
 from test_receiver_binding import _PREFIX, _resolved
 
-from sextant.application.resolve.values import value_index
 from sextant.application.resolve.values.parameter_markers import parameter_markers
 
 _SIG = "(sig_dd69782a)."

@@ -24,11 +24,13 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.base.open_questions import reset_open_questions
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import derived_resource
-from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.engines.derived_resource.catalog_words import validate_matches
+from sextant.application.resolve.engines.engine import LATE
 from sextant.application.resolve.passes.environment_divergence import record_environment_divergence
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -95,7 +97,7 @@ _OBSERVED_CONTROLLER = Catalog(
     # order is `(runs_last, derives_rows, direction, source filename)`, so a
     # name sorting first would let this catalog win the shared identity by
     # accident of the alphabet and the ordering test would pass with
-    # `derived_resource` removed from `_RUNS_LAST` (verified by mutation).
+    # `derived_resource` given the `OBSERVED` turn (verified by mutation).
     source=Path("zz-test-observed.yml"),
     matches={
         "type_annotation": "com.acme.web.Endpoint",
@@ -1267,8 +1269,8 @@ def test_the_divergent_base_path_files_an_environment_divergence_question(tmp_pa
         ("spring.data.rest.base-path", "staging", "/v2"),
     ]
     workspace = _workspace(tmp_path, _repository(), config=config)  # type: ignore[arg-type]
-    reset_open_questions(workspace)
-    record_environment_divergence(workspace, [_catalog()], CAPABILITIES)
+    workspace.derive("open_questions_reset")
+    record_environment_divergence(Resolve(workspace, [_catalog()], CAPABILITIES))
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -1288,8 +1290,8 @@ def test_an_agreed_base_path_files_no_question(tmp_path: Path):
             ("spring.data.rest.base-path", "staging", "/api"),
         ],
     )
-    reset_open_questions(workspace)
-    record_environment_divergence(workspace, [_catalog()], CAPABILITIES)
+    workspace.derive("open_questions_reset")
+    record_environment_divergence(Resolve(workspace, [_catalog()], CAPABILITIES))
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -1310,8 +1312,8 @@ def test_a_capability_skipped_catalog_files_no_question_either(tmp_path: Path):
     workspace = _workspace(tmp_path, _repository(), config=config)  # type: ignore[arg-type]
     without = CAPABILITIES - {"generic_interfaces"}
     skipped = derive_endpoints(workspace, [_catalog()], capabilities=without)
-    reset_open_questions(workspace)
-    record_environment_divergence(workspace, [_catalog()], without)
+    workspace.derive("open_questions_reset")
+    record_environment_divergence(Resolve(workspace, [_catalog()], without))
     questions = workspace.query("open_questions")
     routes = _routes(workspace)
     workspace.close()
@@ -1335,8 +1337,8 @@ def test_a_gated_out_module_files_no_question_either(tmp_path: Path):
         coordinates=("org.springframework.boot:spring-boot-starter-data-jpa",),
         config=config,
     )
-    reset_open_questions(workspace)
-    record_environment_divergence(workspace, [_catalog()], CAPABILITIES)
+    workspace.derive("open_questions_reset")
+    record_environment_divergence(Resolve(workspace, [_catalog()], CAPABILITIES))
     questions = workspace.query("open_questions")
     workspace.close()
 
@@ -1348,7 +1350,7 @@ def test_a_gated_out_module_files_no_question_either(tmp_path: Path):
 
 def test_a_predicted_route_never_displaces_an_observed_controller_row(tmp_path: Path):
     """Ruling R3's load-bearing half, pinned. `derived_resource` is in
-    `_RUNS_LAST`, so every observed-endpoint style has already written by the
+    the `LATE` turn, so every observed-endpoint style has already written by the
     time these rows meet `derive_call_endpoints.sql`'s insert-if-absent guard —
     and the row that survives at a shared identity is the real controller's,
     with its handler, not the prediction's NULL."""
@@ -1386,14 +1388,11 @@ def test_a_predicted_route_never_displaces_an_observed_controller_row(tmp_path: 
     assert ("POST", "/orders") in rows
 
 
-def test_the_style_runs_after_every_observed_endpoint_style(tmp_path: Path):
+def test_the_style_runs_after_every_observed_endpoint_style():
     """The ordering itself, pinned where it lives rather than only through its
-    consequence: membership in `_RUNS_LAST` is what makes insert-if-absent mean
-    "a prediction never displaces an observation"."""
-    from sextant.application.resolve.passes.endpoints import _ENGINES, _RUNS_LAST
-
-    assert "derived_resource" in _ENGINES
-    assert "derived_resource" in _RUNS_LAST
+    consequence: the turn is what makes insert-if-absent mean "a prediction never displaces an
+    observation"."""
+    assert derived_resource.ENGINE.turn(_catalog()) == LATE
 
 
 # --- (f) catalog validation -----------------------------------------------
@@ -1468,7 +1467,7 @@ def test_the_shipped_catalog_declares_a_gate_and_a_framework_default(tmp_path: P
     assert catalog.detect_coordinates
     assert catalog.default_produces == ("application/hal+json",)
     assert catalog.media_formats == {"application/hal+json": "json"}
-    derived_resource._validate_matches(catalog)
+    validate_matches(catalog)
 
 
 def test_no_shipped_route_claims_every_contract_serves_it(tmp_path: Path):
@@ -1514,7 +1513,7 @@ def test_a_needs_entry_no_contract_has_is_refused_at_load(needs: object, refused
         {"method": "DELETE", "item": True, "needs": needs},
     ]
     with pytest.raises(CatalogError, match=refused):
-        derived_resource._validate_matches(_catalog(matches=matches))
+        validate_matches(_catalog(matches=matches))
 
 
 def test_a_misspelled_type_variable_is_refused_at_load():
@@ -1523,7 +1522,7 @@ def test_a_misspelled_type_variable_is_refused_at_load():
     matches["repositories"] = {"com.acme.Contract": ["deleteById(Id)"]}
     matches["routes"] = [{"method": "DELETE", "item": True, "needs": ["deleteById(Id)"]}]
     with pytest.raises(CatalogError, match="deleteById.Id"):
-        derived_resource._validate_matches(_catalog(matches=matches))
+        validate_matches(_catalog(matches=matches))
 
 
 def test_a_route_without_needs_is_refused_at_load():
@@ -1532,7 +1531,7 @@ def test_a_route_without_needs_is_refused_at_load():
     matches = dict(_catalog().matches)
     matches["routes"] = [{"method": "GET", "item": False}]
     with pytest.raises(CatalogError, match="names no `needs:`"):
-        derived_resource._validate_matches(_catalog(matches=matches))
+        validate_matches(_catalog(matches=matches))
 
 
 # --- `A-M13` (principles sweep §3.3): an interface's methods are inherited ---

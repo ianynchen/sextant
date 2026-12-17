@@ -4,7 +4,6 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
 from sextant.application.resolve.shapes.inbound_routes import join_prefix
@@ -34,13 +33,11 @@ class RouterHolds:
 
     def __init__(
         self,
-        workspace: Workspace,
         index: ValueIndex,
         rules: MountRules,
         dispatch: Dispatch | None,
         owners: Mapping[tuple[str, int], str] | None,
     ) -> None:
-        self._workspace = workspace
         # The owner the binding gave a call whose facts name none (a call on another file's
         # variable), by its site: a hold entry matches it as a mount does.
         self._owners = owners or {}
@@ -66,9 +63,7 @@ class RouterHolds:
             )
             if rule is None or slot is None or slot == UNPACKED_SLOT:
                 continue
-            for answers in resolve_positions(
-                self._workspace, {"prefix": (site, slot)}, self._index
-            ):
+            for answers in resolve_positions(self._index, {"prefix": (site, slot)}):
                 text = text_of(answers["prefix"])
                 reason = None if text is None else prefix_refusal(rule.refuses, *text)
                 if text is not None and reason is not None:
@@ -230,9 +225,8 @@ class RouterHolds:
         if len(written) != len(slots):
             return [hole_at(site, at, "a default prefix made from an argument not written")]
         read = resolve_positions_on_paths(
-            self._workspace,
-            {str(index): (site, each) for index, each in enumerate(written)},
             self._index,
+            {str(index): (site, each) for index, each in enumerate(written)},
             within=path,
         )
         found: dict[Prefix, Prefix] = {}

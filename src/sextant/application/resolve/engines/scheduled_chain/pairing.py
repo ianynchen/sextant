@@ -390,9 +390,8 @@ def bound_name(bound: _Bound, context: Context) -> str:
         classes = {
             job_class_of(answers.get(CLASS))[0]
             for answers in resolve_positions(
-                context.workspace,
-                {CLASS: (job.root, context.rules.class_arg)},
                 context.index,
+                {CLASS: (job.root, context.rules.class_arg)},
                 # On the path that reached the bound job: a helper's class parameter is the
                 # class THAT call handed in.
                 within=bound.path,

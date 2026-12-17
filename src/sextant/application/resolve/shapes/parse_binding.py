@@ -39,15 +39,16 @@ data (2G design §7). None appears below.
 """
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.conditions import annotation_index, member_annotations_by_type
+from sextant.application.resolve.base.conditions import member_annotations_by_type
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.open_questions import record_open_questions
+from sextant.application.resolve.base.run import After, Outcome, Pass, Resolve
 from sextant.application.resolve.shapes.call_facts import parameter_index
 from sextant.application.resolve.shapes.expansion import derive_shapes
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
@@ -99,14 +100,15 @@ class ParseBindings:
     unexpanded_types: tuple[str, ...]
 
 
-def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBindings:
+def bind_parse_calls(resolve: Resolve) -> ParseBindings:
     """Binds `request_shape` on every bytes-only endpoint whose payload a
     catalog-matched parse names, and ledgers the ones it refuses.
 
     Runs after the shape pass (it needs the payload columns that pass wrote)
-    and before the format ladder (rung 4 reads what this binds), between the
-    `open_questions` reset and `resolve_format` — see `resolve/passes/pipeline.py`.
+    and before the format ladder (rung 4 reads what this binds).
     """
+    workspace = resolve.workspace
+    catalogs = resolve.catalogs
     vocabulary = _vocabulary(catalogs)
     if not vocabulary.calls:
         return ParseBindings(())
@@ -142,7 +144,7 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBind
     for catalog_id, rooted in roots.items():
         # A bound payload is a request (task 9 re-review R2-5).
         expanded = derive_shapes(
-            workspace, by_id[catalog_id], list(dict.fromkeys(rooted)), (set(rooted), set())
+            resolve, by_id[catalog_id], list(dict.fromkeys(rooted)), (set(rooted), set())
         )
         unexpanded.extend(expanded.unexpanded_types)
     workspace.derive("bind_request_shape", rows=rows)
@@ -150,7 +152,7 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> ParseBind
     return ParseBindings(unexpanded_types=tuple(dict.fromkeys(unexpanded)))
 
 
-def parse_request_roots(workspace: Workspace, catalogs: list[Catalog]) -> set[str]:
+def parse_request_roots(workspace: Workspace, catalogs: Sequence[Catalog]) -> set[str]:
     """The shapes `bind_parse_calls` will bind as requests, known before the shape pass
     expands anything (task 9 re-review R2-5): a shape model that drops a field from output
     alone (`excluded_when`) must know every request that carries a shape when it is expanded,
@@ -168,7 +170,7 @@ def parse_request_roots(workspace: Workspace, catalogs: list[Catalog]) -> set[st
 
 
 def _reached(
-    workspace: Workspace, catalogs: list[Catalog], vocabulary: "_Vocabulary", facts: "_Facts"
+    workspace: Workspace, catalogs: Sequence[Catalog], vocabulary: "_Vocabulary", facts: "_Facts"
 ) -> Iterator[tuple[dict[str, Any], Catalog, list["_Candidate"]]]:
     """Each endpoint whose payload parameter carries bytes, with its catalog and every parse
     that parameter reaches (`_parses_reached`)."""
@@ -178,7 +180,6 @@ def _reached(
     # catalog that owns a row (GUIDELINES §8.7) — so the parameter this pass
     # rebinds is the one the shape pass picked, never a second reading.
     endpoints = workspace.query("endpoints")
-    index = annotation_index(workspace)
     members = (
         member_annotations_by_type(workspace)
         if any(declares_container(catalog) for catalog in catalogs)
@@ -192,7 +193,7 @@ def _reached(
         if catalog.id not in paths_of:
             paths_of[catalog.id] = paths_by_owner(endpoints, catalog)
         parameter = _bytes_parameter(
-            endpoint, catalog, vocabulary, paths=paths_of[catalog.id], index=index, members=members
+            endpoint, catalog, vocabulary, paths=paths_of[catalog.id], members=members
         )
         if parameter is None:
             continue
@@ -398,7 +399,6 @@ def _bytes_parameter(
     vocabulary: "_Vocabulary",
     *,
     paths: dict[str, frozenset[str]],
-    index: dict[str, list[tuple[str, dict[str, Any]]]],
     members: dict[str, set[str]],
 ) -> int | None:
     """The declared index of this endpoint's payload parameter, if that
@@ -421,9 +421,7 @@ def _bytes_parameter(
     found = body_parameter(
         signature,
         catalog,
-        owner=owner,
         paths=paths.get(owner, frozenset()),
-        index=index,
         members=members,
     )
     if found is None:
@@ -543,7 +541,7 @@ class _Vocabulary:
     calls: tuple[_ParseCall, ...]
 
 
-def _vocabulary(catalogs: list[Catalog]) -> _Vocabulary:
+def _vocabulary(catalogs: Sequence[Catalog]) -> _Vocabulary:
     """Every catalog's `parse_calls` block, unioned and validated before a
     single row is read — the "broken file, not a half-answered table"
     discipline `resolve_format` and `resolve_config` both keep.
@@ -700,3 +698,15 @@ def _facts(workspace: Workspace) -> _Facts:
         ancestry={owner: tuple(reached) for owner, reached in ancestry.items()},
         methods=methods,
     )
+
+
+PASS = Pass(
+    "bind_parse_calls",
+    lambda run: Outcome(unexpanded_types=bind_parse_calls(run).unexpanded_types),
+    after=(
+        After(
+            "derive_endpoints",
+            "it binds a payload on rows the engines wrote, and files in `open_questions`",
+        ),
+    ),
+)

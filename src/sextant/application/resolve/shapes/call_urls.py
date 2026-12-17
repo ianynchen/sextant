@@ -4,7 +4,6 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     LITERAL,
@@ -260,7 +259,6 @@ def query_entries(path: str | None) -> tuple[str | None, tuple[tuple[str, str | 
 def authority_of(
     argument: dict[str, Any] | None,
     caller: str | None,
-    workspace: "Workspace",
     index: "ValueIndex",
     identities: "Sequence[Mapping[str, Any]]",
 ) -> str | None:
@@ -314,7 +312,7 @@ def authority_of(
     # authority literal refuses the whole question, which is `_through_receiver`'s rule
     # ("EXACTLY ONE, and that single condition is what makes an entry on `List.get` safe")
     # asked of a concat operand.
-    bindings = resolve_site(workspace, site, index, identities)
+    bindings = resolve_site(index, site, identities)
     if not bindings:
         return None
     answers = set()
@@ -335,7 +333,6 @@ def with_authority(
     address: tuple[str | None, str | None, str],
     argument: dict[str, Any] | None,
     caller: str | None,
-    workspace: "Workspace",
     index: "ValueIndex",
     identities: "Sequence[Mapping[str, Any]]",
     inexact: bool = False,
@@ -352,7 +349,7 @@ def with_authority(
     peer, path, resolution = address
     if peer is not None or path is None or not path.startswith(UNREADABLE_HOST):
         return address
-    named = authority_of(argument, caller, workspace, index, identities)
+    named = authority_of(argument, caller, index, identities)
     if named is None:
         return address
     # The host is no longer the unread half — the peer column carries WHO — so the marker

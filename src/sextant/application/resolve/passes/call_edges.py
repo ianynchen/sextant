@@ -84,6 +84,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import DYNAMIC, THROW, VIRTUAL, Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import Pass
 from sextant.application.resolve.passes.terminals import TerminalRules, classify
 from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
 from sextant.domain.closed_sets import Evidence, Resolution
@@ -455,3 +456,12 @@ def _edge(site: dict[str, object], dispatch: Dispatch) -> tuple[str | None, list
         return (None if owner is None else str(owner)), []
     target = method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
     return target, dispatch.candidates(site)
+
+
+PASS = Pass(
+    "record_call_edges",
+    lambda run: record_call_edges(run.workspace, run.catalogs),
+    # The binder's table (`receiver_binding.py`): emptied here, so the first edges never read the
+    # owners of the last resolve.
+    empties=("bound_receivers",),
+)

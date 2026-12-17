@@ -1,12 +1,12 @@
 """Writes the rows of every trigger chain."""
 
-from collections.abc import Sequence
 from dataclasses import replace
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.beans import bean_table
 from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.engine import Engine, never
 from sextant.application.resolve.engines.scheduled_chain.catalog_words import (
     job_rules,
     validated,
@@ -25,46 +25,35 @@ from sextant.application.resolve.rules.config import config_model_of, placeholde
 from sextant.application.resolve.shapes.call_facts import field_facts
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chains import chain_ends, configuring_calls
-from sextant.application.resolve.values import cached_value_index
+from sextant.application.resolve.values import shared_index
 
 
-def run(workspace: Workspace, catalog: Catalog, catalogs: Sequence[Catalog] | None = None) -> None:
+def run(resolve: Resolve, catalog: Catalog) -> None:
     """Every entry `entries` derives, appended to `scheduled_work` in the walk's order
     (NFR-1). The table is emptied once per resolve by the pipeline, never here: the
     annotation engine writes to it too."""
-    rows = [entry.row for entry in entries(workspace, catalog, catalogs)]
-    workspace.derive("scheduled_work_insert", rows=rows)
+    rows = [entry.row for entry in entries(resolve, catalog)]
+    resolve.workspace.derive("scheduled_work_insert", rows=rows)
 
 
-def entries(
-    workspace: Workspace, catalog: Catalog, catalogs: Sequence[Catalog] | None = None
-) -> list[TriggerEntry]:
+def entries(resolve: Resolve, catalog: Catalog) -> list[TriggerEntry]:
     """One entry per chain end the walk yields, or one per distinct schedule where the walk
     finds several on separate paths (§1c's multiplicity: several paths are several values),
     and per distinct handler where the job is several classes.
 
-    `catalogs` is every catalog of the resolve, for the config model's placeholder opener
-    (`config_model_of`, the choice the annotation engine and `resolved_schedules` make);
-    a caller handing one catalog gets that catalog's model."""
+    The placeholder opener is the config model's of the whole run (`config_model_of`, the
+    choice the annotation engine and `resolved_schedules` make)."""
+    workspace = resolve.workspace
     kinds, literal, default_group, default_schedule = validated(catalog)
     rules = job_rules(catalog)
     trigger_walk, job_walk = walks(catalog, rules)
-    ends = list(chain_ends(workspace, trigger_walk, pairs_every_send=True))
+    ends = list(chain_ends(resolve, trigger_walk, pairs_every_send=True))
     if not ends:
         # Most modules build no trigger: nothing below is read for them (GUIDELINES §8.7).
         return []
-    opener = placeholder_rule(config_model_of(catalogs if catalogs is not None else [catalog]))[0][
-        "open"
-    ]
-    index = cached_value_index(
-        workspace,
-        catalog.not_hand_offs,
-        catalog.hand_off_effects,
-        catalog.bean_models,
-        catalog.value_annotations,
-        returns_arguments=catalog.returns_arguments,
-    )
-    job_ends = list(chain_ends(workspace, job_walk, pairs_every_send=True))
+    opener = placeholder_rule(config_model_of(resolve.catalogs))[0]["open"]
+    index = shared_index(resolve)
+    job_ends = list(chain_ends(resolve, job_walk, pairs_every_send=True))
     context = Context(
         workspace=workspace,
         catalog=catalog,
@@ -113,3 +102,6 @@ def entries(
             by_key.setdefault(key, []).append(job)
     context = replace(context, jobs_by_key=by_key)
     return [entry for end in ends for entry in entries_of(end, context)] + unread_triggers(context)
+
+
+ENGINE = Engine(style="scheduled_chain", derive=run, mints_endpoints=never)

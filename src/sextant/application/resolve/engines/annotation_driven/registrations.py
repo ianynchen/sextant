@@ -11,7 +11,7 @@ from sextant.application.resolve.rules.effective_uses import (
 )
 from sextant.application.resolve.shapes.request_body import body_parameter
 from sextant.application.resolve.shapes.rooting import catalog_symbol
-from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
+from sextant.domain.symbols import bare_descriptor, is_type_descriptor
 
 # The one name fallback a REGISTRATION reads (spec 2026-11-05 §2): where the annotation
 # names no class, the key is the type of the payload parameter `request_body` picks. Every
@@ -201,9 +201,7 @@ def _payload_type(declaration: dict[str, Any], catalog: Catalog) -> str | None:
     found = body_parameter(
         signature,
         catalog,
-        owner=owner_of(bare_descriptor(str(declaration["symbol"]))) or "",
         paths=frozenset(),
-        index={},
         members={},
     )
     if found is None or generic_parameter(found[1]):

@@ -85,6 +85,7 @@ from collections import defaultdict
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import DYNAMIC, Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.run import Pass
 from sextant.domain.closed_sets import Evidence, Resolution
 
 # A construction's name at a call site (D00 §5).
@@ -191,3 +192,9 @@ def _returns_by_method(workspace: Workspace) -> dict[str, list[tuple[int, str]]]
             continue
         by_method[str(row["method"])].append((int(str(row["ordinal"])), str(value)))
     return by_method
+
+
+PASS = Pass(
+    "record_return_flows",
+    lambda run: record_return_flows(run.workspace),
+)

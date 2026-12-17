@@ -8,7 +8,7 @@ parameters. No framework name appears in this module's code.
 
 from sextant.application.resolve.engines.annotation_driven.catalog_words import metadata_from
 from sextant.application.resolve.engines.annotation_driven.corroboration import gaps
-from sextant.application.resolve.engines.annotation_driven.engine import insert, stage
+from sextant.application.resolve.engines.annotation_driven.engine import ENGINE, insert, stage
 from sextant.application.resolve.engines.annotation_driven.registrations import (
     generic_parameter,
     registrations,
@@ -16,6 +16,7 @@ from sextant.application.resolve.engines.annotation_driven.registrations import 
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = [
+    "ENGINE",
     "gaps",
     "generic_parameter",
     "insert",

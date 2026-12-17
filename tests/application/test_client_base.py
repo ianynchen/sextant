@@ -16,6 +16,7 @@ Two halves, each measured by CP-54 (`scripts/probes/cp54_ktor_client_ws_sse.md`)
 from pathlib import Path
 
 import pytest
+from resolving import derive_endpoints
 from test_call_engines import (
     _EXTENSION_MATCHES,
     CATALOGS_DIR,
@@ -28,8 +29,8 @@ from test_ktor_client import _inlined_call
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.call_edges import record_call_edges
-from sextant.application.resolve.passes.endpoints import derive_endpoints
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.shapes.client_base import client_base
 from sextant.application.resolve.shapes.client_base_key import client_base_of
@@ -38,7 +39,7 @@ from sextant.application.resolve.shapes.url_join import (
     REPLACE_LAST_SEGMENT,
     join_url,
 )
-from sextant.application.resolve.values import cached_value_index
+from sextant.application.resolve.values import shared_index
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
     CallArgument,
@@ -567,7 +568,8 @@ def _why(tmp_path: Path, facts: list, caller: str) -> tuple[str | None, str | No
     )
     client = {**statement["arguments"][1], "captured_at": (caller, statement["ordinal"], 1)}
     declared = _ktor_client().matches["client_base"]
-    answer = client_base(workspace, cached_value_index(workspace), client, declared)
+    run = Resolve(workspace)
+    answer = client_base(run, shared_index(run), client, declared)
     workspace.close()
     return answer
 

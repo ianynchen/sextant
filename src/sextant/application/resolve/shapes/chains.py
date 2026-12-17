@@ -49,6 +49,7 @@ from sextant.application.resolve.base.beans import (
 )
 from sextant.application.resolve.base.conditions import annotation_index
 from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
@@ -102,8 +103,8 @@ from sextant.application.resolve.values import (
     RECEIVER,
     Flow,
     HandOffs,
-    cached_value_index,
     producer_paths,
+    shared_index,
 )
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -112,7 +113,7 @@ from sextant.domain.symbols import (
 
 
 def chain_ends(
-    workspace: Workspace,
+    resolve: Resolve,
     catalog: Catalog,
     published: frozenset[str] | None = None,
     pairs_every_send: bool = False,
@@ -133,6 +134,7 @@ def chain_ends(
     `pairs_every_send` is for a reader that reads every executing call of an end itself, each
     on its own path (`ChainEnd.consumers`; Quartz's `scheduleJob` pairings): it takes ONE end
     per path of a chain, never one per send (`_sends`)."""
+    workspace = resolve.workspace
     matches = catalog.matches
     roots, bean_roots, steps = declared_entries(catalog, workspace.once(dispatch_of))
     validate_steps(steps, catalog)
@@ -149,7 +151,7 @@ def chain_ends(
     # `argument_descriptor`'s `call_wrappers` one-hop read the list, never text.
     # Indexed once per load, not once per catalog (`Workspace.once`, `CallSiteIndex`);
     # the shared lists are read, never written into.
-    site_index = bound_call_site_index(workspace)
+    site_index = bound_call_site_index(resolve)
     by_caller = site_index.by_caller
     # The same index keyed by BARE descriptor, for following a `lambda` argument into its
     # own body (`OI-73`): a call argument names the synthetic method without the module
@@ -196,7 +198,7 @@ def chain_ends(
     # `referenced` accumulator is one.
     referenced: list[str] = []
     # The walk's index, SHARED across every catalog in this resolve
-    # (`index_build.cached_value_index`). `ChainContext` is frozen and rebuilt per caller, so
+    # (`index_build.shared_index`). `ChainContext` is frozen and rebuilt per caller, so
     # a lazily-built index would either mutate a frozen dataclass or pay the fold once per
     # METHOD rather than once per module — hence built here, once, at the top.
     #
@@ -207,14 +209,7 @@ def chain_ends(
     # url is `base + "/path"` could never reach it (`OI-138`, ruling 1). Sharing the index
     # makes the gate unnecessary instead of merely cheaper — `mall-admin` built the same
     # index five times before.
-    walk_index = cached_value_index(
-        workspace,
-        catalog.not_hand_offs,
-        catalog.hand_off_effects,
-        catalog.bean_models,
-        catalog.value_annotations,
-        returns_arguments=catalog.returns_arguments,
-    )
+    walk_index = shared_index(resolve)
     flow = Flow(walk_index)
     # Which splits count for the caller's rows: those whose call sets a part they show,
     # read off the same steps and capture names the walk folds (`_parts_set`).
@@ -291,7 +286,6 @@ def chain_ends(
             parameters_by_caller=caller_parameters,
         )
         return ChainContext(
-            workspace=workspace,
             values=walk_index,
             flow=flow,
             counting=counting,
