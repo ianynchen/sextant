@@ -355,6 +355,13 @@ def test_a_parameter_a_call_marks_is_held_as_the_facts_write_it():
     )
 
 
+def test_two_entries_for_the_parameter_that_nothing_marks_are_refused():
+    unmarked = {"unmarked": True, "kind": "query", "requirement": "required"}
+
+    with pytest.raises(CatalogError, match="`request_params` declares `unmarked` twice"):
+        request_params_of(_written(request_params=[unmarked, {**unmarked, "kind": "header"}]))
+
+
 def test_the_parameters_of_a_chain_catalog_are_not_read_for_annotations(tmp_path: Path):
     """The pass leaves them to the engine, which reads an inbound catalog's alone: an outbound
     one is not refused for an entry in the form of another style."""

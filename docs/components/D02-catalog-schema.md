@@ -7101,8 +7101,9 @@ engine reads it (`request_reads.method_reads`) to doubt an any-method row: where
 handler, or a wrapper the handler's path ran through, makes such a read in its body or in
 module code it hands the request to, the row is `partial`, method not read. The scanner
 writes an attribute read on a parameter whose class is not known as an ownerless call of
-that name, so the entry matches it. Only `django.yml` declares one, so no other catalog's
-rows are doubted (`tests/application/test_request_requirements.py::test_only_django_declares_a_method_read`).
+that name, so the entry matches it. Only `django.yml` and `aiohttp-server.yml` declare one, so
+no other catalog's rows are doubted
+(`tests/application/test_request_requirements.py::test_only_django_and_aiohttp_declare_a_method_read`).
 
 **Mechanism 4 — `request_params` naming a call**, on a `root_kind: entry_point` `fluent`
 catalog (design 2026-11-06-reading-decorators §3d, approved), read off the decorators a
