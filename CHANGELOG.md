@@ -159,6 +159,11 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **`module enrich --auth subscription` gives the model the four jailed tools and nothing else.** Before,
+  the Claude engine also loaded your Claude Code settings: every MCP server of your account, your
+  machine and the repository was a tool the model could call, their hooks ran, and the git status
+  and recent commits of the current folder were in its prompt, not redacted. The engine now runs
+  isolated, in an empty folder.
 - **A CRUD method switched off with `@RestResource(exported = false)` gives no Spring Data REST
   route** (OI-613). `deleteById(Long)` switched off removes the DELETE, `save(Order)` the POST,
   PUT and PATCH, in the repository or in a shared base, by the framework's own choice of method.
@@ -367,6 +372,9 @@ here would restate those documents rather than add anything.
 
 ### Changed
 
+- Tradewind 0.19.1 (was 0.6.0), pinned to its release tag. `--auth subscription` needs the Claude Code
+  login: an API key or a provider switch in the environment is not used. A model that is silent for
+  300 s ends the run with an error that names the `timeout`; before, the run waited with no limit.
 - **The value walk is bounded, and bulk writes cross to DuckDB in chunks** (OI-491, OI-492). A
   strongly-connected region of the value graph (a ring of mutually dependent values) used to
   be re-walked from every entry; the walk now stops after `WALK_BUDGET` (25,000) steps per

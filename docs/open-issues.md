@@ -611,6 +611,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-618 | [SEXTANT-612](https://app.plane.so/portolan/browse/SEXTANT-612/) | 35 functions are over 100 code lines |
 | OI-619 | [SEXTANT-613](https://app.plane.so/portolan/browse/SEXTANT-613/) | Small gaps in two development tools (`facts_diff.py`, `test_nested_walks_pass_their_reads.py`) |
 | OI-620 | [SEXTANT-614](https://app.plane.so/portolan/browse/SEXTANT-614/) | The test of the hops reset passes without the reset |
+| OI-622 | [SEXTANT-616](https://app.plane.so/portolan/browse/SEXTANT-616/) | The first `--auth api-key` enrichment of a module can stall on the host name lookup (Tradewind 0.19.1; 106 s measured on one Mac) |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |
