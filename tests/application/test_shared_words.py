@@ -15,6 +15,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     verbless_serves_of,
 )
 from sextant.application.resolve.shapes.mount_rules import mount_rules_of
+from sextant.application.resolve.shapes.pass_through import pass_through_of
 
 
 def _written(**matches: Any) -> Catalog:
@@ -54,6 +55,8 @@ def _held(catalog: Catalog) -> object:
 
 NO_MOUNT = Refused("`router_type` without `mount`")
 NO_ROUTER_TYPE = Refused("`mount` without `router_type`")
+PASSES_ON = {"passes_on": [{"owner": "com.acme.Context", "method": "next"}]}
+NO_NAMES = Refused("is a list of names")
 ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
 
 
@@ -100,6 +103,24 @@ ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
             lambda catalog: verbless_serves_of(catalog.matches, catalog.source, "fluent"),
             (None, None, *[Refused("`verbless_serves` is `any`")] * 2),
         ),
+        (
+            "passes_on",
+            {},
+            pass_through_of,
+            (None, None, *[Refused("`passes_on` is a non-empty list")] * 2),
+        ),
+        (
+            "framework_handlers",
+            PASSES_ON,
+            lambda catalog: pass_through_of(catalog).framework,
+            ((), NO_NAMES, (), NO_NAMES),
+        ),
+        (
+            "handler_methods",
+            PASSES_ON,
+            lambda catalog: pass_through_of(catalog).handler_methods,
+            (frozenset(), NO_NAMES, frozenset(), NO_NAMES),
+        ),
     ],
 )
 def test_absent_null_and_empty_read_as_today(
@@ -117,6 +138,12 @@ def test_absent_null_and_empty_read_as_today(
 def test_the_router_holds_need_the_type_of_the_router():
     with pytest.raises(CatalogError, match="`router_holds` without `router_type`"):
         mount_rules_of(_written(router_holds=[]))
+
+
+@pytest.mark.parametrize("word", ["framework_handlers", "handler_methods"])
+def test_what_the_handlers_are_is_read_only_beside_what_passes_on(word: str):
+    with pytest.raises(CatalogError, match=f"`{word}` is read only beside `passes_on`"):
+        pass_through_of(_written(**{word: []}))
 
 
 def test_a_catalog_of_commands_joins_its_words_with_a_space():
