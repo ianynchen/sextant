@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from sextant.application.ports.catalogs import CatalogError
+from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.shapes.inbound_routes import (
     EMPTY_PATH,
@@ -157,12 +157,12 @@ class MountRules:
     router_object: RouterObject | None = None
 
 
-def mount_rules_of(
-    matches: Mapping[str, Any], source: object, words: bool = False
-) -> MountRules | None:
-    """The catalog's mount words, validated; None for a catalog declaring neither. `words`
-    for a `root_kind: entry_point` catalog, whose prefixes are joined as words are, by one
-    space (design 2026-11-06-reading-decorators §4): it declares no `path_join`."""
+def mount_rules_of(catalog: Catalog) -> MountRules | None:
+    """The catalog's mount words, validated; None for a catalog declaring neither. The prefixes
+    of a `root_kind: entry_point` catalog are joined as words are, by one space (design
+    2026-11-06-reading-decorators §4): it declares no `path_join`."""
+    matches, source = catalog.matches, catalog.source
+    words = catalog.root_kind is not None
     declared, types = matches.get("mount"), matches.get("router_type")
     if declared is None and types is None:
         if "router_holds" in matches:

@@ -128,7 +128,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     class_dispatch = class_dispatch_of(matches, catalog, chain)
     validate_route_captures(chain, catalog)
     pass_through = pass_through_of(matches, catalog.source)
-    mount_rules = mount_rules_of(matches, catalog.source, words=catalog.root_kind is not None)
+    mount_rules = mount_rules_of(catalog)
     # A subclass that inherits a mount or a router constructor is called through its own name
     # and runs the declared owner's, as a root's heirs do (`chain_entries.with_heirs`).
     if mount_rules is not None and catalog.root_kind is None:

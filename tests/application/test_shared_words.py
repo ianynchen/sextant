@@ -1,0 +1,118 @@
+"""What the blocks of a catalog that several readers share say, each read by its one owner: the
+answer for each spelling of nothing."""
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.shapes.inbound_routes import WORDS
+from sextant.application.resolve.shapes.mount_rules import mount_rules_of
+
+
+def _written(**matches: Any) -> Catalog:
+    return Catalog(
+        id="invented",
+        style="fluent",
+        protocol="http",
+        direction="inbound",
+        requires=(),
+        matches=matches,
+        source=Path("tests/invented.yml"),
+    )
+
+
+@dataclass(frozen=True)
+class Refused:
+    """The refusal of the file, or an error of Python's own, which no shipped catalog meets."""
+
+    text: str
+    error: type[Exception] = CatalogError
+
+
+ABSENT = object()
+MOUNTS: dict[str, Any] = {
+    "router_type": "com.acme.Router",
+    "mount": [{"owner": "com.acme.Router", "method": "mount", "router_arg": 0}],
+}
+
+
+def _held(catalog: Catalog) -> object:
+    """`served_only_mounted`, a word of one `router_holds` entry."""
+    entry = {"owner": "com.acme.Router", "method": "<init>", "prefix_arg": 0, **catalog.matches}
+    rules = mount_rules_of(_written(**MOUNTS, router_holds=[entry]))
+    assert rules is not None
+    return rules.holds[0].only_mounted
+
+
+NO_MOUNT = Refused("`router_type` without `mount`")
+NO_ROUTER_TYPE = Refused("`mount` without `router_type`")
+ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
+
+
+# Taken from the readers as they were before each block had one owner. Each row: the word, the
+# words it is written beside, the read, and the answer where the word is absent, `null`, `[]`
+# and `{}`.
+@pytest.mark.parametrize(
+    "word, beside, read, answers",
+    [
+        (
+            "mount",
+            {"router_type": "com.acme.Router"},
+            mount_rules_of,
+            (NO_MOUNT, NO_MOUNT, *[Refused("`mount` must be a non-empty list")] * 2),
+        ),
+        (
+            "router_type",
+            {"mount": MOUNTS["mount"]},
+            mount_rules_of,
+            (
+                NO_ROUTER_TYPE,
+                NO_ROUTER_TYPE,
+                Refused("names an EMPTY list"),
+                Refused("must name a type or a list of them"),
+            ),
+        ),
+        (
+            "router_holds",
+            MOUNTS,
+            lambda catalog: mount_rules_of(catalog).holds,
+            ((), NO_LIST := Refused("`router_holds` must be a list"), (), NO_LIST),
+        ),
+        (
+            "root_setting",
+            MOUNTS,
+            lambda catalog: mount_rules_of(catalog).root_setting,
+            (None, None, *[Refused("`root_setting` is the name of a setting")] * 2),
+        ),
+        ("served_only_mounted", {}, _held, (False, *[ONLY_A_FLAG] * 3)),
+    ],
+)
+def test_absent_null_and_empty_read_as_today(
+    word: str, beside: dict[str, Any], read: Callable[[Catalog], object], answers: tuple[Any, ...]
+):
+    for spelled, answer in zip((ABSENT, None, [], {}), answers, strict=True):
+        catalog = _written(**beside, **({} if spelled is ABSENT else {word: spelled}))
+        if not isinstance(answer, Refused):
+            assert read(catalog) == answer
+            continue
+        with pytest.raises(answer.error, match=answer.text):
+            read(catalog)
+
+
+def test_the_router_holds_need_the_type_of_the_router():
+    with pytest.raises(CatalogError, match="`router_holds` without `router_type`"):
+        mount_rules_of(_written(router_holds=[]))
+
+
+def test_a_catalog_of_commands_joins_its_words_with_a_space():
+    commands = replace(_written(**MOUNTS), root_kind="entry_point")
+    rules = mount_rules_of(commands)
+    assert rules is not None
+    assert rules.path_join == WORDS
+
+    with pytest.raises(CatalogError, match="declares no `path_join`"):
+        mount_rules_of(replace(commands, matches={**MOUNTS, "path_join": "concatenate"}))
