@@ -67,12 +67,10 @@ NO_MOUNT = Refused("`router_type` without `mount`")
 NO_ROUTER_TYPE = Refused("`mount` without `router_type`")
 PASSES_ON = {"passes_on": [{"owner": "com.acme.Context", "method": "next"}]}
 NO_NAMES = Refused("is a list of names")
+VERBATIM = Refused("leave it out for verbatim")
 ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
 
 
-# Taken from the readers as they were before each block had one owner. Each row: the word, the
-# words it is written beside, the read, and the answer where the word is absent, `null`, `[]`
-# and `{}`.
 def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
     body = request_body_of(catalog)
     if body is None:
@@ -80,6 +78,9 @@ def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
     return body.annotation, body.fallback, body.marker_calls, body.implicit_bindings
 
 
+# Taken from the readers as they were before each block had one owner. Each row: the word, the
+# words it is written beside, the read, and the answer where the word is absent, `null`, `[]`
+# and `{}`.
 @pytest.mark.parametrize(
     "word, beside, read, answers",
     [
@@ -113,7 +114,8 @@ def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
             (None, None, *[Refused("`root_setting` is the name of a setting")] * 2),
         ),
         ("served_only_mounted", {}, _held, (False, *[ONLY_A_FLAG] * 3)),
-        ("path_join", {}, path_join_of, (None, *[Refused("leave it out for verbatim")] * 3)),
+        ("path_join", {}, path_join_of, (None, None, *[VERBATIM] * 2)),
+        ("path_join", MOUNTS, path_join_of, (None, *[VERBATIM] * 3)),
         (
             "verbless_serves",
             {},
@@ -218,12 +220,21 @@ def test_a_catalog_of_commands_joins_its_words_with_a_space():
         mount_rules_of(replace(commands, matches={**MOUNTS, "path_join": "concatenate"}))
 
 
+def test_a_catalog_of_commands_with_no_mount_may_say_how_a_path_is_joined():
+    """No prefix is joined there, so the word has no effect and is no mistake."""
+    commands = replace(_written(path_join="leading_slash"), root_kind="entry_point")
+    assert path_join_of(commands) == "leading_slash"
+    assert mount_rules_of(commands) is None
+
+
 def test_only_a_fluent_catalog_joins_by_another_rule_than_the_leading_slash():
     routes = _written(path_join="single_slash")
     assert path_join_of(routes) == "single_slash"
 
     with pytest.raises(CatalogError, match="the only value is `leading_slash`"):
         path_join_of(replace(routes, style="combinator"))
+    with pytest.raises(CatalogError, match="the only value is `leading_slash`"):
+        path_join_of(replace(_written(path_join=None), style="combinator"))
 
 
 def test_two_steps_of_the_object_that_nothing_tells_apart_are_refused_as_the_file_is_read():

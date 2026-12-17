@@ -77,10 +77,11 @@ def path_join_of(catalog: Catalog) -> str | None:
     rather than read as verbatim, which would publish the glued address the word exists to
     prevent: absent, or `leading_slash`, the one rule; on a `fluent` catalog also
     `concatenate`, verbatim with nothing cleaned (`CONCATENATE`), or `single_slash`
-    (`SINGLE_SLASH`), which only `fluent` applies. A `root_kind: entry_point` catalog joins
-    words (`WORDS`), which is a rule and no value of the catalog's."""
+    (`SINGLE_SLASH`), which only `fluent` applies. The `mount` of a `root_kind: entry_point`
+    catalog joins words (`WORDS`), which is a rule and no value of the catalog's."""
     matches, style = catalog.matches, catalog.style
-    if catalog.root_kind is not None:
+    mounts = matches.get("mount") is not None
+    if mounts and catalog.root_kind is not None:
         if "path_join" in matches:
             raise CatalogError(
                 f"loading catalog {catalog.source}: a `root_kind: entry_point` catalog joins its "
@@ -88,6 +89,9 @@ def path_join_of(catalog: Catalog) -> str | None:
             )
         return WORDS
     allowed = (LEADING_SLASH, CONCATENATE, SINGLE_SLASH) if style == "fluent" else (LEADING_SLASH,)
+    # `null` is absent where no prefix is joined, and a mistake where one is.
+    if style == "fluent" and not mounts and matches.get("path_join") is None:
+        return None
     if matches.get("path_join", LEADING_SLASH) not in allowed:
         raise CatalogError(
             f"loading catalog {catalog.source}: `path_join: "
