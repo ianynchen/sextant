@@ -612,7 +612,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-619 | [SEXTANT-613](https://app.plane.so/portolan/browse/SEXTANT-613/) | Small gaps in two development tools (`facts_diff.py`, `test_nested_walks_pass_their_reads.py`) |
 | OI-620 | [SEXTANT-614](https://app.plane.so/portolan/browse/SEXTANT-614/) | The test of the hops reset passes without the reset · **CLOSED 2026-12-16** |
 | OI-621 | [SEXTANT-615](https://app.plane.so/portolan/browse/SEXTANT-615/) | The receiver binding's index is built without `not_hand_offs` and `hand_off_effects`; with them no row changes (48 fixtures, 13 Python pins) |
-| OI-622 | [SEXTANT-616](https://app.plane.so/portolan/browse/SEXTANT-616/) | The first `--auth api-key` enrichment of a module can stall on the host name lookup (Tradewind 0.19.1; 106 s measured on one Mac) |
+| OI-622 | [SEXTANT-616](https://app.plane.so/portolan/browse/SEXTANT-616/) | The first `--auth api-key` enrichment of a module can stall on the host name lookup (Tradewind 0.19.1; 106 s measured on one Mac) — **closed 2026-12-16** (Tradewind 0.19.2 asks no name server: 1.1 s) |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |

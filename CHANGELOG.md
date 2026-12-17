@@ -372,7 +372,7 @@ here would restate those documents rather than add anything.
 
 ### Changed
 
-- Tradewind 0.19.1 (was 0.6.0), pinned to its release tag. `--auth subscription` needs the Claude Code
+- Tradewind 0.19.2 (was 0.6.0), pinned to its release tag. `--auth subscription` needs the Claude Code
   login: an API key or a provider switch in the environment is not used. A model that is silent for
   300 s ends the run with an error that names the `timeout`; before, the run waited with no limit.
 - **The value walk is bounded, and bulk writes cross to DuckDB in chunks** (OI-491, OI-492). A
