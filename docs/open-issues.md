@@ -609,7 +609,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-616 | [SEXTANT-610](https://app.plane.so/portolan/browse/SEXTANT-610/) | Spring Data REST: `RepositoryRestConfiguration.disableDefaultExposure()` is not read |
 | OI-617 | [SEXTANT-611](https://app.plane.so/portolan/browse/SEXTANT-611/) | Comments and docs still say that Sextant never runs Maven or that a Maven module has no transitive dependencies |
 | OI-618 | [SEXTANT-612](https://app.plane.so/portolan/browse/SEXTANT-612/) | 35 functions are over 100 code lines |
-| OI-619 | [SEXTANT-613](https://app.plane.so/portolan/browse/SEXTANT-613/) | Small gaps in two development tools (`facts_diff.py`, `test_nested_walks_pass_their_reads.py`) |
+| OI-619 | [SEXTANT-613](https://app.plane.so/portolan/browse/SEXTANT-613/) | Small gaps in three development tools (`facts_diff.py`, `test_nested_walks_pass_their_reads.py`, and `guard_check.py`, which can report a guard as survived from an old `.pyc`) |
 | OI-620 | [SEXTANT-614](https://app.plane.so/portolan/browse/SEXTANT-614/) | The test of the hops reset passes without the reset · **CLOSED 2026-12-16** |
 | OI-621 | [SEXTANT-615](https://app.plane.so/portolan/browse/SEXTANT-615/) | The receiver binding's index is built without `not_hand_offs` and `hand_off_effects`; with them no row changes (48 fixtures, 13 Python pins) |
 | OI-622 | [SEXTANT-616](https://app.plane.so/portolan/browse/SEXTANT-616/) | The first `--auth api-key` enrichment of a module can stall on the host name lookup (Tradewind 0.19.1; 106 s measured on one Mac) — **closed 2026-12-16** (Tradewind 0.19.2 asks no name server: 1.1 s) |

@@ -994,8 +994,10 @@ it is gated on the module's build, and the questions it files.
 value of it: `words_of` in the `words.py` of the engine for a word of one style, or a shared
 reader (`resolve/rules/`, `resolve/shapes/`) for a word that more than one style has. The owner
 gives a frozen record, and every other function takes the record.
-`tests/architecture/test_catalog_word_readers.py` lists the owners. So a new word is a field of
-its owner's record and a line in this document.
+Where a rule holds between two words (`mount` needs `router_type`, a `{label}` in a `class_path`
+needs `class_label`), an owner may also ask whether the other word is there.
+`tests/architecture/test_catalog_word_readers.py` lists the owners. A new word is a field of its
+owner's record, with its check, and a line in this document.
 
 The other two are:
 
@@ -7392,7 +7394,7 @@ a broker routes on, keeps its rows. **It is no style**: a setting and five block
 `matches` (`dispatch_registrations`, `dispatch_sends`, `dispatch_receives`, `dispatch_views`,
 `dispatch_implementations`) that a catalog of an existing style carries, read by passes after
 the engines. **A catalog whose `dispatch` names a `key` mints no endpoint row**:
-`derive_endpoints` leaves it out of the engine loop whole (`endpoints._reads_by_a_later_pass`:
+the run leaves it out of the engine loop whole (`passes/declared_catalogs.py`:
 no endpoint validation, no run or skip reported), whatever its style. A key catalog declaring
 `dispatch: {mechanism}` alone keeps its endpoint rows (its inbound rows are the keys).
 
@@ -7449,8 +7451,8 @@ matches:
   - `returns_value` — the handler's return is a value handed to its own receiver
     (`delivers`): `resolve/passes/dispatch_hops.py` continues the hop from each class it returns.
 - **A `fluent` catalog carrying `dispatch_registrations`** describes registrations: its chain
-  ends are registration GROUPS, not endpoint rows. `derive_endpoints` leaves it out of the
-  engine loop whole (`endpoints._reads_by_a_later_pass`: no endpoint validation, no run or
+  ends are registration GROUPS, not endpoint rows. The run leaves it out of the
+  engine loop whole (`passes/declared_catalogs.py`: no endpoint validation, no run or
   skip reported) and `resolve/passes/dispatch_registrations.py` reads it into
   `dispatch_registrations` (D01 §3) after the engines. The chain is the shared walk
   (`shapes/chains.chain_ends`), receiver to result, in the `fluent` words: a registration

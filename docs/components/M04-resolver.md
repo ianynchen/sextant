@@ -464,10 +464,14 @@ framework rule, a schema or a configuration key, then the catalogs that only sta
 Within a turn, inbound before outbound and then the file name.
 
 **Every catalog is read before a table is emptied** (`passes/declared_catalogs.py`). `Engine.read`
-turns what a catalog says into the typed record of its style, and refuses a wrong word with the
-name of the file. It is asked for each catalog of the run, one the run then skips for a missing
-capability too. So a broken catalog stops the run with the previous rows still in place, and the
-result does not depend on the module. The engines take the record and read no word themselves.
+turns what a catalog's `matches` says into the typed record of its style, and refuses a wrong
+word. It is asked for each catalog of the run, one the run then skips for a missing capability
+too. So such a mistake stops the run with the previous rows still in place, whatever the module.
+The engines take the record and read no word themselves. A pass that needs an engine's record
+takes it from `resolve.kept(declared_catalogs)`; a word that catalogs of more than one style have,
+it asks of the word's owner. The blocks beside `matches` (`protocol_hint`, `format_fixed`, the
+`dispatch_*` words) are checked by the pass that reads them, which can be after the tables are
+emptied.
 
 **One style needs pass 2's own output.** `config_join`
 ([D02](D02-catalog-schema.md) §2d) joins a bean's own name to the configuration key that
