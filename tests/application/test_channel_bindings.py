@@ -24,6 +24,7 @@ from test_config_join import (
 )
 
 from sextant.application.resolve.engines import config_join
+from sextant.application.resolve.engines.config_join.words import ChannelBinding, words_of
 from sextant.application.resolve.passes.channel_bindings import mint_channel_rows
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
@@ -378,7 +379,9 @@ def test_channel_index_is_the_public_name_of_the_engines_channel_walk(tmp_path: 
         tmp_path,
         [_handler("handle"), _annotated({"inputChannel": "ordersIn", "outputChannel": "out"})],
     )
-    channels = config_join.channel_index(workspace, _channel_catalog())
+    address = words_of(_channel_catalog()).address
+    assert address is not None and isinstance(address.binding, ChannelBinding)
+    channels = config_join.channel_index(workspace, address.binding)
     workspace.close()
 
     assert [(c.name, c.handler, c.direction) for c in channels] == [

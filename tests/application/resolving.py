@@ -14,7 +14,9 @@ from sextant.application.resolve import values
 from sextant.application.resolve.base.run import Resolve, SkippedCatalog
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.engines import engine_of
+from sextant.application.resolve.engines.config_join.words import words_of
 from sextant.application.resolve.passes import endpoints, request_requirements
+from sextant.application.resolve.passes import format as format_pass
 from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.shapes import chains, contracts, expansion, parse_binding
 from sextant.application.resolve.shapes.chain_context import ChainEnd
@@ -72,6 +74,15 @@ def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> parse_bin
 
 def record_request_requirements(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     request_requirements.record_request_requirements(Resolve(workspace, catalogs))
+
+
+def resolve_format(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
+    """Only the `media_from_config` block of a catalog is read here, so that a catalog may state
+    format words and no other, which its engine would refuse."""
+    media = [
+        words_of(catalog).media for catalog in catalogs if "media_from_config" in catalog.matches
+    ]
+    format_pass.resolve_format(workspace, catalogs, [block for block in media if block])
 
 
 def stating(**stated: Any) -> Catalog:

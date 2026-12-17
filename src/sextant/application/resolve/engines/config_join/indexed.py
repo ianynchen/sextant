@@ -6,10 +6,11 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.engines.config_join.rows import addressed, binding_row
+from sextant.application.resolve.engines.config_join.word_checks import GATHER_LIST_TAIL_FLAG
 from sextant.application.resolve.engines.config_join.words import (
-    GATHER_LIST_TAIL_FLAG,
-    GATHERS,
-    INDEXED,
+    Indexed,
+    PredicateRule,
+    RequirementRule,
 )
 from sextant.application.resolve.rules.agreed_config import config_values
 from sextant.domain.closed_sets import Direction
@@ -51,9 +52,7 @@ class _Item:
         self.diverged: dict[str, dict[str, str | None]] = {}
 
 
-def _indexed_items(
-    config: dict[str, dict[str, str | None]], catalog: Catalog
-) -> tuple[str, list[_Item]]:
+def _indexed_items(config: dict[str, dict[str, str | None]], block: Indexed) -> list[_Item]:
     """Every item under the block's prefix, in index order, with only the fields the
     block reads — the predicate list and the peer field. `id`, `order`, `metadata` and
     `filters[…]` are not read: the served path is the predicate's, and a filter that
@@ -64,10 +63,9 @@ def _indexed_items(
     files the question); declared and unresolved EVERYWHERE — `uri: ${ORDERS_URL}`
     with no environment answering — is `unread`, and the field renders unresolved
     while the item's other rows are minted."""
-    block = catalog.matches[INDEXED]
-    prefix = str(block["prefix"]) + "["
-    predicates = str(block["item"]["predicates"]["field"]) + "["
-    peer = str(block["item"]["peer"]["field"])
+    prefix = block.prefix + "["
+    predicates = block.predicates_field + "["
+    peer = block.peer_field
     items: dict[int, _Item] = {}
     for key, per_environment in config.items():
         if not key.startswith(prefix):
@@ -87,15 +85,14 @@ def _indexed_items(
             item.unread.add(field)
         elif distinct:
             item.values[field] = str(distinct.pop())
-    return str(block["prefix"]), [items[index] for index in sorted(items)]
+    return [items[index] for index in sorted(items)]
 
 
-def _predicates_of(item: _Item, block: dict[str, Any]) -> list[_Predicate]:
+def _predicates_of(item: _Item, block: Indexed) -> list[_Predicate]:
     """The item's predicate list, in `[M]` order, each in either spelling: a scalar at
     `predicates[M]` is a shortcut string; `predicates[M].name` plus
     `predicates[M].args.<k>` is the map form, its args taken as written."""
-    field = str(block["item"]["predicates"]["field"])
-    positional = str(block["item"]["predicates"]["positional"])
+    field = block.predicates_field
     by_index: dict[int, _Predicate] = {}
     for key, value in item.values.items():
         if not key.startswith(field + "["):
@@ -104,7 +101,7 @@ def _predicates_of(item: _Item, block: dict[str, Any]) -> list[_Predicate]:
         index = int(key[len(field) + 1 : close])
         rest = key[close + 1 :]
         if rest == "":
-            by_index[index] = _shortcut(value, positional)
+            by_index[index] = _shortcut(value, block.positional)
         elif rest == ".name":
             by_index.setdefault(index, _Predicate(None, {})).name = value
         elif rest.startswith(".args."):
@@ -128,7 +125,7 @@ def _shortcut(spelling: str, positional: str) -> _Predicate:
 
 
 def _fields_of(
-    predicate: _Predicate, rule: dict[str, Any], positional: str
+    predicate: _Predicate, rule: PredicateRule | RequirementRule, positional: str
 ) -> dict[str, list[str]] | None:
     """The predicate's arguments bound onto the rule's declared field order (CP-29 row
     7), or None where they cannot be read as one binding. Under `gather: list` /
@@ -155,8 +152,7 @@ def _fields_of(
     nothing, and the route is unreachable rather than served everywhere. Without
     `gather` (`DEFAULT`)
     positional K is field K and a named key binds to its own field."""
-    order = [str(name) for name in rule["args"]]
-    gather = rule.get("gather")
+    order = rule.args
     indexed = sorted(
         (int(key[len(positional) :]), value)
         for key, value in predicate.args.items()
@@ -164,7 +160,7 @@ def _fields_of(
     )
     values = [value for _, value in indexed]
     fields: dict[str, list[str]] = {}
-    if gather in GATHERS:
+    if rule.gather is not None:
         values.extend(
             value
             for _, value in sorted(
@@ -174,7 +170,7 @@ def _fields_of(
             )
         )
         flags = [value for value in values if value.lower() in ("true", "false")]
-        if len(flags) > 1 or (flags and gather != GATHER_LIST_TAIL_FLAG):
+        if len(flags) > 1 or (flags and rule.gather != GATHER_LIST_TAIL_FLAG):
             return None
         if flags:
             fields[order[1]] = flags
@@ -206,7 +202,9 @@ def _flattened_order(key: str) -> tuple[str, int]:
     return (key, -1)
 
 
-def derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
+def derive_indexed(
+    workspace: Workspace, catalog: Catalog, block: Indexed, all_methods: tuple[str, ...]
+) -> None:
     """One inbound row per (pattern × verb) and one outbound row per target, per item
     no environment answers differently. The rows carry no handler and no caller — a
     route declared in configuration dispatches to no method — so their identity is the
@@ -233,26 +231,15 @@ def derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
     EITHER is served — so the row's requirements are those every alternative makes
     (an intersection, in the first item's order), and any unresolved alternative
     makes the row unresolved."""
-    block = catalog.matches[INDEXED]
-    item_block = block["item"]
-    predicates_field = str(item_block["predicates"]["field"]) + "["
-    positional = str(item_block["predicates"]["positional"])
-    path_rule, method_rule = item_block["path"], item_block["method"]
-    requirement_rules: dict[str, dict[str, Any]] = item_block.get("requirements", {})
-    pass_through = {str(name) for name in item_block.get("pass_through", [])}
-    # The verbs a route means when it names none (`combinator`'s own word, same spelling).
+    predicates_field = block.predicates_field + "["
+    # The verbs a route means when it names none (`all_methods`).
     # **The OUTBOUND target row is deliberately not fanned**: it is one forwarding
     # destination, and eight rows naming `lb://vets-service` would say one thing eight
     # times. The inbound rows are the endpoints the module SERVES, which is what a reader
     # asks about by method.
-    # Off `matches` itself, which is where `combinator` reads it — the two spellings of
-    # one gateway route must not need two declarations.
-    all_methods = [str(verb) for verb in catalog.matches.get("all_methods", [])]
-    peer_field = str(item_block["peer"]["field"])
-    peer_direction = str(item_block["peer"].get("direction", catalog.direction))
     inbound = str(Direction.INBOUND)
     config = config_values(workspace)
-    _, items = _indexed_items(config, catalog)
+    items = _indexed_items(config, block)
     # Insertion-ordered by wire identity: a later item on an address already minted
     # folds into the row rather than adding one or being dropped.
     minted: dict[tuple[str, str | None, str | int], _Minted] = {}
@@ -269,36 +256,36 @@ def derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
         served = not any(field.startswith(predicates_field) for field in item.unread)
         for predicate in _predicates_of(item, block):
             rule = (
-                path_rule
-                if predicate.name == path_rule["name"]
-                else method_rule
-                if predicate.name == method_rule["name"]
-                else requirement_rules.get(str(predicate.name))
+                block.path
+                if predicate.name == block.path.name
+                else block.method
+                if predicate.name == block.method.name
+                else block.requirements.get(str(predicate.name))
             )
             if rule is None:
-                if predicate.name not in pass_through:
+                if predicate.name not in block.pass_through:
                     resolved = False
                 continue
-            fields = _fields_of(predicate, rule, positional)
+            fields = _fields_of(predicate, rule, block.positional)
             if fields is None:
                 # A binding the engine could not settle (two flag literals, a flag
                 # where none is declared): the address is in doubt, the target is not.
                 served = False
-            elif rule is path_rule:
-                patterns.extend(fields.get(str(path_rule["args"][0]), []))
-            elif rule is method_rule:
-                for spelled in fields.get(str(method_rule["args"][0]), []):
+            elif isinstance(rule, RequirementRule):
+                name = fields.get(rule.args[0])
+                value = fields.get(rule.args[1]) if len(rule.args) > 1 else None
+                if name:
+                    requirements.append((rule.kind, name[0], value[0] if value else None))
+                else:
+                    resolved = False
+            elif rule is block.path:
+                patterns.extend(fields.get(rule.args[0], []))
+            else:
+                for spelled in fields.get(rule.args[0], []):
                     if "," in spelled:
                         served = False
                     elif spelled not in verbs:
                         verbs.append(spelled)
-            else:
-                name = fields.get(str(rule["args"][0]))
-                value = fields.get(str(rule["args"][1])) if len(rule["args"]) > 1 else None
-                if name:
-                    requirements.append((str(rule["kind"]), name[0], value[0] if value else None))
-                else:
-                    resolved = False
         if not patterns:
             patterns = [_ANY_PATH] if served else [None]
         for pattern in patterns:
@@ -317,12 +304,12 @@ def derive_indexed(workspace: Workspace, catalog: Catalog) -> None:
             fanned = verbs or (list(all_methods) if served else []) or [None]
             for verb in fanned:
                 _mint(minted, catalog, inbound, verb, path, resolved and served, requirements)
-        if peer_field in item.unread:
-            _mint(minted, catalog, peer_direction, None, None, False, [])
-        target = item.values.get(peer_field)
+        if block.peer_field in item.unread:
+            _mint(minted, catalog, block.peer_direction, None, None, False, [])
+        target = item.values.get(block.peer_field)
         if target is not None:
-            destination = addressed(target, catalog.protocol, peer_direction)
-            _mint(minted, catalog, peer_direction, None, destination, resolved, [])
+            destination = addressed(target, catalog.protocol, block.peer_direction)
+            _mint(minted, catalog, block.peer_direction, None, destination, resolved, [])
     rows = [each.row for each in minted.values()]
     stash = [
         {
@@ -405,16 +392,17 @@ def _indexed_row(
     }
 
 
-def indexed_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def indexed_questions(
+    workspace: Workspace, catalog: Catalog, block: Indexed
+) -> list[dict[str, Any]]:
     """One `environment_divergence` question per item some environment answers
     differently (spec §7b: a route that differs between environments is one question,
     no row) — keyed on the item's own prefix key, every disagreeing key and its
     per-environment values as the candidates, the shape `derived_resource.gaps` files
     for a base path."""
     config = config_values(workspace)
-    prefix, items = _indexed_items(config, catalog)
     rows: list[dict[str, Any]] = []
-    for item in items:
+    for item in _indexed_items(config, block):
         if not item.diverged:
             continue
         keys = sorted(item.diverged)
@@ -422,7 +410,7 @@ def indexed_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, 
             {
                 "protocol": catalog.protocol,
                 "method": None,
-                "path": f"{prefix}[{item.index}]",
+                "path": f"{block.prefix}[{item.index}]",
                 "question": _ENVIRONMENT_DIVERGENCE,
                 "candidates": json.dumps(
                     [

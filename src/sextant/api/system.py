@@ -220,11 +220,7 @@ def system_analyze(path: Path, *, environment: str = DEFAULT_ENVIRONMENT) -> Sys
             for name in participant.answers_to()
         }
         model = next(
-            (
-                found
-                for catalog in _catalogs
-                if (found := _route_model(catalog.matches)) is not None
-            ),
+            (found for catalog in _catalogs if (found := _route_model(catalog)) is not None),
             None,
         )
         composed, refusals = _gateway_links(config, endpoints, model, names)

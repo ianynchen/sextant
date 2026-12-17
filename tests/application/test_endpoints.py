@@ -8711,6 +8711,10 @@ def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
             before = len(_at(matches, path))
             rewrite(matches, path)
             touched += before
+        # A container folds into ONE annotation, so `config_join` refuses it beside a list.
+        binding = matches.get("address_from_config", {}).get("binding", {})
+        for rule in binding.get("channels", []):
+            rule.pop("container", None)
         listed.append(Catalog(**{**vars(original), "matches": matches}))
 
     # The test is worthless if it rewrote nothing — which is what a renamed key

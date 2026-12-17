@@ -7195,7 +7195,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/bindings.py",
-                find="    if declared == ALL or len(candidates) == 1:",
+                find="    if not binding.binds_only_a_sole or len(candidates) == 1:",
                 replace="    if True:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -7213,9 +7213,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/wiring.py",
-                find="        elif len(serving) == 1:\n            wired.append(_destined(",
-                replace="        elif False:  # guard disabled by scripts/guard_check.py\n"
-                "            wired.append(_destined(",
+                find="        if len(serving) == 1:\n",
+                # A sole connector the catalog only counts is a question with the guard too.
+                replace="        if len(serving) == 1 and serving[0].wire is None:  # guard disabled\n",
             ),
         ),
     ),
@@ -7231,10 +7231,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/wiring.py",
-                find="        for connector in wiring[CONNECTORS]\n"
+                find="        for connector in wiring.connectors\n"
                 "        if not declared.isdisjoint(",
-                replace="        for connector in wiring[CONNECTORS]\n"
-                "        if READ_BY_PROTOCOL in connector and not declared.isdisjoint(",
+                replace="        for connector in wiring.connectors\n"
+                "        if connector.wire is not None and not declared.isdisjoint(",
             ),
         ),
     ),
@@ -7284,7 +7284,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/wiring.py",
-                find='    protocol = str(connector["protocol"])',
+                find="    protocol = wire.protocol",
                 replace='    protocol = "kafka"  # guard disabled by scripts/guard_check.py',
             ),
         ),

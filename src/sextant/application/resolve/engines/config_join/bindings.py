@@ -3,36 +3,28 @@
 import json
 from typing import Any, cast
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dependencies import unmet_dependency
 from sextant.application.resolve.base.implemented_interfaces import implemented_interfaces
-from sextant.application.resolve.engines.config_join.rows import addressed, binding_row, protocol_of
-from sextant.application.resolve.engines.config_join.words import (
-    ADDRESS,
-    ALL,
+from sextant.application.resolve.engines.config_join.rows import (
     BINDER_PROTOCOL,
-    BINDING,
-    SOLE,
-    UNSELECTED,
-    UNSELECTED_VALUES,
-    parallel,
+    addressed,
+    binding_row,
+    protocol_of,
+)
+from sextant.application.resolve.engines.config_join.word_checks import BINDING
+from sextant.application.resolve.engines.config_join.words import (
+    AddressFromConfig,
+    BeanBinding,
+    SuffixRule,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
-from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.symbols import bare_descriptor, method_name
 
-# The vocabulary's own default separators (D02 §2d): `selected_by` names a
-# LIST of bindings, and one entry may itself COMPOSE several functions into
-# a single binding. Both are declarable per catalog (`selection_separator`,
-# `composition_separator`) — these are only what a catalog that states
-# neither gets, so the two behaviours D02 §2d describes in prose have a
-# spelling even before a second framework family declares its own.
-_SELECTION_SEPARATOR = ";"
-_COMPOSITION_SEPARATOR = "|"
 _UNSELECTED_BINDING = "unselected_binding"
 _UNCHOSEN = (
     "{count} candidates were found and the selection key names none of them, so which one "
@@ -48,7 +40,9 @@ _UNMAPPED_BINDER = (
 # --- job 1: addresses that live in configuration (D02 §2d) ----------------
 
 
-def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
+def derive_bindings(
+    workspace: Workspace, catalog: Catalog, address: AddressFromConfig, binding: BeanBinding
+) -> None:
     """One row per selected binding, inserted through the same
     `call_endpoints` derive every call-site style uses (D02 §5).
 
@@ -77,12 +71,8 @@ def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
     roots back out for expansion, exactly as it does for the other
     pass-computed rows.
     """
-    address = catalog.matches[ADDRESS]
-    binding = address["binding"]
-    key_template = str(address["key"])
-    suffix_rules = list(binding["suffix"])
     config = config_values(workspace)
-    candidates = _candidates(workspace, suffix_rules)
+    candidates = _candidates(workspace, binding.suffix)
     entries = _selected_entries(config, binding, candidates)
 
     rules = rules_of(catalog)
@@ -101,9 +91,8 @@ def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
     # dict keyed on the wire identity alone would silently collapse them
     # into one and lose whichever came second.
     seen: set[tuple[str, str, str]] = set()
-    composition = str(binding.get("composition_separator", _COMPOSITION_SEPARATOR))
     for entry in entries:
-        candidate = None if composition in entry else candidates.get(entry)
+        candidate = None if binding.composition_separator in entry else candidates.get(entry)
         if candidate is None:
             # Two ways an entry names no single readable bean, and both land
             # on the SAME degraded row — `path` NULL, `handler` AND `caller`
@@ -135,8 +124,8 @@ def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
                 continue
             rows.append(binding_row(catalog, degraded, catalog.direction, None, None, None))
             continue
-        for suffix, direction, payload_arg in _rule_bindings(candidate.rule, catalog):
-            name = entry + suffix
+        for bound in candidate.rule.bindings:
+            name = entry + bound.suffix
             protocol = protocol_of(config, address, name, catalog)
             if protocol is None:
                 # The configured binder maps to no protocol, so the WIRE is
@@ -145,10 +134,12 @@ def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
                 # not resolve — where a row would have asserted a wire nobody
                 # read (F2 §3.4).
                 continue
-            resolved = agreed_value_of(config, key_template.replace(BINDING, name))
-            destination = None if resolved is None else addressed(resolved, protocol, direction)
+            resolved = agreed_value_of(config, binding.key.replace(BINDING, name))
+            destination = (
+                None if resolved is None else addressed(resolved, protocol, bound.direction)
+            )
             if destination is not None:
-                identity = (protocol, direction, destination)
+                identity = (protocol, bound.direction, destination)
                 if identity in seen:
                     continue
                 seen.add(identity)
@@ -156,10 +147,10 @@ def derive_bindings(workspace: Workspace, catalog: Catalog) -> None:
                 binding_row(
                     catalog,
                     protocol,
-                    direction,
+                    bound.direction,
                     destination,
                     candidate.symbol,
-                    _request_shape(candidate.returns, payload_arg, rules, enums, referenced),
+                    _request_shape(candidate.returns, bound.payload_arg, rules, enums, referenced),
                 )
             )
 
@@ -174,13 +165,15 @@ class _Candidate:
 
     __slots__ = ("returns", "rule", "symbol")
 
-    def __init__(self, symbol: str, returns: dict[str, Any], rule: dict[str, Any]) -> None:
+    def __init__(self, symbol: str, returns: dict[str, Any], rule: SuffixRule) -> None:
         self.symbol = symbol
         self.returns = returns
         self.rule = rule
 
 
-def _candidates(workspace: Workspace, suffix_rules: list[dict[str, Any]]) -> dict[str, _Candidate]:
+def _candidates(
+    workspace: Workspace, suffix_rules: tuple[SuffixRule, ...]
+) -> dict[str, _Candidate]:
     """Every declared method whose RETURN type matches one of the declared
     suffix rules, keyed by its bean name (D02 §2d: "its bean name is the
     method's own name", the framework default stated as data rather than
@@ -204,18 +197,8 @@ def _candidates(workspace: Workspace, suffix_rules: list[dict[str, Any]]) -> dic
     choice.
     """
     implemented = implemented_interfaces(workspace)
-    # A LIST or a scalar (§3.1): the interface a bean is recognised by may be
-    # reachable under more than one name. One entry per name, so the search below
-    # is unchanged — it already scans a list of candidates.
-    declared = [
-        (str(name), symbol, rule)
-        for rule in suffix_rules
-        for name, symbol in zip(
-            _declared_names(rule["when"]["implements"]),
-            catalog_symbols(rule["when"]["implements"], "config_join: when.implements"),
-            strict=True,
-        )
-    ]
+    # One entry per name a rule declares, so the search below scans one list of candidates.
+    declared = [(symbol, rule) for rule in suffix_rules for symbol in rule.implements]
     found: dict[str, _Candidate] = {}
     for row in workspace.query("method_declarations"):
         signature = cast(dict[str, Any] | None, row["signature"])
@@ -228,7 +211,7 @@ def _candidates(workspace: Workspace, suffix_rules: list[dict[str, Any]]) -> dic
         rule = next(
             (
                 rule
-                for _, symbol, rule in declared
+                for symbol, rule in declared
                 if symbol == returned or symbol in implemented.get(returned, [])
             ),
             None,
@@ -240,26 +223,7 @@ def _candidates(workspace: Workspace, suffix_rules: list[dict[str, Any]]) -> dic
     return found
 
 
-def _declared_names(declared: object) -> tuple[str, ...]:
-    """The dotted names a `when.implements` writes, in the order it wrote them.
-
-    Paired with `catalog_symbols`'s output one-for-one so a list produces one
-    `declared` entry per name. The dotted half of each pair is NOT read — the
-    search below unpacks `for _, symbol, rule in declared` — and it predates
-    §3.1; it is carried here rather than dropped because dropping an unread
-    element of a shipped tuple is a separate change from widening the key, and
-    is recorded as such.
-
-    Any other shape falls through to `catalog_symbols`, which is the one place
-    that refuses it, naming the file and the key."""
-    if isinstance(declared, str):
-        return (declared,)
-    if isinstance(declared, list):
-        return tuple(str(name) for name in declared)
-    return ()
-
-
-def _unselected(binding: dict[str, Any], candidates: dict[str, _Candidate]) -> list[str]:
+def _unselected(binding: BeanBinding, candidates: dict[str, _Candidate]) -> list[str]:
     """Which candidates bind when the selection key names nobody.
 
     Defaults to `all`, which is what this engine did before the conjunct existed
@@ -292,21 +256,14 @@ def _unselected(binding: dict[str, Any], candidates: dict[str, _Candidate]) -> l
     So the caller files one `unselected_binding` question naming every candidate.
     Not a guess, not a fabricated row, and not silence.
     """
-    declared = binding.get(UNSELECTED, ALL)
-    if declared not in UNSELECTED_VALUES:
-        raise CatalogError(
-            f"`{UNSELECTED}: {declared!r}` is not one of {list(UNSELECTED_VALUES)} "
-            f"(F2 §3.4). `all` binds every candidate when the selection key names nobody; "
-            f"`sole` binds one candidate only where there is exactly one."
-        )
-    if declared == ALL or len(candidates) == 1:
+    if not binding.binds_only_a_sole or len(candidates) == 1:
         return list(candidates)
     return []
 
 
 def _suppressed_by_cardinality(
     config: dict[str, dict[str, str | None]],
-    binding: dict[str, Any],
+    binding: BeanBinding,
     candidates: dict[str, _Candidate],
 ) -> list[str]:
     """The candidates `sole` declined to choose between, or nothing.
@@ -314,18 +271,16 @@ def _suppressed_by_cardinality(
     Empty whenever the selection key ANSWERED — a module that named its function
     has no unanswered question — and whenever one candidate or `all` applies.
     """
-    key = binding.get(UNSELECTED, ALL)
-    if key != SOLE or len(candidates) < 2:
+    if not binding.binds_only_a_sole or len(candidates) < 2:
         return []
-    selected = binding.get("selected_by")
-    if selected is not None and config.get(str(selected)) is not None:
+    if binding.selected_by is not None and config.get(binding.selected_by) is not None:
         return []
     return sorted(candidates)
 
 
 def _selected_entries(
     config: dict[str, dict[str, str | None]],
-    binding: dict[str, Any],
+    binding: BeanBinding,
     candidates: dict[str, _Candidate],
 ) -> list[str]:
     """D02 §2d's `selected_by`: the configuration key that narrows the
@@ -357,11 +312,9 @@ def _selected_entries(
     environment-neutral by design (D01) — it says a boundary exists, never
     which profile it exists under.
     """
-    key = binding.get("selected_by")
-    per_environment = config.get(str(key)) if key is not None else None
+    per_environment = None if binding.selected_by is None else config.get(binding.selected_by)
     if per_environment is None:
         return _unselected(binding, candidates)
-    separator = str(binding.get("selection_separator", _SELECTION_SEPARATOR))
     entries: list[str] = []
     # Whether ANY environment resolved this key to a value at all — the
     # distinction fix round 1 (I-2) turns on. "Nobody said anything" and
@@ -379,39 +332,11 @@ def _selected_entries(
         if value is None:
             continue
         stated = True
-        for entry in value.split(separator):
+        for entry in value.split(binding.selection_separator):
             stripped = entry.strip()
             if stripped and stripped not in entries:
                 entries.append(stripped)
     return entries if stated else list(candidates)
-
-
-def _rule_bindings(rule: dict[str, Any], catalog: Catalog) -> list[tuple[str, str, int]]:
-    """One suffix rule's `(suffix, direction, payload_arg)` triples.
-
-    `then` is a suffix or a LIST of them — D02 §2d's "both halves at once"
-    case, where one declared bean is an input and an output in the same
-    breath and derives TWO rows rather than a single row whose direction
-    cannot say which. `direction` and `payload_arg` are read in parallel:
-    a scalar applies to every suffix, a list gives each suffix its own. The
-    parallel-list form is what makes the both-halves case expressible as
-    data — each half of a two-argument functional type carries a different
-    payload position and a different direction, and neither is derivable
-    from the suffix string without the engine learning the framework's own
-    naming convention.
-
-    Defaults: the catalog's own declared `direction` where a rule states
-    none, and payload position 0 — the single type argument a one-argument
-    functional type carries.
-    """
-    then = rule["then"]
-    suffixes = [str(entry) for entry in then] if isinstance(then, list) else [str(then)]
-    directions = parallel(rule.get("direction", catalog.direction), len(suffixes))
-    payload_args = parallel(rule.get("payload_arg", 0), len(suffixes))
-    return [
-        (suffixes[index], str(directions[index]), int(payload_args[index]))
-        for index in range(len(suffixes))
-    ]
 
 
 def _request_shape(
@@ -444,7 +369,9 @@ def _request_shape(
     )
 
 
-def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def bean_name_questions(
+    workspace: Workspace, catalog: Catalog, address: AddressFromConfig, binding: BeanBinding
+) -> list[dict[str, Any]]:
     """The two questions the `bean_name` shape earns where `run` wrote no row
     (F2 §3.4): `binder_protocol`, and `unselected_binding`.
 
@@ -468,13 +395,9 @@ def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str
     """
     if unmet_dependency(workspace, catalog, style_gated=True) is not None:
         return []
-    address = catalog.matches[ADDRESS]
-    binding = address.get("binding") or {}
     config = config_values(workspace)
-    rules = binding.get("suffix") or []
-    candidates = _candidates(workspace, rules)
+    candidates = _candidates(workspace, binding.suffix)
     entries = _selected_entries(config, binding, candidates)
-    protocols = address.get("binder_protocols") or {}
     rows: list[dict[str, Any]] = [
         {
             "protocol": None,
@@ -482,7 +405,7 @@ def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str
             "path": name,
             "question": _UNSELECTED_BINDING,
             "candidates": json.dumps(
-                [{"candidate": name, "selected_by": str(binding.get("selected_by"))}],
+                [{"candidate": name, "selected_by": str(binding.selected_by)}],
                 sort_keys=True,
                 separators=(",", ":"),
             ),
@@ -491,9 +414,8 @@ def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str
         for name in _suppressed_by_cardinality(config, binding, candidates)
     ]
     seen: set[tuple[str, str]] = set()
-    composition = str(binding.get("composition_separator", _COMPOSITION_SEPARATOR))
     for entry in entries:
-        candidate = None if composition in entry else candidates.get(entry)
+        candidate = None if binding.composition_separator in entry else candidates.get(entry)
         # A composed or ghost entry has no suffix rules to walk, so the BINDING
         # is the entry itself. Skipping those left the degrade row's own dropped
         # binder unquestioned — no row and no question, the silence this whole
@@ -501,16 +423,15 @@ def bean_name_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str
         names = (
             [entry]
             if candidate is None
-            else [entry + suffix for suffix, _d, _p in _rule_bindings(candidate.rule, catalog)]
+            else [entry + bound.suffix for bound in candidate.rule.bindings]
         )
         for name in names:
             configured = None
-            template = address.get("binder_key")
-            if template is not None:
-                configured = agreed_value_of(config, str(template).replace(BINDING, name))
-            if configured is None and address.get("default_binder_key") is not None:
-                configured = agreed_value_of(config, str(address["default_binder_key"]))
-            if configured is None or configured in protocols:
+            if address.binder_key is not None:
+                configured = agreed_value_of(config, address.binder_key.replace(BINDING, name))
+            if configured is None and address.default_binder_key is not None:
+                configured = agreed_value_of(config, address.default_binder_key)
+            if configured is None or configured in address.binder_protocols:
                 continue
             if (name, configured) in seen:
                 continue

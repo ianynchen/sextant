@@ -15,12 +15,7 @@ from ratchet import REPO
 READERS: set[str] = {
     "sextant.application.resolve.engines.annotation_driven.words",
     "sextant.application.resolve.engines.combinator.words",
-    "sextant.application.resolve.engines.config_join.bindings",
-    "sextant.application.resolve.engines.config_join.catalog_words",
-    "sextant.application.resolve.engines.config_join.channels",
-    "sextant.application.resolve.engines.config_join.engine",
-    "sextant.application.resolve.engines.config_join.indexed",
-    "sextant.application.resolve.engines.config_join.wiring",
+    "sextant.application.resolve.engines.config_join.words",
     "sextant.application.resolve.engines.derived_resource.words",
     "sextant.application.resolve.engines.error_advice.words",
     "sextant.application.resolve.engines.fluent.engine",
@@ -32,7 +27,6 @@ READERS: set[str] = {
     "sextant.application.resolve.engines.single_call.words",
     "sextant.application.resolve.engines.supertype_derived.words",
     "sextant.application.resolve.engines.supertype_dispatch.words",
-    "sextant.application.resolve.passes.format",
     "sextant.application.resolve.rules.client_keys",
     "sextant.application.resolve.rules.mapping_words",
     "sextant.application.resolve.rules.request_params",
@@ -49,7 +43,7 @@ READERS: set[str] = {
     "sextant.application.resolve.shapes.request_body",
     "sextant.application.resolve.shapes.made_by",
     "sextant.application.resolve.shapes.mount_rules",
-    "sextant.api.system",
+    "sextant.application.stitch.gateway",
 }
 
 

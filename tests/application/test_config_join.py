@@ -29,6 +29,7 @@ from resolving import derive_endpoints, record_request_requirements, run_engine
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import config_join
+from sextant.application.resolve.engines.config_join.words import words_of
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
 from sextant.application.resolve.rules.config import resolve_config
@@ -2671,7 +2672,7 @@ def test_the_shipped_channel_catalog_declares_no_wire_identity():
     `amqp` on every question a Kafka- or JMS-fed channel files."""
     catalog = _spring_integration()
     assert (catalog.protocol, catalog.direction) == ("", "")
-    assert config_join.derives_rows(catalog) is False
+    assert config_join.derives_rows(catalog, words_of(catalog)) is False
 
 
 def test_the_shipped_media_catalog_declares_no_wire_identity():
@@ -2687,7 +2688,7 @@ def test_the_shipped_media_catalog_declares_no_wire_identity():
         if entry.id == "spring-kafka-media"
     )
     assert (catalog.protocol, catalog.direction) == ("", "")
-    assert config_join.derives_rows(catalog) is False
+    assert config_join.derives_rows(catalog, words_of(catalog)) is False
 
 
 # --- F2 §3.4: cardinality, and the protocol that is never defaulted ---------

@@ -22,7 +22,7 @@ def model():
         for c in YamlCatalogSource(catalogs_dir()).load()
         if c.id == "spring-cloud-gateway-properties"
     )
-    found = route_model(catalog.matches)
+    found = route_model(catalog)
     assert found is not None
     return found
 
