@@ -13,7 +13,8 @@ nothing in Catalog orchestration, born in its own module rather than riding
 along inside `contracts.py` (2E-prep design §1e).
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from sextant.application.resolve.base.value_index import (
@@ -41,6 +42,20 @@ from sextant.domain.config_keys import carries_expression
 # `carries_expression` is defined in `domain/config_keys.py` (values/ reads it too, and this
 # module imports values); it is re-exported here so its callers keep this import.
 __all__ = ["carries_expression"]
+
+
+@dataclass(frozen=True)
+class Written:
+    """A position a catalog writes: an argument reference (`value_index.argument_slot`), or None
+    where the key stands with no value (`url_arg:`, `path_arg:`). That is not an absent key: the
+    catalog says that the call has an address, so no configured one is read and no route is a
+    catch-all for want of one, and names no argument that holds it, so the address is unread."""
+
+    reference: Any
+
+
+def written_at(block: Mapping[str, Any], key: str) -> Written | None:
+    return Written(block[key]) if key in block else None
 
 
 def arg_at(arguments: list[dict[str, Any]], index: Any) -> dict[str, Any] | None:

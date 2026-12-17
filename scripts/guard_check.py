@@ -5435,7 +5435,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/combinator/routes.py",
-                find="    if extended is not None and matching_rule(extended, scope.context.origins) is not None:",
+                find="    if extended is not None and matching_rule(extended, scope.context.words.origins) is not None:",
                 replace="    if extended is not None and not routes_of(extended, scope):  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -5510,9 +5510,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/combinator/constraints.py",
-                find="        if key in context.negators:\n"
+                find="        if key in context.words.negators:\n"
                 "            return [Route(poisons=IDENTITY_POISON)]",
-                replace="        if key in context.negators:\n"
+                replace="        if key in context.words.negators:\n"
                 "            continue  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -5532,20 +5532,20 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/combinator/context.py",
-                find='            if site["owner"] == entry["owner"] and site["name"] in entry["methods"]',
-                replace='            if site["name"] in entry["methods"]  # guard disabled',
+                find='            if site["owner"] == entry.owner and site["name"] in entry.methods',
+                replace='            if site["name"] in entry.methods  # guard disabled',
             ),
             # The body-linked shape goes through `matching_rule` (arity and arg_types
             # beside owner and name, A2 Task 7); the weakening hands each entry the
             # site re-owned as that entry's own type, so only the owner conjunct falls.
             Edit(
                 path="sextant/application/resolve/engines/combinator/context.py",
-                find="    return matching_rule(site, context.body_entries)\n",
+                find="    return matching_rule(site, context.words.body_entries)\n",
                 replace="    return next(  # guard disabled by scripts/guard_check.py\n"
                 "        (\n"
                 "            match\n"
-                "            for entry in context.body_entries\n"
-                '            if (match := matching_rule({**site, "owner": entry["owner"]}, (entry,)))\n'
+                "            for entry in context.words.body_entries\n"
+                '            if (match := matching_rule({**site, "owner": entry.owner}, (entry,)))\n'
                 "            is not None\n"
                 "        ),\n"
                 "        None,\n"
@@ -9910,7 +9910,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/combinator/constraints.py",
-                find="        if any(declared == owner for declared, _ in scope.context.verb_fields):\n",
+                find="        if any(declared == owner for declared, _ in scope.context.words.verb_fields):\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -9928,7 +9928,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/combinator/constraints.py",
-                find="    field_verb = static_field_value(argument, scope.context.verb_fields)\n",
+                find="    field_verb = static_field_value(argument, scope.context.words.verb_fields)\n",
                 replace="    field_verb = None  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
@@ -10734,8 +10734,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_COMBINATOR,
-                find="    if route.verb is not None or route.verbless or route.poisons or not context.all_methods:\n",
-                replace="    if route.verb is not None or route.poisons or not context.all_methods:  # guard disabled by scripts/guard_check.py\n",
+                find="    if route.verb is not None or route.verbless or route.poisons or not context.words.all_methods:\n",
+                replace="    if route.verb is not None or route.poisons or not context.words.all_methods:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

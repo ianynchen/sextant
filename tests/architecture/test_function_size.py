@@ -12,7 +12,6 @@ from ratchet import REPO, code_lines, ratchet
 FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/passes/presence_verdicts.py::presence_verdicts": 269,
     "src/sextant/application/resolve/engines/fluent/engine.py::run": 258,
-    "src/sextant/application/resolve/engines/combinator/catalog_words.py::validate_matches": 250,
     "src/sextant/application/resolve/values/writes.py::BindingWrites.binding_writes": 242,
     "src/sextant/egress/render/document.py::assemble_module_document": 237,
     "src/sextant/ingress/extract/python/scanner.py::PythonScanner.scan": 217,

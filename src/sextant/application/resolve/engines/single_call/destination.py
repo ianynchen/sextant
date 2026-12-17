@@ -22,9 +22,9 @@ from sextant.application.resolve.engines.single_call.words import (
     DefaultAddress,
     MethodRow,
     TypeIdentity,
-    Written,
 )
 from sextant.application.resolve.shapes.arguments import (
+    Written,
     arg_at,
     carries_expression,
     channel_of,

@@ -14,8 +14,7 @@ from ratchet import REPO
 
 READERS: set[str] = {
     "sextant.application.resolve.engines.annotation_driven.words",
-    "sextant.application.resolve.engines.combinator.catalog_words",
-    "sextant.application.resolve.engines.combinator.context",
+    "sextant.application.resolve.engines.combinator.words",
     "sextant.application.resolve.engines.config_join.bindings",
     "sextant.application.resolve.engines.config_join.catalog_words",
     "sextant.application.resolve.engines.config_join.channels",

@@ -6,7 +6,6 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.combinator.catalog_words import validate_matches
 from sextant.application.resolve.engines.combinator.context import (
     context_of,
     is_root_candidate,
@@ -21,7 +20,8 @@ from sextant.application.resolve.engines.combinator.model import (
     TreeContext,
 )
 from sextant.application.resolve.engines.combinator.routes import routes_of, routing_depth_rows
-from sextant.application.resolve.engines.engine import Engine, whole
+from sextant.application.resolve.engines.combinator.words import CombinatorWords, words_of
+from sextant.application.resolve.engines.engine import Engine
 from sextant.application.resolve.shapes.inbound_routes import (
     MEDIA_FIELDS,
     media_json,
@@ -56,7 +56,7 @@ _GROUPED_FIELDS = (
 )
 
 
-def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: CombinatorWords) -> None:
     """Derives one endpoint row per leaf route of every rooted tree, via the
     same `call_endpoints` insert-if-absent every style uses (D02 §5).
     `protocol`/`direction` are the catalog's own declared fields, `evidence` is
@@ -65,8 +65,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     payloads honestly unread), and `handler` is a symbol resolved against the
     facts or NULL — never fabricated."""
     workspace = resolve.workspace
-    validate_matches(catalog)
-    context = context_of(workspace, catalog)
+    context = context_of(workspace, words)
     rows: list[dict[str, Any]] = []
     for caller, sites in context.by_caller.items():
         # A linked body is folded by the root that reaches its linking call,
@@ -157,9 +156,9 @@ def _fanned(route: Route, context: TreeContext) -> list[Route]:
     and fanning it out would present the poison as seven facts. A VERBLESS route
     (`verb: none`) is itself too: it read no verb because its rows carry none, which is
     not a route that serves every verb (spec 2026-10-26 §3b)."""
-    if route.verb is not None or route.verbless or route.poisons or not context.all_methods:
+    if route.verb is not None or route.verbless or route.poisons or not context.words.all_methods:
         return [route]
-    return [replace(route, verb=verb) for verb in context.all_methods]
+    return [replace(route, verb=verb) for verb in context.words.all_methods]
 
 
 def _stash_rows(emitted: list[dict[str, Any]], catalog: Catalog) -> list[dict[str, Any]]:
@@ -305,4 +304,4 @@ def _media_unioned(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return unioned
 
 
-ENGINE = Engine(style="combinator", read=whole, derive=run)
+ENGINE = Engine(style="combinator", read=words_of, derive=run)

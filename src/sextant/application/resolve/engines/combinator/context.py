@@ -3,21 +3,21 @@
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.engines.combinator.model import (
     IDENTITY_POISON,
-    Continuation,
     Route,
     Scope,
     TreeContext,
 )
+from sextant.application.resolve.engines.combinator.words import (
+    CombinatorWords,
+    Continuation,
+    Entry,
+    Rule,
+)
 from sextant.application.resolve.shapes.arguments import arg_at
-from sextant.application.resolve.shapes.inbound_routes import path_join_of
-from sextant.application.resolve.shapes.member_values import member_table
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
-from sextant.domain.paths import serves_urls
 from sextant.domain.symbols import bare_descriptor, descriptor_parameter_types
 
 # The dispatch form of a call that has no receiver (D00 §5's `invoke_kind`): the
@@ -25,29 +25,7 @@ from sextant.domain.symbols import bare_descriptor, descriptor_parameter_types
 _STATIC = "static"
 
 
-def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
-    matches = catalog.matches
-    raw_entries = matches.get("entries", [])
-    entries = tuple(
-        {**entry, "owner": catalog_symbol(entry["owner"])}
-        for entry in raw_entries
-        if "body_arg" not in entry
-    )
-    body_entries = tuple(
-        {**entry, "owner": catalog_symbol(entry["owner"])}
-        for entry in raw_entries
-        if "body_arg" in entry
-    )
-    vocabulary = matches.get("vocabulary", {})
-    media_values = vocabulary.get("media_values", {})
-    composers: dict[tuple[str, str], str] = {}
-    for role, declared in vocabulary.get("composers", {}).items():
-        for rule in declared:
-            composers[(catalog_symbol(rule["owner"]), rule["method"])] = role
-    chain_composers: dict[tuple[str, str], str] = {}
-    for role, declared in vocabulary.get("chain_composers", {}).items():
-        for rule in declared:
-            chain_composers[(catalog_symbol(rule["owner"]), rule["method"])] = role
+def context_of(workspace: Workspace, words: CombinatorWords) -> TreeContext:
     # Parsed once, as every other call-site engine does, for the same reason:
     # `call_sites` hands back `arguments` decoded (`_DECODED_COLUMNS`), and every
     # fold (`routes.py`, `constraints.py`) reads that list.
@@ -69,49 +47,13 @@ def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
     method_symbols: dict[str, str] = {}
     for row in workspace.query("method_symbols"):
         method_symbols.setdefault(bare_descriptor(str(row["symbol"])), str(row["symbol"]))
-    verbs = _rules_of(vocabulary.get("verbs", []))
-    prefixes = _rules_of(vocabulary.get("prefixes", []))
-    origins = _rules_of(matches.get("origins", []))
-    request_requirements = _rules_of(vocabulary.get("request_requirement", []))
     context = TreeContext(
-        entries=entries,
-        body_entries=body_entries,
-        verbs=verbs,
-        prefixes=prefixes,
-        verb_names=frozenset((rule["owner"], rule["method"]) for rule in verbs),
-        prefix_names=frozenset((rule["owner"], rule["method"]) for rule in prefixes),
-        media=_by_owner_method(vocabulary.get("media", [])),
-        # A LIST or a scalar (§3.1): the enum carrying the wire values may be
-        # reachable under more than one name. `media_owners` plural for the same
-        # reason as every other widened owner — a stale `==` must not compile.
-        media_owners=(
-            catalog_symbols(media_values["owner"], f"{catalog.source}: media_values.owner")
-            if "owner" in media_values
-            else None
-        ),
-        media_values=dict(media_values.get("values", {})),
-        media_getters=member_table(media_values.get("getters", {})),
-        verb_getters=member_table(vocabulary.get("verb_values", {}).get("getters", {})),
-        verb_fields=member_table(vocabulary.get("verb_values", {}).get("fields", {})),
-        all_methods=tuple(str(verb) for verb in matches.get("all_methods", [])),
-        request_requirements=request_requirements,
-        requirement_names=frozenset(
-            (rule["owner"], rule["method"]) for rule in request_requirements
-        ),
-        composers=composers,
-        chain_composers=chain_composers,
-        negators=frozenset(
-            (catalog_symbol(rule["owner"]), rule["method"])
-            for rule in vocabulary.get("negators", [])
-        ),
-        continuations=_continuations_of(matches.get("continuations", [])),
-        origins=origins,
-        origin_names=frozenset((rule["owner"], rule["method"]) for rule in origins),
-        path_join=path_join_of(catalog),
-        serves_urls=serves_urls(catalog.protocol, catalog.direction),
-        continuation_handlers=frozenset(
-            entry["handler_arg"] for entry in entries if "handler_arg" in entry
-        ),
+        words=words,
+        verb_names=_names(words.verbs),
+        prefix_names=_names(words.prefixes),
+        requirement_names=_names(words.request_requirements),
+        origin_names=_names(words.origins),
+        continuation_handlers=frozenset(entry.handler_arg for entry in words.entries),
         by_caller=by_caller,
         by_bare_caller=by_bare_caller,
         method_symbols=method_symbols,
@@ -123,6 +65,10 @@ def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
     return replace(context, linked_bodies=_linked_bodies(call_sites, context))
 
 
+def _names(rules: tuple[Rule, ...]) -> frozenset[tuple[str, str]]:
+    return frozenset((rule.owner, rule.method) for rule in rules)
+
+
 def _linked_bodies(call_sites: list[dict[str, Any]], context: TreeContext) -> frozenset[str]:
     """The bare symbol of every `lambda`-kind argument at a linking position: a
     body-linked entry's `body_arg`, a prefix rule's `body_arg`, a nest-shaped
@@ -131,14 +77,15 @@ def _linked_bodies(call_sites: list[dict[str, Any]], context: TreeContext) -> fr
     and the root scan reaches it as before."""
     bodies: set[str] = set()
     for site in call_sites:
-        positions: list[int] = []
-        entry = matching_body_entry(site, context)
-        if entry is not None:
-            positions.append(entry["body_arg"])
+        positions: list[Any] = []
+        linking = [matching_body_entry(site, context)]
         if (str(site["owner"]), str(site["name"])) in context.prefix_names:
-            rule = matching_rule(site, context.prefixes)
-            if rule is not None and "body_arg" in rule:
-                positions.append(rule["body_arg"])
+            linking.append(matching_rule(site, context.words.prefixes))
+        positions.extend(
+            rule.body_arg.reference
+            for rule in linking
+            if rule is not None and rule.body_arg is not None
+        )
         continuation = matching_continuation(site, context)
         if continuation is not None and continuation.subtree_arg is not None:
             positions.append(continuation.subtree_arg)
@@ -151,38 +98,7 @@ def _linked_bodies(call_sites: list[dict[str, Any]], context: TreeContext) -> fr
     return frozenset(bodies)
 
 
-def _continuations_of(declared: list[Any]) -> tuple[Continuation, ...]:
-    """`continuations`' two forms, normalized to one: a plain method name is
-    the owner-free continuation, a mapping carries the same `name` plus
-    whichever of `owner`/`path_arg`/`subtree_arg`/`pass_through` the catalog
-    declared. Only ever called on entries `validate_matches` already passed."""
-    return tuple(
-        Continuation(name=entry, owner=None, path_arg=None, subtree_arg=None, pass_through=False)
-        if isinstance(entry, str)
-        else Continuation(
-            name=entry["name"],
-            owner=catalog_symbol(entry["owner"]) if "owner" in entry else None,
-            path_arg=entry.get("path_arg"),
-            subtree_arg=entry.get("subtree_arg"),
-            pass_through=bool(entry.get("pass_through", False)),
-            request_requirement=entry.get("request_requirement"),
-        )
-        for entry in declared
-    )
-
-
-def _by_owner_method(rules: list[dict[str, Any]]) -> dict[tuple[str, str], dict[str, Any]]:
-    return {(catalog_symbol(rule["owner"]), rule["method"]): rule for rule in rules}
-
-
-def _rules_of(rules: list[dict[str, Any]]) -> tuple[dict[str, Any], ...]:
-    """A list, not a dict keyed on (owner, name) — the shape `single_call` moved to
-    for the same reason (its `methods` block, Task 6): a dict lets a second rule for
-    the same name silently overwrite the first, and a builder declares four `GET`s."""
-    return tuple({**rule, "owner": catalog_symbol(rule["owner"])} for rule in rules)
-
-
-def matching_rule(site: dict[str, Any], rules: tuple[dict[str, Any], ...]) -> dict[str, Any] | None:
+def matching_rule(site: dict[str, Any], rules: tuple[Rule, ...]) -> Rule | None:
     """The one rule that accepts this call: owner and name equal, `arity` equal where
     the rule declares one, and every position in `arg_types` carrying that type in
     the call's own erased descriptor. Positions a rule does not type are unconstrained.
@@ -192,17 +108,16 @@ def matching_rule(site: dict[str, Any], rules: tuple[dict[str, Any], ...]) -> di
     arguments = site["arguments"]
     types: tuple[str, ...] | None = None
     for rule in rules:
-        if rule["owner"] != owner or rule["method"] != name:
+        if rule.owner != owner or rule.method != name:
             continue
-        if rule.get("arity") not in (None, len(arguments)):
+        if rule.arity not in (None, len(arguments)):
             continue
-        wanted: dict[int, str] = rule.get("arg_types") or {}
-        if wanted:
+        if rule.arg_types:
             if types is None:
                 types = descriptor_parameter_types(str(site["descriptor"]))
             if any(
                 position >= len(types) or types[position] != typed
-                for position, typed in wanted.items()
+                for position, typed in rule.arg_types.items()
             ):
                 continue
         return rule
@@ -252,11 +167,11 @@ def claimed(site: dict[str, Any], context: TreeContext) -> bool:
     return (
         key in context.verb_names
         or key in context.prefix_names
-        or key in context.media
+        or key in context.words.media
         or key in context.requirement_names
-        or key in context.composers
-        or key in context.chain_composers
-        or key in context.negators
+        or key in context.words.composers
+        or key in context.words.chain_composers
+        or key in context.words.negators
         or key in context.origin_names
         or matching_entry(site, context) is not None
         or matching_body_entry(site, context) is not None
@@ -276,32 +191,32 @@ def _extends_a_receiver(site: dict[str, Any], context: TreeContext) -> bool:
     the calls before it must not be reached as trees of their own."""
     key = (str(site["owner"]), str(site["name"]))
     if (
-        key in context.composers
-        or key in context.chain_composers
-        or key in context.negators
+        key in context.words.composers
+        or key in context.words.chain_composers
+        or key in context.words.negators
         or matching_continuation(site, context) is not None
     ):
         return True
     if key in context.verb_names:
-        rule = matching_rule(site, context.verbs)
+        rule = matching_rule(site, context.words.verbs)
     elif key in context.prefix_names:
-        rule = matching_rule(site, context.prefixes)
+        rule = matching_rule(site, context.words.prefixes)
     else:
         return False
-    return rule is not None and bool(rule.get("extends_receiver") or rule.get("terminal"))
+    return rule is not None and (rule.extends_receiver or rule.terminal)
 
 
 def matching_continuation(site: dict[str, Any], context: TreeContext) -> Continuation | None:
     """The one declared continuation matching this call, or None — `fluent`'s
     own `matching_step` rule verbatim: the name must match, and an entry's
     `owner`, where it declares one, narrows it to that type.
-    `validate_matches` already refused a catalog where two entries could match
+    `word_checks.py` already refused a catalog where two entries could match
     the same call, so at most one ever applies."""
     name = str(site["name"])
     return next(
         (
             continuation
-            for continuation in context.continuations
+            for continuation in context.words.continuations
             if continuation.name == name and continuation.owner in (None, site["owner"])
         ),
         None,
@@ -361,12 +276,12 @@ def _is_statement_verb_or_prefix(site: dict[str, Any], scope: Scope) -> bool:
     head is a builder body's, and the body walk folds it (checkpoint F4)."""
     key = (str(site["owner"]), str(site["name"]))
     if key in scope.context.verb_names:
-        rule = matching_rule(site, scope.context.verbs)
+        rule = matching_rule(site, scope.context.words.verbs)
     elif key in scope.context.prefix_names:
-        rule = matching_rule(site, scope.context.prefixes)
+        rule = matching_rule(site, scope.context.words.prefixes)
     else:
         return False
-    if rule is None or not rule.get("extends_receiver"):
+    if rule is None or not rule.extends_receiver:
         return False
     extended = producing_site(site["receiver"], scope, exclude=site)
     return extended is not None and _chain_head(extended, scope).get("receiver_parameter") is None
@@ -380,18 +295,18 @@ def _chain_head(site: dict[str, Any], scope: Scope) -> dict[str, Any]:
     return site
 
 
-def matching_entry(site: dict[str, Any], context: TreeContext) -> dict[str, Any] | None:
+def matching_entry(site: dict[str, Any], context: TreeContext) -> Entry | None:
     return next(
         (
             entry
-            for entry in context.entries
-            if site["owner"] == entry["owner"] and site["name"] in entry["methods"]
+            for entry in context.words.entries
+            if site["owner"] == entry.owner and site["name"] in entry.methods
         ),
         None,
     )
 
 
-def matching_body_entry(site: dict[str, Any], context: TreeContext) -> dict[str, Any] | None:
+def matching_body_entry(site: dict[str, Any], context: TreeContext) -> Rule | None:
     """The one body-linked entry accepting this call — owner, name, and `arity`/
     `arg_types` where the entry declares them, through the same matcher a verb or a
     prefix rule goes through (spec §3). Two overloads of one name linking their body
@@ -399,7 +314,7 @@ def matching_body_entry(site: dict[str, Any], context: TreeContext) -> dict[str,
     entry claimed both, and the other overload's body was read at a position it does
     not have. `_linked_bodies` asks this same question, so a body linked by either
     overload stays out of the root scan."""
-    return matching_rule(site, context.body_entries)
+    return matching_rule(site, context.words.body_entries)
 
 
 def falls_to_media(site: dict[str, Any], context: TreeContext) -> bool:
@@ -412,13 +327,7 @@ def falls_to_media(site: dict[str, Any], context: TreeContext) -> bool:
     through; on any other name an unaccepted overload is still the one unresolved
     row spec §3 demands."""
     key = (str(site["owner"]), str(site["name"]))
-    return key in context.media and matching_rule(site, context.verbs) is None
-
-
-def declares_a_route(rule: dict[str, Any]) -> bool:
-    """Whether a verb rule declares a whole route on its own — it names where
-    the handler sits, or says there is none — rather than a bare predicate."""
-    return "handler_arg" in rule or rule.get("handler") == "none"
+    return key in context.words.media and matching_rule(site, context.words.verbs) is None
 
 
 def is_the_origin(argument: dict[str, Any], scope: Scope) -> bool:
@@ -465,15 +374,13 @@ def chain_head_on_the_origin(site: dict[str, Any], scope: Scope) -> Route:
     return head_on_the_origin(_chain_head(site, scope), scope)
 
 
-def receiver_argument_is_the_origin(
-    site: dict[str, Any], rule: dict[str, Any], scope: Scope
-) -> bool:
+def receiver_argument_is_the_origin(site: dict[str, Any], rule: Rule, scope: Scope) -> bool:
     """`receiver_arg` (spec §12 word 2): the argument at that position must be
     the enclosing body's origin parameter — the extension receiver the framework
     handed the block — or the route is not under this body's prefix at all."""
-    if "receiver_arg" not in rule:
+    if rule.receiver_arg is None:
         return True
-    argument = arg_at(site["arguments"], rule["receiver_arg"])
+    argument = arg_at(site["arguments"], rule.receiver_arg)
     return (
         argument is not None
         and argument.get("kind") == "parameter"

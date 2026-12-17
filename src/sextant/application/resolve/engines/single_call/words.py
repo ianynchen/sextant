@@ -27,6 +27,7 @@ from sextant.application.resolve.engines.single_call.word_checks import (
     validate_methods,
     validate_record_wrappers,
 )
+from sextant.application.resolve.shapes.arguments import Written, written_at
 from sextant.application.resolve.shapes.call_facts import (
     FieldSources,
     field_sources_of,
@@ -40,16 +41,6 @@ from sextant.application.resolve.shapes.client_base_key import (
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.url_join import RequestUrl
 from sextant.domain.symbols import parameter_types
-
-
-@dataclass(frozen=True)
-class Written:
-    """A position the row writes: an argument reference (`value_index.argument_slot`), or None
-    where the key stands with no value (`url_arg:`). That is not an absent key: the row says
-    that the call has an address, so its configured one is not read, and names no argument
-    that holds it, so the address is unread."""
-
-    reference: Any
 
 
 @dataclass(frozen=True)
@@ -233,16 +224,16 @@ def _method_row(row: dict[str, Any], client_base: ClientBase | None, catalog: Ca
         http_method=None if http_method is None else str(http_method),
         method_arg=row.get("method_arg"),
         method_case=row.get(METHOD_CASE),
-        url_arg=_written(row, "url_arg"),
-        channel_arg=_written(row, "channel_arg"),
+        url_arg=written_at(row, "url_arg"),
+        channel_arg=written_at(row, "channel_arg"),
         channel_via=(
             tuple(ChannelVia(class_arg=entry.get(CLASS_ARG)) for entry in channel_via_entries(row))
             if CHANNEL_VIA in row
             else None
         ),
-        address_arg_2=_written(row, ADDRESS_ARG_2),
+        address_arg_2=written_at(row, ADDRESS_ARG_2),
         address_parts=None if parts is None else tuple(parts),
-        record_arg=_written(row, "record_arg"),
+        record_arg=written_at(row, "record_arg"),
         body_arg=row.get("body_arg"),
         response_arg=row.get("response_arg"),
         lambda_arg=row.get(LAMBDA_ARG),
@@ -252,8 +243,8 @@ def _method_row(row: dict[str, Any], client_base: ClientBase | None, catalog: Ca
                     step["owner"], f"{catalog.source}: {row['name']}.{LAMBDA_STEPS}[].owner"
                 ),
                 method=str(step["method"]),
-                channel_arg=_written(step, "channel_arg"),
-                body_arg=_written(step, "body_arg"),
+                channel_arg=written_at(step, "channel_arg"),
+                body_arg=written_at(step, "body_arg"),
             )
             for step in row.get(LAMBDA_STEPS, ())
         ),
@@ -262,10 +253,6 @@ def _method_row(row: dict[str, Any], client_base: ClientBase | None, catalog: Ca
             row, client_base, f"loading catalog {catalog.source}: `{row['name']}`"
         ),
     )
-
-
-def _written(block: dict[str, Any], key: str) -> Written | None:
-    return Written(block[key]) if key in block else None
 
 
 def _type_identity(rule: dict[str, Any], catalog: Catalog) -> TypeIdentity:
