@@ -89,6 +89,10 @@ def test_no_pass_empties_what_an_earlier_pass_wrote(
 
     def resolved(name: str) -> dict[str, list[str]]:
         workspace = DuckDbWorkspace(tmp_path / name)
+        # These two are temporary, so a new workspace does not have them yet: the reset makes
+        # them.
+        for table in ("route_requirements", "channel_bindings"):
+            workspace.derive(f"{table}_reset")
         try:
             pipeline.resolve(workspace, fixture_facts, catalogs, capabilities)
             return _rows(workspace)

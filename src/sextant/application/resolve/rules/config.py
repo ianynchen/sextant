@@ -193,8 +193,8 @@ def resolve_config(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     if not declared:
         return
     # Every declared model is checked BEFORE anything is resolved — the same
-    # "broken file, not a half-empty table" discipline `derive_endpoints`
-    # keeps for an unrecognised style (`endpoints.py::_engine_for`).
+    # "broken file, not a half-empty table" discipline `declared_catalogs`
+    # keeps for an unrecognised style (`_engine_for`).
     for catalog in declared:
         _validate_model(catalog)
     entries = workspace.query("config_entries")

@@ -8,7 +8,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine
+from sextant.application.resolve.engines.engine import Engine, whole
 from sextant.application.resolve.engines.fluent.answering import judge
 from sextant.application.resolve.engines.fluent.catalog_words import (
     class_dispatch_of,
@@ -81,7 +81,7 @@ from sextant.application.resolve.values import Tests, shared_index
 from sextant.domain.closed_sets import RootKind
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """Derives one endpoint row per chain reaching a terminal, via the same
     `call_endpoints` insert-if-absent every style uses (D02 §5). `caller` is
     the calling method symbol; `handler` and `peer` follow the same rule
@@ -453,4 +453,4 @@ def _own_candidates[K](
     return kept
 
 
-ENGINE = Engine(style="fluent", derive=run)
+ENGINE = Engine(style="fluent", read=whole, derive=run)

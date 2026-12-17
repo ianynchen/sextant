@@ -4,7 +4,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine
+from sextant.application.resolve.engines.engine import Engine, whole
 from sextant.application.resolve.engines.single_call.arguments import (
     body_of,
     first_written,
@@ -55,7 +55,7 @@ from sextant.domain.redaction import Redactor
 _REDACTOR = Redactor.from_rules()
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """Derives one endpoint row per matching call site, via `call_endpoints`
     — a parameterised insert-if-absent on the same wire identity every other
     style uses (D02 §5). `caller` is the calling method symbol, unless the
@@ -511,4 +511,4 @@ def _write_rows(
             per_run.seen[key] = row
 
 
-ENGINE = Engine(style="single_call", derive=run)
+ENGINE = Engine(style="single_call", read=whole, derive=run)

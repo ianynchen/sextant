@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, Gaps
+from sextant.application.resolve.engines.engine import Engine, Gaps, whole
 from sextant.application.resolve.engines.supertype_derived.catalog_words import validate_matches
 from sextant.application.resolve.engines.supertype_derived.matching import (
     ClassMatch,
@@ -65,7 +65,7 @@ _CONTENDED = (
 )
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """One row per `(wire method, overriding method)` pair `class_matches` found
     resolved, plus — for an implementer whose identity could not be read at
     all, or one whose wire names collide onto a single override (I-1) — one
@@ -111,7 +111,7 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: Catalog) -> list[dict[str, Any]]:
     """The `service_identity` open-question rows this catalog's own
     unresolved matches earn (2O design §1b, 2G design §6) — re-walks
     `class_matches` rather than reading `endpoints` back (`resolve/
@@ -201,4 +201,4 @@ def _row(catalog: Catalog, path: str, handler: str | None, resolution: str) -> d
     }
 
 
-ENGINE = Engine(style="supertype_derived", derive=run, gaps=Gaps(gaps, gated=False))
+ENGINE = Engine(style="supertype_derived", read=whole, derive=run, gaps=Gaps(gaps, gated=False))

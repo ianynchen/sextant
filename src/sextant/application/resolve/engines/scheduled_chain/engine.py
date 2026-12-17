@@ -6,7 +6,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.beans import bean_table
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, never
+from sextant.application.resolve.engines.engine import Engine, never, whole
 from sextant.application.resolve.engines.scheduled_chain.catalog_words import (
     job_rules,
     validated,
@@ -28,7 +28,7 @@ from sextant.application.resolve.shapes.chains import chain_ends, configuring_ca
 from sextant.application.resolve.values import shared_index
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """Every entry `entries` derives, appended to `scheduled_work` in the walk's order
     (NFR-1). The table is emptied once per resolve by the pipeline, never here: the
     annotation engine writes to it too."""
@@ -104,4 +104,4 @@ def entries(resolve: Resolve, catalog: Catalog) -> list[TriggerEntry]:
     return [entry for end in ends for entry in entries_of(end, context)] + unread_triggers(context)
 
 
-ENGINE = Engine(style="scheduled_chain", derive=run, mints_endpoints=never)
+ENGINE = Engine(style="scheduled_chain", read=whole, derive=run, mints_endpoints=never)

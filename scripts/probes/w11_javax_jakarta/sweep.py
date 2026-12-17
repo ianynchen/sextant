@@ -32,7 +32,7 @@ sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import PASS, derive_endpoints
 from sextant.domain.closed_sets import (
     ConstructKind,
     OriginTier,
@@ -280,6 +280,8 @@ def derived(facts: list, catalog_ids: tuple[str, ...]) -> list[dict]:
         write_fact_file(root / "facts" / "Client.jsonl", _DOC, facts)
         workspace = DuckDbWorkspace(root / "ws.duckdb")
         workspace.load_facts(root / "facts")
+        for table in PASS.empties:
+            workspace.derive(f"{table}_reset")
         derive_endpoints(
             Resolve(
                 workspace,

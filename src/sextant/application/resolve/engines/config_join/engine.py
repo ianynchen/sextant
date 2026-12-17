@@ -42,6 +42,7 @@ from sextant.application.resolve.engines.engine import (
     Engine,
     Gaps,
     Turn,
+    whole,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.application.resolve.rules.config import DEFAULT_PLACEHOLDERS
@@ -117,13 +118,13 @@ def derives_rows(catalog: Catalog) -> bool:
     `derive_channels`, which `continue`s on every name (`key` is optional for
     `annotation_value` alone, and its absence is that vocabulary's honest
     statement that the framework standardises no such key). Reading only the
-    block said such a file DERIVES, which is what made `endpoints.py` demand a
+    block said such a file DERIVES, which is what made the resolver demand a
     `protocol` of `spring-integration.yml` and put `amqp` on every question it
     files. The ordering half was harmless — a catalog writing no rows may sort
     anywhere — and the wire-identity half was not.
 
     Read defensively rather than after `validate_matches`, because
-    `endpoints.py` asks this BEFORE any engine runs: a malformed block is
+    `declared_catalogs.py` asks this BEFORE any engine runs: a malformed block is
     refused by `run`'s own validation, with the message that names the field."""
     address = catalog.matches.get(ADDRESS)
     if isinstance(catalog.matches.get(INDEXED), dict):
@@ -135,7 +136,7 @@ def derives_rows(catalog: Catalog) -> bool:
     return isinstance(address, dict) and ("key" in address or WIRING in address)
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """Runs whichever of D02 §2d's two vocabularies this catalog declares.
 
     Both blocks are optional and independent — a catalog may derive
@@ -168,7 +169,7 @@ def _binding_source(catalog: Catalog) -> str:
     return str(catalog.matches[ADDRESS]["binding"]["from"])
 
 
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: Catalog) -> list[dict[str, Any]]:
     """The `channel_destination` open questions this catalog's unanswered
     channels earn — one per `(channel, handler)` whose destination
     configuration did not give.
@@ -313,7 +314,7 @@ def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
         )
 
 
-def _turn(catalog: Catalog) -> Turn:
+def _turn(catalog: Catalog, words: Catalog) -> Turn:
     """The one style whose catalogs differ: the channel index writes names other engines read,
     a catalog with a destination mints rows, and the rest only stamp."""
     if writes_only_the_channel_edge(catalog):
@@ -323,9 +324,10 @@ def _turn(catalog: Catalog) -> Turn:
 
 ENGINE = Engine(
     style="config_join",
+    read=whole,
     derive=run,
     turn=_turn,
-    mints_endpoints=derives_rows,
+    mints_endpoints=lambda catalog, words: derives_rows(words),
     # `spring-cloud-stream.yml` matches methods that return a standard function interface,
     # which ordinary code has too. `spring-kafka-media.yml` names its framework by its key and
     # is gated all the same: it mints nothing, so it costs a media stamp and no row.

@@ -5836,11 +5836,11 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_ENDPOINTS_DRIVER,
-                find="    for catalog, engine in running:\n"
-                "        engine.derive(resolve, catalog)\n",
+                find="    for one in running:\n"
+                "        one.engine.derive(resolve, one.catalog, one.words)\n",
                 replace="    # guard disabled by scripts/guard_check.py\n"
-                "    for catalog, engine in sorted(running, key=lambda pair: pair[1].prepare is None):\n"
-                "        engine.derive(resolve, catalog)\n",
+                "    for one in sorted(running, key=lambda one: one.engine.prepare is None):\n"
+                "        one.engine.derive(resolve, one.catalog, one.words)\n",
             ),
         ),
     ),
@@ -7279,7 +7279,7 @@ GUARDS: dict[str, Guard] = {
         "identity — DR-5 links on it. A fixed protocol publishes every AMQP, RabbitMQ, "
         "Pulsar, JMS and SQS channel as Kafka, linking each into Kafka consumers' graphs it "
         "never speaks to; the catalog's own `protocol:` line exists only because "
-        "`resolve/passes/endpoints.py` requires one of a row-minting file",
+        "`resolve/passes/declared_catalogs.py` requires one of a row-minting file",
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/config_join/wiring.py",
@@ -8310,7 +8310,7 @@ GUARDS: dict[str, Guard] = {
         "where they are met, its chains are validated and read as endpoint rows",
         edits=(
             Edit(
-                path="sextant/application/resolve/passes/endpoints.py",
+                path="sextant/application/resolve/passes/declared_catalogs.py",
                 find='    return catalog.dispatch is not None and "key" in catalog.dispatch\n',
                 replace="    return False  # guard disabled by scripts/guard_check.py\n",
             ),

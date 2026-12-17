@@ -35,6 +35,7 @@ from sextant.application.resolve.passes import (
     settings_modules,
     shadow,
 )
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.rules import config
 from sextant.application.resolve.rules.config import scope_config_models, with_config_model
 from sextant.application.resolve.shapes import contracts, parse_binding
@@ -205,6 +206,8 @@ def resolve(
     # the scanner's that produced the facts, and this one is earned by the first pass, which
     # every engine follows.
     run = Resolve(workspace, declared, capabilities | {"resolved_config"}, shadow=shadow)
+    # Before any table is emptied, so that a broken catalog leaves the last resolve's rows.
+    run.kept(declared_catalogs)
     outcome = Outcome()
     for one in PASSES:
         for table in one.empties:

@@ -107,13 +107,13 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, late
+from sextant.application.resolve.engines.engine import Engine, late, whole
 from sextant.domain.closed_sets import Resolution
 
 _OPERATIONS = "schema_operations"
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """Derives this catalog's root operations, then stamps their declared
     response shapes.
 
@@ -514,4 +514,4 @@ def _validate_matches(catalog: Catalog) -> None:
 
 # `late`: it stamps a declared response shape onto rows other engines minted, and where an
 # annotation states the same operation, that row names the code serving it and must stand.
-ENGINE = Engine(style="schema_operations", derive=run, turn=late)
+ENGINE = Engine(style="schema_operations", read=whole, derive=run, turn=late)

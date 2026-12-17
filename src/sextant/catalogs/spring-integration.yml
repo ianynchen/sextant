@@ -12,7 +12,7 @@ style: config_join
 # **THEREFORE IT DECLARES NO `protocol` AND NO `direction`, and the absence is
 # a claim (OI-1).** A Spring Integration channel is an in-process pipe; which
 # broker it reaches, if any, is precisely what the question below asks, so this
-# file has no wire identity to state. `resolve/passes/endpoints.py` requires the pair
+# file has no wire identity to state. `resolve/passes/declared_catalogs.py` requires the pair
 # of a catalog that MINTS ENDPOINT ROWS and refuses it on one that mints none —
 # keyed on what the catalog derives rather than on what its style is nominally
 # called, which is the rule Task 8 agreed read one level finer.

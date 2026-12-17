@@ -196,7 +196,7 @@ def _catalog(
     matches: dict | None = None, *, direction: str = "inbound", protocol: str = "kafka"
 ) -> Catalog:
     """`protocol` is a parameter for one reason (OI-1): a catalog declaring no
-    `key` mints no endpoint row, and `resolve/passes/endpoints.py` refuses a wire
+    `key` mints no endpoint row, and `resolve/passes/declared_catalogs.py` refuses a wire
     identity on a catalog that mints none. Every catalog here that derives
     rows keeps the default pair; the key-less ones declare neither, exactly as
     the shipped `spring-integration.yml` does."""
@@ -1373,7 +1373,7 @@ def test_a_stamping_catalog_runs_after_every_deriving_one_whatever_its_filename(
 
     **The binding side is OUTBOUND for the sake of that adversity (OI-1).** A
     stamping catalog now declares no wire identity at all — it mints no
-    endpoint row, so `resolve/passes/endpoints.py` refuses the pair on it — and an
+    endpoint row, so `resolve/passes/declared_catalogs.py` refuses the pair on it — and an
     absent `direction` sorts on the wrong side of the `direction != "inbound"`
     tiebreak. Against an INBOUND binding catalog the tiebreak alone would
     order these two correctly and the rank under test would never be

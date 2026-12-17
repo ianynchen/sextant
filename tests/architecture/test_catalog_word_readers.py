@@ -13,7 +13,6 @@ import ast
 from ratchet import REPO
 
 READERS: set[str] = {
-    "sextant.application.enrich.tools",
     "sextant.application.resolve.passes.dispatch_hops",
     "sextant.application.resolve.passes.dispatch_registrations",
     "sextant.application.resolve.engines.annotation_driven.catalog_words",
@@ -35,7 +34,6 @@ READERS: set[str] = {
     "sextant.application.resolve.engines.fluent.class_views",
     "sextant.application.resolve.engines.fluent.engine",
     "sextant.application.resolve.engines.fluent.parameters",
-    "sextant.application.resolve.engines.fluent.routers",
     "sextant.application.resolve.engines.fluent.served_paths",
     "sextant.application.resolve.engines.fluent.urls",
     "sextant.application.resolve.engines.injected_client",
@@ -66,16 +64,18 @@ READERS: set[str] = {
     "sextant.application.resolve.shapes.chains",
     "sextant.application.resolve.shapes.request_body",
     "sextant.application.resolve.shapes.made_by",
-    "sextant.application.resolve.shapes.mount_holds",
-    "sextant.application.stages.analyze",
     "sextant.api.system",
 }
 
 
 def _reads_matches(source: str) -> bool:
+    """Whether `source` reads an attribute `matches`. A call `x.matches(...)` is a method of
+    another object, because the dictionary is not called."""
+    nodes = list(ast.walk(ast.parse(source)))
+    called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
     return any(
-        isinstance(node, ast.Attribute) and node.attr == "matches"
-        for node in ast.walk(ast.parse(source))
+        isinstance(node, ast.Attribute) and node.attr == "matches" and id(node) not in called
+        for node in nodes
     )
 
 
@@ -94,3 +94,5 @@ def test_no_new_module_reads_the_catalog_dictionary():
 def test_a_read_is_found_wherever_it_is_written():
     assert _reads_matches("def f(catalog):\n    return catalog.matches['url']\n")
     assert not _reads_matches("def f(found):\n    return found.match, matches\n")
+    assert not _reads_matches("def f(rule, site):\n    return rule.matches(site)\n")
+    assert _reads_matches("def f(catalog):\n    return catalog.matches.get('url')\n")

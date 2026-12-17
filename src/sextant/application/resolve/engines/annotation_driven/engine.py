@@ -22,7 +22,7 @@ from sextant.application.resolve.engines.annotation_driven.direction import (
     direction_flip,
     locally_implemented,
 )
-from sextant.application.resolve.engines.engine import Engine, Gaps
+from sextant.application.resolve.engines.engine import Engine, Gaps, whole
 from sextant.application.resolve.rules.effective_uses import (
     synthetic_annotations,
 )
@@ -35,7 +35,7 @@ from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.paths import serves_urls
 
 
-def stage(resolve: Resolve, catalogs: Sequence[Catalog]) -> None:
+def stage(resolve: Resolve, catalogs: Sequence[tuple[Catalog, Catalog]]) -> None:
     """Derives every candidate row of every catalog in `catalogs` in ONE
     execution of `derive_endpoints.sql`, into the `endpoint_candidates` table
     `insert` then reads per catalog (P-4).
@@ -57,13 +57,15 @@ def stage(resolve: Resolve, catalogs: Sequence[Catalog]) -> None:
     what the annotation cannot support. A batch with nothing in it runs
     nothing: `insert` is never asked for a catalog that was not staged.
     """
-    params = [params_for(resolve.workspace, catalog) for catalog in catalogs if _derives(catalog)]
+    params = [
+        params_for(resolve.workspace, catalog) for catalog, _ in catalogs if _derives(catalog)
+    ]
     if not params:
         return
     resolve.workspace.derive("endpoints", catalogs=params)
 
 
-def insert(resolve: Resolve, catalog: Catalog) -> None:
+def insert(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """This catalog's turn: its staged rows go into `endpoints` — every one
     whose wire identity no earlier turn minted (`insert_endpoints.sql` states
     the rule) — and then its declared replies.
@@ -370,8 +372,8 @@ def _class_level(mapping: dict[str, Any], catalog: Catalog) -> str:
     """
     declared = mapping.get(_CLASS_LEVEL, _PREFIX)
     if declared not in _CLASS_LEVEL_VALUES:
-        # Unreachable through `derive_endpoints`, which refuses this in its
-        # pre-flight before `endpoints_reset` — kept because this function is
+        # Unreachable in a resolve, where `declared_catalogs` refuses this
+        # before any table is emptied — kept because this function is
         # also the one a future caller would reach first, and a reader should
         # not have to know the pre-flight exists to know the value is closed.
         raise CatalogError(
@@ -557,6 +559,7 @@ def _reply_row(
 
 ENGINE = Engine(
     style="annotation_driven",
+    read=whole,
     # `stage` derives the rows of every catalog in one statement, and `insert` moves one
     # catalog's into `endpoints` at its turn: the call engines run between these catalogs, and
     # the first to mint a wire identity keeps it.

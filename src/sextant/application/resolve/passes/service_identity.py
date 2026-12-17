@@ -29,7 +29,7 @@ from typing import Any
 
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import After, Pass, Resolve
-from sextant.application.resolve.engines import engine_of
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 
 
 def record_service_identity_gaps(resolve: Resolve) -> None:
@@ -46,11 +46,9 @@ def record_service_identity_gaps(resolve: Resolve) -> None:
     so a scan without it skips that catalog and still files this question."""
     rows = [
         row
-        for catalog in resolve.catalogs
-        if (engine := engine_of(catalog.style)) is not None
-        and engine.gaps is not None
-        and not engine.gaps.gated
-        for row in engine.gaps.ask(resolve, catalog)
+        for one in resolve.kept(declared_catalogs)
+        if (gaps := one.engine.gaps) is not None and not gaps.gated
+        for row in gaps.ask(resolve, one.catalog, one.words)
     ]
     record_open_questions(resolve.workspace, _merged(rows))
 

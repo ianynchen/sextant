@@ -29,7 +29,7 @@ sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import PASS, derive_endpoints
 from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -264,6 +264,8 @@ def derived(beans: tuple[str, ...], entries: dict[str, str]) -> tuple[list[dict]
         module_fact(root / "facts")
         workspace = DuckDbWorkspace(root / "ws.duckdb")
         workspace.load_facts(root / "facts")
+        for table in PASS.empties:
+            workspace.derive(f"{table}_reset")
         stage_config(workspace, entries)
         skipped = derive_endpoints(
             Resolve(workspace, [catalog("spring-cloud-stream")], capabilities=CAPABILITIES)

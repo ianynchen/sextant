@@ -38,7 +38,7 @@ _UNCORROBORATED = (
 )
 
 
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: Catalog) -> list[dict[str, Any]]:
     """The `service_identity` open questions a CORROBORATION catalog earns
     (2O design §1b, fix round 2's I-2) — one per annotated class that no
     endpoint of this catalog's protocol names as a handler.

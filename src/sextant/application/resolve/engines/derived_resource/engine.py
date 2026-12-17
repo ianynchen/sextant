@@ -9,7 +9,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.derived_resource.catalog_words import validate_matches
 from sextant.application.resolve.engines.derived_resource.repositories import exposed_repositories
-from sextant.application.resolve.engines.engine import Engine, Gaps, late
+from sextant.application.resolve.engines.engine import Engine, Gaps, late, whole
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.domain.paths import canonical_http_path, serves_urls
 
@@ -35,7 +35,7 @@ class _BasePath:
     per_environment: dict[str, str | None] | None = None
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """One row per route in §2b's table, per exposed repository, plus one per
     exported query method.
 
@@ -74,7 +74,7 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: Catalog) -> list[dict[str, Any]]:
     """The `environment_divergence` question a base path that DIFFERS between
     environments earns (2O design §2b) — one per exposed repository, keyed to
     its collection route, because that is the identity whose prefix is in
@@ -206,6 +206,7 @@ def _base_path(workspace: Workspace, catalog: Catalog) -> _BasePath:
 
 ENGINE = Engine(
     style="derived_resource",
+    read=whole,
     derive=run,
     # A controller that serves the same URL is the row that must stand.
     turn=late,

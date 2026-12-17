@@ -5,7 +5,7 @@ style: config_join
 # THE WIRE IDENTITY IS PER CONNECTOR, NOT PER FILE (spec 2026-10-24 §3a, ruling 1).
 # Every row this catalog mints takes its `protocol` from the connector that wires its
 # channel (`wiring.connectors` below), never from this line: a channel wired to
-# `smallrye-amqp` speaks `amqp` whatever is written here. `resolve/passes/endpoints.py`
+# `smallrye-amqp` speaks `amqp` whatever is written here. `resolve/passes/declared_catalogs.py`
 # requires the pair of any catalog that mints endpoint rows, so the pair is declared,
 # and nothing in the `wiring` mode reads `protocol` — a mode that fell back to it
 # would publish a Kafka row for a channel nobody read a Kafka connector for, which is

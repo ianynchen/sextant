@@ -1392,7 +1392,9 @@ def test_the_style_runs_after_every_observed_endpoint_style():
     """The ordering itself, pinned where it lives rather than only through its
     consequence: the turn is what makes insert-if-absent mean "a prediction never displaces an
     observation"."""
-    assert derived_resource.ENGINE.turn(_catalog()) == LATE
+    catalog = _catalog()
+
+    assert derived_resource.ENGINE.turn(catalog, derived_resource.ENGINE.read(catalog)) == LATE
 
 
 # --- (f) catalog validation -----------------------------------------------

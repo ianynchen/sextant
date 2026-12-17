@@ -31,7 +31,7 @@ from sextant.application.resolve.base.effective_calls import effective_call_site
 from sextant.application.resolve.base.implemented_interfaces import implemented_interfaces
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine
+from sextant.application.resolve.engines.engine import Engine, whole
 from sextant.application.resolve.shapes.arguments import (
     arg_at,
     channel_of_answer,
@@ -53,7 +53,7 @@ _REGISTRATION_ACTIVATION = "registration_activation"
 _REQUIRED_REGISTRATION = ("owner", "method", "channel_arg", "receiver_arg")
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """Derives one row per resolved channel tuple, per registration call
     site — the same `call_endpoints` insert-if-absent every style uses
     (D02 §5). Rows are verbless (`method` always NULL) and carry no shape
@@ -606,4 +606,4 @@ def _completes(
     return False
 
 
-ENGINE = Engine(style="interface_implementation", derive=run)
+ENGINE = Engine(style="interface_implementation", read=whole, derive=run)

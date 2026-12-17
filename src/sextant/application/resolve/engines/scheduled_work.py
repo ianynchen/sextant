@@ -47,7 +47,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, never
+from sextant.application.resolve.engines.engine import Engine, never, whole
 from sextant.application.resolve.rules.config import config_model_of, placeholder_rule
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 
@@ -58,7 +58,7 @@ _DISABLED = "disabled"
 _REQUIRED_MATCHES = (_ANNOTATION, _CONTAINER, _TRIGGERS)
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """One row per trigger attribute each claimed declaration writes.
 
     Rows are emitted in a deterministic order — declaration target, then the
@@ -294,4 +294,4 @@ def _validate_disabled(catalog: Catalog, triggers: dict[str, object]) -> dict[st
     return dict(disabled)
 
 
-ENGINE = Engine(style="scheduled_work", derive=run, mints_endpoints=never)
+ENGINE = Engine(style="scheduled_work", read=whole, derive=run, mints_endpoints=never)

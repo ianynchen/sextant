@@ -78,7 +78,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.field_types import field_types_by_symbol
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, Gaps
+from sextant.application.resolve.engines.engine import Engine, Gaps, whole
 from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
 from sextant.application.resolve.shapes.identity_calls import (
     calling_classes,
@@ -114,7 +114,7 @@ class _FieldMatch:
     service_name: str | None
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """One outbound, service-level row per distinct identity `_matches`
     found, fenced entries already excluded. `handler`/`caller`/`peer` are all
     NULL: the injection names no calling method of its own (a field
@@ -134,7 +134,7 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: Catalog) -> list[dict[str, Any]]:
     """The `service_identity` open-question rows an unreadable injected
     stub's identity earns — the `supertype_derived.gaps` precedent, re-walking
     `_matches` rather than reading `endpoints` back."""
@@ -413,4 +413,4 @@ def _validate_call(catalog: Catalog, declared: Any, key: str) -> None:
         )
 
 
-ENGINE = Engine(style="injected_client", derive=run, gaps=Gaps(gaps, gated=False))
+ENGINE = Engine(style="injected_client", read=whole, derive=run, gaps=Gaps(gaps, gated=False))

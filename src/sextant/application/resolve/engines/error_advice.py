@@ -58,7 +58,7 @@ from typing import Any, cast
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine, never
+from sextant.application.resolve.engines.engine import Engine, never, whole
 from sextant.application.resolve.rules.effective_annotations import composed_mapping_rows
 from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols, root_type
 from sextant.domain.symbols import bare_descriptor, is_type_descriptor, owner_of
@@ -98,7 +98,7 @@ _LIST_MATCHES = (
 )
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """One row per `(handler, exception)` pair.
 
     A handler naming three exception types is three rows: each is a distinct,
@@ -492,4 +492,4 @@ def _validate_matches(catalog: Catalog) -> None:
             )
 
 
-ENGINE = Engine(style="error_advice", derive=run, mints_endpoints=never)
+ENGINE = Engine(style="error_advice", read=whole, derive=run, mints_endpoints=never)

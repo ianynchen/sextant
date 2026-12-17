@@ -8655,11 +8655,11 @@ def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
     reads one element, or reads the first, matches nothing — and the fixture is
     resolved twice. The endpoint rows must be identical.
 
-    `_WIDENED_KEYS` is `endpoints.py`'s own list, the same one the pre-flight
+    `_WIDENED_KEYS` is `declared_catalogs.py`'s own list, the same one the pre-flight
     walks, so a key added there without a consumer that iterates lands here
     automatically rather than needing this test to be remembered.
     """
-    from sextant.application.resolve.passes.endpoints import _WIDENED_KEYS, _at
+    from sextant.application.resolve.passes.declared_catalogs import _WIDENED_KEYS, _at
 
     # A DISTINCT absent name per occurrence. One shared name made two `fluent`
     # steps that previously had distinct owners collide, and `validate_steps`

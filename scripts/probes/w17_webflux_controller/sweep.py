@@ -47,7 +47,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import ENGINES
-from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import PASS, derive_endpoints
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
@@ -305,6 +305,8 @@ def derived(
         write_module_fact(facts, coordinates)
         workspace = DuckDbWorkspace(root / "ws.duckdb")
         workspace.load_facts(facts)
+        for table in PASS.empties:
+            workspace.derive(f"{table}_reset")
         loaded = [
             override
             if (override is not None and catalog_id == "spring-mvc")

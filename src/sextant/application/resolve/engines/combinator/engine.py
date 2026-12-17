@@ -21,7 +21,7 @@ from sextant.application.resolve.engines.combinator.model import (
     TreeContext,
 )
 from sextant.application.resolve.engines.combinator.routes import routes_of, routing_depth_rows
-from sextant.application.resolve.engines.engine import Engine
+from sextant.application.resolve.engines.engine import Engine, whole
 from sextant.application.resolve.shapes.inbound_routes import (
     MEDIA_FIELDS,
     media_json,
@@ -56,7 +56,7 @@ _GROUPED_FIELDS = (
 )
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """Derives one endpoint row per leaf route of every rooted tree, via the
     same `call_endpoints` insert-if-absent every style uses (D02 §5).
     `protocol`/`direction` are the catalog's own declared fields, `evidence` is
@@ -305,4 +305,4 @@ def _media_unioned(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return unioned
 
 
-ENGINE = Engine(style="combinator", derive=run)
+ENGINE = Engine(style="combinator", read=whole, derive=run)

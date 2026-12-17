@@ -17,8 +17,8 @@ framework type: every owner, method and argument position is the catalog's.
 
 A catalog carrying `dispatch_registrations` is an ordinary `fluent` chain catalog (`roots`,
 `steps`, `terminal`; D02 §2) whose chain ends are registrations rather than endpoint rows: the
-endpoint loop leaves it out (`endpoints._reads_by_a_later_pass`) and this pass reads it. Under
-`dispatch_registrations` it says what each registration call's arguments mean
+endpoint loop leaves it out (`declared_catalogs._reads_by_a_later_pass`) and this pass reads it.
+Under `dispatch_registrations` it says what each registration call's arguments mean
 (`Catalog.dispatch_registrations`), per exact overload. The chain is the shared walk
 (`shapes/chains.chain_ends`), receiver to result: a registration returning a NEW builder is
 followed through its result, one declared `returns_receiver: true` configures the builder it
@@ -177,7 +177,7 @@ def dispatch_mechanism(catalog: Catalog) -> str:
 def _reads_annotations(catalog: Catalog) -> bool:
     """Whether `catalog`'s mapping is read as registrations: an annotation catalog declaring
     `dispatch` (spec 2026-11-05 §2), which the endpoint loop leaves out for the same reason
-    (`endpoints._reads_by_a_later_pass`)."""
+    (`declared_catalogs._reads_by_a_later_pass`)."""
     return (
         catalog.style == _ANNOTATION_STYLE
         and catalog.dispatch is not None

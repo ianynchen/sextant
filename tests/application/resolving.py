@@ -13,7 +13,9 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve import values
 from sextant.application.resolve.base.run import Resolve, SkippedCatalog
 from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.engines import engine_of
 from sextant.application.resolve.passes import endpoints
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.shapes import chains, contracts, expansion, parse_binding
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 
@@ -21,19 +23,27 @@ from sextant.application.resolve.shapes.chain_context import ChainEnd
 def derive_endpoints(
     workspace: Workspace, catalogs: Sequence[Catalog], capabilities: Collection[str]
 ) -> list[SkippedCatalog]:
-    """The catalogs a run over `catalogs` skipped; its rows are in the workspace."""
-    return list(endpoints.derive_endpoints(Resolve(workspace, catalogs, capabilities)).skipped)
+    """The catalogs a run over `catalogs` skipped; its rows are in the workspace.
+    As the pipeline does: every catalog read, the pass's tables emptied, then the pass."""
+    resolve = Resolve(workspace, catalogs, capabilities)
+    resolve.kept(declared_catalogs)
+    for table in endpoints.PASS.empties:
+        workspace.derive(f"{table}_reset")
+    return list(endpoints.derive_endpoints(resolve).skipped)
 
 
 def run_engine[T](
-    derive: Callable[[Resolve, Catalog], T],
+    derive: Callable[[Resolve, Catalog, Any], T],
     workspace: Workspace,
     catalog: Catalog,
     catalogs: Sequence[Catalog] | None = None,
 ) -> T:
     """`derive`, an engine's `run` or `gaps`, for `catalog` in a run over `catalogs` (that
-    one catalog where none are named)."""
-    return derive(Resolve(workspace, [catalog] if catalogs is None else catalogs), catalog)
+    one catalog where none are named), with the words its engine reads in it."""
+    engine = engine_of(catalog.style)
+    assert engine is not None
+    resolve = Resolve(workspace, [catalog] if catalogs is None else catalogs)
+    return derive(resolve, catalog, engine.read(catalog))
 
 
 def chain_ends(

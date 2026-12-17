@@ -77,7 +77,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import Selector, ancestry_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.engine import Engine
+from sextant.application.resolve.engines.engine import Engine, whole
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
 
@@ -100,7 +100,7 @@ class _ClassMatch:
     handlers: tuple[tuple[str, str], ...]
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     """One row per `(address, declared dispatch override)` pair.
 
     `caller`/`peer` are NULL (this is the inbound side, and the declaration is
@@ -562,4 +562,4 @@ def _validate_selectors(catalog: Catalog, declared: Any, key: str, *, operation:
         )
 
 
-ENGINE = Engine(style="supertype_dispatch", derive=run)
+ENGINE = Engine(style="supertype_dispatch", read=whole, derive=run)
