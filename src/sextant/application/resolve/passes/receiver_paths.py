@@ -69,7 +69,9 @@ def calls_a_library_wrapper(
     design 2026-11-06-reading-decorators §3e), so the call is walked for the functions its
     receiver is, and only for them: its owner is already known."""
     return (
-        site.get("name") == _CALL and site.get("owner") is not None and not index.callees.get(key)
+        site.get("name") == _CALL
+        and site.get("owner") is not None
+        and not index.call_edges.callees.get(key)
     )
 
 

@@ -107,7 +107,7 @@ class Parameters:
             else ()
         )
         self._walk.depends((READ_CALLERS, method))
-        callers = self._index.callers.get((method, index), ())
+        callers = self._index.call_edges.callers.get((method, index), ())
         if not callers:
             return self._walk.bindings.open_filled(
                 method,

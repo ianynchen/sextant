@@ -11,6 +11,7 @@ from sextant.application.resolve.base.beans import recipe_calls
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.base.index_records import (
+    CallEdges,
     CallSites,
     Declarations,
     FieldWrites,
@@ -30,7 +31,6 @@ from sextant.application.resolve.base.written_types import (
     generic_bases,
 )
 from sextant.application.resolve.values.index_reads import (
-    CallEdges,
     read_call_edges,
     read_call_sites,
     read_declarations,
@@ -41,7 +41,6 @@ from sextant.application.resolve.values.index_reads import (
 )
 from sextant.application.resolve.values.index_tables import (
     Shapes,
-    bind_by_name,
     changed_lists,
     class_receivers_of,
     descriptor_tables,
@@ -111,22 +110,13 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     edges, callers = read_value_edges(workspace, sites, declared.parameters, returned.values, rules)
     writes = read_field_writes(workspace, field_rows, rules)
     yielded_values = read_method_yields(workspace)
-    call_edges = read_call_edges(workspace, edges, writes)
     calls = replace(
         calls,
         class_receivers=class_receivers_of(
             sites, dispatch, edges.writers, writes.constants, writes.produced, rules
         ),
     )
-    if rules.arguments_by_name:
-        bind_by_name(
-            callers,
-            call_edges.edges,
-            sites,
-            declared.call_parameters,
-            declared.instance_methods,
-            calls.class_receivers,
-        )
+    call_edges = read_call_edges(workspace, callers, calls, edges, declared, writes, rules)
     reached = call_edges.reached
     unscanned = frozenset(
         (str(row.get("owner")), str(row["name"]))
@@ -140,7 +130,6 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
             workspace,
             calls,
             edges,
-            callers,
             declared,
             writes,
             call_edges,
@@ -177,7 +166,6 @@ def _fact_tables(
     workspace: Workspace,
     calls: CallSites,
     edges: ValueEdges,
-    callers: Mapping[tuple[str, int], Sequence[tuple[str, int, int]]],
     declared: Declarations,
     writes: FieldWrites,
     call_edges: CallEdges,
@@ -188,24 +176,20 @@ def _fact_tables(
 ) -> dict[str, Any]:
     """The index's tables read off the facts, each as the walk asks for it."""
     sites = calls.sites
-    reached, called_at, callees = call_edges.reached, call_edges.called_at, call_edges.callees
     return {
         "calls": calls,
         "edges": edges,
-        "callers": {key: tuple(value) for key, value in callers.items()},
         "declared": declared,
         "writes": writes,
         "returned": returned,
-        "reached": reached,
+        "call_edges": call_edges,
         "unscanned": unscanned,
-        "called_at": {key: tuple(value) for key, value in called_at.items()},
         "superclasses": {
             bare_descriptor(str(row["symbol"])): bare_descriptor(str(row["superclass"]))
             for row in workspace.query("superclasses")
         },
         "handed": {key: tuple(value) for key, value in shapes.handed.items()},
         "handed_parameters": {key: tuple(value) for key, value in shapes.handed_parameters.items()},
-        "callees": {key: tuple(value) for key, value in callees.items()},
         "never_return": frozenset(bare_descriptor(method) for method, _ in sites)
         - returned.returning,
         "nested": {key: tuple(value) for key, value in shapes.nested.items()},
@@ -217,7 +201,7 @@ def _fact_tables(
             changed_lists(
                 sites,
                 writes.constants,
-                callees,
+                call_edges.callees,
                 declared.call_parameters,
                 calls.class_receivers,
                 declared.instance_methods,

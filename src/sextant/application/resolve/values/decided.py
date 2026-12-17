@@ -147,7 +147,9 @@ class Decided:
                 index = int(str(value["value"]))
                 self._walk.depends((READ_CALLERS, method))
                 held = self._index.parameter_values.get((method, index))
-                for caller, ordinal, slot in self._index.callers.get((method, index), ()):
+                for caller, ordinal, slot in self._index.call_edges.callers.get(
+                    (method, index), ()
+                ):
                     site = self._index.calls.sites.get((caller, ordinal))
                     arguments = [] if site is None else site["arguments"] or []
                     passed = (

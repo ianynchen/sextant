@@ -191,7 +191,7 @@ class _Uses:
         ):
             # A call a value model states changes nothing of the value and hands it nowhere.
             return True
-        callees = self._index.callees.get((method, ordinal))
+        callees = self._index.call_edges.callees.get((method, ordinal))
         if not callees or (method, ordinal) in self._unread:
             return False
         for callee in callees:

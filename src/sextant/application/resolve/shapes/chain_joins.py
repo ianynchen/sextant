@@ -277,7 +277,7 @@ def joined_through_values(
             terminals.add((str(site["owner"]), name))
             # One call to it whose body was read puts the method in the module, at every
             # site that calls it.
-            if site_key(site) in values.reached:
+            if site_key(site) in values.call_edges.reached:
                 in_module.add((str(site["owner"]), name))
         if any(_joins(site, join_filter) for join_filter in declared.values()):
             executing.append(site)

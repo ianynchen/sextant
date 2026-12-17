@@ -15,6 +15,7 @@ from sextant.application.resolve.base.beans import Injection, RecipeCalls
 from sextant.application.resolve.base.call_rules import JVM, CallRules
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.index_records import (
+    CallEdges,
     CallSites,
     Declarations,
     FieldWrites,
@@ -333,35 +334,12 @@ class ValueIndex:
     declared: Declarations
     writes: FieldWrites
     returned: MethodReturns
-    # `bound_to_parameter`, indexed the way the walk asks it: BACKWARD, from a method's
-    # parameter to the call sites that bind it. This is the edge that crosses a method
-    # boundary and the one §1c's ruling is about.
-    #
-    # It carries one more kind of binding than the fact of that name: a lambda's CAPTURE,
-    # which binds a synthetic body's leading parameters to the arguments of the site that
-    # captured them (`value_index`, and `OI-150` for what it cost to be missing). The walk
-    # treats the two identically because they ARE identical to it — a parameter, and the
-    # sites that hand it a value — and a capture is one calling context like any other.
-    # Each entry is `(caller, ordinal, argument)`: the site and WHICH of its arguments is
-    # the parameter. For a call that is the parameter's own index; for an instance lambda's
-    # capture it is one past it, the site's first argument being the body's `this` (`OI-266`).
-    callers: dict[tuple[str, int], tuple[tuple[str, int, int], ...]]
-    # The sites where a body was actually read. `call_edges` writes a row per site with a
-    # NULL callee at the third-party boundary, and that boundary is what separates
-    # `external` (we cannot see the producer) from `not_readable` (we can, and it names
-    # no value) — a distinction §1d exists to make and the edge query cannot.
-    reached: frozenset[tuple[str, int]]
+    call_edges: CallEdges
     # The `(owner, method)` of every call whose body was not scanned — a library call. The
     # unseen-object rule declares them to the producer reader, so an object a library call
     # HANDS BACK (`List.get`, a mapper) ends at that call rather than at `external`: only an
     # object that arrives from no code at all is from outside.
     unscanned: frozenset[tuple[str, str]] = frozenset()
-    # Every method that writes a field -> the call sites that call it, `(caller, ordinal)`,
-    # off `call_edges`. A field read on one object answers a setter's write only where the
-    # setter was called on that object (`Objects.object_writes`), so it needs the CALLS of a
-    # writer, which `callers` holds only for one that binds a parameter: a setter writing a
-    # constant (`useDefault() { cron = "…"; }`) has none there.
-    called_at: Mapping[str, tuple[tuple[str, int], ...]] = dataclass_field(default_factory=dict)
     # Which constructions a getter's receiver can be (`Objects._objects`), per (type, site,
     # reads in progress) and the calling context as far as the walk read it, for as long as
     # this index lives. The answer reads nothing but the index, and every site resolved asks
@@ -400,9 +378,6 @@ class ValueIndex:
     handed_parameters: Mapping[tuple[str, int], tuple[tuple[int, int], ...]] = dataclass_field(
         default_factory=dict
     )
-    # (caller, ordinal) -> every body `call_edges` resolves the site to, in its own order. A
-    # site with none is absent: code this module does not have.
-    callees: Mapping[tuple[str, int], tuple[str, ...]] = dataclass_field(default_factory=dict)
     # The bodies this workspace read that have NO normal return (review 3, m2): a method with
     # call sites of its own — a throw is one — and no `method_return` fact, by bare symbol.
     # Its callers' own facts read a call to it as one that returns; it never does.

@@ -70,7 +70,7 @@ class Returns:
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""
         self._walk.depends((READ_CALLEES, site))
-        callees = self._index.callees.get(site, ())
+        callees = self._index.call_edges.callees.get(site, ())
         return bool(callees) and all(
             callee in self._index.declared.coroutines for callee in callees
         )
@@ -441,7 +441,9 @@ class Returns:
         site = None if not ordinals else self._index.calls.sites.get((method, min(ordinals)))
         if site is not None:
             self._walk.depends((READ_CALLEES, (method, min(ordinals))))
-        callees = () if site is None else self._index.callees.get((method, min(ordinals)), ())
+        callees = (
+            () if site is None else self._index.call_edges.callees.get((method, min(ordinals)), ())
+        )
         arguments = [] if site is None else site.get("arguments") or []
         if not callees or len(arguments) != 1:
             return None

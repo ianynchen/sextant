@@ -381,7 +381,7 @@ class Windows:
         body it took (`HANDED_TO`), so two reads of one hand-off agree on the body."""
         row = self._index.calls.sites.get((method, ordinal))
         self._walk.depends((READ_CALLEES, (method, ordinal)))
-        callees = self._index.callees.get((method, ordinal), ())
+        callees = self._index.call_edges.callees.get((method, ordinal), ())
         # Rule 7 (ruled by the user 2026-11-02): a call a catalog states the effect of is not
         # code we do not have, whatever its body. The statement says the parts it does not
         # bind stay as they were, so the path goes on, with the call written on it for the

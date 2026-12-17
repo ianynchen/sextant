@@ -241,8 +241,7 @@ class Producers:
                 # string rather than a destination, so what this rendering produces is a
                 # value no fact in the workspace reads — which is what `unresolved` says.
                 # The same word the no-answer case below used, now said per path.
-                walk.depends((READ_REACHED, site))
-                unreadable = unresolved(NOT_READABLE if site in self._index.reached else EXTERNAL)
+                unreadable = unresolved(self._unidentified(site))
                 return tuple(
                     (crossed, answer if answer.yields == preserved else unreadable)
                     for crossed, answer in identified
@@ -315,10 +314,15 @@ class Producers:
         # with a NULL callee at the third-party boundary. MEASURED on `mall-admin`: 1,411
         # of 2,065 value-producing sites are that boundary, so `external` is the common
         # answer and not the corner case.
-        walk.depends((READ_REACHED, site))
-        if site in self._index.reached:
+        if self._unidentified(site) == NOT_READABLE:
             return only(trail, unresolved(NOT_READABLE))
         return only(trail, replace(unresolved(EXTERNAL), made_by=site))
+
+    def _unidentified(self, site: tuple[str, int]) -> str:
+        """Why the value a call nothing identifies gives is not known: `not_readable` where
+        its body was read, else `external`."""
+        self._walk.depends((READ_REACHED, site))
+        return NOT_READABLE if site in self._index.call_edges.reached else EXTERNAL
 
     def _through_receiver(
         self, site: tuple[str, int], trail: Trail, frames: "Frames"

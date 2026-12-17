@@ -6079,7 +6079,7 @@ def test_bodies_that_all_do_the_same_are_one_path(handoffs):
     """Two callees that do the same thing to the value — `Quiet`'s two implementations both
     do nothing — are one path with no choice on it, not two bindings saying one thing."""
     caller = _symbol(_USES, "quieted", "()V")
-    assert len(value_index(handoffs).callees[(caller, 1)]) == 2
+    assert len(value_index(handoffs).call_edges.callees[(caller, 1)]) == 2
     bindings = _bindings(handoffs, _symbol(_USES, "quieted", "()V"), 2)
     assert [(b.path, _reasons([b])) for b in bindings] == [((), ["external"])]
 

@@ -20,7 +20,7 @@ statement about one handler:
 where it came from (`values.producers_of`), stopping at a handler's parameters
 (`stop_at_parameters_of`), so a `next()` on a context some other request handed in never
 counts. The hand-off test reads the same calling edges the walk crosses
-(`ValueIndex.callers`), turned round once: from the handler's own call sites to the module
+(`CallEdges.callers`), turned round once: from the handler's own call sites to the module
 methods it passes the context to, and on through theirs. No walk runs forward through
 everything a handler calls.
 
@@ -319,7 +319,7 @@ class HandlerReader:
             if found is not None:
                 return [found]
             handed: list[Handler] = []
-            for caller, ordinal, slot in self._index.callers.get((method, position), ()):
+            for caller, ordinal, slot in self._index.call_edges.callers.get((method, position), ()):
                 site = self._index.calls.sites.get((caller, ordinal)) or {}
                 bound = site.get("arguments") or ()
                 if 0 <= slot < len(bound):
@@ -446,7 +446,7 @@ class HandlerReader:
                     for m in methods
                     if any(
                         c in methods
-                        for c, _, slot in self._index.callers.get((m, 0), ())
+                        for c, _, slot in self._index.call_edges.callers.get((m, 0), ())
                         if slot >= 0
                     )
                 ]
@@ -517,7 +517,7 @@ def handler_outcomes(
                 if end.parameter is not None:
                     ended.add(end.parameter)
     handed: dict[tuple[str, int], list[tuple[tuple[str, int], int]]] = {}
-    for parameter, binders in index.callers.items():
+    for parameter, binders in index.call_edges.callers.items():
         for caller, ordinal, slot in binders:
             # A negative slot is a parameter the call fills with nothing nameable (R2).
             if slot >= 0:
@@ -574,7 +574,9 @@ def _handed_on(
                     if target not in reached:
                         reached.add(target)
                         stack.append(target)
-                if site["name"] == "<init>" or (not targets and key not in index.reached):
+                if site["name"] == "<init>" or (
+                    not targets and key not in index.call_edges.reached
+                ):
                     outside.append(
                         _escapes(
                             _HANDED_TO,

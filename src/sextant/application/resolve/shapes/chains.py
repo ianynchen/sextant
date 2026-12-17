@@ -430,7 +430,7 @@ def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
         if any(owner in owners for owners in step_owners.get(name, ()) if owners is not None):
             types.add(owner)
         declared.add((owner, name))
-        if site_key(site) in index.reached:
+        if site_key(site) in index.call_edges.reached:
             in_module.add((owner, name))
     if not rooted:
         return _RootlessWalk(frozenset(), frozenset())

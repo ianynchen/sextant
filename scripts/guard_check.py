@@ -2592,9 +2592,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_PASS_THROUGH,
-                find='                if site["name"] == "<init>" or (not targets and key not '
-                "in index.reached):\n",
-                replace="                if not targets and key not in index.reached:  # guard disabled by scripts/guard_check.py\n",
+                find='                if site["name"] == "<init>" or (\n'
+                "                    not targets and key not in index.call_edges.reached\n"
+                "                ):\n",
+                replace="                if not targets and key not in index.call_edges.reached:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

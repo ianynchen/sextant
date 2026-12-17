@@ -50,6 +50,7 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import VIRTUAL
+from sextant.application.resolve.base.index_records import CallEdges
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.base.value_index import Kept, ValueIndex, suffixes_kept
 from sextant.application.resolve.passes.call_edges import FunctionCalls, record_call_edges
@@ -217,8 +218,9 @@ def _with_new_callers(
     bodies the site reaches. With it, what the round changed, as a walk records reading it."""
     dispatch = index.dispatch
     assert dispatch is not None
+    known = index.call_edges
     edges: list[dict[str, object]] = []
-    callees = {key: list(value) for key, value in index.callees.items()}
+    callees = {key: list(value) for key, value in known.callees.items()}
     for key in newly:
         site = index.calls.sites[key]
         gained_here = walked[key].reached - before.get(key, frozenset())
@@ -252,7 +254,7 @@ def _with_new_callers(
                         "invoke_kind": site["invoke_kind"],
                     }
                 )
-    callers = {key: list(value) for key, value in index.callers.items()}
+    callers = {key: list(value) for key, value in known.callers.items()}
     if index.rules.arguments_by_name:
         bind_by_name(
             callers,
@@ -270,42 +272,41 @@ def _with_new_callers(
                     (str(edge["caller"]), int(str(edge["ordinal"])), slot)
                 )
     writing = writing_methods(index.edges, index.writes)
-    called_at = {key: list(value) for key, value in index.called_at.items()}
+    called_at = {key: list(value) for key, value in known.called_at.items()}
     for edge in edges:
         if edge["callee"] in writing:
             called_at.setdefault(str(edge["callee"]), []).append(
                 (str(edge["caller"]), int(str(edge["ordinal"])))
             )
-    new_callers = {key: tuple(value) for key, value in callers.items()}
-    new_callees = {key: tuple(value) for key, value in callees.items()}
-    new_called_at = {key: tuple(value) for key, value in called_at.items()}
-    reached = index.reached | {(str(e["caller"]), int(str(e["ordinal"]))) for e in edges}
+    new = CallEdges(
+        callers={key: tuple(value) for key, value in callers.items()},
+        callees={key: tuple(value) for key, value in callees.items()},
+        called_at={key: tuple(value) for key, value in called_at.items()},
+        reached=known.reached | {(str(e["caller"]), int(str(e["ordinal"]))) for e in edges},
+    )
     # What the round changed, as a walk records reading it (`value_index.suffixes_kept`): an upward
     # path that read none of it is what it was, and is kept rather than walked again.
     changed = frozenset(
         {
             (READ_CALLERS, key[0])
-            for key, value in new_callers.items()
-            if index.callers.get(key) != value
+            for key, value in new.callers.items()
+            if known.callers.get(key) != value
         }
         | {
             (READ_CALLEES, key)
-            for key, value in new_callees.items()
-            if index.callees.get(key) != value
+            for key, value in new.callees.items()
+            if known.callees.get(key) != value
         }
         | {
             (READ_CALLED_AT, writer)
-            for writer, value in new_called_at.items()
-            if index.called_at.get(writer) != value
+            for writer, value in new.called_at.items()
+            if known.called_at.get(writer) != value
         }
-        | {(READ_REACHED, site) for site in reached - index.reached}
+        | {(READ_REACHED, site) for site in new.reached - known.reached}
     )
     patched = replace(
         index,
-        callers=new_callers,
-        callees=new_callees,
-        called_at=new_called_at,
-        reached=reached,
+        call_edges=new,
         objects=Kept(),
         suffixes=suffixes_kept(index, changed),
         markers=[],

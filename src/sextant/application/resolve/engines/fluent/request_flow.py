@@ -28,7 +28,7 @@ def request_flow_of(
     read of the method is a call the catalog's `request_reads` names so (`named`), made
     on a parameter with no argument: on the type the entry names or a type below it, or on a
     value whose class the facts do not name. A parameter is handed on along the index's own
-    binding of arguments to parameters (`ValueIndex.callers`), turned round; a call OF a value
+    binding of arguments to parameters (`CallEdges.callers`), turned round; a call OF a value
     the method was given (`f(request)` in a wrapper) is not followed: what it runs is the
     path's own."""
     if not named:
@@ -91,7 +91,7 @@ def request_flow_of(
             and given.get("value") is not None
         ):
             calls.setdefault((method, int(str(given["value"]))), ordinal)
-    for (callee, position), callers in index.callers.items():
+    for (callee, position), callers in index.call_edges.callers.items():
         for caller, ordinal, slot in callers:
             made = index.calls.sites.get((caller, ordinal)) or {}
             if made.get("name") == "__call__" and made.get("receiver_parameter") is not None:

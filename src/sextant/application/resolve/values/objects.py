@@ -310,7 +310,7 @@ class Objects:
                     )
                     continue
                 self._walk.depends((READ_CALLED_AT, writer))
-                if writer not in self._index.called_at:
+                if writer not in self._index.call_edges.called_at:
                     # Called by nothing here, so by something outside what was scanned, on
                     # an object nothing says: what a call on an unplaced object writes.
                     reached.extend(
@@ -494,7 +494,7 @@ class Objects:
         calls: list[SetterCall] = []
         for writer in writing:
             self._walk.depends((READ_CALLED_AT, writer))
-            for call in self._index.called_at.get(writer, ()):
+            for call in self._index.call_edges.called_at.get(writer, ()):
                 if call in self._index.calls.sites:
                     calls.append((writer, call, self._objects(symbol, call, (), asking)[0]))
         return tuple(calls), True

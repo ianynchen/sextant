@@ -342,12 +342,12 @@ class _Ladder:
         """Whether `site` hands the block's receiver to a method of THIS module —
         `configure(this)` — whose body is scanned and not followed here, so it may set the
         base. "Of this module" is the walk's own test: a site whose callee `call_edges`
-        resolved, `ValueIndex.reached`. A library call handed the receiver (the compiler's
+        resolved, `CallEdges.reached`. A library call handed the receiver (the compiler's
         null check on it, `install$default(config, WebSockets)`) is not this question:
         library knowledge is catalog data, `may_set_base`. A rung is not asked."""
         if self._rung_of(site) is not None:
             return False
-        if (str(site["caller"]), int(str(site["ordinal"]))) not in self._values.reached:
+        if (str(site["caller"]), int(str(site["ordinal"]))) not in self._values.call_edges.reached:
             return False
         return _hands_receiver(site, receiver)
 

@@ -211,7 +211,7 @@ def _from_parameter(
     index: ValueIndex, method: str, position: int, seen: frozenset[tuple[str, int]]
 ) -> frozenset[tuple[str, int]]:
     found: set[tuple[str, int]] = set()
-    for caller, ordinal, argument in index.callers.get((method, position), ()):
+    for caller, ordinal, argument in index.call_edges.callers.get((method, position), ()):
         site = index.calls.sites.get((caller, ordinal))
         arguments = (site or {}).get("arguments") or []
         if 0 <= argument < len(arguments):

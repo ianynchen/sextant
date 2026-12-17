@@ -314,7 +314,7 @@ class Walk:
     def depended(self, site: tuple[str, int]) -> tuple[str, ...]:
         """`site`'s callees, the read recorded (`depends`)."""
         self.depends((READ_CALLEES, site))
-        return tuple(self._index.callees.get(site, ()))
+        return tuple(self._index.call_edges.callees.get(site, ()))
 
     def _upward(self, position: Position) -> bool:
         """Whether `position`'s answer is the same set of paths upward whatever path reached

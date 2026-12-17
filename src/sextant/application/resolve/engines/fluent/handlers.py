@@ -321,7 +321,7 @@ def blocked_handler(stack: _Stack, context: "DeriveContext") -> "Judged | None":
         return None
     method, row = stack.blocked
     call = row if row["name"] != "__call__" else (making_call(index, method, row) or row)
-    outside = (method, int(str(row["ordinal"]))) not in index.reached
+    outside = (method, int(str(row["ordinal"]))) not in index.call_edges.reached
     return Judged(
         None,
         UNREADABLE,
