@@ -451,7 +451,7 @@ def address_separator_of(
 ) -> str | None:
     """The character joining the two halves of a PAIRED destination, checked
     against the rows that need it — the `validate_methods` discipline, and
-    the same stakes `annotation_driven/catalog_words.py::validate_naming` names for
+    the same stakes `annotation_driven/words.py::_check_naming` names for
     `path_separator`.
 
     Declared with no row naming `address_arg_2` is a key this catalog never
@@ -485,7 +485,7 @@ def address_separator_of(
 def _validate_identity(row: dict[str, Any], catalog: Catalog) -> None:
     """Refuses a form 1 rule whose shape the resolution cannot honour — the
     `validate_methods` discipline, and the same stakes `annotation_driven/
-    catalog_words.py::validate_naming` names: every check here catches a file that would derive
+    words.py::_check_naming` names: every check here catches a file that would derive
     a quietly WRONG identity rather than fail, and a wrong one is published at
     `resolved`/`compiler` where nothing downstream can tell it from an
     observation.

@@ -1533,7 +1533,7 @@ mapping:
   `qualifier_format`, either word declared without `qualifier_from` is refused — both
   describe a scope, and neither means anything on a catalog that reads none.
 - **The scheme lives in the engine, not the query.** `storage/` may not name a protocol
-  (ARCHITECTURE §10), and a URI scheme is one, so `annotation_driven/catalog_words.py` maps the declared
+  (ARCHITECTURE §10), and a URI scheme is one, so `annotation_driven/words.py` maps the declared
   word to a `printf` template and the SQL composes only the package half into it.
 
 **Phase 2I generalises it a sixth time, for a framework that exposes what a class DECLARES
@@ -1898,7 +1898,7 @@ mapping:
   review; it used to fire for any catalog naming a sibling list, and
   `microprofile-graphql.yml` names one — `OI-35` — under a framework with no such rule, so
   an implementor method carrying only its own `@Name` lost the inherited `@Query`). Any
-  other word is refused by name (`annotation_driven/catalog_words.py::validate_naming`). Where declared,
+  other word is refused by name (`rules/mapping_words.py`). Where declared,
   the inheritance walk (`effective_annotations.py::inherited_rows_over`) carries the
   annotations the catalog's `path_from_siblings`, `produces_from_siblings`,
   `consumes_from_siblings` and `protocol_hint.hint_annotations` lists name
@@ -1952,7 +1952,7 @@ mapping:
 
 - **`inherit_unoverridden: true` — a concrete class serves the mapped methods it INHERITS
   without overriding, each under the class's own prefix.** A boolean, opt-in, and anything
-  but `true` or `false` is refused by name (`annotation_driven/catalog_words.py::validate_naming`). Ruling
+  but `true` or `false` is refused by name (`rules/mapping_words.py`). Ruling
   8 of the 2026-10-30 object-identity design; switched on only where probe CP-58
   (`scripts/probes/cp58-inherited-mappings/RESULT.md`) measured the framework doing it —
   `spring-web`, `spring-mvc` (Spring MVC 6.2.18), `jakarta-jaxrs` (Jersey 3.1.11),

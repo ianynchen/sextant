@@ -164,7 +164,7 @@ _GATEWAY = "sextant/application/stitch/gateway.py"
 _WORKSPACE = "sextant/storage/duckdb/workspace.py"
 _COMBINATOR = "sextant/application/resolve/engines/combinator/engine.py"
 _DERIVE_ENDPOINTS = "sextant/storage/duckdb/derive_endpoints.sql"
-_ANNOTATION_DRIVEN = "sextant/application/resolve/engines/annotation_driven/engine.py"
+_MAPPING_WORDS = "sextant/application/resolve/rules/mapping_words.py"
 _ENDPOINTS_DRIVER = "sextant/application/resolve/passes/endpoints.py"
 _EFFECTIVE_ANNOTATIONS = "sextant/application/resolve/rules/effective_annotations.py"
 _EFFECTIVE_CALLS = "sextant/application/resolve/base/effective_calls.py"
@@ -5958,10 +5958,9 @@ GUARDS: dict[str, Guard] = {
         "peer should be",
         edits=(
             Edit(
-                path=_ANNOTATION_DRIVEN,
-                find='    peer_annotation = mapping.get("peer_annotation") or prefix_annotation',
-                replace="    peer_annotation = prefix_annotation  # guard disabled by "
-                "scripts/guard_check.py",
+                path=_MAPPING_WORDS,
+                find='    peer = mapping.get("peer_annotation")\n',
+                replace="    peer = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -8340,8 +8339,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_DISPATCH_REGISTRATIONS,
-                find="                annotation_driven.registrations(workspace, catalog)\n",
-                replace="                []  # guard disabled by scripts/guard_check.py\n",
+                find="            *_annotated_rows(resolve, catalog),\n",
+                replace="            # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -8366,7 +8365,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/annotation_driven/registrations.py",
-                find="            keys = [_payload_type(declaration, request_body)]\n",
+                find="            keys = [_payload_type(declaration, words.request_body)]\n",
                 replace="            keys = [None]  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -8379,7 +8378,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/annotation_driven/registrations.py",
-                find='        keys = _named_classes(use["args"], path_from)\n',
+                find='        keys = _named_classes(use["args"], mapping.path_from)\n',
                 replace="        keys = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -8430,7 +8429,7 @@ GUARDS: dict[str, Guard] = {
         "observers would be silently absent",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
+                path=_MAPPING_WORDS,
                 find="    if not isinstance(declared, list) or not all(\n",
                 replace="    if False and not all(  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -8766,8 +8765,8 @@ GUARDS: dict[str, Guard] = {
         "nothing applies",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/annotation_driven/registrations.py",
-                find="    if fallback is not None and fallback != _PAYLOAD_TYPE:\n",
+                path="sextant/application/resolve/engines/annotation_driven/words.py",
+                find="    if fallback is not None and fallback != PAYLOAD_TYPE:\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

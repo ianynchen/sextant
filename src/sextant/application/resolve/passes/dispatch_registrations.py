@@ -88,6 +88,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.engines import annotation_driven
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.passes.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.rules.effective_annotations import synthesis_target
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, handler_of
@@ -143,11 +144,7 @@ def record_dispatch_registrations(resolve: Resolve) -> None:
     for catalog in declaring:
         for row in (
             *_registered_rows(resolve, catalog),
-            *(
-                annotation_driven.registrations(workspace, catalog)
-                if _reads_annotations(catalog)
-                else ()
-            ),
+            *_annotated_rows(resolve, catalog),
             *_implementation_rows(workspace, catalog),
             *_receive_rows(resolve, catalog),
         ):
@@ -183,6 +180,14 @@ def _reads_annotations(catalog: Catalog) -> bool:
         and catalog.dispatch is not None
         and "key" in catalog.dispatch
     )
+
+
+def _annotated_rows(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+    """The registrations of an annotation catalog, by the words its engine read."""
+    if not _reads_annotations(catalog):
+        return []
+    words = next(one.words for one in resolve.kept(declared_catalogs) if one.catalog is catalog)
+    return annotation_driven.registrations(resolve.workspace, catalog, words)
 
 
 def _registered_rows(resolve: Resolve, catalog: Catalog) -> Iterator[dict[str, Any]]:

@@ -3022,7 +3022,7 @@ def test_a_paired_destination_declared_in_a_shape_that_cannot_be_honoured_is_ref
 ):
     """Every check here catches a file that would derive a quietly WRONG
     destination rather than fail — the `validate_methods` discipline, and the
-    same stakes `annotation_driven/catalog_words.py::validate_naming` names. A separator
+    same stakes `annotation_driven/words.py::_check_naming` names. A separator
     declared with no paired row is the mirror case: the author believed they
     had asked for a composite identity and would silently get half of one."""
     catalog = _paired_catalog({**_PAIRED_MATCHES, **matches_edit}, "invented-paired-broken")

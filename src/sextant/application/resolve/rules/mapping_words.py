@@ -6,7 +6,7 @@ have, and which words may stand together, the `annotation_driven` engine checks
 (`engines/annotation_driven/words.py`), because they are rules about a composed address, and a
 catalog that is read for its registrations composes none."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -292,6 +292,16 @@ def mapping_words(catalog: Catalog) -> MappingWords | None:
         inherit_unoverridden=_inherit_unoverridden(catalog, mapping),
         selected_by_parameter=_selected_by_parameter(catalog, mapping),
     )
+
+
+def demand(catalog: Catalog, keys: Sequence[str], lists: Sequence[str]) -> None:
+    """Stops the run where the mapping leaves out one of `keys`, or writes one of `lists` with no
+    value: the same errors that the derivation raised where it read the word."""
+    mapping = catalog.matches["mapping"]
+    for key in keys:
+        mapping[key]
+    for key in lists:
+        iter(mapping.get(key, ()))
 
 
 def _listed(mapping: Mapping[str, Any], key: str) -> tuple[str, ...]:

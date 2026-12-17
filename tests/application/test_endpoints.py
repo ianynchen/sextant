@@ -1682,7 +1682,7 @@ def test_a_qname_format_brackets_the_scope_in_front_of_the_name_it_qualifies(
     punctuation: the braces are part of the notation, and the closing one has
     no separator equivalent at all. That is why it is a `qualifier_format`
     word rather than a two-character `qualifier_separator` — which
-    `validate_naming` refuses outright, and rightly, since `rtrim`-style
+    `_check_qualifier` refuses outright, and rightly, since `rtrim`-style
     dedupe over a `{`/`}` pair would compose a name nobody serves.
     """
     paths = _qname_paths(
