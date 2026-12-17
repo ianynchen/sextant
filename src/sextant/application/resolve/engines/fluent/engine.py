@@ -56,6 +56,7 @@ from sextant.application.resolve.shapes.call_facts import (
     declared_parameters_of,
     field_facts,
     supertype_reference_by_type,
+    type_carriers_of,
 )
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_entries import (
@@ -138,7 +139,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     carrier_rules = CarrierRules(
         rules=rules_of(catalog),
         enums=enum_symbols(workspace),
-        type_carriers=tuple(catalog_symbol(t) for t in matches.get("type_carriers", [])),
+        type_carriers=type_carriers_of(catalog),
         call_wrappers={
             catalog_symbol(wrapper["type"]): wrapper["payload_ctor_arg"]
             for wrapper in matches.get("call_wrappers", [])

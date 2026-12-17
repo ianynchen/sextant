@@ -57,6 +57,12 @@ class CarrierRules:
     call_wrappers: dict[str, int]
 
 
+def type_carriers_of(catalog: Catalog) -> tuple[str, ...]:
+    """`matches.type_carriers`, the types whose own declared supertype names the payload
+    (`CarrierRules`). Empty for a catalog declaring none."""
+    return tuple(catalog_symbol(name) for name in catalog.matches.get("type_carriers", []))
+
+
 @dataclass(frozen=True)
 class CallFacts:
     """The workspace facts `argument_descriptor` needs beyond the argument
